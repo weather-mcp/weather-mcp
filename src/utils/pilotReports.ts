@@ -21,6 +21,13 @@ export const PIREP_MAX_AGE_HOURS = 3;
 export const PIREP_LIST_CAP = 10;
 /** Kilometres in one nautical mile. */
 export const KM_PER_NAUTICAL_MILE = 1.852;
+/**
+ * How far ahead of now a report's time may be and still count as current, ms. A report beyond it
+ * is unusable: it cannot be from "the last 3 hours". The tolerance absorbs clock skew between the
+ * reporting chain and this host; the precedent is the strike buffer's `STRIKE_FUTURE_SKEW_MS`
+ * (review claude-MINOR-2 / codex-BLOCKER-2).
+ */
+export const PIREP_FUTURE_SKEW_MS = 5 * 60 * 1000;
 /** Row count at which the upstream answer may have been truncated. */
 export const PIREP_UPSTREAM_ROW_CEILING = 400;
 
@@ -44,7 +51,10 @@ export interface ListedPirep {
 export interface PirepSelection {
   listed: ListedPirep[];
   moreCount: number;
-  /** Rows dropped for a missing or non-finite time or coordinate. */
+  /**
+   * Rows dropped for a missing or non-finite time or coordinate, or, within the radius, a time
+   * more than `PIREP_FUTURE_SKEW_MS` ahead of now.
+   */
   unusable: number;
   /** True when the row count reached the upstream ceiling, so rows may be missing. */
   atUpstreamCeiling: boolean;
@@ -54,8 +64,11 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** A single-line field with every whitespace run collapsed to one space (review claude-MINOR-3). */
 function nonEmpty(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+  if (typeof value !== 'string') return undefined;
+  const text = value.replace(/\s+/g, ' ').trim();
+  return text.length > 0 ? text : undefined;
 }
 
 function describeHazard(intensity: unknown, type: unknown): string | undefined {
@@ -82,8 +95,9 @@ export function pirepSearchBox(latitude: number, longitude: number): BoundingBox
 
 /**
  * Keep reports within the radius and no older than the age window, newest
- * first (equal times keep input order). A future-dated report counts as
- * current. `listed` is the first `PIREP_LIST_CAP`; `moreCount` is the rest.
+ * first (equal times keep input order). A report within the radius dated
+ * more than `PIREP_FUTURE_SKEW_MS` ahead of now is counted as unusable, not
+ * listed. `listed` is the first `PIREP_LIST_CAP`; `moreCount` is the rest.
  */
 export function selectPireps(
   rows: PilotReport[],
@@ -93,6 +107,7 @@ export function selectPireps(
 ): PirepSelection {
   const nowMs = now.getTime();
   const oldestMs = nowMs - PIREP_MAX_AGE_HOURS * MS_PER_HOUR;
+  const newestMs = nowMs + PIREP_FUTURE_SKEW_MS;
   let unusable = 0;
   const kept: ListedPirep[] = [];
 
@@ -106,6 +121,10 @@ export function selectPireps(
     if (obsMs < oldestMs) continue;
     const distanceKm = calculateDistance(latitude, longitude, lat, lon);
     if (distanceKm > PIREP_RADIUS_KM) continue;
+    if (obsMs > newestMs) {
+      unusable += 1;
+      continue;
+    }
 
     const flightLevel = parseFlightLevel(row.fltLvl);
     const aircraft = nonEmpty(row.acType);

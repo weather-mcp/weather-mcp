@@ -6,7 +6,8 @@ import {
   PIREP_MAX_AGE_HOURS,
   PIREP_LIST_CAP,
   KM_PER_NAUTICAL_MILE,
-  PIREP_UPSTREAM_ROW_CEILING
+  PIREP_UPSTREAM_ROW_CEILING,
+  PIREP_FUTURE_SKEW_MS
 } from '../../src/utils/pilotReports.js';
 import { calculateDistance } from '../../src/utils/distance.js';
 import type { PilotReport } from '../../src/types/aviationWeather.js';
@@ -29,6 +30,7 @@ describe('constants', () => {
     expect(PIREP_LIST_CAP).toBe(10);
     expect(KM_PER_NAUTICAL_MILE).toBe(1.852);
     expect(PIREP_UPSTREAM_ROW_CEILING).toBe(400);
+    expect(PIREP_FUTURE_SKEW_MS).toBe(300_000);
   });
 });
 
@@ -60,10 +62,11 @@ describe('selectPireps ordering', () => {
     expect(result.moreCount).toBe(0);
   });
 
-  it('treats a future-dated report as current and sorts it first', () => {
-    const rows = [row({ obsTime: NOW_S - 60, rawOb: 'now' }), row({ obsTime: NOW_S + 900, rawOb: 'future' })];
-    const { listed } = selectPireps(rows, LAT, LON, NOW);
-    expect(listed.map((p) => p.raw)).toEqual(['future', 'now']);
+  it('keeps a report within the skew ahead of now and sorts it first (claude-MINOR-2, codex-BLOCKER-2)', () => {
+    const rows = [row({ obsTime: NOW_S - 60, rawOb: 'now' }), row({ obsTime: NOW_S + 240, rawOb: 'skewed' })];
+    const { listed, unusable } = selectPireps(rows, LAT, LON, NOW);
+    expect(listed.map((p) => p.raw)).toEqual(['skewed', 'now']);
+    expect(unusable).toBe(0);
   });
 });
 
@@ -80,6 +83,26 @@ describe('selectPireps radius and age boundaries', () => {
     const past = row({ obsTime: NOW_S - 10801, rawOb: 'past' });
     const { listed } = selectPireps([edge, past], LAT, LON, NOW);
     expect(listed.map((p) => p.raw)).toEqual(['edge']);
+  });
+
+  it('keeps a report exactly 300 s ahead and counts one 301 s ahead as unusable', () => {
+    const edge = row({ obsTime: NOW_S + 300, rawOb: 'edge' });
+    const ahead = row({ obsTime: NOW_S + 301, rawOb: 'ahead' });
+    const result = selectPireps([edge, ahead], LAT, LON, NOW);
+    expect(result.listed.map((p) => p.raw)).toEqual(['edge']);
+    expect(result.unusable).toBe(1);
+  });
+
+  it('counts a report a day ahead as unusable, never as current', () => {
+    const result = selectPireps([row({ obsTime: NOW_S + 86_400, rawOb: 'future' }), row({ rawOb: 'real' })], LAT, LON, NOW);
+    expect(result.listed.map((p) => p.raw)).toEqual(['real']);
+    expect(result.unusable).toBe(1);
+  });
+
+  it('does not count a future-dated row outside the radius as unusable', () => {
+    const result = selectPireps([row({ obsTime: NOW_S + 86_400, lat: LAT + 5 })], LAT, LON, NOW);
+    expect(result.unusable).toBe(0);
+    expect(result.listed).toEqual([]);
   });
 
   it('does not count a stale or distant row as unusable', () => {
@@ -175,6 +198,19 @@ describe('selectPireps row content', () => {
     expect(listed.map((p) => p.urgent)).toEqual([true, false, false]);
     expect(listed[0].aircraft).toBe('B738');
     expect(listed[0].raw).toBe('UUA');
+  });
+
+  it('collapses whitespace runs, newlines included, in the single-line fields (claude-MINOR-3)', () => {
+    const { listed } = selectPireps(
+      [row({ acType: ' B7\n\n## 38 ', tbInt1: 'MOD\r\n', tbType1: 'C\tAT', icgInt1: 'LGT', icgType1: 'RI\nME', rawOb: 'A\nB' })],
+      LAT,
+      LON,
+      NOW
+    );
+    expect(listed[0].aircraft).toBe('B7 ## 38');
+    expect(listed[0].turbulence).toBe('MOD C AT');
+    expect(listed[0].icing).toBe('LGT RI ME');
+    expect(listed[0].raw).toBe('A\nB');
   });
 });
 

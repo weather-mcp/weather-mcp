@@ -812,3 +812,63 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Diff-review gate rows (claude-MAJOR-5: S8, S15, S16). Each entry expires at its own TTL, never
+// at the 24 h station-info one: still served one millisecond before it, requested again one
+// millisecond after. The cache reads `Date.now`, so the fake clock moves by `setSystemTime` (G133).
+// ---------------------------------------------------------------------------
+
+describe('AviationWeatherService — each entry expires at its own TTL (claude-MAJOR-5)', () => {
+  const originalEnabled = CacheConfig.enabled;
+  const START = Date.UTC(2026, 10, 28, 18, 0, 0);
+  const SIGMET_ROW = { icaoId: 'KKCI', seriesId: '8', hazard: 'CONV', rawSigmet: 'CONVECTIVE SIGMET 8C' };
+  const GAIRMET_ROW = { product: 'SIERRA', hazard: 'IFR', forecastHour: 3, validTime: '2026-11-28T18:00:00Z' };
+
+  const ENTRIES: Array<{
+    name: string;
+    call: (service: AviationWeatherService) => Promise<unknown>;
+    row: Record<string, unknown>;
+    ttl: () => number;
+  }> = [
+    { name: 'getSigmets (S8)', call: s => s.getSigmets(), row: SIGMET_ROW, ttl: () => CacheConfig.ttl.alerts },
+    { name: 'getGAirmets(0) (S8)', call: s => s.getGAirmets(0), row: GAIRMET_ROW, ttl: () => CacheConfig.ttl.alerts },
+    { name: 'getGAirmets(3) (S8)', call: s => s.getGAirmets(3), row: GAIRMET_ROW, ttl: () => CacheConfig.ttl.alerts },
+    { name: 'getGAirmets(6) (S8)', call: s => s.getGAirmets(6), row: GAIRMET_ROW, ttl: () => CacheConfig.ttl.alerts },
+    { name: 'getTafByStation (S15)', call: s => s.getTafByStation('KDEN'), row: TAF_ROW, ttl: () => CacheConfig.ttl.aviationTaf },
+    { name: 'getTafsInBoundingBox', call: s => s.getTafsInBoundingBox(BOX), row: TAF_ROW, ttl: () => CacheConfig.ttl.aviationTaf },
+    { name: 'getPirepsInBoundingBox (S16)', call: s => s.getPirepsInBoundingBox(BOX, 3), row: PIREP_ROW, ttl: () => CacheConfig.ttl.alerts }
+  ];
+
+  beforeEach(() => {
+    mockGet.mockReset();
+    (CacheConfig as { enabled: boolean }).enabled = true;
+    vi.useFakeTimers();
+    vi.setSystemTime(START);
+  });
+
+  afterEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = originalEnabled;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('the TTLs these rows rely on are shorter than the station-info entry', () => {
+    expect(CacheConfig.ttl.alerts).toBeLessThan(CacheConfig.ttl.aviationStationInfo);
+    expect(CacheConfig.ttl.aviationTaf).toBeLessThan(CacheConfig.ttl.aviationStationInfo);
+  });
+
+  it.each(ENTRIES)('$name: served from cache until its TTL, requested again after it', async entry => {
+    mockGet.mockImplementation(() => ok([entry.row]));
+    const service = new AviationWeatherService();
+
+    await entry.call(service);
+    vi.setSystemTime(START + entry.ttl() - 1);
+    await entry.call(service);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(START + entry.ttl() + 1);
+    await entry.call(service);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+});

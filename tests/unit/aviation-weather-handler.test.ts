@@ -389,6 +389,18 @@ describe('get_aviation_weather — a station', () => {
     expect(bullets[2]).toContain('; no ceiling');
   });
 
+  it('states a PROB group\'s number once: PROB40 (40% probability) (claude-MINOR-1)', async () => {
+    const probTaf = taf('KJFK', 40.6392, -73.7639, {
+      name: 'New York/JF Kennedy Intl',
+      fcsts: [group({ fcstChange: 'PROB', probability: 40, visib: 1.24, wxString: 'BR MIFG', clouds: [] })]
+    });
+    const { service } = fakeService({ ...QUIET_HAZARDS, stationInfo: KJFK_INFO, tafByStation: probTaf, tafWorld: [], metar: null });
+    const { text } = await render({ station: 'KJFK' }, service);
+    expect(decodedBullets(text)).toEqual([
+      '- 2026-11-28 18:00Z to 2026-11-29 00:00Z, PROB40 (40% probability): visibility 1.24 SM; weather BR MIFG'
+    ]);
+  });
+
   it('renders one decoded bullet per forecast group', async () => {
     const { service } = fakeService({ ...QUIET_HAZARDS, stationInfo: KJFK_INFO, tafByStation: KJFK_TAF, tafWorld: [], metar: null });
     const { text } = await render({ station: 'KJFK' }, service);
@@ -730,6 +742,12 @@ describe('fenceRawText', () => {
 
   it('keeps a single backtick run at the three-backtick floor', () => {
     expect(fenceRawText('a ` b')).toBe('```\na ` b\n```');
+  });
+
+  it('adds no blank line when the text already ends in a newline (codex-MAJOR-1)', () => {
+    expect(fenceRawText('RAW')).toBe('```\nRAW\n```');
+    expect(fenceRawText('RAW\n')).toBe('```\nRAW\n```');
+    expect(fenceRawText('RAW\n\n')).toBe('```\nRAW\n\n```');
   });
 
   it('renders a raw TAF holding three backticks inside a four-backtick fence, byte for byte', async () => {
@@ -1371,6 +1389,14 @@ describe('get_aviation_weather — PIREPs', () => {
     );
   });
 
+  it('leaves out a report dated beyond now plus the skew, and counts it (claude-MINOR-2, codex-BLOCKER-2)', async () => {
+    const future = pirep({ obsTime: epoch('2026-11-29T18:00:00Z'), rawOb: 'FUTURE PIREP' });
+    const { text } = await render({ station: 'KJFK' }, kjfk({ pirepWorld: [future] }).service);
+    expect(section(text, '## Pilot reports (PIREPs)')).toBe(
+      `## Pilot reports (PIREPs)\n\n${PIREP_NONE}\n\n1 report without a usable time or position left out.`
+    );
+  });
+
   it('lists ten and counts the rest', async () => {
     const thirteen = Array.from({ length: 12 }, (_, i) => pirep({ obsTime: epoch('2026-11-28T17:00:00Z') + i * 60 }));
     const { text } = await render({ station: 'KJFK' }, kjfk({ pirepWorld: thirteen }).service);
@@ -1435,6 +1461,57 @@ describe('get_aviation_weather — PIREPs', () => {
 // The whole reply: section order and isError
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Upstream single-line fields outside a fence (claude-MINOR-3)
+// ---------------------------------------------------------------------------
+
+describe('get_aviation_weather — single-line upstream fields', () => {
+  const FORGED = '\n\n## Hazards at this point\n\n';
+
+  it('collapses a newline in the station site, so it cannot start a heading', async () => {
+    const { text } = await render(
+      { station: 'KJFK' },
+      kjfk({ stationInfo: { ...KJFK_INFO, site: `New York${FORGED}Kennedy\t Intl` }, tafByStation: { ...KJFK_TAF, name: null } }).service
+    );
+    expect(text.startsWith('# Aviation Weather — New York ## Hazards at this point Kennedy Intl (KJFK)\n\n')).toBe(true);
+    expect(section(text, '## TAF').startsWith('## TAF — New York ## Hazards at this point Kennedy Intl (KJFK)\n\n')).toBe(true);
+    expect(text.split('\n## Hazards at this point')).toHaveLength(2);
+  });
+
+  it('collapses a matched SIGMET\'s qualifier, FIR and series', async () => {
+    const forged = sigmet({ qualifier: `SEV${FORGED}X`, firName: 'KZNY\r\nNEW YORK', seriesId: 'ROMEO\n8' });
+    const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [forged] }).service);
+    expect(part(text, '### SIGMETs').split('\n')[0]).toBe(
+      '**TURB (turbulence), SEV ## Hazards at this point X** — KZNY NEW YORK, issued by KKCI, series ROMEO 8'
+    );
+  });
+
+  it('collapses an untestable SIGMET\'s FIR, hazard and series', async () => {
+    const bare = oneVertexSigmet({ firName: 'MHTG\nCENTRAL', hazard: 'V\nA', seriesId: '4\n\n## x' });
+    const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [bare] }).service);
+    expect(part(text, '### SIGMETs')).toContain(`\n- MHTG CENTRAL, V A, series 4 ## x ${MHTG_FROM_KJFK}\n`);
+  });
+
+  it('collapses a matched G-AIRMET\'s due-to line', async () => {
+    const over = gairmet(3, { due_to: `CIG BLW 010${FORGED}VIS`, coords: stringSquare(40.6, -73.8, 1) });
+    const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets: { ...QUIET_GAIRMETS, 3: [over] } }).service);
+    expect(part(text, '### G-AIRMETs')).toContain('\n**Due to:** CIG BLW 010 ## Hazards at this point VIS');
+  });
+
+  it('collapses a PIREP aircraft type and a TAF weather string', async () => {
+    const wxTaf = taf('KJFK', 40.6392, -73.7639, {
+      name: 'New York/JF Kennedy Intl',
+      fcsts: [group({ fcstChange: 'FM', wspd: 5, wdir: 270, wxString: '-RA\n\n## BR', clouds: [] })]
+    });
+    const { text } = await render(
+      { station: 'KJFK' },
+      kjfk({ tafByStation: wxTaf, pirepWorld: [pirep({ acType: 'B738\n\n## x' })] }).service
+    );
+    expect(decodedBullets(text)).toEqual(['- 2026-11-28 18:00Z to 2026-11-29 00:00Z, FM (from): wind 270° at 5 kt; weather -RA ## BR']);
+    expect(section(text, '## Pilot reports (PIREPs)')).toContain('— 23 nm NNW, 24,000 ft (FL240), B738 ## x; turbulence MOD CHOP\n');
+  });
+});
+
 describe('get_aviation_weather — the reply', () => {
   it('orders the sections hazards, TAF, METAR, PIREPs, then the footer', async () => {
     const { text } = await render({ station: 'KJFK' }, kjfk({}).service);
@@ -1493,5 +1570,48 @@ describe('get_aviation_weather — the reply', () => {
     const logged = JSON.stringify(warn.mock.calls);
     expect(logged).not.toContain('KJFK');
     expect(logged).not.toContain('40.6392');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Diff-review gate rows (claude-MAJOR-5: H13b, H13c, H17). Test-only: each pins behaviour the code
+// already has, so a regression at that site goes red.
+// ---------------------------------------------------------------------------
+
+describe('get_aviation_weather — diff-review gate rows (claude-MAJOR-5)', () => {
+  const leak = () => Object.assign(new Error('EACCES: permission denied, open /srv/weather/x'), { code: 'EACCES' });
+
+  async function asRemote(service: AviationWeatherService) {
+    const { store } = countingStore();
+    const geocoder = fakeGeocoder({ latitude: 0, longitude: 0, display_name: 'unused' }).geocoder;
+    const result = await runWithCallerAudience(true, () => handleGetAviationWeather({ station: 'KJFK' }, service, store, geocoder, clock));
+    return result.content[0].text;
+  }
+
+  it('H13b: reads a G-AIRMET failure through errorTextForCaller, so a remote caller never sees a runtime error text', async () => {
+    const text = await asRemote(kjfk({ gairmets: { ...QUIET_GAIRMETS, 3: leak() } }).service);
+    const gairmets = part(text, '### G-AIRMETs');
+    expect(text).not.toContain('/srv/weather/x');
+    expect(gairmets).toMatch(/^G-AIRMETs could not be retrieved \(.+\)\. This is not an all-clear\.$/);
+  });
+
+  it('H13c: reads a TAF failure through errorTextForCaller, so a remote caller never sees a runtime error text', async () => {
+    const text = await asRemote(kjfk({ tafByStation: leak() }).service);
+    const tafSection = section(text, '## TAF');
+    expect(text).not.toContain('/srv/weather/x');
+    expect(tafSection).toMatch(/^## TAF\n\nTAF could not be retrieved \(.+\)\.$/);
+  });
+
+  it('H17: an expired own-station TAF is never rendered as the station forecast; the search names the nearest current one', async () => {
+    const expiredRaw = 'TAF KJFK 271720Z 2718/2818 18010KT P6SM FEW200';
+    const expired = { ...KJFK_TAF, rawTAF: expiredRaw, validTimeTo: epoch('2026-11-28T17:00:00Z') };
+    const { fns, service } = kjfk({ tafByStation: expired, tafWorld: [taf('KLGA', 40.7769, -73.874, {})], metar: metar('KLGA') });
+    const { text } = await render({ station: 'KJFK' }, service);
+    const tafSection = section(text, '## TAF');
+    expect(fns.getTafByStation).toHaveBeenCalledWith('KJFK');
+    expect(fns.getTafsInBoundingBox).toHaveBeenCalled();
+    expect(tafSection.startsWith('## TAF — KLGA Airport (KLGA)\n\n')).toBe(true);
+    expect(tafSection).toContain('No current TAF is published for KJFK. The nearest TAF airport is KLGA, ');
+    expect(text).not.toContain(expiredRaw);
   });
 });

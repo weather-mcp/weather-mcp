@@ -112,7 +112,24 @@ export function fenceRawText(text: string): string {
     longestRun = Math.max(longestRun, run.length);
   }
   const fence = '`'.repeat(Math.max(3, longestRun + 1));
-  return `${fence}\n${text}\n${fence}`;
+  // The closing fence needs its own line; a text that already ends in a newline has one (review
+  // codex-MAJOR-1), so adding another would put a blank line inside the fence.
+  const separator = text.endsWith('\n') ? '' : '\n';
+  return `${fence}\n${text}${separator}${fence}`;
+}
+
+/**
+ * An upstream single-line field (a site name, FIR, qualifier, series, aircraft type, weather
+ * string) with every whitespace run, newlines included, collapsed to one space; `undefined` when
+ * it is not a string or is blank. It renders outside a fence, where a newline could start a
+ * heading of its own (review claude-MINOR-3).
+ */
+export function singleLineText(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const text = value.replace(/\s+/g, ' ').trim();
+  return text.length > 0 ? text : undefined;
 }
 
 /** Kilometres as whole nautical miles, e.g. `64 nm`. */
@@ -306,7 +323,7 @@ export async function runTafChain(
 /** The ICAO of the chosen TAF airport, when one was chosen. */
 export function tafAirport(outcome: TafOutcome): string | undefined {
   const taf = outcome.kind === 'own' ? outcome.taf : outcome.kind === 'nearest' ? outcome.pick.taf : undefined;
-  return typeof taf?.icaoId === 'string' && taf.icaoId.length > 0 ? taf.icaoId : undefined;
+  return singleLineText(taf?.icaoId);
 }
 
 // ---------------------------------------------------------------------------
@@ -331,10 +348,10 @@ function changeLabel(group: TafGroup): string {
       break;
     }
     case 'PROB':
-      label = group.probability !== undefined ? `PROB${group.probability}` : 'PROB';
-      break;
+      // One statement of the number (review claude-MINOR-1): `PROB40 (40% probability)`.
+      return group.probability !== undefined ? `PROB${group.probability} (${group.probability}% probability)` : 'PROB';
     default:
-      label = group.change;
+      label = singleLineText(group.change) ?? 'change type not stated';
   }
   if (group.probability !== undefined) {
     label += `, ${group.probability}% probability`;
@@ -387,8 +404,9 @@ function ceilingText(group: TafGroup): string | undefined {
 function groupBullet(group: TafGroup): string {
   const window = formatZuluRange(group.fromMs, group.toMs) ?? 'time window not stated';
   const parts = [windText(group), visibilityText(group), ceilingText(group)];
-  if (group.weather !== undefined) {
-    parts.push(`weather ${group.weather}`);
+  const weather = singleLineText(group.weather);
+  if (weather !== undefined) {
+    parts.push(`weather ${weather}`);
   }
   const stated = parts.filter((part): part is string => part !== undefined);
   const body = stated.length > 0 ? stated.join('; ') : 'no elements stated';
@@ -396,13 +414,13 @@ function groupBullet(group: TafGroup): string {
 }
 
 function airportTitle(taf: TafForecast, fallbackName: string | undefined): string {
-  const icao = typeof taf.icaoId === 'string' && taf.icaoId.length > 0 ? taf.icaoId : 'unknown airport';
-  const rawName = typeof taf.name === 'string' && taf.name.trim().length > 0 ? taf.name.trim() : fallbackName;
+  const icao = singleLineText(taf.icaoId) ?? 'unknown airport';
+  const rawName = singleLineText(taf.name) ?? singleLineText(fallbackName);
   return rawName !== undefined ? `${rawName} (${icao})` : icao;
 }
 
 function nearestLine(pick: TafPick, reference: AviationReference): string {
-  const icao = typeof pick.taf.icaoId === 'string' ? pick.taf.icaoId : 'this airport';
+  const icao = singleLineText(pick.taf.icaoId) ?? 'this airport';
   const from = reference.station !== undefined ? reference.station : 'this point';
   const lead =
     reference.station !== undefined
@@ -594,13 +612,9 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-function nonEmptyText(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
-}
-
 /** A hazard code verbatim, with its gloss beside it when one is known. */
 function hazardLabel(code: unknown): string {
-  const text = nonEmptyText(code);
+  const text = singleLineText(code);
   if (text === undefined) {
     return 'hazard not stated';
   }
@@ -618,10 +632,11 @@ function untestableLines(names: string[]): string[] {
 }
 
 function untestableSigmetName(item: UntestableSigmet): string {
+  const series = singleLineText(item.seriesId);
   const name = [
-    item.firName ?? 'FIR not stated',
-    item.hazard ?? 'hazard not stated',
-    item.seriesId !== undefined ? `series ${item.seriesId}` : 'series not stated'
+    singleLineText(item.firName) ?? 'FIR not stated',
+    singleLineText(item.hazard) ?? 'hazard not stated',
+    series !== undefined ? `series ${series}` : 'series not stated'
   ].join(', ');
   if (item.nearest === undefined) {
     return name;
@@ -634,9 +649,10 @@ function untestableSigmetName(item: UntestableSigmet): string {
 }
 
 function untestableGAirmetName(item: UntestableGAirmet): string {
+  const product = singleLineText(item.product);
   return [
-    item.product !== undefined ? `G-AIRMET ${item.product}` : 'G-AIRMET product not stated',
-    item.hazard ?? 'hazard not stated'
+    product !== undefined ? `G-AIRMET ${product}` : 'G-AIRMET product not stated',
+    singleLineText(item.hazard) ?? 'hazard not stated'
   ].join(', ');
 }
 
@@ -665,11 +681,11 @@ function logUntestable(feed: 'SIGMET' | 'G-AIRMET', untestable: ReadonlyArray<{ 
 }
 
 function sigmetMatchBlock(advisory: SigmetAdvisory): string {
-  const qualifier = nonEmptyText(advisory.qualifier);
+  const qualifier = singleLineText(advisory.qualifier);
   const title = `**${hazardLabel(advisory.hazard)}${qualifier !== undefined ? `, ${qualifier}` : ''}**`;
-  const fir = nonEmptyText(advisory.firName);
-  const office = nonEmptyText(advisory.icaoId);
-  const series = nonEmptyText(advisory.seriesId);
+  const fir = singleLineText(advisory.firName);
+  const office = singleLineText(advisory.icaoId);
+  const series = singleLineText(advisory.seriesId);
   const where = [
     fir ?? 'FIR not stated',
     office !== undefined ? `issued by ${office}` : undefined,
@@ -741,10 +757,10 @@ export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude:
 
 function gairmetMatchBlock(match: GAirmetMatch): string {
   const advisory = match.advisory;
-  const product = nonEmptyText(advisory.product);
+  const product = singleLineText(advisory.product);
   const details = [
     product !== undefined ? `G-AIRMET ${product}` : 'G-AIRMET',
-    nonEmptyText(advisory.severity),
+    singleLineText(advisory.severity),
     advisory.status === 'AMD' ? 'amended' : undefined
   ].filter((part): part is string => part !== undefined);
 
@@ -757,7 +773,7 @@ function gairmetMatchBlock(match: GAirmetMatch): string {
   if (snapshot !== undefined) {
     lines.push(`**Snapshot valid:** ${snapshot}`);
   }
-  const dueTo = nonEmptyText(advisory.due_to);
+  const dueTo = singleLineText(advisory.due_to);
   if (dueTo !== undefined) {
     lines.push(`**Due to:** ${dueTo}`);
   }
@@ -979,9 +995,9 @@ export function renderAviationHeader(reference: AviationReference): string {
   if (reference.station === undefined) {
     return '# Aviation Weather';
   }
-  const site = reference.stationInfo?.site;
-  return typeof site === 'string' && site.trim().length > 0
-    ? `# Aviation Weather — ${site.trim()} (${reference.station})`
+  const site = singleLineText(reference.stationInfo?.site);
+  return site !== undefined
+    ? `# Aviation Weather — ${site} (${reference.station})`
     : `# Aviation Weather — ${reference.station}`;
 }
 
