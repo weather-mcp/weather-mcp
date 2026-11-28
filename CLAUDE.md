@@ -4,7 +4,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 
 ## Project Overview
 
-**Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, and radar imagery — worldwide, with the best available authority per country.
+**Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
 - **Version:** 1.37.1 (Production Ready)
@@ -42,8 +42,9 @@ src/
 │   ├── lightningHandler.ts
 │   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / Open-Meteo Flood (elsewhere)
 │   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere)
-│   ├── aviationWeatherHandler.ts    # get_aviation_weather — station or point, TAF (own or nearest, tiered search),
-│   │                                #   TAF airport METAR; Zulu times, aviation units, one raw-text fence rule
+│   ├── aviationWeatherHandler.ts    # get_aviation_weather — station or point; hazards first (SIGMET / G-AIRMET at the
+│   │                                #   point, every not-an-all-clear state), TAF (own or nearest, tiered search), TAF
+│   │                                #   airport METAR, PIREPs; Zulu times, aviation units, the one raw-text fence (fenceRawText)
 │   ├── criticalAlertBanner.ts       # Life-threatening NWS alert banner — NWS-jurisdiction pre-filter, one
 │   │                                #   getAlerts call, silent-omit failure posture in one place
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
@@ -65,7 +66,9 @@ src/
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records
 │   ├── ncei.ts              # NCEI climate normals (optional token, US)
-│   ├── aviationWeather.ts   # aviationweather.gov METAR — worldwide station obs
+│   ├── aviationWeather.ts   # aviationweather.gov data API — METAR by box (worldwide station obs) and by station, TAF by
+│   │                        #   station and box, stationinfo, PIREP by box, SIGMET and G-AIRMET (fore 0/3/6) world feeds;
+│   │                        #   garnish calls (station METAR, PIREP) never retried
 │   ├── blitzortung.ts       # Blitzortung MQTT lightning
 │   ├── rainviewer.ts        # RainViewer radar tiles
 │   ├── gibs.ts / basemap.ts # NASA GIBS tiles; base-map fetch + stitch for composites
@@ -176,6 +179,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback
 13. **get_wildfire_info** - NIFC named incidents in the US, NASA FIRMS satellite heat detections elsewhere; `source` override, no cross-fallback
 14. **save_location** / 15. **list_saved_locations** / 16. **get_saved_location** / 17. **remove_saved_location** - Saved-location management
+18. **get_aviation_weather** - Aviation weather for an ICAO `station` or a location (never both): SIGMETs and G-AIRMETs whose area contains the point, the TAF (own or nearest, raw + decoded by field name), the TAF airport's raw METAR, PIREPs within 100 nm / 3 h; aviation units and Zulu times whatever the unit settings; hazards are contract (a failed, empty, oversize, cycle-changing or untestable feed is never "none"), METAR and PIREPs garnish; G-AIRMETs contiguous US only; `full`/`all` presets; not reached by `get_weather_summary`
 
 ## Development Guidelines
 
@@ -290,7 +294,7 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 - **Env vars are permanent and per-feature** — a new Google-backed feature gets its own var (key restrictions make a shared var break silently).
 - **A general-purpose boolean env var reads through `parseEnvBoolean`** (`src/utils/envBoolean.ts`): `true`/`false`/`1`/`0`, trimmed, any case. The caller owns its warning channel and its default, so an unrecognized value warns and never silently means "on". Fail-closed privacy flags (`LOG_PII`, `ANALYTICS_ENABLED`) compare `=== 'true'` on purpose and do not move onto it without a separate decision.
 - **Standing key policy:** no tool ever *requires* a key; a keyed feature needs a usable free tier; say plainly when a "free tier" still needs a billing account.
-- **Attribution strings that a licence mandates are exact** (`Source: Includes weather data from Google`, `Source: Includes pollen data from Google`) — do not reword. Licensed alert text renders verbatim with issue times as published.
+- **Attribution strings that a licence mandates are exact** (`Source: Includes weather data from Google`, `Source: Includes pollen data from Google`) — do not reword. Licensed alert text renders verbatim with issue times as published. Upstream raw text rendered in a code block (TAF, METAR, SIGMET, PIREP) goes through the one fence rule, `fenceRawText` (`src/handlers/aviationWeatherHandler.ts`): a fence of `max(3, longest backtick run + 1)` backticks, nothing escaped or trimmed inside (G116).
 - Persist nothing from Google APIs beyond the in-memory cache (ToS).
 - **Vendored third-party code lives in `src/vendor/`**, carries its upstream licence and provenance (package, version, upstream commit) in the file header, and is proven equivalent by a differential test against the upstream package, which stays a devDependency for that test alone (`ngeohash` → `tests/unit/vendor-ngeohash.test.ts`). The small zero-dependency leaf packages (`tz-lookup`, `astronomy-engine`) are pinned **exactly** in `package.json`: the lockfile does not ship, so a range is what a consumer resolves.
 
@@ -315,11 +319,11 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 
 ```
 tests/
-├── unit/          # ~210 files; fast, no I/O. Fixture-based handler/service tests plus pure-module tests.
+├── unit/          # 290 files; fast, no I/O. Fixture-based handler/service tests plus pure-module tests.
 │                  #   Run under tests/setup/no-network.ts, which refuses every outbound socket
-├── integration/   # 8 files; offline, loopback only. Run under tests/setup/loopback-only.ts, which
+├── integration/   # 13 files; offline, loopback only. Run under tests/setup/loopback-only.ts, which
 │                  #   refuses every non-loopback connect (local servers, child processes, a fixture MQTT broker)
-└── live/          # 15 files; real upstreams. Never in `npm test`, CI or publish — run by hand with
+└── live/          # 17 files; real upstreams. Never in `npm test`, CI or publish — run by hand with
                    #   `npm run test:live` (serial, retry 1, 120 s timeout); some can flake
 ```
 
@@ -695,6 +699,7 @@ tools use to skip the reverse-geocode lookup.
 - ✅ `get_air_quality`, `get_marine_conditions`, `get_weather_imagery`
 - ✅ `get_lightning_activity`, `get_river_conditions`, `get_wildfire_info`
 - ✅ `get_weather_summary` (composite; resolves once, fans out to the above)
+- ✅ `get_aviation_weather` (or an ICAO `station` instead, never both; the summary does not reach it)
 
 ## Common Tasks
 

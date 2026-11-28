@@ -106,9 +106,9 @@ this code: a slow or refusing API, or a broker that blocks your IP. `npm test` d
 run them, so they cannot fail the gate, CI or a publish. A human reads the result of
 `npm run test:live` at release time.
 
-Five live files classify their errors (GOTCHAS G9): `lightning-broker-smoke`,
-`japan-alerts`, `national-cap-alerts`, `international-alerts` and
-`firms-product-freshness` skip only on a transport failure and rethrow anything else,
+Six live files classify their errors (GOTCHAS G9): `lightning-broker-smoke`,
+`japan-alerts`, `national-cap-alerts`, `international-alerts`,
+`firms-product-freshness` and `aviation-weather` skip only on a transport failure and rethrow anything else,
 so a red result there is worth reading before re-running. The other live
 files still have tolerant catches that log any error, assertion failures included, as a
 network skip. A green result from one of them does not prove the upstream answered the
