@@ -1,11 +1,16 @@
 /**
- * Handler for get_aviation_weather — the reference point, the TAF and the TAF airport's METAR.
+ * Handler for get_aviation_weather — hazards at the point (SIGMETs, G-AIRMETs), the TAF, the TAF
+ * airport's METAR and nearby pilot reports, in that order.
  *
  * The reference point is an ICAO `station` (resolved through the AWC's station info) or a
- * location (coordinates, a saved `location_name`, or a geocoded `city_name`), never both.
+ * location (coordinates, a saved `location_name`, or a geocoded `city_name`), never both. Every
+ * source is then fetched at once.
  *
- * The TAF is a contract source: a failed request renders a failure line and is never read as
- * "no TAF airport near" (G115). The METAR of the chosen airport is garnish: one note on failure.
+ * The TAF, SIGMET and G-AIRMET feeds are contract sources (plan GD4): a failed request renders a
+ * "could not be retrieved" line and is never read as "none" (G115). A feed that is empty, over its
+ * cap, stale, changing cycles, or holding advisories that cannot be tested never renders the
+ * categorical "No ... contains this point" sentence. The METAR and the PIREPs are garnish: one
+ * note on failure. `isError` is set only when TAF, SIGMET, G-AIRMET and PIREPs all failed.
  *
  * Every time is Zulu (`formatZulu`, `getUTC*` only, G162) and every quantity is in aviation
  * units whatever the server's unit setting: this handler never reads the unit preferences.
@@ -16,7 +21,14 @@
 import type { AviationWeatherService } from '../services/aviationWeather.js';
 import type { LocationStore } from '../services/locationStore.js';
 import type { GeocodingService } from '../services/geocoding.js';
-import type { AwcStationInfo, MetarObservation, TafForecast } from '../types/aviationWeather.js';
+import type {
+  AwcStationInfo,
+  GAirmetAdvisory,
+  MetarObservation,
+  PilotReport,
+  SigmetAdvisory,
+  TafForecast
+} from '../types/aviationWeather.js';
 import { InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { resolveLocationAsync, prependLocationLine, type LocationInput } from '../utils/locationResolver.js';
 import { validateStationId } from '../utils/validation.js';
@@ -31,6 +43,27 @@ import {
 } from '../utils/tafForecast.js';
 import { formatZulu, formatZuluRange } from '../utils/zuluTime.js';
 import { describeErrorForLogging, logger } from '../utils/logger.js';
+import {
+  MAX_HAZARD_ITEMS,
+  evaluateGAirmets,
+  evaluateSigmets,
+  formatGAirmetAltitude,
+  formatSigmetAltitude,
+  hazardGloss,
+  isOutsideGAirmetDomain,
+  type GAirmetMatch,
+  type UntestableGAirmet,
+  type UntestableReason,
+  type UntestableSigmet
+} from '../utils/aviationHazards.js';
+import {
+  PIREP_MAX_AGE_HOURS,
+  PIREP_RADIUS_KM,
+  PIREP_UPSTREAM_ROW_CEILING,
+  pirepSearchBox,
+  selectPireps,
+  type ListedPirep
+} from '../utils/pilotReports.js';
 
 export interface AviationHandlerResult {
   content: Array<{ type: string; text: string }>;
@@ -492,6 +525,408 @@ export function renderMetarSection(outcome: MetarOutcome): string {
 }
 
 // ---------------------------------------------------------------------------
+// Hazards (contract): SIGMETs and G-AIRMETs at the point
+// ---------------------------------------------------------------------------
+
+/** The most untestable advisories named one per line; the rest are counted (review codex-R1). */
+export const MAX_UNTESTABLE_LINES = 10;
+
+/** The closing sentence under a list of advisories that could not be tested (pinned whole). */
+export const UNTESTABLE_CLOSING_SENTENCE =
+  'These could not be tested against this point. This is not an all-clear for them.';
+
+/** GD5: true for any point, so it is safe beside every empty G-AIRMET result. */
+export const GAIRMET_DOMAIN_SENTENCE = 'G-AIRMETs cover the contiguous United States and its coastal waters only.';
+
+/** GD5: only for a point outside `GAIRMET_DOMAIN_BOX`, a superset, so "outside" is certain (G53). */
+export const GAIRMET_OUTSIDE_SENTENCE = `${GAIRMET_DOMAIN_SENTENCE} This point is outside that area, so this tool has no AIRMET information for it. This is not an all-clear. This tool reads no AIRMET product for Alaska, Hawaii or any other region.`;
+
+/** GD2 rule 0 (review R2). */
+export const GAIRMET_CYCLE_CHANGE_SENTENCE =
+  'The G-AIRMET feed is changing forecast cycles and its current snapshot is incomplete. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
+
+export const SIGMET_SOURCE_SENTENCE =
+  'The feed holds international SIGMETs as received by the US Aviation Weather Center, and not every flight information region sends them.';
+
+export const SIGMET_NO_CURRENT_SENTENCE =
+  'The SIGMET feed returned no currently valid advisories. Treat this as unconfirmed, not as an all-clear.';
+
+export const SIGMET_EMPTY_FEED_SENTENCE =
+  'The SIGMET feed returned no advisories at all. Treat this as unconfirmed, not as an all-clear.';
+
+export const SIGMET_OVERFLOW_SENTENCE =
+  'The SIGMET feed returned more advisories than this server evaluates. None were evaluated. This is not an all-clear.';
+
+export const GAIRMET_EMPTY_FEED_SENTENCE =
+  'The G-AIRMET feed returned no advisories at all. Treat this as unconfirmed, not as an all-clear.';
+
+export const GAIRMET_OVERFLOW_SENTENCE =
+  'The G-AIRMET feed returned more advisories than this server evaluates. None were evaluated. This is not an all-clear.';
+
+const GAIRMET_FORECAST_HOURS = [0, 3, 6] as const;
+
+/** A feed pull: its rows, or the error it failed with. */
+export type FeedOutcome<T> = { kind: 'ok'; rows: T[] } | { kind: 'failed'; error: unknown };
+
+function settledFeed<T>(settled: PromiseSettledResult<T[]>): FeedOutcome<T> {
+  return settled.status === 'fulfilled'
+    ? { kind: 'ok', rows: settled.value }
+    : { kind: 'failed', error: settled.reason };
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function nonEmptyText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+/** A hazard code verbatim, with its gloss beside it when one is known. */
+function hazardLabel(code: unknown): string {
+  const text = nonEmptyText(code);
+  if (text === undefined) {
+    return 'hazard not stated';
+  }
+  const gloss = hazardGloss(text);
+  return gloss !== undefined ? `${text} (${gloss})` : text;
+}
+
+/** Named untestable advisories: at most `MAX_UNTESTABLE_LINES`, then `and <n> more`. */
+function untestableLines(names: string[]): string[] {
+  const lines = names.slice(0, MAX_UNTESTABLE_LINES).map(name => `- ${name}`);
+  if (names.length > MAX_UNTESTABLE_LINES) {
+    lines.push(`- and ${names.length - MAX_UNTESTABLE_LINES} more`);
+  }
+  return [lines.join('\n'), UNTESTABLE_CLOSING_SENTENCE];
+}
+
+function untestableSigmetName(item: UntestableSigmet): string {
+  return [
+    item.firName ?? 'FIR not stated',
+    item.hazard ?? 'hazard not stated',
+    item.seriesId !== undefined ? `series ${item.seriesId}` : 'series not stated'
+  ].join(', ');
+}
+
+function untestableGAirmetName(item: UntestableGAirmet): string {
+  return [
+    item.product !== undefined ? `G-AIRMET ${item.product}` : 'G-AIRMET product not stated',
+    item.hazard ?? 'hazard not stated'
+  ].join(', ');
+}
+
+/** One warn per feed that left advisories untested; a `securityEvent` when a size cap did it. */
+function warnUntestable(feed: 'SIGMET' | 'G-AIRMET', untestable: ReadonlyArray<{ reason: UntestableReason }>): void {
+  if (untestable.length === 0) {
+    return;
+  }
+  const count = (reason: UntestableReason) => untestable.filter(item => item.reason === reason).length;
+  const bounds = count('bounds');
+  logger.warn(`${feed} advisories could not be tested against the point`, {
+    validity: count('validity'),
+    geometry: count('geometry'),
+    bounds,
+    ...(bounds > 0 ? { securityEvent: true } : {})
+  });
+}
+
+function sigmetMatchBlock(advisory: SigmetAdvisory): string {
+  const qualifier = nonEmptyText(advisory.qualifier);
+  const title = `**${hazardLabel(advisory.hazard)}${qualifier !== undefined ? `, ${qualifier}` : ''}**`;
+  const fir = nonEmptyText(advisory.firName);
+  const office = nonEmptyText(advisory.icaoId);
+  const series = nonEmptyText(advisory.seriesId);
+  const where = [
+    fir ?? 'FIR not stated',
+    office !== undefined ? `issued by ${office}` : undefined,
+    series !== undefined ? `series ${series}` : undefined
+  ].filter((part): part is string => part !== undefined);
+
+  const lines = [`${title} — ${where.join(', ')}`];
+  const altitude = formatSigmetAltitude(advisory);
+  if (altitude !== undefined) {
+    lines.push(`**Altitude:** ${altitude}`);
+  }
+  const valid =
+    isFiniteNumber(advisory.validTimeFrom) && isFiniteNumber(advisory.validTimeTo)
+      ? formatZuluRange(advisory.validTimeFrom * 1000, advisory.validTimeTo * 1000)
+      : undefined;
+  if (valid !== undefined) {
+    lines.push(`**Valid:** ${valid}`);
+  }
+  const raw = typeof advisory.rawSigmet === 'string' && advisory.rawSigmet.length > 0 ? advisory.rawSigmet : undefined;
+  if (raw !== undefined) {
+    lines.push('', fenceRawText(raw));
+  }
+  return lines.join('\n');
+}
+
+/** The SIGMET part's body (contract): never a categorical "none" from a failed or untestable feed. */
+export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude: number, longitude: number, now: Date): string {
+  if (outcome.kind === 'failed') {
+    return `SIGMETs could not be retrieved (${errorTextForCaller(outcome.error)}). This is not an all-clear.`;
+  }
+
+  const evaluation = evaluateSigmets(outcome.rows, latitude, longitude, now);
+  if (evaluation.status === 'empty-feed') {
+    return SIGMET_EMPTY_FEED_SENTENCE;
+  }
+  if (evaluation.status === 'overflow') {
+    logger.warn('SIGMET feed exceeds the evaluation cap; none evaluated', {
+      items: outcome.rows.length,
+      maxItems: MAX_HAZARD_ITEMS,
+      securityEvent: true
+    });
+    return SIGMET_OVERFLOW_SENTENCE;
+  }
+
+  warnUntestable('SIGMET', evaluation.untestable);
+  const blocks: string[] = evaluation.matches.map(sigmetMatchBlock);
+  const untestable = evaluation.untestable.map(untestableSigmetName);
+
+  if (evaluation.matches.length === 0) {
+    if (evaluation.currentCount === 0) {
+      blocks.push(SIGMET_NO_CURRENT_SENTENCE);
+    } else if (untestable.length > 0) {
+      blocks.push('No SIGMET with a usable area contains this point.');
+    } else {
+      blocks.push(
+        `No SIGMET contains this point. ${plural(evaluation.currentCount, 'SIGMET is', 'SIGMETs are')} current in the feed. ${SIGMET_SOURCE_SENTENCE}`
+      );
+    }
+  }
+  if (untestable.length > 0) {
+    blocks.push(...untestableLines(untestable));
+  }
+  return blocks.join('\n\n');
+}
+
+function gairmetMatchBlock(match: GAirmetMatch): string {
+  const advisory = match.advisory;
+  const product = nonEmptyText(advisory.product);
+  const details = [
+    product !== undefined ? `G-AIRMET ${product}` : 'G-AIRMET',
+    nonEmptyText(advisory.severity),
+    advisory.status === 'AMD' ? 'amended' : undefined
+  ].filter((part): part is string => part !== undefined);
+
+  const lines = [`**${hazardLabel(advisory.hazard)}** — ${details.join(', ')}`];
+  const altitude = formatGAirmetAltitude(advisory);
+  if (altitude !== undefined) {
+    lines.push(`**Altitude:** ${altitude}`);
+  }
+  const snapshot = formatZulu(match.snapshotMs);
+  if (snapshot !== undefined) {
+    lines.push(`**Snapshot valid:** ${snapshot}`);
+  }
+  const dueTo = nonEmptyText(advisory.due_to);
+  if (dueTo !== undefined) {
+    lines.push(`**Due to:** ${dueTo}`);
+  }
+  return lines.join('\n');
+}
+
+function snapshotText(ms: number | undefined): string {
+  return (ms !== undefined ? formatZulu(ms) : undefined) ?? 'at an unreadable time';
+}
+
+/** The G-AIRMET part's body (contract). Any one of the three pulls failing fails the part. */
+export function renderGAirmetPart(
+  pulls: ReadonlyArray<FeedOutcome<GAirmetAdvisory>>,
+  latitude: number,
+  longitude: number,
+  now: Date
+): string {
+  const failed = pulls.find(pull => pull.kind === 'failed');
+  if (failed !== undefined && failed.kind === 'failed') {
+    return `G-AIRMETs could not be retrieved (${errorTextForCaller(failed.error)}). This is not an all-clear.`;
+  }
+
+  const rows = pulls.flatMap(pull => (pull.kind === 'ok' ? pull.rows : []));
+  const outside = isOutsideGAirmetDomain(latitude, longitude);
+  const coverage = outside ? GAIRMET_OUTSIDE_SENTENCE : GAIRMET_DOMAIN_SENTENCE;
+  const evaluation = evaluateGAirmets(rows, latitude, longitude, now);
+
+  switch (evaluation.status) {
+    case 'empty-feed':
+      return [GAIRMET_EMPTY_FEED_SENTENCE, coverage].join('\n\n');
+    case 'overflow':
+      logger.warn('G-AIRMET feed exceeds the evaluation cap; none evaluated', {
+        items: rows.length,
+        maxItems: MAX_HAZARD_ITEMS,
+        securityEvent: true
+      });
+      return [GAIRMET_OVERFLOW_SENTENCE, coverage].join('\n\n');
+    case 'stale':
+      return [
+        evaluation.snapshotMs !== undefined
+          ? `The G-AIRMET feed is not current: its latest snapshot is valid ${snapshotText(evaluation.snapshotMs)}. This is not an all-clear.`
+          : 'The G-AIRMET feed is not current: no snapshot has a usable valid time. This is not an all-clear.',
+        coverage
+      ].join('\n\n');
+    default:
+      break;
+  }
+
+  warnUntestable('G-AIRMET', evaluation.untestable);
+  const blocks: string[] = [];
+  const untestable = evaluation.untestable.map(untestableGAirmetName);
+
+  if (evaluation.status === 'next-snapshot') {
+    blocks.push(
+      `No G-AIRMET snapshot is valid yet. The next one is valid ${snapshotText(evaluation.snapshotMs)}, and this part reads that one.`
+    );
+  }
+  blocks.push(...evaluation.matches.map(gairmetMatchBlock));
+
+  if (evaluation.status === 'cycle-change') {
+    if (untestable.length > 0) {
+      blocks.push(...untestableLines(untestable));
+    }
+    blocks.push(GAIRMET_CYCLE_CHANGE_SENTENCE);
+    if (evaluation.matches.length === 0) {
+      blocks.push(coverage);
+    }
+    return blocks.join('\n\n');
+  }
+
+  if (evaluation.matches.length > 0) {
+    if (untestable.length > 0) {
+      blocks.push(...untestableLines(untestable));
+    }
+    return blocks.join('\n\n');
+  }
+
+  const snapshot = snapshotText(evaluation.snapshotMs);
+  if (evaluation.areaCount === 0) {
+    blocks.push(
+      `The G-AIRMET feed returned no areas in the snapshot valid ${snapshot}. Treat this as unconfirmed, not as an all-clear.`
+    );
+    if (untestable.length > 0) {
+      blocks.push(...untestableLines(untestable));
+    }
+    blocks.push(coverage);
+  } else if (untestable.length > 0) {
+    blocks.push('No G-AIRMET with a usable area contains this point.', ...untestableLines(untestable), coverage);
+  } else if (outside) {
+    blocks.push(GAIRMET_OUTSIDE_SENTENCE);
+  } else {
+    blocks.push(
+      `No G-AIRMET contains this point in the snapshot valid ${snapshot} (${plural(evaluation.areaCount, 'area', 'areas')} in that snapshot). ${GAIRMET_DOMAIN_SENTENCE}`
+    );
+  }
+  return blocks.join('\n\n');
+}
+
+/** The `## Hazards at this point` section: SIGMETs, then G-AIRMETs. */
+export function renderHazardsSection(
+  sigmets: FeedOutcome<SigmetAdvisory>,
+  gairmets: ReadonlyArray<FeedOutcome<GAirmetAdvisory>>,
+  reference: AviationReference,
+  now: Date
+): string {
+  return [
+    '## Hazards at this point',
+    '### SIGMETs',
+    renderSigmetPart(sigmets, reference.latitude, reference.longitude, now),
+    '### G-AIRMETs',
+    renderGAirmetPart(gairmets, reference.latitude, reference.longitude, now)
+  ].join('\n\n');
+}
+
+// ---------------------------------------------------------------------------
+// PIREPs (garnish)
+// ---------------------------------------------------------------------------
+
+export const PIREP_FAILURE_LINE = 'Pilot reports could not be retrieved.';
+
+export const PIREP_NONE_SENTENCE = `None reported within ${Math.round(PIREP_RADIUS_KM / KM_PER_NM)} nm in the last ${PIREP_MAX_AGE_HOURS} hours. A PIREP is one aircraft's report, so none reported says nothing about conditions.`;
+
+export const PIREP_CEILING_SENTENCE = `The pilot report feed returned its maximum of ${PIREP_UPSTREAM_ROW_CEILING} reports for this area, so older reports may be missing.`;
+
+export type PirepOutcome = { kind: 'ok'; rows: PilotReport[]; atCeiling: boolean } | { kind: 'failed' };
+
+/**
+ * Pilot reports around the point: every slice of `pirepSearchBox` (two near +-180, codex-R2c),
+ * merged before selection. A failure of any slice is a failure of the part. The upstream ceiling
+ * is per request, so it is read per slice, not from the merged count.
+ */
+export async function fetchPireps(
+  aviationWeatherService: AviationWeatherService,
+  latitude: number,
+  longitude: number
+): Promise<PirepOutcome> {
+  try {
+    const boxes = pirepSearchBox(latitude, longitude);
+    const slices = await Promise.all(
+      boxes.map(box => aviationWeatherService.getPirepsInBoundingBox(box, PIREP_MAX_AGE_HOURS))
+    );
+    const seen = new Set<string>();
+    const rows: PilotReport[] = [];
+    for (const slice of slices) {
+      for (const row of slice) {
+        // A report on the shared +-180 edge can come back in both slices.
+        const key = JSON.stringify([row.obsTime, row.lat, row.lon, row.rawOb]);
+        if (!seen.has(key)) {
+          seen.add(key);
+          rows.push(row);
+        }
+      }
+    }
+    return {
+      kind: 'ok',
+      rows,
+      atCeiling: slices.some(slice => slice.length >= PIREP_UPSTREAM_ROW_CEILING)
+    };
+  } catch (error) {
+    logger.warn('Pilot report lookup failed', { error: describeErrorForLogging(error) });
+    return { kind: 'failed' };
+  }
+}
+
+function pirepBlock(report: ListedPirep): string {
+  const facts = [
+    `${Math.round(report.distanceNm)} nm ${report.bearing}`,
+    report.flightLevel !== undefined ? formatHeightFt(report.flightLevel * 100) : undefined,
+    report.aircraft
+  ].filter((part): part is string => part !== undefined);
+  const hazards = [
+    report.turbulence !== undefined ? `turbulence ${report.turbulence}` : undefined,
+    report.icing !== undefined ? `icing ${report.icing}` : undefined,
+    report.urgent ? '**URGENT**' : undefined
+  ].filter((part): part is string => part !== undefined);
+  const time = formatZulu(report.obsMs) ?? 'time not stated';
+  const line = `- **${time}** — ${[facts.join(', '), ...hazards].join('; ')}`;
+  return report.raw.length > 0 ? `${line}\n\n${fenceRawText(report.raw)}` : line;
+}
+
+/** The `## Pilot reports (PIREPs)` section. Garnish: a failure is one line. */
+export function renderPirepSection(outcome: PirepOutcome, reference: AviationReference, now: Date): string {
+  const heading = '## Pilot reports (PIREPs)';
+  if (outcome.kind === 'failed') {
+    return [heading, PIREP_FAILURE_LINE].join('\n\n');
+  }
+  const selection = selectPireps(outcome.rows, reference.latitude, reference.longitude, now);
+  const blocks = [heading];
+  if (selection.listed.length === 0) {
+    blocks.push(PIREP_NONE_SENTENCE);
+  } else {
+    blocks.push(...selection.listed.map(pirepBlock));
+    if (selection.moreCount > 0) {
+      blocks.push(`${selection.moreCount} more within range, not shown.`);
+    }
+  }
+  if (selection.unusable > 0) {
+    blocks.push(`${plural(selection.unusable, 'report', 'reports')} without a usable time or position left out.`);
+  }
+  if (outcome.atCeiling) {
+    blocks.push(PIREP_CEILING_SENTENCE);
+  }
+  return blocks.join('\n\n');
+}
+
+// ---------------------------------------------------------------------------
 // The handler
 // ---------------------------------------------------------------------------
 
@@ -506,6 +941,28 @@ export function renderAviationHeader(reference: AviationReference): string {
     : `# Aviation Weather — ${reference.station}`;
 }
 
+/** The TAF chain, then the chosen airport's METAR. Never rejects. */
+async function tafAndMetar(
+  aviationWeatherService: AviationWeatherService,
+  reference: AviationReference,
+  now: Date
+): Promise<{ taf: TafOutcome; metar?: MetarOutcome }> {
+  const taf = await runTafChain(aviationWeatherService, reference, now);
+  // The METAR lookup re-checks the identifier; a TAF row with an odd one gets no METAR section
+  // rather than a misleading "could not be retrieved".
+  const icao = tafAirport(taf);
+  if (icao === undefined || !/^[A-Z0-9]{4}$/.test(icao)) {
+    return { taf };
+  }
+  return { taf, metar: await fetchStationMetar(aviationWeatherService, icao) };
+}
+
+function logFeedFailure(feed: string, outcome: FeedOutcome<unknown>): void {
+  if (outcome.kind === 'failed') {
+    logger.warn(`${feed} feed could not be retrieved`, { error: describeErrorForLogging(outcome.error) });
+  }
+}
+
 export async function handleGetAviationWeather(
   args: unknown,
   aviationWeatherService: AviationWeatherService,
@@ -514,19 +971,47 @@ export async function handleGetAviationWeather(
   now: () => Date = () => new Date()
 ): Promise<AviationHandlerResult> {
   const reference = await resolveAviationReference(args, aviationWeatherService, locationStore, geocodingService);
-  const tafOutcome = await runTafChain(aviationWeatherService, reference, now());
+  const at = now();
 
-  const sections = [renderAviationHeader(reference), renderTafSection(tafOutcome, reference)];
+  // Every source at once. The TAF chain and the PIREP fetch never reject; the hazard feeds are
+  // contract sources whose rejection becomes a "could not be retrieved" line, never "none".
+  const [tafSettled, pirepSettled, sigmetSettled, ...gairmetSettled] = await Promise.allSettled([
+    tafAndMetar(aviationWeatherService, reference, at),
+    fetchPireps(aviationWeatherService, reference.latitude, reference.longitude),
+    (async () => aviationWeatherService.getSigmets())(),
+    ...GAIRMET_FORECAST_HOURS.map(hour => (async () => aviationWeatherService.getGAirmets(hour))())
+  ]);
 
-  // The METAR lookup re-checks the identifier; a TAF row with an odd one gets no METAR section
-  // rather than a misleading "could not be retrieved".
-  const icao = tafAirport(tafOutcome);
-  if (icao !== undefined && /^[A-Z0-9]{4}$/.test(icao)) {
-    sections.push(renderMetarSection(await fetchStationMetar(aviationWeatherService, icao)));
+  const tafResult: { taf: TafOutcome; metar?: MetarOutcome } =
+    tafSettled.status === 'fulfilled' ? tafSettled.value : { taf: { kind: 'failed', error: tafSettled.reason } };
+  const { taf: tafOutcome, metar: metarOutcome } = tafResult;
+  const pirepOutcome: PirepOutcome = pirepSettled.status === 'fulfilled' ? pirepSettled.value : { kind: 'failed' };
+  const sigmets = settledFeed(sigmetSettled);
+  const gairmets = gairmetSettled.map(settledFeed);
+  logFeedFailure('SIGMET', sigmets);
+  gairmets.forEach(pull => logFeedFailure('G-AIRMET', pull));
+
+  const sections = [
+    renderAviationHeader(reference),
+    renderHazardsSection(sigmets, gairmets, reference, at),
+    renderTafSection(tafOutcome, reference)
+  ];
+  if (metarOutcome !== undefined) {
+    sections.push(renderMetarSection(metarOutcome));
   }
-
-  sections.push(renderAviationFooter());
+  sections.push(renderPirepSection(pirepOutcome, reference, at), renderAviationFooter());
 
   const result: AviationHandlerResult = { content: [{ type: 'text', text: sections.join('\n\n') }] };
+
+  // GD4: the reply is nothing but error lines only when every contract source and the PIREPs failed.
+  if (
+    tafOutcome.kind === 'failed' &&
+    sigmets.kind === 'failed' &&
+    gairmets.some(pull => pull.kind === 'failed') &&
+    pirepOutcome.kind === 'failed'
+  ) {
+    result.isError = true;
+  }
+
   return reference.resolved !== undefined ? prependLocationLine(result, reference.resolved) : result;
 }
