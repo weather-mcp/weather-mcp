@@ -14,6 +14,8 @@
  * - ENABLED_TOOLS=-alerts                  # Modifiers alone adjust the default basic preset
  */
 
+import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
+
 /**
  * Available tool names in the Weather MCP Server
  */
@@ -42,6 +44,45 @@ export const TOOL_NAMES = [
 ] as const;
 
 export type ToolName = typeof TOOL_NAMES[number];
+
+/**
+ * Per-tool display title and MCP behaviour annotations, spread into each entry of
+ * TOOL_DEFINITIONS (src/server/weatherServer.ts) so they reach `tools/list` as written.
+ *
+ * Record<ToolName, …> makes completeness a compile error. A tool with no entry would ship
+ * with the spec defaults (`readOnlyHint: false`, `destructiveHint: true`), which tell a client
+ * that a weather lookup may be a destructive write. `destructiveHint` and `idempotentHint` are
+ * omitted on read-only tools: the spec gives them meaning only when `readOnlyHint` is false.
+ * The hints are advisory; a client decides what to do with them. Each entry is its own object,
+ * so a later edit to one tool cannot change a neighbour.
+ */
+export const TOOL_METADATA: Record<ToolName, { title: string; annotations: ToolAnnotations }> = {
+  get_forecast: { title: 'Weather Forecast', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_current_conditions: { title: 'Current Conditions', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_alerts: { title: 'Weather Alerts', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_historical_weather: { title: 'Historical Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_weather_summary: { title: 'Weather Summary', annotations: { readOnlyHint: true, openWorldHint: true } },
+  check_service_status: { title: 'Service Status', annotations: { readOnlyHint: true, openWorldHint: true } },
+  search_location: { title: 'Search Location', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_air_quality: { title: 'Air Quality', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_marine_conditions: { title: 'Marine Conditions', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_weather_imagery: { title: 'Weather Imagery', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_lightning_activity: { title: 'Lightning Activity', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_river_conditions: { title: 'River Conditions', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_wildfire_info: { title: 'Wildfire Info', annotations: { readOnlyHint: true, openWorldHint: true } },
+  // Overwrites an existing alias and clears a field on an explicit "", so not additive-only;
+  // geocodes location_query against external services; a repeat call rewrites updated_at.
+  save_location: {
+    title: 'Save Location',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  },
+  list_saved_locations: { title: 'List Saved Locations', annotations: { readOnlyHint: true, openWorldHint: false } },
+  get_saved_location: { title: 'Get Saved Location', annotations: { readOnlyHint: true, openWorldHint: false } },
+  remove_saved_location: {
+    title: 'Remove Saved Location',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
+  }
+};
 
 /**
  * Tool presets for easy configuration
@@ -304,12 +345,13 @@ export const PRESETS = TOOL_PRESETS;
  * Every MCP client puts this payload into model context on every turn, so it is
  * a standing context cost. Each value is the measured payload rounded up to the
  * next 1,000 bytes, so growth past it is a deliberate edit of this file rather
- * than a description that quietly grew. Measured 2026-09-23 in UTF-8 bytes
+ * than a description that quietly grew. Measured 2026-11-28 in UTF-8 bytes
  * (Buffer.byteLength, not String.length — the descriptions carry em-dashes, and
- * a code-unit count under-reports): basic 13,212, full 31,055. Raised from
- * 13,000 / 31,000 on purpose, for get_weather_summary's declared `source`.
+ * a code-unit count under-reports): basic 13,861, full 32,970. `full` raised from
+ * 32,000 on purpose, for the per-tool `title` and `annotations` (TOOL_METADATA,
+ * plan-tool-annotations); `basic` stayed inside 14,000.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 14000,
-  full: 32000,
+  full: 33000,
 };
