@@ -118,7 +118,8 @@ src/
 ├── config/
 │   ├── cache.ts             # Cache TTLs + CACHE_*/API_TIMEOUT_MS parsing
 │   ├── units.ts             # WEATHER_UNITS and per-unit overrides
-│   ├── tools.ts             # ENABLED_TOOLS presets (basic/standard/full), tool names, and
+│   ├── tools.ts             # ENABLED_TOOLS presets (basic/standard/full), tool names,
+│   │                        #   TOOL_METADATA (per-tool display title + MCP annotations, spread into TOOL_DEFINITIONS), and
 │   │                        #   TOOLS_LIST_BYTE_BUDGET — the tools/list size ceiling per preset
 │   ├── defaultLocation.ts   # WEATHER_DEFAULT_LOCATION
 │   ├── http.ts              # WEATHER_HTTP_* / WEATHER_OAUTH_* parsing for the HTTP entry (pure; returns a result, never warns)
@@ -784,7 +785,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.36.14 — Production Ready ✅
-- **Test Coverage:** 6,434 tests, 100% pass rate
+- **Test Coverage:** 6,440 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

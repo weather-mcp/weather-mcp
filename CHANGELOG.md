@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Tools carry display titles and approval hints.** Every tool now declares a display title, such as `Weather Forecast` for `get_forecast`, and MCP annotations that say what a call does. The 15 tools that only fetch data are marked read-only. The two tools that change saved locations, `save_location` and `remove_saved_location`, are marked destructive, so a client can ask before those two and not before a weather lookup. The `tools/list` answer grows by 500 bytes on the default `basic` preset (to 13,861) and by 1,524 bytes on `full` (to 32,970). (`src/config/tools.ts`, `src/server/weatherServer.ts`)
+
 ## [1.36.14] - 2026-11-28
 
 When `get_weather_imagery` could not build a composite radar map because a map tile failed to download, the server log carried the HTTP library's own error text, and for a base-map tile the tile's map address too. Every other upstream client already logs a short fixed reason for these failures. The two imagery tile fetches now do the same.
