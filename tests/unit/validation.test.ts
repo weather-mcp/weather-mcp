@@ -11,6 +11,7 @@ import {
   validateOptionalBoolean,
   validateHistoricalWeatherParams,
   validateDetail,
+  validateStationId,
 } from '../../src/utils/validation.js';
 import { FormatConstants } from '../../src/config/displayThresholds.js';
 
@@ -437,5 +438,66 @@ describe('Validation Utilities', () => {
     it('rejects a non-string value', () => {
       expect(() => validateDetail(3 as unknown)).toThrow(/string/i);
     });
+  });
+});
+
+// get_aviation_weather `station` (plan-aviation-weather-tool T2). The length rows are
+// literal strings, never built from a shared constant (G160).
+describe('validateStationId', () => {
+  it('accepts a four-character identifier and returns it upper-cased', () => {
+    expect(validateStationId('KJFK')).toBe('KJFK');
+    expect(validateStationId('K1A2')).toBe('K1A2');
+  });
+
+  it('upper-cases a lower-case identifier', () => {
+    expect(validateStationId('egll')).toBe('EGLL');
+  });
+
+  it('trims surrounding whitespace', () => {
+    expect(validateStationId(' kjfk ')).toBe('KJFK');
+    expect(validateStationId('\tEGLL\n')).toBe('EGLL');
+  });
+
+  it('treats undefined, null and an empty or blank string as omitted', () => {
+    expect(validateStationId(undefined)).toBeUndefined();
+    expect(validateStationId(null)).toBeUndefined();
+    expect(validateStationId('')).toBeUndefined();
+    expect(validateStationId('   ')).toBeUndefined();
+  });
+
+  it('rejects three and five characters', () => {
+    expect(() => validateStationId('KJF')).toThrow(/four-character ICAO/);
+    expect(() => validateStationId('KJFKX')).toThrow(/four-character ICAO/);
+  });
+
+  it('rejects a URL metacharacter and a second station', () => {
+    expect(() => validateStationId('KJ-K')).toThrow(/four-character ICAO/);
+    expect(() => validateStationId('KJFK,EGLL')).toThrow(/four-character ICAO/);
+    expect(() => validateStationId('KJ&K')).toThrow(/four-character ICAO/);
+    expect(() => validateStationId('KJ K')).toThrow(/four-character ICAO/);
+  });
+
+  it('rejects a non-ASCII letter, including one that upper-cases onto ASCII', () => {
+    // U+FF2B FULLWIDTH LATIN CAPITAL LETTER K
+    expect(() => validateStationId('ＫJFK')).toThrow(/four-character ICAO/);
+    // U+0131 dotless i and U+017F long s upper-case to ASCII 'I' and 'S'
+    expect(() => validateStationId('KıJK')).toThrow(/four-character ICAO/);
+    expect(() => validateStationId('KſJK')).toThrow(/four-character ICAO/);
+  });
+
+  it('quotes at most the first 16 characters of a rejected value', () => {
+    const long = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    expect(() => validateStationId(long)).toThrow(
+      'Invalid station: "ABCDEFGHIJKLMNOP". Must be a four-character ICAO airport identifier, for example KJFK or EGLL.'
+    );
+  });
+
+  it('rejects a number and an object as non-strings', () => {
+    expect(() => validateStationId(1234)).toThrow(
+      'Invalid station: must be a string, received number'
+    );
+    expect(() => validateStationId({ id: 'KJFK' })).toThrow(
+      'Invalid station: must be a string, received object'
+    );
   });
 });

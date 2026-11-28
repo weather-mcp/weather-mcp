@@ -210,6 +210,43 @@ export function validateOptionalBoolean(
 }
 
 /**
+ * Validate an optional ICAO station identifier (`get_aviation_weather`'s `station`).
+ *
+ * The accepted set is the whole defence for the AWC `ids=` query value: exactly four
+ * ASCII letters or digits. No comma (a second station), no URL metacharacter and no
+ * non-ASCII letter passes. The pattern is tested on the trimmed input *before*
+ * upper-casing, because `toUpperCase` maps some non-ASCII letters onto ASCII
+ * (`'ı'` → `'I'`, `'ſ'` → `'S'`), and those must be refused, not normalised.
+ *
+ * @param value - Value to validate (from tool args)
+ * @returns The upper-cased identifier, or `undefined` when omitted (`undefined`,
+ *   `null`, or a string that is empty after trimming — empty means omitted)
+ * @throws {Error} If value is present and not a four-character identifier
+ */
+export function validateStationId(value: unknown): string | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  if (typeof value !== 'string') {
+    throw new Error(`Invalid station: must be a string, received ${typeof value}`);
+  }
+
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return undefined;
+  }
+
+  if (!/^[A-Za-z0-9]{4}$/.test(trimmed)) {
+    throw new Error(
+      `Invalid station: "${trimmed.slice(0, 16)}". Must be a four-character ICAO airport identifier, for example KJFK or EGLL.`
+    );
+  }
+
+  return trimmed.toUpperCase();
+}
+
+/**
  * Validate historical weather parameters
  * @param args - Arguments object
  * @returns Validated parameters
