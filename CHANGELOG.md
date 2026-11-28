@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.37.1] - 2026-11-28
+
+The heat-stress (WBGT) line uses an estimate that assumes full sun. At night or under a fully clouded sky that assumption is false, yet the line carried the same caveat at 22:45 as at noon, so its most alarming bands appeared after dark with nothing to say they likely overstated the stress. The line now says so when the weather source reports night or an overcast sky.
+
+### Changed
+
+- **The heat-stress line says when its full-sun assumption does not hold.** The estimated WBGT assumes full sun, so it most often shows its highest bands after dark, when that assumption is least true. When the source reports night or an overcast sky at observation time, the line's caveat now says so and says the actual heat stress is likely lower than estimated. Night is Open-Meteo's day flag, or on the NOAA path the sun below the horizon at the observation's time. Overcast is a NOAA `OVC` cloud layer, or Open-Meteo cloud cover at 94 % or more. The band, the WBGT figure and the action clause do not change. (`src/handlers/currentConditionsHandler.ts`, `src/utils/thermalStress.ts`, `src/utils/astronomy.ts`)
+
 ## [1.37.0] - 2026-11-28
 
 MCP clients showed every tool by its code name, such as `get_weather_summary`, and had no way to tell a weather lookup from a tool that changes your saved locations. Under the MCP defaults, a client had to treat every one of the 17 tools as a possible destructive write. Each tool now says what it is called and what a call does, so a client can label it plainly and ask before only the two calls that change something.
@@ -2676,7 +2684,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.1...HEAD
+[1.37.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.0...v1.37.1
 [1.37.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.14...v1.37.0
 [1.36.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.13...v1.36.14
 [1.36.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.12...v1.36.13

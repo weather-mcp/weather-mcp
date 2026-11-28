@@ -57,8 +57,11 @@ import {
   calculateWindChillF,
   getFrostbiteRisk,
   calculateSimplifiedWbgtF,
-  getWbgtCategory
+  getWbgtCategory,
+  wbgtSunExposure,
+  type SunExposure
 } from '../utils/thermalStress.js';
+import { isSunUp } from '../utils/astronomy.js';
 import { milesToKm } from '../utils/distance.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -305,6 +308,22 @@ function formatFahrenheitInPrefs(valueF: number, prefs: UnitPreferences): string
   return `${Math.round(shown)}${temperatureLabel(prefs)}`;
 }
 
+/** The WBGT line's caveat when nothing says the full-sun assumption fails. */
+const WBGT_FULL_SUN_CAVEAT =
+  '*Estimated from temperature and humidity assuming full sun; thresholds vary with acclimatization.*';
+
+/**
+ * The WBGT line's caveat when the source reports the sun down or the sky
+ * overcast at observation time. "At observation time", not "now": a NOAA
+ * observation can be hours old and the Open-Meteo value is a model step.
+ */
+const WBGT_SUN_CAVEATS: Record<'night' | 'overcast', string> = {
+  night:
+    '*Estimated from temperature and humidity assuming full sun, but the sun was down at observation time, so actual heat stress is likely lower than estimated. Thresholds vary with acclimatization.*',
+  overcast:
+    '*Estimated from temperature and humidity assuming full sun, but the sky was overcast at observation time, so actual heat stress is likely lower than estimated. Thresholds vary with acclimatization.*'
+};
+
 /**
  * Render the thermal-stress safety lines shared by both current-conditions
  * paths (design D4/D5): frostbite time-to-onset on the cold side, an
@@ -330,13 +349,18 @@ function formatFahrenheitInPrefs(valueF: number, prefs: UnitPreferences): string
  *   `'windChill'` when the line must echo a real wind chill, `'airTempCalm'`
  *   when the calm-air carve-out substituted the air temperature — which is
  *   named as such rather than as a "wind chill", because it is not one
+ * @param sunExposure Why the full-sun WBGT estimate probably overstates the
+ *   stress at observation time (`'night'` / `'overcast'`), or `null`/absent
+ *   when that is not known — which renders the unchanged caveat. It only
+ *   selects the caveat; the band, number and action clause never change.
  */
 function formatThermalStress(
   effectiveWindChillF: number | null,
   tempF: number,
   relativeHumidity: number | null,
   prefs: UnitPreferences,
-  basis: FrostbiteBasis
+  basis: FrostbiteBasis,
+  sunExposure?: SunExposure
 ): string {
   let output = '';
 
@@ -381,7 +405,8 @@ function formatThermalStress(
           // The band descriptions are written as standalone sentences; here
           // the clause follows a dash mid-sentence.
           const action = category.description.charAt(0).toLowerCase() + category.description.slice(1);
-          output += `🥵 **Heat stress (${category.level}):** estimated WBGT ${formatFahrenheitInPrefs(roundedWbgtF, prefs)} — ${action} *Estimated from temperature and humidity assuming full sun; thresholds vary with acclimatization.*\n`;
+          const caveat = (sunExposure ? WBGT_SUN_CAVEATS[sunExposure] : undefined) ?? WBGT_FULL_SUN_CAVEAT;
+          output += `🥵 **Heat stress (${category.level}):** estimated WBGT ${formatFahrenheitInPrefs(roundedWbgtF, prefs)} — ${action} ${caveat}\n`;
         }
       }
     }
@@ -564,12 +589,27 @@ async function formatNOAACurrentConditions(
 
     // Safety context sits adjacent to the number it qualifies (D5). The band's
     // basis is echoed unless the Feels Like (Wind Chill) line above shows it.
+    // Is the WBGT line's full-sun assumption known to fail? Decided at the
+    // observation's own timestamp (it can be hours old), for the requested
+    // point. Overcast is an OVC layer (8 oktas); no layers is unknown, not
+    // clear — a station without a ceilometer reports none.
+    const observedAt = typeof props.timestamp === 'string' ? Date.parse(props.timestamp) : NaN;
+    const noaaSunUp = Number.isFinite(observedAt)
+      ? isSunUp(latitude, longitude, new Date(observedAt))
+      : null;
+    const reportedLayers = (props.cloudLayers ?? []).filter(
+      layer => typeof layer.amount === 'string' && layer.amount !== ''
+    );
+    const noaaOvercast =
+      reportedLayers.length === 0 ? null : reportedLayers.some(layer => layer.amount === 'OVC');
+
     output += formatThermalStress(
       effectiveWindChillF,
       tempF,
       props.relativeHumidity.value,
       prefs,
-      basis
+      basis,
+      wbgtSunExposure({ sunUp: noaaSunUp, overcast: noaaOvercast })
     );
   }
 
@@ -1093,7 +1133,15 @@ async function formatOpenMeteoCurrentConditions(
         ? 'windChill'
         : thermalWindMph !== null
           ? 'airTempCalm'
-          : 'airTempNoWind'
+          : 'airTempNoWind',
+      wbgtSunExposure({
+        sunUp: current.is_day === 0 ? false : current.is_day === 1 ? true : null,
+        // Overcast = 8 oktas: percent rounded to the nearest eighth (7.5/8 = 93.75 %).
+        overcast:
+          typeof current.cloud_cover === 'number' && Number.isFinite(current.cloud_cover)
+            ? current.cloud_cover >= 94
+            : null
+      })
     );
   }
 

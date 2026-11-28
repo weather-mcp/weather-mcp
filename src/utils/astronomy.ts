@@ -159,6 +159,23 @@ export function computeDayAstronomy(
   };
 }
 
+/** Geometric altitude of the Sun's centre at sunrise/sunset: 34′ refraction + 16′ semidiameter. */
+const SUNRISE_GEOMETRIC_ALTITUDE_DEG = -0.833;
+
+/**
+ * Is the Sun up at this place and instant? Uses the conventional sunrise/sunset
+ * definition (centre of the Sun 0.833° below the geometric horizon), the same
+ * one the almanac's Sunrise/Sunset lines use. Pure; does not validate its
+ * inputs — callers pass validated coordinates and a finite `Date`.
+ */
+export function isSunUp(latitude: number, longitude: number, instant: Date): boolean {
+  const observer = new Astronomy.Observer(latitude, longitude, 0);
+  const time = new Astronomy.AstroTime(instant);
+  const equator = Astronomy.Equator(Astronomy.Body.Sun, time, observer, true, true);
+  const horizon = Astronomy.Horizon(time, observer, equator.ra, equator.dec);
+  return horizon.altitude > SUNRISE_GEOMETRIC_ALTITUDE_DEG;
+}
+
 /**
  * Find the next full moon and next new moon after `from`.
  * Iterates the lunar quarter sequence (new=0, first=1, full=2, third=3);

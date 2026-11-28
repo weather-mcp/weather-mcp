@@ -1913,6 +1913,16 @@ scratch driver that imports from `src/` or `dist/` and contains no
 
 ---
 
+**Broadened 2026-11-28** (`8f146c8`, wbgt-sun-qualifier T3) — the inverse case: a
+**child that died at once looks like a server that hangs.** A live driver spawned
+`node dist/index.js` with a temp `cwd` (per [G173]) and `stdio: [..., 'ignore']`
+for stderr. The relative script path resolved against the temp directory, so
+every child exited with `Cannot find module` before it read a byte. The parent
+waited out its 90 s timeout on each of twelve probes, which read as slow
+upstreams. **Rule addition:** spawn with an absolute path (`path.resolve`), and
+watch the child's `exit` event so the driver fails at once with the code. Inherit
+stderr on the first run of any new driver.
+
 ## G38 — `FORCE_COLOR` makes `check-doc-versions.sh` fail a check that is actually passing
 
 **Trigger:** running `./scripts/check-doc-versions.sh` from inside an agent

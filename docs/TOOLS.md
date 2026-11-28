@@ -406,6 +406,15 @@ are likewise a project heuristic, since acclimatization genuinely shifts them.
 Both numbers are **computed by this server**, not observed or agency-published,
 and the heat line carries that caveat inline.
 
+**Night and overcast.** When the source reports that the full-sun assumption did
+not hold at observation time, the heat line's caveat says so and says the actual
+heat stress is likely lower than estimated. Night is Open-Meteo's `is_day` flag,
+or on the NOAA path the sun below the horizon at the observation's timestamp.
+Overcast is a NOAA `OVC` cloud layer, or Open-Meteo cloud cover at 94 % or more
+(8 oktas). When it is both, the caveat names night. When the source does not
+report the signal, the caveat is unchanged. The band itself is never adjusted:
+the level, the WBGT figure and the action clause are the same either way.
+
 **Which value drives the band.** On the US path a station-published wind chill
 drives both the band and the display, so the risk statement always matches the
 `Feels Like (Wind Chill)` number above it; absent one, the index is computed
