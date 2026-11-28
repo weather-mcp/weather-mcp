@@ -154,7 +154,7 @@ src/
 8. **A rendered coverage claim needs both signals — country *and* geography.** OSM resolves every US territory to `us` at country zoom, so a country set alone cannot tell Puerto Rico (gauged) from Guam (not), and `isInUS` alone cannot tell the US from Toronto. `get_river_conditions` requires both. Promoting a routing heuristic to a claim the user reads also inherits every edge it was previously allowed to get wrong, so widen the boxes to the jurisdiction's real extent when you do it (`src/utils/geography.ts`, GOTCHAS G53)
 9. **The HTTP entry's stage stack is ordered, and the order is the security model.** `src/server/httpApp.ts` builds, in this order: `GET /healthz` (constant body, ahead of host validation so a proxy probe answers) → the SDK's host-header validation → `mcpAuthMetadataRouter` (RFC 9728, unauthenticated) → on the MCP route, every method: access log → missing-token classifier → `requireBearerAuth` → `POST` only: `express.json` with a 256 KB limit → a fresh `Server` and stateless transport per request → any other method 405 → a final error handler, so express never reaches its default handler (which prints `err.stack`). A new middleware goes into that order, or its plan says why
 
-## Key Features (17 MCP Tools)
+## Key Features (18 MCP Tools)
 
 All location-based tools accept coordinates, a saved `location_name`, or a
 free-text `city_name` (geocoded on demand) — see [Currently Supported Tools](#currently-supported-tools).
@@ -791,7 +791,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.37.1 — Production Ready ✅
-- **Test Coverage:** 6,480 tests, 100% pass rate
+- **Test Coverage:** 6,918 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

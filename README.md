@@ -3,10 +3,10 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-6%2C480%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-6%2C918%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
-**Give your AI assistant real weather data — 17 tools, zero API keys, zero signup, zero cost.**
+**Give your AI assistant real weather data — 18 tools, zero API keys, zero signup, zero cost.**
 
 Weather MCP is a [Model Context Protocol](https://modelcontextprotocol.io) server that connects AI assistants (Claude, Cursor, Cline, Zed, and any other MCP client) to live weather data: forecasts, current conditions, alerts, air quality, marine conditions, lightning, radar, rivers, wildfires, and 85+ years of historical weather. It's built entirely on free public data sources — NOAA, Open-Meteo, MET Norway, USGS, NIFC, NASA FIRMS, RainViewer, and Blitzortung.org — so there is nothing to sign up for and no key to paste in. (A few optional keys unlock extras — see [Optional API keys](#optional-api-keys) — but no tool ever requires one.)
 
@@ -58,15 +58,15 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 6,480 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 6,918 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
-- **Breadth** — 17 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
+- **Breadth** — 18 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
 The tradeoff is honest: US data (NOAA) is richer than international data (Open-Meteo), some tools are US-only, and free APIs come with fair-use rate limits. See [Coverage & Limitations](#coverage--limitations).
 
 ## Tools
 
-All 17 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
+All 18 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 
 | Tool | What it does | Coverage |
 |------|-------------|----------|
@@ -230,12 +230,12 @@ Control which tools are exposed to reduce context overhead:
 | `basic` (default) | weather_summary, forecast, current_conditions, alerts, search_location, check_service_status |
 | `standard` | basic + historical_weather, air_quality, and saved-location tools |
 | `full` | everything — standard + marine, imagery, lightning, rivers, wildfire (same as `all`) |
-| `all` | all 17 tools |
+| `all` | all 18 tools |
 
 **Context cost.** Every MCP client puts the `tools/list` result into model context on
 every turn, so the preset you choose is a standing cost on every request. Measured on
 the built server: `basic` **13,861 bytes** (~3.5k tokens), `standard` **22,682** (~5.7k),
-`full`/`all` **32,970** (~8.2k). It scales with the number of **tools**, not the number of
+`full`/`all` **34,617** (~8.7k). It scales with the number of **tools**, not the number of
 data sources — adding Japan and India as alert authorities added zero tools and zero bytes.
 
 Each tool also carries a display title ("Weather Forecast") and MCP behaviour hints: 15 tools
@@ -296,7 +296,7 @@ For caching architecture details, see [.github/CACHING.md](./.github/CACHING.md)
 
 ## Optional API keys
 
-**The default is the product.** Every one of the 17 tools works with zero keys,
+**The default is the product.** Every one of the 18 tools works with zero keys,
 zero signup, and zero cost — that is the configuration this project is built
 around and the one most people should use. If that's you, you can skip this
 section entirely.
@@ -404,7 +404,7 @@ npm run build          # Compile TypeScript
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 6,480 tests
+npm test && npm run test:live   # Run all 6,918 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```
@@ -429,7 +429,7 @@ To report a vulnerability, see [SECURITY.md](./SECURITY.md).
 ## Documentation
 
 - **[Examples](./examples/)** — realistic sessions in cities around the world: prompt → assistant answer → verbatim server output
-- **[Tool Reference](./docs/TOOLS.md)** — all 17 tools: parameters, examples, sample output
+- **[Tool Reference](./docs/TOOLS.md)** — all 18 tools: parameters, examples, sample output
 - **[Client Setup](./docs/CLIENT_SETUP.md)** — step-by-step for 8 MCP clients
 - **[Remote Hosting](./docs/REMOTE_HOSTING.md)** — run `weather-mcp-http` behind your own OAuth authorization server
 - **[Error Handling](./docs/ERROR_HANDLING.md)** — how failures are reported

@@ -67,6 +67,7 @@ import { handleGetWeatherImagery } from '../handlers/weatherImageryHandler.js';
 import { handleGetLightningActivity } from '../handlers/lightningHandler.js';
 import { handleGetRiverConditions } from '../handlers/riverConditionsHandler.js';
 import { handleGetWildfireInfo } from '../handlers/wildfireHandler.js';
+import { handleGetAviationWeather } from '../handlers/aviationWeatherHandler.js';
 import { handleGetWeatherSummary } from '../handlers/weatherSummaryHandler.js';
 import {
   handleSaveLocation,
@@ -134,9 +135,10 @@ const nceiService = new NCEIService();
 const acisService = new AcisService();
 
 /**
- * Initialize the Aviation Weather service for worldwide METAR observations
- * Keyless (no signup) — backs source="metar" on get_current_conditions, the
- * only source that returns real station instrument readings outside the US.
+ * Initialize the Aviation Weather service (aviationweather.gov, the AWC data API)
+ * Keyless (no signup) — one instance backs source="metar" on get_current_conditions,
+ * the only source that returns real station instrument readings outside the US, and
+ * every request of get_aviation_weather (station info, TAF, METAR, SIGMET, G-AIRMET, PIREP).
  */
 const aviationWeatherService = new AviationWeatherService();
 
@@ -706,6 +708,25 @@ export const TOOL_DEFINITIONS = {
     }
   },
 
+  get_aviation_weather: {
+    name: 'get_aviation_weather' as const,
+    ...TOOL_METADATA.get_aviation_weather,
+    description: 'Get aviation weather for an airport or a point, worldwide: SIGMET and G-AIRMET hazards that contain the point, the TAF of the airport (or the nearest TAF airport), that airport METAR, and nearby pilot reports (PIREPs). Use this when asked about a "TAF", "SIGMET", "AIRMET", "PIREP", "turbulence or icing reports", or "flying conditions" at an airport. Pass station as a four-letter ICAO identifier (e.g. KJFK, EGLL), or a location, not both. Output is always in aviation units (knots, statute miles, feet) and UTC times, whatever the unit settings. G-AIRMETs cover the contiguous US only; international SIGMETs are as received by the Aviation Weather Center. Not an official flight briefing.',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        ...LOCATION_SCHEMA_PROPERTIES,
+        station: {
+          type: 'string' as const,
+          description: 'ICAO airport identifier, four characters (e.g. "KJFK", "EGLL"). Use instead of a location, not with one.',
+          minLength: 4,
+          maxLength: 4
+        }
+      },
+      required: []
+    }
+  },
+
   save_location: {
     name: 'save_location' as const,
     ...TOOL_METADATA.save_location,
@@ -955,6 +976,11 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
                 args, nifcService, locationStore, geocodingService,
                 firmsService, nominatimService
               )
+            );
+
+          case 'get_aviation_weather':
+            return await withAnalytics('get_aviation_weather', async () =>
+              handleGetAviationWeather(args, aviationWeatherService, locationStore, geocodingService)
             );
 
           case 'save_location':

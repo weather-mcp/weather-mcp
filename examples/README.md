@@ -19,7 +19,7 @@ Each file in this folder is a realistic session: a user prompt, the answer **Cla
 
 ## Tool coverage
 
-All 17 tools appear across these examples:
+All 18 tools appear across these examples:
 
 | Tool | Shown in |
 |---|---|

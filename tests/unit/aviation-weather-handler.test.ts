@@ -955,13 +955,13 @@ describe('get_aviation_weather — SIGMETs', () => {
   });
 
   it('reads a failure through errorTextForCaller: a remote caller never sees a runtime error text', async () => {
-    const leak = Object.assign(new Error('EACCES: permission denied, open /home/someone/x'), { code: 'EACCES' });
+    const leak = Object.assign(new Error('EACCES: permission denied, open /home/user/x'), { code: 'EACCES' });
     const { service } = kjfk({ sigmets: leak });
     const { store } = countingStore();
     const geocoder = fakeGeocoder({ latitude: 0, longitude: 0, display_name: 'unused' }).geocoder;
     const result = await runWithCallerAudience(true, () => handleGetAviationWeather({ station: 'KJFK' }, service, store, geocoder, clock));
     const sigmets = part(result.content[0].text, '### SIGMETs');
-    expect(sigmets).not.toContain('/home/someone');
+    expect(sigmets).not.toContain('/home/user');
     expect(sigmets).toMatch(/^SIGMETs could not be retrieved \(.+\)\. This is not an all-clear\.$/);
   });
 });

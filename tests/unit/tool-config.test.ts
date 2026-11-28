@@ -92,6 +92,7 @@ describe('Tool Configuration', () => {
       expect(enabled).not.toContain('save_location');
       expect(enabled).not.toContain('get_historical_weather');
       expect(enabled).not.toContain('get_air_quality');
+      expect(enabled).not.toContain('get_aviation_weather');
     });
 
     it('should load "standard" preset', async () => {
@@ -112,14 +113,15 @@ describe('Tool Configuration', () => {
       // Specialized safety tools are still full-only
       expect(enabled).not.toContain('get_marine_conditions');
       expect(enabled).not.toContain('get_wildfire_info');
+      expect(enabled).not.toContain('get_aviation_weather');
     });
 
     it('should load "full" preset', async () => {
       const toolConfig = await createToolConfig('full');
 
       const enabled = toolConfig.getEnabledTools();
-      // v1.11.0: full is the complete set (17 tools, same membership as "all")
-      expect(enabled).toHaveLength(17);
+      // v1.11.0: full is the complete set (18 tools since get_aviation_weather, same membership as "all")
+      expect(enabled).toHaveLength(18);
       expect(enabled).toContain('get_weather_summary');
       expect(enabled).toContain('get_historical_weather');
       expect(enabled).toContain('get_air_quality');
@@ -135,8 +137,8 @@ describe('Tool Configuration', () => {
       const toolConfig = await createToolConfig('all');
 
       const enabled = toolConfig.getEnabledTools();
-      // v1.11.0: 16 previous tools + get_weather_summary = 17
-      expect(enabled).toHaveLength(17);
+      // v1.11.0: 16 previous tools + get_weather_summary = 17; + get_aviation_weather = 18
+      expect(enabled).toHaveLength(18);
       expect(enabled).toContain('get_forecast');
       expect(enabled).toContain('get_current_conditions');
       expect(enabled).toContain('get_alerts');
@@ -226,7 +228,7 @@ describe('Tool Configuration', () => {
       const toolConfig = await createToolConfig('all,-get_marine_conditions');
 
       const enabled = toolConfig.getEnabledTools();
-      expect(enabled).toHaveLength(16); // v1.11.0: 17 total tools - 1 removed = 16
+      expect(enabled).toHaveLength(17); // 18 total tools - 1 removed = 17
       expect(enabled).not.toContain('get_marine_conditions');
       expect(enabled).toContain('get_forecast');
       expect(enabled).toContain('get_air_quality');
