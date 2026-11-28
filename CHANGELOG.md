@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.36.14] - 2026-11-28
+
+When `get_weather_imagery` could not build a composite radar map because a map tile failed to download, the server log carried the HTTP library's own error text, and for a base-map tile the tile's map address too. Every other upstream client already logs a short fixed reason for these failures. The two imagery tile fetches now do the same.
+
+### Fixed
+
+- **Composite-map tile failures log a short fixed reason.** When a composite radar map cannot be built because a map tile fails to download, the server log now records a short fixed reason, such as `GIBS basemap tile too large (OSM_Land_Water_Map)` or `RainViewer radar tile returned status 302`, in place of the HTTP library's own text and the tile's map address. The response does not change: it still falls back to the radar links.
+
 ## [1.36.13] - 2026-11-28
 
 Current conditions now say what time zone their observation time is in. Since v1.36.11 the NOAA alert times did, and the METAR path always had. The NOAA and Open-Meteo readings still printed a bare clock, so a reader elsewhere had to guess the zone.
@@ -2660,7 +2668,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.13...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.14...HEAD
+[1.36.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.13...v1.36.14
 [1.36.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.12...v1.36.13
 [1.36.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.11...v1.36.12
 [1.36.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.10...v1.36.11
