@@ -115,6 +115,27 @@ function buildTileUrl(layer: GibsLayer, z: number, x: number, y: number): string
  */
 const BASE_TILE_PIXELS = 256;
 
+/** Fixed text for a failed tile fetch (garnish: plain Error, no caught message, no URL). */
+function tileFailureText(layerName: string, error: unknown): string {
+  const e = error as { code?: unknown; message?: unknown; response?: { status?: unknown } } | null;
+  const code = e?.code;
+  const message = e?.message;
+  if (code === 'ERR_BAD_RESPONSE' && typeof message === 'string' && /maxContentLength/.test(message)) {
+    return `GIBS basemap tile too large (${layerName})`;
+  }
+  const status = e?.response?.status;
+  if (typeof status === 'number' && status >= 300 && status <= 399) {
+    return `GIBS basemap tile returned status ${status} (${layerName})`;
+  }
+  if (typeof status === 'number') {
+    return `GIBS basemap tile returned status ${status} (${layerName})`;
+  }
+  if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)) {
+    return `GIBS basemap tile fetch failed (${layerName}): ${code}`;
+  }
+  return `GIBS basemap tile fetch failed (${layerName})`;
+}
+
 export class BasemapService {
   private client: AxiosInstance;
   private cache: Cache<Buffer>;
@@ -161,8 +182,9 @@ export class BasemapService {
         // tile, and cache it so the known-absent tile isn't re-requested.
         buffer = MISSING_OPTIONAL_TILE;
       } else {
-        const detail = error instanceof Error ? error.message : String(error);
-        throw new Error(`GIBS basemap tile fetch failed for ${layer.name} ${z}/${y}/${x}: ${detail}`);
+        // Fixed text only: the layer name is a constant; the tile address and the caught message
+        // never leave this catch.
+        throw new Error(tileFailureText(layer.name, error));
       }
     }
 
