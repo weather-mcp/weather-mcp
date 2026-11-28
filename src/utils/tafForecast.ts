@@ -1,0 +1,221 @@
+/**
+ * TAF airport selection and forecast-group decoding — pure functions, no I/O.
+ *
+ * A TAF is issued for an airport, not for a point, so the caller's job is to
+ * pick the nearest airport that has a current forecast and say how far away
+ * it is. Fetching, including the tier widening over `SEARCH_TIERS`, is the
+ * handler's job; this module only scores what it is given.
+ *
+ * Groups are decoded by field name from `fcsts[]`, never from `rawTAF`.
+ * The three-layer split holds: the service fetches, this module computes, the
+ * handler renders. Constants come from `metarStation.ts` and are not copied.
+ */
+
+import { calculateDistance, bearingDegrees } from './distance.js';
+import { windDirectionFromDegrees } from './units.js';
+import {
+  FAR_MAX_KM,
+  NEAR_MAX_KM,
+  SEARCH_TIERS,
+  parseVisibilityMiles,
+  parseWindDirection,
+  type ParsedVisibility
+} from './metarStation.js';
+import type { BoundingBox } from './geohash.js';
+import type { TafForecast, TafForecastGroup } from '../types/aviationWeather.js';
+
+/** Most forecast groups decoded for one TAF (measured maximum 11). */
+export const MAX_TAF_GROUPS = 40;
+
+/** Kilometres per degree of latitude, rounded up slightly so the circle test errs toward accepting. */
+const KM_PER_DEGREE = 111.2;
+
+/** Floor on cos(latitude) so a box near a pole stays finite. */
+const MIN_COS_LATITUDE = 0.1;
+
+export interface TafPick {
+  taf: TafForecast;
+  distanceKm: number;
+  /** 16-point compass direction of the airport from the requested point. */
+  bearing: string;
+  /** True when the airport is 100-250 km away and warrants a distance caveat. */
+  far: boolean;
+  /** Half-height in degrees of the search tier that produced this airport, when supplied. */
+  tierDegrees?: number;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/**
+ * Choose the nearest airport that has a current TAF.
+ *
+ * A candidate needs finite coordinates, a non-empty `rawTAF`, and a
+ * `validTimeTo` (epoch seconds) later than `now`. Nearest wins; a tie keeps
+ * input order. Beyond `FAR_MAX_KM` there is no pick.
+ *
+ * With `tierDegrees`, a pick counts at that tier only when it lies within
+ * `tierDegrees * 111.2` km, the circle the cosine-widened box is sure to
+ * contain. Otherwise the result is `null` and the caller widens. The last
+ * tier accepts up to `FAR_MAX_KM`. So a corner airport never beats a nearer
+ * one just outside an edge.
+ */
+export function pickNearestTaf(
+  tafs: TafForecast[],
+  latitude: number,
+  longitude: number,
+  now: Date,
+  tierDegrees?: number
+): TafPick | null {
+  const nowMs = now.getTime();
+  let best: { taf: TafForecast; distanceKm: number; lat: number; lon: number } | undefined;
+
+  for (const taf of tafs) {
+    const { lat, lon } = taf;
+    if (!isFiniteNumber(lat) || !isFiniteNumber(lon)) continue;
+    if (typeof taf.rawTAF !== 'string' || taf.rawTAF.length === 0) continue;
+    if (!isFiniteNumber(taf.validTimeTo) || taf.validTimeTo * 1000 <= nowMs) continue;
+    const distanceKm = calculateDistance(latitude, longitude, lat, lon);
+    if (best === undefined || distanceKm < best.distanceKm) {
+      best = { taf, distanceKm, lat, lon };
+    }
+  }
+
+  if (best === undefined || best.distanceKm > FAR_MAX_KM) {
+    return null;
+  }
+
+  if (tierDegrees !== undefined) {
+    const lastTier = SEARCH_TIERS[SEARCH_TIERS.length - 1];
+    if (tierDegrees < lastTier && best.distanceKm > tierDegrees * KM_PER_DEGREE) {
+      return null;
+    }
+  }
+
+  return {
+    taf: best.taf,
+    distanceKm: best.distanceKm,
+    bearing: windDirectionFromDegrees(bearingDegrees(latitude, longitude, best.lat, best.lon)),
+    far: best.distanceKm > NEAR_MAX_KM,
+    ...(tierDegrees === undefined ? {} : { tierDegrees })
+  };
+}
+
+/**
+ * The search box for one tier: half-height `tierDegrees`, half-width
+ * `tierDegrees / max(cos(latitude), 0.1)`, so the widest tier contains the
+ * 250 km circle at any latitude (G53). Returns one box, or two slices that
+ * meet at +-180 when the window crosses the antimeridian, by the rule at
+ * `wildfireHandler.ts` (longitude slices). Latitude is clamped to +-90.
+ */
+export function tafSearchBox(latitude: number, longitude: number, tierDegrees: number): BoundingBox[] {
+  const minLat = Math.max(-90, latitude - tierDegrees);
+  const maxLat = Math.min(90, latitude + tierDegrees);
+  const lonOffset = tierDegrees / Math.max(Math.cos((latitude * Math.PI) / 180), MIN_COS_LATITUDE);
+  const rawWest = longitude - lonOffset;
+  const rawEast = longitude + lonOffset;
+
+  if (lonOffset >= 180) {
+    return [{ minLat, minLon: -180, maxLat, maxLon: 180 }];
+  }
+  if (rawWest < -180) {
+    return [
+      { minLat, minLon: rawWest + 360, maxLat, maxLon: 180 },
+      { minLat, minLon: -180, maxLat, maxLon: rawEast }
+    ];
+  }
+  if (rawEast > 180) {
+    return [
+      { minLat, minLon: rawWest, maxLat, maxLon: 180 },
+      { minLat, minLon: -180, maxLat, maxLon: rawEast - 360 }
+    ];
+  }
+  return [{ minLat, minLon: rawWest, maxLat, maxLon: rawEast }];
+}
+
+/** One decoded forecast group. Optional fields are absent when the group does not state them. */
+export interface TafGroup {
+  fromMs: number;
+  toMs: number;
+  /** `initial` for a null change; `FM`, `TEMPO`, `BECMG`, `PROB`; any other string verbatim. */
+  change: string;
+  probability?: number;
+  /** BECMG transition end, ms. */
+  becomingMs?: number;
+  windDirection?: number | 'variable';
+  /** Knots. 0 is calm, a reading. */
+  windSpeedKt?: number;
+  gustKt?: number;
+  visibility?: ParsedVisibility;
+  /** Feet AGL: lowest BKN/OVC/OVX base, or a vertical visibility. */
+  ceilingFt?: number;
+  /** True when the group carries a `clouds` array; false means the clouds were not stated. */
+  cloudsStated: boolean;
+  weather?: string;
+}
+
+export interface DecodedTaf {
+  groups: TafGroup[];
+  truncated: boolean;
+  /** Groups dropped for a non-finite window. */
+  skipped: number;
+}
+
+const CEILING_COVERS = new Set(['BKN', 'OVC', 'OVX']);
+
+function ceilingOf(group: TafForecastGroup): number | undefined {
+  let lowest: number | undefined;
+  if (Array.isArray(group.clouds)) {
+    for (const layer of group.clouds) {
+      if (typeof layer?.cover !== 'string' || !CEILING_COVERS.has(layer.cover)) continue;
+      if (isFiniteNumber(layer.base) && (lowest === undefined || layer.base < lowest)) {
+        lowest = layer.base;
+      }
+    }
+  }
+  if (isFiniteNumber(group.vertVis) && (lowest === undefined || group.vertVis < lowest)) {
+    lowest = group.vertVis;
+  }
+  return lowest;
+}
+
+/** Decode `fcsts[]` by field name. */
+export function decodeTafGroups(taf: TafForecast): DecodedTaf {
+  const all = Array.isArray(taf.fcsts) ? taf.fcsts : [];
+  const truncated = all.length > MAX_TAF_GROUPS;
+  const source = truncated ? all.slice(0, MAX_TAF_GROUPS) : all;
+  const groups: TafGroup[] = [];
+  let skipped = 0;
+
+  for (const group of source) {
+    if (!isFiniteNumber(group?.timeFrom) || !isFiniteNumber(group?.timeTo)) {
+      skipped += 1;
+      continue;
+    }
+    const change =
+      typeof group.fcstChange === 'string' && group.fcstChange.length > 0 ? group.fcstChange : 'initial';
+    const decoded: TafGroup = {
+      fromMs: group.timeFrom * 1000,
+      toMs: group.timeTo * 1000,
+      change,
+      cloudsStated: Array.isArray(group.clouds)
+    };
+    if (isFiniteNumber(group.probability)) decoded.probability = group.probability;
+    if (isFiniteNumber(group.timeBec)) decoded.becomingMs = group.timeBec * 1000;
+    const direction = parseWindDirection(group.wdir ?? undefined);
+    if (direction !== undefined) decoded.windDirection = direction;
+    if (group.wspd != null && isFiniteNumber(group.wspd)) decoded.windSpeedKt = group.wspd;
+    if (group.wgst != null && isFiniteNumber(group.wgst)) decoded.gustKt = group.wgst;
+    const visibility = parseVisibilityMiles(group.visib ?? undefined);
+    if (visibility !== undefined) decoded.visibility = visibility;
+    const ceiling = ceilingOf(group);
+    if (ceiling !== undefined) decoded.ceilingFt = ceiling;
+    if (typeof group.wxString === 'string' && group.wxString.trim().length > 0) {
+      decoded.weather = group.wxString;
+    }
+    groups.push(decoded);
+  }
+
+  return { groups, truncated, skipped };
+}

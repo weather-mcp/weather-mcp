@@ -101,6 +101,8 @@ src/
 │   ├── modelComparison.ts / ensembleSpread.ts        # Forecast agreement + member spread (pure)
 │   ├── fireWeather.ts / thermalStress.ts             # Fire indices incl. Fosberg; wind chill, frostbite, WBGT (pure)
 │   ├── firmsHotspots.ts / metarStation.ts / riverDischarge.ts  # FIRMS parse+cluster; METAR picker; GloFAS cell snap (pure)
+│   ├── tafForecast.ts       # TAF airport pick (tier-accepted, nearest by distance), cosine-widened search box (one or two slices at ±180°), forecast-group decode by field name (pure)
+│   ├── zuluTime.ts          # `YYYY-MM-DD HH:MMZ` and range formatting from getUTC* accessors; non-finite → undefined (pure)
 │   ├── firmsProducts.ts     # FIRMS product table (NOAA-20/21), freshness by clock, satellite names (pure)
 │   ├── firePerimeter.ts     # NIFC perimeter distance: zero inside, nearest edge outside, even-odd over all rings (pure)
 │   ├── eaGauges.ts          # EA station filter, measure selection, level banding (pure)
