@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- When a composite radar map cannot be built because a map tile fails to download, the server log now records a short fixed reason, such as `GIBS basemap tile too large (OSM_Land_Water_Map)` or `RainViewer radar tile returned status 302`, in place of the HTTP library's own text and the tile's map address. The response does not change: it still falls back to the radar links.
+
 ## [1.36.13] - 2026-11-28
 
 Current conditions now say what time zone their observation time is in. Since v1.36.11 the NOAA alert times did, and the METAR path always had. The NOAA and Open-Meteo readings still printed a bare clock, so a reader elsewhere had to guess the zone.
