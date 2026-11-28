@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-11-28
+
 MCP clients showed every tool by its code name, such as `get_weather_summary`, and had no way to tell a weather lookup from a tool that changes your saved locations. Under the MCP defaults, a client had to treat every one of the 17 tools as a possible destructive write. Each tool now says what it is called and what a call does, so a client can label it plainly and ask before only the two calls that change something.
 
 ### Added
@@ -2674,7 +2676,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.14...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.0...HEAD
+[1.37.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.14...v1.37.0
 [1.36.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.13...v1.36.14
 [1.36.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.12...v1.36.13
 [1.36.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.11...v1.36.12
