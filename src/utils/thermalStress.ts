@@ -202,3 +202,23 @@ export function getWbgtCategory(wbgtF: number): { level: string; description: st
     description: 'Outdoor exertion is dangerous; rest often, hydrate, and seek shade.'
   };
 }
+
+/**
+ * Why the full-sun WBGT estimate probably overstates the heat stress: the sun
+ * was down, or the sky was overcast, at observation time. `null` means "not
+ * known to be reduced" — never "full sun".
+ */
+export type SunExposure = 'night' | 'overcast' | null;
+
+/**
+ * Classify sun exposure from two independent signals. Each is `null` when
+ * unknown. Night wins over overcast. A known overcast sky needs no sun
+ * reading, so `sunUp: null, overcast: true` is `'overcast'`. Comparisons are
+ * strict: an unknown `sunUp` is never treated as night. The caller never
+ * adjusts the WBGT band from this result; it only qualifies the caveat.
+ */
+export function wbgtSunExposure(input: { sunUp: boolean | null; overcast: boolean | null }): SunExposure {
+  if (input.sunUp === false) return 'night';
+  if (input.overcast === true) return 'overcast';
+  return null;
+}
