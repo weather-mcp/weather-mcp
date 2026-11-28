@@ -253,6 +253,7 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
   const source = truncated ? all.slice(0, MAX_TAF_GROUPS) : all;
   const groups: TafGroup[] = [];
   let skipped = 0;
+  const rawTokens = new Set(typeof taf.rawTAF === 'string' ? taf.rawTAF.split(/\s+/) : []);
 
   for (const group of source) {
     if (!isFiniteNumber(group?.timeFrom) || !isFiniteNumber(group?.timeTo)) {
@@ -280,8 +281,11 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
       decoded.ceilingFt = ceiling.ft;
       decoded.ceilingCover = ceiling.cover;
     }
-    if (typeof group.wxString === 'string' && group.wxString.trim().length > 0) {
-      decoded.weather = group.wxString;
+    if (typeof group.wxString === 'string') {
+      // The AWC decoder can invent a token (the "GRID" of an NZSP remark read as "GR"); keep only
+      // tokens that stand as whole words in the raw TAF.
+      const kept = group.wxString.split(/\s+/).filter(word => word.length > 0 && rawTokens.has(word));
+      if (kept.length > 0) decoded.weather = kept.join(' ');
     }
     groups.push(decoded);
   }

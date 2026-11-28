@@ -426,7 +426,11 @@ function nearestLine(pick: TafPick, reference: AviationReference): string {
     reference.station !== undefined
       ? `No current TAF is published for ${reference.station}. The nearest TAF airport is ${icao}, `
       : `Nearest TAF airport to this point: ${icao}, `;
-  let line = `${lead}${formatNauticalMiles(pick.distanceKm)} ${pick.bearing} of ${from}.`;
+  const nearLine =
+    Math.round(pick.distanceKm / KM_PER_NM) < 1
+      ? `less than 1 nm from ${from}`
+      : `${formatNauticalMiles(pick.distanceKm)} ${pick.bearing} of ${from}`;
+  let line = `${lead}${nearLine}.`;
   if (pick.far) {
     line += ` It is more than ${Math.round(NEAR_MAX_KM / KM_PER_NM)} nm (${NEAR_MAX_KM} km) away, so its forecast may not describe conditions at ${from}.`;
   }
@@ -947,7 +951,7 @@ export async function fetchPireps(
 
 function pirepBlock(report: ListedPirep): string {
   const facts = [
-    `${Math.round(report.distanceNm)} nm ${report.bearing}`,
+    Math.round(report.distanceNm) < 1 ? 'less than 1 nm from this point' : `${Math.round(report.distanceNm)} nm ${report.bearing}`,
     report.flightLevel !== undefined ? formatHeightFt(report.flightLevel * 100) : undefined,
     report.aircraft
   ].filter((part): part is string => part !== undefined);

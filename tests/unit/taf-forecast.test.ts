@@ -423,10 +423,32 @@ describe('decodeTafGroups', () => {
   });
 
   it('keeps a non-empty weather string and drops an empty one', () => {
-    const { groups } = decode(group({ wxString: '-DZ FG' }), group({ wxString: '' }), group({ wxString: null }));
+    const { groups } = decodeTafGroups(
+      taf('KTST', 0, 0, {
+        rawTAF: 'TAF KTST 281720Z 2818/2918 18010KT -DZ FG',
+        fcsts: [group({ wxString: '-DZ FG' }), group({ wxString: '' }), group({ wxString: null })]
+      })
+    );
     expect(groups[0].weather).toBe('-DZ FG');
     expect(groups[1].weather).toBeUndefined();
     expect(groups[2].weather).toBeUndefined();
+  });
+
+  describe('weather tokens against the raw TAF', () => {
+    const withRaw = (rawTAF: string, wxString: string) =>
+      decodeTafGroups(taf('NZSP', 0, 0, { rawTAF, fcsts: [group({ wxString })] })).groups[0].weather;
+
+    it('drops GR when the raw text only has GRID (NZSP)', () => {
+      expect(withRaw('TAF NZSP 281720Z 2818/2918 QNH2882INS ALL WINDS GRID', 'GR')).toBeUndefined();
+    });
+
+    it('keeps a real +TSRA present in the raw text', () => {
+      expect(withRaw('TAF KTST 281720Z 2818/2918 18010KT TEMPO 2902/2906 +TSRA', '+TSRA')).toBe('+TSRA');
+    });
+
+    it('keeps -RA and drops GR from a mixed string', () => {
+      expect(withRaw('TAF KTST 281720Z 2818/2918 18010KT -RA GRID', '-RA GR')).toBe('-RA');
+    });
   });
 
   it('returns no groups when fcsts is absent', () => {

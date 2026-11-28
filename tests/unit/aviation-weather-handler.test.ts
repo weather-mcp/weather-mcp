@@ -367,6 +367,7 @@ describe('get_aviation_weather — a station', () => {
     // `TEMPO 2905/2915 25015G25KT` arrive with `clouds: []`; NSC arrives as an entry.
     const tafWithEmpty = taf('KJFK', 40.6392, -73.7639, {
       name: 'New York/JF Kennedy Intl',
+      rawTAF: 'TAF KJFK 281720Z 2818/2924 18010KT PROB40 2903/2908 BR MIFG',
       fcsts: [
         group({ fcstChange: 'TEMPO', wdir: 250, wspd: 15, wgst: 25, clouds: [] }),
         group({ fcstChange: 'PROB', probability: 40, visib: 1.24, wxString: 'BR MIFG', clouds: [] }),
@@ -392,6 +393,7 @@ describe('get_aviation_weather — a station', () => {
   it('states a PROB group\'s number once: PROB40 (40% probability) (claude-MINOR-1)', async () => {
     const probTaf = taf('KJFK', 40.6392, -73.7639, {
       name: 'New York/JF Kennedy Intl',
+      rawTAF: 'TAF KJFK 281720Z 2818/2924 18010KT PROB40 2903/2908 BR MIFG',
       fcsts: [group({ fcstChange: 'PROB', probability: 40, visib: 1.24, wxString: 'BR MIFG', clouds: [] })]
     });
     const { service } = fakeService({ ...QUIET_HAZARDS, stationInfo: KJFK_INFO, tafByStation: probTaf, tafWorld: [], metar: null });
@@ -399,6 +401,27 @@ describe('get_aviation_weather — a station', () => {
     expect(decodedBullets(text)).toEqual([
       '- 2026-11-28 18:00Z to 2026-11-29 00:00Z, PROB40 (40% probability): visibility 1.24 SM; weather BR MIFG'
     ]);
+  });
+
+  it('renders no weather clause for a wxString token absent from the raw TAF (NZSP "GRID" read as GR)', async () => {
+    const nzsp = taf('NZSP', -90, 0, {
+      name: 'Amundsen-Scott',
+      rawTAF: 'TAF NZSP 281720Z 2818/2924 18010KT 9999 QNH2882INS ALL WINDS GRID',
+      fcsts: [group({ wdir: 180, wspd: 10, wxString: 'GR', clouds: [] })]
+    });
+    const { service } = fakeService({ ...QUIET_HAZARDS, stationInfo: KJFK_INFO, tafByStation: nzsp, tafWorld: [], metar: null });
+    const { text } = await render({ station: 'KJFK' }, service);
+    expect(decodedBullets(text).join('\n')).not.toContain('weather');
+  });
+
+  it('says less than 1 nm, with no bearing, for a TAF airport at the point and a PIREP at the point', async () => {
+    const here = taf('KNEA', 41.0, -73.9, { name: 'Near Field' });
+    const { service } = fakeService({ ...QUIET_HAZARDS, stationInfo: null, tafByStation: null, tafWorld: [here], metar: null });
+    const { text } = await render({ latitude: 41.0, longitude: -73.9 }, service);
+    expect(text).toContain('*Nearest TAF airport to this point: KNEA, less than 1 nm from this point.*');
+    const atPoint = pirep({ lat: KJFK_INFO.lat as number, lon: KJFK_INFO.lon as number });
+    const r = await render({ station: 'KJFK' }, kjfk({ pirepWorld: [atPoint] }).service);
+    expect(section(r.text, '## Pilot reports (PIREPs)')).toContain('— less than 1 nm from this point, 24,000 ft');
   });
 
   it('renders one decoded bullet per forecast group', async () => {
@@ -1501,6 +1524,7 @@ describe('get_aviation_weather — single-line upstream fields', () => {
   it('collapses a PIREP aircraft type and a TAF weather string', async () => {
     const wxTaf = taf('KJFK', 40.6392, -73.7639, {
       name: 'New York/JF Kennedy Intl',
+      rawTAF: 'TAF KJFK 281720Z 2818/2924 18010KT FM290000 27005KT -RA ## BR',
       fcsts: [group({ fcstChange: 'FM', wspd: 5, wdir: 270, wxString: '-RA\n\n## BR', clouds: [] })]
     });
     const { text } = await render(
