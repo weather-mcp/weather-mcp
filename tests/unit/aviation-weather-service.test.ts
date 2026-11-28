@@ -457,3 +457,358 @@ describe('AviationWeatherService — TAF, station info, station METAR and PIREPs
     });
   });
 });
+
+describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
+  const originalEnabled = CacheConfig.enabled;
+  const NOW_S = Math.floor(Date.now() / 1000);
+
+  const SIGMET_ROW = {
+    icaoId: 'KKCI',
+    seriesId: '8',
+    hazard: 'CONV',
+    validTimeFrom: NOW_S - 3600,
+    validTimeTo: NOW_S + 3600,
+    geom: 'AREA',
+    coords: [{ lat: 40, lon: -100 }, { lat: 41, lon: -99 }, { lat: 40, lon: -98 }],
+    rawSigmet: 'WSUS32 KKCI 282055\nSIGC\nCONVECTIVE SIGMET 8C'
+  };
+  const EXPIRED_SIGMET_ROW = { ...SIGMET_ROW, seriesId: '7', validTimeFrom: NOW_S - 7200, validTimeTo: NOW_S - 3600 };
+  const GAIRMET_ROW = {
+    product: 'SIERRA',
+    hazard: 'IFR',
+    forecastHour: 3,
+    validTime: '2026-11-28T18:00:00Z',
+    geometryType: 'AREA',
+    coords: [{ lat: '45.64', lon: '-110.20' }, { lat: '46.00', lon: '-109.00' }, { lat: '45.00', lon: '-109.00' }]
+  };
+  const NEXT_CYCLE_ROW = { ...GAIRMET_ROW, forecastHour: 0, validTime: '2026-11-28T21:00:00Z' };
+
+  type Feed = 'sigmet' | 'gairmet0' | 'gairmet3' | 'gairmet6';
+
+  const FEEDS: Record<
+    Feed,
+    {
+      call: (service: AviationWeatherService) => Promise<unknown[]>;
+      path: string;
+      params: Record<string, string>;
+      row: Record<string, unknown>;
+    }
+  > = {
+    sigmet: { call: s => s.getSigmets(), path: '/sigmet', params: { format: 'json' }, row: SIGMET_ROW },
+    gairmet0: {
+      call: s => s.getGAirmets(0),
+      path: '/gairmet',
+      params: { format: 'json', fore: '0' },
+      row: GAIRMET_ROW
+    },
+    gairmet3: {
+      call: s => s.getGAirmets(3),
+      path: '/gairmet',
+      params: { format: 'json', fore: '3' },
+      row: GAIRMET_ROW
+    },
+    gairmet6: {
+      call: s => s.getGAirmets(6),
+      path: '/gairmet',
+      params: { format: 'json', fore: '6' },
+      row: GAIRMET_ROW
+    }
+  };
+
+  const FEED_NAMES = Object.keys(FEEDS) as Feed[];
+
+  /** A promise and the function that resolves it, so two callers can be held on one pull. */
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  beforeEach(() => {
+    mockGet.mockReset();
+    (CacheConfig as { enabled: boolean }).enabled = true;
+  });
+
+  afterEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = originalEnabled;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  describe('request path and params', () => {
+    it.each(FEED_NAMES)('%s requests the exact path and params', async name => {
+      const f = FEEDS[name];
+      mockGet.mockImplementation(() => ok([f.row]));
+      const service = new AviationWeatherService();
+
+      expect(await f.call(service)).toEqual([f.row]);
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(mockGet).toHaveBeenCalledWith(f.path, { params: f.params });
+      expect(Object.keys(mockGet.mock.calls[0][1].params)).toEqual(Object.keys(f.params));
+    });
+
+    it('refuses a forecast hour outside 0, 3 and 6 before any request', async () => {
+      const service = new AviationWeatherService();
+
+      await expect(service.getGAirmets(9 as 0)).rejects.toThrow(
+        'Invalid G-AIRMET forecast hour: must be 0, 3 or 6'
+      );
+      expect(mockGet).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('strict envelope (G4, G111)', () => {
+    it.each(FEED_NAMES)('%s: [] with 200 is returned as []', async name => {
+      mockGet.mockImplementation(() => ok([]));
+      const service = new AviationWeatherService();
+
+      expect(await FEEDS[name].call(service)).toEqual([]);
+    });
+
+    // A world feed with no body has said nothing; it is not an honest empty.
+    const SHAPES: Array<[string, unknown, number]> = [
+      ["'' with 204", '', 204],
+      ["'' with 200", '', 200],
+      ["'  \\n' with 200", '  \n', 200],
+      ['{} with 200', {}, 200],
+      ['an error object with 200', { error: 'maintenance' }, 200],
+      ['a short non-JSON string with 200', 'Service maintenance', 200],
+      ['an HTML page with 200', '<html><body>Maintenance</body></html>', 200],
+      ['null with 200', null, 200],
+      ['an array holding a string', ['SIGMET'], 200],
+      ['an array holding null', [null], 200]
+    ];
+
+    for (const name of FEED_NAMES) {
+      it.each(SHAPES)(`${name}: %s throws the fixed message`, async (_label, data, status) => {
+        mockGet.mockImplementation(() => ok(data, status));
+        const service = new AviationWeatherService();
+
+        const error = await FEEDS[name].call(service).then(
+          () => undefined,
+          (e: unknown) => e
+        );
+
+        expect(error).toBeInstanceOf(ApiError);
+        expect(error).not.toBeInstanceOf(ServiceUnavailableError);
+        expect((error as ApiError).message).toBe(UNEXPECTED);
+        expect((error as ApiError).userMessage).toBe(UNEXPECTED);
+        expect(mockGet).toHaveBeenCalledTimes(1);
+      });
+    }
+
+    it('an unexpected body is not cached: the next call requests again', async () => {
+      let call = 0;
+      mockGet.mockImplementation(() => {
+        call += 1;
+        return call === 1 ? ok('', 204) : ok([SIGMET_ROW]);
+      });
+      const service = new AviationWeatherService();
+
+      await expect(service.getSigmets()).rejects.toThrow(UNEXPECTED);
+      expect(await service.getSigmets()).toEqual([SIGMET_ROW]);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('retry (contract)', () => {
+    it.each(FEED_NAMES)('%s: a 503 is retried', async name => {
+      let call = 0;
+      mockGet.mockImplementation(() => {
+        call += 1;
+        return call === 1 ? statusRejection(503) : ok([FEEDS[name].row]);
+      });
+      const service = new AviationWeatherService();
+      vi.useFakeTimers();
+
+      const { value, error } = await runToSettled(() => FEEDS[name].call(service));
+
+      expect(error).toBeUndefined();
+      expect(value).toEqual([FEEDS[name].row]);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(FEED_NAMES)('%s: a timeout is not retried (G137)', async name => {
+      mockGet.mockImplementation(() =>
+        Promise.reject(networkError('timeout of 30000ms exceeded', 'ECONNABORTED'))
+      );
+      const service = new AviationWeatherService();
+      vi.useFakeTimers();
+
+      const { error } = await runToSettled(() => FEEDS[name].call(service));
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(error).toBeInstanceOf(ServiceUnavailableError);
+    });
+  });
+
+  describe('caching and in-flight dedupe', () => {
+    it.each(FEED_NAMES)('%s: a second call is served from cache', async name => {
+      mockGet.mockImplementation(() => ok([FEEDS[name].row]));
+      const service = new AviationWeatherService();
+
+      const first = await FEEDS[name].call(service);
+      const second = await FEEDS[name].call(service);
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(second).toEqual(first);
+    });
+
+    it('each G-AIRMET forecast hour and the SIGMET feed hold their own entry', async () => {
+      mockGet.mockImplementation((path: string) => ok([path === '/sigmet' ? SIGMET_ROW : GAIRMET_ROW]));
+      const service = new AviationWeatherService();
+
+      for (const name of FEED_NAMES) {
+        await FEEDS[name].call(service);
+      }
+      for (const name of FEED_NAMES) {
+        await FEEDS[name].call(service);
+      }
+
+      expect(mockGet).toHaveBeenCalledTimes(4);
+      expect(mockGet.mock.calls.map(c => c[1].params.fore ?? 'sigmet')).toEqual(['sigmet', '0', '3', '6']);
+    });
+
+    it.each(FEED_NAMES)('%s: two concurrent calls make one request', async name => {
+      const gate = deferred<{ data: unknown; status: number }>();
+      mockGet.mockImplementation(() => gate.promise);
+      const service = new AviationWeatherService();
+
+      const a = FEEDS[name].call(service);
+      const b = FEEDS[name].call(service);
+      gate.resolve({ data: [FEEDS[name].row], status: 200 });
+
+      expect(await a).toEqual([FEEDS[name].row]);
+      expect(await b).toEqual([FEEDS[name].row]);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(FEED_NAMES)('%s: concurrent calls share one pull with the cache disabled (G169)', async name => {
+      (CacheConfig as { enabled: boolean }).enabled = false;
+      const gate = deferred<{ data: unknown; status: number }>();
+      mockGet.mockImplementation(() => gate.promise);
+      const service = new AviationWeatherService();
+
+      const both = Promise.all([FEEDS[name].call(service), FEEDS[name].call(service)]);
+      gate.resolve({ data: [FEEDS[name].row], status: 200 });
+
+      expect(await both).toEqual([[FEEDS[name].row], [FEEDS[name].row]]);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(FEED_NAMES)('%s: after a rejected pull the next call requests again', async name => {
+      let call = 0;
+      mockGet.mockImplementation(() => {
+        call += 1;
+        return call === 1 ? statusRejection(404) : ok([FEEDS[name].row]);
+      });
+      const service = new AviationWeatherService();
+
+      const [first, second] = await Promise.allSettled([FEEDS[name].call(service), FEEDS[name].call(service)]);
+      expect(first.status).toBe('rejected');
+      expect(second.status).toBe('rejected');
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      expect(await FEEDS[name].call(service)).toEqual([FEEDS[name].row]);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(FEED_NAMES)('%s: with the cache disabled nothing is written', async name => {
+      mockGet.mockImplementation(() => ok([FEEDS[name].row]));
+      const service = new AviationWeatherService();
+
+      (CacheConfig as { enabled: boolean }).enabled = false;
+      await FEEDS[name].call(service);
+      (CacheConfig as { enabled: boolean }).enabled = true;
+      await FEEDS[name].call(service);
+
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(FEED_NAMES)('%s: with the cache disabled every call requests', async name => {
+      mockGet.mockImplementation(() => ok([FEEDS[name].row]));
+      const service = new AviationWeatherService();
+      (CacheConfig as { enabled: boolean }).enabled = false;
+
+      await FEEDS[name].call(service);
+      await FEEDS[name].call(service);
+
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('the cached list is complete and unfiltered (G6)', () => {
+    it('the cached SIGMET list still holds an expired item', async () => {
+      mockGet.mockImplementation(() => ok([EXPIRED_SIGMET_ROW, SIGMET_ROW]));
+      const service = new AviationWeatherService();
+
+      expect(await service.getSigmets()).toEqual([EXPIRED_SIGMET_ROW, SIGMET_ROW]);
+      expect(await service.getSigmets()).toEqual([EXPIRED_SIGMET_ROW, SIGMET_ROW]);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('the cached G-AIRMET list still holds an item that expired', async () => {
+      const expired = { ...GAIRMET_ROW, tag: '1W', expireTime: NOW_S - 3600 };
+      mockGet.mockImplementation(() => ok([expired, GAIRMET_ROW]));
+      const service = new AviationWeatherService();
+
+      await service.getGAirmets(3);
+      expect(await service.getGAirmets(3)).toEqual([expired, GAIRMET_ROW]);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a G-AIRMET cycle change is never cached (GD2 rule 0)', () => {
+    it.each([0, 3, 6] as const)('fore=%s: a two-validTime pull is returned whole and not cached', async hour => {
+      const twoCycles = [GAIRMET_ROW, NEXT_CYCLE_ROW];
+      mockGet.mockImplementation(() => ok(twoCycles));
+      const service = new AviationWeatherService();
+
+      expect(await service.getGAirmets(hour)).toEqual(twoCycles);
+      expect(await service.getGAirmets(hour)).toEqual(twoCycles);
+
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('the next call after a cycle change caches the settled snapshot', async () => {
+      let call = 0;
+      mockGet.mockImplementation(() => {
+        call += 1;
+        return ok(call === 1 ? [GAIRMET_ROW, NEXT_CYCLE_ROW] : [NEXT_CYCLE_ROW, { ...NEXT_CYCLE_ROW, tag: '2W' }]);
+      });
+      const service = new AviationWeatherService();
+
+      await service.getGAirmets(0);
+      await service.getGAirmets(0);
+      await service.getGAirmets(0);
+
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('an item with no validTime beside a dated one keeps the pull out of the cache', async () => {
+      const undated = { ...GAIRMET_ROW, validTime: undefined };
+      mockGet.mockImplementation(() => ok([GAIRMET_ROW, undated]));
+      const service = new AviationWeatherService();
+
+      await service.getGAirmets(3);
+      await service.getGAirmets(3);
+
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('the SIGMET feed is cached whatever its items carry', async () => {
+      mockGet.mockImplementation(() => ok([SIGMET_ROW, { ...SIGMET_ROW, validTime: 'x' }]));
+      const service = new AviationWeatherService();
+
+      await service.getSigmets();
+      await service.getSigmets();
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+  });
+});

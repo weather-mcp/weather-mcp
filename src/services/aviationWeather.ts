@@ -10,13 +10,17 @@
  *     and by station (`get_aviation_weather`, garnish: never retried);
  *   - `/taf` by station and by bounding box;
  *   - `/stationinfo` by station;
- *   - `/pirep` by bounding box (garnish: never retried).
+ *   - `/pirep` by bounding box (garnish: never retried);
+ *   - `/sigmet` and `/gairmet` (`fore` 0, 3 and 6): world feeds, one pull
+ *     shared by every location (GD1, GD2).
  *
  * The METAR bbox path keeps its own lenient body parser, which its tests
- * lock. Every newer method reads its rows through `parseRows`, which
- * returns `[]` only for an empty body (the API's 204) or an empty array, and
- * throws on any other shape (G4). Shapes read live 2026-11-28
- * (`.devdocs/plan-aviation-weather-tool-impl.md`, GD4 and GD7).
+ * lock. The row methods read their rows through `parseRows`, which returns
+ * `[]` only for an empty body (the API's 204) or an empty array, and throws
+ * on any other shape (G4). The two world feeds read through the stricter
+ * `parseFeed`: their body must be a JSON array, because a world feed with no
+ * body is not an honest empty. Shapes read live 2026-11-28
+ * (`.devdocs/plan-aviation-weather-tool-impl.md`, GD1, GD2, GD4 and GD7).
  *
  * Three METAR behaviours were verified live (2026-08-13, see the "Verified
  * API contract" section of `docs/metar-plan.md`) and are load-bearing here:
@@ -38,8 +42,10 @@ import axios, { AxiosInstance } from 'axios';
 import type {
   AwcStationInfo,
   BoundingBox,
+  GAirmetAdvisory,
   MetarObservation,
   PilotReport,
+  SigmetAdvisory,
   TafForecast
 } from '../types/aviationWeather.js';
 import { Cache } from '../utils/cache.js';
@@ -222,6 +228,33 @@ function parseRows<T>(data: unknown): T[] {
   throw new ApiError(UNEXPECTED_RESPONSE, 502, 'AviationWeather', UNEXPECTED_RESPONSE, [], false);
 }
 
+/**
+ * Read a world feed's body (`/sigmet`, `/gairmet`; G4, G111). Stricter than `parseRows`: the body
+ * must be a JSON array of plain objects. An empty string (a 204, which axios delivers as `''`), an
+ * object and a non-JSON string all throw the fixed unexpected-response error, because a world feed
+ * that answers with no body has said nothing, not "no hazards". An empty array is returned as
+ * `[]`; what an empty feed means is the pure layer's decision.
+ */
+function parseFeed<T>(data: unknown): T[] {
+  if (Array.isArray(data) && data.every(isPlainObject)) {
+    return data as T[];
+  }
+  throw new ApiError(UNEXPECTED_RESPONSE, 502, 'AviationWeather', UNEXPECTED_RESPONSE, [], false);
+}
+
+/** The G-AIRMET forecast hours the service pulls (GD2). */
+const GAIRMET_FORECAST_HOURS: ReadonlySet<number> = new Set([0, 3, 6]);
+
+/**
+ * True when every item of a G-AIRMET pull shares one `validTime`. A pull holding two is a cycle
+ * change in progress (GD2 rule 0): the old snapshot is shrinking while the new one grows, so
+ * caching it would hold a partial set past the end of the change. A missing `validTime` counts as
+ * a value of its own, so a malformed item also keeps the pull out of the cache.
+ */
+function holdsOneValidTime(rows: GAirmetAdvisory[]): boolean {
+  return new Set(rows.map(row => row.validTime)).size <= 1;
+}
+
 /** Format a bounding box as the API's `bbox` query value. */
 function bboxParam(bbox: BoundingBox): string {
   return `${bbox.minLat},${bbox.minLon},${bbox.maxLat},${bbox.maxLon}`;
@@ -234,6 +267,8 @@ export class AviationWeatherService {
   private client: AxiosInstance;
   private cache: Cache<unknown>;
   private maxRetries: number;
+  /** In-flight world-feed pulls by cache key, so concurrent callers share one request. */
+  private inFlight = new Map<string, Promise<unknown>>();
 
   constructor(config: AviationWeatherServiceConfig = {}) {
     const {
@@ -453,6 +488,83 @@ export class AviationWeatherService {
     }
 
     return reports;
+  }
+
+  /**
+   * Every SIGMET the API publishes, US domestic and international (`/sigmet`; GD1). Contract:
+   * retried. The complete, unfiltered array is cached for `alerts` (G6): no time filter, no
+   * containment filter, no count. `[]` only for an empty JSON array; any other non-array body
+   * throws (G4).
+   */
+  async getSigmets(): Promise<SigmetAdvisory[]> {
+    return this.pullFeed<SigmetAdvisory>(
+      Cache.generateKey('avwx-sigmet'),
+      '/sigmet',
+      { format: 'json' },
+      () => true
+    );
+  }
+
+  /**
+   * Every G-AIRMET of one forecast hour (`/gairmet?fore=`; GD2). Contract: retried. The complete,
+   * unfiltered array is cached for `alerts` (G6), except a pull that holds more than one distinct
+   * `validTime`: that is a cycle change in progress, and it is returned uncached (GD2 rule 0). That
+   * check is the only read of the rows the service makes; it stores no filtered view.
+   */
+  async getGAirmets(forecastHour: 0 | 3 | 6): Promise<GAirmetAdvisory[]> {
+    if (!GAIRMET_FORECAST_HOURS.has(forecastHour)) {
+      throw new Error('Invalid G-AIRMET forecast hour: must be 0, 3 or 6');
+    }
+    return this.pullFeed<GAirmetAdvisory>(
+      Cache.generateKey('avwx-gairmet', forecastHour),
+      '/gairmet',
+      { format: 'json', fore: String(forecastHour) },
+      holdsOneValidTime
+    );
+  }
+
+  /**
+   * One world-feed pull: cache, then same-key in-flight dedupe, then one retried request read
+   * through `parseFeed`. The in-flight entry is deleted in `finally`, so a rejected pull is neither
+   * cached nor left behind. Dedupe stays on when the cache is disabled (G169); every cache read and
+   * write is gated on `CacheConfig.enabled`. `cacheable` sees the complete rows and only decides
+   * whether they are stored; it never changes them.
+   */
+  private async pullFeed<T>(
+    cacheKey: string,
+    path: string,
+    params: Record<string, string>,
+    cacheable: (rows: T[]) => boolean
+  ): Promise<T[]> {
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as T[] | undefined;
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+
+    const pending = this.inFlight.get(cacheKey) as Promise<T[]> | undefined;
+    if (pending) {
+      return pending;
+    }
+
+    const pull = (async () => {
+      const data = await this.makeRequest(path, params, true);
+      const rows = parseFeed<T>(data);
+      if (CacheConfig.enabled && cacheable(rows)) {
+        this.cache.set(cacheKey, rows, CacheConfig.ttl.alerts);
+      }
+      return rows;
+    })();
+
+    this.inFlight.set(cacheKey, pull);
+    try {
+      return await pull;
+    } finally {
+      if (this.inFlight.get(cacheKey) === pull) {
+        this.inFlight.delete(cacheKey);
+      }
+    }
   }
 
   /**
