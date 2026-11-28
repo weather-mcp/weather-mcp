@@ -42,6 +42,8 @@ src/
 │   ├── lightningHandler.ts
 │   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / Open-Meteo Flood (elsewhere)
 │   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere)
+│   ├── aviationWeatherHandler.ts    # get_aviation_weather — station or point, TAF (own or nearest, tiered search),
+│   │                                #   TAF airport METAR; Zulu times, aviation units, one raw-text fence rule
 │   ├── criticalAlertBanner.ts       # Life-threatening NWS alert banner — NWS-jurisdiction pre-filter, one
 │   │                                #   getAlerts call, silent-omit failure posture in one place
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location

@@ -150,6 +150,8 @@ export interface TafGroup {
   visibility?: ParsedVisibility;
   /** Feet AGL: lowest BKN/OVC/OVX base, or a vertical visibility. */
   ceilingFt?: number;
+  /** What set `ceilingFt`: the layer's cover, or `VV` for a vertical visibility. Present exactly when `ceilingFt` is. */
+  ceilingCover?: 'BKN' | 'OVC' | 'OVX' | 'VV';
   /** True when the group carries a `clouds` array; false means the clouds were not stated. */
   cloudsStated: boolean;
   weather?: string;
@@ -164,18 +166,25 @@ export interface DecodedTaf {
 
 const CEILING_COVERS = new Set(['BKN', 'OVC', 'OVX']);
 
-function ceilingOf(group: TafForecastGroup): number | undefined {
-  let lowest: number | undefined;
+type CeilingCover = NonNullable<TafGroup['ceilingCover']>;
+
+function isCeilingCover(cover: unknown): cover is 'BKN' | 'OVC' | 'OVX' {
+  return typeof cover === 'string' && CEILING_COVERS.has(cover);
+}
+
+function ceilingOf(group: TafForecastGroup): { ft: number; cover: CeilingCover } | undefined {
+  let lowest: { ft: number; cover: CeilingCover } | undefined;
   if (Array.isArray(group.clouds)) {
     for (const layer of group.clouds) {
-      if (typeof layer?.cover !== 'string' || !CEILING_COVERS.has(layer.cover)) continue;
-      if (isFiniteNumber(layer.base) && (lowest === undefined || layer.base < lowest)) {
-        lowest = layer.base;
+      const cover = layer?.cover;
+      if (!isCeilingCover(cover)) continue;
+      if (isFiniteNumber(layer.base) && (lowest === undefined || layer.base < lowest.ft)) {
+        lowest = { ft: layer.base, cover };
       }
     }
   }
-  if (isFiniteNumber(group.vertVis) && (lowest === undefined || group.vertVis < lowest)) {
-    lowest = group.vertVis;
+  if (isFiniteNumber(group.vertVis) && (lowest === undefined || group.vertVis < lowest.ft)) {
+    lowest = { ft: group.vertVis, cover: 'VV' };
   }
   return lowest;
 }
@@ -210,7 +219,10 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
     const visibility = parseVisibilityMiles(group.visib ?? undefined);
     if (visibility !== undefined) decoded.visibility = visibility;
     const ceiling = ceilingOf(group);
-    if (ceiling !== undefined) decoded.ceilingFt = ceiling;
+    if (ceiling !== undefined) {
+      decoded.ceilingFt = ceiling.ft;
+      decoded.ceilingCover = ceiling.cover;
+    }
     if (typeof group.wxString === 'string' && group.wxString.trim().length > 0) {
       decoded.weather = group.wxString;
     }
