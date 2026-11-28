@@ -102,12 +102,46 @@ export function pickNearestTaf(
   };
 }
 
+/** Decimal places kept on a search-box edge. The AWC answers HTTP 400 to a `bbox` value with more than 6. */
+export const BOX_EDGE_DECIMALS = 4;
+const BOX_EDGE_SCALE = 10 ** BOX_EDGE_DECIMALS;
+
+/** The largest 4-dp value not above `value` (never rounds a minimum inward). */
+function floorEdge(value: number): number {
+  const scaled = Math.floor(value * BOX_EDGE_SCALE);
+  const edge = scaled / BOX_EDGE_SCALE;
+  return edge > value ? (scaled - 1) / BOX_EDGE_SCALE : edge;
+}
+
+/** The smallest 4-dp value not below `value` (never rounds a maximum inward). */
+function ceilEdge(value: number): number {
+  const scaled = Math.ceil(value * BOX_EDGE_SCALE);
+  const edge = scaled / BOX_EDGE_SCALE;
+  return edge < value ? (scaled + 1) / BOX_EDGE_SCALE : edge;
+}
+
+/**
+ * Round a search box outward to `BOX_EDGE_DECIMALS` places: the minima down,
+ * the maxima up, so the rounded box always contains the unrounded one. Edges
+ * are clamped to +-90 latitude and +-180 longitude. Used by `tafSearchBox` and
+ * `pirepSearchBox`; the METAR path's boxes do not pass through it.
+ */
+export function roundBoxOutward(box: BoundingBox): BoundingBox {
+  return {
+    minLat: Math.max(-90, floorEdge(box.minLat)),
+    minLon: Math.max(-180, floorEdge(box.minLon)),
+    maxLat: Math.min(90, ceilEdge(box.maxLat)),
+    maxLon: Math.min(180, ceilEdge(box.maxLon))
+  };
+}
+
 /**
  * The search box for one tier: half-height `tierDegrees`, half-width
  * `tierDegrees / max(cos(latitude), 0.1)`, so the widest tier contains the
  * 250 km circle at any latitude (G53). Returns one box, or two slices that
  * meet at +-180 when the window crosses the antimeridian, by the rule at
  * `wildfireHandler.ts` (longitude slices). Latitude is clamped to +-90.
+ * Every edge is rounded outward to 4 decimal places (`roundBoxOutward`).
  */
 export function tafSearchBox(latitude: number, longitude: number, tierDegrees: number): BoundingBox[] {
   const minLat = Math.max(-90, latitude - tierDegrees);
@@ -117,21 +151,21 @@ export function tafSearchBox(latitude: number, longitude: number, tierDegrees: n
   const rawEast = longitude + lonOffset;
 
   if (lonOffset >= 180) {
-    return [{ minLat, minLon: -180, maxLat, maxLon: 180 }];
+    return [roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: 180 })];
   }
   if (rawWest < -180) {
     return [
-      { minLat, minLon: rawWest + 360, maxLat, maxLon: 180 },
-      { minLat, minLon: -180, maxLat, maxLon: rawEast }
+      roundBoxOutward({ minLat, minLon: rawWest + 360, maxLat, maxLon: 180 }),
+      roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: rawEast })
     ];
   }
   if (rawEast > 180) {
     return [
-      { minLat, minLon: rawWest, maxLat, maxLon: 180 },
-      { minLat, minLon: -180, maxLat, maxLon: rawEast - 360 }
+      roundBoxOutward({ minLat, minLon: rawWest, maxLat, maxLon: 180 }),
+      roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: rawEast - 360 })
     ];
   }
-  return [{ minLat, minLon: rawWest, maxLat, maxLon: rawEast }];
+  return [roundBoxOutward({ minLat, minLon: rawWest, maxLat, maxLon: rawEast })];
 }
 
 /** One decoded forecast group. Optional fields are absent when the group does not state them. */
@@ -208,7 +242,7 @@ export function decodeTafGroups(taf: TafForecast): DecodedTaf {
       fromMs: group.timeFrom * 1000,
       toMs: group.timeTo * 1000,
       change,
-      cloudsStated: Array.isArray(group.clouds)
+      cloudsStated: Array.isArray(group.clouds) && group.clouds.length > 0
     };
     if (isFiniteNumber(group.probability)) decoded.probability = group.probability;
     if (isFiniteNumber(group.timeBec)) decoded.becomingMs = group.timeBec * 1000;

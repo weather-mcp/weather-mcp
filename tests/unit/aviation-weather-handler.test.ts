@@ -362,6 +362,33 @@ describe('get_aviation_weather — a station', () => {
     );
   });
 
+  it('renders no ceiling clause for a group whose clouds array is empty, and "no ceiling" only for a stated one', async () => {
+    // Live shapes (T13 D2): EGLL `PROB40 2903/2908 2000 BR MIFG` and ENSB
+    // `TEMPO 2905/2915 25015G25KT` arrive with `clouds: []`; NSC arrives as an entry.
+    const tafWithEmpty = taf('KJFK', 40.6392, -73.7639, {
+      name: 'New York/JF Kennedy Intl',
+      fcsts: [
+        group({ fcstChange: 'TEMPO', wdir: 250, wspd: 15, wgst: 25, clouds: [] }),
+        group({ fcstChange: 'PROB', probability: 40, visib: 1.24, wxString: 'BR MIFG', clouds: [] }),
+        group({ fcstChange: 'BECMG', wdir: 250, wspd: 10, clouds: [{ cover: 'NSC' }] })
+      ]
+    });
+    const { service } = fakeService({ ...QUIET_HAZARDS,
+      stationInfo: KJFK_INFO,
+      tafByStation: tafWithEmpty,
+      tafWorld: [],
+      metar: metar('KJFK')
+    });
+    const { text } = await render({ station: 'KJFK' }, service);
+    const bullets = decodedBullets(text);
+    expect(bullets).toHaveLength(3);
+    expect(bullets[0]).not.toContain('ceiling');
+    expect(bullets[0]).toMatch(/: wind 250° at 15 kt, gusting 25 kt$/);
+    expect(bullets[1]).not.toContain('ceiling');
+    expect(bullets[1]).toMatch(/: visibility 1\.24 SM; weather BR MIFG$/);
+    expect(bullets[2]).toContain('; no ceiling');
+  });
+
   it('renders one decoded bullet per forecast group', async () => {
     const { service } = fakeService({ ...QUIET_HAZARDS, stationInfo: KJFK_INFO, tafByStation: KJFK_TAF, tafWorld: [], metar: null });
     const { text } = await render({ station: 'KJFK' }, service);
@@ -955,13 +982,13 @@ describe('get_aviation_weather — SIGMETs', () => {
   });
 
   it('reads a failure through errorTextForCaller: a remote caller never sees a runtime error text', async () => {
-    const leak = Object.assign(new Error('EACCES: permission denied, open /home/user/x'), { code: 'EACCES' });
+    const leak = Object.assign(new Error('EACCES: permission denied, open /srv/weather/x'), { code: 'EACCES' });
     const { service } = kjfk({ sigmets: leak });
     const { store } = countingStore();
     const geocoder = fakeGeocoder({ latitude: 0, longitude: 0, display_name: 'unused' }).geocoder;
     const result = await runWithCallerAudience(true, () => handleGetAviationWeather({ station: 'KJFK' }, service, store, geocoder, clock));
     const sigmets = part(result.content[0].text, '### SIGMETs');
-    expect(sigmets).not.toContain('/home/user');
+    expect(sigmets).not.toContain('/srv/weather/x');
     expect(sigmets).toMatch(/^SIGMETs could not be retrieved \(.+\)\. This is not an all-clear\.$/);
   });
 });

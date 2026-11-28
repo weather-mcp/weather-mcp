@@ -9,6 +9,7 @@
 
 import { calculateDistance, bearingDegrees } from './distance.js';
 import { windDirectionFromDegrees } from './units.js';
+import { roundBoxOutward } from './tafForecast.js';
 import type { BoundingBox } from './geohash.js';
 import type { PilotReport } from '../types/aviationWeather.js';
 
@@ -79,6 +80,7 @@ function parseFlightLevel(value: unknown): number | undefined {
  * box, or two slices that meet at +-180 when the window crosses the
  * antimeridian, by the rule at `wildfireHandler.ts` (longitude slices), so
  * the service's clamp never cuts the box. Latitude is clamped to +-90.
+ * Every edge is rounded outward to 4 decimal places (`roundBoxOutward`).
  */
 export function pirepSearchBox(latitude: number, longitude: number): BoundingBox[] {
   const half = PIREP_RADIUS_KM / KM_PER_DEGREE;
@@ -89,21 +91,21 @@ export function pirepSearchBox(latitude: number, longitude: number): BoundingBox
   const rawEast = longitude + lonOffset;
 
   if (lonOffset >= 180) {
-    return [{ minLat, minLon: -180, maxLat, maxLon: 180 }];
+    return [roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: 180 })];
   }
   if (rawWest < -180) {
     return [
-      { minLat, minLon: rawWest + 360, maxLat, maxLon: 180 },
-      { minLat, minLon: -180, maxLat, maxLon: rawEast }
+      roundBoxOutward({ minLat, minLon: rawWest + 360, maxLat, maxLon: 180 }),
+      roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: rawEast })
     ];
   }
   if (rawEast > 180) {
     return [
-      { minLat, minLon: rawWest, maxLat, maxLon: 180 },
-      { minLat, minLon: -180, maxLat, maxLon: rawEast - 360 }
+      roundBoxOutward({ minLat, minLon: rawWest, maxLat, maxLon: 180 }),
+      roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: rawEast - 360 })
     ];
   }
-  return [{ minLat, minLon: rawWest, maxLat, maxLon: rawEast }];
+  return [roundBoxOutward({ minLat, minLon: rawWest, maxLat, maxLon: rawEast })];
 }
 
 /**

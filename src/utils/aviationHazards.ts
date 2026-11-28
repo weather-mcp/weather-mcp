@@ -478,14 +478,14 @@ export function formatSigmetAltitude(advisory: Pick<SigmetAdvisory, 'base' | 'to
   return altitudeCells(sigmetFeet(advisory.base), sigmetFeet(advisory.top));
 }
 
-/** One G-AIRMET level token: `SFC` → surface; digits are hundreds of feet; else verbatim. */
+/** One G-AIRMET level text: `SFC` → surface; digits are hundreds of feet; else verbatim. */
 function gairmetToken(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const token = value.trim();
-  if (token === '') return undefined;
-  if (token === 'SFC') return 'surface';
-  if (/^\d{1,3}$/.test(token)) return formatFeet(Number(token) * 100);
-  return token;
+  const levelText = value.trim();
+  if (levelText === '') return undefined;
+  if (levelText === 'SFC') return 'surface';
+  if (/^\d{1,3}$/.test(levelText)) return formatFeet(Number(levelText) * 100);
+  return levelText;
 }
 
 /** `FZL` as text, with the four cells over `fzlbase`/`fzltop`. */

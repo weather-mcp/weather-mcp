@@ -177,13 +177,30 @@ describe('selectPireps row content', () => {
   });
 });
 
+/** Decimal places in a number's shortest printed form (what the service puts in the URL). */
+function decimals(value: number): number {
+  const text = String(value);
+  expect(text).not.toMatch(/e/i);
+  const dot = text.indexOf('.');
+  return dot === -1 ? 0 : text.length - dot - 1;
+}
+
+/** A spread of latitudes, the antimeridian both sides, and both poles. */
+const POINTS: Array<[number, number]> = [
+  [78.25, 22.0], [40, -74.1234567], [0, 0], [0, 103.8198], [-17, 179.9], [-17, -179.9],
+  [52, 179.9], [33.749, -84.388], [-48.9, -123.4], [61.2181, -149.9003], [89.99, 10], [90, 0], [-90, 0]
+];
+
 describe('pirepSearchBox', () => {
   it('is wider in longitude at 60N than at the equator, with the same height', () => {
     const [eq] = pirepSearchBox(0, 10);
     const [high] = pirepSearchBox(60, 10);
     expect(high.maxLon - high.minLon).toBeGreaterThan(eq.maxLon - eq.minLon);
     expect(high.maxLat - high.minLat).toBeCloseTo(eq.maxLat - eq.minLat, 6);
-    expect(eq.maxLat - eq.minLat).toBeCloseTo((2 * 185.2) / 111.2, 6);
+    // Edges are rounded outward to 4 dp (the AWC refuses more than 6), so the
+    // height is at least the unrounded one and within two rounding steps of it.
+    expect(eq.maxLat - eq.minLat).toBeGreaterThanOrEqual((2 * 185.2) / 111.2);
+    expect(eq.maxLat - eq.minLat).toBeCloseTo((2 * 185.2) / 111.2, 3);
   });
 
   it('is one box away from the date line', () => {
@@ -219,6 +236,35 @@ describe('pirepSearchBox', () => {
       boxes.some((b) => lat >= b.minLat && lat <= b.maxLat && lon >= b.minLon && lon <= b.maxLon);
     expect(covers(52, -179.1)).toBe(true);
     expect(covers(52, 179.0)).toBe(true);
+  });
+
+  it('rounds every edge outward to at most 4 decimal places and contains the unrounded box', () => {
+    const half = 185.2 / 111.2;
+    for (const [lat, lon] of POINTS) {
+      const boxes = pirepSearchBox(lat, lon);
+      for (const box of boxes) {
+        for (const edge of [box.minLat, box.minLon, box.maxLat, box.maxLon]) {
+          expect(decimals(edge), `${lat},${lon} edge ${edge}`).toBeLessThanOrEqual(4);
+        }
+      }
+      // Unrounded box, by the same formula; the rounded boxes must cover it.
+      const lonOffset = half / Math.max(Math.cos((lat * Math.PI) / 180), 0.1);
+      const minLat = Math.max(-90, lat - half);
+      const maxLat = Math.min(90, lat + half);
+      for (const box of boxes) {
+        expect(box.minLat).toBeLessThanOrEqual(minLat);
+        expect(box.maxLat).toBeGreaterThanOrEqual(maxLat);
+      }
+      if (boxes.length === 1 && lonOffset < 180) {
+        expect(boxes[0].minLon).toBeLessThanOrEqual(lon - lonOffset);
+        expect(boxes[0].maxLon).toBeGreaterThanOrEqual(lon + lonOffset);
+      } else if (boxes.length === 2) {
+        const west = lon - lonOffset < -180 ? lon - lonOffset + 360 : lon - lonOffset;
+        const east = lon + lonOffset > 180 ? lon + lonOffset - 360 : lon + lonOffset;
+        expect(boxes[0].minLon).toBeLessThanOrEqual(west);
+        expect(boxes[1].maxLon).toBeGreaterThanOrEqual(east);
+      }
+    }
   });
 
   it('stays one finite box at the pole (cosine floor)', () => {

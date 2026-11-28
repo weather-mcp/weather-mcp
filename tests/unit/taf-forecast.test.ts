@@ -143,6 +143,20 @@ describe('pickNearestTaf', () => {
   });
 });
 
+/** Decimal places in a number's shortest printed form (what the service puts in the URL). */
+function edgeDecimals(value: number): number {
+  const text = String(value);
+  expect(text).not.toMatch(/e/i);
+  const dot = text.indexOf('.');
+  return dot === -1 ? 0 : text.length - dot - 1;
+}
+
+/** A spread of latitudes, the antimeridian both sides, and both poles. */
+const BOX_POINTS: Array<[number, number]> = [
+  [78.25, 22.0], [40, -74.1234567], [0, 0], [0, 103.8198], [-17, 179.9], [-17, -179.9],
+  [33.749, -84.388], [-48.9, -123.4], [61.2181, -149.9003], [89.99, 10], [90, 0], [-90, 0]
+];
+
 describe('tafSearchBox', () => {
   it('is wider in longitude at 78N than at the equator', () => {
     const [polar] = tafSearchBox(78.25, 22.0, 5.0);
@@ -196,6 +210,42 @@ describe('tafSearchBox', () => {
 
   it('covers the whole longitude range when the half-width reaches 180', () => {
     expect(tafSearchBox(89, 10, 20)).toEqual([{ minLat: 69, minLon: -180, maxLat: 90, maxLon: 180 }]);
+  });
+
+  it('rounds every edge outward to at most 4 decimal places and contains the unrounded box, every tier', () => {
+    for (const tier of SEARCH_TIERS) {
+      for (const [lat, lon] of BOX_POINTS) {
+        const boxes = tafSearchBox(lat, lon, tier);
+        for (const box of boxes) {
+          for (const edge of [box.minLat, box.minLon, box.maxLat, box.maxLon]) {
+            expect(edgeDecimals(edge), `${lat},${lon} tier ${tier} edge ${edge}`).toBeLessThanOrEqual(4);
+          }
+          expect(box.minLat).toBeLessThanOrEqual(Math.max(-90, lat - tier));
+          expect(box.maxLat).toBeGreaterThanOrEqual(Math.min(90, lat + tier));
+          expect(box.minLat).toBeGreaterThanOrEqual(-90);
+          expect(box.maxLat).toBeLessThanOrEqual(90);
+          expect(box.minLon).toBeGreaterThanOrEqual(-180);
+          expect(box.maxLon).toBeLessThanOrEqual(180);
+        }
+        const lonOffset = tier / Math.max(Math.cos((lat * Math.PI) / 180), 0.1);
+        if (boxes.length === 1 && lonOffset < 180) {
+          expect(boxes[0].minLon).toBeLessThanOrEqual(lon - lonOffset);
+          expect(boxes[0].maxLon).toBeGreaterThanOrEqual(lon + lonOffset);
+        } else if (boxes.length === 2) {
+          const west = lon - lonOffset < -180 ? lon - lonOffset + 360 : lon - lonOffset;
+          const east = lon + lonOffset > 180 ? lon + lonOffset - 360 : lon + lonOffset;
+          expect(boxes[0].minLon).toBeLessThanOrEqual(west);
+          expect(boxes[1].maxLon).toBeGreaterThanOrEqual(east);
+        }
+      }
+    }
+  });
+
+  it('prints the R3 box at 78.25N with 4 decimals at most (the AWC refuses 7)', () => {
+    const [box] = tafSearchBox(78.25, 22.0, 5.0);
+    expect(edgeDecimals(box.minLon)).toBeLessThanOrEqual(4);
+    expect(edgeDecimals(box.maxLon)).toBeLessThanOrEqual(4);
+    expect(box.minLon).toBeLessThanOrEqual(22.0 - 5.0 / Math.cos((78.25 * Math.PI) / 180));
   });
 
   it('clamps latitude to plus or minus 90', () => {
@@ -291,9 +341,19 @@ describe('decodeTafGroups', () => {
     expect(groups[2].ceilingFt).toBe(400);
   });
 
-  it('distinguishes absent clouds from a clouds array with no ceiling layer', () => {
+  it('treats absent, null and empty clouds as not stated (the AWC sends [] for a group with no cloud group)', () => {
     const { groups } = decode(group(), group({ clouds: [] }), group({ clouds: null }));
-    expect(groups.map(g => g.cloudsStated)).toEqual([false, true, false]);
+    expect(groups.map(g => g.cloudsStated)).toEqual([false, false, false]);
+    expect(groups.every(g => g.ceilingFt === undefined)).toBe(true);
+  });
+
+  it('counts an explicit NSC, SKC or non-ceiling layer as stated', () => {
+    const { groups } = decode(
+      group({ clouds: [{ cover: 'NSC' }] }),
+      group({ clouds: [{ cover: 'SKC', base: null }] }),
+      group({ clouds: [{ cover: 'SCT', base: 3000 }] })
+    );
+    expect(groups.map(g => g.cloudsStated)).toEqual([true, true, true]);
     expect(groups.every(g => g.ceilingFt === undefined)).toBe(true);
   });
 
