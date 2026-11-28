@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The heat-stress (WBGT) line uses an estimate that assumes full sun. At night or under a fully clouded sky that assumption is false, yet the line carried the same caveat at 22:45 as at noon, so its most alarming bands appeared after dark with nothing to say they likely overstated the stress. The line now says so when the weather source reports night or an overcast sky.
+
 ### Changed
 
 - **The heat-stress line says when its full-sun assumption does not hold.** The estimated WBGT assumes full sun, so it most often shows its highest bands after dark, when that assumption is least true. When the source reports night or an overcast sky at observation time, the line's caveat now says so and says the actual heat stress is likely lower than estimated. Night is Open-Meteo's day flag, or on the NOAA path the sun below the horizon at the observation's time. Overcast is a NOAA `OVC` cloud layer, or Open-Meteo cloud cover at 94 % or more. The band, the WBGT figure and the action clause do not change. (`src/handlers/currentConditionsHandler.ts`, `src/utils/thermalStress.ts`, `src/utils/astronomy.ts`)
