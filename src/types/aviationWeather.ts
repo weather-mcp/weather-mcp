@@ -3,11 +3,18 @@
  * (https://aviationweather.gov/api/data/metar) — decoded worldwide station
  * observations, keyless JSON, v4.
  *
- * Field presence and types below are drawn from a live field survey across
- * 242 stations in one bbox response (2026-08-13) — see the "Verified API
- * contract" section of `docs/metar-plan.md`. Fields observed at 100%
+ * Field presence and types for METAR are drawn from a live field survey
+ * across 242 stations in one bbox response (2026-08-13) — see the "Verified
+ * API contract" section of `docs/metar-plan.md`. Fields observed at 100%
  * presence are required; everything else is optional, matching what the API
  * actually returns rather than what the schema notionally promises.
+ *
+ * The same file also types the TAF, station info, PIREP, SIGMET and G-AIRMET
+ * endpoints of `/api/data/`, read live on 2026-11-28. Those shapes are
+ * third-party JSON: every field is optional, and every field observed as
+ * `null` is typed `| null`. The SIGMET source is `/api/data/sigmet`, not the
+ * deprecated `airsigmet`/`isigmet` pair (plan GD1,
+ * `.devdocs/plan-aviation-weather-tool-impl.md`).
  */
 
 /** Re-exported for METAR callers; the shape is already used by lightning geohashing. */
@@ -106,4 +113,145 @@ export interface MetarObservation {
   pcp3hr?: number;
   /** Precipitation (period per station practice), **inches**. ~5-7% presence. */
   precip?: number;
+}
+
+/**
+ * A polygon vertex. `/sigmet` sends numbers; `gairmet` sends strings
+ * (`'48.90'`), so read with `Number()` and check finite.
+ */
+export interface AwcCoordinate {
+  lat?: number | string | null;
+  lon?: number | string | null;
+}
+
+/** One entry of `/api/data/stationinfo`. */
+export interface AwcStationInfo {
+  icaoId?: string | null;
+  site?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+  /** Elevation, metres. */
+  elev?: number | null;
+  state?: string | null;
+  country?: string | null;
+  /** Products the station issues, e.g. `["METAR"]`, with `"TAF"` where one is issued. */
+  siteType?: string[] | null;
+}
+
+/** One forecast group of a TAF (`fcsts[]`). Times are epoch seconds. */
+export interface TafForecastGroup {
+  timeFrom?: number | null;
+  timeTo?: number | null;
+  timeBec?: number | null;
+  /** Observed `null`, `FM`, `TEMPO`, `BECMG`, `PROB`. */
+  fcstChange?: string | null;
+  probability?: number | null;
+  /** Degrees, or `"VRB"`. */
+  wdir?: number | string | null;
+  /** Knots. */
+  wspd?: number | null;
+  /** Knots. */
+  wgst?: number | null;
+  /** Statute miles; observed `"6+"`, integers and floats. */
+  visib?: number | string | null;
+  vertVis?: number | null;
+  wxString?: string | null;
+  /** `base` is feet AGL. */
+  clouds?: Array<{ cover?: string | null; base?: number | null; type?: string | null }> | null;
+}
+
+/** One entry of `/api/data/taf`. */
+export interface TafForecast {
+  icaoId?: string | null;
+  name?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+  /** Elevation, metres. */
+  elev?: number | null;
+  rawTAF?: string | null;
+  /** ISO 8601 string. */
+  issueTime?: string | null;
+  /** Epoch seconds. */
+  validTimeFrom?: number | null;
+  /** Epoch seconds. */
+  validTimeTo?: number | null;
+  mostRecent?: number | null;
+  remarks?: string | null;
+  fcsts?: TafForecastGroup[] | null;
+}
+
+/** One entry of `/api/data/pirep`. */
+export interface PilotReport {
+  /** Epoch seconds. */
+  obsTime?: number | null;
+  lat?: number | null;
+  lon?: number | null;
+  /** Flight level, hundreds of feet. */
+  fltLvl?: number | string | null;
+  fltLvlType?: string | null;
+  acType?: string | null;
+  /** Observed `PIREP`, `Urgent PIREP`, `AIREP`. */
+  pirepType?: string | null;
+  rawOb?: string | null;
+  tbInt1?: string | null;
+  tbType1?: string | null;
+  tbFreq1?: string | null;
+  icgInt1?: string | null;
+  /** Empty string when absent. */
+  icgType1?: string | null;
+}
+
+/** One entry of `/api/data/sigmet` (US domestic and international share this shape). */
+export interface SigmetAdvisory {
+  icaoId?: string | null;
+  firId?: string | null;
+  firName?: string | null;
+  seriesId?: string | null;
+  /** `OBS` or `FCST`. */
+  sigmetType?: string | null;
+  /** TS, TURB, VA, ICE, MTW, CONV. */
+  hazard?: string | null;
+  qualifier?: string | null;
+  /** Feet; `null` when not given. */
+  base?: number | null;
+  /** Feet; `null` when not given. */
+  top?: number | null;
+  /** Epoch seconds. */
+  validTimeFrom?: number | null;
+  /** Epoch seconds. */
+  validTimeTo?: number | null;
+  /** `AREA` (one ring) or `AREAS` (a list of rings). */
+  geom?: string | null;
+  /** A ring, or a list of rings for `AREAS`. */
+  coords?: AwcCoordinate[] | AwcCoordinate[][] | null;
+  rawSigmet?: string | null;
+  receiptTime?: string | null;
+}
+
+/** One entry of `/api/data/gairmet`. */
+export interface GAirmetAdvisory {
+  /** `SIERRA`, `TANGO`, `ZULU`. */
+  product?: string | null;
+  hazard?: string | null;
+  tag?: string | null;
+  forecastHour?: number | null;
+  /** ISO 8601 string with `Z`. */
+  validTime?: string | null;
+  /** Epoch seconds. */
+  issueTime?: number | null;
+  /** Epoch seconds. */
+  expireTime?: number | null;
+  /** `AREA` or `LINE` (freezing-level contours). */
+  geometryType?: string | null;
+  severity?: string | null;
+  /** `NRML` or `AMD`. */
+  status?: string | null;
+  due_to?: string | null;
+  /** Strings: hundreds of feet such as `"180"`, or `SFC`, `FZL`. */
+  base?: string | null;
+  top?: string | null;
+  fzlbase?: string | null;
+  fzltop?: string | null;
+  level?: string | null;
+  coords?: AwcCoordinate[] | null;
 }
