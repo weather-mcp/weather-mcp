@@ -1,13 +1,25 @@
 /**
- * Service for interacting with the NOAA Aviation Weather Center's METAR API
- * — https://aviationweather.gov/api/data/metar
+ * Service for the NOAA Aviation Weather Center's data API
+ * — https://aviationweather.gov/api/data
  *
- * Publishes decoded METAR (and SPECI) station observations worldwide as
- * keyless JSON, v4, no signup. Documented at 100 req/min with a descriptive
- * User-Agent advised.
+ * Keyless JSON, v4, no signup. Documented at 100 req/min with a descriptive
+ * User-Agent advised. One client, one retry rule and one error mapper serve
+ * every endpoint this file reads:
  *
- * Three behaviours were verified live (2026-08-13, see the "Verified API
- * contract" section of `docs/metar-plan.md`) and are load-bearing here:
+ *   - `/metar` by bounding box (`get_current_conditions`, `source="metar"`)
+ *     and by station (`get_aviation_weather`, garnish: never retried);
+ *   - `/taf` by station and by bounding box;
+ *   - `/stationinfo` by station;
+ *   - `/pirep` by bounding box (garnish: never retried).
+ *
+ * The METAR bbox path keeps its own lenient body parser, which its tests
+ * lock. Every newer method reads its rows through `parseRows`, which
+ * returns `[]` only for an empty body (the API's 204) or an empty array, and
+ * throws on any other shape (G4). Shapes read live 2026-11-28
+ * (`.devdocs/plan-aviation-weather-tool-impl.md`, GD4 and GD7).
+ *
+ * Three METAR behaviours were verified live (2026-08-13, see the "Verified
+ * API contract" section of `docs/metar-plan.md`) and are load-bearing here:
  *
  *   - Empty and invalid bbox queries return **HTTP 204 with an empty body**
  *     — not an empty JSON array. Calling `.json()`/`JSON.parse` on it
@@ -23,7 +35,13 @@
  */
 
 import axios, { AxiosInstance } from 'axios';
-import type { BoundingBox, MetarObservation } from '../types/aviationWeather.js';
+import type {
+  AwcStationInfo,
+  BoundingBox,
+  MetarObservation,
+  PilotReport,
+  TafForecast
+} from '../types/aviationWeather.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -153,17 +171,68 @@ function parseMetarResponseBody(data: unknown): MetarObservation[] {
 }
 
 /**
- * Response-size cap. Design sweep 2026-11-27: a 20°×30° METAR bounding-box request was 183,548
- * decoded bytes. ≥ 8× that gives the 2 MiB floor.
+ * Response-size cap. Re-measured 2026-11-28 (redirects off, this service's headers, decoded bytes):
+ * the largest answer of any request this file builds was a widest-tier TAF box centred on
+ * (40, -80), 10° × 13.1°, at 204,022 bytes. A 20° × 10° TAF box over 50–60°N, 0–20°E was 107,267;
+ * a 20° × 30° METAR box over 30–50°N, 105–75°W was 131,256; a 6° × 7° PIREP box at `age=3` was
+ * 67,857; a station's TAF, METAR or station info was under 2,200. 8 × 204,022 = 1,632,176, under
+ * the 2 MiB floor, which therefore holds.
  */
 const AVIATIONWEATHER_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
+/** A four-character ICAO identifier, the only station value any `ids=` query carries. */
+const STATION_ID_PATTERN = /^[A-Z0-9]{4}$/;
+
+/** The fixed message of a 200 whose body is neither empty nor a JSON array of objects. */
+const UNEXPECTED_RESPONSE = 'AviationWeather API returned an unexpected response';
+
+/** A cached lookup that may legitimately be `null`, so a cached `null` is never read as a miss. */
+interface CachedLookup<T> {
+  value: T | null;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /**
- * NOAA Aviation Weather Center METAR API client. No API key required.
+ * Refuse any station identifier that is not four upper-case letters or digits, before it reaches
+ * a cache key or a URL (G5). The handler validates first; this is the service's own check. The
+ * message is fixed: it never repeats the value.
+ */
+function assertStationId(id: string): void {
+  if (typeof id !== 'string' || !STATION_ID_PATTERN.test(id)) {
+    throw new Error('Invalid station identifier: must be a four-character ICAO identifier');
+  }
+}
+
+/**
+ * Read a row endpoint's body (G4, G111). An empty or whitespace-only string is zero rows: that is
+ * the API's 204, which axios delivers as `''`, never `null`. An array of plain objects is the rows.
+ * Anything else, including an array holding a non-object, is a shape this service did not
+ * recognise and throws a fixed, non-retryable error: it is never read as an empty answer.
+ */
+function parseRows<T>(data: unknown): T[] {
+  if (typeof data === 'string' && data.trim().length === 0) {
+    return [];
+  }
+  if (Array.isArray(data) && data.every(isPlainObject)) {
+    return data as T[];
+  }
+  throw new ApiError(UNEXPECTED_RESPONSE, 502, 'AviationWeather', UNEXPECTED_RESPONSE, [], false);
+}
+
+/** Format a bounding box as the API's `bbox` query value. */
+function bboxParam(bbox: BoundingBox): string {
+  return `${bbox.minLat},${bbox.minLon},${bbox.maxLat},${bbox.maxLon}`;
+}
+
+/**
+ * NOAA Aviation Weather Center data API client. No API key required.
  */
 export class AviationWeatherService {
   private client: AxiosInstance;
-  private cache: Cache<MetarObservation[]>;
+  private cache: Cache<unknown>;
   private maxRetries: number;
 
   constructor(config: AviationWeatherServiceConfig = {}) {
@@ -213,14 +282,21 @@ export class AviationWeatherService {
     );
 
     if (CacheConfig.enabled) {
-      const cached = this.cache.get(cacheKey);
+      const cached = this.cache.get(cacheKey) as MetarObservation[] | undefined;
       if (cached) {
         logger.info('METAR bbox cache hit', { cacheKey });
         return cached;
       }
     }
 
-    const data = await this.makeRequest(clamped);
+    const data = await this.makeRequest(
+      '/metar',
+      {
+        bbox: bboxParam(clamped),
+        format: 'json'
+      },
+      true
+    );
     const observations = parseMetarResponseBody(data);
 
     if (CacheConfig.enabled) {
@@ -228,6 +304,155 @@ export class AviationWeatherService {
     }
 
     return observations;
+  }
+
+  /**
+   * Station metadata for one ICAO identifier, or `null` when the API knows no such station (its
+   * 204). Contract: retried. A found station is cached for `aviationStationInfo`; a station that
+   * is not found is not cached, so a newly listed one is seen at once.
+   */
+  async getStationInfo(id: string): Promise<AwcStationInfo | null> {
+    assertStationId(id);
+    const cacheKey = Cache.generateKey('avwx-stationinfo', id);
+
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as AwcStationInfo | undefined;
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+
+    const data = await this.makeRequest('/stationinfo', { ids: id, format: 'json' }, true);
+    const station = parseRows<AwcStationInfo>(data).find(row => row.icaoId === id) ?? null;
+
+    if (station !== null && CacheConfig.enabled) {
+      this.cache.set(cacheKey, station, CacheConfig.ttl.aviationStationInfo);
+    }
+
+    return station;
+  }
+
+  /**
+   * The current TAF for one ICAO identifier, or `null` when the station issues none (the API
+   * answers `[]` for some and 204 for others). Contract: retried. Both answers are cached for
+   * `aviationTaf`, the `null` in a `{ value }` envelope.
+   */
+  async getTafByStation(id: string): Promise<TafForecast | null> {
+    assertStationId(id);
+    const cacheKey = Cache.generateKey('avwx-taf-id', id);
+
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as CachedLookup<TafForecast> | undefined;
+      if (cached !== undefined) {
+        return cached.value;
+      }
+    }
+
+    const data = await this.makeRequest('/taf', { ids: id, format: 'json' }, true);
+    const taf = parseRows<TafForecast>(data).find(row => row.icaoId === id) ?? null;
+
+    if (CacheConfig.enabled) {
+      const entry: CachedLookup<TafForecast> = { value: taf };
+      this.cache.set(cacheKey, entry, CacheConfig.ttl.aviationTaf);
+    }
+
+    return taf;
+  }
+
+  /**
+   * Every TAF issued for an airport inside a bounding box. The box is clamped (never inverted)
+   * before the request and used, rounded, as the cache key. Contract: retried. `[]` for an empty
+   * box (the API's 204).
+   */
+  async getTafsInBoundingBox(bbox: BoundingBox): Promise<TafForecast[]> {
+    const clamped = clampBoundingBox(bbox);
+    const cacheKey = Cache.generateKey(
+      'avwx-taf-bbox',
+      clamped.minLat.toFixed(2),
+      clamped.minLon.toFixed(2),
+      clamped.maxLat.toFixed(2),
+      clamped.maxLon.toFixed(2)
+    );
+
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as TafForecast[] | undefined;
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+
+    const data = await this.makeRequest('/taf', { bbox: bboxParam(clamped), format: 'json' }, true);
+    const tafs = parseRows<TafForecast>(data);
+
+    if (CacheConfig.enabled) {
+      this.cache.set(cacheKey, tafs, CacheConfig.ttl.aviationTaf);
+    }
+
+    return tafs;
+  }
+
+  /**
+   * The latest METAR of one ICAO identifier, or `null` when it has none (the API's 204). Garnish
+   * (the TAF airport's observation): never retried, so an outage adds one attempt, not a ladder
+   * (G132). Cached for `metarObservations`, the `null` in a `{ value }` envelope.
+   */
+  async getMetarByStation(id: string): Promise<MetarObservation | null> {
+    assertStationId(id);
+    const cacheKey = Cache.generateKey('avwx-metar-id', id);
+
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as CachedLookup<MetarObservation> | undefined;
+      if (cached !== undefined) {
+        return cached.value;
+      }
+    }
+
+    const data = await this.makeRequest('/metar', { ids: id, format: 'json' }, false);
+    const metar = parseRows<MetarObservation>(data).find(row => row.icaoId === id) ?? null;
+
+    if (CacheConfig.enabled) {
+      const entry: CachedLookup<MetarObservation> = { value: metar };
+      this.cache.set(cacheKey, entry, CacheConfig.ttl.metarObservations);
+    }
+
+    return metar;
+  }
+
+  /**
+   * Pilot reports inside a bounding box, at most `ageHours` old. Garnish: never retried (G132).
+   * The box is clamped and used, rounded, with the age as the cache key; cached for `alerts`.
+   * `[]` for an empty box (the API's 204).
+   */
+  async getPirepsInBoundingBox(bbox: BoundingBox, ageHours: number): Promise<PilotReport[]> {
+    const clamped = clampBoundingBox(bbox);
+    const cacheKey = Cache.generateKey(
+      'avwx-pirep-bbox',
+      clamped.minLat.toFixed(2),
+      clamped.minLon.toFixed(2),
+      clamped.maxLat.toFixed(2),
+      clamped.maxLon.toFixed(2),
+      ageHours
+    );
+
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as PilotReport[] | undefined;
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+
+    const data = await this.makeRequest(
+      '/pirep',
+      { bbox: bboxParam(clamped), age: String(ageHours), format: 'json' },
+      false
+    );
+    const reports = parseRows<PilotReport>(data);
+
+    if (CacheConfig.enabled) {
+      this.cache.set(cacheKey, reports, CacheConfig.ttl.alerts);
+    }
+
+    return reports;
   }
 
   /**
@@ -242,18 +467,24 @@ export class AviationWeatherService {
    * resolves normally (axios treats it as success) and never reaches this
    * catch block; other 4xx/5xx statuses are mapped to a non-retryable
    * `ApiError` and are not retried.
+   *
+   * `retry: false` rethrows the first failure at once. Garnish callers (the station METAR, the
+   * PIREP box) pass it, so an outage costs them one attempt, never the ladder (G132).
    * @private
    */
-  private async makeRequest(bbox: BoundingBox, retries = 0): Promise<unknown> {
+  private async makeRequest(
+    path: string,
+    params: Record<string, string>,
+    retry: boolean,
+    retries = 0
+  ): Promise<unknown> {
     try {
-      const response = await this.client.get('/metar', {
-        params: {
-          bbox: `${bbox.minLat},${bbox.minLon},${bbox.maxLat},${bbox.maxLon}`,
-          format: 'json'
-        }
-      });
+      const response = await this.client.get(path, { params });
       return response.data;
     } catch (error) {
+      if (!retry) {
+        throw error;
+      }
       const transient =
         error instanceof ServiceUnavailableError &&
         error.causeCode !== 'ECONNABORTED' &&
@@ -262,7 +493,7 @@ export class AviationWeatherService {
         const baseDelay = Math.pow(2, retries) * 1000;
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
         await new Promise(resolve => setTimeout(resolve, delay));
-        return this.makeRequest(bbox, retries + 1);
+        return this.makeRequest(path, params, retry, retries + 1);
       }
       throw error;
     }
