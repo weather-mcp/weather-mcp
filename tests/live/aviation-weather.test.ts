@@ -1,0 +1,149 @@
+/**
+ * Live smoke tests for the aviation endpoints of `AviationWeatherService`
+ * (stationinfo, taf, sigmet, gairmet, pirep), run by `npm run test:live` only.
+ *
+ * Each test calls the real service class, so the service's own URL templates, headers and
+ * parsing are what is probed (G178). A test skips (logs and passes) only when the call throws
+ * `ServiceUnavailableError`: timeouts, failed connections and 502/503/504 all map to it (R4).
+ * The class is the signal, never the message text, which is always the generic
+ * `AviationWeather API is currently unavailable`. Anything else is rethrown, so a contract
+ * regression is never read as a network flake (G9). Every `expect` sits after the try/catch and
+ * is guarded on the result being defined.
+ *
+ * Read the result with `--reporter=verbose --silent=false` (G175); a plain run hides the logged
+ * skip and empty-upstream lines.
+ */
+import { describe, it, expect } from 'vitest';
+import { AviationWeatherService } from '../../src/services/aviationWeather.js';
+import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
+
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+
+/** Run one upstream call. Returns `undefined` (and logs) only on a transport failure. */
+async function attempt<T>(label: string, call: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof ServiceUnavailableError) {
+      console.log(`Live aviation ${label}: skipped, upstream unavailable (${error.userMessage})`);
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+function isFiniteNumber(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+describe('Live aviation weather (aviationweather.gov)', () => {
+  const service = new AviationWeatherService();
+
+  it('stationinfo: KJFK has finite coordinates and issues a TAF', async () => {
+    const info = await attempt('stationinfo KJFK', () => service.getStationInfo('KJFK'));
+    if (info !== undefined) {
+      expect(info).not.toBeNull();
+      expect(isFiniteNumber(info?.lat)).toBe(true);
+      expect(isFiniteNumber(info?.lon)).toBe(true);
+      expect(info?.siteType).toContain('TAF');
+    }
+  });
+
+  it('stationinfo: an unknown identifier is null', async () => {
+    const info = await attempt('stationinfo ZZZZ', () => service.getStationInfo('ZZZZ'));
+    // `attempt` yields undefined on a skip, so a defined result is the answer to check.
+    if (info !== undefined) {
+      expect(info).toBeNull();
+    }
+  });
+
+  it('taf: KJFK has a raw TAF and groups with numeric epoch-second times', async () => {
+    const taf = await attempt('taf KJFK', () => service.getTafByStation('KJFK'));
+    if (taf !== undefined) {
+      expect(taf).not.toBeNull();
+      expect(typeof taf?.rawTAF).toBe('string');
+      expect((taf?.rawTAF ?? '').length).toBeGreaterThan(0);
+      const groups = taf?.fcsts ?? [];
+      expect(groups.length).toBeGreaterThan(0);
+      for (const group of groups) {
+        expect(isFiniteNumber(group.timeFrom)).toBe(true);
+        expect(isFiniteNumber(group.timeTo)).toBe(true);
+      }
+    }
+  });
+
+  it('taf: a station with no TAF (KGAI) is null', async () => {
+    const taf = await attempt('taf KGAI', () => service.getTafByStation('KGAI'));
+    if (taf !== undefined) {
+      expect(taf).toBeNull();
+    }
+  });
+
+  it('sigmet: the world feed is non-empty (positive control) and current', async () => {
+    const sigmets = await attempt('sigmet', () => service.getSigmets());
+    if (sigmets !== undefined) {
+      // G47: an empty array here is a broken feed or parser, not a quiet sky.
+      expect(sigmets.length).toBeGreaterThan(0);
+
+      let nonNumeric = 0;
+      let newest = Number.NEGATIVE_INFINITY;
+      for (const s of sigmets) {
+        const received = Date.parse(s.receiptTime ?? '');
+        if (Number.isFinite(received) && received > newest) newest = received;
+        const rings: unknown[] = Array.isArray(s.coords) ? s.coords : [];
+        const points = rings.flatMap(r => (Array.isArray(r) ? r : [r])) as Array<{
+          lat?: unknown;
+          lon?: unknown;
+        } | null>;
+        if (points.some(p => !p || !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lon)))) {
+          nonNumeric += 1;
+        }
+      }
+      // G33: count and log what the publisher sends; do not assert there is none.
+      console.log(
+        `Live aviation sigmet: ${sigmets.length} item(s), ${nonNumeric} with non-numeric coordinates, ` +
+          `newest receiptTime ${Number.isFinite(newest) ? new Date(newest).toISOString() : 'none'}`
+      );
+      // G72: the clock, not the count, shows a frozen feed.
+      expect(Number.isFinite(newest)).toBe(true);
+      expect(Date.now() - newest).toBeLessThanOrEqual(SIX_HOURS_MS);
+    }
+  });
+
+  for (const hour of [0, 3, 6] as const) {
+    it(`gairmet: forecast hour ${hour} parses to an instant carrying Z`, async () => {
+      const rows = await attempt(`gairmet fore=${hour}`, () => service.getGAirmets(hour));
+      if (rows !== undefined) {
+        expect(Array.isArray(rows)).toBe(true);
+        if (rows.length === 0) {
+          console.log(`Live aviation gairmet fore=${hour}: upstream returned an empty array`);
+        }
+        const times = new Set<string>();
+        for (const row of rows) {
+          expect(typeof row.validTime).toBe('string');
+          expect(row.validTime).toContain('Z');
+          expect(Number.isFinite(Date.parse(row.validTime ?? ''))).toBe(true);
+          times.add(row.validTime ?? '');
+        }
+        console.log(
+          `Live aviation gairmet fore=${hour}: ${rows.length} item(s), validTime ` +
+            `${[...times].join(', ') || 'none'} against now ${new Date().toISOString()}`
+        );
+      }
+    });
+  }
+
+  it('pirep: a busy north-east box over 3 h returns an array', async () => {
+    const reports = await attempt('pirep', () =>
+      service.getPirepsInBoundingBox({ minLat: 38, maxLat: 44, minLon: -80, maxLon: -70 }, 3)
+    );
+    if (reports !== undefined) {
+      expect(Array.isArray(reports)).toBe(true);
+      if (reports.length === 0) {
+        console.log('Live aviation pirep: upstream returned an empty array for the box (3 h)');
+      } else {
+        console.log(`Live aviation pirep: ${reports.length} report(s) in the box (3 h)`);
+      }
+    }
+  });
+});
