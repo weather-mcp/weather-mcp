@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+When `get_weather_imagery` could not build a composite radar map because a map tile failed to download, the server log carried the HTTP library's own error text, and for a base-map tile the tile's map address too. Every other upstream client already logs a short fixed reason for these failures. The two imagery tile fetches now do the same.
+
 ### Fixed
 
-- When a composite radar map cannot be built because a map tile fails to download, the server log now records a short fixed reason, such as `GIBS basemap tile too large (OSM_Land_Water_Map)` or `RainViewer radar tile returned status 302`, in place of the HTTP library's own text and the tile's map address. The response does not change: it still falls back to the radar links.
+- **Composite-map tile failures log a short fixed reason.** When a composite radar map cannot be built because a map tile fails to download, the server log now records a short fixed reason, such as `GIBS basemap tile too large (OSM_Land_Water_Map)` or `RainViewer radar tile returned status 302`, in place of the HTTP library's own text and the tile's map address. The response does not change: it still falls back to the radar links.
 
 ## [1.36.13] - 2026-11-28
 
