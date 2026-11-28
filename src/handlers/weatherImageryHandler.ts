@@ -136,14 +136,40 @@ function isAllowedRadarTileUrl(url: string): boolean {
   );
 }
 
+/** Fixed text for a failed radar tile fetch (garnish: plain Error, no caught message, no URL). */
+function radarTileFailureText(error: unknown): string {
+  const e = error as { code?: unknown; message?: unknown; response?: { status?: unknown } } | null;
+  const code = e?.code;
+  const message = e?.message;
+  if (code === 'ERR_BAD_RESPONSE' && typeof message === 'string' && /maxContentLength/.test(message)) {
+    return 'RainViewer radar tile too large';
+  }
+  const status = e?.response?.status;
+  if (typeof status === 'number' && status >= 300 && status <= 399) {
+    return `RainViewer radar tile returned status ${status}`;
+  }
+  if (typeof status === 'number') {
+    return `RainViewer radar tile returned status ${status}`;
+  }
+  if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)) {
+    return `RainViewer radar tile fetch failed: ${code}`;
+  }
+  return 'RainViewer radar tile fetch failed';
+}
+
 /** Fetch a single RainViewer overlay tile as a raw buffer. */
 async function fetchRadarTile(url: string): Promise<Buffer> {
   if (!isAllowedRadarTileUrl(url)) {
     logger.warn('Radar tile URL refused', { reason: 'origin', securityEvent: true });
     throw new Error('Radar tile URL is outside the RainViewer tile host');
   }
-  const response = await axios.get<ArrayBuffer>(url, RADAR_TILE_REQUEST_CONFIG);
-  return Buffer.from(response.data);
+  try {
+    const response = await axios.get<ArrayBuffer>(url, RADAR_TILE_REQUEST_CONFIG);
+    return Buffer.from(response.data);
+  } catch (error) {
+    // Fixed text only: the tile address and the caught message never leave this catch.
+    throw new Error(radarTileFailureText(error));
+  }
 }
 
 /**
