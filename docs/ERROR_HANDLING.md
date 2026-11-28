@@ -414,11 +414,16 @@ or "No G-AIRMET contains this point …" sentence is also withheld when:
 - the feed held more than 2,000 advisories — none is evaluated, and the part says so;
 - the G-AIRMET feed is changing forecast cycles — matches in the current and the next snapshot are
   listed, and the part says the snapshot is incomplete and to ask again in a few minutes;
+- one of the three G-AIRMET requests came back empty while the others did not, or an advisory
+  carries no forecast hour — the point is tested as for a cycle change, and the part says the
+  snapshot may be incomplete;
 - the G-AIRMET feed has no current snapshot — the part says the data is not current and names the
   latest snapshot's time.
 
 For a point clearly outside the contiguous US, the G-AIRMET part says the tool has no AIRMET
-information for it and that this is not an all-clear. See
+information for it and that this is not an all-clear. For a point near that area's edge (Juneau, San Juan,
+Mexico City), a G-AIRMET "none" adds that if the point is outside the area, the tool has no AIRMET
+information for it and that is not an all-clear. See
 [TOOLS.md](./TOOLS.md#18-get_aviation_weather) for the full wording.
 
 **TAF (contract).** A failed TAF request renders `TAF could not be retrieved (<reason>).` It never

@@ -14,8 +14,9 @@
  *   size cannot be read is named in `untestable`, never tested as a distorted
  *   shape and never dropped;
  * - a feed with no items is `empty-feed`, not "none" (G47);
- * - a G-AIRMET feed that is changing forecast cycles is `cycle-change`, and
- *   one with no current snapshot is `stale`.
+ * - a G-AIRMET feed that is changing forecast cycles is `cycle-change`, one
+ *   whose pulls cannot be confirmed complete is `incomplete`, and one with no
+ *   current snapshot is `stale`.
  *
  * **Validity is decided before geometry** (review codex-R1): an advisory that
  * is provably not valid now is ignored whatever its geometry, so it is never
@@ -37,6 +38,8 @@
  */
 
 import { pointInRing, type Ring } from './pointInPolygon.js';
+import { bearingDegrees, calculateDistance } from './distance.js';
+import { windDirectionFromDegrees } from './units.js';
 import type { AwcCoordinate, GAirmetAdvisory, SigmetAdvisory } from '../types/aviationWeather.js';
 
 /** Most items evaluated per feed (measured 151 SIGMETs, about 110 G-AIRMETs over three pulls). */
@@ -92,11 +95,26 @@ export function isOutsideGAirmetDomain(latitude: number, longitude: number): boo
  */
 export type UntestableReason = 'validity' | 'geometry' | 'bounds';
 
+/** Where an untestable advisory's nearest stated vertex lies from the point. */
+export interface NearestVertex {
+  /** Great-circle distance, nautical miles. */
+  distanceNm: number;
+  /** 16-point compass direction of the vertex from the point. */
+  bearing: string;
+}
+
 export interface UntestableSigmet {
   firName?: string;
   hazard?: string;
   seriesId?: string;
   reason: UntestableReason;
+  /**
+   * `geometry` only: the nearest vertex that could be read, when there is one
+   * (review claude-MAJOR-2). The AWC decodes a volcanic-ash SIGMET with a `PSN`
+   * group to the volcano's one position, so this is a fact the reader can
+   * check, not a distance cut-off: nothing is filtered by it.
+   */
+  nearest?: NearestVertex;
 }
 
 export interface UntestableGAirmet {
@@ -120,18 +138,38 @@ export interface GAirmetMatch {
   snapshotMs: number;
 }
 
-export type GAirmetStatus = 'ok' | 'cycle-change' | 'next-snapshot' | 'stale' | 'empty-feed' | 'overflow';
+export type GAirmetStatus =
+  | 'ok'
+  | 'cycle-change'
+  | 'incomplete'
+  | 'next-snapshot'
+  | 'stale'
+  | 'empty-feed'
+  | 'overflow';
+
+/**
+ * Why an otherwise `ok` or `next-snapshot` result is `incomplete` (review
+ * claude-MAJOR-4, claude-MINOR-5):
+ * - `empty-pull` — one pull answered with no items while another did not, so
+ *   a snapshot may be missing;
+ * - `forecast-hour` — a dated item carries no numeric `forecastHour`, so its
+ *   cycle cannot be read and a cycle change cannot be ruled out.
+ */
+export type GAirmetIncompleteReason = 'empty-pull' | 'forecast-hour';
 
 export interface GAirmetEvaluation {
   status: GAirmetStatus;
   /**
-   * `ok`: the current snapshot. `next-snapshot`: the next one. `cycle-change`:
-   * the current snapshot, or the next when there is no current one. `stale`:
+   * `ok`: the current snapshot. `next-snapshot`: the next one. `cycle-change`
+   * and `incomplete`: the current snapshot, or the next when there is no
+   * current one. `stale`:
    * the latest snapshot in the feed. Absent when no item has a usable time.
    */
   snapshotMs?: number;
-  /** `cycle-change` only: the next snapshot, when there is one. */
+  /** `cycle-change` and `incomplete` only: the next snapshot, when there is one. */
   nextSnapshotMs?: number;
+  /** `incomplete` only. */
+  incompleteReason?: GAirmetIncompleteReason;
   matches: GAirmetMatch[];
   /** `AREA` items in the tested snapshot(s), whatever their geometry — the positive control. */
   areaCount: number;
@@ -237,14 +275,58 @@ function containsPoint(rings: readonly Ring[], latitude: number, longitude: numb
   return false;
 }
 
-function sigmetName(item: unknown, reason: UntestableReason): UntestableSigmet {
-  const record = isRecord(item) ? item : {};
+/** Kilometres in one nautical mile. */
+const KM_PER_NAUTICAL_MILE = 1.852;
+
+/**
+ * The nearest readable vertex of an advisory's `coords` (one ring or a list of
+ * rings), for an advisory that could not be tested. Unreadable vertices are
+ * skipped; a shape over the ring or vertex caps is not walked. A longitude
+ * past 180 is fine: the distance and bearing are trigonometric.
+ */
+function nearestVertex(coords: unknown, latitude: number, longitude: number): NearestVertex | undefined {
+  if (!Array.isArray(coords) || coords.length === 0) return undefined;
+  const list = coords as unknown[];
+  const rings: unknown[] = Array.isArray(list[0]) ? list : [list];
+  if (rings.length > MAX_RINGS_PER_ADVISORY) return undefined;
+
+  let best: { km: number; lat: number; lon: number } | undefined;
+  for (const ring of rings) {
+    if (!Array.isArray(ring) || ring.length > MAX_VERTICES_PER_RING) continue;
+    for (const vertex of ring as unknown[]) {
+      if (!isRecord(vertex)) continue;
+      const lat = readCoordinate((vertex as AwcCoordinate).lat);
+      const lon = readCoordinate((vertex as AwcCoordinate).lon);
+      if (lat === undefined || lon === undefined) continue;
+      if (lat < -90 || lat > 90 || !(lon > -360 && lon <= 360)) continue;
+      const km = calculateDistance(latitude, longitude, lat, lon);
+      if (best === undefined || km < best.km) best = { km, lat, lon };
+    }
+  }
+  if (best === undefined) return undefined;
   return {
+    distanceNm: best.km / KM_PER_NAUTICAL_MILE,
+    bearing: windDirectionFromDegrees(bearingDegrees(latitude, longitude, best.lat, best.lon))
+  };
+}
+
+function sigmetName(item: unknown, reason: UntestableReason, nearest?: NearestVertex): UntestableSigmet {
+  const record = isRecord(item) ? item : {};
+  const name: UntestableSigmet = {
     firName: optionalString(record.firName),
     hazard: optionalString(record.hazard),
     seriesId: optionalString(record.seriesId),
     reason
   };
+  if (nearest !== undefined) name.nearest = nearest;
+  return name;
+}
+
+/** Nearest first; an item with no readable vertex keeps feed order after them. */
+function byNearest(a: UntestableSigmet, b: UntestableSigmet): number {
+  if (a.nearest === undefined) return b.nearest === undefined ? 0 : 1;
+  if (b.nearest === undefined) return -1;
+  return a.nearest.distanceNm - b.nearest.distanceNm;
 }
 
 function gairmetName(item: unknown, reason: UntestableReason): UntestableGAirmet {
@@ -262,6 +344,10 @@ function gairmetName(item: unknown, reason: UntestableReason): UntestableGAirmet
  * Valid when `validTimeFrom * 1000 <= now < validTimeTo * 1000`, both finite
  * numbers (epoch seconds); otherwise the advisory is untestable for validity,
  * never silently valid or expired. Validity is decided before geometry.
+ *
+ * `untestable` is ordered nearest first: an item untestable for its geometry
+ * carries the distance and bearing of its nearest readable vertex; the rest
+ * follow in feed order.
  */
 export function evaluateSigmets(
   items: readonly SigmetAdvisory[],
@@ -297,7 +383,8 @@ export function evaluateSigmets(
 
     const rings = readRings(item.coords);
     if (!rings.ok) {
-      untestable.push(sigmetName(item, rings.reason));
+      const nearest = rings.reason === 'geometry' ? nearestVertex(item.coords, latitude, longitude) : undefined;
+      untestable.push(sigmetName(item, rings.reason, nearest));
       continue;
     }
     if (containsPoint(rings.rings, latitude, longitude)) {
@@ -305,6 +392,7 @@ export function evaluateSigmets(
     }
   }
 
+  untestable.sort(byNearest);
   return { status: 'ok', matches, currentCount, untestable };
 }
 
@@ -318,11 +406,13 @@ function readValidTime(value: unknown): number | undefined {
 }
 
 /**
- * Which G-AIRMET areas contain the point, over the union of the `fore` 0, 3
- * and 6 pulls, by plan GD2:
+ * Which G-AIRMET areas contain the point, over the `fore` 0, 3 and 6 pulls,
+ * by plan GD2. The pulls arrive **unflattened** (review claude-MAJOR-4): the
+ * pull boundaries are evidence.
  *
  * 0. The cycle of an item is `validTime - forecastHour` hours. Items of more
- *    than one cycle mean the feed is changing cycles and no snapshot is
+ *    than one cycle, or any one pull holding more than one distinct
+ *    `validTime`, mean the feed is changing cycles and no snapshot is
  *    complete: `cycle-change`, matches from the current **and** the next
  *    snapshot, each with its time.
  * 1. `T_cur` is the latest `validTime` at or before now; `T_next` the
@@ -330,6 +420,10 @@ function readValidTime(value: unknown): number | undefined {
  * 2. `T_cur` at most 3 h 15 min old → `ok`, matches at `T_cur`.
  * 3. No `T_cur` and `T_next` at most 3 h ahead → `next-snapshot`.
  * 4. Anything else → `stale`; nothing is listed.
+ * 5. A result that would be `ok` or `next-snapshot` is `incomplete` instead
+ *    when an empty pull sits beside a non-empty one, or when a dated item has
+ *    no numeric `forecastHour` (its cycle, and so rule 0, cannot be read). It
+ *    is tested like `cycle-change` and never reads as "none".
  *
  * `LINE` items (freezing-level contours) are skipped and never untestable. An
  * item whose `validTime` is unreadable (or carries no zone) cannot be placed
@@ -339,11 +433,12 @@ function readValidTime(value: unknown): number | undefined {
  * There is no filtering by `issueTime`.
  */
 export function evaluateGAirmets(
-  items: readonly GAirmetAdvisory[],
+  pulls: ReadonlyArray<readonly GAirmetAdvisory[]>,
   latitude: number,
   longitude: number,
   now: Date
 ): GAirmetEvaluation {
+  const items = pulls.flat();
   if (items.length === 0) {
     return { status: 'empty-feed', matches: [], areaCount: 0, untestable: [] };
   }
@@ -355,43 +450,60 @@ export function evaluateGAirmets(
   const untestable: UntestableGAirmet[] = [];
   const timed: Array<{ item: GAirmetAdvisory; validMs: number }> = [];
   const cycles = new Set<number>();
+  let pullHoldsTwoTimes = false;
+  let missingForecastHour = false;
+  const emptyPull = pulls.some((pull) => pull.length === 0);
   let latestMs: number | undefined;
   let currentMs: number | undefined;
   let nextMs: number | undefined;
 
-  for (const item of items) {
-    if (!isRecord(item)) {
-      untestable.push(gairmetName(item, 'validity'));
-      continue;
+  for (const pull of pulls) {
+    const pullTimes = new Set<number>();
+    for (const item of pull) {
+      if (!isRecord(item)) {
+        untestable.push(gairmetName(item, 'validity'));
+        continue;
+      }
+      const validMs = readValidTime(item.validTime);
+      if (validMs === undefined) {
+        if (item.geometryType !== 'LINE') untestable.push(gairmetName(item, 'validity'));
+        continue;
+      }
+      timed.push({ item, validMs });
+      pullTimes.add(validMs);
+      if (typeof item.forecastHour === 'number' && Number.isFinite(item.forecastHour)) {
+        cycles.add(validMs - item.forecastHour * 3_600_000);
+      } else {
+        missingForecastHour = true;
+      }
+      if (latestMs === undefined || validMs > latestMs) latestMs = validMs;
+      if (validMs <= nowMs) {
+        if (currentMs === undefined || validMs > currentMs) currentMs = validMs;
+      } else if (nextMs === undefined || validMs < nextMs) {
+        nextMs = validMs;
+      }
     }
-    const validMs = readValidTime(item.validTime);
-    if (validMs === undefined) {
-      if (item.geometryType !== 'LINE') untestable.push(gairmetName(item, 'validity'));
-      continue;
-    }
-    timed.push({ item, validMs });
-    if (typeof item.forecastHour === 'number' && Number.isFinite(item.forecastHour)) {
-      cycles.add(validMs - item.forecastHour * 3_600_000);
-    }
-    if (latestMs === undefined || validMs > latestMs) latestMs = validMs;
-    if (validMs <= nowMs) {
-      if (currentMs === undefined || validMs > currentMs) currentMs = validMs;
-    } else if (nextMs === undefined || validMs < nextMs) {
-      nextMs = validMs;
-    }
+    if (pullTimes.size > 1) pullHoldsTwoTimes = true;
   }
 
   let status: GAirmetStatus;
   const tested = new Set<number>();
   let snapshotMs: number | undefined;
   let nextSnapshotMs: number | undefined;
+  let incompleteReason: GAirmetIncompleteReason | undefined;
 
-  if (cycles.size > 1) {
-    status = 'cycle-change';
+  /** Rule 0 and rule 5: test the current and the next snapshot. */
+  const testBoth = (): void => {
+    tested.clear();
     if (currentMs !== undefined) tested.add(currentMs);
     if (nextMs !== undefined) tested.add(nextMs);
     snapshotMs = currentMs ?? nextMs;
     nextSnapshotMs = currentMs !== undefined ? nextMs : undefined;
+  };
+
+  if (cycles.size > 1 || pullHoldsTwoTimes) {
+    status = 'cycle-change';
+    testBoth();
   } else if (currentMs !== undefined && nowMs - currentMs <= GAIRMET_MAX_SNAPSHOT_AGE_MS) {
     status = 'ok';
     tested.add(currentMs);
@@ -403,6 +515,12 @@ export function evaluateGAirmets(
   } else {
     status = 'stale';
     snapshotMs = latestMs;
+  }
+
+  if ((status === 'ok' || status === 'next-snapshot') && (emptyPull || missingForecastHour)) {
+    status = 'incomplete';
+    incompleteReason = emptyPull ? 'empty-pull' : 'forecast-hour';
+    testBoth();
   }
 
   const matches: GAirmetMatch[] = [];
@@ -433,6 +551,7 @@ export function evaluateGAirmets(
   const result: GAirmetEvaluation = { status, matches, areaCount, untestable };
   if (snapshotMs !== undefined) result.snapshotMs = snapshotMs;
   if (nextSnapshotMs !== undefined) result.nextSnapshotMs = nextSnapshotMs;
+  if (incompleteReason !== undefined) result.incompleteReason = incompleteReason;
   return result;
 }
 
@@ -488,29 +607,63 @@ function gairmetToken(value: unknown): string | undefined {
   return levelText;
 }
 
-/** `FZL` as text, with the four cells over `fzlbase`/`fzltop`. */
+/**
+ * `FZL` as text, with its own bounds from `fzlbase`/`fzltop` written with
+ * words, not a dash, so it nests inside a band without two dashes reading as
+ * one range (review claude-MINOR-4).
+ */
 function freezingLevel(advisory: Pick<GAirmetAdvisory, 'fzlbase' | 'fzltop'>): string {
-  const bounds = altitudeCells(gairmetToken(advisory.fzlbase), gairmetToken(advisory.fzltop));
-  return bounds === undefined ? 'freezing level (bounds unavailable)' : `freezing level (${bounds})`;
+  const low = gairmetToken(advisory.fzlbase);
+  const high = gairmetToken(advisory.fzltop);
+  let bounds: string;
+  if (low !== undefined && high !== undefined) bounds = `${low} to ${high}`;
+  else if (low !== undefined) bounds = `at or above ${low}`;
+  else if (high !== undefined) bounds = `up to ${high}`;
+  else bounds = 'bounds unavailable';
+  return `the freezing level (${bounds})`;
+}
+
+function isFreezingLevelToken(value: unknown): boolean {
+  return typeof value === 'string' && value.trim() === 'FZL';
 }
 
 function gairmetLevel(
   value: unknown,
   advisory: Pick<GAirmetAdvisory, 'fzlbase' | 'fzltop'>
 ): string | undefined {
-  if (typeof value === 'string' && value.trim() === 'FZL') return freezingLevel(advisory);
+  if (isFreezingLevelToken(value)) return freezingLevel(advisory);
   return gairmetToken(value);
 }
 
+/** The G-AIRMET hazards whose area is drawn at one freezing level, given in `level`. */
+const FREEZING_LEVEL_HAZARDS: ReadonlySet<string> = new Set(['FZLVL', 'M_FZLVL']);
+
 /**
  * A G-AIRMET's altitude band from `base`/`top` (strings): `SFC` → surface,
- * `FZL` → freezing level with its own bounds, digits → hundreds of feet,
- * anything else verbatim; then the same four cells as a SIGMET.
+ * `FZL` → the freezing level with its own bounds, digits → hundreds of feet,
+ * anything else verbatim; then the same four cells as a SIGMET. A band with
+ * a freezing-level end reads `from <base> up to <top>`, never `<base>–<top>`.
+ *
+ * A `FZLVL` or `M_FZLVL` area with neither `base` nor `top` carries its height
+ * in `level` (measured: `SFC` with `base` and `top` null), and renders as
+ * `freezing level at <level>`.
  */
 export function formatGAirmetAltitude(
-  advisory: Pick<GAirmetAdvisory, 'base' | 'top' | 'fzlbase' | 'fzltop'>
+  advisory: Pick<GAirmetAdvisory, 'base' | 'top' | 'fzlbase' | 'fzltop' | 'hazard' | 'level'>
 ): string | undefined {
-  return altitudeCells(gairmetLevel(advisory.base, advisory), gairmetLevel(advisory.top, advisory));
+  const base = gairmetLevel(advisory.base, advisory);
+  const top = gairmetLevel(advisory.top, advisory);
+  if (base !== undefined && top !== undefined && (isFreezingLevelToken(advisory.base) || isFreezingLevelToken(advisory.top))) {
+    return `from ${base === 'surface' ? 'the surface' : base} up to ${top}`;
+  }
+  const band = altitudeCells(base, top);
+  if (band !== undefined) return band;
+
+  if (typeof advisory.hazard === 'string' && FREEZING_LEVEL_HAZARDS.has(advisory.hazard.trim())) {
+    const level = gairmetToken(advisory.level);
+    if (level !== undefined) return `freezing level at ${level === 'surface' ? 'the surface' : level}`;
+  }
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------

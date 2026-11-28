@@ -150,6 +150,21 @@ function cycle15(): GAirmetAdvisory[] {
     gairmet(T21, 6, rectStrings(38, 40, -100, -98), { tag: 'C21' })
   ];
 }
+/**
+ * The evaluator takes the `fore` pulls unflattened (review claude-MAJOR-4). These rows were
+ * written as a union; this splits them back into one pull per forecast hour, which is how the
+ * feed answers, and makes no empty pull.
+ */
+function byHour(items: GAirmetAdvisory[]): GAirmetAdvisory[][] {
+  const pulls = new Map<unknown, GAirmetAdvisory[]>();
+  for (const item of items) {
+    const pull = pulls.get(item.forecastHour) ?? [];
+    pull.push(item);
+    pulls.set(item.forecastHour, pull);
+  }
+  return [...pulls.values()];
+}
+
 const IN_15 = [31, -99] as const;
 const IN_18 = [35, -99] as const;
 const IN_21 = [39, -99] as const;
@@ -283,7 +298,15 @@ describe('evaluateSigmets — untestable geometry', () => {
     });
     const result = evaluateSigmets([item], 0, 0, SIG_NOW);
     expect(result.matches).toEqual([]);
-    expect(result.untestable).toEqual([{ firName: 'FIR NULL', hazard: 'TURB', seriesId: 'N1', reason: 'geometry' }]);
+    expect(result.untestable).toEqual([
+      {
+        firName: 'FIR NULL',
+        hazard: 'TURB',
+        seriesId: 'N1',
+        reason: 'geometry',
+        nearest: { distanceNm: expect.closeTo(84.908, 3), bearing: 'NW' }
+      }
+    ]);
   });
 
   it('an empty-string or blank coordinate makes the advisory untestable, and (0, 0) does not match it', () => {
@@ -329,7 +352,13 @@ describe('evaluateSigmets — untestable geometry', () => {
     expect(result.matches).toEqual([]);
     expect(result.currentCount).toBe(1);
     expect(result.untestable).toEqual([
-      { firName: 'MHCC CENTRAL AMERICAN', hazard: 'VA', seriesId: '4', reason: 'geometry' }
+      {
+        firName: 'MHCC CENTRAL AMERICAN',
+        hazard: 'VA',
+        seriesId: '4',
+        reason: 'geometry',
+        nearest: { distanceNm: 0, bearing: 'N' }
+      }
     ]);
   });
 
@@ -364,7 +393,15 @@ describe('evaluateSigmets — untestable geometry', () => {
     expect(result.status).toBe('ok');
     expect(result.matches).toEqual([]);
     expect(result.currentCount).toBe(2);
-    expect(result.untestable).toEqual([{ firName: 'KZMA MIAMI', hazard: 'TS', seriesId: '12E', reason: 'geometry' }]);
+    expect(result.untestable).toEqual([
+      {
+        firName: 'KZMA MIAMI',
+        hazard: 'TS',
+        seriesId: '12E',
+        reason: 'geometry',
+        nearest: { distanceNm: expect.closeTo(1504.304, 3), bearing: 'ESE' }
+      }
+    ]);
   });
 
   it('a non-object item is named untestable, not skipped', () => {
@@ -478,24 +515,24 @@ describe('the antimeridian (GD3)', () => {
 describe('evaluateGAirmets — snapshot selection (GD2)', () => {
   it('at 20:09Z selects the 18:00Z snapshot, not the earliest or the latest', () => {
     const now = new Date('2026-11-28T20:09:00Z');
-    const in18 = evaluateGAirmets(cycle15(), IN_18[0], IN_18[1], now);
+    const in18 = evaluateGAirmets(byHour(cycle15()), IN_18[0], IN_18[1], now);
     expect(in18.status).toBe('ok');
     expect(in18.snapshotMs).toBe(MS18);
     expect(in18.areaCount).toBe(1);
     expect(in18.matches.map((m) => [m.advisory.tag, m.snapshotMs])).toEqual([['B18', MS18]]);
-    expect(evaluateGAirmets(cycle15(), IN_15[0], IN_15[1], now).matches).toEqual([]);
-    expect(evaluateGAirmets(cycle15(), IN_21[0], IN_21[1], now).matches).toEqual([]);
+    expect(evaluateGAirmets(byHour(cycle15()), IN_15[0], IN_15[1], now).matches).toEqual([]);
+    expect(evaluateGAirmets(byHour(cycle15()), IN_21[0], IN_21[1], now).matches).toEqual([]);
   });
 
   it('at 17:59Z selects 15:00Z', () => {
-    const result = evaluateGAirmets(cycle15(), IN_15[0], IN_15[1], new Date('2026-11-28T17:59:00Z'));
+    const result = evaluateGAirmets(byHour(cycle15()), IN_15[0], IN_15[1], new Date('2026-11-28T17:59:00Z'));
     expect(result.status).toBe('ok');
     expect(result.snapshotMs).toBe(MS15);
     expect(result.matches.map((m) => m.advisory.tag)).toEqual(['A15']);
   });
 
   it('at exactly 18:00:00Z selects 18:00Z', () => {
-    const result = evaluateGAirmets(cycle15(), IN_18[0], IN_18[1], new Date('2026-11-28T18:00:00Z'));
+    const result = evaluateGAirmets(byHour(cycle15()), IN_18[0], IN_18[1], new Date('2026-11-28T18:00:00Z'));
     expect(result.status).toBe('ok');
     expect(result.snapshotMs).toBe(MS18);
     expect(result.matches.map((m) => m.advisory.tag)).toEqual(['B18']);
@@ -507,7 +544,7 @@ describe('evaluateGAirmets — snapshot selection (GD2)', () => {
       gairmet(T00, 3, rectStrings(38, 40, -100, -98), { tag: 'D00' }),
       gairmet(T03, 6, rectStrings(38, 40, -100, -98), { tag: 'E03' })
     ];
-    const result = evaluateGAirmets(items, IN_21[0], IN_21[1], new Date('2026-11-28T20:50:00Z'));
+    const result = evaluateGAirmets(byHour(items), IN_21[0], IN_21[1], new Date('2026-11-28T20:50:00Z'));
     expect(result.status).toBe('next-snapshot');
     expect(result.snapshotMs).toBe(MS21);
     expect(result.matches.map((m) => [m.advisory.tag, m.snapshotMs])).toEqual([['C21', MS21]]);
@@ -515,27 +552,27 @@ describe('evaluateGAirmets — snapshot selection (GD2)', () => {
 
   it('uses a next snapshot exactly 3 h ahead, and calls one 3 h 1 min ahead stale (literal ms)', () => {
     const items = [gairmet(T21, 0, rectStrings(38, 40, -100, -98))];
-    expect(evaluateGAirmets(items, 39, -99, new Date(MS21 - 10_800_000)).status).toBe('next-snapshot');
-    const late = evaluateGAirmets(items, 39, -99, new Date(MS21 - 10_860_000));
+    expect(evaluateGAirmets(byHour(items), 39, -99, new Date(MS21 - 10_800_000)).status).toBe('next-snapshot');
+    const late = evaluateGAirmets(byHour(items), 39, -99, new Date(MS21 - 10_860_000));
     expect(late.status).toBe('stale');
     expect(late.matches).toEqual([]);
   });
 
   it('a latest snapshot 3 h 16 min old with nothing ahead is stale, names it, and lists nothing', () => {
     const items = [gairmet(T15, 0, rectStrings(30, 32, -100, -98))];
-    const result = evaluateGAirmets(items, IN_15[0], IN_15[1], new Date('2026-11-28T18:16:00Z'));
+    const result = evaluateGAirmets(byHour(items), IN_15[0], IN_15[1], new Date('2026-11-28T18:16:00Z'));
     expect(result).toEqual({ status: 'stale', snapshotMs: MS15, matches: [], areaCount: 0, untestable: [] });
   });
 
   it('a snapshot exactly 3 h 15 min old is still current (literal)', () => {
     const items = [gairmet(T15, 0, rectStrings(30, 32, -100, -98))];
-    const result = evaluateGAirmets(items, IN_15[0], IN_15[1], new Date(MS15 + 11_700_000));
+    const result = evaluateGAirmets(byHour(items), IN_15[0], IN_15[1], new Date(MS15 + 11_700_000));
     expect(result.status).toBe('ok');
     expect(result.matches).toHaveLength(1);
   });
 
   it('no items is empty-feed', () => {
-    expect(evaluateGAirmets([], 39, -99, new Date('2026-11-28T20:09:00Z'))).toEqual({
+    expect(evaluateGAirmets(byHour([]), 39, -99, new Date('2026-11-28T20:09:00Z'))).toEqual({
       status: 'empty-feed',
       matches: [],
       areaCount: 0,
@@ -548,7 +585,7 @@ describe('evaluateGAirmets — snapshot selection (GD2)', () => {
       gairmet(T18, 3, rectStrings(34, 36, -100, -98), { product: 'SIERRA', issueTime: 1795877100 }),
       gairmet(T18, 3, rectStrings(34, 36, -100, -98), { product: 'ZULU', hazard: 'ICE', issueTime: 1795894620 })
     ];
-    const result = evaluateGAirmets(items, IN_18[0], IN_18[1], new Date('2026-11-28T20:09:00Z'));
+    const result = evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], new Date('2026-11-28T20:09:00Z'));
     expect(result.matches.map((m) => m.advisory.product)).toEqual(['SIERRA', 'ZULU']);
     expect(result.areaCount).toBe(2);
   });
@@ -566,7 +603,7 @@ describe('evaluateGAirmets — cycle change (GD2 rule 0)', () => {
   }
 
   it('lists a point inside an 18:00Z area with its snapshot time', () => {
-    const result = evaluateGAirmets(changing(), IN_18[0], IN_18[1], NOW_CHANGE);
+    const result = evaluateGAirmets(byHour(changing()), IN_18[0], IN_18[1], NOW_CHANGE);
     expect(result.status).toBe('cycle-change');
     expect(result.snapshotMs).toBe(MS18);
     expect(result.nextSnapshotMs).toBe(MS21);
@@ -574,16 +611,146 @@ describe('evaluateGAirmets — cycle change (GD2 rule 0)', () => {
   });
 
   it('lists a point inside only a 21:00Z area with that snapshot time', () => {
-    const result = evaluateGAirmets(changing(), IN_21[0], IN_21[1], NOW_CHANGE);
+    const result = evaluateGAirmets(byHour(changing()), IN_21[0], IN_21[1], NOW_CHANGE);
     expect(result.status).toBe('cycle-change');
     expect(result.matches.map((m) => [m.advisory.tag, m.snapshotMs])).toEqual([['NEW21', MS21]]);
   });
 
   it('a point in neither is cycle-change with zero matches, never ok', () => {
-    const result = evaluateGAirmets(changing(), 45, -120, NOW_CHANGE);
+    const result = evaluateGAirmets(byHour(changing()), 45, -120, NOW_CHANGE);
     expect(result.status).toBe('cycle-change');
     expect(result.matches).toEqual([]);
     expect(result.areaCount).toBe(3);
+  });
+});
+
+describe('evaluateGAirmets — pull boundaries (claude-MAJOR-4, claude-MINOR-5)', () => {
+  const T00_MS = Date.parse(T00);
+  /** The measured cycle-change shape: the fore=3 pull holds 18:00Z and 00:00Z. */
+  function measured(forecastHour: (hour: number) => GAirmetAdvisory['forecastHour']): GAirmetAdvisory[][] {
+    const item = (validTime: string, hour: number, tag: string, lat: number) =>
+      gairmet(validTime, 0, rectStrings(lat, lat + 2, -100, -98), { tag, forecastHour: forecastHour(hour) });
+    return [
+      [item(T18, 0, 'P0', 34)],
+      [item(T18, 3, 'P3-OLD', 34), item(T00, 3, 'P3-NEW', 38)],
+      [item(T21, 6, 'P6', 30)]
+    ];
+  }
+  const NOW_2050 = new Date('2026-11-28T20:50:00Z');
+
+  it.each([
+    ['a number (control)', (hour: number) => hour],
+    ['a string', (hour: number) => String(hour) as unknown as number],
+    ['absent', () => undefined],
+    ['null', () => null]
+  ])('a pull holding two valid times is cycle-change when forecastHour is %s', (_label, hour) => {
+    const result = evaluateGAirmets(measured(hour), 45, -120, NOW_2050);
+    expect(result.status).toBe('cycle-change');
+    expect(result.matches).toEqual([]);
+  });
+
+  it('an item with no numeric forecastHour makes an otherwise ok result incomplete, never ok', () => {
+    const pulls = byHour(cycle15());
+    pulls[1] = [gairmet(T18, 3, rectStrings(34, 36, -100, -98), { tag: 'B18', forecastHour: null })];
+    const result = evaluateGAirmets(pulls, IN_18[0], IN_18[1], new Date('2026-11-28T20:09:00Z'));
+    expect(result.status).toBe('incomplete');
+    expect(result.incompleteReason).toBe('forecast-hour');
+    expect(result.snapshotMs).toBe(MS18);
+    expect(result.nextSnapshotMs).toBe(MS21);
+    expect(result.matches.map((m) => [m.advisory.tag, m.snapshotMs])).toEqual([['B18', MS18]]);
+  });
+
+  it('a string forecastHour is not numeric: incomplete, and the next snapshot is tested too', () => {
+    const pulls = byHour(cycle15());
+    pulls[2] = [gairmet(T21, 6, rectStrings(38, 40, -100, -98), { tag: 'C21', forecastHour: '6' as unknown as number })];
+    const result = evaluateGAirmets(pulls, IN_21[0], IN_21[1], new Date('2026-11-28T20:09:00Z'));
+    expect(result.status).toBe('incomplete');
+    expect(result.matches.map((m) => [m.advisory.tag, m.snapshotMs])).toEqual([['C21', MS21]]);
+  });
+
+  it('an empty pull beside non-empty ones is incomplete (the probe A15 shape), never next-snapshot', () => {
+    const pulls = [
+      [],
+      [gairmet(T00, 3, rectStrings(38, 40, -100, -98), { tag: 'D00' })],
+      [gairmet(T03, 6, rectStrings(38, 40, -100, -98), { tag: 'E03' })]
+    ];
+    const result = evaluateGAirmets(pulls, 45, -120, new Date('2026-11-28T22:00:00Z'));
+    expect(result.status).toBe('incomplete');
+    expect(result.incompleteReason).toBe('empty-pull');
+    expect(result.snapshotMs).toBe(T00_MS);
+    expect(result.matches).toEqual([]);
+    expect(result.areaCount).toBe(1);
+  });
+
+  it('an empty pull beside a current snapshot is incomplete, never ok', () => {
+    const pulls = [[], ...byHour(cycle15()).slice(1)];
+    const result = evaluateGAirmets(pulls, 45, -120, new Date('2026-11-28T20:09:00Z'));
+    expect(result.status).toBe('incomplete');
+    expect(result.incompleteReason).toBe('empty-pull');
+  });
+
+  it('an empty pull names empty-pull even when a forecastHour is also missing', () => {
+    const pulls = [[], [gairmet(T18, 3, rectStrings(34, 36, -100, -98), { forecastHour: undefined })]];
+    const result = evaluateGAirmets(pulls, 45, -120, new Date('2026-11-28T20:09:00Z'));
+    expect(result.incompleteReason).toBe('empty-pull');
+  });
+
+  it('a stale feed stays stale beside an empty pull', () => {
+    const pulls = [[gairmet(T15, 0, rectStrings(30, 32, -100, -98))], []];
+    expect(evaluateGAirmets(pulls, IN_15[0], IN_15[1], new Date('2026-11-28T18:16:00Z')).status).toBe('stale');
+  });
+
+  it('three empty pulls are empty-feed', () => {
+    expect(evaluateGAirmets([[], [], []], 39, -99, new Date('2026-11-28T20:09:00Z')).status).toBe('empty-feed');
+  });
+
+  it('three complete pulls, one valid time each, are ok and carry no incompleteReason', () => {
+    const result = evaluateGAirmets(byHour(cycle15()), 45, -120, new Date('2026-11-28T20:09:00Z'));
+    expect(result.status).toBe('ok');
+    expect('incompleteReason' in result).toBe(false);
+  });
+});
+
+describe('evaluateSigmets — untestable order and distance (claude-MAJOR-2)', () => {
+  it('orders geometry-untestable items nearest first, then the rest in feed order', () => {
+    const far = sigmet({ firName: 'FAR', seriesId: 'F', coords: [{ lat: 20, lon: -90 }] });
+    const noTime = sigmet({ firName: 'NO TIME', validTimeTo: null });
+    const near = sigmet({ firName: 'NEAR', seriesId: 'N', coords: [{ lat: 15, lon: -90 }] });
+    const blank = sigmet({ firName: 'BLANK', coords: [{ lat: null, lon: null }] });
+    const result = evaluateSigmets([far, noTime, near, blank], 14.5, -90.9, SIG_NOW);
+    expect(result.untestable.map((item) => [item.firName, item.reason, item.nearest?.bearing])).toEqual([
+      ['NEAR', 'geometry', 'ENE'],
+      ['FAR', 'geometry', 'N'],
+      ['NO TIME', 'validity', undefined],
+      ['BLANK', 'geometry', undefined]
+    ]);
+    expect(result.untestable[0].nearest?.distanceNm).toBeCloseTo(60.26, 2);
+  });
+
+  it('reads the nearest vertex across a list of rings and past 180 longitude', () => {
+    const item = sigmet({
+      firName: 'RINGS',
+      coords: [[{ lat: 10, lon: 10 }], [{ lat: 60, lon: 185 }, { lat: 60, lon: 185 }]] as unknown as AwcCoordinate[][]
+    });
+    const [only] = evaluateSigmets([item], 60, -176, SIG_NOW).untestable;
+    expect(only.reason).toBe('geometry');
+    expect(only.nearest?.bearing).toBe('E');
+    expect(only.nearest?.distanceNm).toBeCloseTo(30.0, 1);
+  });
+
+  it('a bounds-untestable item carries no distance', () => {
+    const over = sigmet({ coords: Array.from({ length: 65 }, () => rect(10, 12, 10, 12)) });
+    const [only] = evaluateSigmets([over], 40, -104, SIG_NOW).untestable;
+    expect(only.reason).toBe('bounds');
+    expect(only.nearest).toBeUndefined();
+  });
+
+  it('a bounds-untestable item carries no distance even when another of its rings is readable', () => {
+    const huge = Array.from({ length: 2001 }, (_, i) => ({ lat: 10 + i / 1000, lon: 10 }));
+    const item = sigmet({ coords: [huge, rect(39, 41, -105, -103)] as unknown as AwcCoordinate[][] });
+    const [only] = evaluateSigmets([item], 50, -104, SIG_NOW).untestable;
+    expect(only.reason).toBe('bounds');
+    expect(only.nearest).toBeUndefined();
   });
 });
 
@@ -591,7 +758,7 @@ describe('evaluateGAirmets — geometry and validity', () => {
   const NOW = new Date('2026-11-28T20:09:00Z');
 
   it('reads string coordinates', () => {
-    expect(evaluateGAirmets(cycle15(), IN_18[0], IN_18[1], NOW).matches).toHaveLength(1);
+    expect(evaluateGAirmets(byHour(cycle15()), IN_18[0], IN_18[1], NOW).matches).toHaveLength(1);
   });
 
   it('never lists a LINE item, even a closed one around the point, and never calls it untestable', () => {
@@ -599,13 +766,13 @@ describe('evaluateGAirmets — geometry and validity', () => {
       gairmet(T18, 3, rectStrings(34, 36, -100, -98), { hazard: 'FZLVL', geometryType: 'LINE', tag: 'L' }),
       gairmet(T18, 3, [{ lat: '35', lon: null }], { hazard: 'FZLVL', geometryType: 'LINE', tag: 'L2' })
     ];
-    const result = evaluateGAirmets(items, IN_18[0], IN_18[1], NOW);
+    const result = evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], NOW);
     expect(result).toEqual({ status: 'ok', snapshotMs: MS18, matches: [], areaCount: 0, untestable: [] });
   });
 
   it('a geometry type that is neither AREA nor LINE is untestable in the selected snapshot', () => {
     const items = [gairmet(T18, 3, rectStrings(34, 36, -100, -98), { product: 'TANGO', hazard: 'TURB-LO', geometryType: 'POLY' })];
-    const result = evaluateGAirmets(items, IN_18[0], IN_18[1], NOW);
+    const result = evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], NOW);
     expect(result.matches).toEqual([]);
     expect(result.untestable).toEqual([{ product: 'TANGO', hazard: 'TURB-LO', reason: 'geometry' }]);
   });
@@ -617,7 +784,7 @@ describe('evaluateGAirmets — geometry and validity', () => {
       gairmet(T18, 3, rectStrings(44, 46, -100, -98), { product: 'SIERRA', hazard: 'IFR' }),
       gairmet(T18, 3, broken, { product: 'ZULU', hazard: 'ICE' })
     ];
-    const result = evaluateGAirmets(items, IN_18[0], IN_18[1], NOW);
+    const result = evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], NOW);
     expect(result.status).toBe('ok');
     expect(result.matches).toEqual([]);
     expect(result.areaCount).toBe(2);
@@ -630,7 +797,7 @@ describe('evaluateGAirmets — geometry and validity', () => {
       gairmet('2026-11-28T18:00:00', 3, rectStrings(34, 36, -100, -98), { product: 'TANGO', hazard: 'LLWS' }),
       gairmet('not a time', 3, rectStrings(34, 36, -100, -98), { product: 'TANGO', hazard: 'SFC_WND' })
     ];
-    const result = evaluateGAirmets(items, 45, -120, NOW);
+    const result = evaluateGAirmets(byHour(items), 45, -120, NOW);
     expect(result.status).toBe('ok');
     expect(result.matches).toEqual([]);
     expect(result.untestable).toEqual([
@@ -641,14 +808,14 @@ describe('evaluateGAirmets — geometry and validity', () => {
 
   it('accepts a validTime with a numeric offset', () => {
     const items = [gairmet('2026-11-28T18:00:00+00:00', 3, rectStrings(34, 36, -100, -98))];
-    const result = evaluateGAirmets(items, IN_18[0], IN_18[1], NOW);
+    const result = evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], NOW);
     expect(result.snapshotMs).toBe(MS18);
     expect(result.matches).toHaveLength(1);
   });
 
   it('an invalid area outside the selected snapshot is not untestable (validity first, codex-R1)', () => {
     const items = [...cycle15(), gairmet(T21, 6, [{ lat: '1', lon: '1' }], { tag: 'BAD21' })];
-    const result = evaluateGAirmets(items, IN_18[0], IN_18[1], NOW);
+    const result = evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], NOW);
     expect(result.untestable).toEqual([]);
     expect(result.matches.map((m) => m.advisory.tag)).toEqual(['B18']);
   });
@@ -657,7 +824,7 @@ describe('evaluateGAirmets — geometry and validity', () => {
     const items = [
       gairmet(T18, 3, [rectStrings(34, 36, -100, -98)] as unknown as AwcCoordinate[], { product: 'SIERRA', hazard: 'MT_OBSC' })
     ];
-    const result = evaluateGAirmets(items, IN_18[0], IN_18[1], NOW);
+    const result = evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], NOW);
     expect(result.matches).toEqual([]);
     expect(result.untestable).toEqual([{ product: 'SIERRA', hazard: 'MT_OBSC', reason: 'geometry' }]);
   });
@@ -666,7 +833,7 @@ describe('evaluateGAirmets — geometry and validity', () => {
     const items = Array.from({ length: 2001 }, (_, i) =>
       i === 7 ? gairmet(T18, 3, rectStrings(34, 36, -100, -98)) : gairmet(T18, 3, rectStrings(10, 12, 10, 12))
     );
-    expect(evaluateGAirmets(items, IN_18[0], IN_18[1], NOW)).toEqual({
+    expect(evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], NOW)).toEqual({
       status: 'overflow',
       matches: [],
       areaCount: 0,
@@ -678,7 +845,7 @@ describe('evaluateGAirmets — geometry and validity', () => {
     const items = Array.from({ length: 2000 }, (_, i) =>
       i === 7 ? gairmet(T18, 3, rectStrings(34, 36, -100, -98)) : gairmet(T18, 3, rectStrings(10, 12, 10, 12))
     );
-    const result = evaluateGAirmets(items, IN_18[0], IN_18[1], NOW);
+    const result = evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], NOW);
     expect(result.status).toBe('ok');
     expect(result.matches).toHaveLength(1);
   });
@@ -754,23 +921,47 @@ describe('altitude text', () => {
     expect(formatGAirmetAltitude({ base: 'XYZ', top: '050' })).toBe('XYZ–5,000 ft');
   });
 
-  it('G-AIRMET FZL, four cells over fzlbase/fzltop', () => {
+  it('G-AIRMET FZL, four cells over fzlbase/fzltop, with no nested dash (claude-MINOR-4)', () => {
     expect(formatGAirmetAltitude({ base: 'FZL', top: '180', fzlbase: 'SFC', fzltop: '040' })).toBe(
-      'freezing level (surface–4,000 ft)–18,000 ft (FL180)'
+      'from the freezing level (surface to 4,000 ft) up to 18,000 ft (FL180)'
     );
     expect(formatGAirmetAltitude({ base: 'FZL', top: '180', fzlbase: '010', fzltop: null })).toBe(
-      'freezing level (at or above 1,000 ft)–18,000 ft (FL180)'
+      'from the freezing level (at or above 1,000 ft) up to 18,000 ft (FL180)'
     );
     expect(formatGAirmetAltitude({ base: 'FZL', top: '180', fzlbase: null, fzltop: '040' })).toBe(
-      'freezing level (up to 4,000 ft)–18,000 ft (FL180)'
+      'from the freezing level (up to 4,000 ft) up to 18,000 ft (FL180)'
     );
     expect(formatGAirmetAltitude({ base: 'FZL', top: '180', fzlbase: null, fzltop: null })).toBe(
-      'freezing level (bounds unavailable)–18,000 ft (FL180)'
+      'from the freezing level (bounds unavailable) up to 18,000 ft (FL180)'
+    );
+  });
+
+  it('the live KDEN shape renders one range, never two dashes (claude-MINOR-4)', () => {
+    const text = formatGAirmetAltitude({ base: 'FZL', top: '180', fzlbase: 'SFC', fzltop: '120' });
+    expect(text).toBe('from the freezing level (surface to 12,000 ft) up to 18,000 ft (FL180)');
+    expect(text).not.toContain('–');
+  });
+
+  it('G-AIRMET FZL top with a surface base: from the surface up to the freezing level', () => {
+    expect(formatGAirmetAltitude({ base: 'SFC', top: 'FZL', fzlbase: '040', fzltop: '080' })).toBe(
+      'from the surface up to the freezing level (4,000 ft to 8,000 ft)'
     );
   });
 
   it('G-AIRMET FZL base with no top: at or above the freezing level', () => {
-    expect(formatGAirmetAltitude({ base: 'FZL', top: null })).toBe('at or above freezing level (bounds unavailable)');
+    expect(formatGAirmetAltitude({ base: 'FZL', top: null })).toBe('at or above the freezing level (bounds unavailable)');
+  });
+
+  it('a FZLVL or M_FZLVL area with no base or top reads its height from level (claude-MINOR-4)', () => {
+    expect(formatGAirmetAltitude({ hazard: 'FZLVL', base: null, top: null, level: 'SFC' })).toBe('freezing level at the surface');
+    expect(formatGAirmetAltitude({ hazard: 'M_FZLVL', base: null, top: null, level: '040' })).toBe('freezing level at 4,000 ft');
+  });
+
+  it('level is read only for a freezing-level hazard, and only when base and top say nothing', () => {
+    expect(formatGAirmetAltitude({ hazard: 'ICE', base: null, top: null, level: '040' })).toBeUndefined();
+    expect(formatGAirmetAltitude({ hazard: 'M_FZLVL', base: '040', top: '100', level: 'SFC' })).toBe('4,000 ft–10,000 ft');
+    expect(formatGAirmetAltitude({ hazard: 'FZLVL', base: null, top: null, level: null })).toBeUndefined();
+    expect(formatGAirmetAltitude({ hazard: 'FZLVL', base: null, top: null, level: '  ' })).toBeUndefined();
   });
 });
 

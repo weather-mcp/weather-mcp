@@ -541,9 +541,25 @@ export const GAIRMET_DOMAIN_SENTENCE = 'G-AIRMETs cover the contiguous United St
 /** GD5: only for a point outside `GAIRMET_DOMAIN_BOX`, a superset, so "outside" is certain (G53). */
 export const GAIRMET_OUTSIDE_SENTENCE = `${GAIRMET_DOMAIN_SENTENCE} This point is outside that area, so this tool has no AIRMET information for it. This is not an all-clear. This tool reads no AIRMET product for Alaska, Hawaii or any other region.`;
 
+/**
+ * GD5, review claude-MAJOR-1: follows the none-line for a point inside `GAIRMET_DOMAIN_BOX`. The
+ * box is a superset, so an in-box point may still be outside the area (Juneau, San Juan, Mexico
+ * City); the none is conditional on coverage, never categorical.
+ */
+export const GAIRMET_IN_BOX_NONE_CAVEAT =
+  'If this point is outside that area, this tool has no AIRMET information for it; that is not an all-clear.';
+
 /** GD2 rule 0 (review R2). */
 export const GAIRMET_CYCLE_CHANGE_SENTENCE =
   'The G-AIRMET feed is changing forecast cycles and its current snapshot is incomplete. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
+
+/** GD2 rule 5, review claude-MINOR-5: an empty pull beside non-empty ones. */
+export const GAIRMET_EMPTY_PULL_SENTENCE =
+  'One of the three G-AIRMET forecast pulls returned no advisories while the others did, so the current snapshot may be incomplete. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
+
+/** GD2 rule 5, review claude-MAJOR-4: an item with no numeric forecast hour hides its cycle. */
+export const GAIRMET_NO_FORECAST_HOUR_SENTENCE =
+  'Some G-AIRMET advisories carry no forecast hour, so this tool cannot confirm that the feed is not changing forecast cycles. Areas not listed here may still apply. This is not an all-clear.';
 
 export const SIGMET_SOURCE_SENTENCE =
   'The feed holds international SIGMETs as received by the US Aviation Weather Center, and not every flight information region sends them.';
@@ -602,11 +618,19 @@ function untestableLines(names: string[]): string[] {
 }
 
 function untestableSigmetName(item: UntestableSigmet): string {
-  return [
+  const name = [
     item.firName ?? 'FIR not stated',
     item.hazard ?? 'hazard not stated',
     item.seriesId !== undefined ? `series ${item.seriesId}` : 'series not stated'
   ].join(', ');
+  if (item.nearest === undefined) {
+    return name;
+  }
+  // Review claude-MAJOR-2: a fact the reader can check, never a filter (design §3).
+  const distance = Math.round(item.nearest.distanceNm);
+  const where =
+    distance < 1 ? `less than 1 nm ${item.nearest.bearing}` : `${distance.toLocaleString('en-US')} nm ${item.nearest.bearing}`;
+  return `${name} (nearest stated point ${where} of this point)`;
 }
 
 function untestableGAirmetName(item: UntestableGAirmet): string {
@@ -616,19 +640,28 @@ function untestableGAirmetName(item: UntestableGAirmet): string {
   ].join(', ');
 }
 
-/** One warn per feed that left advisories untested; a `securityEvent` when a size cap did it. */
-function warnUntestable(feed: 'SIGMET' | 'G-AIRMET', untestable: ReadonlyArray<{ reason: UntestableReason }>): void {
+/**
+ * One log line per feed that left advisories untested. A size cap is a `securityEvent` warn; an
+ * unreadable validity time is a warn; geometry alone is INFO, because the AWC decodes some
+ * standing SIGMETs to a single position and a warn on every call carries no signal (review
+ * claude-MAJOR-2).
+ */
+function logUntestable(feed: 'SIGMET' | 'G-AIRMET', untestable: ReadonlyArray<{ reason: UntestableReason }>): void {
   if (untestable.length === 0) {
     return;
   }
   const count = (reason: UntestableReason) => untestable.filter(item => item.reason === reason).length;
+  const validity = count('validity');
   const bounds = count('bounds');
-  logger.warn(`${feed} advisories could not be tested against the point`, {
-    validity: count('validity'),
-    geometry: count('geometry'),
-    bounds,
-    ...(bounds > 0 ? { securityEvent: true } : {})
-  });
+  const message = `${feed} advisories could not be tested against the point`;
+  const fields = { validity, geometry: count('geometry'), bounds };
+  if (bounds > 0) {
+    logger.warn(message, { ...fields, securityEvent: true });
+  } else if (validity > 0) {
+    logger.warn(message, fields);
+  } else {
+    logger.info(message, fields);
+  }
 }
 
 function sigmetMatchBlock(advisory: SigmetAdvisory): string {
@@ -681,7 +714,7 @@ export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude:
     return SIGMET_OVERFLOW_SENTENCE;
   }
 
-  warnUntestable('SIGMET', evaluation.untestable);
+  logUntestable('SIGMET', evaluation.untestable);
   const blocks: string[] = evaluation.matches.map(sigmetMatchBlock);
   const untestable = evaluation.untestable.map(untestableSigmetName);
 
@@ -689,7 +722,11 @@ export function renderSigmetPart(outcome: FeedOutcome<SigmetAdvisory>, latitude:
     if (evaluation.currentCount === 0) {
       blocks.push(SIGMET_NO_CURRENT_SENTENCE);
     } else if (untestable.length > 0) {
-      blocks.push('No SIGMET with a usable area contains this point.');
+      // Only geometry and bounds items were counted current; validity items never were.
+      const tested = evaluation.currentCount - evaluation.untestable.filter(item => item.reason !== 'validity').length;
+      blocks.push(
+        `No SIGMET with a usable area contains this point (${tested} of ${plural(evaluation.currentCount, 'current SIGMET', 'current SIGMETs')} tested).`
+      );
     } else {
       blocks.push(
         `No SIGMET contains this point. ${plural(evaluation.currentCount, 'SIGMET is', 'SIGMETs are')} current in the feed. ${SIGMET_SOURCE_SENTENCE}`
@@ -743,17 +780,18 @@ export function renderGAirmetPart(
     return `G-AIRMETs could not be retrieved (${errorTextForCaller(failed.error)}). This is not an all-clear.`;
   }
 
-  const rows = pulls.flatMap(pull => (pull.kind === 'ok' ? pull.rows : []));
+  // Unflattened: the pull boundaries are evidence of a cycle change or a lost snapshot (claude-MAJOR-4).
+  const pullRows = pulls.map(pull => (pull.kind === 'ok' ? pull.rows : []));
   const outside = isOutsideGAirmetDomain(latitude, longitude);
   const coverage = outside ? GAIRMET_OUTSIDE_SENTENCE : GAIRMET_DOMAIN_SENTENCE;
-  const evaluation = evaluateGAirmets(rows, latitude, longitude, now);
+  const evaluation = evaluateGAirmets(pullRows, latitude, longitude, now);
 
   switch (evaluation.status) {
     case 'empty-feed':
       return [GAIRMET_EMPTY_FEED_SENTENCE, coverage].join('\n\n');
     case 'overflow':
       logger.warn('G-AIRMET feed exceeds the evaluation cap; none evaluated', {
-        items: rows.length,
+        items: pullRows.reduce((sum, rows) => sum + rows.length, 0),
         maxItems: MAX_HAZARD_ITEMS,
         securityEvent: true
       });
@@ -769,7 +807,7 @@ export function renderGAirmetPart(
       break;
   }
 
-  warnUntestable('G-AIRMET', evaluation.untestable);
+  logUntestable('G-AIRMET', evaluation.untestable);
   const blocks: string[] = [];
   const untestable = evaluation.untestable.map(untestableGAirmetName);
 
@@ -780,11 +818,17 @@ export function renderGAirmetPart(
   }
   blocks.push(...evaluation.matches.map(gairmetMatchBlock));
 
-  if (evaluation.status === 'cycle-change') {
+  if (evaluation.status === 'cycle-change' || evaluation.status === 'incomplete') {
     if (untestable.length > 0) {
       blocks.push(...untestableLines(untestable));
     }
-    blocks.push(GAIRMET_CYCLE_CHANGE_SENTENCE);
+    blocks.push(
+      evaluation.status === 'cycle-change'
+        ? GAIRMET_CYCLE_CHANGE_SENTENCE
+        : evaluation.incompleteReason === 'empty-pull'
+          ? GAIRMET_EMPTY_PULL_SENTENCE
+          : GAIRMET_NO_FORECAST_HOUR_SENTENCE
+    );
     if (evaluation.matches.length === 0) {
       blocks.push(coverage);
     }
@@ -813,7 +857,7 @@ export function renderGAirmetPart(
     blocks.push(GAIRMET_OUTSIDE_SENTENCE);
   } else {
     blocks.push(
-      `No G-AIRMET contains this point in the snapshot valid ${snapshot} (${plural(evaluation.areaCount, 'area', 'areas')} in that snapshot). ${GAIRMET_DOMAIN_SENTENCE}`
+      `No G-AIRMET contains this point in the snapshot valid ${snapshot} (${plural(evaluation.areaCount, 'area', 'areas')} in that snapshot). ${GAIRMET_DOMAIN_SENTENCE} ${GAIRMET_IN_BOX_NONE_CAVEAT}`
     );
   }
   return blocks.join('\n\n');

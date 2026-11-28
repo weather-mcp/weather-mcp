@@ -5,11 +5,11 @@
 **Claude Code answered** (using `get_aviation_weather` with `station: "KJFK"`):
 
 <!-- answer -->
-The TAF issued 20:36Z for **KJFK** is benign. It opens with wind 270° at 18 kt gusting 26 kt and a broken layer at 4,000 ft, then eases through the night to 260° at 16 kt gusting 24 kt from 00:00Z, and to wind 270° at 11 kt with no ceiling from 08:00Z. Visibility is more than 6 SM throughout. The latest METAR reads 10 SM with scattered cloud and wind 260° at 15 kt.
+The TAF issued 20:36Z for **KJFK** is benign. It opens with wind 270° at 18 kt gusting 26 kt and a broken layer at 4,000 ft, then eases through the night to 260° at 16 kt gusting 24 kt from 00:00Z, and to wind 270° at 11 kt with no ceiling from 08:00Z. Visibility is more than 6 SM throughout. The latest METAR reads 10 SM, wind 250° at 15 kt, and the first broken layer at 18,000 ft.
 
-Aloft, one G-AIRMET covers the point: **moderate turbulence at or above FL180** (G-AIRMET TANGO). The 10 newest pilot reports mix negative, light and moderate turbulence. They include moderate turbulence at FL300 and FL260, and moderate rime icing at 12,000 ft, 84 nm north.
+Aloft, one G-AIRMET covers the point: **moderate turbulence at or above FL180** (G-AIRMET TANGO). The 10 newest pilot reports mix negative, light and moderate turbulence. They include moderate turbulence at FL330 and FL300, and moderate rime icing at 12,000 ft, 84 nm north.
 
-One thing to read carefully: three SIGMETs (two Central American, one Fukuoka) had no area the server could test against this point. The report lists them and says that this is not an all-clear for them. It is also not an official flight briefing.
+One thing to read carefully: the server tested 138 of the 141 current SIGMETs against this point. The other three (two Central American volcanic-ash SIGMETs and one Fukuoka turbulence SIGMET) are published as a single position, not an area. The report lists them nearest first with their distance, the closest 1,786 nm southwest, and says that this is not an all-clear for them. It is also not an official flight briefing.
 <!-- /answer -->
 
 <!-- capture:jfk-station -->
@@ -33,11 +33,11 @@ get_aviation_weather({
 
 ### SIGMETs
 
-No SIGMET with a usable area contains this point.
+No SIGMET with a usable area contains this point (138 of 141 current SIGMETs tested).
 
-- MHCC CENTRAL AMERICAN, VA, series 4
-- MHCC CENTRAL AMERICAN, VA, series B4
-- RJJJ FUKUOKA, TURB, series S01
+- MHCC CENTRAL AMERICAN, VA, series 4 (nearest stated point 1,786 nm SW of this point)
+- MHCC CENTRAL AMERICAN, VA, series B4 (nearest stated point 1,796 nm SW of this point)
+- RJJJ FUKUOKA, TURB, series T01 (nearest stated point 5,158 nm NW of this point)
 
 These could not be tested against this point. This is not an all-clear for them.
 
@@ -67,10 +67,40 @@ TAF KJFK 282036Z 2821/2924 27018G26KT P6SM BKN040 FM290000 26016G24KT P6SM FEW04
 ## Latest METAR — KJFK
 
 ```
-METAR KJFK 282151Z 26015KT 10SM FEW030 SCT043 SCT075 BKN250 10/03 A2971 RMK SLP059 T01000028
+METAR KJFK 282251Z 25015KT 10SM FEW028 SCT040 SCT140 BKN180 BKN250 09/03 A2972 RMK SLP064 T00940033
 ```
 
 ## Pilot reports (PIREPs)
+
+- **2026-11-28 23:11Z** — 43 nm NE, 16,000 ft, A320; turbulence LGT-MOD
+
+```
+000 UBUS31 KWBC 282325 PRCUS BDR UA /OV BDR/TM 2311/FL160/TP A320/TB CONS LGT OCNL MOD 160
+```
+
+- **2026-11-28 22:56Z** — 43 nm NE, 23,000 ft (FL230), BCS1; turbulence LGT
+
+```
+000 UBCT90 KWBC 282300 CT 282300 BDR UA /OV BDR/TM 2256/FL230/TP BCS1/TB CONS LGT 270-230
+```
+
+- **2026-11-28 22:50Z** — 10 nm NNW, BCS3
+
+```
+LGA UA /OV LGA/TM 2250/FLDURD/TP BCS3/RM LLWS +/-5KTS SHORT FINAL RWY 22
+```
+
+- **2026-11-28 22:49Z** — 42 nm SW, 33,000 ft (FL330), CRJ9; turbulence MOD
+
+```
+TTN UA /OV RBV/TM 2249/FL330/TP CRJ9/TB MOD
+```
+
+- **2026-11-28 22:38Z** — 68 nm N, 32,000 ft (FL320), B38M; turbulence LGT-MOD CHOP
+
+```
+POU UA /OV PWL/TM 2238/FL320/TP B38M/TB CONS LGT OCNL MOD CHOP 320
+```
 
 - **2026-11-28 22:21Z** — 39 nm NNE, 26,000 ft (FL260), A321; turbulence LGT CHOP
 
@@ -102,37 +132,7 @@ JPX UA /OV HTO227061/TM 2215/FL300/TP CRJ7/TB MOD
 POU UA /OV IGN340025/TM 2155/FL120/TP TBM9/TA M10/IC MOD RIME
 ```
 
-- **2026-11-28 21:51Z** — 17 nm WNW, 1,000 ft, B38M
-
-```
-000 UBNJ90 KWBC 282200 NJ 282200 EWR UA /OV 5 NE EWR/TM 2151/FL010/TP B38M/RM LLWS +/- 5KTS ON FINAL
-```
-
-- **2026-11-28 21:43Z** — 42 nm SW, 26,000 ft (FL260), CRJ7; turbulence MOD CHOP
-
-```
-TTN UA /OV RBV/TM 2143/FL260/TP CRJ7/TB CONS MOD CHOP
-```
-
-- **2026-11-28 21:41Z** — 39 nm NNE, 33,000 ft (FL330), E545; turbulence LGT
-
-```
-000 UBUS31 KWBC 282150 PRCUS DXR UA /OV CMK/TM 2141/FL330/TP E545/TB CONS LGT MOD
-```
-
-- **2026-11-28 21:40Z** — 97 nm N, 14,000 ft, GA7C; icing LGT RIME
-
-```
-ALB UA /OV ALB200030/TM 2140/FL140/TP GA7C/TA M14/IC LGT RIME
-```
-
-- **2026-11-28 21:35Z** — 39 nm NNE, 30,000 ft (FL300), BCS3; turbulence LGT-MOD CHOP
-
-```
-DXR UA /OV CMK/TM 2135/FL300/TP BCS3/TB CONS LGT OCNL MOD CHOP
-```
-
-31 more within range, not shown.
+26 more within range, not shown.
 
 ---
 
@@ -155,7 +155,7 @@ DXR UA /OV CMK/TM 2135/FL300/TP BCS3/TB CONS LGT OCNL MOD CHOP
 **Claude Code answered** (using `get_aviation_weather` with coordinates):
 
 <!-- answer -->
-Five G-AIRMETs cover that point: moderate icing from the freezing level to FL180, low-level wind shear, moderate turbulence above FL180, mountain obscuration, and moderate turbulence below FL180 from mountain wave. With no airport named, the server used the **nearest TAF airport, Buckley SFB (KBKF), 11 nm east** of the point, and says so. Its amended TAF is rough: wind 010° at 35 kt gusting 45 kt, visibility 0.5 SM in light snow, mist and fog, and a 1,500 ft ceiling. It turns to variable wind at 6 kt and more than 6 SM by 02:00Z to 03:00Z. The pilot reports bear that out, with moderate turbulence at 14,000 ft, 2 nm southeast. The most recent urgent report, 91 nm south-southeast, is of low-level wind shear on final.
+Five G-AIRMETs cover that point: moderate icing from the freezing level to FL180, low-level wind shear, moderate turbulence above FL180, mountain obscuration, and moderate turbulence below FL180 from mountain wave. With no airport named, the server used the **nearest TAF airport, Buckley SFB (KBKF), 11 nm east** of the point, and says so. Its amended TAF is rough: wind 010° at 35 kt gusting 45 kt, visibility 0.5 SM in light snow, mist and fog, and a 1,500 ft ceiling. It turns to variable wind at 6 kt and more than 6 SM by 02:00Z to 03:00Z. The pilot reports bear that out, with moderate turbulence at 14,000 ft, 2 nm southeast. The one urgent report, 93 nm west-southwest near Aspen, is of low-level wind shear of 15 kt during the climb.
 <!-- /answer -->
 
 <!-- capture:denver-point -->
@@ -180,32 +180,32 @@ get_aviation_weather({
 
 ### SIGMETs
 
-No SIGMET with a usable area contains this point.
+No SIGMET with a usable area contains this point (138 of 141 current SIGMETs tested).
 
-- MHCC CENTRAL AMERICAN, VA, series 4
-- MHCC CENTRAL AMERICAN, VA, series B4
-- RJJJ FUKUOKA, TURB, series S01
+- MHCC CENTRAL AMERICAN, VA, series B4 (nearest stated point 1,640 nm SSE of this point)
+- MHCC CENTRAL AMERICAN, VA, series 4 (nearest stated point 1,669 nm SSE of this point)
+- RJJJ FUKUOKA, TURB, series T01 (nearest stated point 4,210 nm NW of this point)
 
 These could not be tested against this point. This is not an all-clear for them.
 
 ### G-AIRMETs
 
-**ICE (icing)** — G-AIRMET ZULU, MOD, amended
-**Altitude:** freezing level (surface–12,000 ft)–18,000 ft (FL180)
-**Snapshot valid:** 2026-11-28 21:00Z
-**Due to:** ICE
-
 **LLWS (low-level wind shear)** — G-AIRMET TANGO
 **Snapshot valid:** 2026-11-28 21:00Z
 **Due to:** AIR SPEED LOSS OR GAIN OF 20KTS OR MORE BELOW 2000 FT AGL
+
+**MT_OBSC (mountains obscured)** — G-AIRMET SIERRA
+**Snapshot valid:** 2026-11-28 21:00Z
+**Due to:** MTNS OBSC BY CLDS BR FG
 
 **TURB-HI (turbulence at or above FL180)** — G-AIRMET TANGO, MOD, amended
 **Altitude:** 18,000 ft (FL180)–45,000 ft (FL450)
 **Snapshot valid:** 2026-11-28 21:00Z
 
-**MT_OBSC (mountains obscured)** — G-AIRMET SIERRA
+**ICE (icing)** — G-AIRMET ZULU, MOD, amended
+**Altitude:** from the freezing level (surface to 12,000 ft) up to 18,000 ft (FL180)
 **Snapshot valid:** 2026-11-28 21:00Z
-**Due to:** MTNS OBSC BY CLDS BR FG
+**Due to:** ICE
 
 **TURB-LO (turbulence below FL180)** — G-AIRMET TANGO, MOD
 **Altitude:** surface–18,000 ft (FL180)
@@ -231,10 +231,52 @@ TAF AMD KBKF 282142Z 2821/2923 01035G45KT 0800 -SN BR FG FEW006 SCT003 BKN015 OV
 ## Latest METAR — KBKF
 
 ```
-SPECI KBKF 282235Z 36023G31KT 10SM FEW003 SCT019 OVC060 01/M04 A2991 RMK AO2A PRESRR SLP120
+METAR KBKF 282258Z 36021G26KT 10SM SCT025 BKN030 BKN039 BKN048 OVC060 01/M04 A2993 RMK AO2A PK WND 35034/52 SNE19RAB47E58 SLP119 P0000 T00071040
 ```
 
 ## Pilot reports (PIREPs)
+
+- **2026-11-28 23:15Z** — 46 nm ENE, 14,000 ft, A21N; turbulence LGT-MOD
+
+```
+DEN UA /OV DEN070030/TM 2315/FL140/TP A21N/TB LGT-MOD TB 140-200
+```
+
+- **2026-11-28 23:15Z** — 93 nm WSW, 12,000 ft, PC12; **URGENT**
+
+```
+000 UBUS35 KWBC 282325 PIRUS ASE UUA /OV ASE330005/TM 2315/FL120/TP PC12/SK TOPS145/RM LLWS +/- 15KTS DURC
+```
+
+- **2026-11-28 23:13Z** — 79 nm NNE, 21,000 ft (FL210), SW4; icing TRC RIME
+
+```
+GXY UA /OV GLL032030/TM 2313/FL210/TP SW4/TA M22/IC TRACE RIME/RM ZDVWC-21
+```
+
+- **2026-11-28 23:05Z** — 77 nm ESE, 26,000 ft (FL260), A21N; turbulence MOD CHOP
+
+```
+LIC UA /OV HGO360015/TM 2305/FL260/TP A21N/TB OCNL MOD CHOP/RM MTN WAVE +/-20KTS ZDVWC-41
+```
+
+- **2026-11-28 23:05Z** — 58 nm SE, A21N; turbulence MOD
+
+```
+DEN UA /OV 50 SE DEN/TM 2305/FLDURD/TP A21N/TB MOD MTN WAVE/RM +/-20
+```
+
+- **2026-11-28 22:53Z** — 58 nm SSE, 6,200 ft, E55P
+
+```
+000 UBCO90 KWBC 282300 CO 282300 COS UA /OV COS/TM 2253/FL062/TP E55P/RM +/-7KTS FINAL RWY 31
+```
+
+- **2026-11-28 22:42Z** — 65 nm ENE, 11,000 ft, MU2; icing MOD MIXED
+
+```
+FMM UA /OV FMM/TM 2242/FL110/TP MU2/TA M03/IC MOD MX/RM -ZDVWC
+```
 
 - **2026-11-28 22:36Z** — 2 nm SE, 14,000 ft, B38M; turbulence MOD
 
@@ -254,49 +296,7 @@ DEN UA /OV DEN240015/TM 2236/FL140/TP B38M/TB MOD/RM 120-140
 000 UBUS31 KWBC 282220 PRCUS DEN UA /OV 15S DEN/TM 2212/FL100/TP B738/TA M02/TB LGT CHOP/IC LGT MIXED
 ```
 
-- **2026-11-28 22:10Z** — 36 nm SW, 14,000 ft, SW4; turbulence MOD
-
-```
-DEN UA /OV 50SW DEN/TM 2210/FL140/TP SW4/TB MOD
-```
-
-- **2026-11-28 22:10Z** — 48 nm SE, 19,000 ft (FL190), B738; turbulence MOD; icing MOD RIME
-
-```
-DEN UA /OV 40SE DEN/TM 2210/FL190/TP B738/TA M18/TB MOD/IC MOD RIME/RM 190-170
-```
-
-- **2026-11-28 22:03Z** — 52 nm NW, 22,000 ft (FL220), CRJ2; turbulence LGT; icing NEG
-
-```
-EGE UA /OV RLG040040/TM 2203/FL220/TP CRJ2/TB OCNL LGT /IC NEG /RM DURD -ZDVWC-13
-```
-
-- **2026-11-28 21:57Z** — 8 nm S, 16,000 ft, B738; turbulence LGT CHOP; icing NEG
-
-```
-DEN UA /OV 20SW DEN/TM 2157/FL160/TP B738/TB CONT LGT CHOP/IC NEG
-```
-
-- **2026-11-28 21:57Z** — 24 nm SSE, 11,000 ft, E75L; turbulence LGT CHOP; icing NEG
-
-```
-DEN UA /OV 25S DEN/TM 2157/FL110/TP E75L/TB LGT CHOP/IC NEG
-```
-
-- **2026-11-28 21:44Z** — 52 nm WNW, 35,000 ft (FL350), A321
-
-```
-EGE UA /OV RLG050025/TM 2144/FL350/TP A321/RM +/-50FT +/-5KTS WAVE -ZDVWC
-```
-
-- **2026-11-28 21:40Z** — 91 nm SSE, 6,000 ft, CRJ2; **URGENT**
-
-```
-000 UBCO91 KWBC 282145 CO 282145 PUB UUA /OV PUB/TM 2140/FL060/TP CRJ2/RM LLWS +/-10 KTS FINAL 26L
-```
-
-36 more within range, not shown.
+34 more within range, not shown.
 
 ---
 

@@ -835,7 +835,11 @@ const SIGMET_SOURCE =
   'The feed holds international SIGMETs as received by the US Aviation Weather Center, and not every flight information region sends them.';
 const DOMAIN = 'G-AIRMETs cover the contiguous United States and its coastal waters only.';
 const OUTSIDE = `${DOMAIN} This point is outside that area, so this tool has no AIRMET information for it. This is not an all-clear. This tool reads no AIRMET product for Alaska, Hawaii or any other region.`;
+/** The none-line's tail for a point inside the domain box: conditional on coverage (claude-MAJOR-1). */
+const IN_BOX_NONE = `${DOMAIN} If this point is outside that area, this tool has no AIRMET information for it; that is not an all-clear.`;
 const CLOSING = 'These could not be tested against this point. This is not an all-clear for them.';
+/** Where `oneVertexSigmet`'s one vertex (14, -90) lies from KJFK (claude-MAJOR-2). */
+const MHTG_FROM_KJFK = '(nearest stated point 1,812 nm SSW of this point)';
 const CYCLE_CHANGE =
   'The G-AIRMET feed is changing forecast cycles and its current snapshot is incomplete. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
 const PIREP_NONE =
@@ -913,7 +917,11 @@ describe('get_aviation_weather — SIGMETs', () => {
     const sigmets = part(text, '### SIGMETs');
     expect(sigmets).not.toContain(SIGMET_CATEGORICAL);
     expect(sigmets).toBe(
-      ['No SIGMET with a usable area contains this point.', '- MHTG CENTRAL AMERICAN, VA, series 4', CLOSING].join('\n\n')
+      [
+        'No SIGMET with a usable area contains this point (1 of 2 current SIGMETs tested).',
+        `- MHTG CENTRAL AMERICAN, VA, series 4 ${MHTG_FROM_KJFK}`,
+        CLOSING
+      ].join('\n\n')
     );
   });
 
@@ -922,8 +930,8 @@ describe('get_aviation_weather — SIGMETs', () => {
     const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: twelve }).service);
     const lines = part(text, '### SIGMETs').split('\n').filter(line => line.startsWith('- '));
     expect(lines).toHaveLength(11);
-    expect(lines[0]).toBe('- MHTG CENTRAL AMERICAN, VA, series 1');
-    expect(lines[9]).toBe('- MHTG CENTRAL AMERICAN, VA, series 10');
+    expect(lines[0]).toBe(`- MHTG CENTRAL AMERICAN, VA, series 1 ${MHTG_FROM_KJFK}`);
+    expect(lines[9]).toBe(`- MHTG CENTRAL AMERICAN, VA, series 10 ${MHTG_FROM_KJFK}`);
     expect(lines[10]).toBe('- and 2 more');
     expect(part(text, '### SIGMETs')).not.toContain(SIGMET_CATEGORICAL);
   });
@@ -931,13 +939,13 @@ describe('get_aviation_weather — SIGMETs', () => {
   it('names an unnamed untestable SIGMET by what is missing', async () => {
     const bare = oneVertexSigmet({ firName: null, hazard: undefined, seriesId: '' });
     const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [bare] }).service);
-    expect(part(text, '### SIGMETs')).toContain('\n- FIR not stated, hazard not stated, series not stated\n');
+    expect(part(text, '### SIGMETs')).toContain(`\n- FIR not stated, hazard not stated, series not stated ${MHTG_FROM_KJFK}\n`);
   });
 
   it('lists a match and then the untestable ones, with no none-line', async () => {
     const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [sigmet({}), oneVertexSigmet({})] }).service);
     expect(part(text, '### SIGMETs')).toBe(
-      [KJFK_SIGMET_BLOCK, '- MHTG CENTRAL AMERICAN, VA, series 4', CLOSING].join('\n\n')
+      [KJFK_SIGMET_BLOCK, `- MHTG CENTRAL AMERICAN, VA, series 4 ${MHTG_FROM_KJFK}`, CLOSING].join('\n\n')
     );
   });
 
@@ -950,6 +958,55 @@ describe('get_aviation_weather — SIGMETs', () => {
     const sigmets = part(text, '### SIGMETs');
     expect(sigmets).not.toContain(SIGMET_CATEGORICAL);
     expect(sigmets).toBe('The SIGMET feed returned no currently valid advisories. Treat this as unconfirmed, not as an all-clear.');
+  });
+
+  it('lists untestable SIGMETs nearest first, each with its distance and bearing (claude-MAJOR-2)', async () => {
+    const fukuoka = sigmet({ icaoId: 'RJTD', firName: 'RJJJ FUKUOKA', hazard: 'TURB', seriesId: 'T01', coords: [{ lat: 41.783, lon: 156.383 }] });
+    const fuego = oneVertexSigmet({ seriesId: '4' });
+    const near = oneVertexSigmet({ firName: 'KZNY NEW YORK', hazard: 'TS', seriesId: 'N1', coords: [{ lat: 40.9, lon: -73.6 }] });
+    const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [FAR_SIGMET, fukuoka, fuego, near] }).service);
+    expect(part(text, '### SIGMETs')).toBe(
+      [
+        'No SIGMET with a usable area contains this point (1 of 4 current SIGMETs tested).',
+        [
+          '- KZNY NEW YORK, TS, series N1 (nearest stated point 17 nm NNE of this point)',
+          `- MHTG CENTRAL AMERICAN, VA, series 4 ${MHTG_FROM_KJFK}`,
+          '- RJJJ FUKUOKA, TURB, series T01 (nearest stated point 5,158 nm NW of this point)'
+        ].join('\n'),
+        CLOSING
+      ].join('\n\n')
+    );
+  });
+
+  it('says less than 1 nm for a vertex at the point itself', async () => {
+    const atStation = oneVertexSigmet({ coords: [{ lat: KJFK_INFO.lat as number, lon: KJFK_INFO.lon as number }] });
+    const { text } = await render({ station: 'KJFK' }, kjfk({ sigmets: [atStation] }).service);
+    expect(part(text, '### SIGMETs')).toContain('\n- MHTG CENTRAL AMERICAN, VA, series 4 (nearest stated point less than 1 nm N of this point)\n');
+  });
+
+  it('logs a geometry-only untestable SIGMET at INFO, never as a warn (claude-MAJOR-2)', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const info = vi.spyOn(logger, 'info');
+    await render({ station: 'KJFK' }, kjfk({ sigmets: [FAR_SIGMET, oneVertexSigmet({})] }).service);
+    const message = 'SIGMET advisories could not be tested against the point';
+    expect(warn.mock.calls.filter(call => call[0] === message)).toEqual([]);
+    expect(info.mock.calls.filter(call => call[0] === message)).toEqual([[message, { validity: 0, geometry: 1, bounds: 0 }]]);
+  });
+
+  it('keeps a bounds-untestable SIGMET a securityEvent warn, and a validity one a warn', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const info = vi.spyOn(logger, 'info');
+    const oversize = sigmet({ seriesId: 'BIG', coords: Array.from({ length: 65 }, () => square(10, 10, 1)) as unknown as AwcCoordinate[][] });
+    const noTime = sigmet({ seriesId: 'NT', validTimeTo: null });
+    const message = 'SIGMET advisories could not be tested against the point';
+    await render({ station: 'KJFK' }, kjfk({ sigmets: [FAR_SIGMET, oneVertexSigmet({}), oversize] }).service);
+    expect(warn.mock.calls.filter(call => call[0] === message)).toEqual([
+      [message, { validity: 0, geometry: 1, bounds: 1, securityEvent: true }]
+    ]);
+    warn.mockClear();
+    await render({ station: 'KJFK' }, kjfk({ sigmets: [FAR_SIGMET, noTime] }).service);
+    expect(warn.mock.calls.filter(call => call[0] === message)).toEqual([[message, { validity: 1, geometry: 0, bounds: 0 }]]);
+    expect(info.mock.calls.filter(call => call[0] === message)).toEqual([]);
   });
 
   it('treats an empty feed as unconfirmed (G47)', async () => {
@@ -1001,7 +1058,7 @@ describe('get_aviation_weather — G-AIRMETs', () => {
     const { text } = await render({ station: 'KJFK' }, service);
     expect(fns.getGAirmets.mock.calls.map(call => call[0]).sort()).toEqual([0, 3, 6]);
     expect(part(text, '### G-AIRMETs')).toBe(
-      `No G-AIRMET contains this point in the snapshot valid 2026-11-28 18:00Z (2 areas in that snapshot). ${DOMAIN}`
+      `No G-AIRMET contains this point in the snapshot valid 2026-11-28 18:00Z (2 areas in that snapshot). ${IN_BOX_NONE}`
     );
   });
 
@@ -1096,10 +1153,15 @@ describe('get_aviation_weather — G-AIRMETs', () => {
     expect(part(text, '### G-AIRMETs')).toBe(OUTSIDE);
   });
 
-  it('gives a point inside the box but outside the US (Toronto) the neutral sentence only (G53)', async () => {
-    const { text } = await render({ latitude: 43.68, longitude: -79.63 }, atPoint({}).service);
+  it.each([
+    ['Toronto', 43.68, -79.63],
+    ['Juneau', 58.35, -134.58],
+    ['San Juan', 18.44, -66.0],
+    ['Mexico City', 19.44, -99.07]
+  ])('gives a point inside the box but outside the US (%s) a none that is conditional on coverage (G53, claude-MAJOR-1)', async (_name, latitude, longitude) => {
+    const { text } = await render({ latitude, longitude }, atPoint({}).service);
     const gairmets = part(text, '### G-AIRMETs');
-    expect(gairmets).toBe(`No G-AIRMET contains this point in the snapshot valid 2026-11-28 18:00Z (1 area in that snapshot). ${DOMAIN}`);
+    expect(gairmets).toBe(`No G-AIRMET contains this point in the snapshot valid 2026-11-28 18:00Z (1 area in that snapshot). ${IN_BOX_NONE}`);
     expect(gairmets).not.toContain('This point is outside that area');
   });
 
@@ -1139,6 +1201,70 @@ describe('get_aviation_weather — G-AIRMETs', () => {
     });
   });
 
+  describe('pulls that cannot be confirmed complete (claude-MAJOR-4, claude-MINOR-5)', () => {
+    const EMPTY_PULL =
+      'One of the three G-AIRMET forecast pulls returned no advisories while the others did, so the current snapshot may be incomplete. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
+    const NO_HOUR =
+      'Some G-AIRMET advisories carry no forecast hour, so this tool cannot confirm that the feed is not changing forecast cycles. Areas not listed here may still apply. This is not an all-clear.';
+
+    for (const empty of [0, 3, 6] as const) {
+      it(`an empty fore ${empty} pull beside non-empty ones is never the none-line`, async () => {
+        const gairmets: GAirmetAnswers = { ...QUIET_GAIRMETS, [empty]: [] };
+        const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets }).service);
+        const body = part(text, '### G-AIRMETs');
+        expect(body).not.toContain(GAIRMET_CATEGORICAL);
+        expect(body).toBe([EMPTY_PULL, DOMAIN].join('\n\n'));
+      });
+    }
+
+    it('an empty pull still lists a match, with its snapshot time', async () => {
+      const over = gairmet(3, { coords: stringSquare(40.6, -73.8, 1) });
+      const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets: { 0: [], 3: [over], 6: [gairmet(6, {})] } }).service);
+      const body = part(text, '### G-AIRMETs');
+      expect(body).toContain('**Snapshot valid:** 2026-11-28 18:00Z');
+      expect(body.endsWith(`\n\n${EMPTY_PULL}`)).toBe(true);
+    });
+
+    it.each([
+      ['absent', undefined],
+      ['null', null],
+      ['a string', '3' as unknown as number]
+    ])('an item whose forecastHour is %s is never the none-line', async (_label, forecastHour) => {
+      const gairmets: GAirmetAnswers = { ...QUIET_GAIRMETS, 3: [gairmet(3, { forecastHour })] };
+      const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets }).service);
+      const body = part(text, '### G-AIRMETs');
+      expect(body).not.toContain(GAIRMET_CATEGORICAL);
+      expect(body).toBe([NO_HOUR, DOMAIN].join('\n\n'));
+    });
+
+    it('the measured cycle-change shape is cycle-change whatever forecastHour holds', async () => {
+      const NEXT = '2026-11-28T21:00:00Z';
+      const gairmets: GAirmetAnswers = {
+        0: [gairmet(0, { forecastHour: undefined })],
+        3: [gairmet(3, { forecastHour: undefined }), gairmet(3, { forecastHour: undefined }, NEXT)],
+        6: [gairmet(6, { forecastHour: undefined })]
+      };
+      const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets }).service);
+      expect(part(text, '### G-AIRMETs')).toBe([CYCLE_CHANGE, DOMAIN].join('\n\n'));
+    });
+  });
+
+  it('shows the height of a matched FZLVL area from its level (claude-MINOR-4)', async () => {
+    const area = gairmet(3, {
+      product: 'ZULU',
+      hazard: 'FZLVL',
+      base: null,
+      top: null,
+      level: 'SFC',
+      due_to: null,
+      coords: stringSquare(40.6, -73.8, 1)
+    });
+    const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets: { ...QUIET_GAIRMETS, 3: [area] } }).service);
+    expect(part(text, '### G-AIRMETs')).toBe(
+      ['**FZLVL (freezing level)** — G-AIRMET ZULU', '**Altitude:** freezing level at the surface', '**Snapshot valid:** 2026-11-28 18:00Z'].join('\n')
+    );
+  });
+
   it('reads the next snapshot when none is valid yet, and says so', async () => {
     const LATER = '2026-11-28T21:00:00Z';
     const { text } = await render(
@@ -1148,7 +1274,7 @@ describe('get_aviation_weather — G-AIRMETs', () => {
     expect(part(text, '### G-AIRMETs')).toBe(
       [
         'No G-AIRMET snapshot is valid yet. The next one is valid 2026-11-28 21:00Z, and this part reads that one.',
-        `No G-AIRMET contains this point in the snapshot valid 2026-11-28 21:00Z (1 area in that snapshot). ${DOMAIN}`
+        `No G-AIRMET contains this point in the snapshot valid 2026-11-28 21:00Z (1 area in that snapshot). ${IN_BOX_NONE}`
       ].join('\n\n')
     );
   });
