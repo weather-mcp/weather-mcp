@@ -7097,6 +7097,11 @@ message, which quotes the URL. Express 5's path parser is the same shape: `/mcp:
 
 ---
 
+**Broadened 2026-11-28** (`7f09fb8`, aviation-weather-tool T2): normalisation is part of the check.
+`'ı'.toUpperCase()` is `'I'` and `'ſ'.toUpperCase()` is `'S'`, so "trim, upper-case, then require
+`/^[A-Z0-9]{4}$/`" admits `KıJK` as `KIJK`. Test the pattern on the input **before** a case or Unicode
+normalisation step, and normalise only what passed.
+
 ## G145 — A configured URL compared as an exact-match credential must be canonical before it is documented as "exact"
 
 **Trigger:** a config URL that becomes an exact string compare downstream — a JWT `aud`, an RFC
@@ -8095,6 +8100,33 @@ stale number unnoticed.
 
 **Status:** active. Lint candidate: `check-doc-versions.sh` (or `derived-facts.mjs`) could compute the
 three figures and compare them with README, as it already does for the test count.
+
+## G184 — The Aviation Weather Center refuses a `bbox` value with more than six decimal places, and a test with round-number boxes cannot see it
+
+**Trigger:** building an `aviationweather.gov/api/data/*` request from a **computed** bounding box: anything
+divided by a cosine, scaled by a distance, or derived from a user coordinate rather than typed as a literal.
+
+**Rule:** round each edge to at most 6 decimal places before it reaches the query string, **outward**
+(floor the minima, ceil the maxima), so the box can only grow. Lock it with a test that sweeps the builder
+over awkward inputs (78.25 N, the equator, ±179.9 near the date line, a pole) and asserts the decimal count
+of every edge. A live smoke test belongs beside it, but it must use a **computed** box, because a literal
+box passes any precision check.
+
+**Why:** measured 2026-11-28 on `/taf`, `/pirep` and `/metar`: 6 decimal places answer 200, and 7 or more
+answer **HTTP 400** `Must specify bounding box…`. The cosine-widened TAF and PIREP boxes carried about 14
+decimals, so every live TAF search and every PIREP request failed. Unit tests (mocked HTTP) and the live
+smoke test (a hand-typed integer box) all passed. Only reading the built server live (G11) showed it.
+
+**Verify:** `curl -s -o /dev/null -w '%{http_code}' 'https://aviationweather.gov/api/data/taf?bbox=40.1234567,-75,41,-74&format=json'`
+prints 400, and the same URL with `40.123457` prints 200 (or 204).
+
+**Evidence:** 2026-11-28 (`cf22296`, aviation-weather-tool T13). `roundBoxOutward` (`src/utils/tafForecast.ts`)
+rounds to 4 dp. **Still latent on the METAR path:** `bboxParam` (`src/services/aviationWeather.ts`) prints
+raw doubles, and a METAR tier box from a coordinate such as Atlanta's yields `31.749000000000002`. It was left
+alone so METAR URLs stay byte-identical; a Hardening roadmap row tracks it.
+
+**Status:** active. Lint candidate: a unit test that drives every `bbox` param through the service seam and
+asserts ≤ 6 decimals would catch a new caller.
 
 ## Graveyard
 
