@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-11-28
+
+MCP clients showed every tool by its code name, such as `get_weather_summary`, and had no way to tell a weather lookup from a tool that changes your saved locations. Under the MCP defaults, a client had to treat every one of the 17 tools as a possible destructive write. Each tool now says what it is called and what a call does, so a client can label it plainly and ask before only the two calls that change something.
+
+### Added
+
+- **Tools carry display titles and approval hints.** Every tool now declares a display title, such as `Weather Forecast` for `get_forecast`, and MCP annotations that say what a call does. The 15 tools that only fetch data are marked read-only. The two tools that change saved locations, `save_location` and `remove_saved_location`, are marked destructive, so a client can ask before those two and not before a weather lookup. The `tools/list` answer grows by 500 bytes on the default `basic` preset (to 13,861) and by 1,524 bytes on `full` (to 32,970). (`src/config/tools.ts`, `src/server/weatherServer.ts`)
+
 ## [1.36.14] - 2026-11-28
 
 When `get_weather_imagery` could not build a composite radar map because a map tile failed to download, the server log carried the HTTP library's own error text, and for a base-map tile the tile's map address too. Every other upstream client already logs a short fixed reason for these failures. The two imagery tile fetches now do the same.
@@ -2668,7 +2676,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.14...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.0...HEAD
+[1.37.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.14...v1.37.0
 [1.36.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.13...v1.36.14
 [1.36.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.12...v1.36.13
 [1.36.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.11...v1.36.12

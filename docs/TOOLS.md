@@ -35,6 +35,7 @@ Complete reference for all 17 MCP tools provided by the Weather MCP Server.
 
 Also in this document:
 - [Life-threatening alert banner](#life-threatening-alert-banner)
+- [Tool titles and approval hints](#tool-titles-and-approval-hints)
 - [Finding Coordinates](#finding-coordinates)
 - [Using Saved Locations with Weather Tools](#using-saved-locations-with-weather-tools)
 - [Units & Localization](#units--localization)
@@ -1192,6 +1193,30 @@ which is the worst thing a weather tool can do.
 control flow. This puts the warning in the first bytes of the response, where it
 is structurally hard to miss; it does not guarantee that the model reading it
 leads with it.
+
+## Tool titles and approval hints
+
+Every tool declares a display `title` (for example `Weather Forecast` for `get_forecast`) and
+MCP `annotations` that describe what a call does. Clients use them to label tools and to decide
+when to ask you before a call.
+
+| Tools | readOnly | destructive | idempotent | openWorld |
+|-------|----------|-------------|------------|-----------|
+| The 11 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
+| `list_saved_locations`, `get_saved_location` | yes | — | — | no |
+| `save_location` | no | yes | no | yes |
+| `remove_saved_location` | no | yes | yes | no |
+
+- **15 tools are read-only.** They fetch data and change nothing.
+- **`save_location` and `remove_saved_location` are the two writers.** Both change
+  `~/.weather-mcp/locations.json`, and both are marked destructive: `save_location` can
+  overwrite an existing alias's coordinates and clear a field you pass as empty.
+- **`remove_saved_location` is idempotent.** Removing the same alias twice leaves the file as
+  the first call left it.
+- **Closed-world tools reach no outside service.** The three saved-location tools that never
+  geocode read or change only the local file.
+- **The hints are advisory.** The MCP specification treats them as hints, and each client
+  decides what to do with them.
 
 ## Finding Coordinates
 

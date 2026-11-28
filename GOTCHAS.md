@@ -8063,6 +8063,29 @@ prints `CST CDT`.
 **Status:** active. Unverified residue: whether `utc_offset_seconds` is the request-time offset or the
 `current.time` bucket's.
 
+## G183 — README's `tools/list` context-cost figures drift with no check behind them
+
+**Trigger:** any change to the `tools/list` payload: a `description:` string, a schema parameter, a
+`TOOL_METADATA` field in `src/config/tools.ts`, or a preset's membership.
+
+**Rule:** re-measure the payload on the built `dist/` (the budget test's ruler: `Buffer.byteLength` of
+`JSON.stringify(PRESETS[p].map(n => TOOL_DEFINITIONS[n]))`, with `WEATHER_DEFAULT_LOCATION=''`) and
+rewrite the three figures in README's "Context cost" paragraph in the same change.
+
+**Why:** `TOOLS_LIST_BYTE_BUDGET` is a ceiling rounded up to the next 1,000, so a payload can grow by
+hundreds of bytes and stay green. Nothing reads the README figures. They read 13,249 / 21,223 /
+31,092 while the built server measured 13,361 / 21,577 / 31,446, so several releases had shipped a
+stale number unnoticed.
+
+**Verify:** `npx vitest run tests/unit/tools-list-budget.test.ts` logs the `standard` payload
+(`standard tools/list payload: N bytes`). It must equal README's `standard` figure; `basic` and
+`full` print only on failure, so measure those with the ruler above.
+
+**Evidence:** 2026-11-28, `tool-annotations` design survey; corrected in `b6e2c1c`.
+
+**Status:** active. Lint candidate: `check-doc-versions.sh` (or `derived-facts.mjs`) could compute the
+three figures and compare them with README, as it already does for the test count.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

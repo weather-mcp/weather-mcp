@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, and radar imagery — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.36.14 (Production Ready)
+- **Version:** 1.37.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -118,7 +118,8 @@ src/
 ├── config/
 │   ├── cache.ts             # Cache TTLs + CACHE_*/API_TIMEOUT_MS parsing
 │   ├── units.ts             # WEATHER_UNITS and per-unit overrides
-│   ├── tools.ts             # ENABLED_TOOLS presets (basic/standard/full), tool names, and
+│   ├── tools.ts             # ENABLED_TOOLS presets (basic/standard/full), tool names,
+│   │                        #   TOOL_METADATA (per-tool display title + MCP annotations, spread into TOOL_DEFINITIONS), and
 │   │                        #   TOOLS_LIST_BYTE_BUDGET — the tools/list size ceiling per preset
 │   ├── defaultLocation.ts   # WEATHER_DEFAULT_LOCATION
 │   ├── http.ts              # WEATHER_HTTP_* / WEATHER_OAUTH_* parsing for the HTTP entry (pure; returns a result, never warns)
@@ -783,15 +784,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.36.14 — Production Ready ✅
-- **Test Coverage:** 6,434 tests, 100% pass rate
+- **Version:** 1.37.0 — Production Ready ✅
+- **Test Coverage:** 6,440 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.37.0:** Tools carry display titles and approval hints
 - **New in v1.36.14:** Composite-map tile failures log fixed text
 - **New in v1.36.13:** Current-conditions times name their time zone
-- **New in v1.36.12:** NCEI errors carry fixed text for an oversize or redirected answer
 
 ## Useful References
 
@@ -814,7 +815,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-11-28 (v1.36.14)
+**Last Updated:** 2026-11-28 (v1.37.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
