@@ -27,11 +27,11 @@ import type { TafForecast, TafForecastGroup } from '../types/aviationWeather.js'
 /** Most forecast groups decoded for one TAF (measured maximum 11). */
 export const MAX_TAF_GROUPS = 40;
 
-/** Kilometres per degree of latitude, rounded up slightly so the circle test errs toward accepting. */
-const KM_PER_DEGREE = 111.2;
+/** Earth radius, km: the sphere `calculateDistance` uses. */
+export const EARTH_RADIUS_KM = 6371;
 
-/** Floor on cos(latitude) so a box near a pole stays finite. */
-const MIN_COS_LATITUDE = 0.1;
+/** Kilometres per degree of great-circle arc on that sphere (about 111.195). */
+export const KM_PER_ARC_DEGREE = (Math.PI * EARTH_RADIUS_KM) / 180;
 
 export interface TafPick {
   taf: TafForecast;
@@ -56,8 +56,9 @@ function isFiniteNumber(value: unknown): value is number {
  * input order. Beyond `FAR_MAX_KM` there is no pick.
  *
  * With `tierDegrees`, a pick counts at that tier only when it lies within
- * `tierDegrees * 111.2` km, the circle the cosine-widened box is sure to
- * contain. Otherwise the result is `null` and the caller widens. The last
+ * `tierDegrees * KM_PER_ARC_DEGREE` km, the circle the tier's spherical-cap
+ * box (`sphericalCapBoxes`) is sure to contain. Otherwise the result is
+ * `null` and the caller widens. The last
  * tier accepts up to `FAR_MAX_KM`. So a corner airport never beats a nearer
  * one just outside an edge.
  */
@@ -88,7 +89,7 @@ export function pickNearestTaf(
 
   if (tierDegrees !== undefined) {
     const lastTier = SEARCH_TIERS[SEARCH_TIERS.length - 1];
-    if (tierDegrees < lastTier && best.distanceKm > tierDegrees * KM_PER_DEGREE) {
+    if (tierDegrees < lastTier && best.distanceKm > tierDegrees * KM_PER_ARC_DEGREE) {
       return null;
     }
   }
@@ -136,23 +137,34 @@ export function roundBoxOutward(box: BoundingBox): BoundingBox {
 }
 
 /**
- * The search box for one tier: half-height `tierDegrees`, half-width
- * `tierDegrees / max(cos(latitude), 0.1)`, so the widest tier contains the
- * 250 km circle at any latitude (G53). Returns one box, or two slices that
- * meet at +-180 when the window crosses the antimeridian, by the rule at
- * `wildfireHandler.ts` (longitude slices). Latitude is clamped to +-90.
+ * The boxes that contain every point within `arcDegrees` of great-circle arc
+ * of the point (a spherical cap). Half-height is `arcDegrees`; half-width is
+ * `asin(sin(arcDegrees) / cos(latitude))`, the cap's widest longitude. When
+ * the cap reaches or passes a pole (`|latitude| + arcDegrees >= 90`), or the
+ * asin argument reaches 1, the box spans every longitude and runs to that
+ * pole. There is no cosine floor: a floor narrows the box near a pole.
+ *
+ * Returns one box, or two slices that meet at +-180 when the window crosses
+ * the antimeridian, by the rule at `wildfireHandler.ts` (longitude slices),
+ * so the service's clamp never cuts the box. Latitude is clamped to +-90.
  * Every edge is rounded outward to 4 decimal places (`roundBoxOutward`).
+ * Shared by `tafSearchBox` and `pirepSearchBox` (G53: a rendered "none
+ * within" claim rests on this box holding the whole circle).
  */
-export function tafSearchBox(latitude: number, longitude: number, tierDegrees: number): BoundingBox[] {
-  const minLat = Math.max(-90, latitude - tierDegrees);
-  const maxLat = Math.min(90, latitude + tierDegrees);
-  const lonOffset = tierDegrees / Math.max(Math.cos((latitude * Math.PI) / 180), MIN_COS_LATITUDE);
+export function sphericalCapBoxes(latitude: number, longitude: number, arcDegrees: number): BoundingBox[] {
+  const minLat = Math.max(-90, latitude - arcDegrees);
+  const maxLat = Math.min(90, latitude + arcDegrees);
+  const toRadians = Math.PI / 180;
+  const asinArgument = Math.sin(arcDegrees * toRadians) / Math.cos(latitude * toRadians);
+
+  if (Math.abs(latitude) + arcDegrees >= 90 || asinArgument >= 1) {
+    return [roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: 180 })];
+  }
+
+  const lonOffset = Math.asin(asinArgument) / toRadians;
   const rawWest = longitude - lonOffset;
   const rawEast = longitude + lonOffset;
 
-  if (lonOffset >= 180) {
-    return [roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: 180 })];
-  }
   if (rawWest < -180) {
     return [
       roundBoxOutward({ minLat, minLon: rawWest + 360, maxLat, maxLon: 180 }),
@@ -166,6 +178,17 @@ export function tafSearchBox(latitude: number, longitude: number, tierDegrees: n
     ];
   }
   return [roundBoxOutward({ minLat, minLon: rawWest, maxLat, maxLon: rawEast })];
+}
+
+/**
+ * The search box for one tier: the spherical cap of `tierDegrees` of arc
+ * (`tierDegrees * KM_PER_ARC_DEGREE` km), so each tier contains the circle
+ * its acceptance in `pickNearestTaf` promises, and the widest tier contains
+ * the 250 km circle at any latitude, poles included (G53). See
+ * `sphericalCapBoxes` for the shape, the antimeridian slices and rounding.
+ */
+export function tafSearchBox(latitude: number, longitude: number, tierDegrees: number): BoundingBox[] {
+  return sphericalCapBoxes(latitude, longitude, tierDegrees);
 }
 
 /** One decoded forecast group. Optional fields are absent when the group does not state them. */

@@ -9,7 +9,7 @@
 
 import { calculateDistance, bearingDegrees } from './distance.js';
 import { windDirectionFromDegrees } from './units.js';
-import { roundBoxOutward } from './tafForecast.js';
+import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
 import type { BoundingBox } from './geohash.js';
 import type { PilotReport } from '../types/aviationWeather.js';
 
@@ -24,10 +24,6 @@ export const KM_PER_NAUTICAL_MILE = 1.852;
 /** Row count at which the upstream answer may have been truncated. */
 export const PIREP_UPSTREAM_ROW_CEILING = 400;
 
-/** Kilometres per degree of latitude, rounded up so the box errs toward containing the circle. */
-const KM_PER_DEGREE = 111.2;
-/** Floor on cos(latitude) so a box near a pole stays finite. */
-const MIN_COS_LATITUDE = 0.1;
 const MS_PER_HOUR = 3_600_000;
 
 export interface ListedPirep {
@@ -75,37 +71,13 @@ function parseFlightLevel(value: unknown): number | undefined {
 }
 
 /**
- * The search box for the radius: half-height `PIREP_RADIUS_KM / 111.2`
- * degrees, half-width that value over `max(cos(latitude), 0.1)`. Returns one
- * box, or two slices that meet at +-180 when the window crosses the
- * antimeridian, by the rule at `wildfireHandler.ts` (longitude slices), so
- * the service's clamp never cuts the box. Latitude is clamped to +-90.
- * Every edge is rounded outward to 4 decimal places (`roundBoxOutward`).
+ * The search box for the radius: the spherical cap of `PIREP_RADIUS_KM`
+ * (`sphericalCapBoxes`), so the box holds every point of the 100 nm circle
+ * at any latitude, poles included. One box, or two slices that meet at +-180
+ * near the antimeridian; every edge rounded outward to 4 decimal places.
  */
 export function pirepSearchBox(latitude: number, longitude: number): BoundingBox[] {
-  const half = PIREP_RADIUS_KM / KM_PER_DEGREE;
-  const minLat = Math.max(-90, latitude - half);
-  const maxLat = Math.min(90, latitude + half);
-  const lonOffset = half / Math.max(Math.cos((latitude * Math.PI) / 180), MIN_COS_LATITUDE);
-  const rawWest = longitude - lonOffset;
-  const rawEast = longitude + lonOffset;
-
-  if (lonOffset >= 180) {
-    return [roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: 180 })];
-  }
-  if (rawWest < -180) {
-    return [
-      roundBoxOutward({ minLat, minLon: rawWest + 360, maxLat, maxLon: 180 }),
-      roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: rawEast })
-    ];
-  }
-  if (rawEast > 180) {
-    return [
-      roundBoxOutward({ minLat, minLon: rawWest, maxLat, maxLon: 180 }),
-      roundBoxOutward({ minLat, minLon: -180, maxLat, maxLon: rawEast - 360 })
-    ];
-  }
-  return [roundBoxOutward({ minLat, minLon: rawWest, maxLat, maxLon: rawEast })];
+  return sphericalCapBoxes(latitude, longitude, PIREP_RADIUS_KM / KM_PER_ARC_DEGREE);
 }
 
 /**

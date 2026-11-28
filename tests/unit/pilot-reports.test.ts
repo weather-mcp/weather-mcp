@@ -8,6 +8,7 @@ import {
   KM_PER_NAUTICAL_MILE,
   PIREP_UPSTREAM_ROW_CEILING
 } from '../../src/utils/pilotReports.js';
+import { calculateDistance } from '../../src/utils/distance.js';
 import type { PilotReport } from '../../src/types/aviationWeather.js';
 
 const NOW = new Date('2026-11-28T12:00:00Z');
@@ -191,6 +192,20 @@ const POINTS: Array<[number, number]> = [
   [52, 179.9], [33.749, -84.388], [-48.9, -123.4], [61.2181, -149.9003], [89.99, 10], [90, 0], [-90, 0]
 ];
 
+/** The point `km` along the great circle from (lat, lon) at `bearing` degrees, on the 6371 km sphere. */
+function destination(lat: number, lon: number, km: number, bearing: number): [number, number] {
+  const r = Math.PI / 180;
+  const delta = km / 6371;
+  const phi = lat * r;
+  const theta = bearing * r;
+  const lat2 = Math.asin(Math.sin(phi) * Math.cos(delta) + Math.cos(phi) * Math.sin(delta) * Math.cos(theta));
+  const lon2 =
+    lon * r +
+    Math.atan2(Math.sin(theta) * Math.sin(delta) * Math.cos(phi), Math.cos(delta) - Math.sin(phi) * Math.sin(lat2));
+  const lonDeg = ((((lon2 / r + 180) % 360) + 360) % 360) - 180;
+  return [lat2 / r, lonDeg];
+}
+
 describe('pirepSearchBox', () => {
   it('is wider in longitude at 60N than at the equator, with the same height', () => {
     const [eq] = pirepSearchBox(0, 10);
@@ -199,8 +214,8 @@ describe('pirepSearchBox', () => {
     expect(high.maxLat - high.minLat).toBeCloseTo(eq.maxLat - eq.minLat, 6);
     // Edges are rounded outward to 4 dp (the AWC refuses more than 6), so the
     // height is at least the unrounded one and within two rounding steps of it.
-    expect(eq.maxLat - eq.minLat).toBeGreaterThanOrEqual((2 * 185.2) / 111.2);
-    expect(eq.maxLat - eq.minLat).toBeCloseTo((2 * 185.2) / 111.2, 3);
+    expect(eq.maxLat - eq.minLat).toBeGreaterThanOrEqual(2 * 185.2 * DEG_PER_KM);
+    expect(eq.maxLat - eq.minLat).toBeCloseTo(2 * 185.2 * DEG_PER_KM, 3);
   });
 
   it('is one box away from the date line', () => {
@@ -238,38 +253,44 @@ describe('pirepSearchBox', () => {
     expect(covers(52, 179.0)).toBe(true);
   });
 
-  it('rounds every edge outward to at most 4 decimal places and contains the unrounded box', () => {
-    const half = 185.2 / 111.2;
+  it('rounds every edge outward to at most 4 decimal places', () => {
     for (const [lat, lon] of POINTS) {
-      const boxes = pirepSearchBox(lat, lon);
-      for (const box of boxes) {
+      for (const box of pirepSearchBox(lat, lon)) {
         for (const edge of [box.minLat, box.minLon, box.maxLat, box.maxLon]) {
           expect(decimals(edge), `${lat},${lon} edge ${edge}`).toBeLessThanOrEqual(4);
         }
-      }
-      // Unrounded box, by the same formula; the rounded boxes must cover it.
-      const lonOffset = half / Math.max(Math.cos((lat * Math.PI) / 180), 0.1);
-      const minLat = Math.max(-90, lat - half);
-      const maxLat = Math.min(90, lat + half);
-      for (const box of boxes) {
-        expect(box.minLat).toBeLessThanOrEqual(minLat);
-        expect(box.maxLat).toBeGreaterThanOrEqual(maxLat);
-      }
-      if (boxes.length === 1 && lonOffset < 180) {
-        expect(boxes[0].minLon).toBeLessThanOrEqual(lon - lonOffset);
-        expect(boxes[0].maxLon).toBeGreaterThanOrEqual(lon + lonOffset);
-      } else if (boxes.length === 2) {
-        const west = lon - lonOffset < -180 ? lon - lonOffset + 360 : lon - lonOffset;
-        const east = lon + lonOffset > 180 ? lon + lonOffset - 360 : lon + lonOffset;
-        expect(boxes[0].minLon).toBeLessThanOrEqual(west);
-        expect(boxes[1].maxLon).toBeGreaterThanOrEqual(east);
+        expect(box.minLat).toBeGreaterThanOrEqual(-90);
+        expect(box.maxLat).toBeLessThanOrEqual(90);
+        expect(box.minLon).toBeGreaterThanOrEqual(-180);
+        expect(box.maxLon).toBeLessThanOrEqual(180);
       }
     }
   });
 
-  it('stays one finite box at the pole (cosine floor)', () => {
+  it('spans every longitude and reaches the pole at 90N and 90S', () => {
+    expect(pirepSearchBox(90, 0)).toEqual([{ minLat: 88.3344, minLon: -180, maxLat: 90, maxLon: 180 }]);
+    expect(pirepSearchBox(-90, 0)).toEqual([{ minLat: -90, minLon: -180, maxLat: -88.3344, maxLon: 180 }]);
+  });
+
+  it('holds every point at 36 bearings on the 100 nm circle, near the poles included', () => {
+    const radiusKm = PIREP_RADIUS_KM - 0.001;
+    for (const lat of [0, 40, 60, 78.25, 85, 86, 88, 89.5, -89.5]) {
+      for (const lon of [0, 179.9, -179.9]) {
+        const boxes = pirepSearchBox(lat, lon);
+        for (let bearing = 0; bearing < 360; bearing += 10) {
+          const [pLat, pLon] = destination(lat, lon, radiusKm, bearing);
+          expect(calculateDistance(lat, lon, pLat, pLon)).toBeLessThanOrEqual(PIREP_RADIUS_KM);
+          const inside = boxes.some(
+            (b) => pLat >= b.minLat && pLat <= b.maxLat && pLon >= b.minLon && pLon <= b.maxLon
+          );
+          expect(inside, `${lat},${lon} bearing ${bearing}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('reaches a report at 89N on longitude 180, 111 km from 90N across the pole', () => {
     const boxes = pirepSearchBox(90, 0);
-    expect(boxes).toHaveLength(1);
-    expect(boxes[0].maxLat).toBe(90);
+    expect(boxes.some((b) => 89 >= b.minLat && 89 <= b.maxLat && 180 >= b.minLon && 180 <= b.maxLon)).toBe(true);
   });
 });

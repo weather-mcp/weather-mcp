@@ -7,8 +7,10 @@ import { describe, it, expect } from 'vitest';
 import {
   pickNearestTaf,
   tafSearchBox,
+  sphericalCapBoxes,
   decodeTafGroups,
-  MAX_TAF_GROUPS
+  MAX_TAF_GROUPS,
+  KM_PER_ARC_DEGREE
 } from '../../src/utils/tafForecast.js';
 import { calculateDistance } from '../../src/utils/distance.js';
 import { NEAR_MAX_KM, FAR_MAX_KM, SEARCH_TIERS } from '../../src/utils/metarStation.js';
@@ -135,6 +137,12 @@ describe('pickNearestTaf', () => {
       expect(pickNearestTaf([tafAtKm('K260', 260)], 0, 0, NOW, 5.0)).toBeNull();
     });
 
+    it('accepts a pick just inside the tier circle the box holds and refuses one just outside', () => {
+      const edgeKm = 0.5 * KM_PER_ARC_DEGREE;
+      expect(pickNearestTaf([tafAtKm('KIN', edgeKm - 0.01)], 0, 0, NOW, 0.5)?.taf.icaoId).toBe('KIN');
+      expect(pickNearestTaf([tafAtKm('KOUT', edgeKm + 0.01)], 0, 0, NOW, 0.5)).toBeNull();
+    });
+
     it('omits tierDegrees from the result when none was given', () => {
       const pick = pickNearestTaf([tafAtKm('K10', 10)], 0, 0, NOW);
       expect(pick).not.toBeNull();
@@ -176,13 +184,6 @@ describe('tafSearchBox', () => {
 
   it('is plus or minus the tier on both axes at the equator', () => {
     expect(tafSearchBox(0, 10, 2.0)).toEqual([{ minLat: -2, minLon: 8, maxLat: 2, maxLon: 12 }]);
-  });
-
-  it('contains the 250 km circle at the last tier at 70N', () => {
-    const [box] = tafSearchBox(70, 0, 5.0);
-    const lonDegrees = 250 / (111.2 * Math.cos((70 * Math.PI) / 180));
-    expect(box.maxLon).toBeGreaterThan(lonDegrees);
-    expect(box.minLon).toBeLessThan(-lonDegrees);
   });
 
   it('splits into two slices that meet at 180 east of the line', () => {
@@ -227,17 +228,17 @@ describe('tafSearchBox', () => {
           expect(box.minLon).toBeGreaterThanOrEqual(-180);
           expect(box.maxLon).toBeLessThanOrEqual(180);
         }
-        const lonOffset = tier / Math.max(Math.cos((lat * Math.PI) / 180), 0.1);
-        if (boxes.length === 1 && lonOffset < 180) {
-          expect(boxes[0].minLon).toBeLessThanOrEqual(lon - lonOffset);
-          expect(boxes[0].maxLon).toBeGreaterThanOrEqual(lon + lonOffset);
-        } else if (boxes.length === 2) {
-          const west = lon - lonOffset < -180 ? lon - lonOffset + 360 : lon - lonOffset;
-          const east = lon + lonOffset > 180 ? lon + lonOffset - 360 : lon + lonOffset;
-          expect(boxes[0].minLon).toBeLessThanOrEqual(west);
-          expect(boxes[1].maxLon).toBeGreaterThanOrEqual(east);
-        }
       }
+    }
+  });
+
+  it('spans every longitude and reaches the pole at 89.99N, 90N and 90S, every tier', () => {
+    for (const tier of SEARCH_TIERS) {
+      expect(tafSearchBox(89.99, 10, tier)).toEqual([
+        { minLat: Math.floor((89.99 - tier) * 1e4) / 1e4, minLon: -180, maxLat: 90, maxLon: 180 }
+      ]);
+      expect(tafSearchBox(90, 0, tier)).toEqual([{ minLat: 90 - tier, minLon: -180, maxLat: 90, maxLon: 180 }]);
+      expect(tafSearchBox(-90, 0, tier)).toEqual([{ minLat: -90, minLon: -180, maxLat: -90 + tier, maxLon: 180 }]);
     }
   });
 
@@ -253,6 +254,70 @@ describe('tafSearchBox', () => {
     expect(box.maxLat).toBe(90);
     const [south] = tafSearchBox(-88, 0, 5.0);
     expect(south.minLat).toBe(-90);
+  });
+});
+
+/** The point `km` along the great circle from (lat, lon) at `bearing` degrees, on the 6371 km sphere. */
+function destination(lat: number, lon: number, km: number, bearing: number): [number, number] {
+  const r = Math.PI / 180;
+  const delta = km / 6371;
+  const phi = lat * r;
+  const theta = bearing * r;
+  const lat2 = Math.asin(Math.sin(phi) * Math.cos(delta) + Math.cos(phi) * Math.sin(delta) * Math.cos(theta));
+  const lon2 =
+    lon * r +
+    Math.atan2(Math.sin(theta) * Math.sin(delta) * Math.cos(phi), Math.cos(delta) - Math.sin(phi) * Math.sin(lat2));
+  const lonDeg = ((((lon2 / r + 180) % 360) + 360) % 360) - 180;
+  return [lat2 / r, lonDeg];
+}
+
+const inAnyBox = (boxes: ReturnType<typeof tafSearchBox>, lat: number, lon: number): boolean =>
+  boxes.some((b) => lat >= b.minLat && lat <= b.maxLat && lon >= b.minLon && lon <= b.maxLon);
+
+/** Latitudes the containment rows sweep, poleward edges included (codex-BLOCKER-1, claude-MAJOR-3). */
+const CAP_LATITUDES = [0, 40, 60, 78.25, 85, 86, 88, 89.5, -89.5];
+
+describe('tafSearchBox contains the circle each tier promises', () => {
+  it('holds every point at 36 bearings on the tier radius, every tier, both sides of the antimeridian', () => {
+    for (const tier of SEARCH_TIERS) {
+      const radiusKm = tier * KM_PER_ARC_DEGREE - 0.001;
+      for (const lat of CAP_LATITUDES) {
+        for (const lon of [0, 179.9, -179.9]) {
+          const boxes = tafSearchBox(lat, lon, tier);
+          for (let bearing = 0; bearing < 360; bearing += 10) {
+            const [pLat, pLon] = destination(lat, lon, radiusKm, bearing);
+            expect(calculateDistance(lat, lon, pLat, pLon)).toBeLessThanOrEqual(tier * KM_PER_ARC_DEGREE);
+            expect(inAnyBox(boxes, pLat, pLon), `${lat},${lon} tier ${tier} bearing ${bearing}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('holds the 250 km circle at the last tier at every swept latitude', () => {
+    for (const lat of CAP_LATITUDES) {
+      const boxes = tafSearchBox(lat, 0, SEARCH_TIERS[SEARCH_TIERS.length - 1]);
+      for (let bearing = 0; bearing < 360; bearing += 10) {
+        const [pLat, pLon] = destination(lat, 0, FAR_MAX_KM - 0.001, bearing);
+        expect(inAnyBox(boxes, pLat, pLon), `${lat} bearing ${bearing}`).toBe(true);
+      }
+    }
+  });
+
+  it('finds an Amundsen-South-Pole-style airport 58 km away across the pole from (-89.5, 0)', () => {
+    const nzsp = taf('NZSP', -89.98, 180);
+    const distanceKm = calculateDistance(-89.5, 0, -89.98, 180);
+    expect(distanceKm).toBeGreaterThan(55);
+    expect(distanceKm).toBeLessThan(60);
+    // The 0.5 degree tier (55.6 km) does not promise it; the 2 degree tier does.
+    expect(pickNearestTaf([nzsp], -89.5, 0, NOW, 0.5)).toBeNull();
+    const boxes = tafSearchBox(-89.5, 0, 2.0);
+    expect(inAnyBox(boxes, -89.98, 180)).toBe(true);
+    expect(pickNearestTaf([nzsp], -89.5, 0, NOW, 2.0)?.taf.icaoId).toBe('NZSP');
+  });
+
+  it('is the same box as sphericalCapBoxes at the tier arc', () => {
+    expect(tafSearchBox(52.5, -1.25, 2.0)).toEqual(sphericalCapBoxes(52.5, -1.25, 2.0));
   });
 });
 

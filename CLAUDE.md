@@ -106,7 +106,7 @@ src/
 │   ├── modelComparison.ts / ensembleSpread.ts        # Forecast agreement + member spread (pure)
 │   ├── fireWeather.ts / thermalStress.ts             # Fire indices incl. Fosberg; wind chill, frostbite, WBGT (pure)
 │   ├── firmsHotspots.ts / metarStation.ts / riverDischarge.ts  # FIRMS parse+cluster; METAR picker; GloFAS cell snap (pure)
-│   ├── tafForecast.ts       # TAF airport pick (tier-accepted, nearest by distance), cosine-widened search box (one or two slices at ±180°), forecast-group decode by field name (pure)
+│   ├── tafForecast.ts       # TAF airport pick (tier-accepted, nearest by distance), spherical-cap search box shared with PIREPs (every longitude when the cap reaches a pole; one or two slices at ±180°), forecast-group decode by field name (pure)
 │   ├── zuluTime.ts          # `YYYY-MM-DD HH:MMZ` and range formatting from getUTC* accessors; non-finite → undefined (pure)
 │   ├── aviationHazards.ts   # SIGMET / G-AIRMET containment at a point: validity before geometry, named untestable list, GD2 snapshot + cycle-change rule, antimeridian rings, G-AIRMET domain superset box, altitude text, hazard glosses (pure)
 │   ├── pilotReports.ts      # PIREP selection: radius and age filter, newest first, cap and remainder, two-slice search box at ±180° (pure)
@@ -796,7 +796,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.37.1 — Production Ready ✅
-- **Test Coverage:** 6,968 tests, 100% pass rate
+- **Test Coverage:** 6,975 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
