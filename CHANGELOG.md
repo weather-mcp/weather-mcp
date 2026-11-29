@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-11-28
+
 A forecast gave the numbers but not the forecasters' reasoning, and said nothing when the Storm Prediction Center had flagged a day for severe thunderstorms. `get_forecast` can now include the local National Weather Service office's own forecast discussion and hazardous weather outlook, verbatim, and it adds one line per day when the point is inside an SPC risk area of Marginal or higher. The SPC line appears only when there is a risk to report; its absence is never an all-clear.
 
 ### Added
@@ -2699,7 +2701,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.38.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.39.0...HEAD
+[1.39.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.38.0...v1.39.0
 [1.38.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.1...v1.38.0
 [1.37.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.0...v1.37.1
 [1.37.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.14...v1.37.0
