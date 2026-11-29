@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Asking `get_aviation_weather` for nothing at all returned a message that listed every way to name a place except the one this tool is built around, an airport code. The message now leads with `station`.
+
 ### Changed
 
 - **`get_aviation_weather` with nothing to look up now says it accepts an airport.** A call with no `station` and no location (each field absent or empty), when the server has no `WEATHER_DEFAULT_LOCATION`, used to return the shared message listing only coordinates, `location_name` and `city_name`. It now lists `station` first, with `station="KJFK"` as an example, and is refused before any request. A configured default location still applies, and other tools keep their message unchanged.
