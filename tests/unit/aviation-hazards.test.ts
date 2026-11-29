@@ -469,6 +469,16 @@ describe('evaluateSigmets — bounds (G8)', () => {
 });
 
 describe('the antimeridian (GD3)', () => {
+  it('a ring written in -195..-185 contains 170 through the lon - 360 shift (Z4)', () => {
+    const item = sigmet({ coords: rect(10, 20, -195, -185) });
+    const result = evaluateSigmets([item], 15, 170, SIG_NOW);
+    expect(result.untestable).toEqual([]);
+    expect(result.matches).toEqual([item]);
+    const outside = evaluateSigmets([item], 15, 160, SIG_NOW);
+    expect(outside.untestable).toEqual([]);
+    expect(outside.matches).toEqual([]);
+  });
+
   it('(a) the live Magadan form: rings past 180 contain points on both sides of the date line', () => {
     const item = magadan();
     for (const [lat, lon] of [
@@ -804,6 +814,17 @@ describe('evaluateGAirmets — geometry and validity', () => {
       { product: 'TANGO', hazard: 'LLWS', reason: 'validity' },
       { product: 'TANGO', hazard: 'SFC_WND', reason: 'validity' }
     ]);
+  });
+
+  it('a LINE item with an unreadable validTime is not untestable (Z15)', () => {
+    const items = [
+      ...cycle15(),
+      gairmet('not a time', 3, rectStrings(34, 36, -100, -98), { hazard: 'FZLVL', geometryType: 'LINE', tag: 'BADLINE' })
+    ];
+    const result = evaluateGAirmets(byHour(items), IN_18[0], IN_18[1], NOW);
+    expect(result.status).toBe('ok');
+    expect(result.untestable).toEqual([]);
+    expect(result.matches.map((m) => m.advisory.tag)).toEqual(['B18']);
   });
 
   it('accepts a validTime with a numeric offset', () => {

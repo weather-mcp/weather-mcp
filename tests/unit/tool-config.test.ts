@@ -206,6 +206,13 @@ describe('Tool Configuration', () => {
       expect(enabled).toContain('get_air_quality');
     });
 
+    it('should resolve the aviation alias to get_aviation_weather (C2)', async () => {
+      const base = await createToolConfig('basic');
+      expect(base.getEnabledTools()).not.toContain('get_aviation_weather');
+      const withAlias = await createToolConfig('basic,+aviation');
+      expect(withAlias.getEnabledTools()).toContain('get_aviation_weather');
+    });
+
     it('should add multiple tools to preset', async () => {
       const toolConfig = await createToolConfig('basic,+get_air_quality,+get_marine_conditions');
 
