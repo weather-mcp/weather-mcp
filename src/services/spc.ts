@@ -16,6 +16,7 @@ import axios, { AxiosInstance } from 'axios';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { logger } from '../utils/logger.js';
+import { markLogged } from '../utils/loggedFailure.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
@@ -108,7 +109,9 @@ export class SpcService {
       return response.data;
     } catch (error) {
       this.logFailure(error);
-      throw this.toSpcError(error);
+      const failure = this.toSpcError(error);
+      markLogged(failure);
+      throw failure;
     }
   }
 

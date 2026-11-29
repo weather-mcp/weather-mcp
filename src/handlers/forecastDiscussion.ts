@@ -3,7 +3,9 @@
  *
  * Garnish, and the one place its failure posture lives: `resolveForecastDiscussion`
  * never rejects. Every failure becomes a one-line note for the product that failed,
- * with one stderr warn (class only: no office, no coordinate, never the `Error`).
+ * logged once: by the NOAA client when it already logged that failure (a 429 or a
+ * non-404 4xx, marked through `loggedFailure.ts`), otherwise by one warn here (class
+ * only: no office, no coordinate, never the `Error`).
  * The caller asked for the section, so a failure is said, never left silent; and a
  * product that is not published is said as that, never as "no hazards".
  *
@@ -18,6 +20,7 @@ import type { UnitPreferences } from '../config/units.js';
 import { isNwsOfficeCandidate } from '../utils/nwsJurisdiction.js';
 import { formatInTimezoneWithZone, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { logger } from '../utils/logger.js';
+import { wasLogged } from '../utils/loggedFailure.js';
 import { fenceRawText } from './aviationWeatherHandler.js';
 
 type ProductType = 'AFD' | 'HWO';
@@ -73,12 +76,14 @@ function renderProduct(
 ): string {
   const { name, article } = PRODUCT_NAMES[type];
   if (outcome.status === 'rejected') {
-    logger.warn('Forecast discussion lookup failed; rendering a note', {
-      service: 'NOAA',
-      product: type,
-      errorType: errorType(outcome.reason),
-      securityEvent: false,
-    });
+    if (!wasLogged(outcome.reason)) {
+      logger.warn('Forecast discussion lookup failed; rendering a note', {
+        service: 'NOAA',
+        product: type,
+        errorType: errorType(outcome.reason),
+        securityEvent: false,
+      });
+    }
     return `### ${name}\n\nThe latest ${name} could not be retrieved.\n`;
   }
   const product = outcome.value;
@@ -127,12 +132,14 @@ export async function resolveForecastDiscussion(
     try {
       points = await (pointsPromise ?? noaaService.getPointData(latitude, longitude, 0));
     } catch (error) {
-      logger.warn('Forecast discussion lookup failed; rendering a note', {
-        service: 'NOAA',
-        product: 'office',
-        errorType: errorType(error),
-        securityEvent: false,
-      });
+      if (!wasLogged(error)) {
+        logger.warn('Forecast discussion lookup failed; rendering a note', {
+          service: 'NOAA',
+          product: 'office',
+          errorType: errorType(error),
+          securityEvent: false,
+        });
+      }
       return `\n## Forecast discussion (NWS)\n\n${DISCUSSION_OFFICE_UNAVAILABLE_LINE}\n`;
     }
 
@@ -165,12 +172,14 @@ export async function resolveForecastDiscussion(
     );
   } catch (error) {
     // Nothing above should throw; this keeps the never-rejects contract if it does.
-    logger.warn('Forecast discussion lookup failed; rendering a note', {
-      service: 'NOAA',
-      product: 'section',
-      errorType: errorType(error),
-      securityEvent: false,
-    });
+    if (!wasLogged(error)) {
+      logger.warn('Forecast discussion lookup failed; rendering a note', {
+        service: 'NOAA',
+        product: 'section',
+        errorType: errorType(error),
+        securityEvent: false,
+      });
+    }
     return `\n## Forecast discussion (NWS)\n\n${DISCUSSION_OFFICE_UNAVAILABLE_LINE}\n`;
   }
 }

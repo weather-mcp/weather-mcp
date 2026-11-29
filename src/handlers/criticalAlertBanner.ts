@@ -7,8 +7,9 @@
  * failure posture is how one copy drifts, and the copy that drifts is the one
  * that renders a fabricated all-clear.
  *
- * The posture itself is D1 of the design plan: **silent omit**, one
- * `logger.warn`, and no retries — the fetch passes `maxRetries: 0`, so NOAA's
+ * The posture itself is D1 of the design plan: **silent omit**, one log line
+ * per failure (this module's warn, or the NOAA client's own when it already
+ * logged that failure), and no retries — the fetch passes `maxRetries: 0`, so NOAA's
  * 429/5xx ladder never runs here. That is only safe because the banner is a
  * positive assertion — its absence claims nothing. `get_alerts` still serves
  * the same data under full contract rules, where a failure propagates. Nothing
@@ -23,6 +24,7 @@
 import { NOAAService } from '../services/noaa.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { logger } from '../utils/logger.js';
+import { wasLogged } from '../utils/loggedFailure.js';
 import type { ResolvedLocation } from '../utils/locationResolver.js';
 import { NWS_CODE_ALONE, NWS_CODE_PLUS_BOX } from '../utils/nwsJurisdiction.js';
 import {
@@ -76,7 +78,9 @@ function httpStatusOf(error: unknown): number | undefined {
  *    request. This module deliberately builds no key and declares no TTL of its
  *    own — that is what keeps risk floor F5 untripped, and the acceptance check
  *    for it is a grep of this file for either construct.
- * 3. **Any failure is silent.** One `logger.warn` and `''`. Never a
+ * 3. **Any failure is silent.** One log line and `''`: this module's warn, or
+ *    none here when the NOAA client already logged and marked the failure
+ *    (`loggedFailure.ts`). Never a
  *    "could not check alerts" note: repeated benign warnings during an upstream
  *    outage train readers to ignore the banner slot, which is worse than
  *    nothing at all.
@@ -91,11 +95,10 @@ function httpStatusOf(error: unknown): number | undefined {
  * A point the CONUS or Hawaii box admits but NWS does not serve — Toronto
  * `43.65, -79.38`; Midway `28.21, -177.38`, which sits inside the Hawaii box —
  * draws **HTTP 400 `Parameter "point" is invalid: out of bounds`**, not a
- * 200-empty collection. `NOAAService.makeRequest` (`noaa.ts:133-138`) logs a
- * `securityEvent` warn and throws `InvalidLocationError`; this module's catch
- * logs a second; and `getAlerts` never caches a failure, so every call repeats
- * both. That cost is known, deferred (it needs either a narrowed shared routing
- * box or a 4xx-branch change in `noaa.ts`, both beyond the banner), and it is
+ * 200-empty collection. The NOAA client logs a `securityEvent` warn for the 400
+ * and marks the error it throws (`loggedFailure.ts`), so this module's catch
+ * logs nothing more: one line per call, not two. `getAlerts` never caches a
+ * failure, so every call still repeats the request and its line. That cost is
  * the reason `isInNwsTerritory`'s boxes are drawn tightly to the islands rather
  * than generously — unlike `isInGreatBritain`, whose false positive is one cheap
  * Nominatim call.
@@ -152,7 +155,9 @@ export async function resolveCriticalAlertBanner(
 
     return formatCriticalAlertBanner(selectCriticalAlert(candidates), features.length, timezone);
   } catch (error) {
-    // Exactly one warn, carrying no URL and no raw axios error. The banner is
+    // Exactly one line per failure: this warn when the NOAA client did not log
+    // the failure, otherwise the client's own (it marked the error). The warn
+    // carries no URL and no raw axios error. The banner is
     // garnish (D1): this must add no latency and must never rethrow, because
     // the forecast the caller actually asked for still has to render.
     //
@@ -163,12 +168,14 @@ export async function resolveCriticalAlertBanner(
     // therefore the error's *type* and its status, the shape this project
     // already uses for key-bearing services, which is what a reader of these
     // logs actually needs to tell a 404 from an outage.
-    logger.warn('Critical-alert banner lookup failed; omitting the banner', {
-      service: 'NOAA',
-      securityEvent: true,
-      errorType: error instanceof Error ? error.constructor.name : 'Unknown',
-      status: httpStatusOf(error),
-    });
+    if (!wasLogged(error)) {
+      logger.warn('Critical-alert banner lookup failed; omitting the banner', {
+        service: 'NOAA',
+        securityEvent: true,
+        errorType: error instanceof Error ? error.constructor.name : 'Unknown',
+        status: httpStatusOf(error),
+      });
+    }
     return '';
   }
 }

@@ -8252,6 +8252,28 @@ rows collided, so mutation M2 reported `us` as red; fixed by distinct city strin
 
 **Status:** active.
 
+## G190 — A per-error "already logged" mark does not coalesce a retry ladder
+
+**Trigger:** suppressing a duplicate log line by marking the error a service logged
+(`src/utils/loggedFailure.ts`), on a request that runs with `maxRetries` above 0.
+
+**Rule:** the mark makes a caller skip its own line for the error that reaches it. It does nothing
+about the lines `handleError` wrote for the earlier attempts, because each attempt builds, logs
+and marks its own error. A claim of "one line per failure" holds only for `maxRetries: 0` paths. On a
+retried path, say "one line per attempt" or move the log to the error that escapes `withRetry`.
+
+**Why:** `NOAAService.handleError` runs once per attempt, as the response interceptor. With the
+default ladder, a 429 on every attempt logs `Rate limit exceeded` four times before the final,
+marked error reaches the caller.
+
+**Verify:** `grep -n "markLogged" src/services/noaa.ts` still sits inside `handleError`, and
+`forecastHandler.ts` still shares `getPointData` with the default `maxRetries`.
+
+**Evidence:** 2026-11-29, single-failure-log diff review (codex MAJOR-1, deferred): the
+forecast-shared `/points` route went from 5 lines to 4, not 1.
+
+**Status:** active. A follow-up roadmap row covers operation-scoped retry logging.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

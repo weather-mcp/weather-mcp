@@ -23,6 +23,7 @@ import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger } from '../utils/logger.js';
+import { markLogged } from '../utils/loggedFailure.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import {
@@ -247,7 +248,9 @@ export class NOAAService {
           service: 'NOAA',
           securityEvent: true
         });
-        throw new RateLimitError('NOAA');
+        const rateLimited = new RateLimitError('NOAA');
+        markLogged(rateLimited);
+        throw rateLimited;
       }
 
       // 404 errors - location not found
@@ -267,10 +270,12 @@ export class NOAAService {
           detail: data.detail || data.title,
           securityEvent: true
         });
-        throw new InvalidLocationError(
+        const rejected = new InvalidLocationError(
           'NOAA',
           data.detail || data.title || 'Invalid request'
         );
+        markLogged(rejected);
+        throw rejected;
       }
 
       // Server errors

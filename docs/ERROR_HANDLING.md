@@ -633,8 +633,10 @@ nothing or failed outright.
 contract rules — a fetch failure there *propagates* as an error rather than rendering an empty
 result, and an uncovered region is reported as uncovered rather than as quiet.
 
-The failure is recorded once to the **stderr log** as a `securityEvent` warning carrying only the
-HTTP status and error type — never a URL and never the raw upstream error — and is **not retried**,
+The failure is recorded once to the **stderr log**: by the NOAA client's own warning when it
+logged that answer (a rate limit or a rejected request), otherwise by the banner's `securityEvent`
+warning carrying only the HTTP status and error type — never a URL and never the raw upstream
+error. It is **not retried**,
 so a slow or dead NOAA alerts endpoint never adds latency to a forecast. Nothing about the failure
 reaches the tool result.
 
@@ -645,9 +647,10 @@ follows the banner's posture exactly. When a day's outlook file cannot be fetche
 connection failure, an error status, an oversize answer) or cannot be read (an unexpected shape or
 category), **that day's line is omitted silently** and the forecast is unaffected. The line is a
 positive assertion only, so its absence says nothing either way; a "could not check" note would
-imply that its presence elsewhere was a check. Each failed day logs a `securityEvent` warning to
-stderr carrying the day and the error class (the SPC client may log its own line for the same
-failure), and is not retried.
+imply that its presence elsewhere was a check. Each failed day is logged once to stderr and is
+not retried. A failed request is logged by the SPC client (an error-level line with the status and
+code); a file that cannot be read is logged by the line's own `securityEvent` warning with the day
+and the error class.
 
 ### Forecast Discussion Failures
 
@@ -661,8 +664,11 @@ fail the forecast:
 - `<office> does not publish a Hazardous Weather Outlook through the NWS API.` is **not** a failure:
   the office's product list is empty. It is never a statement that there are no hazards.
 
-Each failure logs a stderr warning with the product and error class (no office, no coordinate),
-with no retry. The NOAA client may log its own line for the same failure.
+Each failure is logged once to stderr, with no retry: by the NOAA client when it logged that
+answer (a rate limit or a rejected request), otherwise by the discussion's own warning with the
+product and error class (no office, no coordinate). One exception: on the NOAA forecast path the office lookup
+shares the forecast's own request, which is retried, so a rate limit there logs the NOAA client's
+line once per attempt (the discussion itself adds none).
 
 ### Marine Observed Water Section
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **An upstream failure behind the critical-alert banner, the SPC outlook line or the forecast discussion now writes one log line, not two.** When the NOAA or SPC client already logged the failure (a rate limit, a rejected request, an SPC request error), its line is kept, because it carries the status, and the element writes nothing more. When the client logged nothing (an outage, a dropped connection, an unreadable file), the element's own warning is the one line. Nothing a tool returns changes. (`src/utils/loggedFailure.ts`, `src/services/noaa.ts`, `src/services/spc.ts`, and the three handlers.)
+
 ## [1.40.3] - 2026-11-29
 
 The severe-weather outlook line on `get_forecast` comes from the US Storm Prediction Center, which draws some risk areas a little past the border. A forecast for a Canadian city could therefore show a US outlook. A place whose country is known now gets the line only when that country is the US.

@@ -64,8 +64,8 @@ export const NWS_CODE_ALONE: ReadonlySet<string> = new Set(['us', 'pr']);
  * spans served and unserved area: it names the whole Northern Marianas while NWS
  * accepts only the southern arc, so `'MP'` deciding alone would re-open, through
  * the Open-Meteo geocoder, exactly the northern-CNMI request the box was drawn to
- * prevent — an uncached HTTP 400 and two `securityEvent` warns at the points the
- * box exists to exclude.
+ * prevent — an uncached HTTP 400 and its `securityEvent` warn on every call at the
+ * points the box exists to exclude.
  */
 export const NWS_CODE_PLUS_BOX: ReadonlySet<string> = new Set(['gu', 'mp', 'vi', 'as']);
 

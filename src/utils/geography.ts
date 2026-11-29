@@ -419,11 +419,11 @@ export function isInGreatBritain(latitude: number, longitude: number): boolean {
  * `isInGreatBritain`'s posture.** There, a false positive costs one cheap
  * Nominatim call, so the boxes are deliberately generous. Here a false positive
  * costs an HTTP 400 `Parameter "point" is invalid: out of bounds` from
- * api.weather.gov, which `NOAAService.makeRequest` turns into an
- * `InvalidLocationError` after its own `securityEvent: true` warn; the banner's
- * catch then warns a second time, and `getAlerts` never caches a failure, so every
- * call repeats both. Two security-event log lines per request is the price of a
- * loose edge, so every corner below was probed against the live endpoint on
+ * api.weather.gov, which the NOAA client turns into an `InvalidLocationError`
+ * after its own `securityEvent: true` warn (it marks the error, so the banner's
+ * catch adds nothing), and `getAlerts` never caches a failure, so every call
+ * repeats the request and its warn. A wasted request and a security-event line on
+ * every call is the price of a loose edge, so every corner below was probed against the live endpoint on
  * 2026-09-18 and the seams measured. An edge moved "for tidiness" is a 400 or a
  * dropped island. The probe table is in `.devdocs/plan-nws-alert-jurisdiction.md`.
  *
