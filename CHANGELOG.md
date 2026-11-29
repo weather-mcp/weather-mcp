@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-11-29
+
 Asking for current conditions from the nearest airport (`source="metar"`) at −30 °F in a strong wind gave no frostbite warning, although the NOAA and model readings for the same place did. The airport reading now carries the same warnings.
 
 ### Added
@@ -2763,7 +2765,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.41.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.42.0...HEAD
+[1.42.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.41.0...v1.42.0
 [1.41.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.5...v1.41.0
 [1.40.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.4...v1.40.5
 [1.40.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.3...v1.40.4
