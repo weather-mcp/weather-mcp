@@ -333,8 +333,8 @@ blank. A visibility of `"10+"` keeps its qualifier (`+10 mi`) because "at
 least 10" is a floor, not a measurement of exactly 10.
 
 Limits on this source: `include_normals` and `include_fire_weather` work (see
-the Returns list below), but the thermal-stress lines do not render on this
-source. TAF
+the Returns list below), and the thermal-stress lines render from the station's
+own temperature, dew point and sustained wind. TAF
 (aerodrome forecasts), SIGMETs, G-AIRMETs and pilot reports are in
 [`get_aviation_weather`](#18-get_aviation_weather), which also shows the raw METAR of
 the TAF airport.
@@ -386,7 +386,7 @@ the output says so and defers to national fire authorities, and its category
 bands are a project heuristic rather than an agency scale. It renders anywhere
 the model path runs, including US locations queried with `source="openmeteo"`.
 
-**Thermal stress (automatic, both the US and international paths):**
+**Thermal stress (automatic, on every source: NOAA, Open-Meteo and METAR):**
 
 Two safety lines render directly after the temperature/feels-like block, with
 no parameter to enable them and nothing shown in moderate weather. They are
@@ -420,8 +420,11 @@ and the heat line carries that caveat inline.
 not hold at observation time, the heat line's caveat says so and says the actual
 heat stress is likely lower than estimated. Night is Open-Meteo's `is_day` flag,
 or on the NOAA path the sun below the horizon at the observation's timestamp.
-Overcast is a NOAA `OVC` cloud layer, or Open-Meteo cloud cover at 94 % or more
-(8 oktas). When it is both, the caveat names night. When the source does not
+On the METAR path it is the sun below the horizon at the **station's** position at
+the observation's time. Overcast is a NOAA `OVC` cloud layer, Open-Meteo cloud cover
+at 94 % or more (8 oktas), or on the METAR path an `OVC` layer or an obscured sky (a
+`VV` group, which the feed reports as `OVX`); an empty METAR cloud list leaves the
+caveat unchanged. When it is both, the caveat names night. When the source does not
 report the signal, the caveat is unchanged. The band itself is never adjusted:
 the level, the WBGT figure and the action clause are the same either way.
 
@@ -440,17 +443,19 @@ band understates the risk if it is in fact windy — so that case says wind is
 unknown and that the time could be shorter. Bands are computed on the rounded
 displayed value, so the number shown and the band naming it never disagree.
 Values display in the caller's preferred unit while the computation is always
-on fixed °F, so the band is identical in metric and imperial.
+on fixed °F, so the band is identical in metric and imperial. On the METAR path the wind chill is always computed from the station's temperature
+and sustained wind, and the line echoes its own value; the calm and wind-not-reported
+bases apply as on the model path.
 
 Missing inputs simply omit the line — there is no "unavailable" note, since
-absence of a bonus line needs no announcement. Not available on the METAR
-source.
+absence of a bonus line needs no announcement.
 
 **Returns (worldwide, via `source="metar"`):**
 - Station name, ICAO identifier, distance and bearing from the requested
   point, and station elevation
 - Observation time in the station's local zone, with its age
 - Temperature with dew point and computed relative humidity
+- Thermal-stress context in extreme conditions (automatic, see above)
 - Wind direction (or "Variable") and speed, with gusts when reported
 - Visibility, preserving a `"10+"` qualifier
 - Sky condition layers with cloud bases

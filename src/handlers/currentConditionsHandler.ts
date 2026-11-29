@@ -325,8 +325,8 @@ const WBGT_SUN_CAVEATS: Record<'night' | 'overcast', string> = {
 };
 
 /**
- * Render the thermal-stress safety lines shared by both current-conditions
- * paths (design D4/D5): frostbite time-to-onset on the cold side, an
+ * Render the thermal-stress safety lines shared by all three current-conditions
+ * paths (NOAA, Open-Meteo, METAR) (design D4/D5): frostbite time-to-onset on the cold side, an
  * estimated WBGT exertion band on the hot side.
  *
  * Both bands are computed from the **rounded** display value, so the number
@@ -1287,6 +1287,13 @@ const METAR_CLOUD_COVER: Record<string, string> = {
 };
 
 /**
+ * Covers that mean no direct sun for the WBGT sun qualifier: `OVC` is 8 oktas;
+ * `OVX` is how this feed spells a `VV` group (an obscured sky, no sky visible),
+ * verified at `tests/live/metar.test.ts:162`. A literal `VV` never arrives (G48).
+ */
+const METAR_OVERCAST_COVERS = new Set(['OVC', 'OVX']);
+
+/**
  * Present-weather abbreviations from the `wxString` field. Only the codes
  * that actually appear with any frequency are decoded; anything else falls
  * through as the raw token, which is still meaningful to a pilot and honest
@@ -1480,6 +1487,35 @@ async function formatMetarCurrentConditions(
     }
     output += `**Temperature:** ${formatTemperatureFromC(obs.temp, prefs)}`;
     output += extras.length > 0 ? ` (${extras.join(', ')})\n` : `\n`;
+
+    // Thermal stress, computed from the METAR itself in fixed native units (G69:
+    // the shared renderer converts only for display): air temperature and dew
+    // point in °C, sustained wind in knots. Sun and sky are the station's at the
+    // observation's own time, because the station can be tens of km away and up
+    // to an hour old, and the line must agree with the **Observed:** line above.
+    const tempF = celsiusToFahrenheit(obs.temp);
+    const windMph = obs.wspd != null && Number.isFinite(obs.wspd) ? knotsToMph(obs.wspd) : null;
+    const computedWindChillF = windMph !== null ? calculateWindChillF(tempF, windMph) : null;
+    const rh =
+      obs.dewp != null && Number.isFinite(obs.dewp) ? relativeHumidityFromDewpoint(obs.temp, obs.dewp) : null;
+    const observedAtMs = obs.obsTime * 1000;
+    const metarSunUp =
+      Number.isFinite(observedAtMs) && Number.isFinite(obs.lat) && Number.isFinite(obs.lon)
+        ? isSunUp(obs.lat, obs.lon, new Date(observedAtMs))
+        : null;
+    const reportedCovers = (obs.clouds ?? [])
+      .map(layer => layer?.cover)
+      .filter((cover): cover is string => typeof cover === 'string' && cover !== '');
+    const metarOvercast =
+      reportedCovers.length === 0 ? null : reportedCovers.some(cover => METAR_OVERCAST_COVERS.has(cover));
+    output += formatThermalStress(
+      computedWindChillF ?? tempF,
+      tempF,
+      rh,
+      prefs,
+      computedWindChillF !== null ? 'windChill' : windMph !== null ? 'airTempCalm' : 'airTempNoWind',
+      wbgtSunExposure({ sunUp: metarSunUp, overcast: metarOvercast })
+    );
   } else if (obs.dewp != null && Number.isFinite(obs.dewp)) {
     output += `**Dew Point:** ${formatTemperatureFromC(obs.dewp, prefs)}\n`;
   }
