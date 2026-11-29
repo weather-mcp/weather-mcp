@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.40.0] - 2026-11-29
+
 Someone at a harbour or a beach usually wants the tide and what the nearest buoy is reporting, not only the modelled waves. `get_marine_conditions` now adds, automatically, the next 48 hours of high and low tides and the current water level from the nearest NOAA tide station, and the latest reading from the nearest NOAA buoy, whenever one is close enough to be meaningful. Elsewhere one line says no station is near. The observed readings never replace the modelled ones, or the reverse.
 
 ### Added
@@ -2707,7 +2709,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.39.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.0...HEAD
+[1.40.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.39.0...v1.40.0
 [1.39.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.38.0...v1.39.0
 [1.38.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.1...v1.38.0
 [1.37.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.0...v1.37.1
