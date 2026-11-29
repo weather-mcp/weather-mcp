@@ -1,0 +1,33 @@
+/**
+ * Logged-failure mark: one log line per upstream failure.
+ *
+ * The first layer to log a failure owns it. A service that logs a failure
+ * marks the error it throws (`markLogged`). A degrading handler (the
+ * critical-alert banner, the SPC outlook line, the forecast discussion) reads
+ * the mark (`wasLogged`) and writes its own warning only for a failure nobody
+ * logged.
+ *
+ * The mark is NOT a field on the error. It lives in a WeakSet keyed by object
+ * identity, so `formatErrorForUser`, `errorTextForCaller`, `Object.keys` and
+ * serialization cannot see it, and it never keeps an error alive.
+ *
+ * Only the three degrading handlers may read the mark. A contract path never
+ * does: it propagates the error whatever the mark says.
+ */
+
+const logged = new WeakSet<object>();
+
+/** Record that `error` has already been logged. A non-object is a no-op. Never throws. */
+export function markLogged(error: unknown): void {
+  if ((typeof error === 'object' && error !== null) || typeof error === 'function') {
+    logged.add(error);
+  }
+}
+
+/** True when `error` was passed to `markLogged`. False for any non-object. */
+export function wasLogged(error: unknown): boolean {
+  if ((typeof error === 'object' && error !== null) || typeof error === 'function') {
+    return logged.has(error);
+  }
+  return false;
+}
