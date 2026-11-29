@@ -318,6 +318,12 @@ export const CacheConfig = {
     // reading every 6 minutes, so this is the reading's own clock (G7). A
     // datum refusal or "no data" answer is cached for the same time.
     waterLevelLatest: 6 * MINUTE,
+
+    // NOAA NDBC `latest_obs.txt` — the parsed rows of the whole file, the
+    // newest observation of every reporting station. Its own `cache-control`
+    // is `max-age=600`, so ten minutes is the file's clock (G7). Row age is
+    // never baked in: the selector judges each row against `now` per call.
+    ndbcLatestObs: 10 * MINUTE,
   },
 } as const;
 
