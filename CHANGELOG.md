@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.40.4] - 2026-11-29
+
 For anyone reading the server's log: one upstream failure behind the alert banner, the severe-weather outlook line or the forecast discussion used to be written twice, once by the data client and once by the feature. It is now written once. Nothing a tool returns changes.
 
 ### Changed
@@ -2739,7 +2741,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.4...HEAD
+[1.40.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.3...v1.40.4
 [1.40.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.2...v1.40.3
 [1.40.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.1...v1.40.2
 [1.40.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.0...v1.40.1
