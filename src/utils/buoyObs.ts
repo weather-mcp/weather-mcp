@@ -8,7 +8,7 @@
  * - Columns are mapped by header NAME, never by position (CLAUDE.md "Parse by field name").
  * - Text with no `#STN` header, or a data section in which no row is usable, THROWS (G4). A header with
  *   no data rows is a valid empty file.
- * - Every token that is not a plain decimal number is absent, not only `MM` (G56). Where `0` is
+ * - Every field that is not a plain decimal number is absent, not only `MM` (G56). Where `0` is
  *   physically impossible (a wave period) it is a second sentinel and is absent too; where `0` is a
  *   reading (a calm wind, a flat sea) it stays.
  * - A row set past `NDBC_MAX_ROWS` is returned trimmed, and the caller must treat the part as failed:
@@ -84,16 +84,16 @@ export interface NearestBuoy {
 
 const NUMBER_PATTERN = /^[+-]?\d+(?:\.\d+)?$/;
 
-/** A plain decimal token to a finite number; `MM`, `''`, `NaN`, `1e5` and every other token give `undefined` (G56). */
-function parseToken(token: string | undefined): number | undefined {
-  if (token === undefined || !NUMBER_PATTERN.test(token)) return undefined;
-  const n = Number(token);
+/** A plain decimal field to a finite number; `MM`, `''`, `NaN`, `1e5` and every other field give `undefined` (G56). */
+function parseField(field: string | undefined): number | undefined {
+  if (field === undefined || !NUMBER_PATTERN.test(field)) return undefined;
+  const n = Number(field);
   return Number.isFinite(n) ? n : undefined;
 }
 
-/** `token` as a number inside `[min, max]` (or `(min, max]` when `minExclusive`), else `undefined`. */
-function inRange(token: string | undefined, min: number, max: number, minExclusive = false): number | undefined {
-  const n = parseToken(token);
+/** `field` as a number inside `[min, max]` (or `(min, max]` when `minExclusive`), else `undefined`. */
+function inRange(field: string | undefined, min: number, max: number, minExclusive = false): number | undefined {
+  const n = parseField(field);
   if (n === undefined) return undefined;
   if (minExclusive ? n <= min : n < min) return undefined;
   return n > max ? undefined : n;
@@ -122,7 +122,7 @@ const REQUIRED_COLUMNS = ['STN', 'LAT', 'LON', 'YYYY', 'MM', 'DD', 'hh', 'mm'] a
  * Parse `latest_obs.txt` by header name. The header is the first line starting `#STN`; every other
  * `#` line (the live units line starts `#text`) is skipped. Throws (fixed text) when there is no
  * header, a required column is missing, or the file has data lines and none is usable. A row whose
- * token count differs from the header, or whose station, position or time is unusable, is skipped.
+ * field count differs from the header, or whose station, position or time is unusable, is skipped.
  */
 export function parseLatestObs(text: string): LatestObs {
   if (typeof text !== 'string') throw new Error('NDBC latest observations were not in the expected shape');

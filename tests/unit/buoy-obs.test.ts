@@ -183,8 +183,8 @@ describe('parseLatestObs by header name and envelope', () => {
 
   it.each([['NaN'], ['Infinity'], ['1e5'], ['-'], ['9,9'], ['--1'], ['0x10'], ['MM']])(
     'treats the token %j as absent, never as a number (G56)',
-    (token) => {
-      const parsed = parseLatestObs(file(line('X', 40, -70, '04:00', { WVHT: '1', WTMP: token, PRES: token, WSPD: token })));
+    (field) => {
+      const parsed = parseLatestObs(file(line('X', 40, -70, '04:00', { WVHT: '1', WTMP: field, PRES: field, WSPD: field })));
       expect(parsed.rows[0]).toEqual({ id: 'X', lat: 40, lon: -70, timeMs: Date.UTC(2026, 10, 29, 4, 0), wvht: 1 });
     }
   );
