@@ -327,12 +327,19 @@ A rejected key has its own message, given in
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
 or unrecognised answer is always an error and never an empty "no alerts" answer.
 
-### AviationWeather (METAR) Errors
+### Aviation Weather Center Errors
 
-Only `get_current_conditions` with `source="metar"` reads NOAA's Aviation Weather Center;
-`get_weather_summary` does not accept that source. Each call retries a gateway error (502, 503 or
-504) or a failed connection (refused or unresolvable) up to three times with backoff, waiting at
-most about 7 s in total, before you see one of the messages below. A timeout is not retried: it has
+Two tools read NOAA's Aviation Weather Center: `get_current_conditions` with `source="metar"`, and
+`get_aviation_weather`. `get_weather_summary` reaches neither: it does not accept the `metar`
+source and has no aviation section.
+
+Most requests retry a gateway error (502, 503 or 504) or a failed connection (refused or
+unresolvable) up to three times with backoff, waiting at most about 7 s in total, before you see
+one of the messages below. That covers the METAR search of `source="metar"` and, in
+`get_aviation_weather`, the station lookup, the TAF requests and the SIGMET and G-AIRMET feeds.
+Two `get_aviation_weather` requests make **one attempt and never retry**: the TAF airport's METAR
+and the pilot-report search. Both are optional parts of the reply, so an outage costs them one
+request rather than the backoff ladder. A timeout is not retried: it has
 used either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. A call
 that starts with its full budget fails at that timeout (30 s by default). Any other status fails at
 once.
@@ -361,6 +368,92 @@ For more information:
 
 A timeout, a failed connection, another network failure, a gateway error (502, 503 or 504) and an
 unknown error all end with this link. An error for any other status shows no link.
+
+On `get_current_conditions` these messages are the error result. On `get_aviation_weather` they
+appear inside the reply, as the next section describes, except when the station lookup itself
+fails: there is then no point to report on, and the whole call is an error.
+
+### Aviation Weather: Not-an-All-Clear States
+
+`get_aviation_weather` renders four parts: hazards (SIGMETs, then G-AIRMETs), the TAF, the TAF
+airport's METAR, and pilot reports. A failure in one part is shown **in that part**, and the other
+parts still render. The hazard parts and the TAF are safety data, so a failure there is never shown
+as "none".
+
+**Errors that stop the call.** These come back as an error result (`isError: true`), with no
+request made for anything else:
+
+```
+Invalid station: "JFK". Must be a four-character ICAO airport identifier, for example KJFK or EGLL.
+Provide either station or a location (latitude and longitude, location_name, or city_name), not both.
+Station "ZZZZ" was not found at the Aviation Weather Center. Check the four-character ICAO identifier, for example KJFK or EGLL.
+Station "XXXX" was found at the Aviation Weather Center, but its record has no usable position.
+```
+
+The first two are checked before any request or geocode. A failed station lookup (a timeout, an
+outage) is also an error result, with one of the transport messages above.
+
+**SIGMETs and G-AIRMETs (contract).** A failed feed renders, in its own part:
+
+```
+SIGMETs could not be retrieved (<reason>). This is not an all-clear.
+G-AIRMETs could not be retrieved (<reason>). This is not an all-clear.
+```
+
+`<reason>` is the error's message, for example `AviationWeather API is currently unavailable` after
+an outage or `AviationWeather API returned an unexpected response` (below). The server asks for
+three G-AIRMET snapshots; if any one fails, the whole G-AIRMET part fails, because a partial set
+could select the wrong snapshot. Beyond a failure, the categorical "No SIGMET contains this point."
+or "No G-AIRMET contains this point …" sentence is also withheld when:
+
+- the feed returned no advisories at all, or nothing valid now — *Treat this as unconfirmed, not as
+  an all-clear.*;
+- an advisory's area or valid time could not be read — the part names it (at most 10, then
+  `and <n> more`) and says *These could not be tested against this point. This is not an all-clear
+  for them.*;
+- the feed held more than 2,000 advisories — none is evaluated, and the part says so;
+- the G-AIRMET feed is changing forecast cycles — matches in the current and the next snapshot are
+  listed, and the part says the snapshot is incomplete and to ask again in a few minutes;
+- one of the three G-AIRMET requests came back empty while the others did not, or an advisory
+  carries no forecast hour — the point is tested as for a cycle change, and the part says the
+  snapshot may be incomplete;
+- the G-AIRMET feed has no current snapshot — the part says the data is not current and names the
+  latest snapshot's time.
+
+For a point clearly outside the contiguous US, the G-AIRMET part says the tool has no AIRMET
+information for it and that this is not an all-clear. For a point near that area's edge (Juneau, San Juan,
+Mexico City), a G-AIRMET "none" adds that if the point is outside the area, the tool has no AIRMET
+information for it and that is not an all-clear. See
+[TOOLS.md](./TOOLS.md#18-get_aviation_weather) for the full wording.
+
+**TAF (contract).** A failed TAF request renders `TAF could not be retrieved (<reason>).` It never
+falls through to a nearest-airport search after a failed request for the station's own TAF, and it never renders the
+"No TAF-issuing airport within 135 nm (250 km)" sentence, which is a statement about distance that
+only a completed search can make. With no TAF airport chosen, the METAR section is left out.
+
+**METAR and pilot reports (optional parts).** A failure is one line, with no reason, and the rest of
+the reply is unchanged:
+
+```
+METAR for KJFK could not be retrieved.
+Pilot reports could not be retrieved.
+```
+
+A pilot report is one aircraft's account, so its absence asserts nothing, and the empty answer says
+so: *None reported within 100 nm in the last 3 hours. A PIREP is one aircraft's report, so none
+reported says nothing about conditions.*
+
+**An unexpected answer.** An HTTP 200 whose body is not a JSON array of records (an error object,
+an HTML page, an empty body from a hazard feed) fails with
+`AviationWeather API returned an unexpected response`. It is not retried and not cached, so the
+next call asks again. In the TAF or a hazard part it appears as the `<reason>` above; for the
+METAR or pilot reports it is the one-line note. An empty body from the station, TAF, METAR or
+pilot-report endpoints is the API's own "nothing here" answer and reads as none.
+
+**When the reply is an error result.** `isError: true` is set only when the TAF, the SIGMETs, the
+G-AIRMETs and the pilot reports all failed, because the reply is then nothing but failure lines.
+Otherwise the flag is absent. By default the stderr log line for a failure carries the error's class
+and code, never the station identifier or a coordinate.
 
 ### Response Too Large
 

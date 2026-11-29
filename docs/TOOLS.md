@@ -1,6 +1,6 @@
 # Tool Reference
 
-Complete reference for all 17 MCP tools provided by the Weather MCP Server.
+Complete reference for all 18 MCP tools provided by the Weather MCP Server.
 
 > **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](../README.md#tool-selection) in the README.
 
@@ -32,6 +32,10 @@ Complete reference for all 17 MCP tools provided by the Weather MCP Server.
 15. [list_saved_locations](#15-list_saved_locations)
 16. [get_saved_location](#16-get_saved_location)
 17. [remove_saved_location](#17-remove_saved_location)
+
+**Aviation**
+
+18. [get_aviation_weather](#18-get_aviation_weather) — SIGMET and G-AIRMET hazards at the point, TAF, METAR and pilot reports, worldwide (G-AIRMETs: contiguous US only)
 
 Also in this document:
 - [Life-threatening alert banner](#life-threatening-alert-banner)
@@ -327,7 +331,9 @@ least 10" is a floor, not a measurement of exactly 10.
 Limits on this source: `include_normals` and `include_fire_weather` work (see
 the Returns list below), but the thermal-stress lines do not render on this
 source. TAF
-(aerodrome forecasts) and a dedicated aviation tool are out of scope.
+(aerodrome forecasts), SIGMETs, G-AIRMETs and pilot reports are in
+[`get_aviation_weather`](#18-get_aviation_weather), which also shows the raw METAR of
+the TAF airport.
 METAR is available only from `get_current_conditions`: `get_weather_summary`
 refuses `source: "metar"` with a validation error.
 
@@ -1140,6 +1146,69 @@ Permanently removes a saved location from storage. The location data is deleted 
 - Confirmation of removal
 - Count of remaining saved locations
 
+### 18. get_aviation_weather
+Aviation weather for an airport or a point, worldwide: the SIGMET and G-AIRMET hazards whose area contains the point, the TAF, the TAF airport's latest METAR, and nearby pilot reports (PIREPs). **Not an official flight briefing.**
+
+In the `full` and `all` presets, not in `basic` or `standard`. Alias: `aviation` (`ENABLED_TOOLS=basic,+aviation`).
+
+**Parameters:**
+- `station` (optional): A four-character ICAO airport identifier, for example `"KJFK"` or `"EGLL"`. Letters and digits only; lower case is accepted and upper-cased. Use it **instead of** a location, never with one.
+- `latitude` / `longitude` (optional): Coordinates of the point
+- `location_name` (optional): Name of a saved location
+- `city_name` (optional): Free-text place name to geocode
+
+Give a `station` or a location, not both. A `station` beside any location field is refused with `Provide either station or a location (latitude and longitude, location_name, or city_name), not both.` before any request or geocode. With neither, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. There is no `detail`, `units` or `source` parameter. A `city_name` of `"KJFK"` is geocoded like any other text, so pass an airport as `station`.
+
+**The reference point.** A `station` is looked up at the Aviation Weather Center, and its position is the point every distance and every hazard test uses. An unknown station is an error that names it: `Station "ZZZZ" was not found at the Aviation Weather Center. Check the four-character ICAO identifier, for example KJFK or EGLL.` A malformed one (`"JFK"`, `"KJFK,EGLL"`) is refused before any request. A location request echoes the resolved place in a `**Location:**` line, as other tools do.
+
+**The reply, in this order:**
+
+1. **`## Hazards at this point`** — `### SIGMETs`, then `### G-AIRMETs`. An advisory is listed when it is valid now and its area contains the point. Hazards come first because an advisory over the point is the reason to read the rest.
+   - **SIGMETs** come from the Aviation Weather Center's combined feed: US domestic and international SIGMETs together. Each match shows the hazard code with an English gloss (`TS (thunderstorms)`, `TURB (turbulence)`), the qualifier, the FIR, the issuing office and series, the altitude band, the valid window and the raw SIGMET verbatim. An area that crosses 180° longitude is tested on both sides of the line.
+   - **G-AIRMETs** are read from the snapshot valid now. Each match shows the hazard with a gloss (`TURB-HI (turbulence at or above FL180)`, `IFR (ceiling below 1,000 ft or visibility below 3 SM)`), the product (SIERRA, TANGO, ZULU), the severity, `amended` for an amendment, the altitude band (`surface`, feet, or the freezing level with its own bounds, as in `from the freezing level (surface to 12,000 ft) up to 18,000 ft (FL180)`; a freezing-level area gives its one height, `freezing level at the surface`), the snapshot's valid time and the `Due to:` text. G-AIRMETs have no raw text. Freezing-level contour lines are not areas and are never listed.
+2. **`## TAF — <airport> (<ICAO>)`** — the issue time, the valid period, the raw TAF verbatim, and one decoded line per forecast group (up to 40): its time window, change type (`Initial`, `FM (from)`, `TEMPO (temporary)`, `BECMG (becoming, by …)`, `PROBnn (nn% probability)`), wind, visibility, the ceiling (the lowest broken, overcast or obscured layer, or a vertical visibility) and the weather string (a token the AWC decoder reports but the raw TAF does not contain as a whole word is dropped, so a `GRID` remark never reads as hail). Groups are decoded from the feed's fields by name, never by parsing the raw text. A group whose cloud list is empty states nothing about ceiling, so its line has no ceiling clause; `no ceiling` appears only when the group lists cloud layers and none of them is a ceiling.
+   - With a `station` that publishes a current TAF, that TAF is shown.
+   - With a `station` that publishes none, the section says `No current TAF is published for <ICAO>. The nearest TAF airport is <ICAO>, <n> nm <bearing> of <ICAO>.` and shows that airport's TAF.
+   - With a location, the nearest airport with a current TAF is found by a widening search (0.5°, 2° and 5°) and named with its distance and bearing (`less than 1 nm from this point`, with no bearing, when it rounds to 0 nm). An airport more than 54 nm (100 km) away adds a line that its forecast may not describe conditions at the point.
+   - Beyond 135 nm (250 km): `No TAF-issuing airport within 135 nm (250 km) of this point. That is a statement about distance, not about the weather.`
+3. **`## Latest METAR — <ICAO>`** — the TAF airport's latest METAR, raw, verbatim. `No current METAR for <ICAO>.` when it has none. This section is absent when no TAF airport was chosen (none is near, or the TAF lookup failed).
+4. **`## Pilot reports (PIREPs)`** — reports within 100 nm (185 km) of the point from the last 3 hours, newest first, at most 10, then `<n> more within range, not shown.` Each shows the time, distance and bearing (`less than 1 nm from this point` at 0 nm), height, aircraft type, any turbulence or icing intensity as reported, `**URGENT**` for an urgent PIREP, and the raw report verbatim. With none: `None reported within 100 nm in the last 3 hours. A PIREP is one aircraft's report, so none reported says nothing about conditions.` A report with no usable time or position, or dated more than 5 minutes ahead of now, is left out and counted (`<n> reports without a usable time or position left out.`). When one request returns the feed's maximum of 400 reports, a line says older reports may be missing.
+5. **A footer**: the data source, a line that times are UTC and quantities are aviation units, and the not-a-briefing line, which names Flight Service (1-800-WX-BRIEF, 1800wxbrief.com) in the United States or your national aeronautical briefing service.
+
+**Aviation units and UTC, always.** Wind is in knots, visibility in statute miles, heights in feet with the flight level beside any height from 18,000 ft (`24,000 ft (FL240)`), distances in nautical miles. Every time is UTC, written `2026-11-28 21:00Z`. `WEATHER_UNITS` and the per-unit settings do not change this tool's output: a TAF's 2 SM converted to 3.2 km is a number that appears on no chart or briefing.
+
+**Raw text is verbatim.** Each raw TAF, METAR, SIGMET and PIREP is shown exactly as published, inside a code fence long enough that no backtick in the text can close it.
+
+**Coverage.**
+- **G-AIRMETs cover the contiguous United States and its coastal waters only.** Every empty G-AIRMET part says so. A point clearly outside that area (Honolulu, Anchorage, anywhere outside North America) is told `This point is outside that area, so this tool has no AIRMET information for it. This is not an all-clear. This tool reads no AIRMET product for Alaska, Hawaii or any other region.` The server's test for "outside" is drawn wide so that it is never wrong, so it makes no claim about points near the edge of that area: Juneau, San Juan, Toronto and Mexico City are inside the test. For such a point with no matching area, the "none" is conditional: `No G-AIRMET contains this point in the snapshot valid <Z> (<n> areas in that snapshot). G-AIRMETs cover the contiguous United States and its coastal waters only. If this point is outside that area, this tool has no AIRMET information for it; that is not an all-clear.` Containment is tested for every point whatever that test says.
+- **International SIGMETs are as received by the US Aviation Weather Center**, and not every flight information region sends them. A no-match answer says so.
+- **TAFs and METARs** follow airports worldwide. Open ocean and remote land have none near.
+
+**What is never an all-clear.** The hazard parts are safety data, so every state in which the server cannot vouch for the answer says so in place of the categorical `No SIGMET contains this point.` or `No G-AIRMET contains this point …`:
+- **A feed that could not be retrieved:** `SIGMETs could not be retrieved (<reason>). This is not an all-clear.` or the same for G-AIRMETs. The server asks for three G-AIRMET snapshots; if any one fails, the whole G-AIRMET part fails, because a partial set could pick the wrong snapshot.
+- **A feed that returned nothing, or nothing valid now:** `… Treat this as unconfirmed, not as an all-clear.`
+- **An advisory whose area or valid time cannot be read:** the SIGMET part says `No SIGMET with a usable area contains this point (<tested> of <current> current SIGMETs tested).`, and the G-AIRMET part `No G-AIRMET with a usable area contains this point.` Each such advisory is named (at most 10, then `and <n> more`), and the part ends `These could not be tested against this point. This is not an all-clear for them.` The AWC decodes some SIGMETs to a single position (a volcanic-ash SIGMET to its volcano, a point observation to its point), so this list is usual, not a fault. A SIGMET named for its area carries the distance and bearing of its nearest stated point, `(nearest stated point 22 nm WSW of this point)`, and the list runs nearest first. The distance is for you to read; nothing is left out because of it.
+- **A feed larger than the server evaluates** (over 2,000 items): none is evaluated, and the part says so.
+- **A G-AIRMET feed that is changing forecast cycles:** the point is tested against both the current and the next snapshot, matches are listed with their snapshot time, and the part says the snapshot is incomplete and to ask again in a few minutes.
+- **A G-AIRMET feed that cannot be confirmed complete:** one of the three snapshot requests came back empty while the others did not, or an advisory carries no forecast hour, so a cycle change cannot be ruled out. The point is tested as for a cycle change, and the part says which of the two it is, that areas not listed may still apply, and that this is not an all-clear.
+- **A G-AIRMET feed with no current snapshot:** it says the feed is not current and names the latest snapshot's time. When the first snapshot of a new cycle is not valid yet but is at most 3 hours away, that snapshot is read and the part says so.
+
+A failed TAF lookup renders `TAF could not be retrieved (<reason>).`, never the "no TAF airport within …" sentence. A failed METAR or PIREP lookup is one line (`METAR for <ICAO> could not be retrieved.`, `Pilot reports could not be retrieved.`) and the rest of the reply is unchanged. See [ERROR_HANDLING.md](./ERROR_HANDLING.md#aviation-weather-not-an-all-clear-states).
+
+**Not in this tool:** route hazards between two points, winds and temperatures aloft, Center Weather Advisories, AIRMET text bulletins, Alaska AIRMETs, NOTAMs, and VFR/IFR flight-category colouring. `get_weather_summary` has no aviation section.
+
+**Examples:**
+```
+"What's the TAF for JFK?"                               → station: "KJFK"
+"Any SIGMETs or AIRMETs over Denver right now?"         → city_name: "Denver, CO"
+"Are pilots reporting turbulence near 39.7, -104.99?"   → latitude: 39.7, longitude: -104.99
+"Heathrow forecast and hazards"                         → station: "EGLL"
+```
+
+A captured reply for a station and for a point is in [`examples/aviation-briefing.md`](../examples/aviation-briefing.md).
+
+**Note:** Data from the NOAA Aviation Weather Center (aviationweather.gov), keyless. TAFs and the airport's METAR are cached for 10 minutes, station details for 24 hours, and the hazard feeds and PIREPs for 5 minutes. The hazard feeds are fetched whole and shared by every location, so a busy client fetches each at most once per 5 minutes. This is **not an official flight briefing**: for flight planning, get a briefing from an official source.
+
 ---
 
 ## Life-threatening alert banner
@@ -1211,12 +1280,12 @@ when to ask you before a call.
 
 | Tools | readOnly | destructive | idempotent | openWorld |
 |-------|----------|-------------|------------|-----------|
-| The 11 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
+| The 12 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
 | `list_saved_locations`, `get_saved_location` | yes | — | — | no |
 | `save_location` | no | yes | no | yes |
 | `remove_saved_location` | no | yes | yes | no |
 
-- **15 tools are read-only.** They fetch data and change nothing.
+- **16 tools are read-only.** They fetch data and change nothing.
 - **`save_location` and `remove_saved_location` are the two writers.** Both change
   `~/.weather-mcp/locations.json`, and both are marked destructive: `save_location` can
   overwrite an existing alias's coordinates and clear a field you pass as empty.
@@ -1299,7 +1368,7 @@ Weather output defaults to **imperial** units and can be switched to **metric** 
 "Wind in knots for the marina"                → wind_speed_unit: "kn"
 ```
 
-**Note:** Fire-weather heights/transport wind, NWPS river gauge stage, and the marine tool's wave output use their domain-standard units and are not affected by this setting. The Environment Agency river level in Great Britain **is** affected: it is published in metres and follows the distance preference (metres under `km`, feet under `mi`).
+**Note:** Fire-weather heights/transport wind, NWPS river gauge stage, and the marine tool's wave output use their domain-standard units and are not affected by this setting. `get_aviation_weather` output is always in aviation units (knots, statute miles, feet, nautical miles, UTC) and ignores every unit setting. The Environment Agency river level in Great Britain **is** affected: it is published in metres and follows the distance preference (metres under `km`, feet under `mi`).
 
 ## Error Handling & Service Status
 

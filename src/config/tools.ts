@@ -37,6 +37,7 @@ export const TOOL_NAMES = [
   'get_lightning_activity',
   'get_river_conditions',
   'get_wildfire_info',
+  'get_aviation_weather',
   'save_location',
   'list_saved_locations',
   'get_saved_location',
@@ -70,6 +71,7 @@ export const TOOL_METADATA: Record<ToolName, { title: string; annotations: ToolA
   get_lightning_activity: { title: 'Lightning Activity', annotations: { readOnlyHint: true, openWorldHint: true } },
   get_river_conditions: { title: 'River Conditions', annotations: { readOnlyHint: true, openWorldHint: true } },
   get_wildfire_info: { title: 'Wildfire Info', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_aviation_weather: { title: 'Aviation Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
   // Overwrites an existing alias and clears a field on an explicit "", so not additive-only;
   // geocodes location_query against external services; a repeat call rewrites updated_at.
   save_location: {
@@ -131,6 +133,7 @@ const TOOL_PRESETS: Record<string, ToolName[]> = {
     'get_lightning_activity',
     'get_river_conditions',
     'get_wildfire_info',
+    'get_aviation_weather',
     'search_location',
     'check_service_status',
     'save_location',
@@ -154,6 +157,7 @@ const TOOL_PRESETS: Record<string, ToolName[]> = {
     'get_lightning_activity',
     'get_river_conditions',
     'get_wildfire_info',
+    'get_aviation_weather',
     'save_location',
     'list_saved_locations',
     'get_saved_location',
@@ -197,7 +201,8 @@ const TOOL_ALIASES: Record<string, ToolName> = {
   'wildfires': 'get_wildfire_info',
   'fire': 'get_wildfire_info',
   'fires': 'get_wildfire_info',
-  'smoke': 'get_wildfire_info'
+  'smoke': 'get_wildfire_info',
+  'aviation': 'get_aviation_weather'
 };
 
 /**
@@ -349,9 +354,12 @@ export const PRESETS = TOOL_PRESETS;
  * (Buffer.byteLength, not String.length — the descriptions carry em-dashes, and
  * a code-unit count under-reports): basic 13,861, full 32,970. `full` raised from
  * 32,000 on purpose, for the per-tool `title` and `annotations` (TOOL_METADATA,
- * plan-tool-annotations); `basic` stayed inside 14,000.
+ * plan-tool-annotations); `basic` stayed inside 14,000. Re-measured 2026-11-28 on the
+ * built dist: `full` 34,617 with get_aviation_weather (plan-aviation-weather-tool), so
+ * raised from 33,000 to 35,000 on purpose; `basic` 13,861 and `standard` 22,682 unchanged,
+ * because neither preset carries the tool.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 14000,
-  full: 33000,
+  full: 35000,
 };

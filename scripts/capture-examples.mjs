@@ -255,6 +255,21 @@ const EXAMPLES = [
     ],
   },
   {
+    file: 'examples/aviation-briefing.md',
+    calls: [
+      {
+        id: 'jfk-station',
+        tool: 'get_aviation_weather',
+        args: { station: 'KJFK' },
+      },
+      {
+        id: 'denver-point',
+        tool: 'get_aviation_weather',
+        args: { latitude: 39.7392, longitude: -104.9903 },
+      },
+    ],
+  },
+  {
     file: 'examples/README.md',
     calls: [{ id: 'service-status', tool: 'check_service_status', args: {} }],
   },

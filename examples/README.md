@@ -14,12 +14,13 @@ Each file in this folder is a realistic session: a user prompt, the answer **Cla
 | [Traveling abroad](./international-travel.md) | Paris | Real airport station observations anywhere on earth (`source: "metar"`), European pollen levels |
 | [River levels, three ways](./river-and-flood.md) | Memphis + Manaus + York | US flood-stage gauges vs. Environment Agency observed levels in Great Britain vs. global modeled discharge — same tool, honest about the difference |
 | [Wildfire season check-in](./wildfire-awareness.md) | Denver + Athens | US named incidents (containment, distance) vs. global satellite hotspots — plus NOAA's published fire indices vs. a server-computed Fosberg index, each labeled for what it is |
+| [Aviation briefing](./aviation-briefing.md) | JFK + Denver | TAF and METAR for an airport or the nearest one, SIGMETs and G-AIRMETs over the point with honest not-an-all-clear lines, nearby pilot reports, aviation units and UTC times |
 | [Reaching into the past](./historical-climate.md) | Berlin 1945 + Chicago | Historical archive back to 1940, climate normals & US record high/low for the date |
 | [Saving your places](./saved-locations-workflow.md) | Lake Tahoe | Save a location once ("cabin"), then ask about it by name |
 
 ## Tool coverage
 
-All 17 tools appear across these examples:
+All 18 tools appear across these examples:
 
 | Tool | Shown in |
 |---|---|
@@ -36,6 +37,7 @@ All 17 tools appear across these examples:
 | `get_lightning_activity` | [boating](./boating-and-marine.md) |
 | `get_river_conditions` | [rivers & flood](./river-and-flood.md) (US, Great Britain and global paths) |
 | `get_wildfire_info` | [wildfire](./wildfire-awareness.md) (both the NIFC and FIRMS paths) |
+| `get_aviation_weather` | [aviation briefing](./aviation-briefing.md) (station and point paths) |
 | `save_location`, `list_saved_locations`, `get_saved_location`, `remove_saved_location` | [saved locations](./saved-locations-workflow.md) |
 
 ## Bonus: are the core weather APIs up?

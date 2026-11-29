@@ -183,6 +183,19 @@ export const CacheConfig = {
     // reporting cycle.
     metarObservations: 10 * MINUTE,
 
+    // Aviation TAFs (aviationweather.gov), by station and by bounding box.
+    // Routine TAFs are issued every six hours and amended at any time, so
+    // the entry is short: 10 minutes collapses a burst of calls without
+    // holding an amendment back for long. A "this station has no TAF"
+    // answer is cached for the same time.
+    aviationTaf: 10 * MINUTE,
+
+    // Aviation station metadata (aviationweather.gov stationinfo): name,
+    // coordinates and the products a station issues. It carries no reading,
+    // so a day freezes nothing that changes per refresh (G7). A station that
+    // is not found is never cached.
+    aviationStationInfo: 24 * HOUR,
+
     // NASA GIBS basemap tiles (OSM_Land_Water_Map, Reference_Features_15m),
     // cached individually by raw tile buffer. These are near-static
     // reference layers — land/water boundaries and coastline/border outlines
