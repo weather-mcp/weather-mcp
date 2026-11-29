@@ -1252,8 +1252,11 @@ Center's categorical convective outlook for that day:
   the end of the last requested day). An expired window never renders.
 - General thunder (TSTM) and areas below Marginal render nothing.
 - The SPC outlook covers the contiguous US. A point outside a box drawn around it
-  makes no request. The box is wider than the border, so a point just across it
-  (Windsor, Ontario, for example) gets the line when SPC's own risk area covers it.
+  makes no request. Neither does a saved location or `city_name` whose country is
+  known and is not the US. Raw coordinates carry no country, and neither does a
+  location saved from coordinates. There the box alone decides, and it is wider than
+  the border, so a point just across it (near Windsor, Ontario, for example) can
+  still get the line when SPC's own risk area covers it.
 - `get_forecast` only; `get_weather_summary` does not show it.
 - No parameter: it is automatic, and the server sends the SPC no coordinate (it
   downloads the national day file and tests the point locally).

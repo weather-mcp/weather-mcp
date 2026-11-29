@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The severe-weather outlook line on `get_forecast` comes from the US Storm Prediction Center, which draws some risk areas a little past the border. A forecast for a Canadian city could therefore show a US outlook. A place whose country is known now gets the line only when that country is the US.
+
+### Fixed
+
+- **A place known to be outside the US no longer gets the SPC outlook line.** The Storm Prediction Center draws some risk areas past the border, so `get_forecast` for a Canadian city could show a US convective outlook. A saved location or `city_name` whose country is known and is not the US now gets no line, and the server does not request the outlook for it. Raw coordinates, and locations saved from coordinates, carry no country and can still show the line near the border.
+
 ## [1.40.2] - 2026-11-29
 
 Asking `get_aviation_weather` for nothing at all returned a message that listed every way to name a place except the one this tool is built around, an airport code. The message now leads with `station`.

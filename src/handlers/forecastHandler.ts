@@ -405,7 +405,8 @@ export async function handleGetForecast(
       spcZone,
       prefs.timeFormat,
       nowMs,
-      rangeEndMs
+      rangeEndMs,
+      resolved.country_code
     );
   }
 

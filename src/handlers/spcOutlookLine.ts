@@ -5,7 +5,8 @@
  * posture lives here and nowhere else.** A day renders a line only when the
  * point is inside a Marginal-or-higher area whose window overlaps the requested
  * range. Every other case renders nothing: below Marginal, outside every area,
- * outside the SPC's domain, a failed fetch, a malformed file. So the line's
+ * outside the SPC's domain, a place whose known country is not the US, a failed
+ * fetch, a malformed file. So the line's
  * absence asserts nothing, and no schema, description or doc may say the tool
  * "checks" for severe risk: that would turn absence into an implied all-clear,
  * and the silent omit below would stop being defensible.
@@ -38,6 +39,10 @@ function errorType(error: unknown): string {
  *
  * @param rangeStartMs The start of the requested range (now), epoch ms.
  * @param rangeEndMs The end of the requested range, exclusive, epoch ms.
+ * @param countryCode The place's country code when the resolver knows it (a saved
+ *   location or a geocoded `city_name`), in whatever casing the source gave. A code
+ *   can only exclude: a non-US code renders nothing, and a `us` code still has to
+ *   pass the domain box.
  */
 export async function resolveSpcOutlookLines(
   spcService: SpcService,
@@ -46,9 +51,16 @@ export async function resolveSpcOutlookLines(
   zone: string,
   timeFormat: TimeFormat,
   rangeStartMs: number,
-  rangeEndMs: number
+  rangeEndMs: number,
+  countryCode?: string
 ): Promise<string> {
   try {
+    // A known non-US country gets no line and no request. Raw coordinates carry
+    // no code, so the box below alone decides for them, and a point just across
+    // the border can still get the line.
+    if (countryCode && countryCode.toLowerCase() !== 'us') {
+      return '';
+    }
     // Outside the contiguous-US superset box: no request. The box backs no
     // rendered claim, so a superset is safe.
     if (!isInSpcDomain(latitude, longitude)) {
