@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+For anyone reading the server's log: one upstream failure behind the alert banner, the severe-weather outlook line or the forecast discussion used to be written twice, once by the data client and once by the feature. It is now written once. Nothing a tool returns changes.
+
 ### Changed
 
 - **An upstream failure behind the critical-alert banner, the SPC outlook line or the forecast discussion now writes one log line, not two.** When the NOAA or SPC client already logged the failure (a rate limit, a rejected request, an SPC request error), its line is kept, because it carries the status, and the element writes nothing more. When the client logged nothing (an outage, a dropped connection, an unreadable file), the element's own warning is the one line. Nothing a tool returns changes. (`src/utils/loggedFailure.ts`, `src/services/noaa.ts`, `src/services/spc.ts`, and the three handlers.)
