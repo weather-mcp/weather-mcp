@@ -2,6 +2,7 @@
  * Service for interacting with the NOAA Weather API
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import type {
   PointsResponse,
@@ -147,6 +148,25 @@ function isTransientFailure(error: unknown): boolean {
   return error instanceof Error && isRetryableError(error);
 }
 
+/**
+ * The retry ladder owns its log line (plan-noaa-retry-log-once). Inside a ladder,
+ * `handleError` records the warn it would write and does not write it; `withRetry`
+ * writes one line when the ladder ends. Outside a ladder (the NWPS calls, the status
+ * probe, a direct call) `handleError` writes at once, as before. The store is per
+ * ladder, so concurrent ladders never share one (G20).
+ */
+interface LadderRecord {
+  error: unknown;
+  message: string;
+  metadata: Record<string, unknown>;
+}
+
+interface LadderLog {
+  records: LadderRecord[];
+}
+
+const ladderLog = new AsyncLocalStorage<LadderLog>();
+
 export class NOAAService {
   private client: AxiosInstance;
   private nwpsClient: AxiosInstance; // For NOAA water/river data
@@ -244,12 +264,11 @@ export class NOAAService {
 
       // Rate limit error - suggest retry
       if (status === 429) {
-        logger.warn('Rate limit exceeded', {
+        const rateLimited = new RateLimitError('NOAA');
+        this.warnOrRecord(rateLimited, 'Rate limit exceeded', {
           service: 'NOAA',
           securityEvent: true
         });
-        const rateLimited = new RateLimitError('NOAA');
-        markLogged(rateLimited);
         throw rateLimited;
       }
 
@@ -264,17 +283,16 @@ export class NOAAService {
 
       // Other client errors
       if (status >= 400 && status < 500) {
-        logger.warn('Invalid request parameters', {
+        const rejected = new InvalidLocationError(
+          'NOAA',
+          data.detail || data.title || 'Invalid request'
+        );
+        this.warnOrRecord(rejected, 'Invalid request parameters', {
           service: 'NOAA',
           status,
           detail: data.detail || data.title,
           securityEvent: true
         });
-        const rejected = new InvalidLocationError(
-          'NOAA',
-          data.detail || data.title || 'Invalid request'
-        );
-        markLogged(rejected);
         throw rejected;
       }
 
@@ -307,19 +325,56 @@ export class NOAAService {
   }
 
   /**
+   * Inside a retry ladder, record the warn for `withRetry` to write; outside one,
+   * write it now and mark the error as logged (`loggedFailure.ts`).
+   */
+  private warnOrRecord(error: unknown, message: string, metadata: Record<string, unknown>): void {
+    const log = ladderLog.getStore();
+    if (log) {
+      log.records.push({ error, message, metadata });
+      return;
+    }
+    logger.warn(message, metadata);
+    markLogged(error);
+  }
+
+  /**
    * Run one request attempt, retrying a transient failure (`isTransientFailure`)
    * up to `maxRetries` times with exponential backoff. The error that ends the
    * ladder propagates as the same instance — never wrapped or re-typed.
+   *
+   * **One log line per ladder.** Each attempt runs inside `ladderLog`, so
+   * `handleError` records its warn rather than writing it: a 429 on a non-final
+   * attempt is not yet a failure the caller sees. When the ladder ends, the last
+   * record is written once — with `attempts` when there was more than one, and
+   * `recovered: true` when the request then succeeded. The escaping error is marked
+   * only when that record is its own. The write, the mark and the throw are one
+   * synchronous run (G20), and the flush reads the local `log`, never the store,
+   * because this `catch` runs after `run` has returned (G171).
    */
   private async withRetry<T>(
     attempt: () => Promise<T>,
     maxRetries: number = this.maxRetries
   ): Promise<T> {
+    const log: LadderLog = { records: [] };
     for (let retries = 0; ; retries++) {
       try {
-        return await attempt();
+        const result = await ladderLog.run(log, attempt);
+        const last = log.records[log.records.length - 1];
+        if (last) {
+          logger.warn(last.message, { ...last.metadata, attempts: retries + 1, recovered: true });
+        }
+        return result;
       } catch (error) {
         if (retries >= maxRetries || !isTransientFailure(error)) {
+          const last = log.records[log.records.length - 1];
+          if (last) {
+            const attempts = retries + 1;
+            logger.warn(last.message, attempts > 1 ? { ...last.metadata, attempts } : last.metadata);
+            if (last.error === error) {
+              markLogged(error);
+            }
+          }
           throw error;
         }
         // Exponential backoff with jitter to prevent thundering herd
