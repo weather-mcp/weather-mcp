@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `get_current_conditions` with `source="metar"` failed with HTTP 400 for coordinates with more than six decimals, which includes every geocoded and saved location. The station search box is now rounded outward to four decimals before the request.
+
 ## [1.40.0] - 2026-11-29
 
 Someone at a harbour or a beach usually wants the tide and what the nearest buoy is reporting, not only the modelled waves. `get_marine_conditions` now adds, automatically, the next 48 hours of high and low tides and the current water level from the nearest NOAA tide station, and the latest reading from the nearest NOAA buoy, whenever one is close enough to be meaningful. Elsewhere one line says no station is near. The observed readings never replace the modelled ones, or the reverse.

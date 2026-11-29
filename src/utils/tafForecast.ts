@@ -124,8 +124,8 @@ function ceilEdge(value: number): number {
 /**
  * Round a search box outward to `BOX_EDGE_DECIMALS` places: the minima down,
  * the maxima up, so the rounded box always contains the unrounded one. Edges
- * are clamped to +-90 latitude and +-180 longitude. Used by `tafSearchBox` and
- * `pirepSearchBox`; the METAR path's boxes do not pass through it.
+ * are clamped to +-90 latitude and +-180 longitude. Used by `tafSearchBox`,
+ * `pirepSearchBox` and `AviationWeatherService.getMetarsInBoundingBox`.
  */
 export function roundBoxOutward(box: BoundingBox): BoundingBox {
   return {

@@ -8130,12 +8130,15 @@ smoke test (a hand-typed integer box) all passed. Only reading the built server 
 prints 400, and the same URL with `40.123457` prints 200 (or 204).
 
 **Evidence:** 2026-11-28 (`cf22296`, aviation-weather-tool T13). `roundBoxOutward` (`src/utils/tafForecast.ts`)
-rounds to 4 dp. **Still latent on the METAR path:** `bboxParam` (`src/services/aviationWeather.ts`) prints
-raw doubles, and a METAR tier box from a coordinate such as Atlanta's yields `31.749000000000002`. It was left
-alone so METAR URLs stay byte-identical; a Hardening roadmap row tracks it.
+rounds to 4 dp. The METAR path was left unrounded so its URLs stayed byte-identical, and the deferral called
+it "latent". **It was not latent:** geocoders return about 7 decimals, so every `city_name` and saved-location
+request on `source="metar"` answered 400 from v1.38.0 back. Measured 2026-11-29 on the built `main`; fixed in
+`de0a641` (metar-bbox-decimals) by rounding inside `getMetarsInBoundingBox`, with a decimal sweep in
+`tests/unit/metar-bbox-decimals.test.ts` and a computed-box live test in `tests/live/metar.test.ts`. Before you
+label a deferred defect on this rule "latent", call the tool with a geocoded `city_name`.
 
-**Status:** active. Lint candidate: a unit test that drives every `bbox` param through the service seam and
-asserts ≤ 6 decimals would catch a new caller.
+**Status:** active. Every `bbox` caller now rounds. Lint candidate: a unit test that drives every `bbox` param
+through the service seam and asserts ≤ 6 decimals would catch a new caller.
 
 ## G185 — A cache in front of a request does not stop two cold callers from both making it
 
