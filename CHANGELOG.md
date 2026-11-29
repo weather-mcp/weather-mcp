@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+For anyone reading the server's log: a NOAA request that hit a rate limit and was retried used to write one warning per attempt, up to four for one request. It now writes one, with the attempt count. Nothing a tool returns changes.
+
 ### Changed
 
 - **A NOAA request that is retried now writes one log line, with the attempt count, not one per attempt.** A rate limit that recovered on a later attempt is logged once, marked as recovered. A request that is not retried logs exactly as before. Nothing a tool returns changes. (`src/services/noaa.ts`)
