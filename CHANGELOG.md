@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.40.1] - 2026-11-29
+
 Asking for current conditions from the nearest airport (`source="metar"`) by place name or saved location failed with an error every time. The airport-observation service refuses coordinates with more than six decimal places, and every place-name lookup returns seven. This release fixes that.
 
 ### Fixed
@@ -2715,7 +2717,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.1...HEAD
+[1.40.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.0...v1.40.1
 [1.40.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.39.0...v1.40.0
 [1.39.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.38.0...v1.39.0
 [1.38.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.1...v1.38.0
