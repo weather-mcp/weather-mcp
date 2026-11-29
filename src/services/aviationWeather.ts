@@ -53,6 +53,7 @@ import { CacheConfig } from '../config/cache.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { roundBoxOutward } from '../utils/tafForecast.js';
 import { ApiError, ServiceUnavailableError } from '../errors/ApiError.js';
 
 export interface AviationWeatherServiceConfig {
@@ -301,12 +302,15 @@ export class AviationWeatherService {
 
   /**
    * Fetch decoded METAR observations for every station within a bounding
-   * box. The box is clamped (never inverted) before the request and used
-   * (rounded) as the cache key. Returns `[]` for an empty bbox result
+   * box. The box is clamped (never inverted), then rounded outward to 4
+   * decimals (`roundBoxOutward`, G184) for the request: the AWC answers
+   * HTTP 400 to an edge with more than 6. The clamped box, rounded to 2
+   * decimals, is the cache key. Returns `[]` for an empty bbox result
    * (HTTP 204) rather than throwing.
    */
   async getMetarsInBoundingBox(bbox: BoundingBox): Promise<MetarObservation[]> {
     const clamped = clampBoundingBox(bbox);
+    const requestBox = roundBoxOutward(clamped);
 
     const cacheKey = Cache.generateKey(
       'metar-bbox',
@@ -327,7 +331,7 @@ export class AviationWeatherService {
     const data = await this.makeRequest(
       '/metar',
       {
-        bbox: bboxParam(clamped),
+        bbox: bboxParam(requestBox),
         format: 'json'
       },
       true
