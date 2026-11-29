@@ -10,7 +10,7 @@ import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import type { GridpointProperties, GridpointDataSeries } from '../types/noaa.js';
+import type { GridpointProperties, GridpointDataSeries, PointsResponse } from '../types/noaa.js';
 import {
   validateForecastDays,
   validateGranularity,
@@ -20,6 +20,7 @@ import {
 } from '../utils/validation.js';
 import { resolveLocationAsync, formatLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
+import { resolveForecastDiscussion } from './forecastDiscussion.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { UnitPreferences } from '../config/units.js';
 import {
@@ -118,6 +119,7 @@ interface ForecastArgs extends UnitArgs {
   include_severe_weather?: boolean;
   include_normals?: boolean;
   include_astronomy?: boolean;
+  include_discussion?: boolean;
   compare_models?: boolean;
   ensemble_spread?: boolean;
   source?: 'auto' | 'noaa' | 'openmeteo';
@@ -287,6 +289,13 @@ export async function handleGetForecast(
     'ensemble_spread',
     false
   );
+  // The local NWS office's latest AFD and HWO, verbatim. Garnish, decided by
+  // place rather than source: it renders on every forecast path.
+  const include_discussion = validateOptionalBoolean(
+    (args as ForecastArgs)?.include_discussion,
+    'include_discussion',
+    false
+  );
   // Output verbosity: caps hourly output unless detail="full" (see hourlyEntryCap)
   const detail = validateDetail((args as ForecastArgs)?.detail);
 
@@ -360,6 +369,18 @@ export async function handleGetForecast(
     useNOAA = requestedSource === 'noaa';
   }
 
+  // The forecast discussion starts here, beside the banner, and never rejects.
+  // On the NOAA primary path the forecast and the discussion share one `/points`
+  // request with the forecast's own retry contract (plan-review codex-R2): two
+  // concurrent cold calls would each miss the cache. Every other path leaves the
+  // discussion to make its own garnish request.
+  const noaaPrimary = useNOAA && granularity !== 'minutely' && !ensemble_spread && !compare_models;
+  const sharedPointsPromise =
+    include_discussion && noaaPrimary ? noaaService.getPointData(latitude, longitude) : undefined;
+  const discussionPromise = include_discussion
+    ? resolveForecastDiscussion(noaaService, resolved, latitude, longitude, prefs, sharedPointsPromise)
+    : undefined;
+
   // Use NOAA for US locations or if explicitly requested
   let result: { content: Array<{ type: string; text: string }> };
   try {
@@ -421,7 +442,8 @@ export async function handleGetForecast(
           include_astronomy,
           prefs,
           detail,
-          acisService
+          acisService,
+          sharedPointsPromise
         );
       } catch (error) {
         // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
@@ -543,6 +565,15 @@ export async function handleGetForecast(
     throw carryCriticalAlertBannerOnError(error, bannerPromise ? await bannerPromise : '');
   }
 
+  // Appended after the forecast body; the location line and banner below are
+  // prepended, so their order is unchanged.
+  if (discussionPromise) {
+    const discussion = await discussionPromise;
+    if (result.content.length > 0 && result.content[0]?.type === 'text') {
+      result.content[0].text += discussion;
+    }
+  }
+
   // If the location was resolved from a name (saved or geocoded), show the user
   // what it matched so an ambiguous city name is transparent.
   const locationLine = formatLocationLine(resolved);
@@ -653,7 +684,10 @@ async function formatNOAAForecast(
   include_astronomy: boolean,
   prefs: UnitPreferences,
   detail: DetailLevel,
-  acisService?: AcisService
+  acisService?: AcisService,
+  // The handler's shared `/points` request when the discussion also needs it
+  // (codex-R2); absent, this renderer makes its own exactly as before.
+  pointsPromise?: Promise<PointsResponse>
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const noaaUnits = noaaUnitsParam(prefs);
   // Fetch point data once. It yields both the timezone AND the grid coordinates,
@@ -661,7 +695,7 @@ async function formatNOAAForecast(
   // instead of re-resolving the point (avoids duplicate upstream lookups on a
   // cold cache). A point-data failure here propagates — the forecast can't be
   // built without it anyway.
-  const points = await noaaService.getPointData(latitude, longitude);
+  const points = await (pointsPromise ?? noaaService.getPointData(latitude, longitude));
   const { gridId, gridX, gridY } = points.properties;
   const timezone = points.properties.timeZone || guessTimezoneFromCoords(latitude, longitude);
 
