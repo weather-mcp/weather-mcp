@@ -183,6 +183,17 @@ describe('AviationWeatherService — TAF, station info, station METAR and PIREPs
       expect(await service.getMetarByStation('KDEN')).toEqual(METAR_ROW);
     });
 
+    it.each([
+      ['S6', 'getTafByStation', TAF_ROW],
+      ['H15s', 'getMetarByStation', METAR_ROW]
+    ] as const)('%s: %s returns the row whose icaoId matches, not the first row, and null when none does', async (_id, method, row) => {
+      mockGet.mockImplementationOnce(() => ok([{ ...row, icaoId: 'KCOS' }, row]));
+      expect(await new AviationWeatherService()[method]('KDEN')).toEqual(row);
+
+      mockGet.mockImplementationOnce(() => ok([{ ...row, icaoId: 'KCOS' }]));
+      expect(await new AviationWeatherService()[method]('KDEN')).toBeNull();
+    });
+
     it('returns every row of a box answer unchanged', async () => {
       mockGet.mockImplementationOnce(() => ok([TAF_ROW, { ...TAF_ROW, icaoId: 'KCOS' }]));
       mockGet.mockImplementationOnce(() => ok([PIREP_ROW, PIREP_ROW]));
