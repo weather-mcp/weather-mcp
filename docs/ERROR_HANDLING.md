@@ -666,9 +666,7 @@ fail the forecast:
 
 Each failure is logged once to stderr, with no retry: by the NOAA client when it logged that
 answer (a rate limit or a rejected request), otherwise by the discussion's own warning with the
-product and error class (no office, no coordinate). One exception: on the NOAA forecast path the office lookup
-shares the forecast's own request, which is retried, so a rate limit there logs the NOAA client's
-line once per attempt (the discussion itself adds none).
+product and error class (no office, no coordinate).
 
 ### Marine Observed Water Section
 

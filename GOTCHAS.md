@@ -8266,14 +8266,12 @@ retried path, say "one line per attempt" or move the log to the error that escap
 default ladder, a 429 on every attempt logs `Rate limit exceeded` four times before the final,
 marked error reaches the caller.
 
-**Verify:** `grep -n "markLogged" src/services/noaa.ts` still sits inside `handleError`, and
-`forecastHandler.ts` still shares `getPointData` with the default `maxRetries`.
+**Verify:** in `tests/unit/noaa-retry-log-once.test.ts`, running the attempt bare (drop `ladderLog.run` in `withRetry`) turns rows 1, 2 and 5 red.
 
 **Evidence:** 2026-11-29, single-failure-log diff review (codex MAJOR-1, deferred): the
 forecast-shared `/points` route went from 5 lines to 4, not 1.
 
-**Status:** active. A follow-up roadmap row covers operation-scoped retry logging.
-
+**Status:** active. The NOAA ladder now coalesces (`5525ec9`): `withRetry` collects `handleError`'s warns in a per-ladder `AsyncLocalStorage` scope and writes one line (the last record, with `attempts` and `recovered`). It marks the escaping error only when that line is its own. The rule still binds Open-Meteo's twin ladder and any new retried path.
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
