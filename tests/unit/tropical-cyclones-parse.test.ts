@@ -7,6 +7,7 @@ import {
   NHC_MAX_RESPONSE_BYTES,
   NHC_MAX_RING_VERTICES,
   NHC_MAX_RINGS,
+  KML_MAX_FOLDER_DEPTH,
   NHC_MAX_STORMS,
   coneFileName,
   isNhcConeUrl,
@@ -265,6 +266,23 @@ describe('parseConeKml on the real cones', () => {
     const dLon = vLon - cLon;
     const norm = Math.hypot(dLat, dLon);
     expect(pointInCone(vLat + (dLat / norm) * 1, vLon + (dLon / norm) * 1, rings)).toBe(false);
+  });
+});
+
+describe('parseConeKml folder depth (diff-review codex-M1)', () => {
+  const nested = (folders: number): string =>
+    kml('<Folder>'.repeat(folders) + placemark(SQUARE) + '</Folder>'.repeat(folders));
+
+  it('pins the depth cap to its literal (G160)', () => {
+    expect(KML_MAX_FOLDER_DEPTH).toBe(8);
+  });
+
+  it('reads a polygon 7 folders under the Document (depth 8)', () => {
+    expect(parseConeKml(nested(7))).toHaveLength(1);
+  });
+
+  it('refuses a polygon 8 folders under the Document (depth 9), never reads it in part', () => {
+    expect(() => parseConeKml(nested(8))).toThrow('NHC cone file is not usable');
   });
 });
 

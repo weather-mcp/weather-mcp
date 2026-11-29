@@ -27,6 +27,13 @@ export const NHC_MAX_RING_VERTICES = 20_000;
 /** Rings accepted in one cone file. */
 export const NHC_MAX_RINGS = 16;
 
+/**
+ * Deepest `Document`/`Folder` nesting read in one cone file (the `kml` root is 0; a real NHC cone is
+ * `Document`→`Placemark`, depth 1). A deeper file is refused like the other caps, never read in part:
+ * skipping a deeper polygon would be a silent trim (diff-review codex-M1).
+ */
+export const KML_MAX_FOLDER_DEPTH = 8;
+
 /** Minimum vertices of a usable ring (a closed triangle). */
 const MIN_RING_VERTICES = 4;
 
@@ -197,7 +204,8 @@ function readCoordinates(text: unknown): Array<[number, number]> {
 }
 
 function collectPolygons(node: unknown, into: Record<string, unknown>[], depth: number): void {
-  if (depth > 8 || !isPlainObject(node)) return;
+  if (!isPlainObject(node)) return;
+  if (depth > KML_MAX_FOLDER_DEPTH) throw new Error(KML_UNREADABLE);
   for (const placemark of asArray(node.Placemark)) {
     if (!isPlainObject(placemark)) continue;
     for (const polygon of asArray(placemark.Polygon)) {
