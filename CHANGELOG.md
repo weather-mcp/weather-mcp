@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.40.0] - 2026-11-29
+
+Someone at a harbour or a beach usually wants the tide and what the nearest buoy is reporting, not only the modelled waves. `get_marine_conditions` now adds, automatically, the next 48 hours of high and low tides and the current water level from the nearest NOAA tide station, and the latest reading from the nearest NOAA buoy, whenever one is close enough to be meaningful. Elsewhere one line says no station is near. The observed readings never replace the modelled ones, or the reverse.
+
+### Added
+
+- **`get_marine_conditions` shows observed tides, water levels and buoys near US coasts and the Great Lakes.** After the marine report, a new section lists up to three parts: the predicted high and low tides for the next 48 hours from the nearest NOAA CO-OPS station within 25 km, above MLLW; the current water level from the nearest CO-OPS water-level station within 25 km, with its time and age, above MLLW, or LWD on the Great Lakes; and the latest observation from the nearest NOAA NDBC buoy or coastal station within 50 km, with only the values it published. A water level or buoy observation older than 3 hours is not shown. The data is observed and preliminary, and the section says it is not for navigation. There is no parameter. A part with no station in range is left out; when all three have none, one line says so and that the data is US-centred. A part whose lookup fails says so in one line, and the rest of the reply still renders. The section never fails the tool and is never retried. It is not a fallback between observed and modelled data: it does not replace the modelled sea state, and the model does not fill in a missing observation. There is no station selector, and `get_weather_summary` does not show it. NOAA receives no coordinate: the server reads the national station indexes and the national buoy file and picks the station itself. Both sources are keyless. The `full` preset's `tools/list` answer grows to 34,989 bytes; `basic` and `standard` are unchanged. (`src/handlers/observedWaterSection.ts`, `src/services/coops.ts`, `src/services/ndbc.ts`, `src/utils/tides.ts`, `src/utils/buoyObs.ts`, `src/handlers/marineConditionsHandler.ts`, `src/config/cache.ts`, `docs/TOOLS.md`, `docs/ERROR_HANDLING.md`)
+
 ## [1.39.0] - 2026-11-28
 
 A forecast gave the numbers but not the forecasters' reasoning, and said nothing when the Storm Prediction Center had flagged a day for severe thunderstorms. `get_forecast` can now include the local National Weather Service office's own forecast discussion and hazardous weather outlook, verbatim, and it adds one line per day when the point is inside an SPC risk area of Marginal or higher. The SPC line appears only when there is a risk to report; its absence is never an all-clear.
@@ -2701,7 +2709,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.39.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.0...HEAD
+[1.40.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.39.0...v1.40.0
 [1.39.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.38.0...v1.39.0
 [1.38.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.1...v1.38.0
 [1.37.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.0...v1.37.1

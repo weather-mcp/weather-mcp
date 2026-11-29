@@ -299,6 +299,31 @@ export const CacheConfig = {
     // boundary (`msUntilNextQuarter`), because its window is anchored at the
     // request's current quarter and goes stale within fifteen minutes.
     nowcastCoverage: 24 * HOUR,
+
+    // NOAA CO-OPS station indexes (stations.json?type=tidepredictions and
+    // ?type=waterlevels) — the whole parsed index, station identity only:
+    // id, name, position, the Great Lakes flag. No field the render reads is
+    // a reading (G7), and the list changes when a gauge is commissioned or
+    // retired, so a day matches `stations`.
+    tideStationIndex: 24 * HOUR,
+
+    // CO-OPS high/low tide predictions for one station, keyed by the UTC hour
+    // the 48 h window starts at. Predictions are harmonic and fixed in
+    // advance; the key moves every hour, so six hours bounds only how long an
+    // old window is retained, never its freshness. A "no data" answer for the
+    // station is cached for the same time (not-covered is not re-probed).
+    tidePredictions: 6 * HOUR,
+
+    // CO-OPS latest observed water level (`date=latest`). Stations publish a
+    // reading every 6 minutes, so this is the reading's own clock (G7). A
+    // datum refusal or "no data" answer is cached for the same time.
+    waterLevelLatest: 6 * MINUTE,
+
+    // NOAA NDBC `latest_obs.txt` — the parsed rows of the whole file, the
+    // newest observation of every reporting station. Its own `cache-control`
+    // is `max-age=600`, so ten minutes is the file's clock (G7). Row age is
+    // never baked in: the selector judges each row against `now` per call.
+    ndbcLatestObs: 10 * MINUTE,
   },
 } as const;
 

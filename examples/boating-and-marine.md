@@ -112,6 +112,11 @@ get_marine_conditions({
 🟣 **Very high / Phenomenal** (≥9 m): Extremely dangerous
 
 ⚪ marks a report with no wave-height data. Markers describe the sea state at the point, not a hazard forecast — consult official marine warnings.
+
+## 🌊 Observed Water Levels, Tides and Buoys
+*Observed and preliminary data from NOAA CO-OPS and NDBC — not for navigation.*
+
+No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km. Observed water levels and buoys are US-centred (NOAA CO-OPS, NDBC).
 ````
 
 </details>

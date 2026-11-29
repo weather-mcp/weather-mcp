@@ -729,8 +729,30 @@ Provides comprehensive marine weather data with intelligent dual-source support:
 - **Great Lakes & Coastal Bays**: Automatically uses NOAA gridpoint data for all 5 Great Lakes (Superior, Michigan, Huron, Erie, Ontario) and major US coastal bays (Chesapeake Bay, San Francisco Bay, Tampa Bay, Puget Sound, Lake Okeechobee). Provides wave height, wave period, wave direction, and wind conditions — the forecast grid's values for the interval that contains the request time. NOAA answers only where the gridpoint carries a wave forecast. Where it does not, the Open-Meteo model answers instead. This is the case for land points inside these regions, and on 2026-11-25 it was the case for all of San Francisco Bay. NOAA fills an unforecast wave series with zeros, so an all-zero height series is treated as no forecast, not as a calm sea.
 - **Ocean Coverage**: Uses Open-Meteo Marine API for global ocean coverage, including significant wave height categorised on WMO Code Table 3700 (the Douglas sea scale), using the code table's own terms, wind waves vs swell separation, wave period/direction, ocean currents, and safety assessment for maritime activities.
 - **Automatic Selection**: Intelligent geographic detection automatically selects the best data source with zero configuration required.
+- **Observed tides, water levels and buoys**: Near US coasts and the Great Lakes, the report ends with an observed-water section from NOAA CO-OPS (Tides & Currents) and the NOAA National Data Buoy Center (NDBC). See below.
 
 **Important:** Data has limited accuracy in coastal areas and is NOT suitable for coastal navigation — always consult official marine forecasts.
+
+**Observed tides, water levels and buoys (automatic):**
+
+There is no parameter. The section comes after the marine report on both source paths, under the heading `## 🌊 Observed Water Levels, Tides and Buoys`. Its first line says the data is observed and preliminary, and not for navigation. It has up to three parts, always in this order:
+
+- **`### Tide predictions`**: the nearest CO-OPS tide-prediction station within 25 km. It lists the predicted high and low tides over the next 48 hours, in the point's local time, in feet and metres above MLLW (mean lower low water). The Great Lakes have no tide predictions, so a Great Lakes point gets no tide part.
+- **`### Water level now`**: the nearest CO-OPS water-level station within 25 km. It shows the newest reading, its time and its age. The datum is MLLW, or LWD (low water datum) for a Great Lakes station. A preliminary reading says `(preliminary, not quality-controlled)`. A reading older than 3 hours is not shown.
+- **`### Buoy observation`**: the nearest NDBC station within 50 km whose latest observation is no more than 3 hours old and carries a wave height, a wind speed, a water temperature or a pressure. A fresh station farther away wins over a stale one nearer. The part shows only what the station published: waves, wind, water and air temperature, pressure.
+
+Each part names its station with its id, its distance and its bearing from the point. Station names are shown as NOAA publishes them, so the same station can be `BOSTON` in one part and `Boston` in the next.
+
+The section is US-centred. What each state renders:
+
+- **No station in range.** A part with no station inside its radius is left out. When all three parts have no station in range, the section is one coverage line: `No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km. Observed water levels and buoys are US-centred (NOAA CO-OPS, NDBC).` Expect this line inland and on most non-US coasts.
+- **A lookup failed.** The part says so in one line: `Tide predictions could not be retrieved.`, `The current water level could not be retrieved.` or `Buoy observations could not be retrieved.` The other parts and the marine report above still render. A station list that could not be read, or was read only in part, is a failure and never means "no station nearby", so the coverage line is not printed beside a failure.
+- **The station has no recent data.** The part says `Station <name> (<id>) published no recent reading.` This includes a water level older than 3 hours and no prediction in the 48-hour window.
+- **The station refuses the datum.** Some stations publish only other datums (MSL, NAVD). The part is then left out with no line, and no farther station is tried. If that leaves nothing to show, because the other two parts have no station in range, no section renders at all: the coverage line would be false there.
+
+No coordinate is sent to NOAA for this section. The server reads the national CO-OPS station indexes and the national NDBC latest-observations file, and picks the station locally. The CO-OPS data requests name only the station id. The station indexes are cached for 24 hours, tide predictions for 6 hours, the water level for 6 minutes and the buoy file for 10 minutes.
+
+The section never replaces the modelled sea state above it, and the model never fills in a missing observation: there is no fallback between observed and modelled data. There is no station selector. `get_weather_summary` does not show the section.
 
 **Examples:**
 ```
@@ -757,6 +779,7 @@ Provides comprehensive marine weather data with intelligent dual-source support:
   claim about distance to a coastline, which this server cannot compute.
 - Wave period for planning and safety
 - Optional daily forecast up to 16 days (`forecast_days`, default 5; days past the marine model's ~10-day horizon are trimmed with a note)
+- Near US coasts and the Great Lakes: high and low tide predictions for the next 48 hours, the current observed water level and the nearest buoy observation (NOAA CO-OPS and NDBC; see *Observed tides, water levels and buoys* above). Elsewhere, usually one line saying that no station is in range
 
 ### 10. get_weather_imagery
 Get weather radar, precipitation, and satellite imagery for visual weather analysis.

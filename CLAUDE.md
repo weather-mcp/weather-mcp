@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.39.0 (Production Ready)
+- **Version:** 1.40.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -38,6 +38,8 @@ src/
 │   ├── locationHandler.ts           # search_location
 │   ├── airQualityHandler.ts         # get_air_quality (+ CAMS pollen, Google pollen fallback)
 │   ├── marineConditionsHandler.ts
+│   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level and buoy: three parts fetched
+│   │                                #   concurrently, never rejects; per-part failure line; coverage line only when all three read their lists and found nothing
 │   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps)
 │   ├── lightningHandler.ts
 │   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / Open-Meteo Flood (elsewhere)
@@ -69,6 +71,9 @@ src/
 │   ├── metno.ts             # MET Norway Locationforecast — Open-Meteo outage fallback for get_forecast;
 │   │                        #   If-Modified-Since revalidation, contact-bearing UA, 4-decimal coords
 │   ├── nifc.ts              # NIFC wildfire incidents (US)
+│   ├── coops.ts             # NOAA CO-OPS — tide and water-level station indexes, hi/lo predictions, latest water level;
+│   │                        #   requests name a station id, never a coordinate; no retry; 403 is a throttle
+│   ├── ndbc.ts              # NOAA NDBC — the national latest_obs.txt buoy file, fetched whole; no retry
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records
 │   ├── ncei.ts              # NCEI climate normals (optional token, US)
@@ -131,6 +136,9 @@ src/
 │   ├── composite.ts         # PNG stitch/blend/marker/encode (pure)
 │   ├── webMercator.ts       # Web-Mercator tile index + clamp latitude, shared by RainViewer and GIBS tile URLs (pure)
 │   ├── airQuality.ts / marine.ts / snow.ts / distance.ts / geohash.ts
+│   ├── tides.ts             # CO-OPS index parse, nearest station within 25 km, datum (MLLW / LWD), body classification,
+│   │                        #   observed-section copy and tide / water-level lines (3 h staleness) (pure)
+│   ├── buoyObs.ts           # NDBC latest_obs parse by header name, nearest fresh buoy within 50 km / 3 h, buoy lines (pure)
 │   ├── strikeBuffer.ts      # Blitzortung message parser (size, JSON, typed coordinates/time, future skew) and the bounded strike buffer (pure)
 │   └── version.ts
 ├── config/
@@ -182,7 +190,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 6. **check_service_status** - Reachability check for NOAA and Open-Meteo — each probe reads its own HTTP status, so a rate limit, an error answer, an empty answer and no answer render apart, and a no-answer on both points at the local network first; names the upstreams it does not probe; cache performance metrics
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
 8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`
-9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global)
+9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions and water level (25 km), the nearest NDBC buoy (50 km), each part stating its own failure
 10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global); `composite: true` returns a finished radar map over a NASA GIBS base map as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
 12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback
@@ -804,15 +812,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.39.0 — Production Ready ✅
-- **Test Coverage:** 7,216 tests, 100% pass rate
+- **Version:** 1.40.0 — Production Ready ✅
+- **Test Coverage:** 7,478 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.40.0:** get_marine_conditions: observed tides, water levels and buoys
 - **New in v1.39.0:** get_forecast: NWS forecast discussion and the SPC outlook line
 - **New in v1.38.0:** New get_aviation_weather tool: TAFs, SIGMETs, G-AIRMETs, PIREPs
-- **New in v1.37.1:** Heat-stress line names night and overcast
 
 ## Useful References
 
@@ -835,7 +843,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-11-28 (v1.39.0)
+**Last Updated:** 2026-11-29 (v1.40.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

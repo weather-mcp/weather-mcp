@@ -8,6 +8,9 @@ import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
+import type { CoopsService } from '../services/coops.js';
+import type { NdbcService } from '../services/ndbc.js';
+import { appendObservedSection, fetchObservedWaterData } from './observedWaterSection.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import type { ResolvedLocation } from '../utils/locationResolver.js';
 import { validateOptionalBoolean, validatePositiveInteger } from '../utils/validation.js';
@@ -30,7 +33,7 @@ import { shouldUseNOAAMarine } from '../utils/geography.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import type { OpenMeteoMarineResponse } from '../types/openmeteo.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
-import { formatInTimezone, guessTimezoneFromCoords } from '../utils/timezone.js';
+import { formatInTimezone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
 
 interface MarineConditionsArgs {
   latitude?: number;
@@ -51,7 +54,9 @@ export async function handleGetMarineConditions(
   noaaService: NOAAService,
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
-  geocodingService: GeocodingService
+  geocodingService: GeocodingService,
+  coopsService?: CoopsService,
+  ndbcService?: NdbcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as MarineConditionsArgs, locationStore, geocodingService);
@@ -66,6 +71,13 @@ export async function handleGetMarineConditions(
     ? DEFAULT_FORECAST_DAYS
     : validatePositiveInteger(rawForecastDays, 'forecast_days', 1, MAX_FORECAST_DAYS);
 
+  // Observed tides, water level and buoy (stated garnish). Started now so it runs beside the report;
+  // the promise never rejects, so abandoning it when the report throws leaves no unhandled rejection.
+  // No section at all unless both services are supplied (every pre-existing caller passes neither).
+  const observedPromise = coopsService !== undefined && ndbcService !== undefined
+    ? fetchObservedWaterData(latitude, longitude, coopsService, ndbcService, Date.now())
+    : undefined;
+
   // Get timezone for proper time formatting
   let timezone = guessTimezoneFromCoords(latitude, longitude); // fallback
   try {
@@ -73,7 +85,9 @@ export async function handleGetMarineConditions(
     const stations = await noaaService.getStations(latitude, longitude, 0);
     if (stations.features && stations.features.length > 0) {
       const stationTimezone = stations.features[0].properties.timeZone;
-      if (stationTimezone) {
+      // A zone that is not a valid IANA name would make every rendered time throw (diff-review
+      // codex-B2); keep the coordinate guess instead.
+      if (stationTimezone && isValidTimezone(stationTimezone)) {
         timezone = stationTimezone;
       }
     }
@@ -116,7 +130,7 @@ export async function handleGetMarineConditions(
           content: [
             {
               type: 'text',
-              text: output
+              text: await appendObservedSection(output, observedPromise, timezone)
             }
           ]
         }, resolved);
@@ -153,7 +167,7 @@ export async function handleGetMarineConditions(
     content: [
       {
         type: 'text',
-        text: output
+        text: await appendObservedSection(output, observedPromise, timezone)
       }
     ]
   }, resolved);

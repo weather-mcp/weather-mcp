@@ -656,6 +656,44 @@ fail the forecast:
 Each failure logs a stderr warning with the product and error class (no office, no coordinate),
 with no retry. The NOAA client may log its own line for the same failure.
 
+### Marine Observed Water Section
+
+`get_marine_conditions` ends with observed tides, water levels and buoys from NOAA CO-OPS and NDBC
+(see [`get_marine_conditions`](TOOLS.md#9-get_marine_conditions)). The section is extra to the
+marine report, so it **never fails the tool**. It is not silent, though: where it has no station
+in range it prints a coverage line, and that line is a claim. So each part **states its own
+failure**:
+
+- `Tide predictions could not be retrieved.`
+- `The current water level could not be retrieved.`
+- `Buoy observations could not be retrieved.`
+
+A part fails when its request times out, cannot connect, answers with an error status, a redirect
+or an oversize body, or answers with a body that cannot be read. A CO-OPS **403** is its throttle,
+and a 429 is a rate limit: both show as "could not be retrieved", like any other failure. The
+other parts and the marine report above still render.
+
+**The coverage line needs station lists that were read in full.** It renders only when all three
+parts read their national station list (or the NDBC latest-observations file) successfully and
+found no station in range. A list that failed, or was cut off at its size limit, makes that part a
+failure line, even when the retained part of the list had a station in range: that station may
+not be the nearest. The coverage line is then never printed.
+
+Not every empty part is a failure. A station with no recent data says
+`Station <name> (<id>) published no recent reading.` A station that refuses the datum (MLLW, or
+LWD in the Great Lakes) leaves its part out with no line. When that refusal sits beside two parts
+with no station in range, the section is left out entirely, because the coverage line would be
+false.
+
+There is **no retry**: each lookup is one request, so a slow or dead upstream adds no repeated
+latency. A failed request is not cached. Each failed part logs one stderr warning that names the
+part only (no coordinate, no station id), and the CO-OPS or NDBC client may log its own line with
+the HTTP status and error code.
+
+**An Open-Meteo failure still fails the tool.** When the marine model cannot be reached, the tool
+returns its error as before, and no observed section is shown: the section is never a fallback for
+the modelled report.
+
 ### Radar Imagery Errors
 
 **Malformed radar metadata.** `get_weather_imagery` for radar or precipitation reads RainViewer's
