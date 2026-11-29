@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-11-28
+
 Pilots asking about a flight had to piece the picture together elsewhere: this server reported an airport's current METAR, but not what the airport expects over the next day, not the hazards declared over the route, and not what other pilots were reporting. A new tool, `get_aviation_weather`, brings the forecast, the in-force hazard advisories and recent pilot reports for an airport or a point together in one reply. Its hazard section never shows "none" unless it really checked: a feed that failed or could not be read says so.
 
 ### Added
@@ -2690,7 +2692,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.38.0...HEAD
+[1.38.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.1...v1.38.0
 [1.37.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.0...v1.37.1
 [1.37.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.14...v1.37.0
 [1.36.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.13...v1.36.14
