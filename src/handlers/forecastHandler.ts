@@ -21,6 +21,8 @@ import {
 import { resolveLocationAsync, formatLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveForecastDiscussion } from './forecastDiscussion.js';
+import { resolveSpcOutlookLines } from './spcOutlookLine.js';
+import type { SpcService } from '../services/spc.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { UnitPreferences } from '../config/units.js';
 import {
@@ -244,7 +246,11 @@ export async function handleGetForecast(
   // arguments, dropping `acisService` and `criticalAlertBanner`, so it has to
   // pass `undefined, undefined, metnoService` to reach this slot — appending
   // one argument there would bind the service to `acisService`.
-  metnoService?: MetnoService
+  metnoService?: MetnoService,
+  // Tenth and trailing. Only the `get_forecast` dispatch passes it; the summary
+  // passes nine positionals, so the slot is `undefined` there by construction and
+  // the SPC line never reaches the summary (G93).
+  spcService?: SpcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as ForecastArgs, locationStore, geocodingService);
@@ -380,6 +386,28 @@ export async function handleGetForecast(
   const discussionPromise = include_discussion
     ? resolveForecastDiscussion(noaaService, resolved, latitude, longitude, prefs, sharedPointsPromise)
     : undefined;
+
+  // The SPC convective outlook line: positive-assertion-only, never rejects.
+  // Only days whose window overlaps the requested range qualify: the next 2 h
+  // for the nowcast, else from now to the end of the last requested local day.
+  let spcPromise: Promise<string> | undefined;
+  if (spcService) {
+    const spcZone = guessTimezoneFromCoords(latitude, longitude);
+    const nowMs = Date.now();
+    const rangeEndMs =
+      granularity === 'minutely'
+        ? nowMs + 2 * 60 * 60 * 1000
+        : DateTime.fromMillis(nowMs, { zone: spcZone }).startOf('day').plus({ days }).toMillis();
+    spcPromise = resolveSpcOutlookLines(
+      spcService,
+      latitude,
+      longitude,
+      spcZone,
+      prefs.timeFormat,
+      nowMs,
+      rangeEndMs
+    );
+  }
 
   // Use NOAA for US locations or if explicitly requested
   let result: { content: Array<{ type: string; text: string }> };
@@ -567,6 +595,13 @@ export async function handleGetForecast(
 
   // Appended after the forecast body; the location line and banner below are
   // prepended, so their order is unchanged.
+  // The SPC lines first, directly under the forecast body, then the discussion.
+  if (spcPromise) {
+    const spcLines = await spcPromise;
+    if (spcLines && result.content.length > 0 && result.content[0]?.type === 'text') {
+      result.content[0].text += '\n' + spcLines;
+    }
+  }
   if (discussionPromise) {
     const discussion = await discussionPromise;
     if (result.content.length > 0 && result.content[0]?.type === 'text') {
