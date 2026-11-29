@@ -8179,6 +8179,32 @@ mock is then *called* after each test with no arguments, which surfaces as a pha
 
 **Status:** active. Lint candidate: the Verify grep, or an ESLint `no-restricted-syntax` selector.
 
+## G187 — NOAA CO-OPS reports errors four ways, and only one of them is an HTTP error
+
+**Trigger:** reading any `api.tidesandcurrents.noaa.gov/api/prod/datagetter` product (predictions,
+water level, currents, meteorological).
+
+**Rule:** classify the body before mapping the status. A **200** can carry `{"error":{"message":…}}`
+("No data was found", "No Predictions data was found") and must never be read as data, even beside
+a `data` array. A **400** carries either a JSON error envelope or plain text with leading spaces
+(the datum refusals `There is no MLLW for the station` and ` The supported Datum values are: MSL,
+NAVD`), and a datum refusal is "this station cannot answer that datum", not a failure. A **403**
+`{"message":"Forbidden"}` from API Gateway is a **throttle**, never a missing station. Let only a 4xx
+other than 403/429 reach the body classifier; 403, 429 and 5xx go to the fixed-message mapper, or a
+throttle carrying "No data was found" gets cached as no-data. Every number is a **string**; `range=N`
+alone is a lookback ending now (a forward window needs `begin_date`); `gmt` timestamps carry no zone
+suffix (build them with `Date.UTC`, G162).
+
+**Why:** measured live 2026-11-29: a 303-request burst at about 34 req/s drew 403s for a minute, and
+the same "no data" condition answered 200 on one product and 400 on another.
+
+**Verify:** `curl -s -o /dev/null -w '%{http_code}' 'https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=water_level&date=latest&datum=MLLW&station=9063020&units=english&time_zone=gmt&format=json&application=weather-mcp'` prints 400 (Buffalo has no MLLW).
+
+**Evidence:** 2026-11-29, marine-tides-buoys T1/T3 (`7747369`, `2ac4380`); `classifyCoopsBody`
+(`src/utils/tides.ts`), the 3a path in `src/services/coops.ts`.
+
+**Status:** active.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
