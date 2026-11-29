@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Asking for current conditions from the nearest airport (`source="metar"`) by place name or saved location failed with an error every time. The airport-observation service refuses coordinates with more than six decimal places, and every place-name lookup returns seven. This release fixes that.
+
 ### Fixed
 
-- `get_current_conditions` with `source="metar"` failed with HTTP 400 for coordinates with more than six decimals, which includes every geocoded and saved location. The station search box is now rounded outward to four decimals before the request.
+- **Airport observations work for place names and saved locations again.** `get_current_conditions` with `source="metar"` failed with HTTP 400 for coordinates with more than six decimals, which includes every geocoded and saved location. The station search box is now rounded outward to four decimals before the request.
 
 ## [1.40.0] - 2026-11-29
 
