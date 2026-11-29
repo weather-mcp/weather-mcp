@@ -8205,6 +8205,28 @@ the same "no data" condition answered 200 on one product and 400 on another.
 
 **Status:** active.
 
+## G188 — An invisible character typed into a regex literal reads as a space and survives every review
+
+**Trigger:** writing a regex or string literal that names U+FEFF (byte order mark), U+202F (narrow
+no-break space, ICU's space before AM/PM), U+00A0 or U+2009 in `src/` or `tests/`, especially when
+an agent's file-writing tool generates the file.
+
+**Rule:** always spell them as escapes (`\uFEFF`, `\u202f`, `\u00a0`, `\u2009`). A literal
+character renders as a space or as nothing in an editor, a diff and a review, so a reader cannot tell
+`/[  ]/` (three different characters) from a typo, and a later "tidy the whitespace" edit silently
+changes the regex.
+
+**Why:** it happened three times in two days (2026-11-28/29): the forecast-discussion `plainSpaces`
+regex, a T3 line formatter, and the cone-KML BOM strip (`src/utils/tropicalCyclones.ts`). In each
+case the tool that wrote the file turned a `\u` escape in its input into the literal character.
+
+**Verify:** `grep -rnP '[\x{FEFF}\x{202F}\x{00A0}\x{2009}]' src/` prints nothing.
+
+**Evidence:** `2cd764a` (row 115), `b52dff4` (row 117), fixed in place each time.
+
+**Status:** active. Lint candidate: the Verify grep as a `check-doc-versions.sh` step or an ESLint
+`no-irregular-whitespace` setting with `skipRegExps: false`.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
