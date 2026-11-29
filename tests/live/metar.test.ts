@@ -498,4 +498,41 @@ describe('METAR current conditions — live smoke test (tolerant of network flak
       );
     }
   });
+
+  it('fetches METAR stations for a computed seven-decimal box (Denver, tier 0.5)', async () => {
+    const aviationWeatherService = new AviationWeatherService();
+
+    // A computed box, not a typed literal: its edges carry many decimals, which the upstream
+    // refuses beyond six (G184). A literal box would pass without exercising the rounding.
+    const centerLat = 39.7392364;
+    const centerLon = -104.9903219;
+    const box = {
+      minLat: centerLat - 0.5,
+      minLon: centerLon - 0.5,
+      maxLat: centerLat + 0.5,
+      maxLon: centerLon + 0.5
+    };
+
+    let stations: Awaited<ReturnType<AviationWeatherService['getMetarsInBoundingBox']>> | undefined;
+    try {
+      stations = await aviationWeatherService.getMetarsInBoundingBox(box);
+    } catch (error) {
+      // Skip only when no HTTP answer arrived: the service maps a no-response transport failure
+      // to a ServiceUnavailableError that carries the cause's string code. A 502/503/504 answer
+      // is a ServiceUnavailableError with no cause code, and a 400 is a plain ApiError. Both fail
+      // the test (G9).
+      if (error instanceof ServiceUnavailableError && error.causeCode !== undefined) {
+        console.warn(
+          '\n=== Live METAR computed-box smoke test skipped (transport failure, no HTTP answer) ===\n',
+          error.causeCode
+        );
+        return;
+      }
+      throw error;
+    }
+
+    expect(Array.isArray(stations)).toBe(true);
+    console.log('\n=== Live METAR smoke test: computed Denver box ===');
+    console.log(`${stations.length} station(s) returned`);
+  });
 });
