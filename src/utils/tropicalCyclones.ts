@@ -11,6 +11,9 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import type { NhcStorm } from '../types/nhc.js';
 import { pointInRing, type Ring } from './pointInPolygon.js';
+import { bearingDegrees, calculateDistance, compassPoint, kmToMiles } from './distance.js';
+import { formatInTimezoneWithZone } from './timezone.js';
+import type { TimeFormat } from '../config/units.js';
 
 /** Largest answer the service accepts, feed or cone: 1 MiB (measured: 19 KB cone, 15 KB four-storm feed). */
 export const NHC_MAX_RESPONSE_BYTES = 1024 * 1024;
@@ -221,7 +224,7 @@ function collectPolygons(node: unknown, into: Record<string, unknown>[], depth: 
  */
 export function parseConeKml(kml: string): Ring[] {
   if (typeof kml !== 'string' || kml.length > MAX_KML_CHARS) throw new Error(KML_UNREADABLE);
-  const stripped = kml.replace(/^﻿/, '').trimStart();
+  const stripped = kml.replace(/^\uFEFF/, '').trimStart();
   if (/<!DOCTYPE/i.test(stripped)) throw new Error(KML_UNREADABLE);
   if (XMLValidator.validate(stripped) !== true) throw new Error(KML_UNREADABLE);
 
@@ -279,4 +282,188 @@ export function pointInCone(lat: number, lon: number, rings: readonly Ring[]): b
     }
   }
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// Qualification, staleness and the rendered line (GD1-GD3)
+// ---------------------------------------------------------------------------
+
+/** A storm whose centre is this near (km, inclusive) qualifies without a cone. */
+export const TROPICAL_CONTEXT_RADIUS_KM = 1000;
+
+/** A record older than this (ms) is a dead feed and is skipped: 24 hours. */
+export const NHC_MAX_RECORD_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The cone test's result as the line sees it. `unknown` covers a cone that
+ * failed, is absent (a post-tropical or potential cyclone) or could not be
+ * tested; `outside` and `unknown` render identically, and neither is a claim.
+ */
+export type ConeOutcome = 'inside' | 'outside' | 'unknown';
+
+export interface TropicalCycloneHit {
+  /** Great-circle distance from the point to the storm centre, km. */
+  distanceKm: number;
+  /** True only on a successful containment test. */
+  inCone: boolean;
+}
+
+/**
+ * Whether a storm qualifies for the point, and the facts the line needs.
+ * Qualifies when the centre is within 1,000 km (inclusive) or the cone
+ * contains the point; otherwise `null`.
+ */
+export function qualifies(
+  storm: NhcStorm,
+  latitude: number,
+  longitude: number,
+  coneOutcome: ConeOutcome
+): TropicalCycloneHit | null {
+  const distanceKm = calculateDistance(latitude, longitude, storm.latitude, storm.longitude);
+  const inCone = coneOutcome === 'inside';
+  if (!Number.isFinite(distanceKm)) return null;
+  if (distanceKm <= TROPICAL_CONTEXT_RADIUS_KM || inCone) return { distanceKm, inCone };
+  return null;
+}
+
+/** Nearest centre first; ties by storm id (ascending). Returns a new array. */
+export function orderTropicalCycloneHits<T extends { storm: NhcStorm; hit: TropicalCycloneHit }>(
+  items: readonly T[]
+): T[] {
+  return [...items].sort((a, b) => {
+    if (a.hit.distanceKm !== b.hit.distanceKm) return a.hit.distanceKm - b.hit.distanceKm;
+    return a.storm.id < b.storm.id ? -1 : a.storm.id > b.storm.id ? 1 : 0;
+  });
+}
+
+/** An ISO 8601 instant that names its zone (`Z` or an offset); a naive wall clock is refused (G162). */
+const ISO_WITH_ZONE_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+function parseZonedInstant(value: string | undefined): number | undefined {
+  if (value === undefined || !ISO_WITH_ZONE_RE.test(value)) return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+/** Whether the record's `lastUpdate` is parseable (with a zone) and at most 24 h before `nowMs`. */
+export function isFresh(storm: NhcStorm, nowMs: number): boolean {
+  const updated = parseZonedInstant(storm.lastUpdate);
+  if (updated === undefined || !Number.isFinite(nowMs)) return false;
+  return nowMs - updated <= NHC_MAX_RECORD_AGE_MS;
+}
+
+const CLASSIFICATION_LABELS: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, {
+  TD: 'Tropical Depression',
+  STD: 'Subtropical Depression',
+  TS: 'Tropical Storm',
+  STS: 'Subtropical Storm',
+  HU: 'Hurricane',
+  PTC: 'Post-Tropical Cyclone',
+  PC: 'Potential Tropical Cyclone'
+});
+
+const CLASSIFICATION_CODE_RE = /^[A-Z]{2,3}$/;
+const STORM_NAME_RE = /^[A-Za-z][A-Za-z' -]{0,39}$/;
+const STORM_ID_RE = /^[A-Za-z0-9]{1,12}$/;
+const ADVISORY_NUMBER_RE = /^\d{1,3}[A-Za-z]?$/;
+
+const KT_TO_MPH = 1.15078;
+const KT_TO_KMH = 1.852;
+const MPH_TO_KMH = 1.609344;
+
+function positive(value: number | undefined): value is number {
+  return value !== undefined && Number.isFinite(value) && value > 0;
+}
+
+function labelAndCode(classification: string | undefined): { label: string; code?: string } {
+  if (classification === undefined || !CLASSIFICATION_CODE_RE.test(classification)) {
+    return { label: 'Tropical cyclone' };
+  }
+  if (Object.prototype.hasOwnProperty.call(CLASSIFICATION_LABELS, classification)) {
+    return { label: CLASSIFICATION_LABELS[classification], code: classification };
+  }
+  return { label: 'Tropical cyclone', code: classification };
+}
+
+function displayName(storm: NhcStorm): string | undefined {
+  if (storm.name !== undefined && STORM_NAME_RE.test(storm.name)) return storm.name;
+  return STORM_ID_RE.test(storm.id) ? storm.id.toUpperCase() : undefined;
+}
+
+function normaliseSpaces(text: string): string {
+  return text.replace(/[\u202F\u00A0]/g, ' ');
+}
+
+function movementClause(storm: NhcStorm): string | undefined {
+  const speed = storm.movementSpeedMph;
+  if (speed === undefined || !Number.isFinite(speed) || speed < 0) return undefined;
+  const mph = Math.round(speed);
+  if (mph === 0) return 'nearly stationary';
+  const speedText = `${mph} mph (${Math.round(speed * MPH_TO_KMH)} km/h)`;
+  const dir = storm.movementDir;
+  if (dir === undefined || !Number.isFinite(dir)) return `moving at ${speedText}`;
+  return `moving ${compassPoint(((dir % 360) + 360) % 360)} at ${speedText}`;
+}
+
+/**
+ * One rendered line, ending in a newline. Each clause whose inputs are absent
+ * is dropped whole. Nothing here says a storm is absent, outside, or that
+ * nothing was found; the cone sentence renders only when `hit.inCone` is true.
+ * No Saffir-Simpson category is computed (NHC's own text names it).
+ *
+ * @param zone IANA zone of the point (`guessTimezoneFromCoords`), for the issue time.
+ */
+export function formatTropicalCycloneLine(
+  storm: NhcStorm,
+  hit: TropicalCycloneHit,
+  zone: string,
+  timeFormat: TimeFormat,
+  latitude: number,
+  longitude: number
+): string {
+  const { label, code } = labelAndCode(storm.classification);
+  const name = displayName(storm);
+  const head = [label, name].filter((part): part is string => part !== undefined).join(' ') +
+    (code !== undefined ? ` (${code})` : '');
+
+  const segments: string[] = [head];
+
+  const strength: string[] = [];
+  if (positive(storm.intensityKt)) {
+    const kt = storm.intensityKt;
+    strength.push(
+      `${Math.round(kt)} kt (${Math.round(kt * KT_TO_MPH)} mph, ${Math.round(kt * KT_TO_KMH)} km/h)`
+    );
+  }
+  if (positive(storm.pressureMb)) strength.push(`${Math.round(storm.pressureMb)} mb`);
+  if (strength.length > 0) segments.push(strength.join(', '));
+
+  const km = Math.round(hit.distanceKm);
+  let position: string;
+  if (km < 1) {
+    position = 'at this point';
+  } else {
+    const compass = compassPoint(bearingDegrees(latitude, longitude, storm.latitude, storm.longitude));
+    position = `${km} km (${Math.round(kmToMiles(hit.distanceKm))} mi) ${compass} of this point`;
+  }
+  const movement = movementClause(storm);
+  segments.push(movement === undefined ? position : `${position}, ${movement}`);
+
+  let text = `🌀 **Tropical cyclone:** ${segments.join(' — ')}.`;
+  if (hit.inCone) text += ' This point is inside its 5-day forecast cone.';
+
+  const advisory =
+    storm.advisoryNumber !== undefined && ADVISORY_NUMBER_RE.test(storm.advisoryNumber)
+      ? storm.advisoryNumber
+      : undefined;
+  const issued =
+    parseZonedInstant(storm.advisoryIssued) !== undefined
+      ? normaliseSpaces(formatInTimezoneWithZone(storm.advisoryIssued as string, zone, 'medium', timeFormat))
+      : undefined;
+  if (advisory !== undefined && issued !== undefined) text += ` NHC advisory ${advisory}, issued ${issued}.`;
+  else if (advisory !== undefined) text += ` NHC advisory ${advisory}.`;
+  else if (issued !== undefined) text += ` NHC advisory issued ${issued}.`;
+
+  return `${text}\n`;
 }
