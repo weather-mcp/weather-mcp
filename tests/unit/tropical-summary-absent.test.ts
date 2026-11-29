@@ -22,7 +22,7 @@
  * `CACHE_ENABLED='false'` (G158): `clearServiceCaches()` clears only NOAA and
  * Open-Meteo, so the factory's NhcService cache would otherwise carry answers
  * between tests. The stubs sit on the prototype methods the cache wraps.
- * `GOOGLE_WEATHER_API_KEY=''`: the Jakarta row must reach the not-covered branch,
+ * the Google Weather key unset: the Jakarta row must reach the not-covered branch,
  * never Google.
  *
  * Clock (G67): frozen at NOW = 2024-09-27T12:05:00Z, five minutes after the
@@ -42,7 +42,7 @@ vi.hoisted(() => {
   process.env.ANALYTICS_SALT = 'tropical-summary-absent-test';
   process.env.WEATHER_DEFAULT_LOCATION = '';
   process.env.CACHE_ENABLED = 'false';
-  process.env.GOOGLE_WEATHER_API_KEY = '';
+  delete process.env.GOOGLE_WEATHER_API_KEY;
 });
 
 import { createWeatherServer, clearServiceCaches } from '../../src/server/weatherServer.js';
