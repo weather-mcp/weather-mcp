@@ -170,7 +170,7 @@ function parseJmaXml(xml: string, maxBytes: number, label: string): RawRecord {
   // 2. Strip a BOM and any CDN-prepended leading whitespace before `<?xml`.
   //    XMLValidator rejects an XML declaration that is not the very first
   //    thing in the document.
-  const stripped = xml.replace(/^﻿/, '').trimStart();
+  const stripped = xml.replace(/^\uFEFF/, '').trimStart();
 
   // 3. A 200 HTML error page — reported as *shape*, so a caller need not
   //    pattern-match on the word "DOCTYPE" to recognise "this was not even

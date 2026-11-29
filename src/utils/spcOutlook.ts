@@ -254,7 +254,7 @@ export function spcCategoryAt(outlook: SpcDayOutlook, lat: number, lon: number):
 }
 
 function normaliseSpaces(text: string): string {
-  return text.replace(/[   ]/g, ' ');
+  return text.replace(/[\u202f\u00a0\u2009]/g, ' ');
 }
 
 function formatInstant(ms: number, zone: string, timeFormat: TimeFormat): { text: string; zoneLabel: string } {
