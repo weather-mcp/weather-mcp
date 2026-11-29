@@ -103,6 +103,8 @@ src/
 │   │                        #   the deliberately wide pre-filter behind the discussion's "outside the area" sentence (pure)
 │   ├── spcOutlook.ts        # SPC categorical outlook: envelope parse, max-DN category at a point (label table, holes),
 │   │                        #   VALID_ISO / compact-UTC window, range test, line format; domain superset box (pure)
+│   ├── stormReports.ts      # SPC storm reports: one day file parsed by section header name (tornado / wind / hail), row cap returns no reports + trim flag (G8),
+│   │                        #   US gate (isInUS or western Aleutians), 7-day / 2011-10-01 day list, 12Z report instant, display-rounded radius selection (G69), TTL pick, oneLine (pure)
 │   ├── displayBanding.ts    # displayValue — round to the render site's precision before banding (pure)
 │   ├── envBoolean.ts        # parseEnvBoolean — true/false/1/0, any case, else 'invalid'; returns, never warns (pure)
 │   ├── nowcast.ts           # minutely_15 nowcast: model superset boxes, 3-state response classification, quarter bands, hourly-probability pick (pure)

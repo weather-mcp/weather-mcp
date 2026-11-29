@@ -91,16 +91,27 @@ export function isNwsCountryCode(code: string): boolean {
  * - the western Aleutians west of 180° (Attu 52.9 N, 172.9 E), which
  *   `isInUS`'s Alaska box (west edge −180) does not reach.
  */
-const NWS_OFFICE_CANDIDATE_BOXES: ReadonlyArray<{
+interface LatLonBox {
   latMin: number;
   latMax: number;
   lonMin: number;
   lonMax: number;
-}> = [
+}
+
+/** The western Aleutians west of 180° (Attu 52.9 N, 172.9 E), which `isInUS`'s Alaska box does not reach. */
+const WESTERN_ALEUTIANS_BOX: LatLonBox = { latMin: 51.0, latMax: 53.5, lonMin: 172.0, lonMax: 180.0 };
+
+/** True inside the western-Aleutians box. Shared by the office-candidate pre-filter and the storm-report gate. */
+export function isInWesternAleutians(latitude: number, longitude: number): boolean {
+  const b = WESTERN_ALEUTIANS_BOX;
+  return latitude >= b.latMin && latitude <= b.latMax && longitude >= b.lonMin && longitude <= b.lonMax;
+}
+
+const NWS_OFFICE_CANDIDATE_BOXES: ReadonlyArray<LatLonBox> = [
   { latMin: 12.5, latMax: 21.0, lonMin: 143.5, lonMax: 147.0 }, // Guam + Northern Marianas
   { latMin: 17.4, latMax: 18.8, lonMin: -65.3, lonMax: -64.2 }, // US Virgin Islands
   { latMin: -15.0, latMax: -10.5, lonMin: -171.5, lonMax: -168.0 }, // American Samoa + Swains
-  { latMin: 51.0, latMax: 53.5, lonMin: 172.0, lonMax: 180.0 }, // western Aleutians
+  WESTERN_ALEUTIANS_BOX,
 ];
 
 /**
