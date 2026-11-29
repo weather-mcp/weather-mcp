@@ -637,8 +637,9 @@ follows the banner's posture exactly. When a day's outlook file cannot be fetche
 connection failure, an error status, an oversize answer) or cannot be read (an unexpected shape or
 category), **that day's line is omitted silently** and the forecast is unaffected. The line is a
 positive assertion only, so its absence says nothing either way; a "could not check" note would
-imply that its presence elsewhere was a check. Each failed day is logged once to stderr as a
-`securityEvent` warning carrying the day and the error class, and is not retried.
+imply that its presence elsewhere was a check. Each failed day logs a `securityEvent` warning to
+stderr carrying the day and the error class (the SPC client may log its own line for the same
+failure), and is not retried.
 
 ### Forecast Discussion Failures
 
@@ -652,8 +653,8 @@ fail the forecast:
 - `<office> does not publish a Hazardous Weather Outlook through the NWS API.` is **not** a failure:
   the office's product list is empty. It is never a statement that there are no hazards.
 
-Each failure logs one stderr warning with the product and error class (no office, no coordinate),
-with no retry.
+Each failure logs a stderr warning with the product and error class (no office, no coordinate),
+with no retry. The NOAA client may log its own line for the same failure.
 
 ### Radar Imagery Errors
 
