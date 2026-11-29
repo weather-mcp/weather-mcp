@@ -1684,3 +1684,99 @@ describe('get_aviation_weather — TAF, PIREP and METAR survivors (H16, H12, H15
     expect(text).not.toContain('## Latest METAR');
   });
 });
+
+describe('get_aviation_weather — no station and no location', () => {
+  const EXPECTED_NO_REFERENCE = [
+    'Provide one of: an ICAO station, coordinates (latitude + longitude), a saved location_name, or a city_name.',
+    '',
+    'Examples:',
+    '  - Using an airport: station="KJFK"',
+    '  - Using coordinates: latitude=47.6062, longitude=-122.3321',
+    '  - Using saved location: location_name="home"',
+    '  - Using a city name: city_name="Paris, France"',
+    '',
+    'Use save_location to save frequently used locations. The server operator can also set the WEATHER_DEFAULT_LOCATION environment variable to supply a fallback location for calls like this one.'
+  ].join('\n');
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function refuse(args: unknown) {
+    const { fns, service } = atPoint({});
+    const { geocode, geocoder } = fakeGeocoder({ latitude: 1, longitude: 2, display_name: 'x' });
+    const { store, reads } = countingStore();
+    const error = await handleGetAviationWeather(args, service, store, geocoder, clock).then(
+      () => undefined,
+      (e: unknown) => e
+    );
+    return { error, fns, geocode, reads };
+  }
+
+  it.each([
+    ['empty args', {}],
+    ['an empty station', { station: '' }],
+    ['a blank station', { station: '   ' }],
+    ['every location field null', { latitude: null, longitude: null, location_name: null, city_name: null }]
+  ])('names station in the error for %s', async (_label, args) => {
+    vi.stubEnv('WEATHER_DEFAULT_LOCATION', '');
+    const { error, fns, geocode, reads } = await refuse(args);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(EXPECTED_NO_REFERENCE);
+    expect(totalCalls(fns)).toBe(0);
+    expect(geocode).not.toHaveBeenCalled();
+    expect(reads.count).toBe(0);
+  });
+
+  it('treats a blank default location as no default', async () => {
+    vi.stubEnv('WEATHER_DEFAULT_LOCATION', '   ');
+    const { error, fns, geocode, reads } = await refuse({});
+    expect((error as Error).message).toBe(EXPECTED_NO_REFERENCE);
+    expect(totalCalls(fns)).toBe(0);
+    expect(geocode).not.toHaveBeenCalled();
+    expect(reads.count).toBe(0);
+  });
+
+  it.each([
+    ['city_name', { city_name: '   ' }, 'city_name cannot be empty'],
+    ['location_name', { location_name: '   ' }, 'location_name cannot be empty']
+  ])("keeps the resolver's own error for a blank %s", async (_label, args, expected) => {
+    vi.stubEnv('WEATHER_DEFAULT_LOCATION', '');
+    const { error, geocode, reads } = await refuse(args);
+    expect((error as Error).message).toContain(expected);
+    expect((error as Error).message).not.toContain('station');
+    expect(geocode).not.toHaveBeenCalled();
+    expect(reads.count).toBe(0);
+  });
+
+  it.each([
+    ['city_name', { city_name: '' }],
+    ['location_name', { location_name: '' }],
+    ['latitude and longitude', { latitude: '', longitude: '' }]
+  ])('names station in the error for an empty %s', async (_label, args) => {
+    vi.stubEnv('WEATHER_DEFAULT_LOCATION', '');
+    const { error, fns, geocode, reads } = await refuse(args);
+    expect((error as Error).message).toBe(EXPECTED_NO_REFERENCE);
+    expect(totalCalls(fns)).toBe(0);
+    expect(geocode).not.toHaveBeenCalled();
+    expect(reads.count).toBe(0);
+  });
+
+  it('leaves the shared message alone for a partial input', async () => {
+    vi.stubEnv('WEATHER_DEFAULT_LOCATION', '');
+    const { error } = await refuse({ latitude: 40 });
+    const message = (error as Error).message;
+    expect(message.startsWith('Provide one of: coordinates (latitude + longitude)')).toBe(true);
+    expect(message).not.toContain('station');
+  });
+
+  it.each([['empty args', {}], ['an empty station', { station: '' }]])(
+    'a configured default wins for %s',
+    async (_label, args) => {
+      vi.stubEnv('WEATHER_DEFAULT_LOCATION', '40,-100');
+      const { service } = atPoint({});
+      const { text } = await render(args, service);
+      expect(text).toContain('— server default');
+    }
+  );
+});
