@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-11-28
+
+A forecast gave the numbers but not the forecasters' reasoning, and said nothing when the Storm Prediction Center had flagged a day for severe thunderstorms. `get_forecast` can now include the local National Weather Service office's own forecast discussion and hazardous weather outlook, verbatim, and it adds one line per day when the point is inside an SPC risk area of Marginal or higher. The SPC line appears only when there is a risk to report; its absence is never an all-clear.
+
+### Added
+
+- **`get_forecast` can include the local National Weather Service forecast discussion.** Pass `include_discussion: true` and the reply ends with the point's NWS office's latest Area Forecast Discussion, the forecasters' own reasoning, and its Hazardous Weather Outlook, both verbatim with their issue times. It works with every forecast mode. Many offices publish no Hazardous Weather Outlook through the NWS API; the reply then says so in one line, which is not a statement that there are no hazards. A product that cannot be fetched is one line saying so, and the forecast still renders. Outside the area US NWS offices serve, one line says that. `get_weather_summary` does not include it.
+- **`get_forecast` shows the Storm Prediction Center's convective outlook when a point is at risk.** For each of the next three days inside the requested range, a point inside a Marginal-or-higher severe-thunderstorm risk area gets one line under the forecast, for example `⛈️ **SPC convective outlook:** Slight Risk (level 2 of 5), 7 AM Sun – 6 AM Mon CST`. There is no parameter. The SPC outlook covers the contiguous US; a point just across the border, such as Windsor, Ontario, gets the line when SPC's risk area covers it. The line appears only when there is a risk to report: its absence is never an all-clear, and it is also left out, silently, when the outlook cannot be fetched. The SPC receives no coordinate: the server downloads the national outlook and checks the point itself. `get_weather_summary` does not show it. The `basic` preset's `tools/list` answer grows to 14,102 bytes.
+
 ## [1.38.0] - 2026-11-28
 
 Pilots asking about a flight had to piece the picture together elsewhere: this server reported an airport's current METAR, but not what the airport expects over the next day, not the hazards declared over the route, and not what other pilots were reporting. A new tool, `get_aviation_weather`, brings the forecast, the in-force hazard advisories and recent pilot reports for an airport or a point together in one reply. Its hazard section never shows "none" unless it really checked: a feed that failed or could not be read says so.
@@ -2692,7 +2701,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.38.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.39.0...HEAD
+[1.39.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.38.0...v1.39.0
 [1.38.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.1...v1.38.0
 [1.37.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.37.0...v1.37.1
 [1.37.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.36.14...v1.37.0

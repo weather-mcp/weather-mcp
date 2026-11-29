@@ -3257,6 +3257,15 @@ generated artifact should reproduce its source rather than rename anything, so
 the fix belongs at the render site and the trap belongs in the artifact's own
 header.
 
+**Also, the other direction (2026-11-29, nws-discussion-spc-outlook, plan-review codex-R1):** a
+**positive-assertion-only** pre-filter (the critical-alert banner's box-gated `MP` rule) cannot back a
+**negative** sentence either. Its narrowness is safe only because a `false` renders nothing. Reused
+for `include_discussion`'s "outside the area they serve", it would have told Pagan (NWS answers 200
+there) that NWS does not serve it. The fix is a second, deliberately **wide** predicate,
+`isNwsOfficeCandidate` (`src/utils/nwsJurisdiction.ts`, `2826dd7`), whose false positive costs one
+`/points` request that fails into a still-true note. Ask which way a predicate's error renders before
+reusing it.
+
 **Status:** active. Related: [G48] (the same feature one level down — the resolver
 value the fixture could not produce), [G54] (the sibling from the same review —
 the short-circuit that predicate introduced), [G11] (reading the output is what
@@ -8127,6 +8136,48 @@ alone so METAR URLs stay byte-identical; a Hardening roadmap row tracks it.
 
 **Status:** active. Lint candidate: a unit test that drives every `bbox` param through the service seam and
 asserts ≤ 6 decimals would catch a new caller.
+
+## G185 — A cache in front of a request does not stop two cold callers from both making it
+
+**Trigger:** a second consumer (garnish, a new section, a parallel lookup) starting a request that
+an existing renderer in the same tool call also makes, against a service method that is
+get-then-request-then-set with **no** same-key in-flight map (`NOAAService.getPointData` is one).
+
+**Rule:** started concurrently, both calls miss a cold cache and both go upstream. Either share one
+promise at the call site (start it once, hand it to both consumers; the primary keeps its own retry
+contract, the garnish catches it into its note), or put a `Map<string, Promise<T>>` in front of the
+method. Do **not** add undifferentiated service-level dedupe when the two callers use different
+retry contracts: the garnish's zero-retry request would become the primary's shared request.
+Lock it with a test that counts the upstream calls on a cold path.
+
+**Why:** a hit-rate measured on a warm cache hides it entirely; it shows only on the first call per
+point per process, which is the call a rate limit punishes. Under a limit, the primary forecast can
+be the one refused because of a request that exists only for the optional section.
+
+**Verify:** `grep -n "getPointData" src/handlers/forecastHandler.ts` shows one call site on the NOAA
+path, fed by `sharedPointsPromise`; `tests/unit/forecast-discussion.test.ts` asserts one call on a
+cold NOAA request.
+
+**Evidence:** 2026-11-29, nws-discussion-spc-outlook T5 (`2cd764a`), plan-review codex-R2.
+
+**Status:** active.
+
+## G186 — A Vitest hook written as an expression arrow returns its value, and a returned function runs as cleanup
+
+**Trigger:** `beforeEach(() => mockFn.mockReset())` (or any hook whose expression body evaluates to
+a function: `mockReset`, `mockClear` and `mockImplementation` return the mock itself).
+
+**Rule:** write hook bodies as blocks: `beforeEach(() => { mockFn.mockReset(); })`.
+
+**Why:** Vitest treats a function returned from `beforeEach` as that hook's teardown. The returned
+mock is then *called* after each test with no arguments, which surfaces as a phantom call count, an
+`undefined.startsWith`, or an unhandled error far from the hook.
+
+**Verify:** `grep -rnE "beforeEach\(\(\) => [a-zA-Z_.]+\.mock(Reset|Clear|Implementation)" tests/` prints nothing.
+
+**Evidence:** 2026-11-29, nws-discussion-spc-outlook T2 (`e0bd1ac`), subagent surprise.
+
+**Status:** active. Lint candidate: the Verify grep, or an ESLint `no-restricted-syntax` selector.
 
 ## Graveyard
 

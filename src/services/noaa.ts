@@ -13,7 +13,10 @@ import type {
   NOAAErrorResponse,
   NWPSGauge,
   NWPSGaugesResponse,
-  NWPSStageFlowResponse
+  NWPSStageFlowResponse,
+  NwsProductListResponse,
+  NwsProductResponse,
+  NwsTextProduct
 } from '../types/noaa.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
@@ -100,6 +103,25 @@ const NWPS_MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 /** The fixed user-facing sentence of an oversize answer from either NOAA client. */
 const NOAA_TOO_LARGE_MESSAGE = 'NOAA response too large';
 
+/** The office publishes no product of this type: an honest empty list, not a failure (GD1). */
+export const NWS_PRODUCT_NOT_PUBLISHED: unique symbol = Symbol('nws-product-not-published');
+
+const NWS_OFFICE_PATTERN = /^[A-Z]{3}$/;
+const NWS_PRODUCT_ID_PATTERN = /^[0-9a-f-]{36}$/i;
+
+/** Fixed, pre-written text for a product answer that is not the verified shape (G4). */
+function unusableProductAnswer(): ApiError {
+  const message = 'NWS text product answer was not in the expected shape';
+  return new ApiError(
+    message,
+    502,
+    'NOAA',
+    message,
+    ['https://weather-gov.github.io/api/reporting-issues'],
+    false
+  );
+}
+
 export interface NOAAServiceConfig {
   userAgent?: string;
   baseURL?: string;
@@ -129,6 +151,7 @@ export class NOAAService {
   private nwpsClient: AxiosInstance; // For NOAA water/river data
   private maxRetries: number;
   private cache: Cache;
+  private productInFlight = new Map<string, Promise<NwsTextProduct | typeof NWS_PRODUCT_NOT_PUBLISHED>>();
 
   constructor(config: NOAAServiceConfig = {}) {
     const {
@@ -810,5 +833,100 @@ export class NOAAService {
     }
 
     return result;
+  }
+
+  /**
+   * The newest text product (AFD or HWO) of one forecast office (GD1). Two requests, neither retried
+   * (G132): the office's list, then the newest member. `/latest` is not used: it answers HTTP 500 for
+   * an office with no product, which cannot be told from a failure. An empty list is the typed
+   * not-published sentinel; a missing or wrong-shaped envelope throws (G4). The resolved answer,
+   * sentinel included, is cached for `alerts`; a failure never is. Same-key pulls share one request;
+   * dedupe stays on when the cache is disabled (G169).
+   */
+  async getLatestTextProduct(
+    productType: 'AFD' | 'HWO',
+    office: string
+  ): Promise<NwsTextProduct | typeof NWS_PRODUCT_NOT_PUBLISHED> {
+    if (productType !== 'AFD' && productType !== 'HWO') {
+      throw new Error('Invalid NWS product type: must be AFD or HWO');
+    }
+    if (typeof office !== 'string' || !NWS_OFFICE_PATTERN.test(office)) {
+      throw new Error('Invalid NWS office: must be three upper-case letters');
+    }
+
+    const cacheKey = Cache.generateKey('nws-product', productType, office);
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as NwsTextProduct | typeof NWS_PRODUCT_NOT_PUBLISHED | undefined;
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+
+    const pending = this.productInFlight.get(cacheKey);
+    if (pending) {
+      return pending;
+    }
+
+    const pull = (async () => {
+      const result = await this.pullLatestTextProduct(productType, office);
+      if (CacheConfig.enabled) {
+        this.cache.set(cacheKey, result, CacheConfig.ttl.alerts);
+      }
+      return result;
+    })();
+
+    this.productInFlight.set(cacheKey, pull);
+    try {
+      return await pull;
+    } finally {
+      this.productInFlight.delete(cacheKey);
+    }
+  }
+
+  private async pullLatestTextProduct(
+    productType: 'AFD' | 'HWO',
+    office: string
+  ): Promise<NwsTextProduct | typeof NWS_PRODUCT_NOT_PUBLISHED> {
+    const list = await this.makeRequest<unknown>(`/products/types/${productType}/locations/${office}`, 0);
+    if (!isPlainObject(list) || !Array.isArray((list as NwsProductListResponse)['@graph'])) {
+      throw unusableProductAnswer();
+    }
+    const items = (list as NwsProductListResponse)['@graph'] as unknown[];
+    if (items.length === 0) {
+      return NWS_PRODUCT_NOT_PUBLISHED;
+    }
+
+    // Order is not trusted: the greatest parsed issuanceTime wins; an unusable member is skipped.
+    let newestId: string | undefined;
+    let newestTime = '';
+    let newestMs = -Infinity;
+    for (const item of items) {
+      if (!isPlainObject(item) || typeof item.id !== 'string' || !NWS_PRODUCT_ID_PATTERN.test(item.id)) {
+        continue;
+      }
+      const ms = typeof item.issuanceTime === 'string' ? Date.parse(item.issuanceTime) : NaN;
+      if (Number.isFinite(ms) && ms > newestMs) {
+        newestMs = ms;
+        newestId = item.id;
+        newestTime = item.issuanceTime as string;
+      }
+    }
+    if (newestId === undefined) {
+      throw unusableProductAnswer();
+    }
+
+    const product = await this.makeRequest<unknown>(`/products/${newestId}`, 0);
+    if (!isPlainObject(product)) {
+      throw unusableProductAnswer();
+    }
+    const body = product as NwsProductResponse;
+    if (typeof body.productText !== 'string' || body.productText.trim() === '') {
+      throw unusableProductAnswer();
+    }
+    return {
+      id: newestId,
+      issuanceTime: newestTime,
+      productText: body.productText
+    };
   }
 }

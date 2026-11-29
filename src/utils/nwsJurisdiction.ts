@@ -1,7 +1,10 @@
+import { isInUS } from './geography.js';
+
 /**
- * NWS alert-authority country codes (pure, no imports).
+ * NWS alert-authority country codes, and the forecast-discussion office
+ * candidate (pure; imports only `isInUS` from `geography.ts`).
  *
- * Two consumers: the critical-alert banner (`resolveCriticalAlertBanner` in
+ * The code sets have two consumers: the critical-alert banner (`resolveCriticalAlertBanner` in
  * `src/handlers/criticalAlertBanner.ts`) and `get_alerts`'s country router
  * (`src/handlers/alertsHandler.ts`, via `isNwsCountryCode`).
  *
@@ -69,4 +72,68 @@ export const NWS_CODE_PLUS_BOX: ReadonlySet<string> = new Set(['gu', 'mp', 'vi',
 /** Lower-cased code → true when NWS is the alert authority for that country code, with no geography. */
 export function isNwsCountryCode(code: string): boolean {
   return NWS_CODE_ALONE.has(code) || NWS_CODE_PLUS_BOX.has(code);
+}
+
+/**
+ * Generous boxes around the NWS-served places `isInUS` leaves out. Used only by
+ * `isNwsOfficeCandidate`'s no-country-code branch.
+ *
+ * **Drawn wide on purpose, the opposite of `isInNwsTerritory`.** A point outside
+ * every box is told that forecast discussions come from US NWS offices and the
+ * point is outside the area they serve, a negative claim about a named
+ * jurisdiction (GOTCHAS G53). A false positive costs one `/points` request that
+ * fails into the "office could not be retrieved" note, which is still true. So
+ * each box spans the whole island group, not the inhabited part:
+ * - the Marianas arc with Guam, Pagan included (NWS answered 200 there on
+ *   2026-11-11; `isInNwsTerritory` stops at the southern arc);
+ * - the US Virgin Islands;
+ * - American Samoa with Swains Island;
+ * - the western Aleutians west of 180° (Attu 52.9 N, 172.9 E), which
+ *   `isInUS`'s Alaska box (west edge −180) does not reach.
+ */
+const NWS_OFFICE_CANDIDATE_BOXES: ReadonlyArray<{
+  latMin: number;
+  latMax: number;
+  lonMin: number;
+  lonMax: number;
+}> = [
+  { latMin: 12.5, latMax: 21.0, lonMin: 143.5, lonMax: 147.0 }, // Guam + Northern Marianas
+  { latMin: 17.4, latMax: 18.8, lonMin: -65.3, lonMax: -64.2 }, // US Virgin Islands
+  { latMin: -15.0, latMax: -10.5, lonMin: -171.5, lonMax: -168.0 }, // American Samoa + Swains
+  { latMin: 51.0, latMax: 53.5, lonMin: 172.0, lonMax: 180.0 }, // western Aleutians
+];
+
+/**
+ * True when a US NWS forecast office may serve this point, so a forecast
+ * discussion is worth looking up. **A `false` here is rendered** as "outside the
+ * area they serve", so this predicate errs wide.
+ *
+ * It is deliberately **not** the critical-alert banner's pre-filter. The banner
+ * is positive-assertion-only and vetoes `MP` outside the southern-arc box; that
+ * would print a false negative at Pagan.
+ *
+ * - A country code (any case; an empty string counts as absent) decides alone:
+ *   `isNwsCountryCode`, with **no box veto**.
+ * - With no code: `isInUS`, or one of `NWS_OFFICE_CANDIDATE_BOXES`.
+ *
+ * A `true` asserts nothing. The caller still resolves the office through
+ * `/points`, and a failure there renders the office-unavailable note, never the
+ * outside sentence.
+ */
+export function isNwsOfficeCandidate(
+  latitude: number,
+  longitude: number,
+  countryCode?: string
+): boolean {
+  if (typeof countryCode === 'string' && countryCode.length > 0) {
+    return isNwsCountryCode(countryCode.toLowerCase());
+  }
+  if (isInUS(latitude, longitude)) return true;
+  return NWS_OFFICE_CANDIDATE_BOXES.some(
+    (b) =>
+      latitude >= b.latMin &&
+      latitude <= b.latMax &&
+      longitude >= b.lonMin &&
+      longitude <= b.lonMax
+  );
 }

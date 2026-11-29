@@ -535,3 +535,32 @@ export interface NWPSStageFlowResponse {
   observed?: StageFlowSeries;
   forecast?: StageFlowSeries;
 }
+
+/**
+ * One member of the `/products/types/<type>/locations/<cwa>` list. Every field optional: third-party
+ * JSON (shape verified live 2026-11-28 with `Accept: application/geo+json`).
+ */
+export interface NwsProductListItem {
+  id?: string;
+  issuanceTime?: string; // ISO 8601 datetime
+  productCode?: string;
+}
+
+/** The product list for one text-product type and one forecast office. */
+export interface NwsProductListResponse {
+  '@graph'?: NwsProductListItem[];
+}
+
+/** One text product (`/products/<id>`). */
+export interface NwsProductResponse {
+  id?: string;
+  issuanceTime?: string; // ISO 8601 datetime
+  productText?: string;
+}
+
+/** The newest text product of one type for one office, as the service resolves it. */
+export interface NwsTextProduct {
+  id: string;
+  issuanceTime: string;
+  productText: string;
+}

@@ -42,6 +42,7 @@ import { GooglePollenService } from '../services/googlePollen.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
+import { SpcService } from '../services/spc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { GeocodingService } from '../services/geocoding.js';
@@ -206,6 +207,8 @@ const jmaService = new JmaService();
  * dead on the path a default install actually exercises.
  */
 const metnoService = new MetnoService();
+// The SPC day files: passed to get_forecast only, never to the summary.
+const spcService = new SpcService();
 
 /**
  * Initialize the Google Weather API service for global alerts fallback.
@@ -359,6 +362,11 @@ export const TOOL_DEFINITIONS = {
         include_astronomy: {
           type: 'boolean' as const,
           description: 'Include astronomy details for each forecast day (default: false, daily forecasts only). Use when asked about the moon phase, a full moon or new moon, moonrise/moonset, golden hour, twilight, or "when does it get dark".',
+          default: false
+        },
+        include_discussion: {
+          type: 'boolean' as const,
+          description: 'Append the latest Area Forecast Discussion and Hazardous Weather Outlook from the local National Weather Service office, verbatim (default: false; US NWS offices only).',
           default: false
         },
         source: {
@@ -908,7 +916,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         switch (name) {
           case 'get_forecast':
             return await withAnalytics('get_forecast', async () =>
-              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService)
+              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService)
             );
 
           case 'get_current_conditions':

@@ -630,6 +630,32 @@ HTTP status and error type — never a URL and never the raw upstream error — 
 so a slow or dead NOAA alerts endpoint never adds latency to a forecast. Nothing about the failure
 reaches the tool result.
 
+### SPC Convective Outlook Line Failures
+
+`get_forecast`'s SPC line (see [SPC convective outlook line](TOOLS.md#spc-convective-outlook-line))
+follows the banner's posture exactly. When a day's outlook file cannot be fetched (timeout,
+connection failure, an error status, an oversize answer) or cannot be read (an unexpected shape or
+category), **that day's line is omitted silently** and the forecast is unaffected. The line is a
+positive assertion only, so its absence says nothing either way; a "could not check" note would
+imply that its presence elsewhere was a check. Each failed day logs a `securityEvent` warning to
+stderr carrying the day and the error class (the SPC client may log its own line for the same
+failure), and is not retried.
+
+### Forecast Discussion Failures
+
+`include_discussion` is asked for, so its failures are **said**, one line per product, and never
+fail the forecast:
+
+- `The latest Area Forecast Discussion could not be retrieved.` (or `Hazardous Weather Outlook`)
+  when that product's lookup fails;
+- `The NWS office for this location could not be retrieved, so its forecast discussion is not shown.`
+  when the point's office cannot be found;
+- `<office> does not publish a Hazardous Weather Outlook through the NWS API.` is **not** a failure:
+  the office's product list is empty. It is never a statement that there are no hazards.
+
+Each failure logs a stderr warning with the product and error class (no office, no coordinate),
+with no retry. The NOAA client may log its own line for the same failure.
+
 ### Radar Imagery Errors
 
 **Malformed radar metadata.** `get_weather_imagery` for radar or precipitation reads RainViewer's

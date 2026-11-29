@@ -59,6 +59,7 @@ Get weather forecast for any location worldwide.
 - `granularity` (optional): "daily", "hourly" or "minutely" (default: "daily"). `"minutely"` is a 2-hour precipitation nowcast in 15-minute steps, available in the contiguous US and nearby Canada and Mexico and in Central Europe — see **15-minute nowcast** below
 - `include_precipitation_probability` (optional): Include rain chances (default: true)
 - `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**: official NCEI station normals when an `NCEI_API_TOKEN` is configured and the point is in the US (a token NCEI rejects falls back to Open-Meteo, with a note saying so), and 1991-2020 normals computed from the Open-Meteo archive everywhere else — which, since the server ships keyless, is the default path. One full-year archive pull is made per location and reused for every date there. For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS)
+- `include_discussion` (optional): Append the latest Area Forecast Discussion (AFD) and Hazardous Weather Outlook (HWO) from the point's National Weather Service office, verbatim inside a code block, with each product's issue time in the point's time zone (default: false). It works on every forecast mode (NOAA, Open-Meteo, the MET Norway fallback, `compare_models`, `ensemble_spread`, `granularity: "minutely"`). Each product renders one of three ways: the text; `<office> does not publish a Hazardous Weather Outlook through the NWS API.` (many offices publish none; this is not a statement that there are no hazards); or `The latest <product> could not be retrieved.` When the office itself cannot be found, one line says so. Outside the area US NWS offices serve, one line says that and no NWS request is made. A product longer than 32 KB is cut at a line break with a link to the full text. Not forwarded by `get_weather_summary`
 - `include_astronomy` (optional): Include a per-day astronomy block — moon phase name, illumination %, moonrise/moonset, and civil/nautical/astronomical twilight times — plus one next-full-moon / next-new-moon line per response (default: false, daily forecasts only; computed locally, no API calls). Polar days render explicit "none (polar day)" / "none (polar night)" wording
 - `compare_models` (optional): Compare five global weather models and summarize their agreement instead of returning a single forecast (default: false) — see **Model comparison** below
 - `ensemble_spread` (optional): Summarize one model's ensemble members instead of returning a single forecast (default: false) — see **Ensemble spread** below. Mutually exclusive with `compare_models`
@@ -268,6 +269,8 @@ reason it strips `compare_models`.
 - Model agreement/divergence instead of a single forecast (when `compare_models=true`)
 - Per-day ensemble confidence, interquartile bands, and wet-member fractions instead of a single forecast (when `ensemble_spread=true`)
 - Snow and ice accumulation forecasts (when available)
+- An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
+- The NWS forecast discussion (when `include_discussion=true`)
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 - All timestamps in local timezone
 
@@ -1210,6 +1213,33 @@ A captured reply for a station and for a point is in [`examples/aviation-briefin
 **Note:** Data from the NOAA Aviation Weather Center (aviationweather.gov), keyless. TAFs and the airport's METAR are cached for 10 minutes, station details for 24 hours, and the hazard feeds and PIREPs for 5 minutes. The hazard feeds are fetched whole and shared by every location, so a busy client fetches each at most once per 5 minutes. This is **not an official flight briefing**: for flight planning, get a briefing from an official source.
 
 ---
+
+## SPC convective outlook line
+
+`get_forecast` adds one line per day, directly under the forecast, when the
+point lies inside a **Marginal or higher** area of the Storm Prediction
+Center's categorical convective outlook for that day:
+
+```
+⛈️ **SPC convective outlook:** Slight Risk (level 2 of 5), 7 AM Sun – 6 AM Mon CST
+```
+
+- Days 1–3 only, and only days whose outlook window overlaps the requested
+  range (the next 2 hours for `granularity: "minutely"`, otherwise from now to
+  the end of the last requested day). An expired window never renders.
+- General thunder (TSTM) and areas below Marginal render nothing.
+- The SPC outlook covers the contiguous US. A point outside a box drawn around it
+  makes no request. The box is wider than the border, so a point just across it
+  (Windsor, Ontario, for example) gets the line when SPC's own risk area covers it.
+- `get_forecast` only; `get_weather_summary` does not show it.
+- No parameter: it is automatic, and the server sends the SPC no coordinate (it
+  downloads the national day file and tests the point locally).
+
+**Absence is not an all-clear.** The line is a positive assertion only: it is
+never a statement that there is no severe risk. It is also omitted, silently,
+when the outlook cannot be fetched or read. For the authoritative picture see
+[spc.noaa.gov](https://www.spc.noaa.gov/) and call `get_alerts` for active
+warnings.
 
 ## Life-threatening alert banner
 

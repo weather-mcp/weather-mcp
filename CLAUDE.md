@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.38.0 (Production Ready)
+- **Version:** 1.39.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -47,6 +47,10 @@ src/
 │   │                                #   airport METAR, PIREPs; Zulu times, aviation units, the one raw-text fence (fenceRawText)
 │   ├── criticalAlertBanner.ts       # Life-threatening NWS alert banner — NWS-jurisdiction pre-filter, one
 │   │                                #   getAlerts call, silent-omit failure posture in one place
+│   ├── forecastDiscussion.ts        # get_forecast include_discussion: the NWS office's latest AFD + HWO, fenced verbatim;
+│   │                                #   office-candidate pre-filter, one note per failed product, never rejects
+│   ├── spcOutlookLine.ts            # get_forecast's automatic SPC line (Marginal or above, in range); positive-assertion-only,
+│   │                                #   silent omit + one warn per failed day, never rejects; not passed to the summary
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers)
@@ -60,6 +64,8 @@ src/
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
 │   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (keyless, OGL v3)
 │   ├── jma.ts               # JMA disaster-prevention XML — Japanese warnings; conditional index revalidation
+│   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files (whole file cached; no
+│   │                        #   coordinate sent — containment is tested locally); never retried
 │   ├── metno.ts             # MET Norway Locationforecast — Open-Meteo outage fallback for get_forecast;
 │   │                        #   If-Modified-Since revalidation, contact-bearing UA, 4-decimal coords
 │   ├── nifc.ts              # NIFC wildfire incidents (US)
@@ -82,7 +88,10 @@ src/
 │   ├── validation.ts        # Input validation (all user inputs go through here)
 │   ├── units.ts / unitPreferences.ts / unitFormat.ts / temperatureConversion.ts
 │   ├── criticalAlert.ts     # Life-threatening-alert gate, selection, banner copy (pure)
-│   ├── nwsJurisdiction.ts   # NWS alert-authority country codes: code-alone and code-plus-territory-box sets (pure)
+│   ├── nwsJurisdiction.ts   # NWS alert-authority country codes: code-alone and code-plus-territory-box sets; isNwsOfficeCandidate,
+│   │                        #   the deliberately wide pre-filter behind the discussion's "outside the area" sentence (pure)
+│   ├── spcOutlook.ts        # SPC categorical outlook: envelope parse, max-DN category at a point (label table, holes),
+│   │                        #   VALID_ISO / compact-UTC window, range test, line format; domain superset box (pure)
 │   ├── displayBanding.ts    # displayValue — round to the render site's precision before banding (pure)
 │   ├── envBoolean.ts        # parseEnvBoolean — true/false/1/0, any case, else 'invalid'; returns, never warns (pure)
 │   ├── nowcast.ts           # minutely_15 nowcast: model superset boxes, 3-state response classification, quarter bands, hourly-probability pick (pure)
@@ -165,7 +174,7 @@ Every tool is reachable through both entries, stdio and `weather-mcp-http`, with
 `ENABLED_TOOLS` set and the same weather output; a remote caller's error text and saved-location output carry no host path.
 Full per-tool parameter reference: `docs/TOOLS.md`.
 
-1. **get_forecast** - 7-day forecasts (NOAA/Open-Meteo, auto-select by location); surfaces a life-threatening NWS alert banner above the response for NWS-served points (the US and its territories) (positive-assertion-only — absence is never an all-clear); `detail` output control; `include_normals` (global) and `include_astronomy`; `compare_models: true` returns a five-model agreement view and `ensemble_spread: true` returns ECMWF ENS member spread instead of a single forecast — the two flags are mutually exclusive and daily-only; `granularity: "minutely"` gives 2 h of 15-minute precipitation bands from HRRR / ICON-D2 by name, with coverage decided by the response (a not-covered disclosure elsewhere, no met.no fallback)
+1. **get_forecast** - 7-day forecasts (NOAA/Open-Meteo, auto-select by location); surfaces a life-threatening NWS alert banner above the response for NWS-served points (the US and its territories) (positive-assertion-only — absence is never an all-clear); `detail` output control; `include_normals` (global) and `include_astronomy`; `compare_models: true` returns a five-model agreement view and `ensemble_spread: true` returns ECMWF ENS member spread instead of a single forecast — the two flags are mutually exclusive and daily-only; `granularity: "minutely"` gives 2 h of 15-minute precipitation bands from HRRR / ICON-D2 by name, with coverage decided by the response (a not-covered disclosure elsewhere, no met.no fallback); `include_discussion` appends the local NWS office's latest Area Forecast Discussion and Hazardous Weather Outlook verbatim on every forecast path (US NWS offices; each absence or failure is one stated line); an SPC convective outlook line appears automatically for each day in the requested range when the point is inside a Marginal-or-higher area (contiguous US; positive-assertion-only — absence is never an all-clear; not in `get_weather_summary`)
 2. **get_current_conditions** - Current weather (NOAA stations in the US, Open-Meteo model data elsewhere, or worldwide METAR airport observations via `source="metar"`); surfaces the same life-threatening alert banner for NWS-served points (the US and its territories), gated on *location* not source (so a US `source="metar"` request gets it); `include_fire_weather` gives NOAA's published indices in the US and a server-computed Fosberg index on the Open-Meteo and METAR paths; automatically adds a frostbite-risk or heat-stress (WBGT) line in extreme conditions — no parameter, gated so moderate output is unchanged
 3. **get_alerts** - Weather alerts/warnings routed by country: NOAA (US), MSC GeoMet/ECCC (Canada), EUMETNET MeteoAlarm (38 European countries), and the national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA) and Indonesia (BMKG) — matched by alert polygon where the feed publishes geometry inline (PH/ID), country-level with an explicit note otherwise (IN, whose geometry endpoint is not server-reachable) — and JMA (Japan), matched to the point by class10 warning area from a committed geometry artifact, with the Japanese name verbatim and an English gloss where known; elsewhere the optional keyed Google Weather fallback (`GOOGLE_WEATHER_API_KEY`) or a clean not-covered message; `detail` output control
 4. **get_historical_weather** - Historical data 1940-present (Open-Meteo archive, global; NOAA for recent US dates)
@@ -795,15 +804,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.38.0 — Production Ready ✅
-- **Test Coverage:** 7,003 tests, 100% pass rate
+- **Version:** 1.39.0 — Production Ready ✅
+- **Test Coverage:** 7,216 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.39.0:** get_forecast: NWS forecast discussion and the SPC outlook line
 - **New in v1.38.0:** New get_aviation_weather tool: TAFs, SIGMETs, G-AIRMETs, PIREPs
 - **New in v1.37.1:** Heat-stress line names night and overcast
-- **New in v1.37.0:** Tools carry display titles and approval hints
 
 ## Useful References
 
@@ -826,7 +835,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-11-28 (v1.38.0)
+**Last Updated:** 2026-11-28 (v1.39.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

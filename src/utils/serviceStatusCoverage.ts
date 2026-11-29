@@ -59,6 +59,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('RainViewer', ['rainviewer.ts'], ['api.rainviewer.com', 'tilecache.rainviewer.com']),
   entry('Blitzortung', ['blitzortung.ts'], ['blitzortung.ha.sed.pl']),
   entry('RCC ACIS', ['acis.ts'], ['data.rcc-acis.org']),
+  entry('NOAA Storm Prediction Center', ['spc.ts'], ['www.spc.noaa.gov']),
 ]);
 
 // Semicolons, not commas: several provider labels contain commas.
