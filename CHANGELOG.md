@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.40.3] - 2026-11-29
+
 The severe-weather outlook line on `get_forecast` comes from the US Storm Prediction Center, which draws some risk areas a little past the border. A forecast for a Canadian city could therefore show a US outlook. A place whose country is known now gets the line only when that country is the US.
 
 ### Fixed
@@ -2731,7 +2733,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.3...HEAD
+[1.40.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.2...v1.40.3
 [1.40.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.1...v1.40.2
 [1.40.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.0...v1.40.1
 [1.40.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.39.0...v1.40.0
