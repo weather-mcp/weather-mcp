@@ -41,9 +41,10 @@ export const TIDE_WINDOW_HOURS = 48;
 export const COOPS_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 /**
- * PLACEHOLDER (GD4): matches the two datum-refusal answers measured 2026-11-29
- * (`There is no MLLW for the station: 9999999`, ` The supported Datum values are: MSL, NAVD`).
- * T3 confirms the live text for a real refusing station and updates this.
+ * The datum refusal (GD4), verified live 2026-11-29 for real refusing stations. Both arrive as
+ * HTTP 400 with a JSON `{"error":{"message":…}}` body: Buffalo 9063020 at `datum=MLLW` gives
+ * `There is no MLLW for the station: 9063020`; Carrollton 8761955 (MSL/NAVD only) gives
+ * ` The supported Datum values are: MSL, NAVD` (leading space as published).
  */
 export const COOPS_DATUM_ERROR_PATTERN = /there is no (?:mllw|lwd)\b|supported datum values/i;
 const COOPS_NO_DATA_PATTERN = /no (?:predictions )?data was found/i;
