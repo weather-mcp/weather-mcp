@@ -641,6 +641,33 @@ imply that its presence elsewhere was a check. Each failed day logs a `securityE
 stderr carrying the day and the error class (the SPC client may log its own line for the same
 failure), and is not retried.
 
+### Tropical Cyclone Context Failures
+
+The 🌀 tropical cyclone line on `get_forecast` and `get_alerts` (see
+[Tropical cyclone context](TOOLS.md#tropical-cyclone-context)) follows the same posture as the SPC
+line. Its failures never fail either tool, never change the rest of the answer, and are never
+retried:
+
+- **The active-storm file fails** (timeout, connection failure, an error status, a redirect, an
+  oversize answer) **or cannot be read** (an unexpected shape): **no tropical cyclone line renders**.
+  The forecast or the alerts answer is unchanged.
+- **A storm's cone file fails or cannot be read**: only the sentence "This point is inside its 5-day
+  forecast cone." is dropped. A storm whose centre is within 1,000 km of the point still gets its
+  line, and nothing says the point is outside the cone. A storm further away, which only its cone
+  could qualify, gets no line.
+- **A storm record that NHC last updated more than 24 hours ago**, or that carries no readable update
+  time, is skipped, and the other storms still render. A feed that has stopped updating must not
+  show yesterday's storm position as current.
+
+**Why it is silent.** The line is a positive assertion only, so its absence says nothing either way.
+A "storm data unavailable" note would imply that its absence elsewhere was a verdict, and that
+reading would turn every quiet answer into an implied all-clear. For the authoritative picture, see
+[nhc.noaa.gov](https://www.nhc.noaa.gov/).
+
+Each failure logs one `securityEvent` warning to stderr with the error class only: no coordinate, no
+storm id and no URL. The NHC client may log its own line, with the HTTP status and error code, for the
+same failure. A failed file is not cached, so the next call asks NHC again.
+
 ### Forecast Discussion Failures
 
 `include_discussion` is asked for, so its failures are **said**, one line per product, and never

@@ -38,6 +38,7 @@ Complete reference for all 18 MCP tools provided by the Weather MCP Server.
 18. [get_aviation_weather](#18-get_aviation_weather) — SIGMET and G-AIRMET hazards at the point, TAF, METAR and pilot reports, worldwide (G-AIRMETs: contiguous US only)
 
 Also in this document:
+- [Tropical cyclone context](#tropical-cyclone-context)
 - [Life-threatening alert banner](#life-threatening-alert-banner)
 - [Tool titles and approval hints](#tool-titles-and-approval-hints)
 - [Finding Coordinates](#finding-coordinates)
@@ -270,6 +271,7 @@ reason it strips `compare_models`.
 - Per-day ensemble confidence, interquartile bands, and wet-member fractions instead of a single forecast (when `ensemble_spread=true`)
 - Snow and ice accumulation forecasts (when available)
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
+- A 🌀 tropical cyclone line, automatically, for each active National Hurricane Center storm whose centre is within 1,000 km of the point or whose 5-day forecast cone contains it (Atlantic, Eastern and Central Pacific), under the SPC lines and above the forecast discussion (see [Tropical cyclone context](#tropical-cyclone-context))
 - The NWS forecast discussion (when `include_discussion=true`)
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 - All timestamps in local timezone
@@ -530,6 +532,7 @@ Alerts from all sources are sorted most-critical-first; European, Canadian, and 
 - Recommended actions and safety information
 - Source attribution and, in Europe or for an alert without usable geometry in India/the Philippines/Indonesia, the country-level coverage note; in Japan, a disclosure when the point falls in no warning area, when that area has no issuing office, when no bulletin was found for its office, when the resolved area is absent from the office's own bulletin, or when a caveat above the result already casts doubt on the feed and the area carries nothing — none of those five renders as an all-clear
 - In India, the Philippines, and Indonesia, a matched-vs-country-level split
+- On every route, a 🌀 tropical cyclone line at the end of the answer, automatically, for each active National Hurricane Center storm whose centre is within 1,000 km of the point or whose 5-day forecast cone contains it (Atlantic, Eastern and Central Pacific; see [Tropical cyclone context](#tropical-cyclone-context)). It shows the storm, not a warning: the alerts above remain the official warnings
 
 ### 4. get_historical_weather
 Get historical weather observations for a location.
@@ -1262,6 +1265,54 @@ Center's categorical convective outlook for that day:
 never a statement that there is no severe risk. It is also omitted, silently,
 when the outlook cannot be fetched or read. For the authoritative picture see
 [spc.noaa.gov](https://www.spc.noaa.gov/) and call `get_alerts` for active
+warnings.
+
+## Tropical cyclone context
+
+`get_forecast` and `get_alerts` add one line for each active tropical cyclone
+near the point, from the NOAA National Hurricane Center (NHC). This example is
+Helene's advisory of 27 September 2024, seen from Knoxville, Tennessee:
+
+```
+🌀 **Tropical cyclone:** Tropical Storm Helene (TS) — 50 kt (58 mph, 93 km/h), 972 mb — 213 km (132 mi) SE of this point, moving N at 30 mph (48 km/h). This point is inside its 5-day forecast cone. NHC advisory 016A, issued Sep 27, 2024, 8:00 AM EDT.
+```
+
+- A storm gets a line when its centre is within **1,000 km** of the point, or
+  when the point is **inside its 5-day forecast cone**. A cone can reach further
+  than 1,000 km, so a storm further away can still get a line.
+- The sentence "This point is inside its 5-day forecast cone." appears only when
+  the cone was read and contains the point. A line without it says nothing about
+  the cone: the point can be outside it, the cone file can be unreadable, or the
+  storm can have no cone (a post-tropical or potential tropical cyclone).
+- Two or more storms give one line each, nearest first.
+- The units are NHC's own, whatever the unit settings: intensity in knots as
+  published, with mph and km/h; pressure in mb; movement in mph as published,
+  with km/h; distance in km and mi. No Saffir–Simpson category is computed. The
+  advisory issue time is in the point's time zone: `get_forecast` follows the
+  call's `time_format`, and `get_alerts` follows `WEATHER_TIME_FORMAT`.
+- A storm record that NHC last updated more than **24 hours** ago, or that carries
+  no readable update time, is skipped.
+- **NHC basins only**: the Atlantic, and the Eastern and Central Pacific. Storms
+  in the West Pacific, the Indian Ocean and the Southern Hemisphere are not in
+  NHC's feed, and this server shows no line for them.
+- In `get_forecast` the lines come directly under the SPC lines and above the
+  forecast discussion, on every forecast mode. In `get_alerts` they come at the
+  end of the answer, on every route: NOAA, GeoMet, MeteoAlarm, the national CAP
+  feeds, JMA, the keyed Google fallback and the not-covered message. The
+  life-threatening alert banner and the location line stay above them.
+- Through `get_forecast` or `get_alerts` only. `get_weather_summary` does not
+  show it, in its forecast section or its alerts section.
+- No parameter: it is automatic. NHC receives no coordinate: the server
+  downloads the national active-storm file and each storm's cone file, and tests
+  the point locally.
+- It shows the storm, not NHC's watches and warnings. In the US, hurricane and
+  tropical storm watches and warnings arrive through the National Weather
+  Service in `get_alerts`.
+
+**Absence is not an all-clear.** The line is a positive assertion only: it is
+never a statement that no storm is near. It is also omitted, silently, when the
+storm file cannot be fetched or read. For the authoritative picture see
+[nhc.noaa.gov](https://www.nhc.noaa.gov/), and call `get_alerts` for official
 warnings.
 
 ## Life-threatening alert banner
