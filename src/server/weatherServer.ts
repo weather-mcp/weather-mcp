@@ -935,8 +935,10 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
             );
 
           case 'get_alerts':
+            // `undefined` fills the 11th slot (`fallbackCountryCode`, the
+            // summary's alone), so `nhcService` lands in the 12th (G93).
             return await withAnalytics('get_alerts', async () =>
-              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService)
+              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, nhcService)
             );
 
           case 'get_historical_weather':

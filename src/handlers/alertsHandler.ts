@@ -70,6 +70,9 @@ import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { MAX_INDEX_ITEMS } from '../utils/capParse.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
+import { resolveUnitPreferences } from '../utils/unitPreferences.js';
+import { resolveTropicalCycloneLines } from './tropicalCycloneContext.js';
+import type { NhcService } from '../services/nhc.js';
 
 interface AlertsArgs {
   latitude?: number;
@@ -108,7 +111,13 @@ export async function handleGetAlerts(
   // every US-box point keep the old routing. Without it, a failed lookup at a
   // covered country (Jakarta) rendered the not-covered sentence. Not a tool
   // input: the parameter is positional, so no caller can supply it in `args`.
-  fallbackCountryCode?: string
+  fallbackCountryCode?: string,
+  // Twelfth and trailing. Only the `get_alerts` dispatch passes it, with an
+  // explicit `undefined` in the `fallbackCountryCode` slot before it (G93).
+  // The summary passes eleven positionals (`weatherSummaryHandler.ts`, its
+  // `case 'alerts':`), so the slot is `undefined` there by construction and
+  // the tropical cyclone block never reaches the summary (G19, G126).
+  nhcService?: NhcService
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -120,6 +129,66 @@ export async function handleGetAlerts(
   );
   // Output verbosity: 'full' includes the complete NWS description text.
   const detail = validateDetail((args as AlertsArgs)?.detail);
+
+  // The tropical cyclone block (NOAA NHC), started after validation so an
+  // invalid call makes no request. Positive-assertion-only and never rejects,
+  // so a route that throws below propagates unchanged and simply drops it.
+  // `get_alerts` takes no unit arguments: the configured default time format.
+  let tropicalPromise: Promise<string> | undefined;
+  if (nhcService) {
+    tropicalPromise = resolveTropicalCycloneLines(
+      nhcService,
+      latitude,
+      longitude,
+      guessTimezoneFromCoords(latitude, longitude),
+      resolveUnitPreferences(undefined).timeFormat,
+      Date.now()
+    );
+  }
+
+  const result = await routeAlerts(
+    resolved,
+    active_only,
+    detail,
+    noaaService,
+    meteoAlarmService,
+    geoMetService,
+    nominatimService,
+    googleWeatherService,
+    nationalCapService,
+    jmaService,
+    fallbackCountryCode
+  );
+
+  // Appended after whichever route answered: every route returns through its
+  // own `prependLocationLine`, so the location line stays first.
+  if (tropicalPromise) {
+    const tropicalLines = await tropicalPromise;
+    if (tropicalLines && result.content.length > 0 && result.content[0]?.type === 'text') {
+      result.content[0].text += '\n' + tropicalLines;
+    }
+  }
+  return result;
+}
+
+/**
+ * Country routing (D1): the body `handleGetAlerts` wraps, so the tropical
+ * cyclone block is appended once, after every route.
+ */
+async function routeAlerts(
+  resolved: ResolvedLocation,
+  active_only: boolean,
+  detail: Detail,
+  noaaService: NOAAService,
+  meteoAlarmService: MeteoAlarmService | undefined,
+  geoMetService: GeoMetService | undefined,
+  nominatimService: NominatimService | undefined,
+  googleWeatherService: GoogleWeatherService | undefined,
+  nationalCapService: NationalCapService | undefined,
+  jmaService: JmaService | undefined,
+  fallbackCountryCode: string | undefined
+): Promise<HandlerResult> {
+  const { latitude, longitude } = resolved;
 
   // --- Country routing (D1) ---
   // 1. A country the resolution path already knows (saved location /
