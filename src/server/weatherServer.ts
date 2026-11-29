@@ -43,6 +43,8 @@ import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
 import { SpcService } from '../services/spc.js';
+import { CoopsService } from '../services/coops.js';
+import { NdbcService } from '../services/ndbc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { GeocodingService } from '../services/geocoding.js';
@@ -209,6 +211,10 @@ const jmaService = new JmaService();
 const metnoService = new MetnoService();
 // The SPC day files: passed to get_forecast only, never to the summary.
 const spcService = new SpcService();
+// NOAA CO-OPS tides and water levels, and NDBC buoy observations: passed to
+// get_marine_conditions only (its observed-water section), never to the summary.
+const coopsService = new CoopsService();
+const ndbcService = new NdbcService();
 
 /**
  * Initialize the Google Weather API service for global alerts fallback.
@@ -568,7 +574,7 @@ export const TOOL_DEFINITIONS = {
   get_marine_conditions: {
     name: 'get_marine_conditions' as const,
     ...TOOL_METADATA.get_marine_conditions,
-    description: 'Get marine conditions including wave height, swell, ocean currents and sea state for any ocean or coastal point worldwide. Use this when asked about "ocean conditions", "wave height", "surf conditions", "safe to boat", "marine forecast", "swell", or "sea state". Shows a safety assessment for maritime activities. NOTE: Data has limited accuracy in coastal areas and is NOT suitable for coastal navigation - always consult official marine forecasts.',
+    description: 'Get marine conditions including wave height, swell, ocean currents and sea state for any ocean or coastal point worldwide. Use this when asked about "ocean conditions", "wave height", "surf conditions", "safe to boat", "marine forecast", "swell", or "sea state". Shows a safety assessment for maritime activities. Near US coasts and the Great Lakes it also shows observed tide times, the current water level and the nearest buoy reading (NOAA). NOTE: Data has limited accuracy in coastal areas and is NOT suitable for coastal navigation - always consult official marine forecasts.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -960,7 +966,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_marine_conditions':
             return await withAnalytics('get_marine_conditions', async () =>
-              handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService)
+              handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService)
             );
 
           case 'get_weather_imagery':

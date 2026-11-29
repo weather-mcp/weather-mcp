@@ -8,6 +8,9 @@ import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
+import type { CoopsService } from '../services/coops.js';
+import type { NdbcService } from '../services/ndbc.js';
+import { appendObservedSection, fetchObservedWaterData } from './observedWaterSection.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import type { ResolvedLocation } from '../utils/locationResolver.js';
 import { validateOptionalBoolean, validatePositiveInteger } from '../utils/validation.js';
@@ -51,7 +54,9 @@ export async function handleGetMarineConditions(
   noaaService: NOAAService,
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
-  geocodingService: GeocodingService
+  geocodingService: GeocodingService,
+  coopsService?: CoopsService,
+  ndbcService?: NdbcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as MarineConditionsArgs, locationStore, geocodingService);
@@ -65,6 +70,13 @@ export async function handleGetMarineConditions(
   const forecastDays = rawForecastDays === undefined
     ? DEFAULT_FORECAST_DAYS
     : validatePositiveInteger(rawForecastDays, 'forecast_days', 1, MAX_FORECAST_DAYS);
+
+  // Observed tides, water level and buoy (stated garnish). Started now so it runs beside the report;
+  // the promise never rejects, so abandoning it when the report throws leaves no unhandled rejection.
+  // No section at all unless both services are supplied (every pre-existing caller passes neither).
+  const observedPromise = coopsService !== undefined && ndbcService !== undefined
+    ? fetchObservedWaterData(latitude, longitude, coopsService, ndbcService, Date.now())
+    : undefined;
 
   // Get timezone for proper time formatting
   let timezone = guessTimezoneFromCoords(latitude, longitude); // fallback
@@ -116,7 +128,7 @@ export async function handleGetMarineConditions(
           content: [
             {
               type: 'text',
-              text: output
+              text: await appendObservedSection(output, observedPromise, timezone)
             }
           ]
         }, resolved);
@@ -153,7 +165,7 @@ export async function handleGetMarineConditions(
     content: [
       {
         type: 'text',
-        text: output
+        text: await appendObservedSection(output, observedPromise, timezone)
       }
     ]
   }, resolved);

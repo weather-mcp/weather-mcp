@@ -360,7 +360,11 @@ export const PRESETS = TOOL_PRESETS;
  * because neither preset carries the tool. Re-measured 2026-11-29 on the built dist
  * with get_forecast's include_discussion (plan-nws-discussion-spc-outlook): basic 14,102,
  * standard 22,923, full 34,858. `basic` raised from 14,000 to 15,000 on purpose;
- * `full` stays inside 35,000.
+ * `full` stays inside 35,000. Re-measured 2026-11-29 on the built dist with the
+ * get_marine_conditions observed tides, water level and buoy clause
+ * (plan-marine-tides-buoys): basic 14,102 and standard 22,923 unchanged (neither
+ * preset carries the tool), full 34,989. The next 1,000 above it is 35,000, so `full`
+ * is unchanged, with 11 bytes of headroom: the next description edit in `full` raises it.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
