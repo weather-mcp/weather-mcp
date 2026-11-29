@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A NOAA request that is retried now writes one log line, with the attempt count, not one per attempt.** A rate limit that recovered on a later attempt is logged once, marked as recovered. A request that is not retried logs exactly as before. Nothing a tool returns changes. (`src/services/noaa.ts`)
+
 ## [1.40.4] - 2026-11-29
 
 For anyone reading the server's log: one upstream failure behind the alert banner, the severe-weather outlook line or the forecast discussion used to be written twice, once by the data client and once by the feature. It is now written once. Nothing a tool returns changes.
