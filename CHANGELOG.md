@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`get_forecast` can include the local National Weather Service forecast discussion.** Pass `include_discussion: true` and the reply ends with the point's NWS office's latest Area Forecast Discussion, the forecasters' own reasoning, and its Hazardous Weather Outlook, both verbatim with their issue times. It works with every forecast mode. Many offices publish no Hazardous Weather Outlook through the NWS API; the reply then says so in one line, which is not a statement that there are no hazards. A product that cannot be fetched is one line saying so, and the forecast still renders. Outside the area US NWS offices serve, one line says that. `get_weather_summary` does not include it.
+- **`get_forecast` shows the Storm Prediction Center's convective outlook when a point is at risk.** For each of the next three days inside the requested range, a point inside a Marginal-or-higher severe-thunderstorm risk area gets one line under the forecast, for example `⛈️ **SPC convective outlook:** Slight Risk (level 2 of 5), 7 AM Sun – 6 AM Mon CST`. There is no parameter. Contiguous US only. The line appears only when there is a risk to report: its absence is never an all-clear, and it is also left out, silently, when the outlook cannot be fetched. The SPC receives no coordinate: the server downloads the national outlook and checks the point itself. `get_weather_summary` does not show it. The `basic` preset's `tools/list` answer grows to 14,102 bytes.
+
 ## [1.38.0] - 2026-11-28
 
 Pilots asking about a flight had to piece the picture together elsewhere: this server reported an airport's current METAR, but not what the airport expects over the next day, not the hazards declared over the route, and not what other pilots were reporting. A new tool, `get_aviation_weather`, brings the forecast, the in-force hazard advisories and recent pilot reports for an airport or a point together in one reply. Its hazard section never shows "none" unless it really checked: a feed that failed or could not be read says so.
