@@ -43,6 +43,7 @@ import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
 import { SpcService } from '../services/spc.js';
+import { NhcService } from '../services/nhc.js';
 import { CoopsService } from '../services/coops.js';
 import { NdbcService } from '../services/ndbc.js';
 import { MetnoService } from '../services/metno.js';
@@ -211,6 +212,9 @@ const jmaService = new JmaService();
 const metnoService = new MetnoService();
 // The SPC day files: passed to get_forecast only, never to the summary.
 const spcService = new SpcService();
+// The NOAA National Hurricane Center storm feed and cones: passed to get_forecast
+// and get_alerts only, never to the summary.
+const nhcService = new NhcService();
 // NOAA CO-OPS tides and water levels, and NDBC buoy observations: passed to
 // get_marine_conditions only (its observed-water section), never to the summary.
 const coopsService = new CoopsService();
@@ -922,7 +926,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         switch (name) {
           case 'get_forecast':
             return await withAnalytics('get_forecast', async () =>
-              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService)
+              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, nhcService)
             );
 
           case 'get_current_conditions':

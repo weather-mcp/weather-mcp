@@ -23,6 +23,8 @@ import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './c
 import { resolveForecastDiscussion } from './forecastDiscussion.js';
 import { resolveSpcOutlookLines } from './spcOutlookLine.js';
 import type { SpcService } from '../services/spc.js';
+import { resolveTropicalCycloneLines } from './tropicalCycloneContext.js';
+import type { NhcService } from '../services/nhc.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { UnitPreferences } from '../config/units.js';
 import {
@@ -237,8 +239,8 @@ export async function handleGetForecast(
   nceiService?: NCEIService,
   acisService?: AcisService,
   criticalAlertBanner?: boolean,
-  // Trailing and optional, so all 38 pre-existing call sites across `src/` and
-  // `tests/` pass `undefined` and compile unedited. Reordering to put it
+  // Trailing and optional, so every call site that predates it across `src/`
+  // and `tests/` passes `undefined` and compiles unedited. Reordering to put it
   // somewhere more natural would break every one of them.
   //
   // **A caller that forwards a shortened argument list does not get this for
@@ -250,7 +252,13 @@ export async function handleGetForecast(
   // Tenth and trailing. Only the `get_forecast` dispatch passes it; the summary
   // passes nine positionals, so the slot is `undefined` there by construction and
   // the SPC line never reaches the summary (G93).
-  spcService?: SpcService
+  spcService?: SpcService,
+  // Eleventh and trailing, like `spcService`. Only the `get_forecast` dispatch
+  // passes it; the summary passes nine positionals
+  // (`weatherSummaryHandler.ts`, its `case 'forecast':`), so the slot is
+  // `undefined` there by construction and the tropical cyclone block never
+  // reaches the summary (G93, G126).
+  nhcService?: NhcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as ForecastArgs, locationStore, geocodingService);
@@ -406,6 +414,20 @@ export async function handleGetForecast(
       prefs.timeFormat,
       nowMs,
       rangeEndMs
+    );
+  }
+
+  // The tropical cyclone block (NOAA NHC): positive-assertion-only, never
+  // rejects, so a forecast that throws below simply drops it.
+  let tropicalPromise: Promise<string> | undefined;
+  if (nhcService) {
+    tropicalPromise = resolveTropicalCycloneLines(
+      nhcService,
+      latitude,
+      longitude,
+      guessTimezoneFromCoords(latitude, longitude),
+      prefs.timeFormat,
+      Date.now()
     );
   }
 
@@ -595,11 +617,18 @@ export async function handleGetForecast(
 
   // Appended after the forecast body; the location line and banner below are
   // prepended, so their order is unchanged.
-  // The SPC lines first, directly under the forecast body, then the discussion.
+  // The SPC lines first, directly under the forecast body, then the tropical
+  // cyclone lines, then the discussion.
   if (spcPromise) {
     const spcLines = await spcPromise;
     if (spcLines && result.content.length > 0 && result.content[0]?.type === 'text') {
       result.content[0].text += '\n' + spcLines;
+    }
+  }
+  if (tropicalPromise) {
+    const tropicalLines = await tropicalPromise;
+    if (tropicalLines && result.content.length > 0 && result.content[0]?.type === 'text') {
+      result.content[0].text += '\n' + tropicalLines;
     }
   }
   if (discussionPromise) {
