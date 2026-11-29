@@ -393,6 +393,14 @@ Station "XXXX" was found at the Aviation Weather Center, but its record has no u
 The first two are checked before any request or geocode. A failed station lookup (a timeout, an
 outage) is also an error result, with one of the transport messages above.
 
+With no `station`, no location field (each absent or empty) and no `WEATHER_DEFAULT_LOCATION`, the
+call is refused before any request, with a message that lists every accepted input, `station`
+first, followed by examples:
+
+```
+Provide one of: an ICAO station, coordinates (latitude + longitude), a saved location_name, or a city_name.
+```
+
 **SIGMETs and G-AIRMETs (contract).** A failed feed renders, in its own part:
 
 ```

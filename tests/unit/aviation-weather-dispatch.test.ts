@@ -222,4 +222,17 @@ describe('get_aviation_weather through the MCP dispatch', () => {
     expect(logSpies[3]).toHaveBeenCalled();
     expect(loggedText(logSpies)).not.toContain(UNKNOWN_STATION);
   });
+
+  it.each([['empty args', {}], ['an empty station', { station: '' }]])(
+    'no station and no location is refused with isError and names station (%s)',
+    async (_label, args) => {
+      const { result, text } = await call(args);
+
+      expect(result.isError).toBe(true);
+      expect(text).toContain('station="KJFK"');
+      for (const spy of allSpies()) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+    }
+  );
 });

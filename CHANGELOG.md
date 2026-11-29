@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`get_aviation_weather` with nothing to look up now says it accepts an airport.** A call with no `station` and no location (each field absent or empty), when the server has no `WEATHER_DEFAULT_LOCATION`, used to return the shared message listing only coordinates, `location_name` and `city_name`. It now lists `station` first, with `station="KJFK"` as an example, and is refused before any request. A configured default location still applies, and other tools keep their message unchanged.
+
 ## [1.40.1] - 2026-11-29
 
 Asking for current conditions from the nearest airport (`source="metar"`) by place name or saved location failed with an error every time. The airport-observation service refuses coordinates with more than six decimal places, and every place-name lookup returns seven. This release fixes that.

@@ -32,6 +32,7 @@ import type {
 import { InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { resolveLocationAsync, prependLocationLine, type LocationInput } from '../utils/locationResolver.js';
 import { validateStationId } from '../utils/validation.js';
+import { getDefaultLocation } from '../config/defaultLocation.js';
 import { SEARCH_TIERS, FAR_MAX_KM, NEAR_MAX_KM } from '../utils/metarStation.js';
 import {
   MAX_TAF_GROUPS,
@@ -92,6 +93,17 @@ export const NO_TAF_NEAR_SENTENCE = `No TAF-issuing airport within ${Math.round(
 
 const STATION_LOCATION_CONFLICT_MESSAGE =
   'Provide either station or a location (latitude and longitude, location_name, or city_name), not both.';
+
+const NO_REFERENCE_MESSAGE =
+  'Provide one of: an ICAO station, coordinates (latitude + longitude), a saved location_name, or a city_name.\n\n' +
+  'Examples:\n' +
+  '  - Using an airport: station="KJFK"\n' +
+  '  - Using coordinates: latitude=47.6062, longitude=-122.3321\n' +
+  '  - Using saved location: location_name="home"\n' +
+  '  - Using a city name: city_name="Paris, France"\n\n' +
+  'Use save_location to save frequently used locations. The server operator can ' +
+  'also set the WEATHER_DEFAULT_LOCATION environment variable to supply a ' +
+  'fallback location for calls like this one.';
 
 const LOCATION_FIELDS = ['latitude', 'longitude', 'location_name', 'city_name'] as const;
 
@@ -205,6 +217,11 @@ export async function resolveAviationReference(
   }
 
   if (station === undefined) {
+    // An empty or absent location field counts as not given, as an empty `station` already does;
+    // any supplied value keeps the resolver's own answer.
+    if (LOCATION_FIELDS.every(field => !isSupplied(record[field])) && getDefaultLocation() === undefined) {
+      throw new Error(NO_REFERENCE_MESSAGE);
+    }
     const resolved = await resolveLocationAsync(record as LocationInput, locationStore, geocodingService);
     return { latitude: resolved.latitude, longitude: resolved.longitude, resolved };
   }
