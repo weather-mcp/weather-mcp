@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A forecast gave the numbers but not the forecasters' reasoning, and said nothing when the Storm Prediction Center had flagged a day for severe thunderstorms. `get_forecast` can now include the local National Weather Service office's own forecast discussion and hazardous weather outlook, verbatim, and it adds one line per day when the point is inside an SPC risk area of Marginal or higher. The SPC line appears only when there is a risk to report; its absence is never an all-clear.
+
 ### Added
 
 - **`get_forecast` can include the local National Weather Service forecast discussion.** Pass `include_discussion: true` and the reply ends with the point's NWS office's latest Area Forecast Discussion, the forecasters' own reasoning, and its Hazardous Weather Outlook, both verbatim with their issue times. It works with every forecast mode. Many offices publish no Hazardous Weather Outlook through the NWS API; the reply then says so in one line, which is not a statement that there are no hazards. A product that cannot be fetched is one line saying so, and the forecast still renders. Outside the area US NWS offices serve, one line says that. `get_weather_summary` does not include it.
