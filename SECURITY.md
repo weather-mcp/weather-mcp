@@ -190,7 +190,7 @@ Every tool works with no API key, token or account. Four optional keys (NCEI, NA
 
 **Sent to other services:**
 
-- **Weather data sources**: The coordinates of each request go to the service that answers it (see [Data sources](README.md#data-sources)). The NOAA Storm Prediction Center is the exception: it receives no coordinate, because the server downloads the national outlook file and tests the point locally. Saved-location names, aliases and notes are not sent
+- **Weather data sources**: The coordinates of each request go to the service that answers it (see [Data sources](README.md#data-sources)). Three NOAA services are the exception and receive no coordinate. For the Storm Prediction Center, the server downloads the national outlook file and tests the point locally. For CO-OPS (Tides & Currents) and NDBC (buoys), it downloads the national station indexes and the national latest-observations file, picks the nearest station locally, and then asks CO-OPS only for that station's id. Saved-location names, aliases and notes are not sent
 - **Place-name lookup**: A `city_name`, a `location_query`, or a `WEATHER_DEFAULT_LOCATION` place name is sent as you typed it to the geocoders, tried in turn: Census.gov (for queries that look like US places), Nominatim (OpenStreetMap) and the Open-Meteo geocoding API
 - **Country lookup**: Tools that route by country (alerts, wildfire, rivers) send the coordinates to Nominatim's reverse lookup, unless the location already carries a country code
 - **Optional keys**: All four go over HTTPS, but not in one place. The NCEI token is a request header, the FIRMS map key is part of the URL path, and the two Google keys are URL query parameters. None is written to the logs or shown in error messages
