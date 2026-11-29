@@ -11,9 +11,10 @@
  * "checks" for severe risk: that would turn absence into an implied all-clear,
  * and the silent omit below would stop being defensible.
  *
- * `resolveSpcOutlookLines` never rejects. A failed or malformed day logs one
- * `securityEvent` warn (day and class only: no coordinate) and is dropped, with
- * no retry.
+ * `resolveSpcOutlookLines` never rejects. A failed or malformed day is logged
+ * once and dropped, with no retry: by the SPC client when its request failed (it
+ * logs and marks the error, `loggedFailure.ts`), otherwise by one `securityEvent`
+ * warn here (day and class only: no coordinate).
  */
 
 import type { SpcService } from '../services/spc.js';
@@ -26,6 +27,7 @@ import {
   type SpcCategoryHit,
 } from '../utils/spcOutlook.js';
 import { logger } from '../utils/logger.js';
+import { wasLogged } from '../utils/loggedFailure.js';
 
 const SPC_DAYS = [1, 2, 3] as const;
 
@@ -79,22 +81,26 @@ export async function resolveSpcOutlookLines(
           lines.push(formatSpcOutlookLine(hit, zone, timeFormat));
         }
       } catch (error) {
-        logger.warn('SPC outlook lookup failed; omitting the line', {
-          service: 'SPC',
-          day,
-          errorType: errorType(error),
-          securityEvent: true,
-        });
+        if (!wasLogged(error)) {
+          logger.warn('SPC outlook lookup failed; omitting the line', {
+            service: 'SPC',
+            day,
+            errorType: errorType(error),
+            securityEvent: true,
+          });
+        }
       }
     });
     return lines.map((line) => `${line}\n`).join('');
   } catch (error) {
-    logger.warn('SPC outlook lookup failed; omitting the line', {
-      service: 'SPC',
-      day: 'all',
-      errorType: errorType(error),
-      securityEvent: true,
-    });
+    if (!wasLogged(error)) {
+      logger.warn('SPC outlook lookup failed; omitting the line', {
+        service: 'SPC',
+        day: 'all',
+        errorType: errorType(error),
+        securityEvent: true,
+      });
+    }
     return '';
   }
 }

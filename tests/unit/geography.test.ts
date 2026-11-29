@@ -368,8 +368,9 @@ describe('Geography Utilities', () => {
     // per named place on purpose: a red tells you which edge moved.
     //
     // A false positive here is NOT free. It costs an HTTP 400 `out of bounds`, which
-    // NOAAService.makeRequest logs as a securityEvent and throws on, the banner's catch
-    // logs a second time, and getAlerts never caches a failure. That is why the boxes
+    // the NOAA client logs as a securityEvent and throws on (marked, so the banner's
+    // catch adds no second line), and getAlerts never caches a failure, so every call
+    // repeats the request and its line. That is why the boxes
     // are tight and why the "deliberately false" cases below are as load-bearing as the
     // true ones.
 
