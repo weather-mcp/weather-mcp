@@ -1,0 +1,62 @@
+{
+  "@context": {
+    "@version": "1.1",
+    "@vocab": "https://api.weather.gov/ontology#"
+  },
+  "@graph": [
+    {
+      "@id": "https://api.weather.gov/products/f8797b6d-79e8-4180-b0be-2b0af4f76228",
+      "id": "f8797b6d-79e8-4180-b0be-2b0af4f76228",
+      "wmoCollectiveId": "FXUS65",
+      "issuingOffice": "KBOU",
+      "issuanceTime": "2026-11-29T00:10:00+00:00",
+      "productCode": "AFD",
+      "productName": "Area Forecast Discussion"
+    },
+    {
+      "@id": "https://api.weather.gov/products/334b2c9f-f64b-4e53-8b69-895fd27ead8e",
+      "id": "334b2c9f-f64b-4e53-8b69-895fd27ead8e",
+      "wmoCollectiveId": "FXUS65",
+      "issuingOffice": "KBOU",
+      "issuanceTime": "2026-11-28T19:40:00+00:00",
+      "productCode": "AFD",
+      "productName": "Area Forecast Discussion"
+    },
+    {
+      "@id": "https://api.weather.gov/products/7da779d7-f982-450e-af86-43cc4efabcf3",
+      "id": "7da779d7-f982-450e-af86-43cc4efabcf3",
+      "wmoCollectiveId": "FXUS65",
+      "issuingOffice": "KBOU",
+      "issuanceTime": "2026-11-28T18:05:00+00:00",
+      "productCode": "AFD",
+      "productName": "Area Forecast Discussion"
+    },
+    {
+      "@id": "https://api.weather.gov/products/e92d2d31-cb7b-4536-8cfc-ae1b101584fc",
+      "id": "e92d2d31-cb7b-4536-8cfc-ae1b101584fc",
+      "wmoCollectiveId": "FXUS65",
+      "issuingOffice": "KBOU",
+      "issuanceTime": "2026-11-28T16:57:00+00:00",
+      "productCode": "AFD",
+      "productName": "Area Forecast Discussion"
+    },
+    {
+      "@id": "https://api.weather.gov/products/6c8cf0bc-d472-40ac-b75d-8ff21909a1e6",
+      "id": "6c8cf0bc-d472-40ac-b75d-8ff21909a1e6",
+      "wmoCollectiveId": "FXUS65",
+      "issuingOffice": "KBOU",
+      "issuanceTime": "2026-11-28T12:01:00+00:00",
+      "productCode": "AFD",
+      "productName": "Area Forecast Discussion"
+    },
+    {
+      "@id": "https://api.weather.gov/products/2d8f8f62-0bd6-4c09-b8de-93cd114c0acf",
+      "id": "2d8f8f62-0bd6-4c09-b8de-93cd114c0acf",
+      "wmoCollectiveId": "FXUS65",
+      "issuingOffice": "KBOU",
+      "issuanceTime": "2026-11-28T06:26:00+00:00",
+      "productCode": "AFD",
+      "productName": "Area Forecast Discussion"
+    }
+  ]
+}

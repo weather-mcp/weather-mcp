@@ -1,0 +1,62 @@
+{
+  "@context": {
+    "@version": "1.1",
+    "@vocab": "https://api.weather.gov/ontology#"
+  },
+  "@graph": [
+    {
+      "@id": "https://api.weather.gov/products/db2514bb-0358-4fd3-afd5-86151c410056",
+      "id": "db2514bb-0358-4fd3-afd5-86151c410056",
+      "wmoCollectiveId": "FLUS41",
+      "issuingOffice": "KLWX",
+      "issuanceTime": "2026-11-28T21:10:00+00:00",
+      "productCode": "HWO",
+      "productName": "Hazardous Weather Outlook"
+    },
+    {
+      "@id": "https://api.weather.gov/products/14cadb4a-0556-4e88-a023-4c8ee2effa36",
+      "id": "14cadb4a-0556-4e88-a023-4c8ee2effa36",
+      "wmoCollectiveId": "FLUS41",
+      "issuingOffice": "KLWX",
+      "issuanceTime": "2026-11-28T12:51:00+00:00",
+      "productCode": "HWO",
+      "productName": "Hazardous Weather Outlook"
+    },
+    {
+      "@id": "https://api.weather.gov/products/e337c758-6ef4-4655-8ed1-0ce2ece9bb86",
+      "id": "e337c758-6ef4-4655-8ed1-0ce2ece9bb86",
+      "wmoCollectiveId": "FLUS41",
+      "issuingOffice": "KLWX",
+      "issuanceTime": "2026-11-28T11:35:00+00:00",
+      "productCode": "HWO",
+      "productName": "Hazardous Weather Outlook"
+    },
+    {
+      "@id": "https://api.weather.gov/products/b8a637ec-1525-41fc-92ca-658e2c3f35d6",
+      "id": "b8a637ec-1525-41fc-92ca-658e2c3f35d6",
+      "wmoCollectiveId": "FLUS41",
+      "issuingOffice": "KLWX",
+      "issuanceTime": "2026-11-28T03:09:00+00:00",
+      "productCode": "HWO",
+      "productName": "Hazardous Weather Outlook"
+    },
+    {
+      "@id": "https://api.weather.gov/products/b82aa3f6-6d21-4b42-ba82-180561ff73df",
+      "id": "b82aa3f6-6d21-4b42-ba82-180561ff73df",
+      "wmoCollectiveId": "FLUS41",
+      "issuingOffice": "KLWX",
+      "issuanceTime": "2026-11-27T21:01:00+00:00",
+      "productCode": "HWO",
+      "productName": "Hazardous Weather Outlook"
+    },
+    {
+      "@id": "https://api.weather.gov/products/9899f16c-f804-4bf8-9ca3-eedc290598b4",
+      "id": "9899f16c-f804-4bf8-9ca3-eedc290598b4",
+      "wmoCollectiveId": "FLUS41",
+      "issuingOffice": "KLWX",
+      "issuanceTime": "2026-11-27T18:09:00+00:00",
+      "productCode": "HWO",
+      "productName": "Hazardous Weather Outlook"
+    }
+  ]
+}
