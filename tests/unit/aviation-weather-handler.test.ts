@@ -1639,3 +1639,48 @@ describe('get_aviation_weather — diff-review gate rows (claude-MAJOR-5)', () =
     expect(text).not.toContain(expiredRaw);
   });
 });
+
+describe('get_aviation_weather — TAF, PIREP and METAR survivors (H16, H12, H15)', () => {
+  const EXPIRED_RAW = 'TAF KJFK 271720Z 2718/2818 18010KT P6SM FEW200';
+  const EXPIRED = { ...KJFK_TAF, rawTAF: EXPIRED_RAW, validTimeTo: epoch('2026-11-28T17:00:00Z') };
+
+  it.each([
+    ['no own-station TAF', null],
+    ['an expired own-station TAF', EXPIRED]
+  ])('H16: %s runs the search, and a search that lands on the same station still reads as its own TAF', async (_label, tafByStation) => {
+    const { fns, service } = kjfk({ tafByStation, tafWorld: [KJFK_TAF] });
+    const { text } = await render({ station: 'KJFK' }, service);
+    const tafSection = section(text, '## TAF');
+    expect(fns.getTafByStation).toHaveBeenCalledWith('KJFK');
+    expect(fns.getTafsInBoundingBox).toHaveBeenCalled();
+    expect(tafSection.startsWith('## TAF — New York/JF Kennedy Intl (KJFK)\n\n')).toBe(true);
+    expect(tafSection).toContain(KJFK_RAW);
+    expect(tafSection).not.toContain('No current TAF is published');
+    expect(tafSection).not.toContain('nearest TAF airport');
+    expect(text).not.toContain('No current TAF is published');
+    expect(text).not.toContain('nearest TAF airport');
+    if (tafByStation !== null) {
+      expect(text).not.toContain(EXPIRED_RAW);
+    }
+  });
+
+  it('H12: a report returned by both slices at the +-180 edge is listed once', async () => {
+    const { fns, service } = atPoint({});
+    fns.getPirepsInBoundingBox.mockImplementation(() =>
+      Promise.resolve([pirep({ lat: 52.0, lon: 180, rawOb: 'SHARED EDGE REPORT' })])
+    );
+    const { text } = await render({ latitude: 52.0, longitude: 179.9 }, service);
+    const pirepSection = section(text, '## Pilot reports (PIREPs)');
+    expect(fns.getPirepsInBoundingBox).toHaveBeenCalledTimes(2);
+    expect(pirepSection.split('\n').filter(line => line.startsWith('- **'))).toHaveLength(1);
+    expect(text.split('SHARED EDGE REPORT')).toHaveLength(2);
+  });
+
+  it('H15: a TAF airport with a non-ICAO identifier gets no METAR lookup and no METAR section', async () => {
+    const { fns, service } = atPoint({ tafWorld: [taf('K-1', 40.1, -100, {})], metar: metar('KLGA') });
+    const { text } = await render({ latitude: 40, longitude: -100 }, service);
+    expect(section(text, '## TAF')).toContain('(K-1)');
+    expect(fns.getMetarByStation).not.toHaveBeenCalled();
+    expect(text).not.toContain('## Latest METAR');
+  });
+});
