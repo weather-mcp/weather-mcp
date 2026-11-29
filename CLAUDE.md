@@ -53,6 +53,8 @@ src/
 │   │                                #   office-candidate pre-filter, one note per failed product, never rejects
 │   ├── spcOutlookLine.ts            # get_forecast's automatic SPC line (Marginal or above, in range); positive-assertion-only,
 │   │                                #   silent omit + one log line per failed day (the SPC client's when it logged it), never rejects; not in the summary
+│   ├── forecastThermalStress.ts     # get_forecast's per-day heat-stress / frostbite lines (Open-Meteo path): day gate, one garnish
+│   │                                #   hourly fetch, banded on the display value; never rejects
 │   ├── tropicalCycloneContext.ts    # NHC tropical cyclone lines for a point (centre within 1,000 km or inside the 5-day cone);
 │   │                                #   positive-assertion-only, silent omit + one warn per failure, never rejects; unwired
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
@@ -116,7 +118,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the three degrading handlers (banner, SPC line, discussion) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines) to skip their own warn (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
 │   ├── timezone.ts          # Local-time formatting, formatObservationAge

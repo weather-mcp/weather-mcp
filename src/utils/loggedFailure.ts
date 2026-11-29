@@ -11,8 +11,9 @@
  * identity, so `formatErrorForUser`, `errorTextForCaller`, `Object.keys` and
  * serialization cannot see it, and it never keeps an error alive.
  *
- * Only the three degrading handlers may read the mark. A contract path never
- * does: it propagates the error whatever the mark says.
+ * Only the degrading handlers may read the mark: the critical-alert banner, the
+ * SPC line, the forecast discussion and the forecast thermal-stress lines. A
+ * contract path never does: it propagates the error whatever the mark says.
  */
 
 const logged = new WeakSet<object>();

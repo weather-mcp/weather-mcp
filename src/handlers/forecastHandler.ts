@@ -22,6 +22,7 @@ import { resolveLocationAsync, formatLocationLine, prependCriticalAlertBanner } 
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveForecastDiscussion } from './forecastDiscussion.js';
 import { resolveSpcOutlookLines } from './spcOutlookLine.js';
+import { resolveForecastThermalStress } from './forecastThermalStress.js';
 import type { SpcService } from '../services/spc.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { UnitPreferences } from '../config/units.js';
@@ -250,7 +251,10 @@ export async function handleGetForecast(
   // Tenth and trailing. Only the `get_forecast` dispatch passes it; the summary
   // passes nine positionals, so the slot is `undefined` there by construction and
   // the SPC line never reaches the summary (G93).
-  spcService?: SpcService
+  spcService?: SpcService,
+  // Eleventh and trailing, for the same reason: only the `get_forecast` dispatch
+  // passes `true`, so the summary never renders the per-day thermal-stress lines.
+  thermalStress?: boolean
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as ForecastArgs, locationStore, geocodingService);
@@ -505,7 +509,8 @@ export async function handleGetForecast(
           include_astronomy,
           prefs,
           detail,
-          acisService
+          acisService,
+          thermalStress
         );
         if (result.content.length > 0 && result.content[0]?.type === 'text' && result.content[0].text) {
           result.content[0].text = insertNoteAfterHeading(result.content[0].text, NOAA_FALLBACK_NOTE);
@@ -526,7 +531,8 @@ export async function handleGetForecast(
           include_astronomy,
           prefs,
           detail,
-          acisService
+          acisService,
+          thermalStress
         );
       } catch (error) {
         // **The complement of the NOAA fallback's guard above, and getting it
@@ -1126,7 +1132,8 @@ async function formatOpenMeteoForecast(
   include_astronomy: boolean,
   prefs: UnitPreferences,
   detail: DetailLevel,
-  acisService?: AcisService
+  acisService?: AcisService,
+  thermalStress?: boolean
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Unit labels for output (Open-Meteo returns values already in requested units)
   const tempU = temperatureLabel(prefs);
@@ -1141,6 +1148,12 @@ async function formatOpenMeteoForecast(
     granularity === 'hourly',
     prefs
   );
+
+  // Per-day heat-stress / frostbite lines: gated, garnish, never rejects. Empty
+  // (and no extra request) unless a day's high or low passes its gate.
+  const thermalLines = thermalStress
+    ? await resolveForecastThermalStress(openMeteoService, latitude, longitude, days, forecast, prefs)
+    : new Map<string, string>();
 
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -1203,6 +1216,23 @@ async function formatOpenMeteoForecast(
         output += `**Conditions:** ${openMeteoService.getWeatherDescription(weatherCode)}\n`;
       }
 
+      output += `\n`;
+    }
+
+    // Hourly has no day headings, so every qualifying day's lines go in one block,
+    // covering the whole requested range, not only the hours the display cap shows.
+    if (thermalLines.size > 0) {
+      output += `**Heat and cold stress by day (estimates):**\n`;
+      for (const [date, text] of thermalLines) {
+        const label = DateTime.fromISO(date, { zone: forecast.timezone }).toLocaleString({
+          weekday: 'long',
+          month: 'long',
+          day: 'numeric',
+        });
+        for (const line of text.split('\n').filter((l) => l.length > 0)) {
+          output += `- **${label}:** ${line}\n`;
+        }
+      }
       output += `\n`;
     }
   } else if (forecast.daily) {
@@ -1294,6 +1324,8 @@ async function formatOpenMeteoForecast(
       if (uvIndexMax != null) {
         output += `**UV Index:** ${uvIndexMax.toFixed(1)}\n`;
       }
+
+      output += thermalLines.get(daily.time[i]) ?? '';
 
       output += `\n`;
     }
