@@ -640,6 +640,14 @@ error. It is **not retried**,
 so a slow or dead NOAA alerts endpoint never adds latency to a forecast. Nothing about the failure
 reaches the tool result.
 
+### Forecast Thermal-Stress Line Failures
+
+`get_forecast`'s per-day heat-stress and frostbite lines (Open-Meteo path) are positive assertions
+only. If the one hourly request behind them fails, the forecast renders without the lines, and
+nothing says so. The failure is logged once to stderr, by the Open-Meteo client when it logged that
+answer (a rate limit or a rejected request), otherwise by one warning with the error class. It is
+not retried.
+
 ### SPC Convective Outlook Line Failures
 
 `get_forecast`'s SPC line (see [SPC convective outlook line](TOOLS.md#spc-convective-outlook-line))
