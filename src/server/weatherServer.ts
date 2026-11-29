@@ -361,6 +361,11 @@ export const TOOL_DEFINITIONS = {
           description: 'Include astronomy details for each forecast day (default: false, daily forecasts only). Use when asked about the moon phase, a full moon or new moon, moonrise/moonset, golden hour, twilight, or "when does it get dark".',
           default: false
         },
+        include_discussion: {
+          type: 'boolean' as const,
+          description: 'Append the latest Area Forecast Discussion and Hazardous Weather Outlook from the local National Weather Service office, verbatim (default: false; US NWS offices only).',
+          default: false
+        },
         source: {
           type: 'string' as const,
           description: 'Data source: "auto" (default, selects NOAA for US or Open-Meteo for international), "noaa" (US only), or "openmeteo" (global)',

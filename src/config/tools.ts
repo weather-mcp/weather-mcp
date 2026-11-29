@@ -357,9 +357,12 @@ export const PRESETS = TOOL_PRESETS;
  * plan-tool-annotations); `basic` stayed inside 14,000. Re-measured 2026-11-28 on the
  * built dist: `full` 34,617 with get_aviation_weather (plan-aviation-weather-tool), so
  * raised from 33,000 to 35,000 on purpose; `basic` 13,861 and `standard` 22,682 unchanged,
- * because neither preset carries the tool.
+ * because neither preset carries the tool. Re-measured 2026-11-29 on the built dist
+ * with get_forecast's include_discussion (plan-nws-discussion-spc-outlook): basic 14,102,
+ * standard 22,923, full 34,858. `basic` raised from 14,000 to 15,000 on purpose;
+ * `full` stays inside 35,000.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
-  basic: 14000,
+  basic: 15000,
   full: 35000,
 };

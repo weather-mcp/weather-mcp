@@ -320,7 +320,7 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
     },
   },
   get_forecast: {
-    params: ['city_name', 'compare_models', 'days', 'detail', 'distance_unit', 'ensemble_spread', 'granularity', 'include_astronomy', 'include_normals', 'include_precipitation_probability', 'include_severe_weather', 'latitude', 'location_name', 'longitude', 'precipitation_unit', 'pressure_unit', 'source', 'temperature_unit', 'time_format', 'units', 'wind_speed_unit'],
+    params: ['city_name', 'compare_models', 'days', 'detail', 'distance_unit', 'ensemble_spread', 'granularity', 'include_astronomy', 'include_discussion', 'include_normals', 'include_precipitation_probability', 'include_severe_weather', 'latitude', 'location_name', 'longitude', 'precipitation_unit', 'pressure_unit', 'source', 'temperature_unit', 'time_format', 'units', 'wind_speed_unit'],
     required: [],
     enums: {
       detail: ['full', 'standard', 'summary'],
@@ -340,6 +340,7 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
       ensemble_spread: false,
       granularity: 'daily',
       include_astronomy: false,
+      include_discussion: false,
       include_normals: false,
       include_precipitation_probability: true,
       include_severe_weather: false,

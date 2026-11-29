@@ -237,8 +237,8 @@ Control which tools are exposed to reduce context overhead:
 
 **Context cost.** Every MCP client puts the `tools/list` result into model context on
 every turn, so the preset you choose is a standing cost on every request. Measured on
-the built server: `basic` **13,861 bytes** (~3.5k tokens), `standard` **22,682** (~5.7k),
-`full`/`all` **34,617** (~8.7k). It scales with the number of **tools**, not the number of
+the built server: `basic` **14,102 bytes** (~3.5k tokens), `standard` **22,923** (~5.7k),
+`full`/`all` **34,858** (~8.7k). It scales with the number of **tools**, not the number of
 data sources — adding Japan and India as alert authorities added zero tools and zero bytes.
 
 Each tool also carries a display title ("Weather Forecast") and MCP behaviour hints: 16 tools
