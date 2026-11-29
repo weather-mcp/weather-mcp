@@ -8,6 +8,10 @@
  * `null` on invalid/non-finite input; this is a deliberate, different
  * convention for this module, chosen so callers can `if (x === null)`
  * without a `Number.isFinite` check at every call site.
+ *
+ * Also exports the forecast-side pieces: `pickDailyThermalPeaks` (the per-day
+ * heat and cold peak over an hourly series) and the two day gates
+ * `FORECAST_HEAT_DAY_GATE_F` / `FORECAST_COLD_DAY_GATE_F`.
  */
 
 /**
@@ -221,4 +225,86 @@ export function wbgtSunExposure(input: { sunUp: boolean | null; overcast: boolea
   if (input.sunUp === false) return 'night';
   if (input.overcast === true) return 'overcast';
   return null;
+}
+
+/** Raw daily max (F) at or above this may contain an hour >= 80 F air (the heat
+ *  floor); 1 F margin for daily-vs-hourly aggregation and the separate fetch. */
+export const FORECAST_HEAT_DAY_GATE_F = 79;
+
+/** Raw daily min (F) at or below this may contain an hour whose rounded wind
+ *  chill reaches -18 F at winds up to 200 mph (measured: 18.65 F). */
+export const FORECAST_COLD_DAY_GATE_F = 19;
+
+/** Hourly model series in fixed units (F, mph, percent). `time` is Open-Meteo
+ *  local wall clock, 'YYYY-MM-DDTHH:MM'. */
+export interface ThermalHourSeries {
+  time: string[];
+  temperatureF: (number | null)[];
+  relativeHumidity: (number | null)[];
+  windMph: (number | null)[];
+  isDay: (number | null)[];
+  cloudCover: (number | null)[];
+}
+
+export interface DailyHeatPeak { time: string; wbgtF: number; sunExposure: SunExposure }
+export interface DailyColdPeak { time: string; effectiveF: number; basis: 'windChill' | 'airTempCalm' }
+
+function usable(v: number | null | undefined): v is number {
+  return v != null && Number.isFinite(v);
+}
+
+/**
+ * Per qualifying local date, the hour with the highest raw simplified WBGT
+ * (air at or above `heatAirFloorF`) and the hour with the lowest effective
+ * cold value (wind chill, or air temperature itself in calm air, below 3 mph).
+ * Ties go to the earliest hour. Raw values: no rounding, no banding here.
+ * A date with no usable hour on a side has no entry for that side.
+ */
+export function pickDailyThermalPeaks(
+  series: ThermalHourSeries,
+  dates: readonly string[],
+  heatAirFloorF: number
+): Map<string, { heat?: DailyHeatPeak; cold?: DailyColdPeak }> {
+  const wanted = new Set(dates);
+  const out = new Map<string, { heat?: DailyHeatPeak; cold?: DailyColdPeak }>();
+
+  for (let i = 0; i < series.time.length; i++) {
+    const time = series.time[i];
+    if (typeof time !== 'string') continue;
+    const date = time.slice(0, 10);
+    if (!wanted.has(date)) continue;
+
+    const t = series.temperatureF[i];
+    if (!usable(t)) continue;
+    const entry = out.get(date) ?? {};
+
+    const rh = series.relativeHumidity[i];
+    if (t >= heatAirFloorF && usable(rh)) {
+      const wbgt = calculateSimplifiedWbgtF(t, rh);
+      if (wbgt !== null && (entry.heat === undefined || wbgt > entry.heat.wbgtF)) {
+        const sunDay = series.isDay[i];
+        const cloud = series.cloudCover[i];
+        entry.heat = {
+          time,
+          wbgtF: wbgt,
+          sunExposure: wbgtSunExposure({
+            sunUp: sunDay === 1 ? true : sunDay === 0 ? false : null,
+            overcast: usable(cloud) ? cloud >= 94 : null
+          })
+        };
+      }
+    }
+
+    const w = series.windMph[i];
+    if (t <= 50 && usable(w)) {
+      const chill = calculateWindChillF(t, w);
+      const effective = chill ?? t;
+      if (entry.cold === undefined || effective < entry.cold.effectiveF) {
+        entry.cold = { time, effectiveF: effective, basis: chill === null ? 'airTempCalm' : 'windChill' };
+      }
+    }
+
+    if (entry.heat !== undefined || entry.cold !== undefined) out.set(date, entry);
+  }
+  return out;
 }

@@ -269,6 +269,7 @@ reason it strips `compare_models`.
 - Model agreement/divergence instead of a single forecast (when `compare_models=true`)
 - Per-day ensemble confidence, interquartile bands, and wet-member fractions instead of a single forecast (when `ensemble_spread=true`)
 - Snow and ice accumulation forecasts (when available)
+- Per-day heat-stress and frostbite lines, automatically, on the Open-Meteo forecast path (see [Forecast heat stress and frostbite](#forecast-heat-stress-and-frostbite))
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NWS forecast discussion (when `include_discussion=true`)
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
@@ -1236,6 +1237,30 @@ A captured reply for a station and for a point is in [`examples/aviation-briefin
 **Note:** Data from the NOAA Aviation Weather Center (aviationweather.gov), keyless. TAFs and the airport's METAR are cached for 10 minutes, station details for 24 hours, and the hazard feeds and PIREPs for 5 minutes. The hazard feeds are fetched whole and shared by every location, so a busy client fetches each at most once per 5 minutes. This is **not an official flight briefing**: for flight planning, get a briefing from an official source.
 
 ---
+
+## Forecast heat stress and frostbite
+
+`get_forecast` adds a line beneath a forecast day when that day is forecast to reach heat stress
+or frostbite risk. There is no parameter, and nothing is shown in moderate weather.
+
+- **When a line appears.** A heat line appears when some hour of the day has an air temperature
+  at or above 80 °F and a rounded estimated WBGT at or above 80 °F. A frostbite line appears when
+  some hour's rounded wind chill is at or below −18 °F, or, in calm air (under 3 mph), its air
+  temperature is. The line names the worst hour, its estimated value and its band. The bands and
+  their caveats are the same as the current-conditions lines (see *Thermal stress* under
+  `get_current_conditions`). They are estimates with project-heuristic bands, not agency ratings.
+- **The sun.** The WBGT estimate assumes full sun. When the worst hour is at night or under a
+  forecast overcast sky, the line says so, because actual heat stress is then likely lower.
+- **Where.** Only on the Open-Meteo forecast path: points outside the US, `source="openmeteo"`, and
+  a US point that NOAA declines and Open-Meteo answers. US forecasts served by NOAA do not show the
+  lines yet, and neither do `compare_models`, `ensemble_spread`, `granularity="minutely"`, the
+  met.no fallback or `get_weather_summary`. With `granularity="hourly"` the lines are gathered in one
+  block, by day, after the hourly rows.
+- **Cost.** A day is considered only when its forecast high is at least 79 °F or its low is at most
+  19 °F. Otherwise no extra request is made. When a day qualifies, one hourly request supplies the
+  inputs.
+- **Absence is not an all-clear.** The lines are positive assertions only. If the hourly request
+  fails, the forecast renders without them, and nothing says so.
 
 ## SPC convective outlook line
 

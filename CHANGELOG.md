@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Current conditions already warn about frostbite and heat stress, but a forecast did not, so "will it be safe to work outside on Thursday?" had no answer. On the Open-Meteo forecast path, `get_forecast` now adds a line to each day that is forecast to reach either risk.
+
+### Added
+
+- **Per-day heat-stress and frostbite lines on `get_forecast` (Open-Meteo path).** A day whose worst hour reaches an estimated WBGT of 80 °F or more (with air at 80 °F or more), or a wind chill of −18 °F or less, gets one line naming that hour, the estimate and its band. The line carries the same caveats as the current-conditions lines, including when the hour is at night or under an overcast sky. It appears with no parameter. A mild forecast makes no extra request and looks exactly as before. NOAA-served US forecasts and `get_weather_summary` do not show the lines yet, and their absence is not an all-clear.
+
 ## [1.40.5] - 2026-11-29
 
 For anyone reading the server's log: a NOAA request that hit a rate limit and was retried used to write one warning per attempt, up to four for one request. It now writes one, with the attempt count. Nothing a tool returns changes.

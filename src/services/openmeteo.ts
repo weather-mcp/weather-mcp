@@ -26,6 +26,7 @@ import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
+import { markLogged } from '../utils/loggedFailure.js';
 import { computeNormalsTable, getNormalsTableCacheKey, type NormalsTable } from '../utils/normals.js';
 import { getUserAgent } from '../utils/version.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
@@ -345,13 +346,16 @@ export class OpenMeteoService {
           reason,
           securityEvent: true
         });
-        throw new InvalidLocationError(
+        const badRequest = new InvalidLocationError(
           'OpenMeteo',
           `${reason}\n\nPlease verify:\n` +
           `- Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)\n` +
           `- Date range is valid (1940 to 5 days ago)\n` +
           `- Parameters are correctly formatted`
         );
+        // This layer logged the failure: a degrading reader skips its own warning.
+        markLogged(badRequest);
+        throw badRequest;
       }
 
       // Rate limit error
@@ -360,7 +364,9 @@ export class OpenMeteoService {
           service: 'OpenMeteo',
           securityEvent: true
         });
-        throw new RateLimitError('OpenMeteo');
+        const rateLimited = new RateLimitError('OpenMeteo');
+        markLogged(rateLimited);
+        throw rateLimited;
       }
 
       // Server errors
@@ -750,6 +756,63 @@ export class OpenMeteoService {
     const response = await this.makeRequestToForecast<OpenMeteoForecastResponse>('/forecast', params);
     this.validateForecastResponse(response, hourly);
     return response;
+  }
+
+  /**
+   * Hourly inputs for the forecast's per-day heat-stress and frostbite lines.
+   *
+   * Garnish: one request, no retry, so a failure adds no latency. Always fixed
+   * units (F, mph) whatever the caller's preferences, so the pick needs no
+   * conversion and the cache key needs no unit signature.
+   *
+   * @param latitude - Latitude coordinate (-90 to 90)
+   * @param longitude - Longitude coordinate (-180 to 180)
+   * @param days - Number of forecast days (1-16)
+   */
+  async getThermalStressHours(
+    latitude: number,
+    longitude: number,
+    days: number
+  ): Promise<OpenMeteoForecastResponse> {
+    validateLatitude(latitude);
+    validateLongitude(longitude);
+
+    if (days < 1 || days > 16) {
+      throw new InvalidLocationError('OpenMeteo', 'Forecast days must be between 1 and 16');
+    }
+
+    const params = {
+      latitude,
+      longitude,
+      forecast_days: days,
+      timezone: 'auto',
+      hourly: 'temperature_2m,relative_humidity_2m,wind_speed_10m,is_day,cloud_cover',
+      ...openMeteoUnitParams(IMPERIAL_PREFERENCES)
+    };
+
+    const fetchHours = async (): Promise<OpenMeteoForecastResponse> => {
+      const response = await this.withRetry(
+        () => this.forecastClient.get<OpenMeteoForecastResponse>('/forecast', { params }).then(r => r.data),
+        0
+      );
+      if (!Array.isArray(response?.hourly?.time)) {
+        throw new DataNotFoundError('OpenMeteo', 'No hourly data available for the specified location');
+      }
+      return response;
+    };
+
+    if (CacheConfig.enabled) {
+      const cacheKey = Cache.generateKey('openmeteo-thermal-hours', latitude, longitude, days);
+      const cached = this.cache.get(cacheKey);
+      if (cached) {
+        return cached as OpenMeteoForecastResponse;
+      }
+      const response = await fetchHours();
+      this.cache.set(cacheKey, response, CacheConfig.ttl.forecast);
+      return response;
+    }
+
+    return fetchHours();
   }
 
   /**
