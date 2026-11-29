@@ -186,7 +186,7 @@ function asArray(value: unknown): unknown[] {
 
 function readCoordinates(text: unknown): Array<[number, number]> {
   if (typeof text !== 'string') throw new Error(KML_UNREADABLE);
-  const tuples = text.split(/\s+/).filter(token => token !== '');
+  const tuples = text.split(/\s+/).filter(part => part !== '');
   if (tuples.length > NHC_MAX_RING_VERTICES) throw new Error(KML_UNREADABLE);
   const ring: Array<[number, number]> = [];
   for (const tuple of tuples) {

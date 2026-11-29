@@ -293,7 +293,7 @@ describe('resolveTropicalCycloneLines', () => {
         '3596',
         '8392',
         ...feed().storms.flatMap((st) => [st.id, st.id.toUpperCase(), st.name ?? '', String(st.latitude), String(st.longitude)])
-      ].filter((token) => token !== '');
+      ].filter((part) => part !== '');
       for (const token of forbidden) {
         expect(logged).not.toContain(token);
       }
