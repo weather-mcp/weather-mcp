@@ -8230,6 +8230,28 @@ case the tool that wrote the file turned a `\u` escape in its input into the lit
 **Status:** active. Lint candidate: the Verify grep as a `check-doc-versions.sh` step or an ESLint
 `no-irregular-whitespace` setting with `skipRegExps: false`.
 
+## G189 — The `city_name` geocode cache is module-global and case-insensitive, so two test rows that differ only in case share one answer
+
+**Trigger:** a unit test that drives `city_name` through the real `resolveLocationAsync` with a fake
+geocoder that returns different answers (a different `country_code`, coordinates or name) per row.
+
+**Rule:** call `clearCityGeocodeCache()` (`src/utils/locationResolver.ts`) in a block-bodied
+`beforeEach` (G186), or give every row a city string that is unique **after** `toLowerCase().trim()`.
+Never rely on case to tell two rows apart.
+
+**Why:** the cache key is `city-geocode:${cityName.toLowerCase().trim()}` and the cache lives at
+module level, so it survives across tests in a file. Rows `Detroit US`, `Detroit us` and `Detroit Us`
+resolve once, and the later rows read the first row's fake answer. A mutation that should turn only
+one of them red then reports the wrong row, and a passing row can be passing on another row's data.
+
+**Verify:** `grep -n "city-geocode:" src/utils/locationResolver.ts` still shows a lowercased key, and
+`clearCityGeocodeCache` is still exported.
+
+**Evidence:** 2026-11-29 (`400ab4a`, spc-country-gate T1): the first draft of the `us`/`US`/`Us`
+rows collided, so mutation M2 reported `us` as red; fixed by distinct city strings.
+
+**Status:** active.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
