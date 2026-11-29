@@ -53,6 +53,8 @@ src/
 │   │                                #   office-candidate pre-filter, one note per failed product, never rejects
 │   ├── spcOutlookLine.ts            # get_forecast's automatic SPC line (Marginal or above, in range); positive-assertion-only,
 │   │                                #   silent omit + one warn per failed day, never rejects; not passed to the summary
+│   ├── tropicalCycloneContext.ts    # NHC tropical cyclone lines for a point (centre within 1,000 km or inside the 5-day cone);
+│   │                                #   positive-assertion-only, silent omit + one warn per failure, never rejects; unwired
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers)
@@ -68,6 +70,8 @@ src/
 │   ├── jma.ts               # JMA disaster-prevention XML — Japanese warnings; conditional index revalidation
 │   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files (whole file cached; no
 │   │                        #   coordinate sent — containment is tested locally); never retried
+│   ├── nhc.ts               # NOAA National Hurricane Center — CurrentStorms.json and 5-day cone KMZs (allowlisted path,
+│   │                        #   no coordinate sent; whole parsed feed cached); never retried; unwired
 │   ├── metno.ts             # MET Norway Locationforecast — Open-Meteo outage fallback for get_forecast;
 │   │                        #   If-Modified-Since revalidation, contact-bearing UA, 4-decimal coords
 │   ├── nifc.ts              # NIFC wildfire incidents (US)
@@ -139,6 +143,9 @@ src/
 │   ├── tides.ts             # CO-OPS index parse, nearest station within 25 km, datum (MLLW / LWD), body classification,
 │   │                        #   observed-section copy and tide / water-level lines (3 h staleness) (pure)
 │   ├── buoyObs.ts           # NDBC latest_obs parse by header name, nearest fresh buoy within 50 km / 3 h, buoy lines (pure)
+│   ├── kmz.ts               # Bounded KMZ reader: first .kml entry, stored or Deflate, 1 MiB in / 4 MiB out, 16 entries (pure; unwired)
+│   ├── tropicalCyclones.ts  # NHC feed and cone-KML parse, cone URL allowlist, containment across 180°, 1,000 km / 24 h
+│   │                        #   qualification, the tropical cyclone line (pure; unwired)
 │   ├── strikeBuffer.ts      # Blitzortung message parser (size, JSON, typed coordinates/time, future skew) and the bounded strike buffer (pure)
 │   └── version.ts
 ├── config/
@@ -813,7 +820,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.40.0 — Production Ready ✅
-- **Test Coverage:** 7,478 tests, 100% pass rate
+- **Test Coverage:** 7,699 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

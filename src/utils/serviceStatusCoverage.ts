@@ -62,6 +62,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NOAA Storm Prediction Center', ['spc.ts'], ['www.spc.noaa.gov']),
   entry('NOAA CO-OPS (Tides & Currents)', ['coops.ts'], ['api.tidesandcurrents.noaa.gov']),
   entry('NOAA NDBC buoys', ['ndbc.ts'], ['www.ndbc.noaa.gov']),
+  entry('NOAA National Hurricane Center', ['nhc.ts'], ['www.nhc.noaa.gov']),
 ]);
 
 // Semicolons, not commas: several provider labels contain commas.
