@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import {
+  appendObservedSection,
   fetchObservedWaterData,
   renderObservedSection,
   type ObservedCoopsSource,
@@ -491,5 +492,33 @@ describe('fetchObservedWaterData', () => {
     const data = await fetchObservedWaterData(BOSTON.latitude, BOSTON.longitude, coops, ndbc, NOW);
     expect([data.tide.kind, data.waterLevel.kind, data.buoy.kind]).toEqual(['failed', 'failed', 'failed']);
     expect(renderObservedSection(data, 'America/New_York')).not.toContain(OBSERVED_COVERAGE_LINE);
+  });
+});
+
+describe('appendObservedSection render boundary (diff-review codex-B2)', () => {
+  it('a section that throws while rendering leaves the report unchanged and warns once', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const nowMs = Date.UTC(2026, 10, 29, 5, 30);
+    const data = {
+      nowMs,
+      tide: {
+        kind: 'shown' as const,
+        near: {
+          station: { id: '8443970', name: 'Boston', lat: 42.35, lng: -71.05, greatlakes: false },
+          distanceKm: 1,
+          bearing: 0,
+        },
+        predictions: [{ timeMs: nowMs + 3_600_000, feet: 9.6, kind: 'H' as const }],
+      },
+      waterLevel: { kind: 'none-nearby' as const },
+      buoy: { kind: 'none-nearby' as const },
+    };
+    const report = '# Marine Conditions Report\n\nbody\n';
+    // A non-IANA zone makes the time formatter throw a RangeError.
+    const out = await appendObservedSection(report, Promise.resolve(data), 'Not/A_Zone');
+    expect(out).toBe(report);
+    const renderWarns = warn.mock.calls.filter(([msg]) => msg === 'Observed water section render failed; omitting it');
+    expect(renderWarns).toHaveLength(1);
+    warn.mockRestore();
   });
 });

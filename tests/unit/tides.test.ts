@@ -71,6 +71,14 @@ describe('exported constants are pinned to literals (G160)', () => {
 });
 
 describe('parseStationIndex', () => {
+  it('throws when a non-empty array has no usable row (filtered-to-empty is not verified-empty, codex-B1)', () => {
+    expect(() =>
+      parseStationIndex({ stations: [{ id: 7, lat: 'x', lng: null }, { name: 'no id' }] })
+    ).toThrow('CO-OPS station index was not in the expected shape');
+    // A genuinely empty list stays a valid empty index.
+    expect(parseStationIndex({ stations: [] })).toEqual({ stations: [], trimmed: false });
+  });
+
   it('parses real-shaped rows by field name', () => {
     const { stations, trimmed } = parseStationIndex({
       count: 2,

@@ -239,7 +239,10 @@ export class CoopsService {
         product: 'predictions',
         interval: 'hilo',
         begin_date: beginHour,
-        range: String(TIDE_WINDOW_HOURS),
+        // One hour more than the window: `begin_date` is floored to the hour, so a plain 48 would
+        // stop up to 59 minutes short of `now + 48 h` (diff-review codex-M1). The render still
+        // filters to exactly [now, now + 48 h).
+        range: String(TIDE_WINDOW_HOURS + 1),
         station: id,
         datum: 'MLLW',
         units: 'english',

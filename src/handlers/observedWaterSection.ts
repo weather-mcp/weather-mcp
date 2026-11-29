@@ -246,6 +246,17 @@ export async function appendObservedSection(
   timezone: string
 ): Promise<string> {
   if (pending === undefined) return report;
-  const section = renderObservedSection(await pending, timezone);
+  // The section is garnish and must never fail the tool (design §2): a render that throws (an
+  // unusable zone, a formatter fault) leaves the report as it was, with one warn (codex-B2).
+  let section: string;
+  try {
+    section = renderObservedSection(await pending, timezone);
+  } catch (error) {
+    logger.warn('Observed water section render failed; omitting it', {
+      errorType: error instanceof Error ? error.constructor.name : typeof error,
+      securityEvent: false,
+    });
+    return report;
+  }
   return section === '' ? report : `${report}\n${section}`;
 }

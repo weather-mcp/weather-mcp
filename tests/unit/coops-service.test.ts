@@ -229,7 +229,7 @@ describe('CoopsService tide predictions', () => {
       product: 'predictions',
       interval: 'hilo',
       begin_date: '20261129 05:00',
-      range: '48',
+      range: '49', // one hour past the 48 h window: begin_date is floored (codex-M1)
       station: '8443970',
       datum: 'MLLW',
       units: 'english',

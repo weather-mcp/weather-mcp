@@ -170,7 +170,9 @@ export function parseCoopsGmt(s: unknown): number | undefined {
 /**
  * Parse a station-index body by field name. Throws (fixed text) unless the body is a plain object whose
  * `stations` is an array; an empty array is a valid empty index. A row without a string `id` or without
- * finite, in-range `lat`/`lng` is skipped.
+ * finite, in-range `lat`/`lng` is skipped, but a non-empty array with **no** usable row throws: a
+ * filtered-to-empty index is not a verified-empty one, and reading it as empty would print the
+ * coverage line (diff-review codex-B1).
  */
 export function parseStationIndex(body: unknown): StationIndex {
   if (!isPlainObject(body) || !Array.isArray(body.stations)) {
@@ -196,6 +198,9 @@ export function parseStationIndex(body: unknown): StationIndex {
       greatlakes: row.greatlakes === true,
       ...(typeof row.type === 'string' ? { type: row.type } : {}),
     });
+  }
+  if (raw.length > 0 && stations.length === 0) {
+    throw new Error('CO-OPS station index was not in the expected shape');
   }
   return { stations, trimmed };
 }

@@ -33,7 +33,7 @@ import { shouldUseNOAAMarine } from '../utils/geography.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import type { OpenMeteoMarineResponse } from '../types/openmeteo.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
-import { formatInTimezone, guessTimezoneFromCoords } from '../utils/timezone.js';
+import { formatInTimezone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
 
 interface MarineConditionsArgs {
   latitude?: number;
@@ -85,7 +85,9 @@ export async function handleGetMarineConditions(
     const stations = await noaaService.getStations(latitude, longitude, 0);
     if (stations.features && stations.features.length > 0) {
       const stationTimezone = stations.features[0].properties.timeZone;
-      if (stationTimezone) {
+      // A zone that is not a valid IANA name would make every rendered time throw (diff-review
+      // codex-B2); keep the coordinate guess instead.
+      if (stationTimezone && isValidTimezone(stationTimezone)) {
         timezone = stationTimezone;
       }
     }
