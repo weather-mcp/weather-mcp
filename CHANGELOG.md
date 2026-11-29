@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Asking for current conditions from the nearest airport (`source="metar"`) at −30 °F in a strong wind gave no frostbite warning, although the NOAA and model readings for the same place did. The airport reading now carries the same warnings.
+
+### Added
+
+- **Frostbite-risk and heat-stress lines on `get_current_conditions` with `source="metar"`.** In extreme conditions the airport observation now gets the same frostbite-risk or heat-stress (WBGT) line as the other sources. It is computed from the station's own temperature, dew point and sustained wind. The heat line's night and overcast caveats are judged at the station's position and the observation's time, and an obscured sky (a `VV` report) counts as overcast. Nothing changes in moderate weather. (`src/handlers/currentConditionsHandler.ts`)
+
 ## [1.41.0] - 2026-11-29
 
 Current conditions already warn about frostbite and heat stress, but a forecast did not, so "will it be safe to work outside on Thursday?" had no answer. On the Open-Meteo forecast path, `get_forecast` now adds a line to each day that is forecast to reach either risk.
