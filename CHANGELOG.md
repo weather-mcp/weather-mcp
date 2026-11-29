@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.41.0] - 2026-11-29
+
 Current conditions already warn about frostbite and heat stress, but a forecast did not, so "will it be safe to work outside on Thursday?" had no answer. On the Open-Meteo forecast path, `get_forecast` now adds a line to each day that is forecast to reach either risk.
 
 ### Added
@@ -2755,7 +2757,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.41.0...HEAD
+[1.41.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.5...v1.41.0
 [1.40.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.4...v1.40.5
 [1.40.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.3...v1.40.4
 [1.40.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.2...v1.40.3
