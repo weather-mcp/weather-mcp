@@ -26,6 +26,7 @@ import { LocationStore } from '../../src/services/locationStore.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { NominatimService } from '../../src/services/nominatim.js';
+import { SpcService } from '../../src/services/spc.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -74,6 +75,7 @@ describe('thermal-stress lines: get_forecast only, never the summary (dispatch)'
   let tempDir: string;
   let client: Client;
   let hoursSpy: ReturnType<typeof vi.spyOn>;
+  let spcSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
     clearServiceCaches();
@@ -82,6 +84,8 @@ describe('thermal-stress lines: get_forecast only, never the summary (dispatch)'
     vi.spyOn(NOAAService.prototype, 'getAlerts').mockResolvedValue({ features: [] } as never);
     vi.spyOn(OpenMeteoService.prototype, 'getForecast').mockResolvedValue(hotForecast());
     hoursSpy = vi.spyOn(OpenMeteoService.prototype, 'getThermalStressHours').mockResolvedValue(hotHours());
+    // get_forecast also resolves the SPC line; stub its seam so no request is attempted (G70).
+    spcSpy = vi.spyOn(SpcService.prototype, 'getDayOutlook').mockResolvedValue({ features: [] } as never);
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const server = createWeatherServer({
@@ -109,6 +113,7 @@ describe('thermal-stress lines: get_forecast only, never the summary (dispatch)'
     const text = await call('get_forecast', { ...PHOENIX, source: 'openmeteo', days: 1 });
 
     expect(hoursSpy).toHaveBeenCalledTimes(1);
+    expect(spcSpy).toHaveBeenCalledTimes(3);
     expect(text.split('\n').filter(l => l.startsWith(HEAT_PREFIX))).toHaveLength(1);
   });
 

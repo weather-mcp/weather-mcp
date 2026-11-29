@@ -52,7 +52,7 @@ function shownTemperature(shownF: number, prefs: UnitPreferences): string {
 /** The hour of a local wall-clock string, read and printed in UTC so no process zone moves it (G162). */
 function hourLabel(time: string, prefs: UnitPreferences): string {
   // Luxon's ICU output can carry U+202F / U+00A0 before AM/PM (G75, G188); render plain spaces.
-  return formatLuxonTime(DateTime.fromISO(time, { zone: 'UTC' }), prefs).replace(/[  ]/g, ' ');
+  return formatLuxonTime(DateTime.fromISO(time, { zone: 'UTC' }), prefs).replace(/[\u202f\u00a0]/g, ' ');
 }
 
 function lowerFirst(text: string): string {

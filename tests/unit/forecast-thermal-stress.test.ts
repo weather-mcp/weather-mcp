@@ -135,7 +135,7 @@ describe('get_forecast per-day thermal-stress lines (Open-Meteo path)', () => {
         `${desc[0].toLowerCase()}${desc.slice(1)} ` +
         '*Estimated from forecast temperature and humidity assuming full sun; thresholds vary with acclimatization.*'
     );
-    expect(line(text, '🥵')).not.toMatch(/[  ]/);
+    expect(line(text, '🥵')).not.toMatch(/[\u202f\u00a0]/);
   });
 
   it('a night-time peak and an overcast peak carry their caveats', async () => {
