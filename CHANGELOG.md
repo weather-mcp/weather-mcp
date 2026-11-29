@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.40.5] - 2026-11-29
+
 For anyone reading the server's log: a NOAA request that hit a rate limit and was retried used to write one warning per attempt, up to four for one request. It now writes one, with the attempt count. Nothing a tool returns changes.
 
 ### Changed
@@ -2747,7 +2749,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.5...HEAD
+[1.40.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.4...v1.40.5
 [1.40.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.3...v1.40.4
 [1.40.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.2...v1.40.3
 [1.40.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.1...v1.40.2
