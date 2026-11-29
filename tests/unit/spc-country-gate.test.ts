@@ -23,7 +23,7 @@
  * row uses a city string that stays unique after lowercasing.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
@@ -37,7 +37,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import { logger } from '../../src/utils/logger.js';
 
-function fixture(name: string): any {
+function fixture(name: string): unknown {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url)), 'utf8'));
 }
 
@@ -158,7 +158,7 @@ function spcLines(text: string): string[] {
 }
 
 describe('get_forecast SPC line: a known non-US country code suppresses it', () => {
-  let warnSpy: ReturnType<typeof vi.spyOn>;
+  let warnSpy: MockInstance<typeof logger.warn>;
 
   function spcWarns(): unknown[][] {
     return warnSpy.mock.calls.filter(call => call[0] === SPC_WARN);
