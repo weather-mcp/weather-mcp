@@ -324,6 +324,12 @@ export const CacheConfig = {
     // is `max-age=600`, so ten minutes is the file's clock (G7). Row age is
     // never baked in: the selector judges each row against `now` per call.
     ndbcLatestObs: 10 * MINUTE,
+
+    // NHC 5-day forecast-cone KMZ, as parsed rings, keyed by file name. A cone
+    // file is immutable — its name carries the advisory number — but the TTL
+    // wiring refuses `Infinity`, and a storm's advisories turn over every 3-6
+    // hours, so a day bounds memory without a refetch in practice.
+    tropicalConeFile: 24 * HOUR,
   },
 } as const;
 
