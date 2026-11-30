@@ -19,7 +19,7 @@ const POINT_LON = -106.0384456;
 
 function axiosErr(code: string | undefined, opts: { status?: number; message?: string } = {}) {
   return Object.assign(
-    new Error(opts.message ?? 'https://wcc.sc.egov.usda.gov/secret 415:CO:SNTL axios text'),
+    new Error(opts.message ?? 'https://wcc.sc.egov.usda.gov/opaque 415:CO:SNTL axios text'),
     {
       code,
       response: opts.status === undefined ? undefined : { status: opts.status, data: 'body-text' }
@@ -249,7 +249,7 @@ describe('SnotelService failures', () => {
         expect(wasLogged(e)).toBe(true);
         expect(h.calls).toHaveLength(1);
         expect(warnCount()).toBe(1);
-        for (const bad of ['wcc.sc.egov', '415', 'CO:SNTL', 'body-text', 'axios', 'secret']) {
+        for (const bad of ['wcc.sc.egov', '415', 'CO:SNTL', 'body-text', 'axios', 'opaque']) {
           expect(e.message).not.toContain(bad);
           expect(warnArgs()).not.toContain(bad);
         }

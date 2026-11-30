@@ -102,7 +102,7 @@ const FOOTERS = {
 };
 
 /** A sentinel no log line may carry. */
-const SECRET = 'SNOTEL-SECRET-MESSAGE-7f3a';
+const SENTINEL = 'SNOTEL-SENTINEL-MESSAGE-7f3a';
 
 const BANNER_FIRST_LINE = '🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT: Tornado Warning**';
 
@@ -518,7 +518,7 @@ function listWithThrowingName(): SnotelStationList {
   const poisoned = { ...copper };
   Object.defineProperty(poisoned, 'name', {
     get(): string {
-      throw new TypeError(SECRET);
+      throw new TypeError(SENTINEL);
     },
   });
   return { ...STATIONS, stations: STATIONS.stations.map((s) => (s === copper ? poisoned : s)) };
@@ -535,7 +535,7 @@ interface FailureCase {
 
 function rejecting(which: 'getStations' | 'getSiteData', marked: boolean): FakeSnotel {
   const snotel = buildSnotelFake();
-  const error = new Error(SECRET);
+  const error = new Error(SENTINEL);
   if (marked) markLogged(error);
   snotel[which].mockRejectedValue(error);
   return snotel;
@@ -590,7 +590,7 @@ describe.each(FAILURES)('failure: $name', (failure) => {
     const logs = loggedText([warnSpy, infoSpy, debugSpy, errorSpy]);
     for (const needle of [
       '39.4', '39.48', '39.482', '39.4817', '-106.0', '-106.04', '-106.038', '-106.0384', '106.0',
-      '415:CO', '415_CO', 'Copper', SECRET,
+      '415:CO', '415_CO', 'Copper', SENTINEL,
     ]) {
       expect(logs, `logs carry ${needle}`).not.toContain(needle);
     }
@@ -656,7 +656,7 @@ describe('the section overlaps the observation', () => {
 
       await expect(render({ ...BRECK }, fakes, snotel)).rejects.toBe(failure);
 
-      list.reject(new Error(SECRET));
+      list.reject(new Error(SENTINEL));
       await new Promise((r) => setTimeout(r, 20));
       expect(unhandled).toEqual([]);
       expect(snotel.getSiteData).not.toHaveBeenCalled();

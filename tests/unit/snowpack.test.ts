@@ -287,6 +287,31 @@ describe('parseSnotelData', () => {
   });
 });
 
+describe('parseSnotelData domain checks (diff review codex-BLOCKER-1)', () => {
+  it('skips a negative SWE or depth and an impossible date, falling back to the last valid row', () => {
+    const body = dataBody(
+      [{ date: '2026-11-27', value: 0.7, median: 3.2 }, { date: '2026-11-28', value: -1.0, median: 3.3 }, { date: '2026-11-31', value: 9.9, median: 3.4 }],
+      [{ date: '2026-11-27', value: 5 }, { date: '2026-11-28', value: -3 }]
+    );
+    const parsed = parseSnotelData(body, '415:CO:SNTL');
+    expect(parsed?.swe).toEqual({ date: '2026-11-27', value: 0.7, median: 3.2 });
+    expect(parsed?.depth).toEqual({ date: '2026-11-27', value: 5 });
+  });
+
+  it('treats a negative median as unpublished', () => {
+    const body = dataBody([{ date: '2026-11-28', value: 1.2, median: -2 }], [{ date: '2026-11-28', value: 8 }]);
+    expect(parseSnotelData(body, '415:CO:SNTL')?.swe).toEqual({ date: '2026-11-28', value: 1.2, median: undefined });
+  });
+
+  it('drops a negative or impossible-date median peak, keeps Feb 29', () => {
+    const rows = [{ date: '2026-11-28', value: 1.2, median: 3.3 }];
+    const depth = [{ date: '2026-11-28', value: 8 }];
+    expect(parseSnotelData(dataBody(rows, depth, { peak: { month: 4, day: 26, value: -1 } }), '415:CO:SNTL')?.medianPeak).toBeUndefined();
+    expect(parseSnotelData(dataBody(rows, depth, { peak: { month: 2, day: 31, value: 10 } }), '415:CO:SNTL')?.medianPeak).toBeUndefined();
+    expect(parseSnotelData(dataBody(rows, depth, { peak: { month: 2, day: 29, value: 10 } }), '415:CO:SNTL')?.medianPeak).toEqual({ month: 2, day: 29, value: 10 });
+  });
+});
+
 describe('hasSnowToReport', () => {
   const at = (value: number, median: number | undefined): SnotelSiteData => ({
     swe: { date: '2026-11-28', value, median },

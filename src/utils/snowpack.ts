@@ -207,23 +207,30 @@ function validDate(s: unknown): s is string {
   if (typeof s !== 'string') return false;
   const m = DATE_PATTERN.exec(s);
   if (m === null) return false;
+  const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+  // Round-trip through Date.UTC so an impossible calendar date (2026-02-31) is refused.
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
-/** The latest usable value (finite, valid date); a bad row is skipped, never read as 0. */
+/**
+ * The latest usable value (finite, not negative, valid date); a bad row is skipped, never read
+ * as 0. Snow water and depth cannot be negative (sensor drift publishes small negatives), and a
+ * negative median is treated as unpublished (diff review codex-BLOCKER-1).
+ */
 function latestValue(values: SnotelValue[]): { date: string; value: number; median: number | undefined } | undefined {
   let best: { date: string; value: number; median: number | undefined } | undefined;
   for (const v of values) {
     if (typeof v !== 'object' || v === null) continue;
     if (!validDate(v.date)) continue;
-    if (v.value == null || !Number.isFinite(v.value)) continue;
+    if (v.value == null || !Number.isFinite(v.value) || v.value < 0) continue;
     if (best === undefined || v.date > best.date) {
       best = {
         date: v.date,
         value: v.value,
-        median: v.median != null && Number.isFinite(v.median) ? v.median : undefined
+        median: v.median != null && Number.isFinite(v.median) && v.median >= 0 ? v.median : undefined
       };
     }
   }
@@ -249,8 +256,10 @@ function readMedianPeak(p: SnotelMedianPeak | null | undefined): SnotelSiteData[
     isFiniteNumber(day) &&
     Number.isInteger(day) &&
     day >= 1 &&
-    day <= 31 &&
-    isFiniteNumber(value)
+    // A leap-year round trip refuses an impossible peak date such as Feb 31 (Feb 29 stays valid).
+    new Date(Date.UTC(2000, month - 1, day)).getUTCDate() === day &&
+    isFiniteNumber(value) &&
+    value >= 0
   ) {
     return { month, day, value };
   }
