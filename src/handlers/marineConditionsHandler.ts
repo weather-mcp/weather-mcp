@@ -147,7 +147,13 @@ export async function handleGetMarineConditions(
       logger.warn('NOAA marine data failed, falling back to Open-Meteo', {
         latitude: redacted3.lat,
         longitude: redacted3.lon,
-        ...describeErrorForLogging(error)
+        ...describeErrorForLogging(error),
+        // NOAA's mapper wraps a transport failure as ServiceUnavailableError and keeps the
+        // axios code as causeCode; keep it here so a timeout is not just a generic class.
+        ...(typeof (error as { code?: unknown }).code !== 'string' &&
+        typeof (error as { causeCode?: unknown }).causeCode === 'string'
+          ? { code: (error as { causeCode: string }).causeCode }
+          : {})
       });
     }
   }

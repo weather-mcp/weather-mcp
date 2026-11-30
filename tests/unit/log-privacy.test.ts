@@ -166,10 +166,10 @@ const MARINE_UPSTREAM = 'Zqmarine 7731 at 43.012873,-86.004129';
 const LAKE_MICHIGAN_MARINE = { latitude: 43.012873, longitude: -86.004129 };
 
 /** NOAA marine fails with upstream text; the handler falls back to Open-Meteo and logs the fallback. */
-async function driveMarineFallback(): Promise<ReturnType<typeof vi.fn>> {
+async function driveMarineFallback(noaaError: Error = new InvalidLocationError('NOAA', MARINE_UPSTREAM)): Promise<ReturnType<typeof vi.fn>> {
   const noaa = {
     getStations: vi.fn().mockRejectedValue(new Error('no station coverage')),
-    getGridpointDataByCoordinates: vi.fn().mockRejectedValue(new InvalidLocationError('NOAA', MARINE_UPSTREAM)),
+    getGridpointDataByCoordinates: vi.fn().mockRejectedValue(noaaError),
   };
   const getMarine = vi.fn().mockResolvedValue({
     latitude: 43.0,
@@ -601,6 +601,15 @@ describe('success-path log privacy', () => {
       expect(whole()).not.toContain('Zqmarine');
       expect(whole()).not.toContain('43.0128');
       expect(whole()).not.toContain('86.0041');
+    });
+
+    it('marine NOAA-fallback line keeps a wrapped transport code', async () => {
+      const timeout = Object.assign(new Error(`timeout at ${MARINE_UPSTREAM}`), { code: 'ECONNABORTED' });
+      await driveMarineFallback(new ServiceUnavailableError('NOAA', timeout));
+      const lines = find('NOAA marine data failed, falling back to Open-Meteo');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]!.metadata).toEqual({ latitude: 43.01, longitude: -86, name: 'ServiceUnavailableError', code: 'ECONNABORTED' });
+      expect(whole()).not.toContain('Zqmarine');
     });
 
     it('saved-location lines carry no alias, name, notes, alternate name, description or coordinates', () => {
