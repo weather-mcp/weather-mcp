@@ -26,6 +26,14 @@ import { resolveStormReportsSection } from './stormReportsSection.js';
 import { formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import type { TemperatureUnit } from '../config/units.js';
+import {
+  DEGREE_DAY_BASE,
+  computeDegreeDays,
+  dailyExtremesFromHourly,
+  formatDegreeDaysLine,
+  type DegreeDayInput,
+} from '../utils/degreeDays.js';
 
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
 const NOAA_FALLBACK_NOTE =
@@ -42,6 +50,11 @@ function insertNoteAfterHeading(text: string, note: string): string {
   }
   // The remainder starts with the original newline(s), so no trailing \n here.
   return `${text.slice(0, newline)}\n\n${note}${text.slice(newline)}`;
+}
+
+/** The degree-day header line for the given per-day extremes, or '' when no day is usable. */
+function degreeDaysHeader(days: readonly DegreeDayInput[], unit: TemperatureUnit): string {
+  return formatDegreeDaysLine(computeDegreeDays(days, DEGREE_DAY_BASE[unit]), unit) ?? '';
 }
 
 /** Format signed coordinates with hemisphere labels (e.g. "32.8647°S, 70.1714°W"). */
@@ -156,6 +169,10 @@ export async function handleGetHistoricalWeather(
           output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
           output += `**Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
           output += `**Number of observations:** ${maxObservations}${maxObservations < weatherData.hourly.time.length ? ` (of ${weatherData.hourly.time.length} available)` : ''}\n`;
+          output += degreeDaysHeader(
+            dailyExtremesFromHourly(weatherData.hourly.time, weatherData.hourly.temperature_2m),
+            prefs.temperature
+          );
           output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
           for (let i = 0; i < maxObservations; i++) {
@@ -229,6 +246,13 @@ export async function handleGetHistoricalWeather(
           output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
           output += `**Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
           output += `**Number of days:** ${weatherData.daily.time.length}\n`;
+          output += degreeDaysHeader(
+            weatherData.daily.time.map((_, i) => ({
+              max: weatherData.daily?.temperature_2m_max?.[i],
+              min: weatherData.daily?.temperature_2m_min?.[i],
+            })),
+            prefs.temperature
+          );
           output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
           for (let i = 0; i < weatherData.daily.time.length; i++) {

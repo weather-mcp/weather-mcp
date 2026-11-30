@@ -8,7 +8,7 @@ Quick reference guide for the Weather MCP test suite.
 
 | Metric | Value |
 |--------|-------|
-| **Total Tests** | 8,183 |
+| **Total Tests** | 8,213 |
 | **Execution Time (`npm test`, offline)** | ~20 seconds |
 | **Execution Time (live, `npm run test:live`)** | several minutes, network-bound |
 
@@ -257,7 +257,7 @@ describe('Feature Name', () => {
 ## Test Metrics & Goals
 
 ### Current Performance
-- ✅ 8,183 total tests
+- ✅ 8,213 total tests
 - ✅ ~20s offline gate (`npm test`)
 
 ### Coverage Goals

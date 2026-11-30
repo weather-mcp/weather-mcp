@@ -40,6 +40,7 @@ get_historical_weather({
 **Period:** 1945-07-16 to 1945-08-17
 **Location:** 52.5483°N, 13.4078°E (37m elevation)
 **Number of days:** 33
+**Degree days (base 18°C, from daily high and low):** 23 heating · 37 cooling over 33 days
 **Data source:** Open-Meteo Historical Weather API (Reanalysis)
 
 ## 7/16/1945
