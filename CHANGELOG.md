@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.46.0] - 2026-11-30
+
+"How many heating degree days did we have last January?" is the standard question behind energy-use and utility-bill comparisons. The archive held every input, but you had to do the sum yourself. Historical output now states it.
+
 ### Added
 
 - **Heating and cooling degree days on `get_historical_weather`.** Degree days are the standard figure behind energy-use and utility-bill comparisons. Before this, you had to add up a month of daily means yourself. Open-Meteo historical output now carries one totals line, for example `1340 heating · 0 cooling over 31 days`. Each day's mean is (high + low) / 2, the convention NWS and utilities publish, against 65°F, or 18°C in metric. The totals cover the whole range, are rounded once, and count any day left out for missing data ("over N of M days"). Recent US dates served by NOAA observations show no line.
@@ -2809,7 +2813,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.46.0...HEAD
+[1.46.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.1...v1.46.0
 [1.45.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.0...v1.45.1
 [1.45.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.1...v1.45.0
 [1.44.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.0...v1.44.1
