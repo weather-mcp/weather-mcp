@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.0] - 2026-11-30
+
 "Can I see the aurora tonight?" had no answer here: the server knew the clouds but nothing about the geomagnetic activity that makes an aurora. The new `get_space_weather` tool gives NOAA's space weather numbers for any point on Earth.
 
 ### Added
@@ -2967,7 +2969,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.53.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.0...HEAD
+[1.54.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.53.0...v1.54.0
 [1.53.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.9...v1.53.0
 [1.52.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.8...v1.52.9
 [1.52.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.7...v1.52.8
