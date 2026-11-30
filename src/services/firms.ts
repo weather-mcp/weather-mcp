@@ -435,7 +435,10 @@ function mapAreaApiError(error: unknown): Error {
       }
       return new Error('Invalid query parameters for FIRMS service.');
     }
-    if (status === 503) {
+    if (status === 429) {
+      return new Error('FIRMS service rate limit reached. Please try again later.');
+    }
+    if (status !== undefined && status >= 500 && status <= 599) {
       return new Error('FIRMS service is temporarily unavailable. Please try again later.');
     }
     if (status !== undefined) {
@@ -469,7 +472,10 @@ function mapRegionFileError(error: unknown): Error {
     if (status === 404) {
       return new Error('FIRMS regional data file not found.');
     }
-    if (status === 503) {
+    if (status === 429) {
+      return new Error('FIRMS service rate limit reached. Please try again later.');
+    }
+    if (status !== undefined && status >= 500 && status <= 599) {
       return new Error('FIRMS service is temporarily unavailable. Please try again later.');
     }
     if (status !== undefined) {

@@ -53,6 +53,7 @@ const ACIS_SERVER_ERROR = /^ACIS API returned status 5\d\d$/;
 const FIRMS_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
   'FIRMS service request timed out. The service may be temporarily unavailable.',
   'FIRMS service is temporarily unavailable. Please try again later.',
+  'FIRMS service rate limit reached. Please try again later.',
   'Failed to reach FIRMS service. Please check your network connection.',
 ]);
 
@@ -86,7 +87,7 @@ export function isAcisTransportFailure(err: unknown): boolean {
   return ACIS_TRANSPORT_MESSAGES.has(err.message) || ACIS_SERVER_ERROR.test(err.message);
 }
 
-/** FIRMS: timeout, 503 and no-response only. Other statuses share one ambiguous message. */
+/** FIRMS: timeout, 429, 5xx and no-response only. */
 export function isFirmsTransportFailure(err: unknown): boolean {
   return err instanceof Error && FIRMS_TRANSPORT_MESSAGES.has(err.message);
 }
