@@ -49,6 +49,7 @@ import { JmaService } from '../services/jma.js';
 import { SpcService } from '../services/spc.js';
 import { CoopsService } from '../services/coops.js';
 import { NdbcService } from '../services/ndbc.js';
+import { UsdmService } from '../services/usdm.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { GeocodingService } from '../services/geocoding.js';
@@ -220,6 +221,10 @@ const spcService = new SpcService();
 // get_marine_conditions only (its observed-water section), never to the summary.
 const coopsService = new CoopsService();
 const ndbcService = new NdbcService();
+// The US Drought Monitor and its Census county lookup: passed to
+// get_current_conditions only (the include_fire_weather drought line), never to
+// the summary, which never asks for fire weather.
+const usdmService = new UsdmService();
 
 /**
  * Initialize the Google Weather API service for global alerts fallback.
@@ -971,7 +976,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_current_conditions':
             return await withAnalytics('get_current_conditions', async () =>
-              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true)
+              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService)
             );
 
           case 'get_alerts':

@@ -63,6 +63,8 @@ src/
 │   ├── solarSection.ts              # get_forecast include_solar: one getSolarDaily call, never rejects; failure → one stated line, one warn unless the service logged it
 │   ├── tropicalCycloneContext.ts    # NHC tropical cyclone lines for a point (centre within 1,000 km or inside the 5-day cone);
 │   │                                #   positive-assertion-only, silent omit + one warn per failure, never rejects; unwired
+│   ├── droughtMonitorLine.ts        # get_current_conditions include_fire_weather: the US Drought Monitor county line on all three paths; NWS-candidate
+│   │                                #   pre-filter, Census county gate, garnish (never rejects, one warn per failure), started before the source arms
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers)
@@ -131,7 +133,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, drought line) to skip their own warn (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
 │   ├── timezone.ts          # Local-time formatting, formatObservationAge
