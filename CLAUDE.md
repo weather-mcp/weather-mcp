@@ -21,6 +21,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 src/
 ├── index.ts                 # Stdio entry point: explicit `.env` loader (first import), LocationStore, lightning pre-warm wiring, main(), shutdown triggers (stdin EOF, transport close, signals), process guards
 ├── http.ts                  # Streamable HTTP entry (weather-mcp-http): explicit `.env` loader (first import), WebCrypto floor, config + issuer discovery (refuse to start), JWKS, LocationStore, listen, pre-warm, SIGTERM/SIGINT-only shutdown, process guards; marks its callers remote
+├── server/prompts.ts        # MCP prompts (severe-weather briefing, trip, compare places) and the server `instructions` text; argument validation; pure, never calls a tool
 ├── server/weatherServer.ts  # createWeatherServer() factory: services, schema fragments, TOOL_DEFINITIONS, dispatch
 ├── server/lightningPrewarm.ts  # Saved-location lightning pre-warm: gate, guarded store read, refresh timer (never evicts)
 ├── server/shutdown.ts        # Shutdown coordinator: run-once, ordered steps, one ref'd deadline that bounds teardown, stderr only
