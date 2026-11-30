@@ -8422,6 +8422,33 @@ mechanically.
 
 ---
 
+## G191 — An `McpError` a server handler throws arrives prefixed twice at an SDK client
+
+**Trigger:** asserting on the message of an error a request handler throws, through an SDK `Client`
+or over raw JSON-RPC.
+
+**Rule:** pin `code` and `data`, and pin the message only in the form that path produces. In SDK
+1.32.2 `new McpError(code, detail)` sets `.message` to `MCP error ${code}: ${detail}`
+(`types.js:2029-2034`). The server sends that `.message` as the JSON-RPC `error.message`
+(`protocol.js:426-427`), so a raw HTTP client sees it single-prefixed. An SDK `Client` then builds a
+second `McpError` from it (`protocol.js:485`), so it reads
+`MCP error -32602: MCP error -32602: <detail>`. A plain `Error` a handler throws arrives as `-32603`,
+and so does a request the SDK's own schema rejects before the handler runs (a non-string prompt
+argument).
+
+**Why:** a plan that pins "the fixed text" cannot pass, and a builder chasing the literal drops
+`McpError` or overrides `.message`. That loses the code the client needs.
+
+**Verify:** `tests/unit/prompts.test.ts` (single-prefixed, the pure module),
+`tests/unit/prompts-factory.test.ts` (double-prefixed through a `Client`; `-32603` for a non-string
+argument), `tests/integration/http-prompts.test.ts` (raw HTTP, `error.code` only).
+
+**Evidence:** 2026-11-30, mcp-prompts plan triage `codex-R2`, built as `a97ebbc` and `10573d8`.
+
+**Status:** active.
+
+---
+
 ## G64 — `publish.yml` runs the live-network integration files, so an upstream refusing GitHub's runner fails the publish after the tag and release page already exist
 
 **Retired:** 2026-11-13, by live-test-isolation (`9bfcc76`, with the file move in T1). `publish.yml`'s `npm test` is now the offline unit + integration gate, and the live-network files moved to `tests/live/`, which no workflow runs. An upstream refusing the runner can no longer fail the publish. **Successor rule:** the recovery still holds for any red `Test` step — read which step failed, confirm with `npm view` that nothing published, then `gh run rerun` the same run. A red `Test` in `publish.yml` is now a real failure, or an offline integration file that misbehaves on a GitHub runner.
