@@ -510,6 +510,76 @@ G-AIRMETs and the pilot reports all failed, because the reply is then nothing bu
 Otherwise the flag is absent. By default the stderr log line for a failure carries the error's class
 and code, never the station identifier or a coordinate.
 
+### Space Weather (SWPC): Per-Section Failures
+
+`get_space_weather` reads three global files from the NOAA Space Weather Prediction Center: the
+OVATION aurora grid, the planetary Kp file and the NOAA scales file. It requests all three together,
+and each request makes **one attempt and never retries**. A failure in one file is shown in the
+sections that use it, and the other sections still render. `get_weather_summary` does not reach
+this tool.
+
+A failed section keeps its heading and renders one line:
+
+```
+Could not be retrieved (<reason>) — not an all-clear.
+```
+
+`<reason>` is one of these fixed messages, where `<file>` is `aurora grid`, `Kp index` or
+`space weather scales`. None of them carries a URL or the upstream's text:
+
+```
+SWPC <file> request timed out
+Unable to connect to SWPC
+SWPC rate limit reached
+SWPC <file> unavailable (server error)
+SWPC <file> returned status <N>
+SWPC <file> redirected
+SWPC <file> response too large
+SWPC <file> was empty
+SWPC <file> unreachable
+SWPC aurora grid is not usable
+SWPC Kp index is not usable
+SWPC space weather scales is not usable
+```
+
+The `is not usable` messages mean an HTTP 200 whose body the server could not read. That body is
+refused whole, never trimmed and never read as "no activity", and it is not cached, so the next
+call asks again.
+
+Which file feeds which line:
+
+- **Kp file failed:** the `**Planetary Kp:**` line carries the failure, and the whole
+  `## 3-Day Kp Outlook (UTC days)` section is one failure line.
+- **Scales file failed:** the `**NOAA geomagnetic storm scale:**` line and each outlook day's
+  `NOAA forecast scale:` clause carry the failure.
+- **Both failed:** `## Geomagnetic Activity Now` is one failure line, naming both reasons when they
+  differ.
+- **Aurora grid failed:** `## Aurora at <place>` is one failure line. The cloud-cover line is not
+  shown with it.
+
+**A missing value is stated, never shown as 0 or as quiet.** When the Kp file has no observed or
+estimated row for the current 3-hour period (for example, a file that stopped updating):
+
+```
+**Planetary Kp:** no current period in NOAA's file — not an all-clear.
+```
+
+When the OVATION grid holds no value for the point's 1° cell:
+
+```
+NOAA's OVATION grid has no value for this cell — not an all-clear.
+```
+
+When the Kp file holds no complete predicted UTC day, the outlook says
+`NOAA's file holds no complete predicted UTC day right now.` A scale that NOAA does not publish
+reads `not published`.
+
+**When the reply is an error result.** `isError: true` is set only when all three files failed,
+because the reply is then nothing but failure lines. With one or two failed files, the reply is a
+normal answer and the flag is absent. A location that cannot be resolved is an error result, as in
+every other tool. By default the stderr log line for a failure carries the file, the status and the
+error code, never a coordinate or a place name.
+
 ### Response Too Large
 
 Every upstream answer has a size limit, so one unexpected, huge answer cannot exhaust the server's

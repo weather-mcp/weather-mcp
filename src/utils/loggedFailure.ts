@@ -13,9 +13,9 @@
  *
  * Only the degrading handlers may read the mark: the critical-alert banner, the
  * SPC line, the forecast discussion, the forecast thermal-stress lines, the
- * historical storm-report section, the current-conditions drought line and the
- * current-conditions snowpack section. A contract path never does: it
- * propagates the error whatever the mark says.
+ * historical storm-report section, the current-conditions drought line, the
+ * current-conditions snowpack section and the get_space_weather sections. A
+ * contract path never does: it propagates the error whatever the mark says.
  */
 
 const logged = new WeakSet<object>();

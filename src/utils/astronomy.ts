@@ -177,6 +177,18 @@ export function isSunUp(latitude: number, longitude: number, instant: Date): boo
 }
 
 /**
+ * Altitude of the Sun's centre above the geometric horizon, in degrees (negative below),
+ * at this place and instant. Same `Observer` / `Equator` / `Horizon` calls as `isSunUp`;
+ * `isSunUp` is deliberately not rebuilt on it. Pure; does not validate its inputs.
+ */
+export function sunAltitudeDegrees(latitude: number, longitude: number, instant: Date): number {
+  const observer = new Astronomy.Observer(latitude, longitude, 0);
+  const time = new Astronomy.AstroTime(instant);
+  const equator = Astronomy.Equator(Astronomy.Body.Sun, time, observer, true, true);
+  return Astronomy.Horizon(time, observer, equator.ra, equator.dec).altitude;
+}
+
+/**
  * Find the next full moon and next new moon after `from`.
  * Iterates the lunar quarter sequence (new=0, first=1, full=2, third=3);
  * both are always found within one synodic month (4-5 iterations).

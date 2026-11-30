@@ -270,6 +270,22 @@ const EXAMPLES = [
     ],
   },
   {
+    file: 'examples/space-weather.md',
+    calls: [
+      {
+        id: 'fairbanks',
+        tool: 'get_space_weather',
+        args: { city_name: 'Fairbanks, AK' },
+        geocoded: true,
+      },
+      {
+        id: 'hobart',
+        tool: 'get_space_weather',
+        args: { latitude: -42.88, longitude: 147.33 },
+      },
+    ],
+  },
+  {
     file: 'examples/README.md',
     calls: [{ id: 'service-status', tool: 'check_service_status', args: {} }],
   },

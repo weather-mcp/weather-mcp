@@ -54,7 +54,7 @@ describe('tool titles and annotations', () => {
   });
 
   it('every tool has a non-empty title and own boolean readOnlyHint and openWorldHint', () => {
-    expect(TOOL_NAMES.length).toBe(18);
+    expect(TOOL_NAMES.length).toBe(19);
     for (const name of TOOL_NAMES) {
       const def = defOf(name);
       expect(typeof def.title, `${name} title`).toBe('string');
@@ -68,10 +68,10 @@ describe('tool titles and annotations', () => {
     }
   });
 
-  it('the 18 titles are distinct', () => {
+  it('the 19 titles are distinct', () => {
     const titles = TOOL_NAMES.map((n) => defOf(n).title as string);
-    expect(titles.length).toBe(18);
-    expect(new Set(titles).size).toBe(18);
+    expect(titles.length).toBe(19);
+    expect(new Set(titles).size).toBe(19);
   });
 
   it('only save_location and remove_saved_location write, and both are destructive', () => {
@@ -107,7 +107,7 @@ describe('tool titles and annotations', () => {
     await client.connect(clientTransport);
     try {
       const { tools } = await client.listTools();
-      expect(tools.length).toBe(18);
+      expect(tools.length).toBe(19);
       // Positive control: the wire set is the full set, so the loop below is not vacuous.
       expect(tools.map((t) => t.name).sort()).toEqual([...TOOL_NAMES].sort());
       const meta = TOOL_METADATA as unknown as Record<string, { title: string; annotations: Annotations }>;

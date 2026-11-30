@@ -1,0 +1,368 @@
+/**
+ * get_space_weather handler: three independent sections, each failure one
+ * not-an-all-clear line, `isError` only when all three inputs failed (G45).
+ *
+ * Driven through `handleGetSpaceWeather` with a fake source fed from T1's committed
+ * fixtures (captured 2026-11-30T20:47Z; see tests/unit/space-weather.test.ts) and a fixed
+ * clock (G67). Fixture readings: Fairbanks cell (65N, 148W) = 0 %, Tromso (70N, 19E) = 21 %.
+ * Sun altitudes at the fixed instant, from astronomy-engine: Fairbanks +2.8, Tromso -39.5,
+ * Utqiagvik -4.3 (polar night: the Sun never clears the horizon, yet it is not dark),
+ * McMurdo +27.6 (polar day).
+ */
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { handleGetSpaceWeather, type SpaceWeatherSource } from '../../src/handlers/spaceWeatherHandler.js';
+import { parseOvation, parseKpRows, parseScales, type OvationGrid, type KpRow, type SwpcScales } from '../../src/utils/spaceWeather.js';
+import { runWithCallerAudience } from '../../src/utils/callerAudience.js';
+import { REMOTE_INTERNAL_ERROR_MESSAGE } from '../../src/errors/ApiError.js';
+import { markLogged } from '../../src/utils/loggedFailure.js';
+import { clearCityGeocodeCache } from '../../src/utils/locationResolver.js';
+import { logger } from '../../src/utils/logger.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+
+const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures');
+const load = (name: string): unknown => JSON.parse(readFileSync(join(dir, name), 'utf8'));
+const GRID = parseOvation(load('swpc-ovation-20261130-trimmed.json'));
+const KP = parseKpRows(load('swpc-kp-20261130.json'));
+const SCALES = parseScales(load('swpc-scales-20261130.json'));
+
+const NOW = Date.UTC(2026, 10, 30, 20, 47, 0);
+const FAIRBANKS = { latitude: 64.84, longitude: -147.72 };
+
+type Answer<T> = T | Error;
+
+function source(answers: { grid?: Answer<OvationGrid>; kp?: Answer<KpRow[]>; scales?: Answer<SwpcScales> } = {}) {
+  const settle = <T,>(answer: Answer<T>): Promise<T> =>
+    answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+  const fns = {
+    getAuroraGrid: vi.fn(() => settle(answers.grid ?? GRID)),
+    getKpRows: vi.fn(() => settle(answers.kp ?? KP)),
+    getScales: vi.fn(() => settle(answers.scales ?? SCALES))
+  };
+  return { fns, swpc: fns as unknown as SpaceWeatherSource };
+}
+
+function store(entries: Record<string, unknown> = {}): LocationStore {
+  return {
+    get: (alias: string) => (Object.prototype.hasOwnProperty.call(entries, alias) ? entries[alias] : undefined),
+    getAll: () => entries
+  } as unknown as LocationStore;
+}
+
+function geocoder(display_name = 'Fairbanks, Alaska', latitude = 64.84, longitude = -147.72) {
+  const geocode = vi.fn(() => Promise.resolve([{ latitude, longitude, display_name, country_code: 'us' }]));
+  return { geocode, service: { geocode } as unknown as GeocodingService };
+}
+
+async function run(args: unknown, swpc: SpaceWeatherSource, nowMs: number = NOW) {
+  const result = await handleGetSpaceWeather(args, swpc, store(), geocoder().service, nowMs);
+  return { result, text: result.content[0].text };
+}
+
+/** One `## ` section of the rendered text, up to the next `## ` heading or the source line. */
+function section(text: string, heading: string): string {
+  const start = text.indexOf(`## ${heading}`);
+  expect(start, `missing section ${heading}`).toBeGreaterThanOrEqual(0);
+  const rest = text.slice(start);
+  const next = rest.indexOf('\n\n## ', 1);
+  const source = rest.indexOf('\n\n*Source:');
+  const ends = [next, source].filter((i) => i > 0);
+  return ends.length === 0 ? rest : rest.slice(0, Math.min(...ends));
+}
+
+const CLOUD = '*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*';
+const SOURCE = '*Source: NOAA Space Weather Prediction Center (SWPC)*';
+
+const GEOMAGNETIC_OK = [
+  '## Geomagnetic Activity Now',
+  '',
+  '**Planetary Kp:** 1.33 (estimated, 3-hour period from 2026-11-30 18:00Z)',
+  '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)'
+].join('\n');
+
+const OUTLOOK_OK = [
+  '## 3-Day Kp Outlook (UTC days)',
+  '',
+  '- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none)',
+  '- **Wed Dec 2:** max Kp 1.67 · NOAA forecast scale: below G1 (none)'
+].join('\n');
+
+const FAIRBANKS_AURORA = (label: string) =>
+  [
+    `## Aurora at ${label}`,
+    '',
+    "**0%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 21:52Z (nearest 1° grid cell, 65°N, 148°W).",
+    'Not dark here now: the Sun is 3° above the horizon (dark means more than 12° below).',
+    CLOUD
+  ].join('\n');
+
+let warn: MockInstance<typeof logger.warn>;
+
+beforeEach(() => {
+  clearCityGeocodeCache();
+  warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('get_space_weather — all three inputs answer', () => {
+  it('Fairbanks by coordinates: the whole text, no isError key', async () => {
+    const { fns, swpc } = source();
+    const { result, text } = await run(FAIRBANKS, swpc);
+    expect(text).toBe(
+      ['# Space Weather', GEOMAGNETIC_OK, OUTLOOK_OK, FAIRBANKS_AURORA('64.84, -147.72'), SOURCE].join('\n\n')
+    );
+    expect('isError' in result).toBe(false);
+    expect(fns.getAuroraGrid).toHaveBeenCalledTimes(1);
+    expect(fns.getKpRows).toHaveBeenCalledTimes(1);
+    expect(fns.getScales).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('Fairbanks by city_name: the location line on top and the geocoded name as the place', async () => {
+    const { swpc } = source();
+    const geo = geocoder();
+    const result = await handleGetSpaceWeather({ city_name: 'Fairbanks' }, swpc, store(), geo.service, NOW);
+    expect(result.content[0].text).toBe(
+      [
+        '**Location:** Fairbanks, Alaska (64.8400, -147.7200)',
+        '# Space Weather',
+        GEOMAGNETIC_OK,
+        OUTLOOK_OK,
+        FAIRBANKS_AURORA('Fairbanks, Alaska'),
+        SOURCE
+      ].join('\n\n')
+    );
+    expect(geo.geocode).toHaveBeenCalledTimes(1);
+  });
+
+  it('a saved location_name puts the location line on top', async () => {
+    const { swpc } = source();
+    const saved = store({
+      cabin: { name: 'Tromso, Norway', latitude: 69.65, longitude: 18.96, saved_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' }
+    });
+    const result = await handleGetSpaceWeather({ location_name: 'cabin' }, swpc, saved, geocoder().service, NOW);
+    const text = result.content[0].text;
+    expect(text.startsWith('**Location:** cabin (69.6500, 18.9600)\n\n# Space Weather\n\n')).toBe(true);
+    expect(section(text, 'Aurora at cabin')).toBe(
+      [
+        '## Aurora at cabin',
+        '',
+        "**21%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 21:52Z (nearest 1° grid cell, 70°N, 19°E).",
+        'Dark here now: the Sun is 40° below the horizon.',
+        CLOUD
+      ].join('\n')
+    );
+  });
+
+  it('a cell the grid does not hold renders its own line, not 0 %', async () => {
+    const { swpc } = source();
+    const { text } = await run({ latitude: 10, longitude: 10 }, swpc);
+    const aurora = section(text, 'Aurora at 10.00, 10.00');
+    expect(aurora.split('\n')[2]).toBe("NOAA's OVATION grid has no value for this cell — not an all-clear.");
+    expect(aurora).not.toContain('**0%**');
+  });
+
+  it('darkness at a polar-night point and a polar-day point, at the fixed instant', async () => {
+    const { swpc } = source();
+    const utqiagvik = (await run({ latitude: 71.29, longitude: -156.79 }, swpc)).text;
+    expect(section(utqiagvik, 'Aurora at 71.29, -156.79').split('\n')[3]).toBe(
+      'Not dark here now: the Sun is 4° below the horizon (dark means more than 12° below).'
+    );
+    const mcmurdo = (await run({ latitude: -77.85, longitude: 166.67 }, swpc)).text;
+    expect(section(mcmurdo, 'Aurora at -77.85, 166.67').split('\n')[3]).toBe(
+      'Not dark here now: the Sun is 28° above the horizon (dark means more than 12° below).'
+    );
+  });
+
+  it('starts all three fetches before any of them settles', async () => {
+    const pending: Array<() => void> = [];
+    const deferred = <T,>(value: T) =>
+      vi.fn(() => new Promise<T>((resolve) => pending.push(() => resolve(value))));
+    const fns = { getAuroraGrid: deferred(GRID), getKpRows: deferred(KP), getScales: deferred(SCALES) };
+    const call = handleGetSpaceWeather(FAIRBANKS, fns as unknown as SpaceWeatherSource, store(), geocoder().service, NOW);
+    await vi.waitFor(() => {
+      expect(fns.getAuroraGrid).toHaveBeenCalledTimes(1);
+      expect(fns.getKpRows).toHaveBeenCalledTimes(1);
+      expect(fns.getScales).toHaveBeenCalledTimes(1);
+    });
+    expect(pending).toHaveLength(3);
+    pending.forEach((resolve) => resolve());
+    const result = await call;
+    expect(result.content[0].text).toContain(GEOMAGNETIC_OK);
+  });
+
+  it('a resolver error propagates and no fetch starts', async () => {
+    const { fns, swpc } = source();
+    await expect(handleGetSpaceWeather(undefined, swpc, store(), geocoder().service, NOW)).rejects.toThrow(
+      /Provide one of: coordinates/
+    );
+    expect(fns.getAuroraGrid).not.toHaveBeenCalled();
+    expect(fns.getKpRows).not.toHaveBeenCalled();
+    expect(fns.getScales).not.toHaveBeenCalled();
+  });
+});
+
+describe('get_space_weather — one input fails', () => {
+  it('the grid fails: the aurora section is one failure line; the others are intact; no isError', async () => {
+    const { swpc } = source({ grid: new Error('SWPC aurora grid request timed out') });
+    const { result, text } = await run(FAIRBANKS, swpc);
+    expect(text).toBe(
+      [
+        '# Space Weather',
+        GEOMAGNETIC_OK,
+        OUTLOOK_OK,
+        '## Aurora at 64.84, -147.72\n\nCould not be retrieved (SWPC aurora grid request timed out) — not an all-clear.',
+        SOURCE
+      ].join('\n\n')
+    );
+    expect('isError' in result).toBe(false);
+  });
+
+  it('the Kp file fails: the Kp line and the outlook fail; the scale line and the aurora stay', async () => {
+    const { swpc } = source({ kp: new Error('SWPC Kp index unavailable (server error)') });
+    const { result, text } = await run(FAIRBANKS, swpc);
+    expect(text).toBe(
+      [
+        '# Space Weather',
+        [
+          '## Geomagnetic Activity Now',
+          '',
+          '**Planetary Kp:** Could not be retrieved (SWPC Kp index unavailable (server error)) — not an all-clear.',
+          '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)'
+        ].join('\n'),
+        '## 3-Day Kp Outlook (UTC days)\n\nCould not be retrieved (SWPC Kp index unavailable (server error)) — not an all-clear.',
+        FAIRBANKS_AURORA('64.84, -147.72'),
+        SOURCE
+      ].join('\n\n')
+    );
+    expect('isError' in result).toBe(false);
+  });
+
+  it('the scales file fails: the scale line and each outlook scale fail; Kp and the aurora stay', async () => {
+    const reason = 'SWPC space weather scales unreachable';
+    const { swpc } = source({ scales: new Error(reason) });
+    const { result, text } = await run(FAIRBANKS, swpc);
+    const failed = `Could not be retrieved (${reason}) — not an all-clear.`;
+    expect(text).toBe(
+      [
+        '# Space Weather',
+        [
+          '## Geomagnetic Activity Now',
+          '',
+          '**Planetary Kp:** 1.33 (estimated, 3-hour period from 2026-11-30 18:00Z)',
+          `**NOAA geomagnetic storm scale:** ${failed}`
+        ].join('\n'),
+        [
+          '## 3-Day Kp Outlook (UTC days)',
+          '',
+          `- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: ${failed}`,
+          `- **Wed Dec 2:** max Kp 1.67 · NOAA forecast scale: ${failed}`
+        ].join('\n'),
+        FAIRBANKS_AURORA('64.84, -147.72'),
+        SOURCE
+      ].join('\n\n')
+    );
+    expect('isError' in result).toBe(false);
+  });
+});
+
+describe('get_space_weather — several inputs fail', () => {
+  it('two of three fail: still an answer, no isError key', async () => {
+    const { swpc } = source({ kp: new Error('k'), scales: new Error('s') });
+    const { result, text } = await run(FAIRBANKS, swpc);
+    expect(section(text, 'Geomagnetic Activity Now')).toBe(
+      '## Geomagnetic Activity Now\n\nCould not be retrieved (k; s) — not an all-clear.'
+    );
+    expect(section(text, '3-Day Kp Outlook (UTC days)')).toBe(
+      '## 3-Day Kp Outlook (UTC days)\n\nCould not be retrieved (k) — not an all-clear.'
+    );
+    expect(section(text, 'Aurora at 64.84, -147.72')).toBe(FAIRBANKS_AURORA('64.84, -147.72'));
+    expect('isError' in result).toBe(false);
+  });
+
+  it('all three fail: isError true, each section carries its failure line', async () => {
+    const { swpc } = source({ grid: new Error('g'), kp: new Error('k'), scales: new Error('s') });
+    const { result, text } = await run(FAIRBANKS, swpc);
+    expect(result.isError).toBe(true);
+    expect(text).toBe(
+      [
+        '# Space Weather',
+        '## Geomagnetic Activity Now\n\nCould not be retrieved (k; s) — not an all-clear.',
+        '## 3-Day Kp Outlook (UTC days)\n\nCould not be retrieved (k) — not an all-clear.',
+        '## Aurora at 64.84, -147.72\n\nCould not be retrieved (g) — not an all-clear.',
+        SOURCE
+      ].join('\n\n')
+    );
+    expect(text).not.toMatch(/no aurora|quiet|no storm/i);
+  });
+
+  it('all three fail through a location_name call: the location line stays on top of the error block', async () => {
+    const { swpc } = source({ grid: new Error('g'), kp: new Error('k'), scales: new Error('s') });
+    const saved = store({ home: { name: 'Fairbanks, AK', latitude: 64.84, longitude: -147.72 } });
+    const result = await handleGetSpaceWeather({ location_name: 'home' }, swpc, saved, geocoder().service, NOW);
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text.startsWith('**Location:** home (64.8400, -147.7200)\n\n# Space Weather')).toBe(true);
+  });
+});
+
+describe('get_space_weather — logging and caller audience', () => {
+  it('an error the service already logged earns no handler warn', async () => {
+    const errors = [new Error('g'), new Error('k'), new Error('s')];
+    errors.forEach(markLogged);
+    const { swpc } = source({ grid: errors[0], kp: errors[1], scales: errors[2] });
+    await run(FAIRBANKS, swpc);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('an unlogged failure earns exactly one warn per failed input, with no coordinate, place or message', async () => {
+    const secret = 'SECRET-MESSAGE-TEXT';
+    const { swpc } = source({ grid: new TypeError(secret), kp: new Error(secret), scales: new Error(secret) });
+    const geo = geocoder('Fairbanks, Alaska', 64.8437, -147.7231);
+    await handleGetSpaceWeather({ city_name: 'Fairbanks' }, swpc, store(), geo.service, NOW);
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn.mock.calls.map((call) => (call[1] as { section: string }).section).sort()).toEqual(['aurora', 'kp', 'scales']);
+    expect(warn.mock.calls.find((call) => (call[1] as { section: string }).section === 'aurora')?.[1]).toEqual({
+      service: 'SWPC',
+      section: 'aurora',
+      errorClass: 'TypeError'
+    });
+    const logged = JSON.stringify(warn.mock.calls);
+    for (const token of [secret, 'Fairbanks', '64.8', '147.7', '64.84', '-147.72', '65', '148']) {
+      expect(logged, token).not.toContain(token);
+    }
+  });
+
+  it('a partial failure warns once for the failed input only', async () => {
+    const { swpc } = source({ scales: new Error('s') });
+    await run(FAIRBANKS, swpc);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][1]).toEqual({ service: 'SWPC', section: 'scales', errorClass: 'Error' });
+  });
+
+  it('a remote caller sees the fixed sentence for a runtime error, never its text', async () => {
+    const leak = new TypeError('Cannot read properties of undefined (reading /srv/weather/x)');
+    const { swpc } = source({ grid: leak });
+    const result = await runWithCallerAudience(true, () =>
+      handleGetSpaceWeather(FAIRBANKS, swpc, store(), geocoder().service, NOW)
+    );
+    const aurora = section(result.content[0].text, 'Aurora at 64.84, -147.72');
+    expect(aurora).toBe(
+      `## Aurora at 64.84, -147.72\n\nCould not be retrieved (${REMOTE_INTERNAL_ERROR_MESSAGE}) — not an all-clear.`
+    );
+    expect(aurora).not.toContain('/srv/weather/x');
+  });
+
+  it('a local caller sees the error text unchanged', async () => {
+    const { swpc } = source({ grid: new TypeError('local detail') });
+    const { text } = await run(FAIRBANKS, swpc);
+    expect(section(text, 'Aurora at 64.84, -147.72')).toBe(
+      '## Aurora at 64.84, -147.72\n\nCould not be retrieved (local detail) — not an all-clear.'
+    );
+  });
+});

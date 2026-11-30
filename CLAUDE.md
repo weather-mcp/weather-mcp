@@ -68,6 +68,8 @@ src/
 │   │                                #   pre-filter, Census county gate, garnish (never rejects, one warn per failure), started before the source arms
 │   ├── snowpackSection.ts           # get_current_conditions' SNOTEL section: box gate, nearest site within 25 km, season gate; silent omit + one warn
 │   │                                #   per failure (the service's when it logged), never rejects; appended below the footer on every path; not in the summary
+│   ├── spaceWeatherHandler.ts       # get_space_weather: Kp now + NOAA G scale, complete-day Kp outlook, OVATION overhead probability at the nearest cell + darkness;
+│   │                                #   three fetches concurrent, each failure one not-an-all-clear line; isError only when all three fail
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers)
@@ -94,6 +96,7 @@ src/
 │   ├── cpc.ts               # NOAA Climate Prediction Center — the ENSO diagnostic discussion page, raw HTML cached whole (parsed by utils/ensoStatus.ts); never retried; garnish
 │   ├── usdm.ts              # US Drought Monitor county statistics (cumulative, 35-day window, FIPS only) and the Census geographies county lookup (coordinate at 4 dp); garnish: no retry, fixed messages, logs { service, status, code }; parsed rows and the not-covered null cached
 │   ├── snotel.ts            # USDA NRCS AWDB — SNOTEL active-site list (whole, cached) and one site's 8-day WTEQ/SNWD with medians; only the station triplet is sent, never a coordinate; never retried
+│   ├── swpc.ts              # NOAA Space Weather Prediction Center — OVATION aurora grid, planetary Kp (observed/estimated/predicted) and NOAA scales; three global files, no coordinate sent; parsed values cached; never retried
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records
 │   ├── ncei.ts              # NCEI climate normals (optional token, US)
@@ -141,7 +144,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, drought line, snowpack section) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, drought line, snowpack section, space weather sections) to skip their own warn (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
 │   ├── timezone.ts          # Local-time formatting, formatObservationAge
@@ -174,6 +177,7 @@ src/
 │   │                        #   qualification, the tropical cyclone line (pure; unwired)
 │   ├── droughtMonitor.ts    # US Drought Monitor: Census county-FIPS parse, USDM cumulative-row parse (by field name, non-increasing D0-D4, 16-row cap refuses), 35-day window, worst category from categorical display values (derived from cumulative), 28-day trend, 14-day staleness, the drought line (pure)
 │   ├── snowpack.ts          # SNOTEL: superset box, station-list parse by field name (cap; a trimmed list names no site), nearest site within 25 km, 8-day window, WTEQ/SNWD parse by elementCode (latest usable day), season gate, section copy (pure)
+│   ├── spaceWeather.ts      # NOAA SWPC: OVATION grid parse (cap refuses, cells validated, 255 = no value), nearest 1° cell across 0/360, Kp rows by field name (now = latest non-predicted block containing now; complete predicted UTC days), scales classified by shape, NOAA G words, section copy (pure)
 │   ├── strikeBuffer.ts      # Blitzortung message parser (size, JSON, typed coordinates/time, future skew) and the bounded strike buffer (pure)
 │   └── version.ts
 ├── config/
@@ -210,7 +214,7 @@ src/
 9. **The HTTP entry's stage stack is ordered, and the order is the security model.** `src/server/httpApp.ts` builds, in this order: `GET /healthz` (constant body, ahead of host validation so a proxy probe answers) → the SDK's host-header validation → `mcpAuthMetadataRouter` (RFC 9728, unauthenticated) → on the MCP route, every method: access log → missing-token classifier → `requireBearerAuth` → `POST` only: `express.json` with a 256 KB limit → a fresh `Server` and stateless transport per request → any other method 405 → a final error handler, so express never reaches its default handler (which prints `err.stack`). A new middleware goes into that order, or its plan says why
 10. **Prompts are pure text templates.** `src/server/prompts.ts` builds the three MCP prompts and the `instructions` string with no I/O; the factory lists a prompt only when every tool it directs is enabled. A prompt never calls a tool or an upstream, so it runs outside the tool budget, and its wording never says a tool checks, monitors or guarantees alerts (a test locks that)
 
-## Key Features (18 MCP Tools)
+## Key Features (19 MCP Tools)
 
 All location-based tools accept coordinates, a saved `location_name`, or a
 free-text `city_name` (geocoded on demand) — see [Currently Supported Tools](#currently-supported-tools).
@@ -233,6 +237,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 13. **get_wildfire_info** - NIFC named incidents in the US, NASA FIRMS satellite heat detections elsewhere; `source` override, no cross-fallback
 14. **save_location** / 15. **list_saved_locations** / 16. **get_saved_location** / 17. **remove_saved_location** - Saved-location management
 18. **get_aviation_weather** - Aviation weather for an ICAO `station` or a location (never both): SIGMETs and G-AIRMETs whose area contains the point, the TAF (own or nearest, raw + decoded by field name), the TAF airport's raw METAR, PIREPs within 100 nm / 3 h; aviation units and Zulu times whatever the unit settings; hazards are contract (a failed, empty, oversize, cycle-changing or untestable feed is never "none"), METAR and PIREPs garnish; G-AIRMETs contiguous US only; `full`/`all` presets; not reached by `get_weather_summary`
+19. **get_space_weather** - NOAA SWPC space weather at a location: planetary Kp for the current 3-hour period (observed or estimated; an ended or missing period is stated, never quiet) with NOAA's published G scale, a max-Kp outlook per complete predicted UTC day with NOAA's forecast G scale, and the OVATION probability of aurora overhead at the nearest 1° cell with a local darkness line (Sun below −12°); three global files, no coordinate sent, never retried; three independent sections, each failure a "not an all-clear" line, `isError` only when all three files fail; no visibility verdict, cloud cover excluded; UTC times; `full`/`all` presets (aliases `space_weather`, `aurora`, `kp`); not reached by `get_weather_summary`
 
 ## Development Guidelines
 
@@ -588,6 +593,8 @@ via `src/utils/unitFormat.ts`.
 - **SNOTEL site data (`snotelData`):** 3 hours (8 daily values with medians; the latest day often lags a day; the key carries the UTC end date; a site with no data is cached as a null sentinel)
 - **SEAS5 seasonal anomalies (`seasonal`):** 12 hours (the model runs monthly; the not-covered null shares the key and TTL)
 - **CPC ENSO discussion page (`ensoStatus`):** 6 hours (raw page cached whole; CPC updates it monthly, on the second Thursday)
+- **SWPC OVATION aurora grid (`swpcAurora`):** 5 minutes (parsed grid cached whole; NOAA refreshes the nowcast every few minutes)
+- **SWPC planetary Kp and NOAA scales (`swpcKp`, `swpcScales`):** 15 minutes (parsed files cached whole; Kp periods are 3 hours)
 - Newer entries (normals, Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
 
 ### Cache Implementation
@@ -760,6 +767,7 @@ tools use to skip the reverse-geocode lookup.
 - ✅ `get_lightning_activity`, `get_river_conditions`, `get_wildfire_info`
 - ✅ `get_weather_summary` (composite; resolves once, fans out to the above)
 - ✅ `get_aviation_weather` (or an ICAO `station` instead, never both; the summary does not reach it)
+- ✅ `get_space_weather` (the location picks the aurora grid cell and the darkness line; the summary does not reach it)
 
 ## Common Tasks
 
@@ -855,7 +863,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.53.0 — Production Ready ✅
-- **Test Coverage:** 8,954 tests, 100% pass rate
+- **Test Coverage:** 9,130 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

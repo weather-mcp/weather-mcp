@@ -67,6 +67,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NOAA Climate Prediction Center', ['cpc.ts'], ['www.cpc.ncep.noaa.gov']),
   entry('US Drought Monitor', ['usdm.ts'], ['usdmdataservices.unl.edu']),
   entry('USDA NRCS SNOTEL', ['snotel.ts'], ['wcc.sc.egov.usda.gov']),
+  entry('NOAA Space Weather Prediction Center', ['swpc.ts'], ['services.swpc.noaa.gov']),
 ]);
 
 // Semicolons, not commas: several provider labels contain commas.
