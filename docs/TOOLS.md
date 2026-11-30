@@ -270,6 +270,7 @@ reason it strips `compare_models`.
 - Per-day ensemble confidence, interquartile bands, and wet-member fractions instead of a single forecast (when `ensemble_spread=true`)
 - Snow and ice accumulation forecasts (when available)
 - Per-day heat-stress and frostbite lines, automatically, on the Open-Meteo forecast path (see [Forecast heat stress and frostbite](#forecast-heat-stress-and-frostbite))
+- A precipitation-type line, automatically, on Open-Meteo forecast days with snow or a freezing-drizzle / freezing-rain weather code (see [Precipitation type line](#precipitation-type-line))
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NWS forecast discussion (when `include_discussion=true`)
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
@@ -1286,6 +1287,23 @@ or frostbite risk. There is no parameter, and nothing is shown in moderate weath
   inputs.
 - **Absence is not an all-clear.** The lines are positive assertions only. If the hourly request
   fails, the forecast renders without them, and nothing says so.
+
+## Precipitation type line
+
+On the Open-Meteo daily forecast, a day that is forecast to have snow, or whose weather code is
+freezing drizzle or freezing rain, gets one line beneath `**Precipitation:**`:
+
+`**Precipitation Type:** snow 2.3 in, rain 0.10 in — freezing rain possible`
+
+- **Parts.** Snow is the day's snowfall in inches (imperial) or centimetres (metric). Rain is rain
+  plus showers in inches or millimetres. A part that rounds to zero is left out, so a trace of snow
+  can show in one unit system and not the other.
+- **Freezing.** "freezing drizzle possible" or "freezing rain possible" comes from the day's
+  dominant weather code (WMO 56/57 or 66/67). It is a possibility, not a measured amount.
+- **When.** Only on days with snow or a freezing code. Rain-only and dry days look exactly as
+  before. Hourly forecasts do not show it.
+- **Where.** The Open-Meteo forecast path, including `get_weather_summary`'s forecast section on
+  that path. NOAA-served US forecasts quantify snow and ice in their own winter section instead.
 
 ## SPC convective outlook line
 
