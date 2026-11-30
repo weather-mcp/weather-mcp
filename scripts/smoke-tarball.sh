@@ -33,7 +33,7 @@ fi
 BIN="$WORK/consumer/node_modules/.bin"
 
 # shellcheck disable=SC2207
-BASIC=($(node -e "import('$ROOT/scripts/lib/derived-facts.mjs').then(m => console.log(m.basicPresetNames().join(' ')))"))
+BASIC=($(node -e "import(require('node:url').pathToFileURL(process.argv[1]).href).then(m => console.log(m.basicPresetNames().join(' ')))" "$ROOT/scripts/lib/derived-facts.mjs"))
 
 set +e
 STDIO_OUT=$(env -i PATH="$PATH" HOME="$WORK/home" ENABLED_TOOLS=basic \
@@ -48,10 +48,10 @@ fi
 TOOLS=${STDIO_OUT#ok }
 
 set +e
-env -i PATH="$PATH" HOME="$WORK/home" timeout 15 "$BIN/weather-mcp-http" >"$WORK/http.out" 2>"$WORK/http.err"
+env -i PATH="$PATH" HOME="$WORK/home" timeout -k 5 15 "$BIN/weather-mcp-http" >"$WORK/http.out" 2>"$WORK/http.err"
 HTTP_RC=$?
 set -e
-if [ "$HTTP_RC" -eq 124 ]; then
+if [ "$HTTP_RC" -eq 124 ] || [ "$HTTP_RC" -eq 137 ]; then
   echo "smoke-tarball: weather-mcp-http hung (killed after 15 s)" >&2
   cat "$WORK/http.err" >&2
   exit 1

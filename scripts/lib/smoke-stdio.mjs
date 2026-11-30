@@ -81,6 +81,9 @@ send({
 });
 const init = await awaitReply(1, 'initialize');
 if (init.error) fail(`initialize returned an error: ${JSON.stringify(init.error)}`);
+if (!init.result || typeof init.result.protocolVersion !== 'string' || typeof init.result.serverInfo !== 'object' || init.result.serverInfo === null) {
+  fail(`initialize reply has no result with protocolVersion and serverInfo: ${JSON.stringify(init)}`);
+}
 send({ jsonrpc: '2.0', method: 'notifications/initialized' });
 send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
 const list = await awaitReply(2, 'tools/list');
@@ -91,10 +94,15 @@ const got = new Set(tools.map((t) => t.name));
 const want = new Set(expected);
 const missing = [...want].filter((n) => !got.has(n));
 const extra = [...got].filter((n) => !want.has(n));
+if (tools.length !== expected.length) {
+  fail(`tools/list returned ${tools.length} rows, expected ${expected.length} (a duplicate or missing row)`);
+}
 if (missing.length > 0 || extra.length > 0) {
   fail(`tool set differs; missing: [${missing.join(', ')}] extra: [${extra.join(', ')}]`);
 }
 
+// The real entry shuts down only on stdin EOF; exiting before it is a failure, not a pass.
+if (exited) fail(`child exited before stdin EOF (code ${exited.code}, signal ${exited.signal})`);
 const closed = new Promise((resolve) => {
   finish = resolve;
   if (exited) resolve();
