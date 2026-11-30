@@ -83,6 +83,9 @@ function htmlToText(html: string): string {
     // An unclosed script or style block drops to the end of the input.
     .replace(/<(script|style)\b[\s\S]*$/i, '');
   const stripped = withoutBlocks
+    // A newline in HTML source is whitespace, not a line break: the live page wraps the
+    // status across source lines inside one paragraph. Only block tags end a line.
+    .replace(/\s+/g, ' ')
     .replace(/<\/?(?:p|br|div|td|tr|li|h[1-6])\b[^>]*>/gi, '\n')
     .replace(/<[^>]*>/g, '');
   return decodeEntities(stripped)

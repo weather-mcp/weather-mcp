@@ -149,3 +149,28 @@ describe('parseEnsoStatus / formatEnsoLine', () => {
     expect(parseEnsoStatus(html)).toEqual({ status: 'Not Active', synopsis: 'first second' });
   });
 });
+
+describe('parseEnsoStatus on the live CPC markup (2026-11-30)', () => {
+  // Verbatim shape of ensodisc.shtml: the status and synopsis are wrapped across source
+  // lines inside one paragraph, so a source newline must not end the line.
+  const LIVE = `<p><strong>ENSO Alert System Status: </font>
+<a href="./enso-alert-readme.shtml" class="homepagelinks">
+<font face="verdana,arial,serif" size="2">
+<span style="color:red">El Ni&ntilde;o Advisory</span>
+</strong></font></a></p>
+									<p align="justify"><font face="verdana,arial" size="2">
+<u>Synopsis:</u>&nbsp;<strong>
+El Ni&ntilde;o continues to strengthen, with a strong-to-very strong El Ni&ntilde;o likely through January-March 2027 (remaining greater than a 79&#37; chance).
+</strong></font></p>
+									<font face="verdana,arial" size="2">`;
+
+  it('reads the status and synopsis across source newlines', () => {
+    const parsed = parseEnsoStatus(LIVE);
+    expect(parsed).toEqual({
+      status: 'El Ni\u00f1o Advisory',
+      synopsis:
+        'El Ni\u00f1o continues to strengthen, with a strong-to-very strong El Ni\u00f1o likely through January-March 2027 (remaining greater than a 79% chance).',
+    });
+  });
+});
+
