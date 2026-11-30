@@ -42,7 +42,7 @@ src/
 │   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level and buoy: three parts fetched
 │   │                                #   concurrently, never rejects; per-part failure line; coverage line only when all three read their lists and found nothing
 │   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor + outlines,
-│   │                                #   no-coverage note off the GOES disks, outlines best-effort)
+│   │                                #   no-coverage note off the GOES disks; outlines best-effort on radar and satellite)
 │   ├── lightningHandler.ts
 │   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / Open-Meteo Flood (elsewhere)
 │   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere)
