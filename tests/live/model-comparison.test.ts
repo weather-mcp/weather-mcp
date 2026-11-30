@@ -12,18 +12,17 @@
  * tests/live/ (almanac.test.ts, global-fire-weather.test.ts,
  * global-rivers.test.ts, global-wildfire.test.ts, safety-hazards.test.ts).
  *
- * Tolerant of live-network flake by design: the live call is wrapped in a
- * try/catch that logs and passes on a transport failure (DNS, timeout, rate
- * limit, service unavailable) rather than failing the suite. **Assertion
- * failures are deliberately re-thrown** — a successful response whose shape
- * is wrong means the upstream `models=` contract changed, which is exactly
- * what this canary exists to catch. This is a deliberate narrowing of the
- * blanket catch used by the sibling live files, which would swallow a real
- * regression as if it were a network blip.
+ * Per GOTCHAS G9 the try holds only the live call. Its catch logs and passes
+ * only when `isOpenMeteoTransportFailure` classifies the failure (the
+ * service's own fixed unavailable / rate-limit text) and rethrows anything
+ * else. Every `expect` runs after the try/catch — a successful response whose
+ * shape is wrong means the upstream `models=` contract changed, which is
+ * exactly what this canary exists to catch.
  */
 
 import { describe, it, expect } from 'vitest';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
 import { COMPARISON_MODELS } from '../../src/utils/modelComparison.js';
 
 /** Denver, CO — a stable, well-covered land location (major city, mid-latitude, not open ocean or polar). */
@@ -38,9 +37,21 @@ describe('Model comparison integration — live smoke test (tolerant of network 
     const openMeteoService = new OpenMeteoService();
     openMeteoService.clearCache();
 
+    let response: Awaited<ReturnType<OpenMeteoService['getModelComparison']>> | undefined;
     try {
-      const response = await openMeteoService.getModelComparison(DENVER_LAT, DENVER_LON, 7);
+      response = await openMeteoService.getModelComparison(DENVER_LAT, DENVER_LON, 7);
+    } catch (error) {
+      // G9: skip only on the service's own transport failures; rethrow the rest.
+      if (!isOpenMeteoTransportFailure(error)) {
+        throw error;
+      }
+      console.warn(
+        '\n=== Live model-comparison smoke test skipped (transport failure) ===\n',
+        error instanceof Error ? error.message : String(error)
+      );
+    }
 
+    if (response !== undefined) {
       // Shape: non-empty daily.time (D3 validator's baseline requirement).
       expect(Array.isArray(response.daily.time)).toBe(true);
       expect(response.daily.time.length).toBeGreaterThan(0);
@@ -74,20 +85,6 @@ describe('Model comparison integration — live smoke test (tolerant of network 
       console.log(`Days returned: ${response.daily.time.length}`);
       console.log(
         `Models with suffixed temperature key: ${modelsWithTemperatureKey}/${NON_REFERENCE_MODELS.length}; with non-null data: ${modelsWithData}/${NON_REFERENCE_MODELS.length}`
-      );
-    } catch (error) {
-      // A failed assertion above is a real contract breach — the upstream
-      // shape changed — so it must still turn the suite red. A blanket catch
-      // (the shape used by the sibling live files) would swallow it and log a
-      // genuine regression as a network blip, leaving a test that can never
-      // fail. Only transport failures are tolerated here.
-      if (error instanceof Error && (error.name === 'AssertionError' || 'matcherResult' in error)) {
-        throw error;
-      }
-      // Tolerant of live-network flake: log and pass rather than fail the suite.
-      console.warn(
-        '\n=== Live model-comparison smoke test skipped (network error) ===\n',
-        error instanceof Error ? error.message : String(error)
       );
     }
   });

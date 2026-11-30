@@ -316,7 +316,12 @@ parser look healthy.
 **Verify:** `grep -n 'TransportFailure\|throw' tests/live/national-cap-alerts.test.ts`,
 and confirm no `catch` block in that file contains `expect(`. Same for
 `tests/live/lightning-broker-smoke.test.ts`, `tests/live/japan-alerts.test.ts`
-and `tests/live/international-alerts.test.ts`.
+and `tests/live/international-alerts.test.ts`, and (since 2026-11-30) for
+`global-rivers`, `global-fire-weather`, `model-comparison`, `ensemble-spread`, `almanac`,
+`metar`, `imagery-composite` and `aviation-weather` under `tests/live/`; `global-wildfire`
+has no catch and classifies the handler's rendered `Error details:` line instead. Their
+classifiers are `tests/helpers/liveServiceTransport.ts`, locked offline by
+`tests/unit/live-service-transport.test.ts`.
 
 **Evidence:** 2026-08-23 (`2d564ef`) — the shape being avoided is
 `tests/integration/international-alerts.test.ts:299-325`, which puts its
@@ -325,6 +330,10 @@ and `tests/live/international-alerts.test.ts`.
 `tests/live/international-alerts.test.ts`, and its two live tests skip only on
 exact per-service transport strings from `tests/helpers/liveAlertTransport.ts`,
 locked offline by `tests/unit/live-alert-transport.test.ts` (`a38fea8`).
+Extended 2026-11-30 (live-transport-classifiers, `f793c62`, `973ec8d`, `654ce2b`, `fad2293`,
+`d662f0d`): nine more live files migrated to per-service classifiers. The fire-weather test's
+Fosberg regex had no `u` flag and could never match, and the tolerant catch had logged that
+assertion failure as a network skip since v1.36.1.
 
 **Status:** active.
 

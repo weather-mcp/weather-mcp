@@ -36,6 +36,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
 import type {
   OpenMeteoForecastResponse,
   OpenMeteoCurrentWeather,
@@ -229,8 +230,9 @@ describe('Global fire weather integration — live keyless smoke test (tolerant 
     const openMeteoService = new OpenMeteoService();
     openMeteoService.clearCache();
 
+    let result: Awaited<ReturnType<typeof handleGetCurrentConditions>> | undefined;
     try {
-      const result = await handleGetCurrentConditions(
+      result = await handleGetCurrentConditions(
         {
           latitude: SYDNEY_LAT,
           longitude: SYDNEY_LON,
@@ -242,7 +244,18 @@ describe('Global fire weather integration — live keyless smoke test (tolerant 
         undefined as never, // locationStore unused — explicit coordinates short-circuit resolution
         undefined as never // geocodingService unused for the same reason
       );
+    } catch (error) {
+      // G9: skip only on the service's own transport failures; rethrow the rest.
+      if (!isOpenMeteoTransportFailure(error)) {
+        throw error;
+      }
+      console.warn(
+        '\n=== Live Open-Meteo fire-weather smoke test skipped (transport failure) ===\n',
+        error instanceof Error ? error.message : String(error)
+      );
+    }
 
+    if (result !== undefined) {
       expect(result.content).toHaveLength(1);
       const text = result.content[0].text;
 
@@ -252,7 +265,7 @@ describe('Global fire weather integration — live keyless smoke test (tolerant 
 
       // Either the index rendered, or (rarely) an input was missing — both
       // are legitimate live outcomes; assert one of the two known shapes.
-      const hasIndexLine = /\*\*[🟢🟡🟠🔴] Fosberg Fire Weather Index:\*\* \d+ \((Low|Moderate|High|Extreme)\)/.test(
+      const hasIndexLine = /\*\*[🟢🟡🟠🔴] Fosberg Fire Weather Index:\*\* \d+ \((Low|Moderate|High|Extreme)\)/u.test(
         text
       );
       const hasUnavailableNote = text.includes('⚠️ Fire weather inputs unavailable for this location.');
@@ -268,12 +281,6 @@ describe('Global fire weather integration — live keyless smoke test (tolerant 
       console.log('\n=== Live Open-Meteo fire-weather smoke test: Sydney, Australia ===');
       console.log(`Response length: ${text.length} chars`);
       console.log(`Index line present: ${hasIndexLine}`);
-    } catch (error) {
-      // Tolerant of live-network flake: log and pass rather than fail the suite.
-      console.warn(
-        '\n=== Live Open-Meteo fire-weather smoke test skipped (network error) ===\n',
-        error instanceof Error ? error.message : String(error)
-      );
     }
   });
 });

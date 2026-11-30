@@ -29,12 +29,13 @@
  * https://aviationweather.gov/api/data/metar endpoint — a fresh
  * `AviationWeatherService` instance with no mocking applied at all, so it is
  * unaffected by Block 1's instance-scoped spies — so this file makes live
- * network calls. It follows the tolerant-of-live-network convention used by
+ * network calls. It follows the G9 convention used by
  * tests/live/global-rivers.test.ts and tests/live/almanac.test.ts:
  * the `live` project's timeout governs, shape-only assertions (never a specific
- * temperature or station), and the test catches and logs a network error
- * instead of letting it fail — this file never turns the suite red on a
- * flaky connection. The endpoint is known to be flaky: a sustained burst
+ * temperature or station), and the Puget Sound test skips (logs and passes) only
+ * when `isAviationWeatherTransportFailure` classifies the failure; anything else
+ * is rethrown, and an empty answer for a box with known coverage is logged, not
+ * looped over. The endpoint is known to be flaky: a sustained burst
  * returned HTML 502 during design verification (see the "Verified API
  * contract" section of docs/metar-plan.md and
  * src/services/aviationWeather.ts's header comment).
@@ -52,6 +53,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { AviationWeatherService } from '../../src/services/aviationWeather.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { isAviationWeatherTransportFailure } from '../helpers/liveServiceTransport.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
@@ -460,42 +462,51 @@ describe('METAR current conditions — live smoke test (tolerant of network flak
   it('fetches real METAR station observations for a bbox with known coverage (Puget Sound)', async () => {
     const aviationWeatherService = new AviationWeatherService();
 
+    let stations: Awaited<ReturnType<AviationWeatherService['getMetarsInBoundingBox']>> | undefined;
     try {
       // Same Pacific NW box CAPTURED_STATIONS was drawn from — reliable
       // coverage without depending on any exact station or value.
-      const stations = await aviationWeatherService.getMetarsInBoundingBox({
+      stations = await aviationWeatherService.getMetarsInBoundingBox({
         minLat: 46.5,
         minLon: -123.5,
         maxLat: 48.5,
         maxLon: -121.5
       });
-
-      expect(Array.isArray(stations)).toBe(true);
-
-      // Shape, not values — station identity, conditions, and exact counts
-      // change constantly; the golden-value/mixed-type tests live in
-      // tests/unit/metar-service.test.ts and tests/unit/metar-parsing.test.ts.
-      for (const station of stations) {
-        expect(typeof station.icaoId).toBe('string');
-        expect(station.icaoId.length).toBeGreaterThan(0);
-        expect(typeof station.lat).toBe('number');
-        expect(typeof station.lon).toBe('number');
-        expect(typeof station.rawOb).toBe('string');
-        expect(station.rawOb.length).toBeGreaterThan(0);
-        expect(typeof station.obsTime).toBe('number');
-        expect(Number.isFinite(station.obsTime)).toBe(true);
-      }
-
-      console.log('\n=== Live METAR smoke test: Puget Sound bbox ===');
-      console.log(`${stations.length} station(s) returned`);
     } catch (error) {
-      // Tolerant of live-network flake: log and pass rather than fail the
-      // suite. The endpoint is known to burst-fail with an HTML 502 (see the
-      // file header and docs/metar-plan.md's "Verified API contract").
-      console.warn(
-        '\n=== Live METAR smoke test skipped (network error) ===\n',
-        error instanceof Error ? error.message : String(error)
-      );
+      // Skip only on a classified transport failure (G9); anything else is a real fault.
+      if (isAviationWeatherTransportFailure(error)) {
+        console.warn(
+          '\n=== Live METAR smoke test skipped (transport failure) ===\n',
+          error instanceof Error ? error.message : String(error),
+          (error as { userMessage?: unknown }).userMessage
+        );
+        return;
+      }
+      throw error;
+    }
+
+    expect(Array.isArray(stations)).toBe(true);
+
+    console.log('\n=== Live METAR smoke test: Puget Sound bbox ===');
+    console.log(`${stations.length} station(s) returned`);
+
+    if (stations.length === 0) {
+      console.log('Live METAR smoke test: upstream returned 0 stations for a box with known coverage');
+      return;
+    }
+
+    // Shape, not values — station identity, conditions, and exact counts
+    // change constantly; the golden-value/mixed-type tests live in
+    // tests/unit/metar-service.test.ts and tests/unit/metar-parsing.test.ts.
+    for (const station of stations) {
+      expect(typeof station.icaoId).toBe('string');
+      expect(station.icaoId.length).toBeGreaterThan(0);
+      expect(typeof station.lat).toBe('number');
+      expect(typeof station.lon).toBe('number');
+      expect(typeof station.rawOb).toBe('string');
+      expect(station.rawOb.length).toBeGreaterThan(0);
+      expect(typeof station.obsTime).toBe('number');
+      expect(Number.isFinite(station.obsTime)).toBe(true);
     }
   });
 

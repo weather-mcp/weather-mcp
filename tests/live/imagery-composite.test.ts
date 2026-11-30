@@ -45,9 +45,9 @@
  *
  * Block 2 (live smoke) makes real calls to RainViewer and NASA GIBS for one
  * location and only asserts the returned image block decodes to a
- * structurally valid 512×512 PNG. Per the tolerant-of-flake convention used
- * throughout this project's live integration tests: the network call itself
- * is wrapped so a connectivity/upstream failure (a thrown error, or the
+ * structurally valid 512×512 PNG. Per G9 the network call is wrapped so only a
+ * classified RainViewer transport failure (`isRainViewerTransportFailure`) is
+ * logged and skipped (any other thrown error is rethrown), and the
  * handler's own graceful degrade-to-text-only path when compositing fails
  * live) is logged and the test passes without asserting anything. Only a
  * *successful* image response that is structurally wrong — the wrong
@@ -61,6 +61,7 @@ import { PNG } from 'pngjs';
 import { handleGetWeatherImagery } from '../../src/handlers/weatherImageryHandler.js';
 import { rainViewerService } from '../../src/services/rainviewer.js';
 import { basemapService } from '../../src/services/basemap.js';
+import { isRainViewerTransportFailure } from '../helpers/liveServiceTransport.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { RainViewerResponse, ImageryContentBlock } from '../../src/types/imagery.js';
@@ -300,14 +301,16 @@ describe('Composited weather imagery — live smoke test (tolerant of network fl
         UNUSED as GeocodingService
       );
     } catch (error) {
-      // Tolerant of live-network flake: log and pass rather than fail the
-      // suite, matching tests/live/metar.test.ts and
-      // tests/live/global-rivers.test.ts.
-      console.warn(
-        '\n=== Live composite smoke test skipped (network error) ===\n',
-        error instanceof Error ? error.message : String(error)
-      );
-      return;
+      // Skip only on a classified RainViewer transport failure (G9); anything
+      // else is rethrown, matching tests/live/global-rivers.test.ts.
+      if (isRainViewerTransportFailure(error)) {
+        console.warn(
+          '\n=== Live composite smoke test skipped (transport failure) ===\n',
+          error instanceof Error ? error.message : String(error)
+        );
+        return;
+      }
+      throw error;
     }
 
     const imageBlock = result.content.find((block) => block.type === 'image') as

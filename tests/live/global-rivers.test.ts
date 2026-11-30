@@ -13,11 +13,11 @@
  *
  * Block 2 makes a **live** call to the real Flood API
  * (https://flood-api.open-meteo.com/v1/flood), so this file makes live
- * network calls. It follows the tolerant-of-live-network convention used by
- * tests/live/safety-hazards.test.ts (the `live` project's timeout governs,
- * shape-only assertions, not exact values) and goes one step further: the live block
- * catches and logs any network error instead of letting it fail, so this
- * file never turns the suite red on a flaky connection.
+ * network calls. Shape-only assertions, not exact values (the `live`
+ * project's timeout governs). Per GOTCHAS G9 the live block skips (logs and
+ * passes) only when `isOpenMeteoTransportFailure` classifies the failure;
+ * anything else is rethrown, and every `expect` runs after the try/catch, so
+ * a changed upstream shape turns the suite red.
  *
  * (Two other integration files — visualization-lightning.test.ts and
  * safety-hazards.test.ts — make live calls without that guard and are known
@@ -28,6 +28,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
 import { buildProbeGrid, PROBE_GRID_CENTER_INDEX } from '../../src/utils/riverDischarge.js';
 import type {
   OpenMeteoFloodResponse,
@@ -271,13 +272,25 @@ describe('Global river conditions — Open-Meteo Flood API (live smoke test)', (
     const openMeteoService = new OpenMeteoService();
     const grid = buildProbeGrid(51.5074, -0.1278); // London
 
+    let cells: Awaited<ReturnType<OpenMeteoService['getRiverDischarge']>> | undefined;
     try {
-      const cells = await openMeteoService.getRiverDischarge(
+      cells = await openMeteoService.getRiverDischarge(
         grid.map(p => p.latitude),
         grid.map(p => p.longitude),
         7
       );
+    } catch (error) {
+      // G9: skip only on the service's own transport failures; rethrow the rest.
+      if (!isOpenMeteoTransportFailure(error)) {
+        throw error;
+      }
+      console.warn(
+        '\n=== Live Flood API smoke test skipped (transport failure) ===\n',
+        error instanceof Error ? error.message : String(error)
+      );
+    }
 
+    if (cells !== undefined) {
       // Shape, not values — GloFAS discharge for the Thames varies day to day.
       expect(Array.isArray(cells)).toBe(true);
       expect(cells.length).toBe(9);
@@ -300,14 +313,6 @@ describe('Global river conditions — Open-Meteo Flood API (live smoke test)', (
 
       console.log(`\n=== Live Flood API: London probe grid ===`);
       console.log(`${cells.length} cells returned; center discharge unit: ${cells[PROBE_GRID_CENTER_INDEX]?.daily_units?.river_discharge ?? 'n/a'}`);
-    } catch (error) {
-      // Tolerant of live-network flake, same spirit as safety-hazards.test.ts —
-      // but this file goes further and never lets the failure turn the suite
-      // red: log it and move on rather than letting the assertion/timeout fail.
-      console.warn(
-        '\n=== Live Flood API smoke test skipped (network error) ===\n',
-        error instanceof Error ? error.message : String(error)
-      );
     }
   });
 });

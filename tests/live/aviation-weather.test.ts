@@ -3,10 +3,10 @@
  * (stationinfo, taf, sigmet, gairmet, pirep), run by `npm run test:live` only.
  *
  * Each test calls the real service class, so the service's own URL templates, headers and
- * parsing are what is probed (G178). A test skips (logs and passes) only when the call throws
- * `ServiceUnavailableError`: timeouts, failed connections and 502/503/504 all map to it (R4).
- * The class is the signal, never the message text, which is always the generic
- * `AviationWeather API is currently unavailable`. Anything else is rethrown, so a contract
+ * parsing are what is probed (G178). A test skips (logs and passes) only when
+ * `isAviationWeatherTransportFailure` classifies the error: a `ServiceUnavailableError` that
+ * carries a known cause (timeouts, failed connections, 502/503/504) or the fixed 429 text. A
+ * `ServiceUnavailableError` with no known cause is rethrown. Anything else is rethrown, so a contract
  * regression is never read as a network flake (G9). Every `expect` sits after the try/catch and
  * is guarded on the result being defined.
  *
@@ -15,7 +15,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { AviationWeatherService } from '../../src/services/aviationWeather.js';
-import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { isAviationWeatherTransportFailure } from '../helpers/liveServiceTransport.js';
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 
@@ -24,8 +24,9 @@ async function attempt<T>(label: string, call: () => Promise<T>): Promise<T | un
   try {
     return await call();
   } catch (error) {
-    if (error instanceof ServiceUnavailableError) {
-      console.log(`Live aviation ${label}: skipped, upstream unavailable (${error.userMessage})`);
+    if (isAviationWeatherTransportFailure(error)) {
+      const detail = (error as { userMessage?: unknown }).userMessage;
+      console.log(`Live aviation ${label}: skipped, upstream unavailable (${String(detail ?? (error as Error).message)})`);
       return undefined;
     }
     throw error;

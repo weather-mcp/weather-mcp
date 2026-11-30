@@ -8,7 +8,7 @@ Quick reference guide for the Weather MCP test suite.
 
 | Metric | Value |
 |--------|-------|
-| **Total Tests** | 8,091 |
+| **Total Tests** | 8,183 |
 | **Execution Time (`npm test`, offline)** | ~20 seconds |
 | **Execution Time (live, `npm run test:live`)** | several minutes, network-bound |
 
@@ -106,13 +106,16 @@ this code: a slow or refusing API, or a broker that blocks your IP. `npm test` d
 run them, so they cannot fail the gate, CI or a publish. A human reads the result of
 `npm run test:live` at release time.
 
-Six live files classify their errors (GOTCHAS G9): `lightning-broker-smoke`,
-`japan-alerts`, `national-cap-alerts`, `international-alerts`,
-`firms-product-freshness` and `aviation-weather` skip only on a transport failure and rethrow anything else,
-so a red result there is worth reading before re-running. The other live
-files still have tolerant catches that log any error, assertion failures included, as a
-network skip. A green result from one of them does not prove the upstream answered the
-expected shape. Read its log output.
+Every live file now either classifies its errors (GOTCHAS G9) or has no catch at all.
+A file that catches skips only on its service's own transport failure, matched exactly by
+`tests/helpers/liveServiceTransport.ts` or `tests/helpers/liveAlertTransport.ts` (both locked
+offline in `npm test`), or by its own fixed check (`spc-storm-reports`). Anything else,
+assertion failures included, fails the file red, so a red result is worth reading before
+re-running. `great-lakes-marine`, `safety-hazards` and `imagery` have no catch: any error fails
+them. One deliberate exception remains: `imagery-composite` passes without assertions when the
+handler degrades to text-only because compositing failed live; read its log line. A skipped
+test proves only its skip path, so read the log output of a green run before calling an upstream
+healthy (G175).
 
 ---
 
@@ -254,7 +257,7 @@ describe('Feature Name', () => {
 ## Test Metrics & Goals
 
 ### Current Performance
-- ✅ 8,091 total tests
+- ✅ 8,183 total tests
 - ✅ ~20s offline gate (`npm test`)
 
 ### Coverage Goals
