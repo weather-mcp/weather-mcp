@@ -22,7 +22,9 @@ obvious-looking code is wrong.
 literal in `src/index.ts`.
 
 **Rule:** run `npm run build` and read its output. Never infer build health
-from a passing test suite, and never commit on `npm test` alone.
+from a passing test suite, and never commit on `npm test` alone. The mirror case,
+a green `npm run build` over a test file that does not typecheck, is
+`npm run typecheck`'s job ([G103]).
 
 **Why:** Vitest transpiles each module itself and does not type-check, so
 `tsc` errors do not fail the suite. A syntax error in a tool description can
@@ -72,7 +74,7 @@ the rule is unchanged and only the path moved. **Verify line re-run 2026-09-18**
 `limit` description): all 74 `description:` strings in the file parse with a
 balanced closing quote and none carries an unescaped inner `'`. The replacement
 text was chosen apostrophe-free rather than escaped, per the rule. Related: [G1],
-and [G103] — the same file's *test* side is typechecked by nothing at all.
+and [G103] — the same file's *test* side is typechecked only by `npm run typecheck`, never by the build.
 
 ---
 
@@ -5811,27 +5813,32 @@ complete).
 
 ---
 
-## G103 — `tsconfig.json` includes only `src/`, so nothing in the gate typechecks a test file
+## G103 — `npm run typecheck` checks `tests/`, but a cast is still unchecked prose, and some files sit outside the program
 
 **Trigger:** writing or reviewing anything under `tests/` — most sharply a cast
 that stands in for a real type (`{ geocode: vi.fn() } as unknown as
 GeocodingService`), a fixture object built to match an upstream shape, or any
 use of `unknown` the repo's "no `any`" convention is meant to police.
 
-**Rule:** treat every type in a test file as **unchecked prose**. The compiler
-will not tell you a cast lies, a fixture is missing a required field, or an
-assertion compares two things that can never be equal. Where a test's
-correctness rests on a type, prove it by **mutation** — break the subject and
-watch the test go red — not by the fact that it compiled, because it never was
-compiled. If you want a real check on one file, run `npx tsc --noEmit` against
-it explicitly; the gate will not do it for you.
+**Rule (since 2026-11-29, `0451600`):** run `npm run typecheck` (`tsc -p
+tsconfig.eslint.json`); it checks `src/` and every test directory (`unit`,
+`integration`, `live`, `helpers`, `setup`) and is a gate step and a CI step. Two
+gaps remain, and the old rule still governs them. **A cast is unchecked prose:**
+`as unknown as <Service>` suppresses every structural check by construction, so
+where a test's correctness rests on a type, prove it by **mutation**, not by the
+fact that it compiled. **Files outside the program are not checked at all:**
+`scripts/**/*.mjs` (no `allowJs`; `scripts/lib/derived-facts.d.mts` is hand-written
+and nothing compares it with the `.mjs`), `vitest.config.ts` and `eslint.config.js`.
+A new test directory must be added to `tsconfig.eslint.json`'s `include`, or it
+falls outside both lint and typecheck.
 
 On TypeScript 7 (`typescript@7.0.2`, since 2026-09) a one-file `tsc` with flags
 fails with `TS5112` while `tsconfig.json` exists; pass `--ignoreConfig`:
 `npx tsc --noEmit --ignoreConfig --module Node16 --moduleResolution Node16 --target ES2022 --strict --skipLibCheck --types node,vitest tests/unit/<file>.test.ts`
 (exit 0 and no output on a clean file; 2026-09-27, `408a5ee`/`984df08`).
 
-**Why:** the two halves of the gate each decline the job, and neither says so.
+**Why (history; the first half is fixed):** before `npm run typecheck`, the two
+halves of the gate each declined the job, and neither said so.
 `tsconfig.json:27` is `"include": ["src/**/*"]`, so `npm run build` never reads
 `tests/` at all — `tsc` emits zero errors because it was never handed the file.
 Vitest then transpiles each module with esbuild, which strips types without
@@ -5856,15 +5863,15 @@ arrives at runtime, in whichever test happens to exercise that path.
 **Verify:**
 
 ```bash
-cp tests/unit/<any>.test.ts /tmp/backup.test.ts
-printf '\nconst deliberate: number = %s;\nvoid deliberate;\n' "'not a number'" >> tests/unit/<any>.test.ts
-npm run build; echo "build exit=$?"          # 0 — the file was never read
-npx vitest run tests/unit/<any>.test.ts      # green — esbuild strips, never checks
-cp /tmp/backup.test.ts tests/unit/<any>.test.ts
+f=tests/unit/<any>.test.ts; bak=$(mktemp); cp "$f" "$bak"; trap 'cp "$bak" "$f"; rm -f "$bak"' EXIT
+printf '\nconst deliberate: number = %s;\nvoid deliberate;\n' "'not a number'" >> "$f"
+npm run typecheck; echo "typecheck exit=$?"  # non-zero, names the file — the step is live
+npm run build;     echo "build exit=$?"      # 0 — the build still never reads tests/
 ```
 
-Two greens is the trap intact; a non-zero build exit means `include` was widened
-and this entry can be re-scoped or retired.
+A zero typecheck exit means the step was removed or the file left the program's
+`include`. Recorded 2026-11-29 (`0451600`): typecheck 1 (`TS2322` at the planted
+line), build 0, typecheck 0 after restore.
 
 **Evidence:** 2026-09-18 (`9f53c5f`, search-location-limit-bound T2). Raised as a
 "Surprise" by the executing subagent, which had followed
@@ -5893,7 +5900,11 @@ entry. Type a spy held across hooks as `MockInstance<typeof obj.method>` (vitest
 any new test file; a subagent that was told to may report "not typechecked" in its
 Surprises rather than doing it.
 
-**Status:** active. **Still intact after ESLint landed (2026-10-03, eslint-toolchain):**
+**Status:** active, re-scoped 2026-11-29 (test-typecheck-gate, `0451600`): the
+mechanical fix proposed below landed, reusing `tsconfig.eslint.json` instead of a
+new `tsconfig.test.json`. It exposed 166 errors in 39 test files on `d9ca5d8`, all
+fixed without an assertion change. What stays active is the cast and the
+out-of-program files. The history follows. **Still intact after ESLint landed (2026-10-03, eslint-toolchain):**
 `npm run lint` now reads `tests/`, but untyped — it parses, it does not typecheck — and
 `no-explicit-any` is deliberately off there because of this entry. **Since 2026-10-15
 (eslint-typed-rules, `92cf6d8`)** `npm run lint` type-*reads* `tests/` through
