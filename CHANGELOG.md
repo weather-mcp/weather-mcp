@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.45.1] - 2026-11-30
+
+A maintenance release with no change to anything the server does. The live upstream checks run before each release now fail when an upstream answers wrongly, instead of reporting it as a network hiccup.
+
 ### Changed
 
 - **Contributors only: every live smoke test now skips only on its service's own transport failure.** Nine files in `tests/live/` used to log any error, assertion failures included, as a network skip, so a green `npm run test:live` did not prove the upstreams answered. They now skip only on each service's exact timeout, connection or rate-limit text (one classifier per service, locked offline in `npm test`) and fail on anything else. This exposed one test that had never been able to pass: the fire-weather check, whose regex could not match an emoji. It is fixed. Nothing a user runs changes.
@@ -2801,7 +2805,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.1...HEAD
+[1.45.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.0...v1.45.1
 [1.45.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.1...v1.45.0
 [1.44.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.0...v1.44.1
 [1.44.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.43.0...v1.44.0
