@@ -156,9 +156,9 @@ const ACIS_ROWS: Row[] = [
   { label: '404 (regression)', reply: { status: 404, data: {} }, message: 'ACIS API returned status 404', transport: false },
   { label: '403 (regression)', reply: { status: 403, data: '' }, message: 'ACIS API returned status 403', transport: false },
   { label: '301 (regression)', reply: { status: 301, data: '' }, message: 'ACIS API returned status 301', transport: false },
-  { label: '200 malformed StnData', reply: { status: 200, data: {} }, message: 'Malformed ACIS StnData response for station id', transport: false },
-  { label: 'ECONNRESET (src finding S1)', reply: { code: 'ECONNRESET' }, message: 'connect ECONNRESET', transport: false },
-  { label: '500 with body message (src finding S1)', reply: { status: 500, data: { message: 'backend down' } }, message: 'backend down', transport: false },
+  { label: '200 malformed StnData', reply: { status: 200, data: {} }, message: 'Malformed ACIS StnData response', transport: false },
+  { label: 'ECONNRESET', reply: { code: 'ECONNRESET' }, message: 'Unable to connect to ACIS API', transport: true },
+  { label: '500 with body message', reply: { status: 500, data: { message: 'backend down' } }, message: 'ACIS API returned status 500', transport: true },
 ];
 
 const FIRMS_ROWS: Row[] = [
