@@ -1,0 +1,590 @@
+/**
+ * NOAA SWPC pure module: OVATION grid, Kp rows, scales, section copy.
+ *
+ * Fixtures were captured live in one batch at 2026-11-30T20:47Z with
+ *   curl -A 'weather-mcp/1.53.0 (+https://github.com/weather-mcp/weather-mcp)' \
+ *     https://services.swpc.noaa.gov/{products/noaa-planetary-k-index-forecast.json,
+ *     products/noaa-scales.json,json/ovation_aurora_latest.json}
+ * Kp (6,905 B) and scales (1,096 B) are byte-for-byte. The OVATION grid (920,347 B,
+ * Forecast Time 2026-11-30T21:52:00Z, 65,160 cells) is trimmed to the header fields
+ * verbatim plus every cell for lat 55..75 and -75..-55 and the cells (lon 267, lat 45)
+ * (Minneapolis) and (lon 147, lat -43) (Hobart):
+ *   keep = ([lon,lat]) => (lat>=55&&lat<=75)||(lat<=-55&&lat>=-75)||(lon===267&&lat===45)||(lon===147&&lat===-43)
+ *   JSON.stringify({ ...o, coordinates: o.coordinates.filter(keep) })
+ * Readings derived from the raw capture: Fairbanks cell (lon 212, lat 65) = 0, Tromso
+ * (19, 70) = 21, Minneapolis (267, 45) = 0, Hobart (147, -43) = 0. The rolling files will
+ * move on; every clock below is fixed (G67), and synthetic cases cover shapes the capture
+ * lacks (same-date observed/forecast entries with renamed keys, a tie, a partial day).
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import {
+  OVATION_MAX_CELLS,
+  OVATION_NO_VALUE,
+  KP_MAX_ROWS,
+  SwpcShapeError,
+  parseOvation,
+  ovationCellAt,
+  parseKpRows,
+  parseKpRowsWithSkips,
+  currentKp,
+  kpOutlookDays,
+  gScaleWordsForKp,
+  gScaleWordsForPublished,
+  parseScales,
+  formatGeomagneticSection,
+  formatOutlookSection,
+  formatAuroraSection,
+  formatSectionFailure,
+  type KpRow,
+  type OvationGrid
+} from '../../src/utils/spaceWeather.js';
+import { sunAltitudeDegrees, isSunUp } from '../../src/utils/astronomy.js';
+
+const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures');
+const load = (name: string): unknown => JSON.parse(readFileSync(join(dir, name), 'utf8'));
+const KP = load('swpc-kp-20261130.json');
+const SCALES = load('swpc-scales-20261130.json');
+const OVATION = load('swpc-ovation-20261130-trimmed.json');
+
+const NOW = Date.UTC(2026, 10, 30, 20, 47, 0);
+
+function header(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    'Observation Time': '2026-11-30T20:38:00Z',
+    'Forecast Time': '2026-11-30T21:52:00Z',
+    'Data Format': '[Longitude, Latitude, Aurora]',
+    type: 'MultiPoint',
+    ...extra
+  };
+}
+
+function fullCells(): number[][] {
+  const cells: number[][] = [];
+  for (let lon = 0; lon < 360; lon += 1) {
+    for (let lat = -90; lat <= 90; lat += 1) {
+      cells.push([lon, lat, (lon + lat + 90) % 100]);
+    }
+  }
+  return cells;
+}
+
+describe('parseOvation', () => {
+  it('parses the trimmed live fixture and reads Fairbanks and Tromso', () => {
+    const grid = parseOvation(OVATION);
+    expect(grid.observationTimeMs).toBe(Date.UTC(2026, 10, 30, 20, 38));
+    expect(grid.forecastTimeMs).toBe(Date.UTC(2026, 10, 30, 21, 52));
+    expect(ovationCellAt(grid, 64.84, -147.72)).toEqual({ probability: 0, cellLat: 65, cellLon: -148 });
+    expect(ovationCellAt(grid, 69.65, 18.96)).toEqual({ probability: 21, cellLat: 70, cellLon: 19 });
+    expect(ovationCellAt(grid, 44.98, -93.27).probability).toBe(0);
+    expect(ovationCellAt(grid, -42.88, 147.33).probability).toBe(0);
+  });
+
+  it('reads a cell absent from the trimmed file as no value, never 0', () => {
+    const grid = parseOvation(OVATION);
+    expect(ovationCellAt(grid, 10, 10).probability).toBeUndefined();
+    expect(OVATION_NO_VALUE).toBe(255);
+  });
+
+  it('parses a full synthetic 360 x 181 grid and refuses one more cell', () => {
+    const cells = fullCells();
+    expect(cells).toHaveLength(OVATION_MAX_CELLS);
+    const grid = parseOvation(header({ coordinates: cells }));
+    expect(ovationCellAt(grid, 10, 20).probability).toBe((20 + 10 + 90) % 100);
+    expect(() => parseOvation(header({ coordinates: [...cells, [0, 0, 1]] }))).toThrow(SwpcShapeError);
+  });
+
+  it.each([
+    ['lon 360', [360, 0, 1]],
+    ['lon -1', [-1, 0, 1]],
+    ['lat 91', [0, 91, 1]],
+    ['lat -91', [0, -91, 1]],
+    ['probability 101', [0, 0, 101]],
+    ['probability -1', [0, 0, -1]],
+    ['probability 2.5', [0, 0, 2.5]],
+    ['string lon', ['0', 0, 1]],
+    ['null probability', [0, 0, null]],
+    ['two elements', [0, 0]],
+    ['four elements', [0, 0, 1, 1]]
+  ])('refuses the grid for %s', (_name, cell) => {
+    expect(() => parseOvation(header({ coordinates: [[1, 1, 1], cell] }))).toThrow(SwpcShapeError);
+  });
+
+  it('refuses a duplicate cell', () => {
+    expect(() => parseOvation(header({ coordinates: [[5, 5, 1], [5, 5, 2]] }))).toThrow(SwpcShapeError);
+  });
+
+  it('keeps lat 0, lon 0 and probability 0 (G56)', () => {
+    const grid = parseOvation(header({ coordinates: [[0, 0, 0]] }));
+    expect(ovationCellAt(grid, 0, 0).probability).toBe(0);
+  });
+
+  it.each([
+    ['null', null],
+    ['an array', []],
+    ['an empty string (G111)', ''],
+    ['empty coordinates', header({ coordinates: [] })],
+    ['missing coordinates', header()],
+    ['non-array coordinates', header({ coordinates: {} })],
+    ['bad time', header({ 'Forecast Time': '2026-11-30 21:52', coordinates: [[0, 0, 1]] })],
+    ['impossible date', header({ 'Forecast Time': '2026-02-31T21:52:00Z', coordinates: [[0, 0, 1]] })],
+    ['missing time', { coordinates: [[0, 0, 1]] }]
+  ])('refuses %s', (_name, body) => {
+    expect(() => parseOvation(body)).toThrow(SwpcShapeError);
+  });
+
+  it('carries only fixed text in its refusal', () => {
+    try {
+      parseOvation(header({ coordinates: [['SECRET-BODY', 0, 1]] }));
+      expect.unreachable();
+    } catch (error) {
+      expect((error as Error).message).toBe('SWPC aurora grid is not usable');
+    }
+  });
+});
+
+describe('ovationCellAt', () => {
+  const grid: OvationGrid = parseOvation(
+    header({ coordinates: [[0, 0, 7], [180, 0, 8], [0, 90, 9], [0, -90, 10], [359, 0, 11], [1, 0, 12]] })
+  );
+
+  it('wraps across 0/360 and the antimeridian', () => {
+    expect(ovationCellAt(grid, 0, -0.4)).toEqual({ probability: 7, cellLat: 0, cellLon: 0 });
+    expect(ovationCellAt(grid, 0, 359.6)).toEqual({ probability: 7, cellLat: 0, cellLon: 0 });
+    expect(ovationCellAt(grid, 0, -179.6)).toEqual({ probability: 8, cellLat: 0, cellLon: 180 });
+    expect(ovationCellAt(grid, 0, -0.6)).toEqual({ probability: 11, cellLat: 0, cellLon: -1 });
+    expect(ovationCellAt(grid, 0, 0.6)).toEqual({ probability: 12, cellLat: 0, cellLon: 1 });
+  });
+
+  it('clamps at the poles', () => {
+    expect(ovationCellAt(grid, 90, 0).probability).toBe(9);
+    expect(ovationCellAt(grid, -90, 0).probability).toBe(10);
+    expect(ovationCellAt(grid, 89.6, 0)).toEqual({ probability: 9, cellLat: 90, cellLon: 0 });
+    expect(ovationCellAt(grid, -89.6, 0).cellLat).toBe(-90);
+  });
+
+  it('never returns a negative-zero cell', () => {
+    expect(Object.is(ovationCellAt(grid, -0.4, -0.4).cellLat, 0)).toBe(true);
+    expect(Object.is(ovationCellAt(grid, -0.4, -0.4).cellLon, 0)).toBe(true);
+  });
+});
+
+function row(iso: string, kp: number, kind: KpRow['kind'], noaaScale?: string): KpRow {
+  return { startMs: Date.parse(iso + 'Z'), kp, kind, noaaScale };
+}
+
+describe('Kp rows', () => {
+  it('parses the live fixture: 81 rows, sorted', () => {
+    const { rows, skipped } = parseKpRowsWithSkips(KP);
+    expect(rows).toHaveLength(81);
+    expect(skipped).toBe(0);
+    for (let i = 1; i < rows.length; i += 1) {
+      expect(rows[i].startMs).toBeGreaterThanOrEqual(rows[i - 1].startMs);
+    }
+    const g1 = rows.find((r) => r.noaaScale === 'G1');
+    expect(g1?.kp).toBe(4.67);
+  });
+
+  it('now is the in-progress block, not a future estimated block', () => {
+    const rows = parseKpRows(KP);
+    const current = currentKp(rows, NOW);
+    expect(current?.startMs).toBe(Date.UTC(2026, 10, 30, 18, 0));
+    expect(current?.kind).toBe('estimated');
+    expect(current?.kp).toBe(1.33);
+    // the 21:00 estimated row exists in the fixture and is in the future
+    expect(rows.some((r) => r.startMs === Date.UTC(2026, 10, 30, 21, 0) && r.kind === 'estimated')).toBe(true);
+  });
+
+  it('outlook days of the fixture are 2026-12-01 and 2026-12-02 only', () => {
+    const days = kpOutlookDays(parseKpRows(KP), NOW);
+    expect(days.map((d) => d.date)).toEqual(['2026-12-01', '2026-12-02']);
+    expect(days.map((d) => d.maxKp)).toEqual([1.67, 1.67]);
+  });
+
+  it('an estimated 21:00 row is current at 23:59:59Z and gone at 00:00:00Z (codex-R1, G72)', () => {
+    const rows = [
+      row('2026-11-30T18:00:00', 1.33, 'observed'),
+      row('2026-11-30T21:00:00', 2.0, 'estimated'),
+      row('2026-12-01T00:00:00', 1.67, 'predicted')
+    ];
+    expect(currentKp(rows, Date.UTC(2026, 10, 30, 23, 59, 59))?.startMs).toBe(Date.UTC(2026, 10, 30, 21, 0));
+    expect(currentKp(rows, Date.UTC(2026, 11, 1, 0, 0, 0))).toBeUndefined();
+    expect(currentKp(rows, Date.UTC(2026, 10, 30, 21, 0, 0))?.kp).toBe(2.0);
+    expect(currentKp(rows, Date.UTC(2026, 10, 30, 20, 59, 59))?.kp).toBe(1.33);
+  });
+
+  it('a predicted row never supplies the current reading', () => {
+    expect(currentKp([row('2026-11-30T21:00:00', 3, 'predicted')], Date.UTC(2026, 10, 30, 22, 0))).toBeUndefined();
+  });
+
+  function day(date: string, kps: number[], scale?: string): KpRow[] {
+    return kps.map((kp, i) =>
+      row(`${date}T${String(i * 3).padStart(2, '0')}:00:00`, kp, 'predicted', i === 0 ? scale : undefined)
+    );
+  }
+
+  it('picks distinct per-day maxima and the earliest block on a tie (G13)', () => {
+    const rows = [
+      row('2026-11-30T18:00:00', 1, 'estimated'),
+      ...day('2026-12-01', [1, 2, 5.33, 2, 1, 1, 1, 1]),
+      ...day('2026-12-02', [3, 1, 1, 3, 1, 1, 3, 1]),
+      ...day('2026-12-03', [0.33, 6, 1, 1, 1, 1, 1, 1])
+    ];
+    const days = kpOutlookDays(rows, NOW);
+    expect(days.map((d) => [d.date, d.maxKp, new Date(d.maxRow.startMs).getUTCHours()])).toEqual([
+      ['2026-12-01', 5.33, 6],
+      ['2026-12-02', 3, 0],
+      ['2026-12-03', 6, 3]
+    ]);
+  });
+
+  it('a day with seven predicted blocks is not a day; neither is one with a repeated block', () => {
+    const seven = day('2026-12-01', [1, 1, 1, 1, 1, 1, 1, 1]).slice(0, 7);
+    expect(kpOutlookDays(seven, NOW)).toEqual([]);
+    const dup = day('2026-12-01', [1, 1, 1, 1, 1, 1, 1, 1]);
+    dup[7] = { ...dup[6] };
+    expect(kpOutlookDays(dup, NOW)).toEqual([]);
+  });
+
+  it('today is never an outlook day', () => {
+    expect(kpOutlookDays(day('2026-11-30', [1, 1, 1, 1, 1, 1, 1, 1]), NOW)).toEqual([]);
+  });
+
+  it('reads time_tag with and without Z the same, in any process zone (G162)', () => {
+    const body = (tag: string): unknown => [{ time_tag: tag, kp: 2, observed: 'observed', noaa_scale: null }];
+    const saved = process.env.TZ;
+    try {
+      for (const tz of ['UTC', 'Pacific/Auckland', 'America/Anchorage']) {
+        process.env.TZ = tz;
+        expect(parseKpRows(body('2026-11-30T12:00:00'))[0].startMs).toBe(Date.UTC(2026, 10, 30, 12));
+        expect(parseKpRows(body('2026-11-30T12:00:00Z'))[0].startMs).toBe(Date.UTC(2026, 10, 30, 12));
+      }
+    } finally {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    }
+  });
+
+  it('skips and counts invalid rows; refuses a body with none usable or too many', () => {
+    const good = { time_tag: '2026-11-30T12:00:00', kp: 2, observed: 'observed', noaa_scale: null };
+    const parsed = parseKpRowsWithSkips([
+      good,
+      { ...good, kp: 10 },
+      { ...good, kp: '2' },
+      { ...good, observed: 'Observed' },
+      { ...good, noaa_scale: 'G6' },
+      { ...good, time_tag: 'yesterday' },
+      null
+    ]);
+    expect(parsed.rows).toHaveLength(1);
+    expect(parsed.skipped).toBe(6);
+    expect(() => parseKpRows([])).toThrow(SwpcShapeError);
+    expect(() => parseKpRows([{ ...good, kp: 99 }])).toThrow(SwpcShapeError);
+    expect(() => parseKpRows({})).toThrow(SwpcShapeError);
+    expect(() => parseKpRows('')).toThrow(SwpcShapeError);
+    expect(() => parseKpRows(Array.from({ length: KP_MAX_ROWS + 1 }, () => good))).toThrow(SwpcShapeError);
+    expect(parseKpRows(Array.from({ length: KP_MAX_ROWS }, () => good))).toHaveLength(KP_MAX_ROWS);
+  });
+
+  it('keeps kp 0 as a reading', () => {
+    expect(parseKpRows([{ time_tag: '2026-11-30T12:00:00', kp: 0, observed: 'observed', noaa_scale: null }])[0].kp).toBe(0);
+  });
+});
+
+describe('NOAA G words', () => {
+  it.each([
+    [4.99, undefined],
+    [5.0, 'G1 (Minor)'],
+    [5.99, 'G1 (Minor)'],
+    [6.0, 'G2 (Moderate)'],
+    [7.0, 'G3 (Strong)'],
+    [8.0, 'G4 (Severe)'],
+    [9.0, 'G5 (Extreme)']
+  ])('Kp %s -> %s', (kp, words) => {
+    expect(gScaleWordsForKp(kp)).toBe(words);
+  });
+
+  it('a published scale wins over the table', () => {
+    expect(gScaleWordsForPublished('G1')).toBe('G1 (Minor)');
+    expect(gScaleWordsForPublished('G6')).toBeUndefined();
+    const text = formatGeomagneticSection(
+      { ok: true, value: row('2026-11-28T18:00:00', 4.67, 'observed', 'G1') },
+      { ok: false, reason: 'x' }
+    );
+    expect(text).toContain('**Planetary Kp:** 4.67 (observed, 3-hour period from 2026-11-28 18:00Z) — G1 (Minor)');
+    const unpublished = formatGeomagneticSection(
+      { ok: true, value: row('2026-11-28T18:00:00', 4.67, 'observed') },
+      { ok: false, reason: 'x' }
+    );
+    expect(unpublished).toContain('from 2026-11-28 18:00Z)\n');
+  });
+});
+
+describe('parseScales', () => {
+  it('reads the fixture: observed entry and forecast dates', () => {
+    const scales = parseScales(SCALES);
+    expect(scales.observed).toEqual({ dateStamp: '2026-11-30', timeStamp: '20:44:00', scale: '0', text: 'none' });
+    expect([...scales.forecastByDate.keys()].sort()).toEqual(['2026-11-30', '2026-12-01', '2026-12-02']);
+  });
+
+  it('never reads the keys (renamed copy gives the same answer)', () => {
+    const renamed: Record<string, unknown> = {};
+    Object.values(SCALES as Record<string, unknown>).forEach((v, i) => {
+      renamed[`zz${i * 7}`] = v;
+    });
+    expect(parseScales(renamed)).toEqual(parseScales(SCALES));
+  });
+
+  const base = (g: unknown, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+    DateStamp: '2026-12-01',
+    TimeStamp: '00:00:00',
+    R: { Scale: null, Text: null, MinorProb: '5', MajorProb: '1' },
+    S: { Scale: null, Text: null, Prob: '1' },
+    G: g,
+    ...extra
+  });
+  const obs = (date: string, time: string, scale: string): Record<string, unknown> => ({
+    DateStamp: date,
+    TimeStamp: time,
+    R: { Scale: '0', Text: 'none', MinorProb: null, MajorProb: null },
+    S: { Scale: '0', Text: 'none', Prob: null },
+    G: { Scale: scale, Text: scale === '0' ? 'none' : 'Minor' }
+  });
+
+  it('a forecast entry with G.Scale null is not published', () => {
+    const scales = parseScales({ a: base({ Scale: null, Text: null }), b: obs('2026-12-01', '01:00:00', '0') });
+    const day = scales.forecastByDate.get('2026-12-01');
+    expect(day?.scale).toBeUndefined();
+    const text = formatOutlookSection(
+      { ok: true, value: [{ date: '2026-12-01', maxKp: 2, maxRow: row('2026-12-01T00:00:00', 2, 'predicted') }] },
+      { ok: true, value: scales }
+    );
+    expect(text).toContain('NOAA forecast scale: not published');
+  });
+
+  it('observed and forecast entries on the same date stay in their own class; the latest observed wins', () => {
+    const scales = parseScales({
+      k1: obs('2026-12-01', '00:30:00', '1'),
+      k2: base({ Scale: '0', Text: 'none' }),
+      k3: obs('2026-11-30', '23:00:00', '3'),
+      k4: obs('2026-12-01', '00:10:00', '2')
+    });
+    expect(scales.observed?.scale).toBe('1');
+    expect(scales.forecastByDate.get('2026-12-01')?.scale).toBe('0');
+  });
+
+  it('on a duplicate forecast date the later TimeStamp wins', () => {
+    const scales = parseScales({
+      a: base({ Scale: '1', Text: 'Minor' }, { TimeStamp: '00:00:00' }),
+      b: base({ Scale: '2', Text: 'Moderate' }, { TimeStamp: '06:00:00' })
+    });
+    expect(scales.forecastByDate.get('2026-12-01')?.scale).toBe('2');
+  });
+
+  it('an unusable G (bad scale, long text) leaves the entry present with no scale', () => {
+    expect(parseScales({ a: base({ Scale: '9', Text: 'x' }) }).forecastByDate.get('2026-12-01')?.scale).toBeUndefined();
+    expect(
+      parseScales({ a: base({ Scale: '1', Text: 'x'.repeat(41) }) }).forecastByDate.get('2026-12-01')?.text
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ['null', null],
+    ['an array', []],
+    ['an empty string (G111)', ''],
+    ['empty object', {}],
+    ['no usable entry', { a: { DateStamp: 'bad' }, b: 5 }]
+  ])('refuses %s', (_name, body) => {
+    expect(() => parseScales(body)).toThrow(SwpcShapeError);
+  });
+});
+
+describe('sunAltitudeDegrees', () => {
+  it('matches values derived by running the function first', () => {
+    expect(sunAltitudeDegrees(64.84, -147.72, new Date('2026-12-21T08:00:00Z'))).toBeCloseTo(-44.98389773426007, 9);
+    expect(sunAltitudeDegrees(64.84, -147.72, new Date('2026-06-21T22:00:00Z'))).toBeCloseTo(48.57860159806192, 9);
+  });
+
+  it('agrees in sign with isSunUp at the -0.833 degree rule', () => {
+    const cases: Array<[number, number, string]> = [
+      [64.84, -147.72, '2026-12-21T08:00:00Z'],
+      [64.84, -147.72, '2026-06-21T22:00:00Z'],
+      [51.5, 0, '2026-06-21T03:00:00Z']
+    ];
+    for (const [lat, lon, iso] of cases) {
+      const d = new Date(iso);
+      expect(sunAltitudeDegrees(lat, lon, d) > -0.833).toBe(isSunUp(lat, lon, d));
+    }
+  });
+});
+
+describe('section copy', () => {
+  const scales = parseScales(SCALES);
+  const grid = parseOvation(OVATION);
+  const ok = <T,>(value: T): { ok: true; value: T } => ({ ok: true, value });
+  const kpNow = currentKp(parseKpRows(KP), NOW);
+
+  it('geomagnetic section, quiet', () => {
+    expect(formatGeomagneticSection(ok(kpNow), ok(scales))).toBe(
+      [
+        '## Geomagnetic Activity Now',
+        '',
+        '**Planetary Kp:** 1.33 (estimated, 3-hour period from 2026-11-30 18:00Z)',
+        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)'
+      ].join('\n')
+    );
+  });
+
+  it('geomagnetic section, a G1 day', () => {
+    const scalesG1 = parseScales({
+      a: {
+        DateStamp: '2026-11-28',
+        TimeStamp: '18:05:00',
+        R: { Scale: '0', Text: 'none', MinorProb: null, MajorProb: null },
+        S: { Scale: '0', Text: 'none', Prob: null },
+        G: { Scale: '1', Text: 'minor' }
+      }
+    });
+    expect(formatGeomagneticSection(ok(row('2026-11-28T18:00:00', 4.67, 'observed', 'G1')), ok(scalesG1))).toBe(
+      [
+        '## Geomagnetic Activity Now',
+        '',
+        '**Planetary Kp:** 4.67 (observed, 3-hour period from 2026-11-28 18:00Z) — G1 (Minor)',
+        '**NOAA geomagnetic storm scale:** G1 (minor) (as of 2026-11-28 18:05Z)'
+      ].join('\n')
+    );
+  });
+
+  it('geomagnetic section, no current period and an unpublished scale', () => {
+    expect(formatGeomagneticSection(ok(undefined), ok({ observed: undefined, forecastByDate: new Map() }))).toBe(
+      [
+        '## Geomagnetic Activity Now',
+        '',
+        "**Planetary Kp:** no current period in NOAA's file — not an all-clear.",
+        '**NOAA geomagnetic storm scale:** not published'
+      ].join('\n')
+    );
+  });
+
+  it('geomagnetic section, one input failed and both failed', () => {
+    expect(formatGeomagneticSection({ ok: false, reason: 'SWPC Kp index request timed out' }, ok(scales))).toBe(
+      [
+        '## Geomagnetic Activity Now',
+        '',
+        '**Planetary Kp:** Could not be retrieved (SWPC Kp index request timed out) — not an all-clear.',
+        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)'
+      ].join('\n')
+    );
+    expect(
+      formatGeomagneticSection({ ok: false, reason: 'a' }, { ok: false, reason: 'b' })
+    ).toBe('## Geomagnetic Activity Now\n\nCould not be retrieved (a; b) — not an all-clear.');
+    expect(
+      formatGeomagneticSection({ ok: false, reason: 'a' }, { ok: false, reason: 'a' })
+    ).toBe('## Geomagnetic Activity Now\n\nCould not be retrieved (a) — not an all-clear.');
+  });
+
+  it('outlook section, quiet days with published scales', () => {
+    expect(formatOutlookSection(ok(kpOutlookDays(parseKpRows(KP), NOW)), ok(scales))).toBe(
+      [
+        '## 3-Day Kp Outlook (UTC days)',
+        '',
+        '- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none)',
+        '- **Wed Dec 2:** max Kp 1.67 · NOAA forecast scale: below G1 (none)'
+      ].join('\n')
+    );
+  });
+
+  it('outlook section, a G1 day, an unlisted scales date and a failed scales file', () => {
+    const maxRow = row('2026-12-03T06:00:00', 5.33, 'predicted');
+    const days = ok([{ date: '2026-12-03', maxKp: 5.33, maxRow }]);
+    expect(formatOutlookSection(days, ok(scales))).toBe(
+      '## 3-Day Kp Outlook (UTC days)\n\n- **Thu Dec 3:** max Kp 5.33 — G1 (Minor) · NOAA forecast scale: not published'
+    );
+    expect(formatOutlookSection(days, { ok: false, reason: 'SWPC space weather scales unreachable' })).toBe(
+      '## 3-Day Kp Outlook (UTC days)\n\n- **Thu Dec 3:** max Kp 5.33 — G1 (Minor) · NOAA forecast scale: Could not be retrieved (SWPC space weather scales unreachable) — not an all-clear.'
+    );
+  });
+
+  it('outlook section, no complete day and a failed Kp file', () => {
+    expect(formatOutlookSection(ok([]), ok(scales))).toBe(
+      "## 3-Day Kp Outlook (UTC days)\n\nNOAA's file holds no complete predicted UTC day right now."
+    );
+    expect(formatOutlookSection({ ok: false, reason: 'r' }, ok(scales))).toBe(
+      '## 3-Day Kp Outlook (UTC days)\n\nCould not be retrieved (r) — not an all-clear.'
+    );
+  });
+
+  const CLOUD = '*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*';
+
+  it('aurora section, Tromso, dark', () => {
+    expect(
+      formatAuroraSection({ placeLabel: 'Tromso', latitude: 69.65, longitude: 18.96, grid: ok(grid), sunAltitudeDeg: -30.2 })
+    ).toBe(
+      [
+        '## Aurora at Tromso',
+        '',
+        "**21%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 21:52Z (nearest 1° grid cell, 70°N, 19°E).",
+        'Dark here now: the Sun is 30° below the horizon.',
+        CLOUD
+      ].join('\n')
+    );
+  });
+
+  it('aurora section, 0% is a reading; southern and western cell text', () => {
+    expect(
+      formatAuroraSection({ placeLabel: 'Fairbanks', latitude: 64.84, longitude: -147.72, grid: ok(grid), sunAltitudeDeg: 5 })
+    ).toBe(
+      [
+        '## Aurora at Fairbanks',
+        '',
+        "**0%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 21:52Z (nearest 1° grid cell, 65°N, 148°W).",
+        'Not dark here now: the Sun is 5° above the horizon (dark means more than 12° below).',
+        CLOUD
+      ].join('\n')
+    );
+    const hobart = formatAuroraSection({ placeLabel: 'Hobart', latitude: -42.88, longitude: 147.33, grid: ok(grid), sunAltitudeDeg: undefined });
+    expect(hobart).toContain('(nearest 1° grid cell, 43°S, 147°E).');
+    expect(hobart).not.toContain('Sun');
+    const equator = parseOvation(header({ coordinates: [[0, 0, 3], [180, 0, 4]] }));
+    expect(
+      formatAuroraSection({ placeLabel: 'P', latitude: 0, longitude: 0, grid: ok(equator), sunAltitudeDeg: undefined })
+    ).toContain('(nearest 1° grid cell, 0°, 0°).');
+    expect(
+      formatAuroraSection({ placeLabel: 'P', latitude: 0, longitude: 180, grid: ok(equator), sunAltitudeDeg: undefined })
+    ).toContain('(nearest 1° grid cell, 0°, 180°).');
+  });
+
+  it('aurora section, a cell with no value is not an all-clear', () => {
+    expect(
+      formatAuroraSection({ placeLabel: 'X', latitude: 10, longitude: 10, grid: ok(grid), sunAltitudeDeg: undefined })
+    ).toBe(
+      ['## Aurora at X', '', "NOAA's OVATION grid has no value for this cell — not an all-clear.", CLOUD].join('\n')
+    );
+  });
+
+  it('aurora section, failure', () => {
+    expect(
+      formatAuroraSection({ placeLabel: 'X', latitude: 1, longitude: 1, grid: { ok: false, reason: 'SWPC aurora grid response too large' }, sunAltitudeDeg: -20 })
+    ).toBe('## Aurora at X\n\nCould not be retrieved (SWPC aurora grid response too large) — not an all-clear.');
+  });
+
+  it.each([
+    [-12.4, 'Dark here now: the Sun is 12.4° below the horizon.'],
+    [-11.6, 'Not dark here now: the Sun is 11.6° below the horizon (dark means more than 12° below).'],
+    [-12.0, 'Not dark here now: the Sun is 12.0° below the horizon (dark means more than 12° below).'],
+    [-13.2, 'Dark here now: the Sun is 13° below the horizon.'],
+    [-0.4, 'Not dark here now: the Sun is 0° below the horizon (dark means more than 12° below).'],
+    [0, 'Not dark here now: the Sun is 0° above the horizon (dark means more than 12° below).']
+  ])('darkness line at %s degrees', (alt, line) => {
+    const text = formatAuroraSection({ placeLabel: 'X', latitude: 69.65, longitude: 18.96, grid: ok(grid), sunAltitudeDeg: alt });
+    expect(text.split('\n')[3]).toBe(line);
+  });
+
+  it('formatSectionFailure never says "no aurora", "quiet" or "no storm"', () => {
+    const text = formatSectionFailure('H', 'reason');
+    expect(text).toBe('## H\n\nCould not be retrieved (reason) — not an all-clear.');
+    expect(text).not.toMatch(/no aurora|quiet|no storm/i);
+  });
+});

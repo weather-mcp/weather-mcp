@@ -1,0 +1,557 @@
+/**
+ * NOAA Space Weather Prediction Center — pure parse, select and format. No I/O, no clock
+ * read (the caller passes `nowMs`), no config import.
+ *
+ * Three global files, none keyed by a coordinate: the OVATION aurora grid, the planetary Kp
+ * forecast and the NOAA scales. Every file is parsed by field name, never by position or
+ * by object key, and a body that does not parse is refused whole with a fixed message
+ * (`SwpcShapeError`), never trimmed and never read as "quiet" (G4, G8, G47).
+ *
+ * A `time_tag` carries no zone on the live file; it is read by components as UTC, never
+ * through `new Date(string)` (G162).
+ */
+
+import { formatZulu } from './zuluTime.js';
+
+export const OVATION_LON_COUNT = 360;
+export const OVATION_LAT_COUNT = 181;
+/** 360 x 181. An over-cap grid is refused, not trimmed (G8). */
+export const OVATION_MAX_CELLS = 65_160;
+/** Sentinel in the grid for a cell the file does not hold: no value, never 0 %. */
+export const OVATION_NO_VALUE = 255;
+/** 81 rows measured (6.3x). Over-cap is refused, not trimmed. */
+export const KP_MAX_ROWS = 512;
+/** NOAA G1 starts at Kp 5; the fallback table only (a published `noaa_scale` wins). */
+export const KP_STORM_THRESHOLD = 5;
+/** Nautical twilight: dark when the Sun is strictly below this altitude. */
+export const DARKNESS_SUN_ALTITUDE_DEG = -12;
+/** Upper bound on entries read from the scales file (5 measured). */
+export const SCALES_MAX_ENTRIES = 64;
+
+const KP_BLOCK_MS = 3 * 60 * 60 * 1000;
+const KP_BLOCKS_PER_DAY = 8;
+const SCALE_TEXT_MAX = 40;
+
+export const SPACE_WEATHER_TITLE = '# Space Weather';
+export const SPACE_WEATHER_SOURCE_LINE = '*Source: NOAA Space Weather Prediction Center (SWPC)*';
+
+export interface OvationGrid {
+  observationTimeMs: number;
+  forecastTimeMs: number;
+  /** Length 360 x 181, index `(lat + 90) * 360 + lon`; `OVATION_NO_VALUE` where the file has no cell. */
+  cells: Uint8Array;
+}
+
+export type KpKind = 'observed' | 'estimated' | 'predicted';
+
+export interface KpRow {
+  startMs: number;
+  kp: number;
+  kind: KpKind;
+  /** e.g. `G1`, as published; undefined when the row publishes none. */
+  noaaScale: string | undefined;
+}
+
+export interface GScale {
+  dateStamp: string;
+  timeStamp: string;
+  /** `"0"`..`"5"`; undefined when the entry's G block is unusable. */
+  scale: string | undefined;
+  text: string | undefined;
+}
+
+export interface SwpcScales {
+  observed: GScale | undefined;
+  forecastByDate: Map<string, GScale>;
+}
+
+export interface OutlookDay {
+  date: string;
+  maxKp: number;
+  maxRow: KpRow;
+}
+
+/** One input of a section: its value, or the fixed reason it could not be had. */
+export type Part<T> = { ok: true; value: T } | { ok: false; reason: string };
+
+/** A refused body. The message is fixed text and never carries any of the body. */
+export class SwpcShapeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SwpcShapeError';
+  }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const ISO_Z = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
+const ISO_OPTIONAL_Z = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z?$/;
+
+/** Components -> UTC ms, or undefined for an impossible calendar value. */
+function utcFromMatch(match: RegExpExecArray): number | undefined {
+  const [y, mo, d, h, mi, s] = match.slice(1, 7).map(Number);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) {
+    return undefined;
+  }
+  const ms = Date.UTC(y, mo - 1, d, h, mi, s);
+  const check = new Date(ms);
+  // Rejects 02-31 style dates that Date.UTC would roll over.
+  if (check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) {
+    return undefined;
+  }
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+// ---------------------------------------------------------------------------
+// OVATION grid
+// ---------------------------------------------------------------------------
+
+export function parseOvation(body: unknown): OvationGrid {
+  const refuse = (): never => {
+    throw new SwpcShapeError('SWPC aurora grid is not usable');
+  };
+  if (!isPlainObject(body)) {
+    return refuse();
+  }
+  const obsText = body['Observation Time'];
+  const fcText = body['Forecast Time'];
+  const coordinates = body['coordinates'];
+  if (typeof obsText !== 'string' || typeof fcText !== 'string') {
+    return refuse();
+  }
+  const obsMatch = ISO_Z.exec(obsText);
+  const fcMatch = ISO_Z.exec(fcText);
+  if (obsMatch === null || fcMatch === null) {
+    return refuse();
+  }
+  const observationTimeMs = utcFromMatch(obsMatch);
+  const forecastTimeMs = utcFromMatch(fcMatch);
+  if (observationTimeMs === undefined || forecastTimeMs === undefined) {
+    return refuse();
+  }
+  if (!Array.isArray(coordinates) || coordinates.length === 0 || coordinates.length > OVATION_MAX_CELLS) {
+    return refuse();
+  }
+
+  const cells = new Uint8Array(OVATION_LON_COUNT * OVATION_LAT_COUNT).fill(OVATION_NO_VALUE);
+  for (const cell of coordinates as unknown[]) {
+    if (!Array.isArray(cell) || cell.length !== 3) {
+      return refuse();
+    }
+    const [lon, lat, probability] = cell as unknown[];
+    if (
+      typeof lon !== 'number' || !Number.isInteger(lon) || lon < 0 || lon > OVATION_LON_COUNT - 1 ||
+      typeof lat !== 'number' || !Number.isInteger(lat) || lat < -90 || lat > 90 ||
+      typeof probability !== 'number' || !Number.isInteger(probability) || probability < 0 || probability > 100
+    ) {
+      return refuse();
+    }
+    const index = (lat + 90) * OVATION_LON_COUNT + lon;
+    if (cells[index] !== OVATION_NO_VALUE) {
+      return refuse(); // a duplicate (lon, lat)
+    }
+    cells[index] = probability;
+  }
+  return { observationTimeMs, forecastTimeMs, cells };
+}
+
+/**
+ * The nearest 1-degree cell. `probability` is undefined when the grid holds no value for
+ * it. `cellLon` is returned in -180..180 for display.
+ */
+export function ovationCellAt(
+  grid: OvationGrid,
+  lat: number,
+  lon: number
+): { probability: number | undefined; cellLat: number; cellLon: number } {
+  const cellLat = Math.min(90, Math.max(-90, Math.round(lat))) + 0;
+  const gridLon = ((Math.round(lon) % 360) + 360) % 360 + 0;
+  const stored = grid.cells[(cellLat + 90) * OVATION_LON_COUNT + gridLon];
+  const probability = stored === undefined || stored === OVATION_NO_VALUE ? undefined : stored;
+  const cellLon = gridLon > 180 ? gridLon - 360 : gridLon;
+  return { probability, cellLat, cellLon };
+}
+
+// ---------------------------------------------------------------------------
+// Kp rows
+// ---------------------------------------------------------------------------
+
+/** Rows by field name; an invalid row is skipped and counted; no usable row is a refusal. */
+export function parseKpRowsWithSkips(body: unknown): { rows: KpRow[]; skipped: number } {
+  const refuse = (): never => {
+    throw new SwpcShapeError('SWPC Kp index is not usable');
+  };
+  if (!Array.isArray(body) || body.length > KP_MAX_ROWS) {
+    return refuse();
+  }
+  const rows: KpRow[] = [];
+  let skipped = 0;
+  for (const raw of body as unknown[]) {
+    const row = parseKpRow(raw);
+    if (row === undefined) {
+      skipped += 1;
+    } else {
+      rows.push(row);
+    }
+  }
+  if (rows.length === 0) {
+    return refuse();
+  }
+  rows.sort((a, b) => a.startMs - b.startMs);
+  return { rows, skipped };
+}
+
+export function parseKpRows(body: unknown): KpRow[] {
+  return parseKpRowsWithSkips(body).rows;
+}
+
+function parseKpRow(raw: unknown): KpRow | undefined {
+  if (!isPlainObject(raw)) {
+    return undefined;
+  }
+  const tag = raw['time_tag'];
+  const kp = raw['kp'];
+  const kind = raw['observed'];
+  const scale = raw['noaa_scale'];
+  if (typeof tag !== 'string') {
+    return undefined;
+  }
+  const match = ISO_OPTIONAL_Z.exec(tag);
+  if (match === null) {
+    return undefined;
+  }
+  const startMs = utcFromMatch(match);
+  if (startMs === undefined) {
+    return undefined;
+  }
+  if (typeof kp !== 'number' || !Number.isFinite(kp) || kp < 0 || kp > 9) {
+    return undefined;
+  }
+  if (kind !== 'observed' && kind !== 'estimated' && kind !== 'predicted') {
+    return undefined;
+  }
+  if (scale != null && (typeof scale !== 'string' || !/^G[1-5]$/.test(scale))) {
+    return undefined;
+  }
+  return { startMs, kp, kind, noaaScale: typeof scale === 'string' ? scale : undefined };
+}
+
+/**
+ * The latest observed or estimated row whose three-hour UTC block contains `nowMs`
+ * (`startMs <= nowMs < startMs + 3 h`). A predicted row never supplies the current
+ * reading, and an ended block is not current: a cached or frozen file past its last
+ * block gives `undefined` (codex-R1, G72).
+ */
+export function currentKp(rows: KpRow[], nowMs: number): KpRow | undefined {
+  let best: KpRow | undefined;
+  for (const row of rows) {
+    if (row.kind === 'predicted') {
+      continue;
+    }
+    if (row.startMs <= nowMs && nowMs < row.startMs + KP_BLOCK_MS) {
+      if (best === undefined || row.startMs > best.startMs) {
+        best = row;
+      }
+    }
+  }
+  return best;
+}
+
+function utcDateKey(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+}
+
+/**
+ * UTC dates strictly after `nowMs`'s own date that hold all eight predicted blocks. A
+ * partial day is not a day: the maximum of one block is not a day's maximum. Per day, the
+ * maximum Kp and the earliest block that holds it.
+ */
+export function kpOutlookDays(rows: KpRow[], nowMs: number): OutlookDay[] {
+  const today = utcDateKey(nowMs);
+  const byDate = new Map<string, KpRow[]>();
+  for (const row of rows) {
+    if (row.kind !== 'predicted') {
+      continue;
+    }
+    const key = utcDateKey(row.startMs);
+    if (key <= today) {
+      continue;
+    }
+    const list = byDate.get(key);
+    if (list === undefined) {
+      byDate.set(key, [row]);
+    } else {
+      list.push(row);
+    }
+  }
+  const days: OutlookDay[] = [];
+  for (const [date, list] of byDate) {
+    const hours = new Set(list.map((r) => new Date(r.startMs).getUTCHours()));
+    if (list.length !== KP_BLOCKS_PER_DAY || hours.size !== KP_BLOCKS_PER_DAY) {
+      continue;
+    }
+    const ordered = [...list].sort((a, b) => a.startMs - b.startMs);
+    let maxRow = ordered[0];
+    for (const row of ordered) {
+      if (row.kp > maxRow.kp) {
+        maxRow = row; // strict: the earliest block wins a tie
+      }
+    }
+    days.push({ date, maxKp: maxRow.kp, maxRow });
+  }
+  days.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return days;
+}
+
+const G_WORDS: Record<string, string> = {
+  '1': 'G1 (Minor)',
+  '2': 'G2 (Moderate)',
+  '3': 'G3 (Strong)',
+  '4': 'G4 (Severe)',
+  '5': 'G5 (Extreme)'
+};
+
+/** NOAA's scale words for a Kp with no published `noaa_scale`; undefined below Kp 5. */
+export function gScaleWordsForKp(kp: number): string | undefined {
+  if (!(kp >= KP_STORM_THRESHOLD)) {
+    return undefined;
+  }
+  if (kp >= 9) return G_WORDS['5'];
+  if (kp >= 8) return G_WORDS['4'];
+  if (kp >= 7) return G_WORDS['3'];
+  if (kp >= 6) return G_WORDS['2'];
+  return G_WORDS['1'];
+}
+
+/** The NOAA word for a published scale such as `G1`; undefined for anything else. */
+export function gScaleWordsForPublished(scale: string): string | undefined {
+  const match = /^G([1-5])$/.exec(scale);
+  return match === null ? undefined : G_WORDS[match[1]];
+}
+
+// ---------------------------------------------------------------------------
+// Scales
+// ---------------------------------------------------------------------------
+
+const DATE_STAMP = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_STAMP = /^\d{2}:\d{2}:\d{2}$/;
+
+function nonNullString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+/**
+ * Each value of the object is classified by field shape; keys are never read. Forecast
+ * entries carry a non-null `S.Prob` or `R.MinorProb`; observed entries carry non-null
+ * `S.Scale` and `R.Scale` and no probability.
+ */
+export function parseScales(body: unknown): SwpcScales {
+  const refuse = (): never => {
+    throw new SwpcShapeError('SWPC space weather scales is not usable');
+  };
+  if (!isPlainObject(body)) {
+    return refuse();
+  }
+  const values = Object.values(body);
+  if (values.length > SCALES_MAX_ENTRIES) {
+    return refuse();
+  }
+
+  let observed: GScale | undefined;
+  const forecastByDate = new Map<string, GScale>();
+  let usable = 0;
+
+  for (const entry of values) {
+    if (!isPlainObject(entry)) continue;
+    const dateStamp = entry['DateStamp'];
+    const timeStamp = entry['TimeStamp'];
+    const r = entry['R'];
+    const s = entry['S'];
+    if (
+      !nonNullString(dateStamp) || !DATE_STAMP.test(dateStamp) ||
+      !nonNullString(timeStamp) || !TIME_STAMP.test(timeStamp) ||
+      !isPlainObject(r) || !isPlainObject(s)
+    ) {
+      continue;
+    }
+    const isForecast = nonNullString(s['Prob']) || nonNullString(r['MinorProb']);
+    const isObserved = !isForecast && nonNullString(s['Scale']) && nonNullString(r['Scale']);
+    if (!isForecast && !isObserved) continue;
+
+    const g = entry['G'];
+    let scale: string | undefined;
+    let text: string | undefined;
+    if (isPlainObject(g)) {
+      const gs = g['Scale'];
+      const gt = g['Text'];
+      if (typeof gs === 'string' && /^[0-5]$/.test(gs) && typeof gt === 'string' && gt.length <= SCALE_TEXT_MAX) {
+        scale = gs;
+        text = gt;
+      }
+    }
+    const parsed: GScale = { dateStamp, timeStamp, scale, text };
+    usable += 1;
+    const stamp = `${dateStamp}T${timeStamp}`;
+    if (isForecast) {
+      const prior = forecastByDate.get(dateStamp);
+      if (prior === undefined || `${prior.dateStamp}T${prior.timeStamp}` < stamp) {
+        forecastByDate.set(dateStamp, parsed);
+      }
+    } else if (observed === undefined || `${observed.dateStamp}T${observed.timeStamp}` < stamp) {
+      observed = parsed;
+    }
+  }
+  if (usable === 0) {
+    return refuse();
+  }
+  return { observed, forecastByDate };
+}
+
+// ---------------------------------------------------------------------------
+// Copy
+// ---------------------------------------------------------------------------
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** `Tue Dec 1` from a `YYYY-MM-DD` key, through fixed English tables (G75). */
+function formatDayLabel(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${DAY_NAMES[dow]} ${MONTH_NAMES[m - 1]} ${d}`;
+}
+
+function failureLine(reason: string): string {
+  return `Could not be retrieved (${reason}) — not an all-clear.`;
+}
+
+/** A whole section that could not be built: its own heading, one not-an-all-clear line. */
+export function formatSectionFailure(heading: string, reason: string): string {
+  return `## ${heading}\n\n${failureLine(reason)}`;
+}
+
+function gWordsForRow(row: KpRow): string | undefined {
+  if (row.noaaScale !== undefined) {
+    return gScaleWordsForPublished(row.noaaScale);
+  }
+  return gScaleWordsForKp(row.kp);
+}
+
+function formatPublishedG(g: GScale | undefined): string {
+  if (g === undefined || g.scale === undefined || g.text === undefined) {
+    return 'not published';
+  }
+  return g.scale === '0' ? 'below G1 (none)' : `G${g.scale} (${g.text})`;
+}
+
+const GEOMAGNETIC_HEADING = 'Geomagnetic Activity Now';
+const OUTLOOK_HEADING = '3-Day Kp Outlook (UTC days)';
+
+export function formatGeomagneticSection(kp: Part<KpRow | undefined>, scales: Part<SwpcScales>): string {
+  if (!kp.ok && !scales.ok) {
+    const reason = kp.reason === scales.reason ? kp.reason : `${kp.reason}; ${scales.reason}`;
+    return formatSectionFailure(GEOMAGNETIC_HEADING, reason);
+  }
+  const lines: string[] = [];
+  if (!kp.ok) {
+    lines.push(`**Planetary Kp:** ${failureLine(kp.reason)}`);
+  } else if (kp.value === undefined) {
+    lines.push("**Planetary Kp:** no current period in NOAA's file — not an all-clear.");
+  } else {
+    const row = kp.value;
+    const words = gWordsForRow(row);
+    const suffix = words === undefined ? '' : ` — ${words}`;
+    const start = formatZulu(row.startMs) ?? 'an unknown time';
+    lines.push(`**Planetary Kp:** ${row.kp.toFixed(2)} (${row.kind}, 3-hour period from ${start})${suffix}`);
+  }
+  if (!scales.ok) {
+    lines.push(`**NOAA geomagnetic storm scale:** ${failureLine(scales.reason)}`);
+  } else {
+    const g = scales.value.observed;
+    const asOf = g === undefined ? '' : ` (as of ${g.dateStamp} ${g.timeStamp.slice(0, 5)}Z)`;
+    const text = formatPublishedG(g);
+    lines.push(`**NOAA geomagnetic storm scale:** ${text}${text === 'not published' ? '' : asOf}`);
+  }
+  return `## ${GEOMAGNETIC_HEADING}\n\n${lines.join('\n')}`;
+}
+
+export function formatOutlookSection(days: Part<OutlookDay[]>, scales: Part<SwpcScales>): string {
+  if (!days.ok) {
+    return formatSectionFailure(OUTLOOK_HEADING, days.reason);
+  }
+  if (days.value.length === 0) {
+    return `## ${OUTLOOK_HEADING}\n\nNOAA's file holds no complete predicted UTC day right now.`;
+  }
+  const lines = days.value.map((day) => {
+    const words = gWordsForRow(day.maxRow);
+    const suffix = words === undefined ? '' : ` — ${words}`;
+    const scaleText = scales.ok
+      ? formatPublishedG(scales.value.forecastByDate.get(day.date))
+      : failureLine(scales.reason);
+    return `- **${formatDayLabel(day.date)}:** max Kp ${day.maxKp.toFixed(2)}${suffix} · NOAA forecast scale: ${scaleText}`;
+  });
+  return `## ${OUTLOOK_HEADING}\n\n${lines.join('\n')}`;
+}
+
+function cellLatText(lat: number): string {
+  return lat === 0 ? '0°' : lat > 0 ? `${lat}°N` : `${-lat}°S`;
+}
+
+function cellLonText(lon: number): string {
+  return lon === 0 || lon === 180 ? `${lon}°` : lon > 0 ? `${lon}°E` : `${-lon}°W`;
+}
+
+/**
+ * The darkness sentence. The verdict comes from the raw altitude; the printed number uses
+ * one decimal when the integer would read 12, so the number and the verdict never
+ * disagree (G69).
+ */
+function darknessLine(sunAltitudeDeg: number): string {
+  const dark = sunAltitudeDeg < DARKNESS_SUN_ALTITUDE_DEG;
+  const below = sunAltitudeDeg < 0;
+  const magnitude = Math.abs(sunAltitudeDeg);
+  let shown = magnitude.toFixed(0);
+  if (shown === '12') {
+    shown = magnitude.toFixed(1);
+  }
+  const where = `${shown}° ${below ? 'below' : 'above'} the horizon`;
+  return dark
+    ? `Dark here now: the Sun is ${where}.`
+    : `Not dark here now: the Sun is ${where} (dark means more than 12° below).`;
+}
+
+export interface AuroraSectionInput {
+  placeLabel: string;
+  latitude: number;
+  longitude: number;
+  grid: Part<OvationGrid>;
+  /** Sun altitude at the point now, degrees; omitted from the text when not finite. */
+  sunAltitudeDeg: number | undefined;
+}
+
+export function formatAuroraSection(input: AuroraSectionInput): string {
+  const heading = `Aurora at ${input.placeLabel}`;
+  if (!input.grid.ok) {
+    return formatSectionFailure(heading, input.grid.reason);
+  }
+  const grid = input.grid.value;
+  const cell = ovationCellAt(grid, input.latitude, input.longitude);
+  const lines: string[] = [];
+  if (cell.probability === undefined) {
+    lines.push("NOAA's OVATION grid has no value for this cell — not an all-clear.");
+  } else {
+    const valid = formatZulu(grid.forecastTimeMs) ?? 'an unknown time';
+    lines.push(
+      `**${cell.probability}%** probability of aurora overhead per NOAA's OVATION model, valid for ${valid} (nearest 1° grid cell, ${cellLatText(cell.cellLat)}, ${cellLonText(cell.cellLon)}).`
+    );
+  }
+  if (typeof input.sunAltitudeDeg === 'number' && Number.isFinite(input.sunAltitudeDeg)) {
+    lines.push(darknessLine(input.sunAltitudeDeg));
+  }
+  lines.push('*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*');
+  return `## ${heading}\n\n${lines.join('\n')}`;
+}
