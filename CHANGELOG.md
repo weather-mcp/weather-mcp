@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Heating and cooling degree days on `get_historical_weather`.** Degree days are the standard figure behind energy-use and utility-bill comparisons. Before this, you had to add up a month of daily means yourself. Open-Meteo historical output now carries one totals line, for example `1340 heating · 0 cooling over 31 days`. Each day's mean is (high + low) / 2, the convention NWS and utilities publish, against 65°F, or 18°C in metric. The totals cover the whole range, are rounded once, and count any day left out for missing data ("over N of M days"). Recent US dates served by NOAA observations show no line.
+
 ## [1.45.1] - 2026-11-30
 
 A maintenance release with no change to anything the server does. The live upstream checks run before each release now fail when an upstream answers wrongly, instead of reporting it as a network hiccup.

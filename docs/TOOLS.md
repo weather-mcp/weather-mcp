@@ -572,6 +572,25 @@ The server automatically chooses the best data source based on your date range:
   - ✓ High resolution reanalysis data (9-25km grid)
   - ⚠️ 5-day delay for most recent data
 
+**Degree days.** Every Open-Meteo historical response, hourly or daily, carries one totals line
+under its header, for example
+`**Degree days (base 65°F, from daily high and low):** 1340 heating · 0 cooling over 31 days`.
+
+- **Method.** Each day's mean is (high + low) / 2, the convention NWS and US utilities publish,
+  not the 24-hour average. Heating degree days are `max(0, base − mean)` and cooling degree days
+  are `max(0, mean − base)`, summed over the range and rounded once.
+- **Base and unit.** 65°F, or 18°C when the temperature unit is Celsius. The totals are in that
+  unit's degree-days, so the two are not conversions of each other.
+- **Range.** The totals cover the whole requested range, whatever the hourly `limit` shows.
+- **Missing data.** A day with no high or low, or an hourly date with fewer than 24 readings (such
+  as a range's partial last day), is left out and counted: "over N of M days". With no usable day
+  there is no line.
+- **Where.** The Open-Meteo branches only. Recent US dates served by NOAA observations show no line,
+  and that absence asserts nothing.
+- **Accuracy.** Measured on 2026-11-30: Chicago, January 2026, gave 1,340 against the NWS O'Hare
+  record's 1,329. Phoenix, June–July 2026, gave 1,763 cooling against 1,882. The reanalysis grid is
+  not the airport station, so expect a few percent of difference.
+
 **Examples:**
 
 Recent data (US locations, detailed observations):
