@@ -134,7 +134,8 @@ describe('NOAA and Open-Meteo connection-failure codes', () => {
       expect(result).toBeInstanceOf(ServiceUnavailableError);
       expect((result as ServiceUnavailableError).causeCode).toBe(code);
       expect(adapter.calls()).toBe(ATTEMPTS);
-      const text = formatErrorForUser(result);
+      // toBeInstanceOf(Error) above does not narrow `unknown` for the compiler.
+      const text = formatErrorForUser(result as Error);
       expect(text.startsWith(target.prefix)).toBe(true);
       expect(text).not.toContain('Request failed');
       expect(text).not.toContain(code);

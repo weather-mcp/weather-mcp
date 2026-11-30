@@ -24,7 +24,7 @@
  *   - Flag absent: no product request and byte-identical output to `false`.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
@@ -377,14 +377,14 @@ function asFenced(text: string): string {
   return text.endsWith('\n') ? text : `${text}\n`;
 }
 
-function warnsWith(spy: ReturnType<typeof vi.spyOn>, message: string): unknown[][] {
+function warnsWith(spy: MockInstance<typeof logger.warn>, message: string): unknown[][] {
   return spy.mock.calls.filter(call => call[0] === message);
 }
 
 // ---------------------------------------------------------------------------
 
 describe('handleGetForecast — include_discussion (T5)', () => {
-  let warnSpy: ReturnType<typeof vi.spyOn>;
+  let warnSpy: MockInstance<typeof logger.warn>;
 
   beforeEach(() => {
     warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);

@@ -139,7 +139,7 @@ describe('Opposite ends of the scale never share a marker (contract 3)', () => {
 
 describe('Every level has a marker (contract 4)', () => {
   it('every rung maps to one of the tier markers; the no-data level maps to the no-data marker, which no tier uses; both no-data accessors report Unknown', () => {
-    const tierMarkers = new Set(Object.values(SEA_STATE_TIERS).map((tier) => tier.marker));
+    const tierMarkers = new Set<string>(Object.values(SEA_STATE_TIERS).map((tier) => tier.marker));
 
     for (const rung of SEA_STATE_SCALE) {
       expect(tierMarkers.has(seaStateMarker(rung.name))).toBe(true);

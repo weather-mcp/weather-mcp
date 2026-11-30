@@ -73,13 +73,13 @@ beforeEach(() => {
   warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   vi.spyOn(Math, 'random').mockReturnValue(0);
-  CacheConfig.enabled = false;
+  (CacheConfig as { enabled: boolean }).enabled = false;
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  CacheConfig.enabled = cacheWas;
+  (CacheConfig as { enabled: boolean }).enabled = cacheWas;
 });
 
 function lines(): unknown[][] {

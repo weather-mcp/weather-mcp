@@ -442,8 +442,9 @@ describe('Unit Conversions', () => {
     });
 
     it('should handle undefined unitCode in formatters', () => {
-      expect(formatTemperature({ value: 68, unitCode: undefined })).toBe('68°F');
-      expect(formatWindSpeed({ value: 10, unitCode: undefined })).toBe('10 mph');
+      // unitCode: undefined is invalid on purpose: the type requires a string.
+      expect(formatTemperature({ value: 68, unitCode: undefined } as unknown as Parameters<typeof formatTemperature>[0])).toBe('68°F');
+      expect(formatWindSpeed({ value: 10, unitCode: undefined } as unknown as Parameters<typeof formatWindSpeed>[0])).toBe('10 mph');
     });
   });
 

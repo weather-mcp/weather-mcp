@@ -7,7 +7,7 @@
  * The entries cannot be imported (G61), so their wiring is read as text, as
  * `http-deadline-wiring.test.ts` reads the axios clients.
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +39,7 @@ function sentinelError(): Error {
   return error;
 }
 
-let consoleError: ReturnType<typeof vi.spyOn>;
+let consoleError: MockInstance<typeof console.error>;
 let savedPii: string | undefined;
 
 beforeEach(() => {
