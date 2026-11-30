@@ -4,6 +4,7 @@
 
 import { valueAt } from './gridpointSeries.js';
 import { getDateComponents } from './normals.js';
+import type { GridpointDataSeries } from '../types/noaa.js';
 
 /**
  * Haines Index category information
@@ -144,7 +145,7 @@ export function getRedFlagCategory(value: number): {
  * before the present, so it is never taken as current.
  */
 export function getCurrentFireWeatherValue(
-  dataSeries: { values: Array<{ validTime: string; value: number }> } | undefined,
+  dataSeries: GridpointDataSeries | undefined,
   nowMs: number
 ): number | null {
   return valueAt(dataSeries, nowMs);
