@@ -12,6 +12,13 @@ import { CacheConfig } from '../../src/config/cache.js';
 import { NIFCService } from '../../src/services/nifc.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequestToForecast: (...args: Parameters<OpenMeteoService['makeRequestToForecast']>) => Promise<unknown>;
+  makeRequestToMarine: (...args: Parameters<OpenMeteoService['makeRequestToMarine']>) => Promise<unknown>;
+  makeRequestToAirQuality: (...args: Parameters<OpenMeteoService['makeRequestToAirQuality']>) => Promise<unknown>;
+};
+
 describe('CacheConfig.ttl value pins', () => {
   it('firePerimeters is 30 minutes', () => {
     expect(CacheConfig.ttl.firePerimeters).toBe(1_800_000);
@@ -88,7 +95,7 @@ describe('Open-Meteo cache writes use the named TTLs', () => {
     const service = new OpenMeteoService();
     service.clearCache();
     const setSpy = setSpyOf(service);
-    vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue({
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue({
       latitude: 39.7392,
       longitude: -104.9903,
       timezone: 'America/Denver',
@@ -105,7 +112,7 @@ describe('Open-Meteo cache writes use the named TTLs', () => {
     const service = new OpenMeteoService();
     service.clearCache();
     const setSpy = setSpyOf(service);
-    vi.spyOn(service as any, 'makeRequestToAirQuality').mockResolvedValue({
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToAirQuality').mockResolvedValue({
       latitude: 39.7392,
       longitude: -104.9903,
       current: { time: '2026-08-16T12:00', us_aqi: 40 }
@@ -121,7 +128,7 @@ describe('Open-Meteo cache writes use the named TTLs', () => {
     const service = new OpenMeteoService();
     service.clearCache();
     const setSpy = setSpyOf(service);
-    vi.spyOn(service as any, 'makeRequestToMarine').mockResolvedValue({
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToMarine').mockResolvedValue({
       latitude: 40,
       longitude: -70,
       current: { time: '2026-08-16T12:00', wave_height: 1.2 }

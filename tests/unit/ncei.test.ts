@@ -113,7 +113,7 @@ describe('NCEI Service', () => {
     });
 
     it('should return false when token is null', () => {
-      expect(new NCEIService({ token: null as any }).isAvailable()).toBe(false);
+      expect(new NCEIService({ token: null as unknown as string }).isAvailable()).toBe(false);
     });
   });
 
@@ -268,7 +268,7 @@ describe('NCEI Service', () => {
     function getErrorInterceptor() {
       new NCEIService({ token: 'token' });
       const lastCall = mockUse.mock.calls[mockUse.mock.calls.length - 1];
-      return lastCall[1] as (error: any) => Promise<never>;
+      return lastCall[1] as (error: unknown) => Promise<never>;
     }
 
     it('should map 429 to RateLimitError', async () => {

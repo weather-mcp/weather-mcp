@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequestToFlood: (...args: Parameters<OpenMeteoService['makeRequestToFlood']>) => Promise<unknown>;
+};
+
 /**
  * OpenMeteoService.getRiverDischarge() Tests
  *
@@ -80,7 +85,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
   describe('Parameter Building', () => {
     it('should comma-join multiple latitude and longitude points', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToFlood')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
         .mockResolvedValue([buildFloodResponse(), buildFloodResponse()]);
 
       await service.getRiverDischarge([35.075, 35.125], [-90.175, -90.125]);
@@ -92,7 +97,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
 
     it('should set past_days to 31', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToFlood')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
         .mockResolvedValue(buildFloodResponse());
 
       await service.getRiverDischarge([35.125], [-90.125]);
@@ -103,7 +108,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
 
     it('should include all seven river_discharge daily variables', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToFlood')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
         .mockResolvedValue(buildFloodResponse());
 
       await service.getRiverDischarge([35.125], [-90.125]);
@@ -117,7 +122,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
 
     it('should set timezone to auto', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToFlood')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
         .mockResolvedValue(buildFloodResponse());
 
       await service.getRiverDischarge([35.125], [-90.125]);
@@ -128,7 +133,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
 
     it('should default forecast_days to 7', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToFlood')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
         .mockResolvedValue(buildFloodResponse());
 
       await service.getRiverDischarge([35.125], [-90.125]);
@@ -139,7 +144,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
 
     it('should pass through an explicit forecast_days value', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToFlood')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
         .mockResolvedValue(buildFloodResponse());
 
       await service.getRiverDischarge([35.125], [-90.125], 30);
@@ -163,7 +168,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
     });
 
     it('should accept forecast_days of 1', async () => {
-      vi.spyOn(service as any, 'makeRequestToFlood').mockResolvedValue(buildFloodResponse());
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood').mockResolvedValue(buildFloodResponse());
 
       await expect(
         service.getRiverDischarge([35.125], [-90.125], 1)
@@ -171,7 +176,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
     });
 
     it('should accept forecast_days of 210', async () => {
-      vi.spyOn(service as any, 'makeRequestToFlood').mockResolvedValue(buildFloodResponse());
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood').mockResolvedValue(buildFloodResponse());
 
       await expect(
         service.getRiverDischarge([35.125], [-90.125], 210)
@@ -205,7 +210,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
 
   describe('Response Normalization', () => {
     it('should normalize a bare object response (single coordinate) to a 1-element array', async () => {
-      vi.spyOn(service as any, 'makeRequestToFlood').mockResolvedValue(buildFloodResponse());
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood').mockResolvedValue(buildFloodResponse());
 
       const result = await service.getRiverDischarge([35.125], [-90.125]);
 
@@ -216,7 +221,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
 
     it('should pass through an array response (multi-point) unchanged in shape', async () => {
       const responses = [buildFloodResponse(), buildFloodResponse({ longitude: -90.075 })];
-      vi.spyOn(service as any, 'makeRequestToFlood').mockResolvedValue(responses);
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood').mockResolvedValue(responses);
 
       const result = await service.getRiverDischarge([35.125, 35.125], [-90.125, -90.075]);
 
@@ -225,7 +230,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
     });
 
     it('should return an all-null series rather than throwing', async () => {
-      vi.spyOn(service as any, 'makeRequestToFlood').mockResolvedValue(buildAllNullFloodResponse());
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood').mockResolvedValue(buildAllNullFloodResponse());
 
       const result = await service.getRiverDischarge([0], [-140]);
 
@@ -237,7 +242,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
   describe('Cache Behavior', () => {
     it('should cache the response and avoid a second network call on cache hit', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToFlood')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
         .mockResolvedValue(buildFloodResponse());
 
       const first = await service.getRiverDischarge([35.125], [-90.125]);
@@ -249,7 +254,7 @@ describe('OpenMeteoService.getRiverDischarge()', () => {
 
     it('should keep entries for distinct forecast_days separate', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToFlood')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
         .mockResolvedValue(buildFloodResponse());
 
       await service.getRiverDischarge([35.125], [-90.125], 7);

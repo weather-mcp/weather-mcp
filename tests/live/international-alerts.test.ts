@@ -55,6 +55,9 @@ import type {
 import type { GeoMetAlertFeature, GeoMetFeatureCollection } from '../../src/types/geomet.js';
 import { isGeoMetTransportFailure, isMeteoAlarmTransportFailure } from '../helpers/liveAlertTransport.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type AlertFeedPrivate = { client: MeteoAlarmService['client'] | GeoMetService['client'] };
+
 /** Never touched by the coordinate-only resolution path exercised in this file. */
 const UNUSED = {} as never;
 
@@ -69,7 +72,7 @@ function fakeNominatim(countryCode: string): NominatimService {
 
 /** Stub a fresh service instance's private axios `client.get` to resolve with a canned 200 body. */
 function stubSuccess(service: MeteoAlarmService | GeoMetService, data: unknown, status = 200): void {
-  vi.spyOn((service as any).client, 'get').mockResolvedValue({ data, status });
+  vi.spyOn((service as unknown as AlertFeedPrivate).client, 'get').mockResolvedValue({ data, status });
 }
 
 // ---------------------------------------------------------------------------

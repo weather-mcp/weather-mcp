@@ -37,7 +37,10 @@ import {
   type SpcCategoryHit,
 } from '../../src/utils/spcOutlook.js';
 
-function fixture(name: string): any {
+// The SPC day-1 body: DN is the category number; the window times are optional ISO strings.
+type SpcFixture = { features: Array<{ properties: { DN: number; VALID_ISO?: string; EXPIRE_ISO?: string } }> };
+
+function fixture(name: string): SpcFixture {
   return JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
 }
 const day2025 = () => parseSpcCategoricalOutlook(fixture('spc-day1-20250402-1300-cat.json'));
@@ -129,7 +132,7 @@ describe('spcCategoryAt on the 2025-04-02 archive file (all categories)', () => 
   });
 
   it('the fixture really holds DN 8 for HIGH and no DN 7 (the level is never DN arithmetic)', () => {
-    const dns = fixture('spc-day1-20250402-1300-cat.json').features.map((f: any) => f.properties.DN);
+    const dns = fixture('spc-day1-20250402-1300-cat.json').features.map((f) => f.properties.DN);
     expect(dns).toEqual([2, 3, 4, 5, 6, 8]);
   });
 });

@@ -217,7 +217,7 @@ describe('Cache Configuration', () => {
 
       requiredKeys.forEach(key => {
         expect(CacheConfig.ttl).toHaveProperty(key);
-        expect(typeof (CacheConfig.ttl as any)[key]).toBe('number');
+        expect(typeof (CacheConfig.ttl as Record<string, unknown>)[key]).toBe('number');
       });
     });
   });

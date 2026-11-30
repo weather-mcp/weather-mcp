@@ -32,6 +32,11 @@ import { NominatimService } from '../../src/services/nominatim.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type GoogleWeatherPrivate = {
+  requestPublicAlerts: (...args: Parameters<GoogleWeatherService['requestPublicAlerts']>) => Promise<unknown>;
+};
+
 const SYDNEY = { latitude: -33.87, longitude: 151.21 };
 const FIXED_MSG = 'Google Weather API returned an unexpected response.';
 const ALL_CLEAR = 'No active weather alerts found for this location via the Google Weather API';
@@ -76,7 +81,7 @@ describe('Google alerts wrong-shaped 200 through the MCP dispatch', () => {
   function stubGoogle(answer: { covered: boolean; body?: unknown }) {
     vi.spyOn(NominatimService.prototype, 'reverseCountry').mockResolvedValue('au');
     return vi
-      .spyOn(GoogleWeatherService.prototype as any, 'requestPublicAlerts')
+      .spyOn(GoogleWeatherService.prototype as unknown as GoogleWeatherPrivate, 'requestPublicAlerts')
       .mockResolvedValue(answer);
   }
 

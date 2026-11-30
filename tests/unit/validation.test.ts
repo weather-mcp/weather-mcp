@@ -36,9 +36,9 @@ describe('Validation Utilities', () => {
     });
 
     it('should reject non-numeric values', () => {
-      expect(() => validateLatitude('45' as any)).toThrow('must be a finite number');
-      expect(() => validateLatitude(null as any)).toThrow('must be a finite number');
-      expect(() => validateLatitude(undefined as any)).toThrow('must be a finite number');
+      expect(() => validateLatitude('45')).toThrow('must be a finite number');
+      expect(() => validateLatitude(null)).toThrow('must be a finite number');
+      expect(() => validateLatitude(undefined)).toThrow('must be a finite number');
     });
 
     it('should reject NaN', () => {
@@ -71,8 +71,8 @@ describe('Validation Utilities', () => {
     });
 
     it('should reject non-numeric values', () => {
-      expect(() => validateLongitude('122' as any)).toThrow('must be a finite number');
-      expect(() => validateLongitude(null as any)).toThrow('must be a finite number');
+      expect(() => validateLongitude('122')).toThrow('must be a finite number');
+      expect(() => validateLongitude(null)).toThrow('must be a finite number');
     });
 
     it('should reject NaN and Infinity', () => {
@@ -99,8 +99,8 @@ describe('Validation Utilities', () => {
 
     it('should reject non-object args', () => {
       expect(() => validateCoordinates(null)).toThrow('expected object');
-      expect(() => validateCoordinates('string' as any)).toThrow('expected object');
-      expect(() => validateCoordinates(123 as any)).toThrow('expected object');
+      expect(() => validateCoordinates('string')).toThrow('expected object');
+      expect(() => validateCoordinates(123)).toThrow('expected object');
     });
 
     it('should reject missing latitude', () => {
@@ -143,7 +143,7 @@ describe('Validation Utilities', () => {
     });
 
     it('should reject non-numeric values', () => {
-      expect(() => validatePositiveInteger('5' as any, 'test')).toThrow('must be a finite number');
+      expect(() => validatePositiveInteger('5', 'test')).toThrow('must be a finite number');
     });
 
     it('should reject NaN and Infinity', () => {
@@ -159,10 +159,10 @@ describe('Validation Utilities', () => {
     });
 
     it('should reject non-boolean values', () => {
-      expect(() => validateBoolean('true' as any, 'test')).toThrow('must be a boolean');
-      expect(() => validateBoolean(1 as any, 'test')).toThrow('must be a boolean');
-      expect(() => validateBoolean(null as any, 'test')).toThrow('must be a boolean');
-      expect(() => validateBoolean(undefined as any, 'test')).toThrow('must be a boolean');
+      expect(() => validateBoolean('true', 'test')).toThrow('must be a boolean');
+      expect(() => validateBoolean(1, 'test')).toThrow('must be a boolean');
+      expect(() => validateBoolean(null, 'test')).toThrow('must be a boolean');
+      expect(() => validateBoolean(undefined, 'test')).toThrow('must be a boolean');
     });
   });
 
@@ -184,8 +184,8 @@ describe('Validation Utilities', () => {
     });
 
     it('should reject non-string values', () => {
-      expect(() => validateDateString(123 as any, 'test')).toThrow('must be a string');
-      expect(() => validateDateString(null as any, 'test')).toThrow('must be a string');
+      expect(() => validateDateString(123, 'test')).toThrow('must be a string');
+      expect(() => validateDateString(null, 'test')).toThrow('must be a string');
     });
   });
 
@@ -245,7 +245,7 @@ describe('Validation Utilities', () => {
     });
 
     it('should reject non-string values', () => {
-      expect(() => validateGranularity(123 as any)).toThrow('must be a string');
+      expect(() => validateGranularity(123)).toThrow('must be a string');
     });
   });
 
@@ -261,9 +261,9 @@ describe('Validation Utilities', () => {
     });
 
     it('should reject non-boolean non-undefined values', () => {
-      expect(() => validateOptionalBoolean('true' as any, 'test', true))
+      expect(() => validateOptionalBoolean('true', 'test', true))
         .toThrow('must be a boolean');
-      expect(() => validateOptionalBoolean(1 as any, 'test', true))
+      expect(() => validateOptionalBoolean(1, 'test', true))
         .toThrow('must be a boolean');
     });
   });
@@ -396,9 +396,9 @@ describe('Validation Utilities', () => {
 
   describe('Security Tests', () => {
     it('should prevent injection attacks in coordinates', () => {
-      expect(() => validateCoordinates({ latitude: '37; DROP TABLE' as any, longitude: -122 }))
+      expect(() => validateCoordinates({ latitude: '37; DROP TABLE', longitude: -122 }))
         .toThrow();
-      expect(() => validateCoordinates({ latitude: 37, longitude: '<script>alert("xss")</script>' as any }))
+      expect(() => validateCoordinates({ latitude: 37, longitude: '<script>alert("xss")</script>' }))
         .toThrow();
     });
 
@@ -407,10 +407,10 @@ describe('Validation Utilities', () => {
         latitude: 37,
         longitude: -122,
         __proto__: { polluted: true }
-      } as any)).not.toThrow();
+      })).not.toThrow();
 
       // Verify the prototype wasn't actually polluted
-      expect((({} as any).polluted)).toBeUndefined();
+      expect((({} as Record<string, unknown>).polluted)).toBeUndefined();
     });
 
     it('should handle edge case numeric values safely', () => {

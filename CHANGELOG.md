@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+An internal release with no change to the published server code: the test suite's type checks got stricter.
+
+### Changed
+
+- **Internal: the test suite no longer uses untyped `any` casts.** Every cast in the tests now names the member it reaches, so a renamed or removed internal member fails the type check instead of silently making a test pass. No test changed what it checks, and nothing a user sees changes.
+
 ## [1.52.8] - 2026-11-30
 
 A one-line privacy fix: when `get_marine_conditions` had to fall back from NOAA to Open-Meteo, the server's log could carry NOAA's error text, which may quote the requested location exactly.

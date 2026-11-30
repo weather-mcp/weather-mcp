@@ -11,6 +11,11 @@ import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { OpenMeteoAirQualityResponse } from '../../src/types/openmeteo.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequestToAirQuality: (...args: Parameters<OpenMeteoService['makeRequestToAirQuality']>) => Promise<unknown>;
+};
+
 const getAirQualityMock = vi.fn();
 
 const openMeteoService = { getAirQuality: getAirQualityMock } as never;
@@ -334,7 +339,7 @@ describe('OpenMeteoService.getAirQuality() hourly params', () => {
     const service = new OpenMeteoService();
     service.clearCache();
     const spy = vi
-      .spyOn(service as any, 'makeRequestToAirQuality')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToAirQuality')
       .mockResolvedValue(buildMinimalResponse());
 
     await service.getAirQuality(43.8195, -84.7686, true, 5);
@@ -347,7 +352,7 @@ describe('OpenMeteoService.getAirQuality() hourly params', () => {
     const service = new OpenMeteoService();
     service.clearCache();
     const spy = vi
-      .spyOn(service as any, 'makeRequestToAirQuality')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToAirQuality')
       .mockResolvedValue(buildMinimalResponse());
 
     await service.getAirQuality(43.8195, -84.7686, false, 5);

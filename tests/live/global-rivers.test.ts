@@ -36,6 +36,11 @@ import type {
   OpenMeteoFloodDailyUnits
 } from '../../src/types/openmeteo.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequestToFlood: (...args: Parameters<OpenMeteoService['makeRequestToFlood']>) => Promise<unknown>;
+};
+
 /** Mirrors the fixed `past_days: 31` the service always requests (see buildFloodParams). */
 const PAST_DAYS = 31;
 /** forecast_days used for the mocked block — also the tool's own default. */
@@ -178,7 +183,7 @@ describe('Global river conditions — Open-Meteo Flood API (mocked, deterministi
 
   it('OpenMeteoService.getRiverDischarge returns the true 9-cell wire shape in probe-grid order', async () => {
     const spy = vi
-      .spyOn(openMeteoService as any, 'makeRequestToFlood')
+      .spyOn(openMeteoService as unknown as OpenMeteoPrivate, 'makeRequestToFlood')
       .mockResolvedValue(fixtureCells);
 
     const grid = buildProbeGrid(REQUEST_LAT, REQUEST_LON);
@@ -219,7 +224,7 @@ describe('Global river conditions — Open-Meteo Flood API (mocked, deterministi
   });
 
   it('handleGetRiverConditions renders D6 framing, the channel-snap disclosure, and a sane ensemble forecast', async () => {
-    vi.spyOn(openMeteoService as any, 'makeRequestToFlood').mockResolvedValue(fixtureCells);
+    vi.spyOn(openMeteoService as unknown as OpenMeteoPrivate, 'makeRequestToFlood').mockResolvedValue(fixtureCells);
 
     const result = await handleGetRiverConditions(
       {

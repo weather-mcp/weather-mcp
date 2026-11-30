@@ -5,6 +5,12 @@ import { CacheConfig } from '../../src/config/cache.js';
 import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES } from '../../src/config/units.js';
 import { DataNotFoundError, InvalidLocationError } from '../../src/errors/ApiError.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequestToForecast: (...args: Parameters<OpenMeteoService['makeRequestToForecast']>) => Promise<unknown>;
+  cache: OpenMeteoService['cache'];
+};
+
 /**
  * OpenMeteoService.getModelComparison() — T2
  *
@@ -89,7 +95,7 @@ describe('OpenMeteoService.getModelComparison() — request params', () => {
 
   it('sends the exact models param string (D7 typo lock)', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903);
@@ -100,7 +106,7 @@ describe('OpenMeteoService.getModelComparison() — request params', () => {
 
   it('sends the exact six-variable daily list, in order', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903);
@@ -111,7 +117,7 @@ describe('OpenMeteoService.getModelComparison() — request params', () => {
 
   it('sends imperial unit params by default', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903, 7, IMPERIAL_PREFERENCES);
@@ -124,7 +130,7 @@ describe('OpenMeteoService.getModelComparison() — request params', () => {
 
   it('sends metric unit params when metric prefs are passed', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903, 7, METRIC_PREFERENCES);
@@ -137,7 +143,7 @@ describe('OpenMeteoService.getModelComparison() — request params', () => {
 
   it('honours forecast_days', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903, 16);
@@ -148,7 +154,7 @@ describe('OpenMeteoService.getModelComparison() — request params', () => {
 
   it('sends timezone=auto', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903);
@@ -159,7 +165,7 @@ describe('OpenMeteoService.getModelComparison() — request params', () => {
 
   it('defaults to 7 days when days is omitted', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903);
@@ -188,8 +194,8 @@ describe('OpenMeteoService.getModelComparison() — cache', () => {
   });
 
   it('caches under the openmeteo-model-comparison namespace, distinct from openmeteo-forecast', async () => {
-    const setSpy = vi.spyOn((service as any).cache, 'set');
-    vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(buildValidComparisonResponse());
+    const setSpy = vi.spyOn((service as unknown as OpenMeteoPrivate).cache, 'set');
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903);
 
@@ -200,8 +206,8 @@ describe('OpenMeteoService.getModelComparison() — cache', () => {
   });
 
   it('uses TTL equal to CacheConfig.ttl.forecast', async () => {
-    const setSpy = vi.spyOn((service as any).cache, 'set');
-    vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(buildValidComparisonResponse());
+    const setSpy = vi.spyOn((service as unknown as OpenMeteoPrivate).cache, 'set');
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903);
 
@@ -211,8 +217,8 @@ describe('OpenMeteoService.getModelComparison() — cache', () => {
   });
 
   it('produces different cache keys for different unit preferences', async () => {
-    const setSpy = vi.spyOn((service as any).cache, 'set');
-    vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(buildValidComparisonResponse());
+    const setSpy = vi.spyOn((service as unknown as OpenMeteoPrivate).cache, 'set');
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903, 7, IMPERIAL_PREFERENCES);
     await service.getModelComparison(39.7392, -104.9903, 7, METRIC_PREFERENCES);
@@ -225,7 +231,7 @@ describe('OpenMeteoService.getModelComparison() — cache', () => {
 
   it('serves a cached response on a repeat call for the same coordinates/days/prefs', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidComparisonResponse());
 
     await service.getModelComparison(39.7392, -104.9903);
@@ -244,19 +250,19 @@ describe('OpenMeteoService.getModelComparison() — validation', () => {
   });
 
   it('throws DataNotFoundError on empty daily.time', async () => {
-    vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(buildEmptyTimeResponse());
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(buildEmptyTimeResponse());
 
     await expect(service.getModelComparison(39.7392, -104.9903)).rejects.toThrow(DataNotFoundError);
   });
 
   it('throws DataNotFoundError on a response carrying only unsuffixed keys', async () => {
-    vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(buildUnsuffixedOnlyResponse());
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(buildUnsuffixedOnlyResponse());
 
     await expect(service.getModelComparison(39.7392, -104.9903)).rejects.toThrow(DataNotFoundError);
   });
 
   it('accepts a valid multi-model response', async () => {
-    vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(buildValidComparisonResponse());
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(buildValidComparisonResponse());
 
     const result = await service.getModelComparison(39.7392, -104.9903);
     expect(result.daily.time).toEqual(['2026-08-16', '2026-08-17']);
@@ -274,7 +280,7 @@ describe('OpenMeteoService.getModelComparison() — no garnish retry on 400', ()
   it('propagates a 400 (InvalidLocationError) and calls the transport exactly once', async () => {
     const rejectedError = new InvalidLocationError('OpenMeteo', 'Invalid request parameters');
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockRejectedValueOnce(rejectedError);
 
     await expect(service.getModelComparison(39.7392, -104.9903)).rejects.toBe(rejectedError);
@@ -309,7 +315,7 @@ describe('OpenMeteoService.getForecast() — diff-lock (unaffected by T2)', () =
 
   it('still requests exactly the original 19-variable daily list', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidForecastResponse());
 
     await service.getForecast(39.7392, -104.9903);
@@ -342,8 +348,8 @@ describe('OpenMeteoService.getForecast() — diff-lock (unaffected by T2)', () =
   });
 
   it('still caches under the openmeteo-forecast namespace with the unedited key shape', async () => {
-    const setSpy = vi.spyOn((service as any).cache, 'set');
-    vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(buildValidForecastResponse());
+    const setSpy = vi.spyOn((service as unknown as OpenMeteoPrivate).cache, 'set');
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(buildValidForecastResponse());
 
     await service.getForecast(39.7392, -104.9903, 7, false, IMPERIAL_PREFERENCES);
 

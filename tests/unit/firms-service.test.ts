@@ -50,13 +50,11 @@ function textResponse(data: string) {
 }
 
 function axiosError(opts: { status?: number; data?: unknown; code?: string; message?: string }) {
-  const error: any = new Error(opts.message ?? 'request failed');
-  error.isAxiosError = true;
-  error.code = opts.code;
-  if (opts.status !== undefined) {
-    error.response = { status: opts.status, data: opts.data };
-  }
-  return error;
+  return Object.assign(new Error(opts.message ?? 'request failed'), {
+    isAxiosError: true,
+    code: opts.code,
+    ...(opts.status !== undefined ? { response: { status: opts.status, data: opts.data } } : {})
+  });
 }
 
 describe('FIRMSService', () => {

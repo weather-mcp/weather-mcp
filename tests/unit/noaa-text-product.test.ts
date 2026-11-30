@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import type { NOAAService } from '../../src/services/noaa.js';
 
 const { mockGet } = vi.hoisted(() => ({ mockGet: vi.fn() }));
 
@@ -17,7 +18,16 @@ vi.mock('axios', () => ({
   }
 }));
 
-function fixture(name: string): any {
+// Private members reached by name through the class, so a rename fails the typecheck.
+type NoaaPrivate = {
+  cache: NOAAService['cache'];
+  productInFlight: NOAAService['productInFlight'];
+};
+
+// One structural shape for the four fixtures: the product list carries '@graph', the product carries productText.
+type NwsFixture = { '@graph': Array<{ id: string; [key: string]: unknown }>; productText: string };
+
+function fixture(name: string): NwsFixture {
   return JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
 }
 
@@ -38,7 +48,7 @@ async function load(cache: 'true' | 'false' = 'true') {
   vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   const mod = await import('../../src/services/noaa.js');
   const service = new mod.NOAAService();
-  const cacheSize = () => (service as any).cache.getStats().size as number;
+  const cacheSize = () => (service as unknown as NoaaPrivate).cache.getStats().size as number;
   const { ServiceUnavailableError } = await import('../../src/errors/ApiError.js');
   // A retryable failure: with the ladder on, a second request would follow (G132).
   const transient = () => new ServiceUnavailableError('NOAA', Object.assign(new Error('boom'), { code: 'ECONNRESET' }) as never);
@@ -225,7 +235,7 @@ describe('getLatestTextProduct', () => {
       ]);
       expect(a).toEqual(b);
       expect(mockGet).toHaveBeenCalledTimes(2);
-      expect((service as any).productInFlight.size).toBe(0);
+      expect((service as unknown as NoaaPrivate).productInFlight.size).toBe(0);
     }
   });
 
@@ -235,6 +245,6 @@ describe('getLatestTextProduct', () => {
       throw new Error('x');
     });
     await expect(service.getLatestTextProduct('AFD', 'BOU')).rejects.toThrow();
-    expect((service as any).productInFlight.size).toBe(0);
+    expect((service as unknown as NoaaPrivate).productInFlight.size).toBe(0);
   });
 });

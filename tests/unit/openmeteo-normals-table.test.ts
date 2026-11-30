@@ -4,6 +4,12 @@ import type { OpenMeteoHistoricalResponse } from '../../src/types/openmeteo.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { DataNotFoundError, RateLimitError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequest: (...args: Parameters<OpenMeteoService['makeRequest']>) => Promise<unknown>;
+  cache: OpenMeteoService['cache'];
+};
+
 /**
  * OpenMeteoService.getClimateNormals() — full-year normals table (D1)
  *
@@ -98,7 +104,7 @@ describe('OpenMeteoService.getClimateNormals() — full-year normals table (D1)'
 
   it('fetches the full 1991-2020 year with the three daily variables and UTC timezone', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequest')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest')
       .mockResolvedValue(buildAvailableFixture());
 
     await service.getClimateNormals(39.0997, -94.5786, 1, 15);
@@ -113,8 +119,8 @@ describe('OpenMeteoService.getClimateNormals() — full-year normals table (D1)'
   });
 
   it('caches the table under getNormalsTableCacheKey with TTL from CacheConfig.ttl.normals', async () => {
-    vi.spyOn(service as any, 'makeRequest').mockResolvedValue(buildAvailableFixture());
-    const setSpy = vi.spyOn((service as any).cache, 'set');
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue(buildAvailableFixture());
+    const setSpy = vi.spyOn((service as unknown as OpenMeteoPrivate).cache, 'set');
 
     await service.getClimateNormals(39.0997, -94.5786, 1, 15);
 
@@ -125,7 +131,7 @@ describe('OpenMeteoService.getClimateNormals() — full-year normals table (D1)'
   });
 
   it('makes zero additional transport calls for a second date at the same location', async () => {
-    const spy = vi.spyOn(service as any, 'makeRequest').mockResolvedValue(buildAvailableFixture());
+    const spy = vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue(buildAvailableFixture());
 
     const first = await service.getClimateNormals(39.0997, -94.5786, 1, 15);
     expect(spy).toHaveBeenCalledTimes(1);
@@ -146,7 +152,7 @@ describe('OpenMeteoService.getClimateNormals() — full-year normals table (D1)'
   });
 
   it('triggers a new fetch for a different location', async () => {
-    const spy = vi.spyOn(service as any, 'makeRequest').mockResolvedValue(buildAvailableFixture());
+    const spy = vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue(buildAvailableFixture());
 
     await service.getClimateNormals(39.0997, -94.5786, 1, 15);
     expect(spy).toHaveBeenCalledTimes(1);
@@ -162,7 +168,7 @@ describe('OpenMeteoService.getClimateNormals() — full-year normals table (D1)'
 
   it('throws DataNotFoundError when the requested slot is unavailable', async () => {
     // Fixture only populates 01-15; 07-04 has zero samples -> unavailable slot.
-    vi.spyOn(service as any, 'makeRequest').mockResolvedValue(buildAvailableFixture());
+    vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue(buildAvailableFixture());
 
     await expect(service.getClimateNormals(39.0997, -94.5786, 7, 4)).rejects.toThrow(
       DataNotFoundError
@@ -170,7 +176,7 @@ describe('OpenMeteoService.getClimateNormals() — full-year normals table (D1)'
   });
 
   it('caches the table on an all-null response and never refetches a second date there', async () => {
-    const spy = vi.spyOn(service as any, 'makeRequest').mockResolvedValue(buildAllNullFixture());
+    const spy = vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue(buildAllNullFixture());
 
     // Every slot is unavailable for an all-null response (open ocean).
     await expect(service.getClimateNormals(0, -160, 1, 15)).rejects.toThrow(DataNotFoundError);
@@ -224,7 +230,7 @@ describe('OpenMeteoService.getClimateNormals() — dedupe and 429 retry (D3)', (
   }
 
   it('shares one archive pull between concurrent calls for the same location', async () => {
-    const spy = vi.spyOn(service as any, 'makeRequest').mockResolvedValue(buildTwoDateFixture());
+    const spy = vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue(buildTwoDateFixture());
 
     // Started without awaiting in between — the second call must join the
     // first's in-flight pull rather than miss the not-yet-populated cache.
@@ -244,7 +250,7 @@ describe('OpenMeteoService.getClimateNormals() — dedupe and 429 retry (D3)', (
 
   it('does not poison the in-flight map when a pull rejects', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequest')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest')
       .mockRejectedValueOnce(new ServiceUnavailableError('OpenMeteo'))
       .mockResolvedValue(buildTwoDateFixture());
 
@@ -263,7 +269,7 @@ describe('OpenMeteoService.getClimateNormals() — dedupe and 429 retry (D3)', (
   it('retries once after a 429 and resolves, with exactly two transport calls', async () => {
     vi.useFakeTimers();
     const spy = vi
-      .spyOn(service as any, 'makeRequest')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest')
       .mockRejectedValueOnce(new RateLimitError('OpenMeteo'))
       .mockResolvedValue(buildTwoDateFixture());
 
@@ -280,7 +286,7 @@ describe('OpenMeteoService.getClimateNormals() — dedupe and 429 retry (D3)', (
   it('propagates a second 429 after exactly two transport calls', async () => {
     vi.useFakeTimers();
     const spy = vi
-      .spyOn(service as any, 'makeRequest')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest')
       .mockRejectedValue(new RateLimitError('OpenMeteo'));
 
     const pending = service.getClimateNormals(39.0997, -94.5786, 1, 15);
@@ -295,7 +301,7 @@ describe('OpenMeteoService.getClimateNormals() — dedupe and 429 retry (D3)', (
 
   it('does not retry a non-rate-limit error', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequest')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest')
       .mockRejectedValue(new ServiceUnavailableError('OpenMeteo'));
 
     await expect(service.getClimateNormals(39.0997, -94.5786, 1, 15)).rejects.toThrow(

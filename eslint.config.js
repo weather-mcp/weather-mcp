@@ -76,12 +76,6 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
 
-  // Fakes cast to upstream shapes are the house pattern in tests/. `npm run typecheck` now
-  // typechecks tests/; turning no-explicit-any on is its own Hardening row (215 sites, 40 files).
-  {
-    files: ['tests/**'],
-    rules: { '@typescript-eslint/no-explicit-any': 'off' },
-  },
 
   // Node CLIs; their output is stdout, so no no-console.
   {

@@ -3,6 +3,11 @@ import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import { InvalidLocationError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequestToForecast: (...args: Parameters<OpenMeteoService['makeRequestToForecast']>) => Promise<unknown>;
+};
+
 /**
  * OpenMeteoService.getCurrentConditions() — fire-weather variable tests
  *
@@ -69,7 +74,7 @@ describe('OpenMeteoService.getCurrentConditions() — fire-weather variables', (
 
   it('sends exactly today\'s current variable list when includeFireWeather is omitted', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidResponse());
 
     await service.getCurrentConditions(37.7749, -122.4194);
@@ -80,7 +85,7 @@ describe('OpenMeteoService.getCurrentConditions() — fire-weather variables', (
 
   it('appends exactly the two fire-weather variables when includeFireWeather is true', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidResponse());
 
     await service.getCurrentConditions(37.7749, -122.4194, undefined, true);
@@ -91,7 +96,7 @@ describe('OpenMeteoService.getCurrentConditions() — fire-weather variables', (
 
   it('does not add unit params for the fire-weather variables', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidResponse());
 
     await service.getCurrentConditions(37.7749, -122.4194, undefined, true);
@@ -103,7 +108,7 @@ describe('OpenMeteoService.getCurrentConditions() — fire-weather variables', (
 
   it('produces two distinct HTTP requests for calls that differ only in the flag', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidResponse());
 
     await service.getCurrentConditions(37.7749, -122.4194, undefined, false);
@@ -114,7 +119,7 @@ describe('OpenMeteoService.getCurrentConditions() — fire-weather variables', (
 
   it('still fetches for a flag call when a no-flag entry is already cached', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidResponse());
 
     // Prime the cache with a no-flag (non-fire) response.
@@ -145,7 +150,7 @@ describe('OpenMeteoService.getCurrentConditions() — 400 retry without fire var
   it('retries once without the fire variables when the flagged request 400s, and returns the retry response', async () => {
     const rejectedError = new InvalidLocationError('OpenMeteo', 'Invalid request parameters');
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockRejectedValueOnce(rejectedError)
       .mockResolvedValueOnce(buildValidResponse());
 
@@ -165,7 +170,7 @@ describe('OpenMeteoService.getCurrentConditions() — 400 retry without fire var
     const firstError = new InvalidLocationError('OpenMeteo', 'first rejection');
     const retryError = new InvalidLocationError('OpenMeteo', 'retry rejection');
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockRejectedValueOnce(firstError)
       .mockRejectedValueOnce(retryError);
 
@@ -178,7 +183,7 @@ describe('OpenMeteoService.getCurrentConditions() — 400 retry without fire var
 
   it('issues exactly one request on the happy path (flagged request succeeds)', async () => {
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidResponse());
 
     const result = await service.getCurrentConditions(37.7749, -122.4194, undefined, true);
@@ -190,7 +195,7 @@ describe('OpenMeteoService.getCurrentConditions() — 400 retry without fire var
   it('does not retry without fire variables on a non-400 error', async () => {
     const serverError = new ServiceUnavailableError('OpenMeteo');
     const spy = vi
-      .spyOn(service as any, 'makeRequestToForecast')
+      .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockRejectedValueOnce(serverError);
 
     await expect(
