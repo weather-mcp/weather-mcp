@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Three MCP prompts and a short connection orientation.** Clients that show prompts now offer `severe_weather_briefing`, `trip_weather_check` and `compare_places`. Each is a ready-made request that tells the assistant which tools to call and how to report. The briefing reports official warnings first, and never says "no warnings" unless `get_alerts` returned that for an area it covers. The trip check names the forecast range and will not guess past it. Compare lines up 2 to 5 places like for like, one argument per place, so a name such as "Washington, DC" stays whole. A prompt is hidden when a tool it needs is disabled. The server also sends a short orientation when a client connects. None of this adds to the tool list a client loads.
+
 ## [1.47.0] - 2026-11-30
 
 "How much sun will my panels get this week?" had no answer. The forecast showed a UV index, which is a skin-burn scale, not energy. Ask for `include_solar` and it now shows daily solar energy.

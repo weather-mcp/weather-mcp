@@ -26,8 +26,12 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
   CallToolRequestSchema,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
   ListToolsRequestSchema,
+  McpError,
 } from '@modelcontextprotocol/sdk/types.js';
+import { PROMPT_NAMES, SERVER_INSTRUCTIONS, getPrompt, listPrompts, promptArgNames } from './prompts.js';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import { NominatimService, NOMINATIM_MIN_INTERVAL_MS } from '../services/nominatim.js';
@@ -894,7 +898,9 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
     {
       capabilities: {
         tools: {},
+        prompts: {},
       },
+      instructions: SERVER_INSTRUCTIONS,
     }
   );
 
@@ -909,6 +915,38 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
       .filter(Boolean); // Filter out any undefined tools
 
     return { tools };
+  });
+
+  /**
+   * Prompts: pure text templates (src/server/prompts.ts), listed only when the tools they
+   * direct are enabled. They make no upstream request, so they run outside the tool budget.
+   * The log carries the prompt name and declared argument keys, never a value.
+   */
+  server.setRequestHandler(ListPromptsRequestSchema, async () => {
+    return { prompts: listPrompts(toolConfig.getEnabledTools()) };
+  });
+
+  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+    const { name } = request.params;
+    const args: Record<string, unknown> = request.params.arguments ?? {};
+    const declared = promptArgNames(name);
+    const present = Object.keys(args);
+    const argKeys = present.filter((k) => declared.includes(k)).sort();
+    const extraArgCount = present.length - argKeys.length;
+    const prompt = PROMPT_NAMES.includes(name) ? name : 'unknown';
+    try {
+      const result = getPrompt(name, args, toolConfig.getEnabledTools());
+      logger.info('Prompt served', { prompt, argKeys, extraArgCount });
+      return result;
+    } catch (error) {
+      const data: unknown = error instanceof McpError ? error.data : undefined;
+      const argument =
+        typeof data === 'object' && data !== null && typeof (data as { argument?: unknown }).argument === 'string'
+          ? (data as { argument: string }).argument
+          : undefined;
+      logger.info('Prompt refused', argument !== undefined ? { prompt, argKeys, extraArgCount, argument } : { prompt, argKeys, extraArgCount });
+      throw error;
+    }
   });
 
   /**

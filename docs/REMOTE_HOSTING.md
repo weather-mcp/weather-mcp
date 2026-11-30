@@ -152,7 +152,7 @@ can hold a connection. Every caller also shares the server's own pacing of the g
 | `GET /healthz` | none | `200 {"status":"ok"}`. Any `Host` is accepted. Probes no upstream service (use the `check_service_status` tool for that). For proxy and container liveness checks |
 | `GET /.well-known/oauth-protected-resource<path>` | none | The [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728) protected-resource document: the public URL as `resource` and your issuer under `authorization_servers` |
 | `GET /.well-known/oauth-authorization-server` | none | A copy of the issuer's metadata, as read at startup |
-| `POST <path>` | token | The MCP endpoint |
+| `POST <path>` | token | The MCP endpoint: tools, and also `prompts/list`, `prompts/get` and the `instructions` string, behind the same bearer auth |
 | any other method on `<path>` | token | `405`, `Allow: POST` |
 
 The two metadata documents are served with permissive CORS (the MCP SDK's default, for

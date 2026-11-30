@@ -1480,6 +1480,38 @@ when to ask you before a call.
 - **The hints are advisory.** The MCP specification treats them as hints, and each client
   decides what to do with them.
 
+## Prompts and server instructions
+
+The server offers three MCP prompts (`prompts/list`, `prompts/get`) and sends a short `instructions`
+string when a client connects. A prompt returns one user message of text that tells the model which
+tools to call and how to report. It calls no tool and makes no upstream request itself.
+
+| Prompt | Arguments | Tools it directs |
+|---|---|---|
+| `severe_weather_briefing` | `location` (required, up to 200 characters) | `get_alerts`, then `get_forecast` |
+| `trip_weather_check` | `destination` (required, up to 200), `dates` (optional, up to 100; blank counts as absent) | `get_forecast`, `get_alerts` |
+| `compare_places` | `place_1`, `place_2` (required), `place_3` to `place_5` (optional), each up to 100 characters; one argument per place, so a name with a comma such as "Washington, DC" stays one place | `get_forecast`, once per place |
+
+- **What the briefing tells the model.** Report the `get_alerts` result first and as returned,
+  including any not-covered note. Say there are no active warnings only if `get_alerts` returned that
+  for an area it covers. A failed call or an uncovered area is not an all-clear, and the forecast is
+  not evidence either way. The trip prompt carries the same rule, plus: state the forecast's range,
+  and call a date beyond it "beyond the forecast range" rather than estimating it.
+- **Filtering.** A prompt is listed only when every tool it directs is enabled. With
+  `ENABLED_TOOLS=all,-alerts`, only `compare_places` is listed; asking for one of the others is
+  refused.
+- **Refusals.** A missing, blank or too long argument, a control or formatting
+  character, an unknown prompt name, or a prompt whose tool is disabled is refused with JSON-RPC
+  invalid params (`-32602`). The refusal names the argument and never repeats its value. A
+  non-string value is rejected earlier by the protocol layer (`-32603`).
+- **Arguments in the message.** Each value is inserted JSON-quoted, so a quote in the user's text
+  cannot blur where it ends.
+- **Instructions.** One ASCII paragraph: how to pass a location, to prefer `get_weather_summary` for a
+  general question, that units follow the server's settings, and that `get_alerts` is the tool for
+  official warnings. A forecast's banner is not a substitute, and its absence asserts nothing.
+- **Cost.** Prompts and instructions are not part of `tools/list`, so its size is unchanged.
+- **Privacy.** A prompt request is logged with its name and argument names only, never a value.
+
 ## Finding Coordinates
 
 Use the built-in `search_location` tool to find coordinates automatically:
