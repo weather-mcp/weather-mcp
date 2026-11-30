@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.52.4] - 2026-11-30
+
 When a connection to NOAA or Open-Meteo timed out, the answer and the summary showed the network library's own text, including the address it was trying to reach. And the text those services send back with a rejected request, which can quote the requested location exactly, went to the log by default. Both are now fixed text or kept out of the default log.
 
 ### Fixed
@@ -2903,7 +2905,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.4...HEAD
+[1.52.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.3...v1.52.4
 [1.52.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.2...v1.52.3
 [1.52.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.1...v1.52.2
 [1.52.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.0...v1.52.1
