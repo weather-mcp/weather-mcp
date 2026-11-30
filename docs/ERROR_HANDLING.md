@@ -194,6 +194,9 @@ fallback does not apply or does not help:
 - **You asked for the 15-minute nowcast (`granularity: "minutely"`).** MET
   Norway publishes no 15-minute product, so falling back would answer a
   different question. The Open-Meteo error propagates.
+- **You asked for the seasonal outlook (`granularity: "seasonal"`).** MET
+  Norway publishes no seasonal product, so the Open-Meteo error propagates
+  here too.
 
 **The nowcast's "not covered" answer is not an error.** At a point no
 15-minute model covers, `granularity: "minutely"` returns a short
@@ -204,6 +207,22 @@ not a failure, and it is never rendered as an empty or dry table.
 **`granularity "minutely" uses Open-Meteo 15-minute model data; use source "auto" or "openmeteo"`**
 is a validation error, thrown before any request when `source: "noaa"` is
 combined with `granularity: "minutely"`. NOAA has no 15-minute product.
+
+**The seasonal outlook (`granularity: "seasonal"`).** The monthly anomalies
+are the answer, so a failed seasonal request (after the retries above) is an
+error result carrying the Open-Meteo message. A point the model returns no
+values for is not an error: the section reads `Seasonal outlook data is not
+available for this location. This is not a forecast of normal conditions.`
+The ENSO line under the anomalies is context and never fails the tool. If the
+NOAA CPC page cannot be fetched or read, the line is left out with no message,
+and the outlook is returned as usual. A failed or empty fetch is not retried
+and not cached, so the next call tries again. A page that arrives but cannot be
+read is cached like any other for up to six hours, so the line stays absent
+until CPC's page is fetched again. Each failure is logged once to stderr (the
+HTTP status and error code, or the parse reason; no coordinate, URL or page
+text). `source: "noaa"`, and any other forecast option set away from its
+default, are validation errors thrown before any request (see
+[`get_forecast`](TOOLS.md#1-get_forecast)).
 
 #### Service Outage (5xx errors)
 ```

@@ -342,6 +342,11 @@ export const CacheConfig = {
     // never baked in: the selector judges each row against `now` per call.
     ndbcLatestObs: 10 * MINUTE,
 
+    // ECMWF SEAS5 monthly anomalies (Open-Meteo seasonal API), and the stored
+    // null for an all-null answer (same key, same TTL: G7). The model runs
+    // monthly; half a day bounds the lag after a new run.
+    seasonal: 12 * HOUR,
+
     // NHC 5-day forecast-cone KMZ, as parsed rings, keyed by file name. A cone
     // file is immutable — its name carries the advisory number — but the TTL
     // wiring refuses `Infinity`, and a storm's advisories turn over every 3-6
@@ -358,6 +363,10 @@ export const CacheConfig = {
     // is weekly (released Thursday) and the key moves daily; six hours bounds
     // how long a fresh release waits to be seen.
     droughtMonitor: 6 * HOUR,
+
+    // NOAA CPC ENSO discussion page, raw HTML cached whole (cpc.ts). CPC updates it
+    // monthly, on the second Thursday; six hours bounds the lag after an update.
+    ensoStatus: 6 * HOUR,
   },
 } as const;
 

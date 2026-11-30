@@ -137,10 +137,10 @@ export function validateForecastDays(args: unknown): number {
 /**
  * Validate granularity parameter
  * @param value - Value to validate
- * @returns Validated granularity ('daily' or 'hourly')
+ * @returns Validated granularity ('daily', 'hourly', 'minutely' or 'seasonal')
  * @throws {Error} If value is invalid
  */
-export function validateGranularity(value: unknown): 'daily' | 'hourly' | 'minutely' {
+export function validateGranularity(value: unknown): 'daily' | 'hourly' | 'minutely' | 'seasonal' {
   if (value === undefined) {
     return 'daily'; // default
   }
@@ -149,8 +149,8 @@ export function validateGranularity(value: unknown): 'daily' | 'hourly' | 'minut
     throw new Error(`Invalid granularity: must be a string, received ${typeof value}`);
   }
 
-  if (value !== 'daily' && value !== 'hourly' && value !== 'minutely') {
-    throw new Error(`Invalid granularity: "${value}". Must be one of "daily", "hourly" or "minutely".`);
+  if (value !== 'daily' && value !== 'hourly' && value !== 'minutely' && value !== 'seasonal') {
+    throw new Error(`Invalid granularity: "${value}". Must be one of "daily", "hourly", "minutely" or "seasonal".`);
   }
 
   return value;

@@ -61,6 +61,7 @@ src/
 │   │                                #   hourly fetch; NOAA: the gridpoint the forecast already reads, published wind chill where present;
 │   │                                #   banded on the display value; never rejects
 │   ├── solarSection.ts              # get_forecast include_solar: one getSolarDaily call, never rejects; failure → one stated line, one warn unless the service logged it
+│   ├── seasonalOutlookSection.ts    # get_forecast granularity "seasonal": SEAS5 anomalies (contract, propagates) + ENSO line (garnish, never rejects; one warn unless the service logged it)
 │   ├── tropicalCycloneContext.ts    # NHC tropical cyclone lines for a point (centre within 1,000 km or inside the 5-day cone);
 │   │                                #   positive-assertion-only, silent omit + one warn per failure, never rejects; unwired
 │   ├── droughtMonitorLine.ts        # get_current_conditions include_fire_weather: the US Drought Monitor county line on all three paths; NWS-candidate
@@ -68,7 +69,7 @@ src/
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers)
-│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, flood, model comparison, ensemble)
+│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, flood, model comparison, ensemble, seasonal)
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings
@@ -88,6 +89,7 @@ src/
 │   ├── coops.ts             # NOAA CO-OPS — tide and water-level station indexes, hi/lo predictions, latest water level;
 │   │                        #   requests name a station id, never a coordinate; no retry; 403 is a throttle
 │   ├── ndbc.ts              # NOAA NDBC — the national latest_obs.txt buoy file, fetched whole; no retry
+│   ├── cpc.ts               # NOAA Climate Prediction Center — the ENSO diagnostic discussion page, raw HTML cached whole (parsed by utils/ensoStatus.ts); never retried; garnish
 │   ├── usdm.ts              # US Drought Monitor county statistics (cumulative, 35-day window, FIPS only) and the Census geographies county lookup (coordinate at 4 dp); garnish: no retry, fixed messages, logs { service, status, code }; parsed rows and the not-covered null cached
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records
@@ -122,6 +124,8 @@ src/
 │   ├── nowcast.ts           # minutely_15 nowcast: model superset boxes, 3-state response classification, quarter bands, hourly-probability pick (pure)
 │   ├── finiteSample.ts      # finiteSampleAt — one series sample, or undefined when null/non-finite (pure)
 │   ├── precipType.ts        # Open-Meteo daily precipitation-type line: snow (as returned, in/cm) and rain + showers parts, omitted when they round to 0; freezing-code suffix (56/57 drizzle, 66/67 rain); gated on display values (pure)
+│   ├── seasonalOutlook.ts   # get_forecast granularity "seasonal": SEAS5 monthly anomaly rows (K ×1.8, no +32; mm as length), signed display values, "near normal" at 0, not-covered predicate, 12-month bound (pure)
+│   ├── ensoStatus.ts        # CPC ENSO discussion page: tag strip, entity decode, status allowlist (7 CPC statuses), synopsis ≤ 600 chars as escaped plain text, the ENSO line (pure)
 │   ├── gridpointSeries.ts   # NWS gridpoint validTime → interval; value at an instant; max over a window; all-zero predicate (`isAllZero`); unit guard (`gridpointToDisplayUnit`); bounded with a securityEvent warn (pure)
 │   ├── connectionFailure.ts # Transport codes meaning "connection failed before any answer"; shared by the alert-feed services, NOAA and Open-Meteo (pure)
 │   ├── requestSpacer.ts     # Per-upstream request-start spacing by synchronous slot reservation (pure)
@@ -209,7 +213,7 @@ Every tool is reachable through both entries, stdio and `weather-mcp-http`, with
 `ENABLED_TOOLS` set and the same weather output; a remote caller's error text and saved-location output carry no host path.
 Full per-tool parameter reference: `docs/TOOLS.md`.
 
-1. **get_forecast** - 7-day forecasts (NOAA/Open-Meteo, auto-select by location); surfaces a life-threatening NWS alert banner above the response for NWS-served points (the US and its territories) (positive-assertion-only — absence is never an all-clear); `detail` output control; `include_normals` (global) and `include_astronomy`; `compare_models: true` returns a five-model agreement view and `ensemble_spread: true` returns ECMWF ENS member spread instead of a single forecast — the two flags are mutually exclusive and daily-only; `granularity: "minutely"` gives 2 h of 15-minute precipitation bands from HRRR / ICON-D2 by name, with coverage decided by the response (a not-covered disclosure elsewhere, no met.no fallback); `include_discussion` appends the local NWS office's latest Area Forecast Discussion and Hazardous Weather Outlook verbatim on every forecast path (US NWS offices; each absence or failure is one stated line); an SPC convective outlook line appears automatically for each day in the requested range when the point is inside a Marginal-or-higher area (contiguous US; positive-assertion-only — absence is never an all-clear; not in `get_weather_summary`); per-day heat-stress and frostbite lines appear automatically on both forecast paths when a day's high or low passes a gate (Open-Meteo: one garnish hourly request; NOAA: the gridpoint the forecast already reads, published wind chill where present; not the summary); an automatic per-day precipitation-type line (snow, rain, freezing rain) on the Open-Meteo forecast path; `include_solar` adds a `## Solar` section with daily solar radiation (kWh/m², peak sun hours) and sunshine hours on both forecast paths (one Open-Meteo garnish request; a failure is one stated line; validation error with minutely, compare_models, ensemble_spread)
+1. **get_forecast** - 7-day forecasts (NOAA/Open-Meteo, auto-select by location); surfaces a life-threatening NWS alert banner above the response for NWS-served points (the US and its territories) (positive-assertion-only — absence is never an all-clear); `detail` output control; `include_normals` (global) and `include_astronomy`; `compare_models: true` returns a five-model agreement view and `ensemble_spread: true` returns ECMWF ENS member spread instead of a single forecast — the two flags are mutually exclusive and daily-only; `granularity: "minutely"` gives 2 h of 15-minute precipitation bands from HRRR / ICON-D2 by name, with coverage decided by the response (a not-covered disclosure elsewhere, no met.no fallback); `include_discussion` appends the local NWS office's latest Area Forecast Discussion and Hazardous Weather Outlook verbatim on every forecast path but seasonal (US NWS offices; each absence or failure is one stated line); an SPC convective outlook line appears automatically for each day in the requested range when the point is inside a Marginal-or-higher area (contiguous US; positive-assertion-only — absence is never an all-clear; not in `get_weather_summary`); per-day heat-stress and frostbite lines appear automatically on both forecast paths when a day's high or low passes a gate (Open-Meteo: one garnish hourly request; NOAA: the gridpoint the forecast already reads, published wind chill where present; not the summary); an automatic per-day precipitation-type line (snow, rain, freezing rain) on the Open-Meteo forecast path; `include_solar` adds a `## Solar` section with daily solar radiation (kWh/m², peak sun hours) and sunshine hours on both forecast paths (one Open-Meteo garnish request; a failure is one stated line; validation error with minutely, seasonal, compare_models, ensemble_spread); `granularity="seasonal"` gives monthly temperature and precipitation anomalies for the next several months (ECMWF SEAS5 via Open-Meteo, against the model's own climatology; global, US included, no NOAA or met.no; contract) with the current ENSO status (NOAA CPC; garnish, silent omit); `source: "noaa"` and every other forecast option set away from its default are validation errors; banner kept, no SPC line; not in the summary
 2. **get_current_conditions** - Current weather (NOAA stations in the US, Open-Meteo model data elsewhere, or worldwide METAR airport observations via `source="metar"`); surfaces the same life-threatening alert banner for NWS-served points (the US and its territories), gated on *location* not source (so a US `source="metar"` request gets it); `include_fire_weather` gives NOAA's published indices in the US and a server-computed Fosberg index on the Open-Meteo and METAR paths, plus, on every path, one US Drought Monitor line for a point in a US county (Census.gov county lookup at 4 dp, USDM by county code only; county-level shares of the weekly map, worst category ≥ 1% or the D1–D4 total when spread thin, four-week change; garnish, silent omit; not in the summary); automatically adds a frostbite-risk or heat-stress (WBGT) line in extreme conditions — no parameter, gated so moderate output is unchanged
 3. **get_alerts** - Weather alerts/warnings routed by country: NOAA (US), MSC GeoMet/ECCC (Canada), EUMETNET MeteoAlarm (38 European countries), and the national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA) and Indonesia (BMKG) — matched by alert polygon where the feed publishes geometry inline (PH/ID), country-level with an explicit note otherwise (IN, whose geometry endpoint is not server-reachable) — and JMA (Japan), matched to the point by class10 warning area from a committed geometry artifact, with the Japanese name verbatim and an English gloss where known; elsewhere the optional keyed Google Weather fallback (`GOOGLE_WEATHER_API_KEY`) or a clean not-covered message; `detail` output control
 4. **get_historical_weather** - Historical data 1940-present (Open-Meteo archive, global; NOAA for recent US dates); for US points and ranges up to 7 report days from 2011-10-01, an automatic section of nearby NOAA SPC preliminary storm reports (25 mi, per-day failure and not-published lines, never an implied all-clear); an automatic heating / cooling degree-day totals line on the Open-Meteo archive output (base 65°F / 18°C, (high + low) / 2, rounded once, N-of-M usable days)
@@ -363,7 +367,7 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 
 ```
 tests/
-├── unit/          # 348 files; fast, no I/O. Fixture-based handler/service tests plus pure-module tests.
+├── unit/          # 355 files; fast, no I/O. Fixture-based handler/service tests plus pure-module tests.
 │                  #   Run under tests/setup/no-network.ts, which refuses every outbound socket
 ├── integration/   # 14 files; offline, loopback only. Run under tests/setup/loopback-only.ts, which
 │                  #   refuses every non-loopback connect (local servers, child processes, a fixture MQTT broker)
@@ -575,6 +579,8 @@ via `src/utils/unitFormat.ts`.
 - **GOES GeoColor tiles and satellite composites (`satelliteTiles`):** 10 minutes (the latest scan, republished about every 10 minutes; the tiles carry no freshness header)
 - **Census county lookup (`countyLookup`):** 30 days (a coordinate to a county FIPS, or the not-covered null; county lines change rarely)
 - **US Drought Monitor county rows (`droughtMonitor`):** 6 hours (weekly map; the key carries the UTC date)
+- **SEAS5 seasonal anomalies (`seasonal`):** 12 hours (the model runs monthly; the not-covered null shares the key and TTL)
+- **CPC ENSO discussion page (`ensoStatus`):** 6 hours (raw page cached whole; CPC updates it monthly, on the second Thursday)
 - Newer entries (normals, Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
 
 ### Cache Implementation
@@ -844,7 +850,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.50.0 — Production Ready ✅
-- **Test Coverage:** 8,483 tests, 100% pass rate
+- **Test Coverage:** 8,621 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

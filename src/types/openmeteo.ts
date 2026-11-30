@@ -779,3 +779,20 @@ export interface ClimateNormals {
   /** Day of month (1-31) */
   day: number;
 }
+
+/**
+ * Open-Meteo seasonal (ECMWF SEAS5) monthly anomaly response.
+ * Every field is optional: a third-party shape, and a sample may be JSON null.
+ * Units are fixed by the service call: temperature anomaly in K, precipitation anomaly in mm.
+ */
+export interface OpenMeteoSeasonalResponse {
+  monthly?: {
+    time?: string[];
+    temperature_2m_anomaly?: (number | null)[];
+    precipitation_anomaly?: (number | null)[];
+  };
+  monthly_units?: {
+    temperature_2m_anomaly?: string;
+    precipitation_anomaly?: string;
+  };
+}

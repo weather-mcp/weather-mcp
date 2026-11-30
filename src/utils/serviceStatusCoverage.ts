@@ -28,7 +28,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NOAA NCEI', ['ncei.ts'], ['www.ncei.noaa.gov']),
   entry('Aviation Weather Center METAR', ['aviationWeather.ts'], ['aviationweather.gov']),
   entry(
-    'Open-Meteo (forecast, air quality, marine, flood, ensemble and geocoding hosts)',
+    'Open-Meteo (forecast, air quality, marine, flood, ensemble, seasonal and geocoding hosts)',
     ['openmeteo.ts', 'geocoding.ts'],
     [
       'api.open-meteo.com',
@@ -36,6 +36,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
       'marine-api.open-meteo.com',
       'flood-api.open-meteo.com',
       'ensemble-api.open-meteo.com',
+      'seasonal-api.open-meteo.com',
       'geocoding-api.open-meteo.com',
     ]
   ),
@@ -63,6 +64,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NOAA CO-OPS (Tides & Currents)', ['coops.ts'], ['api.tidesandcurrents.noaa.gov']),
   entry('NOAA NDBC buoys', ['ndbc.ts'], ['www.ndbc.noaa.gov']),
   entry('NOAA National Hurricane Center', ['nhc.ts'], ['www.nhc.noaa.gov']),
+  entry('NOAA Climate Prediction Center', ['cpc.ts'], ['www.cpc.ncep.noaa.gov']),
   entry('US Drought Monitor', ['usdm.ts'], ['usdmdataservices.unl.edu']),
 ]);
 
