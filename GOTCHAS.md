@@ -8380,6 +8380,32 @@ to a person and becomes four strings under `.split(',')`. Three qualified names 
 
 ---
 
+## G194 — A composite that needs N GIBS tiles at once fails at the per-tile failure rate to the Nth power
+
+**Trigger:** building any image from many GIBS tiles where one failed tile fails the whole image,
+above all `Reference_Features_15m` (the coastline overlay).
+
+**Rule:** decide per layer whether it is the answer or orientation. An orientation layer
+(outlines) is best-effort: render without it, say so in the text, and do not cache the degraded
+image. Only the layer that is the answer may fail the whole composite. Measure the live tile
+status before calling a composite path healthy: one image proves little when the overlay flaps.
+
+**Why:** a 512 px window at these zooms covers 3×3 tiles per layer. On 2026-11-30, GIBS answered
+HTTP 500 for 9 of 15 probed `Reference_Features_15m` tiles at tile zoom 5 (one round all 200,
+two rounds mostly 500). With a failure rate p per tile, a nine-tile overlay succeeds with
+probability (1 − p)^9, which is near zero at p ≈ 0.6. Every live satellite composite fell back to
+"unavailable" until the overlay became best-effort.
+
+**Verify:** `tests/unit/basemap-satellite.test.ts` "a features 500 leaves the overlay out" and
+`tests/unit/imagery-satellite-composite.test.ts` "with the coastline overlay unavailable".
+
+**Evidence:** satellite-composite T3/T4, fix `4667df2`. The radar composite's base map still
+requires every outline tile (404 tolerated, 5xx not); that is filed as a roadmap row.
+
+**Status:** active.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
