@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.52.5] - 2026-11-30
+
 A few computed figures could print `Infinity` or `NaN` if an upstream ever sent an absurdly large number. They now read as unavailable, the way missing data already did. Real data renders exactly as before.
 
 ### Fixed
@@ -2911,7 +2913,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.5...HEAD
+[1.52.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.4...v1.52.5
 [1.52.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.3...v1.52.4
 [1.52.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.2...v1.52.3
 [1.52.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.1...v1.52.2
