@@ -23,6 +23,7 @@ import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './c
 import { resolveForecastDiscussion } from './forecastDiscussion.js';
 import { resolveSpcOutlookLines } from './spcOutlookLine.js';
 import { resolveForecastThermalStress } from './forecastThermalStress.js';
+import { precipitationTypeLine } from '../utils/precipType.js';
 import type { SpcService } from '../services/spc.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { UnitPreferences } from '../config/units.js';
@@ -1300,6 +1301,8 @@ async function formatOpenMeteoForecast(
       if (precipitationSum != null && precipitationSum > 0) {
         output += `**Precipitation:** ${precipitationSum.toFixed(2)} ${precipU}\n`;
       }
+
+      output += precipitationTypeLine(daily, i, prefs) ?? '';
 
       const maxWindSpeed = daily.wind_speed_10m_max?.[i];
       if (maxWindSpeed != null) {
