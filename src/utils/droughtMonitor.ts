@@ -9,6 +9,8 @@
  * is the share of the county in exactly that category.
  *
  * Verified live 2026-11-30: JSON numbers, `mapDate` `YYYY-MM-DDT00:00:00`.
+ * A row is also checked against `none` when present: `none + d0` is 100, and a
+ * row that contradicts itself is refused.
  */
 
 import type {
@@ -31,6 +33,8 @@ const DAY_MS = 86_400_000;
 const FIELD_MAX_CHARS = 80;
 /** Float tolerance for the non-increasing check and the categorical differences. */
 const EPSILON = 1e-9;
+/** USDM publishes two decimals and `none + d0` was observed exact on 30 live rows over five units (2026-11-30): rounding only. */
+const NONE_D0_TOLERANCE = 0.5;
 const FIPS_PATTERN = /^\d{5}$/;
 const MAP_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T00:00:00$/;
 
@@ -42,7 +46,42 @@ const LEVEL_NAMES: readonly string[] = [
   'Exceptional Drought'
 ];
 
-/** The worst category with at least 1% of the county, at display precision. */
+/** The kind of unit USDM names in its `county` field (a county, a parish, a borough, ...). */
+export type DroughtAreaNoun =
+  | 'county'
+  | 'parish'
+  | 'borough'
+  | 'planning region'
+  | 'municipality'
+  | 'census area'
+  | 'city'
+  | 'municipio'
+  | 'area';
+
+/** Ordered, case-sensitive suffixes as USDM spells them (observed live 2026-11-30). The leading space is part of each. */
+const AREA_SUFFIXES: ReadonlyArray<readonly [string, DroughtAreaNoun]> = [
+  [' County', 'county'],
+  [' Parish', 'parish'],
+  [' Borough', 'borough'],
+  [' Planning Region', 'planning region'],
+  [' Municipality', 'municipality'],
+  [' Census Area', 'census area'],
+  [' City', 'city'],
+  [' Municipio', 'municipio']
+];
+
+/** The noun for the unit USDM names, from its trailing word; `area` when unrecognised. */
+export function droughtAreaNoun(county: string): DroughtAreaNoun {
+  const name = county.trimEnd();
+  for (const [suffix, noun] of AREA_SUFFIXES) {
+    if (name.endsWith(suffix)) {
+      return noun;
+    }
+  }
+  return 'area';
+}
+
+/** The worst category with at least 1% of the area, at display precision. */
 export interface DroughtWorst {
   level: 1 | 2 | 3 | 4;
   name: string;
@@ -54,6 +93,8 @@ export interface DroughtSummary {
   mapDate: string;
   /** `{county}, {state}` as USDM gives them. */
   place: string;
+  /** The kind of unit USDM names; absent means `county`. */
+  area?: DroughtAreaNoun;
   /** Cumulative D0-or-worse share, display value. */
   shown0: number;
   /** Cumulative D1-or-worse share, display value. */
@@ -68,6 +109,7 @@ interface ValidRow {
   mapMs: number;
   mapDate: string;
   place: string;
+  area: DroughtAreaNoun;
   cum: [number, number, number, number, number];
 }
 
@@ -201,7 +243,15 @@ function readRow(row: unknown): ValidRow | undefined {
       return undefined;
     }
   }
-  return { mapMs, mapDate: isoDate(mapMs), place: `${county}, ${state}`, cum };
+  // The statistics are complementary (`none + d0 = 100`). A body that contradicts itself is refused,
+  // never guessed. Absent (`null` or missing) skips the check; a present value must be a percent.
+  if (r.none !== null && r.none !== undefined) {
+    const none = readPercent(r.none);
+    if (none === undefined || Math.abs(none + d0 - 100) > NONE_D0_TOLERANCE) {
+      return undefined;
+    }
+  }
+  return { mapMs, mapDate: isoDate(mapMs), place: `${county}, ${state}`, area: droughtAreaNoun(county), cum };
 }
 
 const ROW_SHAPE_ERROR = 'US Drought Monitor answer had an unexpected shape';
@@ -271,7 +321,7 @@ export function summarizeDrought(
   const then = valid.find((r) => r.mapMs === thenMs);
   const thenShown1 = then === undefined ? null : displayValue(then.cum[1], 0);
 
-  return { mapDate: newest.mapDate, place: newest.place, shown0, shown1, worst, thenShown1 };
+  return { mapDate: newest.mapDate, place: newest.place, area: newest.area, shown0, shown1, worst, thenShown1 };
 }
 
 function trendText(shown1: number, thenShown1: number | null): string {
@@ -288,16 +338,17 @@ function trendText(shown1: number, thenShown1: number | null): string {
 /** The one drought line, without a trailing newline. */
 export function formatDroughtLine(summary: DroughtSummary): string {
   const head = `\u{1F3DC}\uFE0F **Drought (US Drought Monitor, map of ${summary.mapDate}):** ${summary.place} — `;
+  const noun = summary.area ?? 'county';
   const trend = trendText(summary.shown1, summary.thenShown1);
   if (summary.worst !== null) {
     const w = summary.worst;
-    return `${head}${w.shown}% of the county in D${w.level} ${w.name}, ${summary.shown0}% at least abnormally dry (D0).${trend}`;
+    return `${head}${w.shown}% of the ${noun} in D${w.level} ${w.name}, ${summary.shown0}% at least abnormally dry (D0).${trend}`;
   }
   if (summary.shown1 >= 1) {
-    return `${head}${summary.shown1}% of the county in drought (D1–D4), ${summary.shown0}% at least abnormally dry (D0).${trend}`;
+    return `${head}${summary.shown1}% of the ${noun} in drought (D1–D4), ${summary.shown0}% at least abnormally dry (D0).${trend}`;
   }
   if (summary.shown0 >= 1) {
-    return `${head}${summary.shown0}% of the county abnormally dry (D0), none in drought.${trend}`;
+    return `${head}${summary.shown0}% of the ${noun} abnormally dry (D0), none in drought.${trend}`;
   }
-  return `${head}no drought or abnormal dryness in the county.${trend}`;
+  return `${head}no drought or abnormal dryness in the ${noun}.${trend}`;
 }
