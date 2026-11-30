@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.52.8] - 2026-11-30
+
 A one-line privacy fix: when `get_marine_conditions` had to fall back from NOAA to Open-Meteo, the server's log could carry NOAA's error text, which may quote the requested location exactly.
 
 ### Security
@@ -2935,7 +2937,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.7...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.8...HEAD
+[1.52.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.7...v1.52.8
 [1.52.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.6...v1.52.7
 [1.52.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.5...v1.52.6
 [1.52.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.4...v1.52.5
