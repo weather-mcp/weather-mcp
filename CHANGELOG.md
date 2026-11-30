@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+When the US temperature-records service could not be reached or answered badly, the server's log could pick up text from that service, from the network library, or the weather station's id. The log line is now always fixed text.
+
 ### Security
 
 - **Climate-record failures no longer copy upstream or network text into the log.** When the US temperature records behind `get_forecast`'s records line could not be fetched, the server logged the error message, and that message could carry text from the records service's error answer, the raw network-library message (which can name the peer address), or the weather station's id. Every such failure is now one fixed message: the HTTP status alone (`ACIS API returned status 500`), `ACIS request timed out`, `Unable to connect to ACIS API` (now also for a reset or a DNS failure), `ACIS request failed`, or `Malformed ACIS StnData response`. Nothing a user sees changes: the records line is still left out when the records cannot be read.
