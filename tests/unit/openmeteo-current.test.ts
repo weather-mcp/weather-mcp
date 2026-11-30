@@ -4,6 +4,14 @@ import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES } from '../../src/config/units.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequestToForecast: (...args: Parameters<OpenMeteoService['makeRequestToForecast']>) => Promise<unknown>;
+  makeRequestToFlood: (...args: Parameters<OpenMeteoService['makeRequestToFlood']>) => Promise<unknown>;
+  makeRequestToMarine: (...args: Parameters<OpenMeteoService['makeRequestToMarine']>) => Promise<unknown>;
+  makeRequestToAirQuality: (...args: Parameters<OpenMeteoService['makeRequestToAirQuality']>) => Promise<unknown>;
+};
+
 /**
  * OpenMeteoService.getCurrentConditions() Tests
  *
@@ -63,7 +71,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
   describe('Parameter Building', () => {
     it('should build the correct current param list', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       await service.getCurrentConditions(37.7749, -122.4194);
@@ -78,7 +86,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should build the correct daily param list', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       await service.getCurrentConditions(37.7749, -122.4194);
@@ -89,7 +97,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should set forecast_days to 1', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       await service.getCurrentConditions(37.7749, -122.4194);
@@ -100,7 +108,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should set timezone to auto', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       await service.getCurrentConditions(37.7749, -122.4194);
@@ -111,7 +119,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should include latitude and longitude', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       await service.getCurrentConditions(37.7749, -122.4194);
@@ -123,7 +131,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should include imperial unit params by default', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       await service.getCurrentConditions(37.7749, -122.4194);
@@ -136,7 +144,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should include metric unit params when metric preferences are passed', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       await service.getCurrentConditions(37.7749, -122.4194, METRIC_PREFERENCES);
@@ -165,7 +173,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
   describe('Cache Behavior', () => {
     it('should cache the response and avoid a second network call on cache hit', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       const first = await service.getCurrentConditions(37.7749, -122.4194);
@@ -177,7 +185,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should keep imperial and metric cache entries distinct', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       await service.getCurrentConditions(37.7749, -122.4194, IMPERIAL_PREFERENCES);
@@ -189,7 +197,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should keep entries for distinct coordinates separate', async () => {
       const spy = vi
-        .spyOn(service as any, 'makeRequestToForecast')
+        .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
         .mockResolvedValue(buildValidResponse());
 
       await service.getCurrentConditions(37.7749, -122.4194);
@@ -202,9 +210,9 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
   describe('Response Validation', () => {
     it('should throw DataNotFoundError when current block is missing', async () => {
       const response = buildValidResponse();
-      delete (response as any).current;
+      delete (response as { current?: unknown }).current;
 
-      vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(response);
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(response);
 
       await expect(
         service.getCurrentConditions(37.7749, -122.4194)
@@ -213,9 +221,9 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should throw DataNotFoundError when current_units block is missing', async () => {
       const response = buildValidResponse();
-      delete (response as any).current_units;
+      delete (response as { current_units?: unknown }).current_units;
 
-      vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(response);
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(response);
 
       await expect(
         service.getCurrentConditions(37.7749, -122.4194)
@@ -224,7 +232,7 @@ describe('OpenMeteoService.getCurrentConditions()', () => {
 
     it('should resolve successfully for a well-formed response', async () => {
       const response = buildValidResponse();
-      vi.spyOn(service as any, 'makeRequestToForecast').mockResolvedValue(response);
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(response);
 
       const result = await service.getCurrentConditions(37.7749, -122.4194);
 
