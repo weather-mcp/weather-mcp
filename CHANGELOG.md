@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.48.0] - 2026-11-30
+
+Asking for a severe-weather briefing or a comparison of places used to mean the assistant had to work out the right sequence of tool calls each time. The server now offers those workflows as prompts, and it tells the assistant the basics when it connects.
+
 ### Added
 
 - **Three MCP prompts and a short connection orientation.** Clients that show prompts now offer `severe_weather_briefing`, `trip_weather_check` and `compare_places`. Each is a ready-made request that tells the assistant which tools to call and how to report. The briefing reports official warnings first, and never says "no warnings" unless `get_alerts` returned that for an area it covers. The trip check names the forecast range and will not guess past it. Compare lines up 2 to 5 places like for like, one argument per place, so a name such as "Washington, DC" stays whole. A prompt is hidden when a tool it needs is disabled. The server also sends a short orientation when a client connects. None of this adds to the tool list a client loads.
@@ -2825,7 +2829,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.47.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.48.0...HEAD
+[1.48.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.47.0...v1.48.0
 [1.47.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.46.0...v1.47.0
 [1.46.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.1...v1.46.0
 [1.45.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.0...v1.45.1
