@@ -30,7 +30,7 @@ import { MONTH_NAMES } from './records.js';
  * `null` reached `reduce` and `sum + null` coerced to `+ 0`, dragging every
  * mean down.
  */
-import { finiteSampleAt } from './finiteSample.js';
+import { finiteOrNull, finiteSampleAt } from './finiteSample.js';
 
 /**
  * Climate normals are stored canonically in imperial units (°F, inches).
@@ -200,12 +200,16 @@ export function computeNormalsTable(response: OpenMeteoHistoricalResponse): Norm
     const avgTempLowC = sum(bucket.tempLowC) / bucket.tempLowC.length;
     const avgPrecipitationMm = sum(bucket.precipitationMm) / bucket.precipitationMm.length;
 
-    table[monthDay] = {
-      tempHigh: celsiusToFahrenheit(avgTempHighC),
-      tempLow: celsiusToFahrenheit(avgTempLowC),
-      precipitation: millimetersToInches(avgPrecipitationMm),
-      sampleCount
-    };
+    // Guard after the conversion: an average finite in Celsius can overflow in Fahrenheit.
+    const tempHigh = finiteOrNull(celsiusToFahrenheit(avgTempHighC));
+    const tempLow = finiteOrNull(celsiusToFahrenheit(avgTempLowC));
+    const precipitation = finiteOrNull(millimetersToInches(avgPrecipitationMm));
+    if (tempHigh === null || tempLow === null || precipitation === null) {
+      table[monthDay] = null;
+      continue;
+    }
+
+    table[monthDay] = { tempHigh, tempLow, precipitation, sampleCount };
   }
 
   return table;
@@ -230,10 +234,14 @@ export function getNormalsTableCacheKey(latitude: number, longitude: number): st
  *
  * @param actual - Actual temperature value
  * @param normal - Normal (average) temperature value
- * @returns Departure with sign (e.g., +10, -5)
+ * @returns Departure with sign (e.g., +10, -5), or '' when the difference is not finite
  */
 export function calculateDeparture(actual: number, normal: number): string {
-  const departure = Math.round(actual - normal);
+  const difference = finiteOrNull(actual - normal);
+  if (difference === null) {
+    return '';
+  }
+  const departure = Math.round(difference);
   return departure >= 0 ? `+${departure}` : `${departure}`;
 }
 
@@ -283,24 +291,28 @@ export function formatNormals(
   if (currentTemp) {
     if (currentTemp.high !== undefined) {
       const departure = calculateDeparture(currentTemp.high, normalHigh);
-      output += `**High Departure:** ${departure}${tempU}`;
-      if (departure.startsWith('+')) {
-        output += ` (warmer than normal)`;
-      } else if (departure.startsWith('-')) {
-        output += ` (cooler than normal)`;
+      if (departure !== '') {
+        output += `**High Departure:** ${departure}${tempU}`;
+        if (departure.startsWith('+')) {
+          output += ` (warmer than normal)`;
+        } else if (departure.startsWith('-')) {
+          output += ` (cooler than normal)`;
+        }
+        output += `\n`;
       }
-      output += `\n`;
     }
 
     if (currentTemp.low !== undefined) {
       const departure = calculateDeparture(currentTemp.low, normalLow);
-      output += `**Low Departure:** ${departure}${tempU}`;
-      if (departure.startsWith('+')) {
-        output += ` (warmer than normal)`;
-      } else if (departure.startsWith('-')) {
-        output += ` (cooler than normal)`;
+      if (departure !== '') {
+        output += `**Low Departure:** ${departure}${tempU}`;
+        if (departure.startsWith('+')) {
+          output += ` (warmer than normal)`;
+        } else if (departure.startsWith('-')) {
+          output += ` (cooler than normal)`;
+        }
+        output += `\n`;
       }
-      output += `\n`;
     }
   }
 

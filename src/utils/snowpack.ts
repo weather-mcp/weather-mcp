@@ -21,6 +21,7 @@ import type { UnitPreferences } from '../config/units.js';
 import { bearingDegrees, calculateDistance, compassPoint } from './distance.js';
 import { convertDistanceFromKm, distanceLabel } from './unitFormat.js';
 import { oneLine } from './stormReports.js';
+import { finiteOrNull } from './finiteSample.js';
 
 export interface SnotelStation {
   /** e.g. '415:CO:SNTL'. */
@@ -358,7 +359,10 @@ export function formatSnowpackSection(
   if (swe.median === undefined) {
     pct = 'no median is published for this site';
   } else if (swe.median > 0) {
-    pct = `${Math.round((100 * swe.value) / swe.median)}% of median (${sweText(swe.median, prefs)})`;
+    const percent = finiteOrNull((100 * swe.value) / swe.median);
+    pct = percent === null
+      ? 'no median is published for this site'
+      : `${Math.round(percent)}% of median (${sweText(swe.median, prefs)})`;
   } else {
     pct = 'above a median of 0';
   }
