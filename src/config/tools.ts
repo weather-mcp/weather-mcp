@@ -365,8 +365,12 @@ export const PRESETS = TOOL_PRESETS;
  * (plan-marine-tides-buoys): basic 14,102 and standard 22,923 unchanged (neither
  * preset carries the tool), full 34,989. The next 1,000 above it is 35,000, so `full`
  * is unchanged, with 11 bytes of headroom: the next description edit in `full` raises it.
+ * Re-measured 2026-11-30 on the built dist with get_forecast's include_solar
+ * (plan-solar-forecast): basic 14,362, standard 23,183, full 35,249. `full` raised from
+ * 35,000 to 36,000 on purpose, leaving 751 bytes of headroom; `basic` stays inside 15,000
+ * with 638.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
-  full: 35000,
+  full: 36000,
 };

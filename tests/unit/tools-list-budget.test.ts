@@ -256,6 +256,9 @@ type FingerprintEntry = {
  *   - get_forecast.enums.granularity gains 'minutely' (the 15-minute
  *     precipitation nowcast).
  *
+ * Since moved, deliberately, under plan-solar-forecast (T4): get_forecast.params
+ * gains `include_solar`; get_forecast.defaults gains `include_solar: false`.
+ *
  * The four projected fields are exactly what `deriveFingerprint` below
  * derives. Nothing else is locked: descriptions are Contract 2's job, and
  * `type`/`minimum`/`maximum` are deliberately outside the fingerprint — say
@@ -321,7 +324,7 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
     },
   },
   get_forecast: {
-    params: ['city_name', 'compare_models', 'days', 'detail', 'distance_unit', 'ensemble_spread', 'granularity', 'include_astronomy', 'include_discussion', 'include_normals', 'include_precipitation_probability', 'include_severe_weather', 'latitude', 'location_name', 'longitude', 'precipitation_unit', 'pressure_unit', 'source', 'temperature_unit', 'time_format', 'units', 'wind_speed_unit'],
+    params: ['city_name', 'compare_models', 'days', 'detail', 'distance_unit', 'ensemble_spread', 'granularity', 'include_astronomy', 'include_discussion', 'include_normals', 'include_precipitation_probability', 'include_severe_weather', 'include_solar', 'latitude', 'location_name', 'longitude', 'precipitation_unit', 'pressure_unit', 'source', 'temperature_unit', 'time_format', 'units', 'wind_speed_unit'],
     required: [],
     enums: {
       detail: ['full', 'standard', 'summary'],
@@ -345,6 +348,7 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
       include_normals: false,
       include_precipitation_probability: true,
       include_severe_weather: false,
+      include_solar: false,
       source: 'auto',
     },
   },

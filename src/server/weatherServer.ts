@@ -376,6 +376,11 @@ export const TOOL_DEFINITIONS = {
           description: 'Append the latest Area Forecast Discussion and Hazardous Weather Outlook from the local National Weather Service office, verbatim (default: false; US NWS offices only).',
           default: false
         },
+        include_solar: {
+          type: 'boolean' as const,
+          description: 'Append daily solar radiation (kWh/m², equal to peak sun hours) and sunshine hours for each forecast day (default: false; not with granularity "minutely", compare_models or ensemble_spread).',
+          default: false
+        },
         source: {
           type: 'string' as const,
           description: 'Data source: "auto" (default, selects NOAA for US or Open-Meteo for international), "noaa" (US only), or "openmeteo" (global)',
