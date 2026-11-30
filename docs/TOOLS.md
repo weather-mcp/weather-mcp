@@ -39,6 +39,7 @@ Complete reference for all 18 MCP tools provided by the Weather MCP Server.
 
 Also in this document:
 - [US Drought Monitor line](#us-drought-monitor-line)
+- [Mountain snowpack section](#mountain-snowpack-section)
 - [Life-threatening alert banner](#life-threatening-alert-banner)
 - [Tool titles and approval hints](#tool-titles-and-approval-hints)
 - [Finding Coordinates](#finding-coordinates)
@@ -414,6 +415,13 @@ the TAF airport.
 METAR is available only from `get_current_conditions`: `get_weather_summary`
 refuses `source: "metar"` with a validation error.
 
+**Mountain snowpack (automatic, on every source).** Near an automated USDA NRCS
+SNOTEL site in the western US or Alaska, the answer ends with a
+`## Mountain Snowpack (SNOTEL)` section: the site's latest snow water
+equivalent, its percent of median, snow depth and the median peak. There is no
+parameter, and the section is the **site's** measurement, not the point's. See
+[Mountain snowpack section](#mountain-snowpack-section).
+
 **Example:**
 ```
 What are the current weather conditions in New York? (latitude: 40.7128, longitude: -74.0060)
@@ -435,6 +443,7 @@ What's the weather right now in Tokyo?
   [US Drought Monitor line](#us-drought-monitor-line) for the county. The drought
   line still appears when the NOAA indices could not be retrieved
 - Thermal-stress context in extreme conditions (automatic, see below)
+- The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site (automatic)
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 - All timestamps in local timezone, with the zone abbreviation (e.g. `12:50 AM CST`)
 
@@ -451,6 +460,8 @@ What's the weather right now in Tokyo?
   [US Drought Monitor line](#us-drought-monitor-line) when the point is in a US
   county (for example a US point queried with `source="openmeteo"`)
 - Thermal-stress context in extreme conditions (automatic, see below)
+- The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site
+  (automatic; for example a US mountain point queried with `source="openmeteo"`)
 - **No** life-threatening alert banner at an international point. It is gated on the location being one NWS serves, not on the source or the data path — so a point in an NWS-served territory, whose weather still renders through Open-Meteo, is eligible for it
 - All timestamps in the location's local timezone, with the zone abbreviation (`GMT+1` where the time-zone data has no short name)
 
@@ -554,6 +565,8 @@ absence of a bonus line needs no announcement.
   The [US Drought Monitor line](#us-drought-monitor-line) follows when the point
   is in a US county. It also appears when no station is found: the no-station
   answer then carries a `## Fire Weather` section holding only that line
+- The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site,
+  also on the no-station answer
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 
 Any field the station did not report is omitted. The alert banner, by contrast, **is** available here:
@@ -1514,6 +1527,56 @@ every source: NOAA, Open-Meteo and METAR. For example:
   answer is refused or the map is stale, the line is left out with no message and
   no retry. Its absence does not mean there is no drought. `get_weather_summary`
   never asks for fire weather, so it never shows the line.
+
+## Mountain snowpack section
+
+Near an automated mountain snow site of the USDA NRCS
+[SNOTEL](https://www.nrcs.usda.gov/wps/portal/wcc/home/) network,
+`get_current_conditions` ends with a snowpack section. It needs no parameter,
+and it is the same on every source: NOAA, the NOAA → Open-Meteo fallback,
+Open-Meteo and METAR, including the METAR no-station answer. For example:
+
+```
+## Mountain Snowpack (SNOTEL)
+
+**Copper Mountain SNOTEL** (10,500 ft, 7 mi W) — snow water equivalent 1.2 in on Nov 29, 35% of median (3.4 in) · snow depth 8 in.
+Median peak 17.4 in around Apr 26.
+*Measured at the SNOTEL site, not at this location; snowpack changes sharply with elevation and exposure.*
+*Source: USDA NRCS SNOTEL*
+```
+
+- **The site, not the point.** The figures are measured at the SNOTEL site,
+  which the line names with its elevation and its distance and direction from
+  the requested point. They are never interpolated to the point, and the section
+  says so on every answer.
+- **When it appears.** The point is inside a box drawn around the SNOTEL network
+  (the western US and Alaska), an active SNOTEL site is within 25 km, and the
+  site's latest day with a snow water equivalent shows snow or a median above
+  zero. The nearest site is used; outside the box no request is made. A point
+  with no site within 25 km (Denver, for example) gets no section, and neither
+  does a site with no snow and no median of snow (a summer day).
+- **Snow water equivalent and percent of median.** The latest published value in
+  the last 8 days, with that day's date as the site publishes it, and the
+  percentage of the site's published median for that day, rounded once. When the
+  median is 0 the line says `above a median of 0`; when the site publishes no
+  median it says `no median is published for this site`. There are no category
+  words.
+- **Snow depth** follows when the site reports it, with its own date when that
+  differs. The **median peak** line (the site's median seasonal maximum and its
+  usual date) appears when the site publishes one.
+- **Units.** Snow water equivalent and the median peak follow the precipitation
+  unit (inches to 1 decimal, or whole millimetres). Snow depth is in whole inches
+  or whole centimetres on the same setting. Elevation and distance follow the
+  distance unit (feet and miles, or metres and kilometres).
+- **What is sent.** The server downloads NRCS's whole active-site list, picks the
+  nearest site locally, and then asks NRCS for that site's data by its id alone.
+  No coordinate is sent.
+- **Silent omit on failure.** The section is garnish: when the site list or the
+  site's data cannot be fetched or read, the section is left out with no message
+  and no retry. Its absence does not mean there is no snow. When the observation
+  itself fails, the error answer carries no section.
+- **Not in `get_weather_summary`.** The summary's current-conditions section does
+  not include it.
 
 ## Life-threatening alert banner
 
