@@ -86,6 +86,7 @@ src/
 │   ├── coops.ts             # NOAA CO-OPS — tide and water-level station indexes, hi/lo predictions, latest water level;
 │   │                        #   requests name a station id, never a coordinate; no retry; 403 is a throttle
 │   ├── ndbc.ts              # NOAA NDBC — the national latest_obs.txt buoy file, fetched whole; no retry
+│   ├── usdm.ts              # US Drought Monitor county statistics (cumulative, 35-day window, FIPS only) and the Census geographies county lookup (coordinate at 4 dp); garnish: no retry, fixed messages, logs { service, status, code }; parsed rows and the not-covered null cached
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records
 │   ├── ncei.ts              # NCEI climate normals (optional token, US)

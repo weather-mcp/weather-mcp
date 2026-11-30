@@ -347,6 +347,17 @@ export const CacheConfig = {
     // wiring refuses `Infinity`, and a storm's advisories turn over every 3-6
     // hours, so a day bounds memory without a refetch in practice.
     tropicalConeFile: 24 * HOUR,
+
+    // Census geographies county lookup: a coordinate (4 dp) to a county FIPS,
+    // or the not-covered `null`. County lines change rarely but do (Connecticut
+    // moved to planning regions in 2022), and `Infinity` is refused by the TTL
+    // wiring, so thirty days bounds a stale boundary.
+    countyLookup: 30 * DAY,
+
+    // US Drought Monitor county rows, keyed by FIPS and the UTC date. The map
+    // is weekly (released Thursday) and the key moves daily; six hours bounds
+    // how long a fresh release waits to be seen.
+    droughtMonitor: 6 * HOUR,
   },
 } as const;
 

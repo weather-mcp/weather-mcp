@@ -39,7 +39,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
       'geocoding-api.open-meteo.com',
     ]
   ),
-  entry('Census.gov geocoder', ['geocoding.ts'], ['geocoding.geo.census.gov']),
+  entry('Census.gov geocoder', ['geocoding.ts', 'usdm.ts'], ['geocoding.geo.census.gov']),
   entry('Nominatim (OpenStreetMap)', ['nominatim.ts', 'geocoding.ts'], ['nominatim.openstreetmap.org']),
   entry('MET Norway', ['metno.ts'], ['api.met.no']),
   entry('MeteoAlarm', ['meteoalarm.ts'], ['feeds.meteoalarm.org']),
@@ -63,6 +63,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NOAA CO-OPS (Tides & Currents)', ['coops.ts'], ['api.tidesandcurrents.noaa.gov']),
   entry('NOAA NDBC buoys', ['ndbc.ts'], ['www.ndbc.noaa.gov']),
   entry('NOAA National Hurricane Center', ['nhc.ts'], ['www.nhc.noaa.gov']),
+  entry('US Drought Monitor', ['usdm.ts'], ['usdmdataservices.unl.edu']),
 ]);
 
 // Semicolons, not commas: several provider labels contain commas.
