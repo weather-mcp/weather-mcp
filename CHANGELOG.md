@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The server said it ran on Node.js 18, which has not been true since August 2025, and nothing tested the package as npm ships it. It now states the version it actually needs, and every release is installed from its own packed archive and started before it is published.
+## [1.53.0] - 2026-11-30
+
+The server said it ran on Node.js 18, which has not been true since v1.18.0 (August 2026), and nothing tested the package as npm ships it. It now states the version it actually needs, and every release is installed from its own packed archive and started before it is published.
 
 ### Changed
 
@@ -2953,7 +2955,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.53.0...HEAD
+[1.53.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.9...v1.53.0
 [1.52.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.8...v1.52.9
 [1.52.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.7...v1.52.8
 [1.52.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.6...v1.52.7
