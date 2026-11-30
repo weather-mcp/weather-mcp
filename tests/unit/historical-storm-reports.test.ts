@@ -162,6 +162,22 @@ describe('get_historical_weather SPC storm-report section', () => {
     expect(metric).toContain('**Damaging wind** (93 km/h)');
   });
 
+  it('a runaway digit magnitude renders as not measured, never Infinity (diff-review codex-m1)', async () => {
+    const huge = '9'.repeat(400);
+    const file: StormReportFile = {
+      trimmed: false,
+      skippedRows: 0,
+      reports: [
+        { kind: 'wind', hhmm: '1800', magnitude: huge, location: 'Here', county: 'Vernon', state: 'MO', lat: 37.84, lon: -94.35, comments: '' },
+        { kind: 'hail', hhmm: '1801', magnitude: huge, location: 'There', county: 'Vernon', state: 'MO', lat: 37.85, lon: -94.35, comments: '' },
+      ],
+    };
+    const text = await call({ ...NEVADA_MO, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(file)));
+    expect(text).toContain('**Damaging wind** (speed not measured)');
+    expect(text).toContain('**Hail** (size not reported)');
+    expect(text).not.toContain('Infinity');
+  });
+
   it('a point with nothing within the radius renders the empty line under the caveat', async () => {
     const text = await call({ ...FAR_FROM_REPORTS, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(FIXTURE)));
     expect(text).toContain(CAVEAT);

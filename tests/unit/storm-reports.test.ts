@@ -413,3 +413,24 @@ describe('oneLine', () => {
     expect(oneLine('x'.repeat(240), 240)).toBe('x'.repeat(240));
   });
 });
+
+describe('parseStormReportCsv over the row cap (diff-review codex-M1)', () => {
+  it('refuses an over-cap body that lacks a section, rather than calling it trimmed', () => {
+    const header = 'Time,F_Scale,Location,County,State,Lat,Lon,Comments';
+    const row = '1200,UNK,Here,County,MO,37.8,-94.3,ok (SGF)';
+    const body = [header, ...Array.from({ length: 5001 }, () => row)].join('\n');
+    expect(() => parseStormReportCsv(body)).toThrow(SpcStormReportShapeError);
+  });
+
+  it('still reports trimmed for an over-cap body with all three sections', () => {
+    const row = '1200,UNK,Here,County,MO,37.8,-94.3,ok (SGF)';
+    const body = [
+      'Time,F_Scale,Location,County,State,Lat,Lon,Comments',
+      ...Array.from({ length: 5001 }, () => row),
+      'Time,Speed,Location,County,State,Lat,Lon,Comments',
+      'Time,Size,Location,County,State,Lat,Lon,Comments',
+    ].join('\n');
+    expect(parseStormReportCsv(body)).toEqual({ reports: [], trimmed: true, skippedRows: 0 });
+  });
+});
+

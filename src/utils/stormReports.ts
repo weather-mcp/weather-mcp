@@ -114,6 +114,7 @@ export function parseStormReportCsv(body: unknown): StormReportFile {
   let header: SectionHeader | undefined;
   let skippedRows = 0;
   let dataRows = 0;
+  let overCap = false;
 
   for (const line of lines) {
     const fields = line.split(',');
@@ -128,7 +129,10 @@ export function parseStormReportCsv(body: unknown): StormReportFile {
     dataRows += 1;
     if (dataRows > STORM_REPORT_MAX_ROWS) {
       // G8: a defensive cap never asserts absence, so keep none of the partial set.
-      return { reports: [], trimmed: true, skippedRows: 0 };
+      // Keep scanning, so the section headers are still checked below: an over-cap
+      // body that lacks a section is malformed, not trimmed.
+      overCap = true;
+      continue;
     }
 
     if (fields.length < header.width) {
@@ -166,6 +170,7 @@ export function parseStormReportCsv(body: unknown): StormReportFile {
   }
 
   if (seen.size !== 3) throw new SpcStormReportShapeError();
+  if (overCap) return { reports: [], trimmed: true, skippedRows: 0 };
   return { reports, trimmed: false, skippedRows };
 }
 

@@ -55,11 +55,12 @@ function magnitudeText(report: NearbyStormReport, prefs: UnitPreferences): strin
     return 'not yet rated';
   }
   if (report.kind === 'wind') {
-    if (!/^\d+$/.test(raw)) return 'speed not measured';
+    // A whole number of plausible length only: a runaway digit string would be Infinity.
+    if (!/^\d{1,4}$/.test(raw)) return 'speed not measured';
     const speed = Math.round(convertWindFromMps(Number(raw) * MPH_TO_MPS, prefs));
     return `${speed} ${windSpeedLabel(prefs)}`;
   }
-  if (!/^\d+$/.test(raw)) return 'size not reported';
+  if (!/^\d{1,4}$/.test(raw)) return 'size not reported';
   const hundredths = Number(raw);
   return prefs.precipitation === 'mm' ? `${Math.round(hundredths * 0.254)} mm` : `${(hundredths / 100).toFixed(2)} in`;
 }
