@@ -30,6 +30,8 @@ import {
 } from './forecastThermalStress.js';
 import { precipitationTypeLine } from '../utils/precipType.js';
 import type { SpcService } from '../services/spc.js';
+import type { CpcService } from '../services/cpc.js';
+import { renderSeasonalOutlook } from './seasonalOutlookSection.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { UnitPreferences } from '../config/units.js';
 import {
@@ -123,7 +125,7 @@ interface ForecastArgs extends UnitArgs {
   location_name?: string;
   city_name?: string;
   days?: number;
-  granularity?: 'daily' | 'hourly' | 'minutely';
+  granularity?: 'daily' | 'hourly' | 'minutely' | 'seasonal';
   include_precipitation_probability?: boolean;
   include_severe_weather?: boolean;
   include_normals?: boolean;
@@ -236,6 +238,67 @@ function formatSevereWeather(properties: GridpointProperties): string | null {
   return output;
 }
 
+/**
+ * Every `get_forecast` parameter that `granularity: "seasonal"` cannot honour, in schema order,
+ * with its schema default. Exempt: the location keys, the unit keys, `granularity` and `source`.
+ * "Set" means "differs from the default" (A1): a client that echoes `days: 7` is not refused.
+ * `detail` has no schema default; its value here is `validateDetail`'s own default.
+ * Exported for the drift lock against `TOOL_DEFINITIONS` (plan-seasonal-outlook GD6).
+ */
+export const SEASONAL_CONFLICTS: ReadonlyArray<{ readonly name: string; readonly default: number | boolean | string }> = [
+  { name: 'days', default: 7 },
+  { name: 'include_precipitation_probability', default: true },
+  { name: 'include_severe_weather', default: false },
+  { name: 'include_normals', default: false },
+  { name: 'include_astronomy', default: false },
+  { name: 'include_discussion', default: false },
+  { name: 'include_solar', default: false },
+  { name: 'compare_models', default: false },
+  { name: 'ensemble_spread', default: false },
+  { name: 'detail', default: 'standard' },
+];
+
+/** The validated value of one `SEASONAL_CONFLICTS` parameter, read through its own validator. */
+function seasonalConflictValue(args: unknown, name: string, fallback: number | boolean | string): unknown {
+  if (name === 'days') {
+    return validateForecastDays(args);
+  }
+  if (name === 'detail') {
+    return validateDetail((args as Record<string, unknown> | undefined)?.detail);
+  }
+  return validateOptionalBoolean((args as Record<string, unknown> | undefined)?.[name], name, fallback as boolean);
+}
+
+/**
+ * The seasonal guards, run before the location is resolved, so a refused request makes no
+ * request at all, the geocoder included (triage codex-R1). Only the values they read are
+ * validated here; the existing guards and validators below keep their place.
+ *
+ * `compare_models` and `ensemble_spread` are left to their own guards, which run first in the
+ * design's order and keep their `requires daily granularity` messages.
+ */
+function assertSeasonalRequestValid(args: unknown): void {
+  const raw = args as ForecastArgs | undefined;
+  if (raw?.granularity !== 'seasonal') {
+    return;
+  }
+  const compareModels = validateOptionalBoolean(raw.compare_models, 'compare_models', false);
+  const ensembleSpread = validateOptionalBoolean(raw.ensemble_spread, 'ensemble_spread', false);
+  if (compareModels || ensembleSpread) {
+    return;
+  }
+  if (raw.source === 'noaa') {
+    throw new Error('granularity "seasonal" uses ECMWF SEAS5 seasonal model data from Open-Meteo; use source "auto" or "openmeteo"');
+  }
+  for (const conflict of SEASONAL_CONFLICTS) {
+    if (seasonalConflictValue(args, conflict.name, conflict.default) !== conflict.default) {
+      throw new Error(
+        `granularity "seasonal" returns monthly anomalies for the next several months and cannot be combined with ${conflict.name}; omit ${conflict.name}`
+      );
+    }
+  }
+}
+
 export async function handleGetForecast(
   args: unknown,
   noaaService: NOAAService,
@@ -261,8 +324,14 @@ export async function handleGetForecast(
   spcService?: SpcService,
   // Eleventh and trailing, for the same reason: only the `get_forecast` dispatch
   // passes `true`, so the summary never renders the per-day thermal-stress lines.
-  thermalStress?: boolean
+  thermalStress?: boolean,
+  // Twelfth and trailing (G93): only the `get_forecast` dispatch passes it, so the
+  // summary never fetches the CPC page. Without it the seasonal section has no ENSO line.
+  cpcService?: CpcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
+  // Seasonal refusals throw before any request, the location lookup included.
+  assertSeasonalRequestValid(args);
+
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as ForecastArgs, locationStore, geocodingService);
   const { latitude, longitude } = resolved;
@@ -421,8 +490,9 @@ export async function handleGetForecast(
   // The SPC convective outlook line: positive-assertion-only, never rejects.
   // Only days whose window overlaps the requested range qualify: the next 2 h
   // for the nowcast, else from now to the end of the last requested local day.
+  // Seasonal has no day range, so it gets no SPC line.
   let spcPromise: Promise<string> | undefined;
-  if (spcService) {
+  if (spcService && granularity !== 'seasonal') {
     const spcZone = guessTimezoneFromCoords(latitude, longitude);
     const nowMs = Date.now();
     const rangeEndMs =
@@ -449,14 +519,19 @@ export async function handleGetForecast(
   // Use NOAA for US locations or if explicitly requested
   let result: { content: Array<{ type: string; text: string }> };
   try {
-    if (granularity === 'minutely') {
+    if (granularity === 'seasonal') {
+      // Seasonal short-circuits routing: ECMWF SEAS5 via Open-Meteo at every point, US
+      // included, so NOAA is never called and there is no met.no fallback. First arm, ahead
+      // of `useNOAA`. A failure reaches the outer catch, which carries the banner onto it.
+      result = await renderSeasonalOutlook(openMeteoService, cpcService, latitude, longitude, prefs);
+    } else if (granularity === 'minutely') {
       // The nowcast short-circuits routing: it is Open-Meteo model data at
       // every point, US included, so NOAA is never called. It sits outside the
       // Open-Meteo arm's met.no fallback by construction — met.no has no
       // quarter-hour product, and falling back would answer a different
       // question. A failure still reaches the outer catch, which carries the
-      // banner onto it. First arm, so `granularity` narrows to daily | hourly
-      // for every renderer below.
+      // banner onto it. With the seasonal arm above it, `granularity` narrows
+      // to daily | hourly for every renderer below.
       result = await formatMinutelyNowcast(
         openMeteoService,
         latitude,

@@ -47,6 +47,7 @@ import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
 import { SpcService } from '../services/spc.js';
+import { CpcService } from '../services/cpc.js';
 import { CoopsService } from '../services/coops.js';
 import { NdbcService } from '../services/ndbc.js';
 import { UsdmService } from '../services/usdm.js';
@@ -217,6 +218,9 @@ const metnoService = new MetnoService();
 // The SPC day files and storm-report files: passed to get_forecast (outlook line) and
 // get_historical_weather (storm-report section) only, never to the summary.
 const spcService = new SpcService();
+// The CPC ENSO discussion page: passed to get_forecast only (the seasonal ENSO line),
+// never to the summary, which does not forward granularity.
+const cpcService = new CpcService();
 // NOAA CO-OPS tides and water levels, and NDBC buoy observations: passed to
 // get_marine_conditions only (its observed-water section), never to the summary.
 const coopsService = new CoopsService();
@@ -971,7 +975,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         switch (name) {
           case 'get_forecast':
             return await withAnalytics('get_forecast', async () =>
-              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true)
+              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService)
             );
 
           case 'get_current_conditions':

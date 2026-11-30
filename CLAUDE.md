@@ -61,6 +61,7 @@ src/
 │   │                                #   hourly fetch; NOAA: the gridpoint the forecast already reads, published wind chill where present;
 │   │                                #   banded on the display value; never rejects
 │   ├── solarSection.ts              # get_forecast include_solar: one getSolarDaily call, never rejects; failure → one stated line, one warn unless the service logged it
+│   ├── seasonalOutlookSection.ts    # get_forecast granularity "seasonal": SEAS5 anomalies (contract, propagates) + ENSO line (garnish, never rejects; one warn unless the service logged it)
 │   ├── tropicalCycloneContext.ts    # NHC tropical cyclone lines for a point (centre within 1,000 km or inside the 5-day cone);
 │   │                                #   positive-assertion-only, silent omit + one warn per failure, never rejects; unwired
 │   ├── droughtMonitorLine.ts        # get_current_conditions include_fire_weather: the US Drought Monitor county line on all three paths; NWS-candidate

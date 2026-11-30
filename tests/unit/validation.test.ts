@@ -235,9 +235,13 @@ describe('Validation Utilities', () => {
       expect(validateGranularity('minutely')).toBe('minutely');
     });
 
+    it('should accept "seasonal"', () => {
+      expect(validateGranularity('seasonal')).toBe('seasonal');
+    });
+
     it('should reject invalid granularity values', () => {
-      expect(() => validateGranularity('weekly')).toThrow('Must be one of "daily", "hourly" or "minutely"');
-      expect(() => validateGranularity('monthly')).toThrow('Must be one of "daily", "hourly" or "minutely"');
+      expect(() => validateGranularity('weekly')).toThrow('Must be one of "daily", "hourly", "minutely" or "seasonal".');
+      expect(() => validateGranularity('monthly')).toThrow('Must be one of "daily", "hourly", "minutely" or "seasonal".');
     });
 
     it('should reject non-string values', () => {
