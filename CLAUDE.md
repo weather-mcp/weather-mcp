@@ -97,7 +97,8 @@ src/
 │   ├── gibs.ts / basemap.ts # NASA GIBS tiles, shared GOES selector (goesSatelliteFor); base-map and GeoColor window fetch + stitch for composites
 │   └── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
 ├── types/                   # One file per upstream response shape (all optional fields for 3rd-party JSON)
-│   └── jma.ts               # JMA Atom index + VPWW53 warning document (JMA H27 schema, not CAP)
+│   ├── jma.ts               # JMA Atom index + VPWW53 warning document (JMA H27 schema, not CAP)
+│   └── usdm.ts              # USDM county statistics row + Census geographies (Counties layer)
 ├── data/                    # Generated, committed data artifacts — never hand-edited
 │   └── jmaAreas.ts          # JMA class10 warning-area geometry (143 areas), from scripts/generate-jma-areas.mjs
 ├── utils/                   # Shared utilities — prefer pure, I/O-free modules here
@@ -160,6 +161,7 @@ src/
 │   ├── kmz.ts               # Bounded KMZ reader: first .kml entry, stored or Deflate, 1 MiB in / 4 MiB out, 16 entries (pure; unwired)
 │   ├── tropicalCyclones.ts  # NHC feed and cone-KML parse, cone URL allowlist, containment across 180°, 1,000 km / 24 h
 │   │                        #   qualification, the tropical cyclone line (pure; unwired)
+│   ├── droughtMonitor.ts    # US Drought Monitor: Census county-FIPS parse, USDM cumulative-row parse (by field name, non-increasing D0-D4, 16-row cap refuses), 35-day window, worst category from categorical display values (derived from cumulative), 28-day trend, 14-day staleness, the drought line (pure)
 │   ├── strikeBuffer.ts      # Blitzortung message parser (size, JSON, typed coordinates/time, future skew) and the bounded strike buffer (pure)
 │   └── version.ts
 ├── config/
