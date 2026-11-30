@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.52.7] - 2026-11-30
+
 The US Drought Monitor line called every place a county, which reads oddly in Connecticut, Louisiana, Alaska, Puerto Rico and Virginia's independent cities. It now uses the right word, and it refuses a map row that contradicts itself.
 
 ### Fixed
@@ -2927,7 +2929,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.7...HEAD
+[1.52.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.6...v1.52.7
 [1.52.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.5...v1.52.6
 [1.52.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.4...v1.52.5
 [1.52.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.3...v1.52.4
