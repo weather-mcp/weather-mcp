@@ -274,8 +274,8 @@ function seasonalConflictValue(args: unknown, name: string, fallback: number | b
  * request at all, the geocoder included (triage codex-R1). Only the values they read are
  * validated here; the existing guards and validators below keep their place.
  *
- * `compare_models` and `ensemble_spread` are left to their own guards, which run first in the
- * design's order and keep their `requires daily granularity` messages.
+ * `compare_models` and `ensemble_spread` are refused here too, with the existing guards' own
+ * texts in the existing order, so their messages keep precedence (diff review copilot-F1).
  */
 function assertSeasonalRequestValid(args: unknown): void {
   const raw = args as ForecastArgs | undefined;
@@ -284,8 +284,14 @@ function assertSeasonalRequestValid(args: unknown): void {
   }
   const compareModels = validateOptionalBoolean(raw.compare_models, 'compare_models', false);
   const ensembleSpread = validateOptionalBoolean(raw.ensemble_spread, 'ensemble_spread', false);
-  if (compareModels || ensembleSpread) {
-    return;
+  if (compareModels && ensembleSpread) {
+    throw new Error('ensemble_spread and compare_models are mutually exclusive; request one view at a time');
+  }
+  if (compareModels) {
+    throw new Error('compare_models requires daily granularity');
+  }
+  if (ensembleSpread) {
+    throw new Error('ensemble_spread requires daily granularity');
   }
   if (raw.source === 'noaa') {
     throw new Error('granularity "seasonal" uses ECMWF SEAS5 seasonal model data from Open-Meteo; use source "auto" or "openmeteo"');

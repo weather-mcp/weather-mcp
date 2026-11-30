@@ -456,6 +456,20 @@ describe('get_forecast granularity "seasonal": validation (GD6)', () => {
     expect(geocoder.geocode).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{ compare_models: true }, 'compare_models requires daily granularity'],
+    [{ ensemble_spread: true }, 'ensemble_spread requires daily granularity'],
+    [{ compare_models: true, ensemble_spread: true }, 'ensemble_spread and compare_models are mutually exclusive; request one view at a time'],
+  ])('a city_name seasonal request with %o throws its own message before the geocoder (copilot-F1)', async (flags, message) => {
+    const geocoder = geocoderFake();
+    const fakes = { om: omFake(), noaa: noaaFake(), cpc: cpcFake(), geocoder };
+    await expect(run({ city_name: 'Chicago, IL', granularity: 'seasonal', ...flags }, fakes, true)).rejects.toThrow(
+      new Error(message)
+    );
+    expect(geocoder.geocode).not.toHaveBeenCalled();
+    expectNoServiceCalls(fakes);
+  });
+
   it('values that equal their defaults are accepted (A1)', async () => {
     const fakes = { om: omFake(), noaa: noaaFake(), cpc: cpcFake() };
     const text = await run(
