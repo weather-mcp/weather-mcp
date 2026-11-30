@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.52.2] - 2026-11-30
+
 An internal correction with no change to what any tool returns: a type that claimed NWS forecast-grid values are always numbers now says they can be missing, as they already were in practice.
 
 ### Changed
@@ -2883,7 +2885,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.2...HEAD
+[1.52.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.1...v1.52.2
 [1.52.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.0...v1.52.1
 [1.52.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.51.0...v1.52.0
 [1.51.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.50.0...v1.51.0
