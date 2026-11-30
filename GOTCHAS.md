@@ -8250,10 +8250,10 @@ case the tool that wrote the file turned a `\u` escape in its input into the lit
 **Evidence:** `2cd764a` (row 115), `b52dff4` (row 117), fixed in place each time. Again 2026-11-29 in rows 124 (`037a97c`, fixed `a28ad81`) and 126 (`2a4a13b`, fixed before commit): both times the authoring tool, not the author, produced the raw character. A Python string literal `'[\u202f\u00a0]'` and an editor/Write tool given `\u202f` in source text both write U+202F itself. After writing any file that should hold the escape, run the Verify grep before committing.
 
 **A file-writing tool can turn an escape into the character.** 2026-11-30,
-noaa-forecast-thermal-stress T3 (`5cff792`): a test helper written with `/[\\u202f\\u00a0]/g` in
+noaa-forecast-thermal-stress T3 (`5cff792`): a test helper written with `/[\u202f\u00a0]/g` in
 the tool's content landed on disk holding the two literal characters. It passed every test,
 because a literal U+202F matches U+202F, and only this entry's Verify grep caught it. Run the
-grep after any write that contains a `\\u` escape, not only after typing one by hand.
+grep after any write that contains a `\u` escape, not only after typing one by hand.
 
 **Status:** active. Lint candidate: the Verify grep as a `check-doc-versions.sh` step or an ESLint
 `no-irregular-whitespace` setting with `skipRegExps: false`.
