@@ -27,7 +27,16 @@ const TILE_MATRIX_SET = 'GoogleMapsCompatible_Level7';
 const MAX_ZOOM = 7;
 
 /** Regional default zoom for a satellite view centered on the coordinate. */
-const DEFAULT_ZOOM = 5;
+export const SATELLITE_TILE_ZOOM = 5;
+const DEFAULT_ZOOM = SATELLITE_TILE_ZOOM;
+
+/** The GOES satellites served; GOES-West covers longitude <= -115. */
+export type GoesSatellite = 'GOES-East' | 'GOES-West';
+
+/** The one satellite choice, shared by the frame URL and the composite image. */
+export function goesSatelliteFor(longitude: number): GoesSatellite {
+  return longitude <= -115 ? 'GOES-West' : 'GOES-East';
+}
 
 export class GibsService {
   /**
@@ -36,7 +45,7 @@ export class GibsService {
    * (~75°W) covers the rest of the Americas.
    */
   private selectLayer(longitude: number): string {
-    return longitude <= -115 ? 'GOES-West_ABI_GeoColor' : 'GOES-East_ABI_GeoColor';
+    return `${goesSatelliteFor(longitude)}_ABI_GeoColor`;
   }
 
   /**
@@ -50,7 +59,7 @@ export class GibsService {
   }
 
   /** A short, human label for which satellite a layer represents. */
-  private satelliteLabel(layer: string): string {
+  private satelliteLabel(layer: string): GoesSatellite {
     return layer.startsWith('GOES-West') ? 'GOES-West' : 'GOES-East';
   }
 

@@ -221,6 +221,14 @@ export const CacheConfig = {
     // still looking at the same latest frame.
     compositeImage: 10 * MINUTE,
 
+    // NOAA GOES GeoColor tiles from NASA GIBS (get_weather_imagery satellite
+    // composite). The WMTS `default` time is the latest scan, republished about
+    // every 10 minutes; tiles carry `Cache-Control: no-store` and no
+    // `Last-Modified` (measured 2026-11-30), so the age is ours to bound. The
+    // satellite composite cache entry reuses this TTL: it is derived from
+    // these tiles and goes stale at the same rate.
+    satelliteTiles: 10 * MINUTE,
+
     // Nominatim reverse geocoding — country resolution only (zoom=3). Keyed
     // on coordinates rounded to ~1.1km; countries don't move, so once
     // resolved (including a "no country" open-ocean result) it's permanent.
