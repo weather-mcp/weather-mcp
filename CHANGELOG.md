@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A radar map from `get_weather_imagery` with `composite: true` needs a handful of coastline-and-border tiles from NASA, and when that service had a bad moment, one failed tile threw the whole map away. The map now arrives without the outlines and says so.
+
+### Fixed
+
+- **A radar composite survives a coastline outage.** When any NASA GIBS coastline and border tile failed upstream (a server error, a timeout, a failed connection, or a tile whose download broke off part-way), `get_weather_imagery` with `composite: true` returned no image, only the note *Composite map unavailable for this request*, even though the radar frame and the land map were fine. It now returns the radar map over the base map without outlines, adds *Coastlines and borders are left out: the outline layer could not be retrieved.*, and does not cache that map, so the next request tries for the full one. A rejected or invalid outline tile and a failed base map still give the unavailable note, so a configuration mistake is never hidden. Satellite composites already behaved this way.
+
 ## [1.52.5] - 2026-11-30
 
 A few computed figures could print `Infinity` or `NaN` if an upstream ever sent an absurdly large number. They now read as unavailable, the way missing data already did. Real data renders exactly as before.

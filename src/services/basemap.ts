@@ -31,7 +31,9 @@
  *     precedent — see Findings): this service throws plain `Error`s, no
  *     retry ladder, no custom `ApiError` subclass. The imagery handler
  *     catches everything from this path and degrades to the normal
- *     URL-based text output.
+ *     URL-based text output. The outline layer is best-effort on the radar
+ *     path: an upstream failure (5xx, timeout, connection) drops the whole
+ *     overlay, and the base map is returned tagged `outlinesDropped` (G194).
  *
  *   - **GOES GeoColor is a third layer family** (`GEOCOLOR_LAYERS`): matrix set
  *     `GoogleMapsCompatible_Level7` (zoom 0-7, so the window's tile zoom `z + 1`
@@ -63,6 +65,8 @@ import {
   BASEMAP_TILE_CACHE_MAX_BYTES
 } from '../utils/composite.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { logger } from '../utils/logger.js';
 import type { GoesSatellite } from './gibs.js';
 
 /** WMTS REST base for EPSG:3857 "best" imagery — same endpoint family as `gibs.ts`. */
@@ -98,8 +102,10 @@ export const BASE_LAYER: GibsLayer = {
  * polar rows there is no coastline or border to draw and the tile 404s
  * (observed live at `7/1/63` and `7/126/63`). Losing decorative outlines is
  * not a reason to lose the whole map, so a 404 here degrades to a blank tile.
- * **Only 404 is tolerated** — a wrong tile matrix set returns 400, which must
- * still fail loudly rather than silently rendering a base-only map.
+ * On the radar path (`getBaseWindow`) an upstream failure — a 5xx, a timeout or
+ * a connection failure — drops the whole outline layer instead. Any other 4xx
+ * still fails loudly: a wrong tile matrix set returns 400, which must never
+ * silently render a base-only map.
  */
 export const FEATURES_LAYER: GibsLayer = {
   name: 'Reference_Features_15m',
@@ -159,6 +165,65 @@ function tileFailureText(layerName: string, error: unknown): string {
   return `GIBS basemap tile fetch failed (${layerName})`;
 }
 
+/** What a failed tile fetch was, for the outline-layer drop decision. Read only in this module. */
+interface TileFailureCause {
+  status?: number;
+  code?: string;
+}
+
+/** The cause behind each fixed-text tile `Error` this module threw (keyed by the thrown error). */
+const tileFailureCauses = new WeakMap<Error, TileFailureCause>();
+
+/**
+ * The cause recorded for a fetch that failed after a 2xx status: the connection closed or the
+ * stream errored mid-body (axios attaches the 200 `response` to that error). It is a transport
+ * failure, not an answer, so it is droppable like a reset. An oversize body carries no response.
+ */
+const BODY_ABORTED_CODE = 'ERR_BODY_ABORTED';
+
+function tileFailureCause(error: unknown): TileFailureCause {
+  const e = error as { code?: unknown; response?: { status?: unknown } } | null;
+  const cause: TileFailureCause = {};
+  const status = e?.response?.status;
+  if (typeof status === 'number' && status >= 200 && status <= 299) {
+    return { code: BODY_ABORTED_CODE };
+  }
+  if (typeof status === 'number') {
+    cause.status = status;
+  }
+  const code = e?.code;
+  if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)) {
+    cause.code = code;
+  }
+  return cause;
+}
+
+/**
+ * An upstream failure the outline layer may be dropped for: any 5xx, a body that broke
+ * after a 2xx status, or no response with a timeout or connection-failure code. Everything else (other 4xx, 3xx, an
+ * oversize answer, a cancel, an error this module did not classify) fails loudly.
+ */
+function isDroppableOutlineFailure(error: unknown): boolean {
+  const cause = error instanceof Error ? tileFailureCauses.get(error) : undefined;
+  if (cause === undefined) {
+    return false;
+  }
+  if (cause.status !== undefined) {
+    return cause.status >= 500 && cause.status <= 599;
+  }
+  return (
+    cause.code === 'ECONNABORTED' ||
+    cause.code === 'ETIMEDOUT' ||
+    cause.code === BODY_ABORTED_CODE ||
+    isConnectionFailureCode(cause.code)
+  );
+}
+
+/** A base-map window; `outlinesDropped` is present only when the outline layer was dropped. */
+export type BaseWindow = PNG & { readonly outlinesDropped?: true };
+
+type OutlineWindow = { features: PNG } | { features: null; cause: TileFailureCause };
+
 export class BasemapService {
   private client: AxiosInstance;
   private cache: Cache<Buffer>;
@@ -206,8 +271,11 @@ export class BasemapService {
         buffer = MISSING_OPTIONAL_TILE;
       } else {
         // Fixed text only: the layer name is a constant; the tile address and the caught message
-        // never leave this catch.
-        throw new Error(tileFailureText(layer.name, error));
+        // never leave this catch. The cause (status or constant-shaped code) is kept beside it for
+        // the outline-layer drop decision.
+        const failure = new Error(tileFailureText(layer.name, error));
+        tileFailureCauses.set(failure, tileFailureCause(error));
+        throw failure;
       }
     }
 
@@ -254,22 +322,67 @@ export class BasemapService {
    * calls mostly hit cache), assembles each layer, flattens the land/water
    * base opaque, blends the outline layer over it, and crops to the window.
    *
-   * Both layers' fetches run concurrently. If any tile fails the whole call
-   * rejects — no partial base map is ever returned.
+   * Both layers' fetches run concurrently. A failed base tile rejects the whole
+   * call. A failed outline tile rejects it too, unless every outline failure is
+   * upstream (5xx, timeout, connection): then the whole overlay is dropped, the
+   * base map is returned tagged `outlinesDropped`, and one warn names the layer.
    */
-  async getBaseWindow(z: number, gx0: number, gy0: number, size: number): Promise<PNG> {
+  async getBaseWindow(z: number, gx0: number, gy0: number, size: number): Promise<BaseWindow> {
     const tileZ = z + 1;
     const window = planTileWindow(gx0, gy0, size, BASE_TILE_PIXELS, z);
 
-    const [base, features] = await Promise.all([
+    const [base, outline] = await Promise.all([
       this.fetchLayerWindow(BASE_LAYER, tileZ, window),
-      this.fetchLayerWindow(FEATURES_LAYER, tileZ, window),
+      this.fetchOutlineWindow(tileZ, window),
     ]);
 
     flattenOpaque(base);
-    blendOnto(base, features);
+    if (outline.features === null) {
+      const cropped = cropTo(base, window.offsetX, window.offsetY, size, size);
+      // After the join and the base crop: a rejected base or outline window never logs a drop.
+      logger.warn('GIBS outline layer unavailable; base map rendered without it', {
+        service: 'GIBS',
+        layer: FEATURES_LAYER.name,
+        ...(outline.cause.status !== undefined ? { status: outline.cause.status } : { code: outline.cause.code }),
+      });
+      return Object.assign(cropped, { outlinesDropped: true as const });
+    }
+    blendOnto(base, outline.features);
 
     return cropTo(base, window.offsetX, window.offsetY, size, size);
+  }
+
+  /**
+   * The outline layer for a radar base window. Every tile settles before deciding: the
+   * first non-droppable rejection (address order) is rethrown as-is, so a 400 beside a
+   * 503 still fails loudly whatever the timing. With only droppable rejections, the
+   * fulfilled tiles are still validated and decoded (a corrupt tile rejects before any
+   * drop), then the whole overlay is dropped with the first droppable cause.
+   * @private
+   */
+  private async fetchOutlineWindow(
+    tileZ: number,
+    window: ReturnType<typeof planTileWindow>
+  ): Promise<OutlineWindow> {
+    const addresses = window.tileYs.flatMap((ty) => window.tileXs.map((tx) => [tx, ty] as const));
+    const settled = await Promise.allSettled(
+      addresses.map(([tx, ty]) => this.fetchTile(FEATURES_LAYER, tileZ, tx, ty))
+    );
+
+    const rejected = settled.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    const loud = rejected.find((r) => !isDroppableOutlineFailure(r.reason));
+    if (loud !== undefined) {
+      throw loud.reason;
+    }
+
+    const buffers = settled.map((r) => (r.status === 'fulfilled' ? r.value : MISSING_OPTIONAL_TILE));
+    const features = assembleTiles(buffers, window.tileXs.length, window.tileYs.length, BASE_TILE_PIXELS);
+    const first = rejected[0];
+    if (first === undefined) {
+      return { features };
+    }
+    const cause = (first.reason instanceof Error ? tileFailureCauses.get(first.reason) : undefined) ?? {};
+    return { features: null, cause };
   }
 
   /**

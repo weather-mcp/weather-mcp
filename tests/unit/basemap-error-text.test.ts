@@ -132,11 +132,10 @@ describe('BasemapService tile failure text', () => {
 
   it('names the features layer when it is the one that fails', async () => {
     const err = await capture(FEATURES, {
-      code: 'ERR_BAD_RESPONSE',
-      message: 'Request failed with status code 503',
-      response: { status: 503 }
+      message: 'Request failed with status code 400',
+      response: { status: 400 }
     });
-    expectFixed(err, `GIBS basemap tile returned status 503 (${FEATURES})`);
+    expectFixed(err, `GIBS basemap tile returned status 400 (${FEATURES})`);
   });
 
   it('keeps a plain Error as a plain Error with fixed text', async () => {

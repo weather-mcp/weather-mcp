@@ -8409,6 +8409,12 @@ probability (1 − p)^9, which is near zero at p ≈ 0.6. Every live satellite c
 **Evidence:** satellite-composite T3/T4, fix `4667df2`. The radar composite's base map still
 requires every outline tile (404 tolerated, 5xx not); that is filed as a roadmap row.
 
+Extended 2026-11-30 (radar-outline-best-effort, `0bcd0b7`, `647f8fc`): the radar base window now drops
+its outline layer on an upstream failure too. **A failed tile fetch can carry `response.status === 200`.**
+axios attaches the 200 response to a stream that aborts mid-body (`lib/adapters/http.js`, "stream has been
+aborted"), so a classifier keyed on the status reads a broken body as an answer and fails loudly. Record a
+2xx on a rejected fetch as a transport failure; an oversize body carries no response and stays loud.
+
 **Status:** active.
 
 ---

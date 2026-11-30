@@ -819,7 +819,12 @@ no interlacing, and it must decode to that size. If any tile fails, the composit
 out and the response is the normal URL-based text plus the one-line note *Composite map unavailable for
 this request*. The tool call itself succeeds. The reason is logged to stderr, without the tile URL.
 
-A satellite composite has one exception: the coastline and border outlines are optional there. If an
+The coastline and border outlines are optional on both kinds of composite. On a **radar** composite, if
+any outline tile fails upstream (a server error, a timeout or a failed connection), the radar map is still
+returned over the base map without outlines, its attachment line says *Coastlines and borders are left
+out: the outline layer could not be retrieved.*, one warning is logged to stderr, and that map is not
+cached. Any other outline failure (a rejected request, a redirect, an oversized or invalid tile) and any
+base-map failure still give the unavailable note. On a **satellite** composite, if an
 outline tile fails in any other way than a 404 (a missing outline tile is left blank, as on radar),
 the GeoColor image is still returned without outlines, the attachment line says
 *Coastlines and borders are left out: the outline layer could not be retrieved.*, one warning is logged

@@ -230,6 +230,9 @@ async function fetchRadarWindow(
  * frame's tile, so the marker lands in the middle of the map (except near a
  * pole, where the window is clamped to the edge of the projection).
  *
+ * The base map's outline layer is best-effort: when GIBS cannot serve it, the
+ * composite is still returned (`coastlines: false`) but is not cached.
+ *
  * Throws on any failure (unparseable URL, fetch, decode, over-cap encode) —
  * the caller degrades to text-only output.
  */
@@ -237,7 +240,7 @@ async function renderComposite(
   frame: ImageryFrame,
   latitude: number,
   longitude: number
-): Promise<{ base64: string; zoom: number }> {
+): Promise<{ base64: string; zoom: number; coastlines: boolean }> {
   const tile = parseRadarTileUrl(frame.url);
   if (!tile) {
     throw new Error('Radar frame URL does not carry a parseable /512/{z}/{x}/{y}/ tile address');
@@ -259,7 +262,7 @@ async function renderComposite(
   if (CacheConfig.enabled) {
     const cached = compositeCache.get(cacheKey);
     if (cached) {
-      return { base64: cached.toString('base64'), zoom: z };
+      return { base64: cached.toString('base64'), zoom: z, coastlines: true };
     }
   }
 
@@ -267,6 +270,9 @@ async function renderComposite(
     basemapService.getBaseWindow(z, gx0, gy0, COMPOSITE_SIZE),
     fetchRadarWindow(frame.url, z, gx0, gy0, COMPOSITE_SIZE)
   ]);
+
+  // A bare PNG (no flag) reads as "outlines present".
+  const coastlines = composited.outlinesDropped !== true;
 
   blendOnto(composited, overlay);
   drawMarker(composited, markerX, markerY);
@@ -278,18 +284,27 @@ async function renderComposite(
     );
   }
 
-  if (CacheConfig.enabled) {
+  // A composite without its outlines is not cached, so the next call can get the full one.
+  if (CacheConfig.enabled && coastlines) {
     compositeCache.set(cacheKey, encoded, CacheConfig.ttl.compositeImage);
   }
 
-  return { base64: encoded.toString('base64'), zoom: z };
+  return { base64: encoded.toString('base64'), zoom: z, coastlines };
 }
 
 /** Lines describing an attached composite, including the required attributions. */
-function compositeAttachmentLines(frame: ImageryFrame, zoom: number, animated: boolean): string {
+function compositeAttachmentLines(
+  frame: ImageryFrame,
+  zoom: number,
+  animated: boolean,
+  coastlines = true
+): string {
+  const outlineNote = coastlines
+    ? ''
+    : ' Coastlines and borders are left out: the outline layer could not be retrieved.';
   const lines = [
     '',
-    `**Composited map attached:** radar frame ${frame.timestamp.toISOString()} at zoom ${zoom}, rendered over a NASA GIBS base map with a marker at the requested location.`
+    `**Composited map attached:** radar frame ${frame.timestamp.toISOString()} at zoom ${zoom}, rendered over a NASA GIBS base map with a marker at the requested location.${outlineNote}`
   ];
 
   if (animated) {
@@ -452,12 +467,12 @@ export async function handleGetWeatherImagery(
         formatted += COMPOSITE_UNAVAILABLE_NOTE;
       } else {
         try {
-          const { base64, zoom } = await renderComposite(
+          const { base64, zoom, coastlines } = await renderComposite(
             frame,
             resolved.latitude,
             resolved.longitude
           );
-          formatted += compositeAttachmentLines(frame, zoom, result.animated);
+          formatted += compositeAttachmentLines(frame, zoom, result.animated, coastlines);
           content.push({ type: 'image', data: base64, mimeType: 'image/png' });
         } catch (error) {
           logger.warn('Composite imagery unavailable, returning URL-based output', {
