@@ -110,7 +110,7 @@ These are the runtime dependencies `package.json` declares:
 - `dotenv` - Environment variable loader
 - `luxon`, `tz-lookup` - Time zones and local-time formatting
 - `astronomy-engine` - Sunrise, sunset and moon phase
-- `pngjs` - Decoding and encoding composited radar images
+- `pngjs` - Decoding and encoding composited radar and satellite images
 - `mqtt` (optional dependency) - The lightning feed. The server starts without
   it; only `get_lightning_activity` needs it
 - `fast-xml-parser` - The project's first XML dependency, added for the
@@ -234,13 +234,13 @@ Every tool works with no API key, token or account. Four optional keys (NCEI, NA
   256 KiB. The upstream `host` field is ignored.
 - **Every imagery tile fetch is bounded.** A radar tile is requested only when
   its URL is HTTPS on exactly `tilecache.rainviewer.com`, with no userinfo and no
-  explicit port. Radar tiles and NASA GIBS base-map tiles follow no redirects,
-  and each response is capped at the transport (2 MiB per radar tile, 1 MiB per
-  base-map tile). Each tile's PNG header is checked for the exact tile size and
-  for no interlacing before it is decoded, and before a base-map tile is cached,
-  so a small body cannot declare an image large enough to exhaust memory. A
-  refused frame or tile URL is logged as a security event with a count or a
-  reason code, never the path or the URL.
+  explicit port. Radar tiles and NASA GIBS tiles (base map, outlines and GOES
+  GeoColor satellite) follow no redirects, and each response is capped at the
+  transport (2 MiB per radar tile, 1 MiB per GIBS tile). Each tile's PNG header
+  is checked for the exact tile size and for no interlacing before it is
+  decoded, and before a GIBS tile is cached, so a small body cannot declare an
+  image large enough to exhaust memory. A refused frame or tile URL is logged
+  as a security event with a count or a reason code, never the path or the URL.
 
 ### Remote hosting (weather-mcp-http)
 

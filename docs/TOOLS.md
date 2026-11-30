@@ -841,7 +841,7 @@ Get weather radar, precipitation, and satellite imagery for visual weather analy
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
 - `type` (optional): Imagery type - "precipitation" (default), "radar", or "satellite"
 - `animated` (optional): Return animated loop vs static image (default: false)
-- `composite` (optional): Return a finished radar map as an image content block alongside the text (default: false) — see **Composited maps** below
+- `composite` (optional): Return a finished radar or satellite map as an image content block alongside the text (default: false) — see **Composited maps** below
 - `detail` (optional): `summary`/`standard` (default) surface direct image URLs and show 3 representative frames of longer animations; `full` embeds Markdown images and lists every animation frame
 
 *Coordinates not required when `location_name` or `city_name` is provided.
@@ -874,16 +874,21 @@ Provides access to weather imagery from two sources: precipitation/radar tiles f
 
 Returns a finished 512×512 PNG as an MCP image content block *alongside* the usual text, so the response is `[text, image]`.
 
-The image contains three layers: a NASA GIBS land/water base map, coastline and border outlines over it, and the radar/precipitation overlay on top — plus a high-contrast crosshair marking the requested coordinates. That marker is what makes an echo-free result readable: instead of a blank square, you get recognizable geography with your location on it.
+A radar/precipitation composite contains three layers: a NASA GIBS land/water base map, coastline and border outlines over it, and the radar/precipitation overlay on top — plus a high-contrast crosshair marking the requested coordinates. That marker is what makes an echo-free result readable: instead of a blank square, you get recognizable geography with your location on it.
+
+A satellite composite (`type: "satellite"`) is the latest GOES GeoColor scan at zoom 5 from NASA GIBS — GOES-West at or west of 115°W, GOES-East elsewhere, the same choice as the satellite tile URLs in the text — with the GIBS coastline and border outlines over it and the same marker. There is no land/water base map under it: a part of the window outside the satellite's view renders black. GeoColor shows clouds by day and a night-time view (city lights) after dark.
 
 The map is **centered on the requested coordinates**, so the marker sits at the middle of the image and you see roughly equal weather in every direction. (Near a pole the window is clamped to the edge of the Web Mercator projection, so the marker sits off-center — there is no imagery beyond the edge to center it against.)
 
 Rules and caveats:
-- **Radar/precipitation only.** `type: "satellite"` with `composite` returns a note, not an error — GOES GeoColor is already a complete picture and needs no base map.
+- **Satellite composites cover the Americas and the eastern Pacific only.** When the GeoColor scan has no imagery around the requested point (Tokyo, for example; western Europe sits at the edge of the GOES-East view), the response is the normal text plus *No GOES satellite coverage at this location; the composite needs a point in the Americas or the eastern Pacific.* and no image. That is not an error, and it says nothing about the weather there.
+- **The satellite scan time is not reported.** The GIBS tile service does not give it, so the attachment line says "latest available" scan and the text states that no scan time is given.
+- **Satellite without outlines.** If the coastline and border layer cannot be retrieved, the satellite image is still returned, without outlines, and the attachment line says *Coastlines and borders are left out: the outline layer could not be retrieved.* That image is not cached, so the next call tries for the full map again.
+- **Satellite caching.** A finished satellite composite is cached for 10 minutes, about the rate at which GIBS republishes the GeoColor scan. GeoColor tiles are also cached for 10 minutes, but only tiles of 32 KiB or less; most tiles are larger and are fetched again for each new composite.
 - **Latest observed frame only.** With `animated: true` the animation frames stay URL-based and only the newest observed frame is composited (forecast/nowcast frames are never used as "the latest radar"). Compositing a full 13-frame loop would be a multi-megabyte payload.
 - **Client rendering varies.** The assistant always receives the image and can describe what it shows; whether it displays inline is up to the MCP client. Text-only clients ignore image blocks per protocol and still get the complete text answer.
-- **Degrades quietly.** If any step of the composite fails, the response is the normal URL-based text plus a one-line note. The tool call itself never fails because compositing failed.
-- Typical payloads run 30–97 KB (PNG) / 40–129 KB (base64). Attribution for both RainViewer and NASA GIBS/ESDIS is included in the text block.
+- **Degrades quietly.** If any step of the composite fails — for a satellite composite, any GeoColor tile — the response is the normal URL-based text plus a one-line note (*Composite map unavailable for this request*). The tool call itself never fails because compositing failed.
+- Typical radar payloads run 30–97 KB (PNG) / 40–129 KB (base64). Satellite composites are larger: the live reads measured about 530 KB (PNG), about 710 KB as base64. A composite over 1,000,000 bytes is not sent; the response gets the one-line note instead. Attribution is included in the text block: RainViewer and NASA GIBS/ESDIS for radar, NOAA GOES and NASA GIBS/ESDIS for satellite.
 
 ### 11. get_lightning_activity
 Get real-time lightning strike detection and safety assessment for outdoor activity planning.

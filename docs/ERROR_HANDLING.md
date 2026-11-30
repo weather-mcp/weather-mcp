@@ -771,12 +771,22 @@ response text nor the network library's own wording is shown. The stderr log lin
 `RainViewer API request failed` carries the error type, its code and the HTTP status, and adds the
 error's message and stack only under `LOG_PII`.
 
-**A composite tile that fails a check is dropped quietly.** With `composite: true`, every radar and
-base-map tile must come from its expected host, follow no redirects, stay under its size cap, and carry
-exactly one PNG header (IHDR) of the exact tile size with no interlacing, and it must decode to that
-size. If any tile fails, the composite image is left
+**A composite tile that fails a check is dropped quietly.** With `composite: true`, every radar,
+base-map, outline and GOES GeoColor satellite tile must come from its expected host, follow no
+redirects, stay under its size cap, and carry exactly one PNG header (IHDR) of the exact tile size with
+no interlacing, and it must decode to that size. If any tile fails, the composite image is left
 out and the response is the normal URL-based text plus the one-line note *Composite map unavailable for
 this request*. The tool call itself succeeds. The reason is logged to stderr, without the tile URL.
+
+A satellite composite has one exception: the coastline and border outlines are optional there. If an
+outline tile fails in any other way than a 404 (a missing outline tile is left blank, as on radar),
+the GeoColor image is still returned without outlines, the attachment line says
+*Coastlines and borders are left out: the outline layer could not be retrieved.*, one warning is logged
+to stderr, and that image is not cached. A GeoColor tile failure still gives the unavailable note.
+
+A satellite composite for a point outside the GOES view gives no image and the note *No GOES satellite
+coverage at this location; the composite needs a point in the Americas or the eastern Pacific.* That
+is not a failure: nothing is logged, and the note says nothing about the weather at the point.
 
 ### Wildfire (NIFC) Errors
 

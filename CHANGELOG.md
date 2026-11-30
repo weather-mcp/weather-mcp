@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Satellite pictures on `get_weather_imagery` (`composite: true` with `type: "satellite"`).** Asking for a satellite composite used to return only a note beside the tile URLs. It now returns a finished 512×512 map as an image: the latest GOES GeoColor scan around the point, with coastlines, borders and a marker at the location. It covers the Americas and the eastern Pacific. Elsewhere the reply says there is no GOES coverage there and attaches no image. The tile service does not report the scan time, so the reply does not give one. If the coastline layer cannot be fetched, the image comes without outlines, says so, and is not reused. If the satellite imagery itself cannot be fetched, the reply is the usual text and links with a one-line note. A complete satellite composite is reused for 10 minutes. Requests without `composite` are unchanged, and so are radar composites.
+
 ## [1.48.0] - 2026-11-30
 
 Asking for a severe-weather briefing or a comparison of places used to mean the assistant had to work out the right sequence of tool calls each time. The server now offers those workflows as prompts, and it tells the assistant the basics when it connects.
