@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
 import { getWeatherImagery, formatWeatherImageryResponse } from '../../src/handlers/weatherImageryHandler.js';
+import type { ImageryType } from '../../src/types/imagery.js';
 import { WeatherImageryResponse, ImageryFrame } from '../../src/types/imagery.js';
 import * as rainViewerModule from '../../src/services/rainviewer.js';
 
@@ -79,7 +80,7 @@ describe('Weather Imagery Handler', () => {
         getWeatherImagery({
           latitude: 40.7128,
           longitude: -74.006,
-          type: 'invalid' as any,
+          type: 'invalid' as unknown as ImageryType,
           animated: false
         })
       ).rejects.toThrow('Invalid imagery type');
@@ -104,7 +105,7 @@ describe('Weather Imagery Handler', () => {
           latitude: 40.7128,
           longitude: -74.006,
           type: 'precipitation',
-          animated: 'yes' as any
+          animated: 'yes' as unknown as boolean
         })
       ).rejects.toThrow('animated parameter must be a boolean');
     });

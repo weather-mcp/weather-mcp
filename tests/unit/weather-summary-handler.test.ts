@@ -31,6 +31,11 @@ vi.mock('../../src/handlers/lightningHandler.js', () => ({
 }));
 
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { NCEIService } from '../../src/services/ncei.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
 import { MqttUnavailableError, MQTT_UNAVAILABLE_MESSAGE } from '../../src/errors/ApiError.js';
 
 function textResult(text: string) {
@@ -38,12 +43,12 @@ function textResult(text: string) {
 }
 
 const services = {
-  noaa: {} as any,
-  openMeteo: {} as any,
-  ncei: {} as any,
+  noaa: {} as unknown as NOAAService,
+  openMeteo: {} as unknown as OpenMeteoService,
+  ncei: {} as unknown as NCEIService,
   // Coordinate input means resolveLocationAsync never touches these
-  locationStore: {} as any,
-  geocoding: {} as any,
+  locationStore: {} as unknown as LocationStore,
+  geocoding: {} as unknown as GeocodingService,
 };
 
 function callSummary(args: Record<string, unknown>) {
@@ -243,7 +248,7 @@ describe('D9: compare_models stripped from weather-summary sub-requests', () => 
       }),
       getModelComparison: getModelComparisonMock,
       getWeatherDescription: vi.fn().mockReturnValue('Clear'),
-    } as any;
+    } as unknown as OpenMeteoService;
 
     try {
       const result = await freshHandleGetWeatherSummary(
@@ -255,11 +260,11 @@ describe('D9: compare_models stripped from weather-summary sub-requests', () => 
           include: ['forecast'],
           compare_models: true,
         },
-        {} as any, // noaaService — never touched on this non-US path
+        {} as unknown as NOAAService, // noaaService — never touched on this non-US path
         fakeOpenMeteo,
-        {} as any, // nceiService
-        {} as any, // locationStore
-        {} as any // geocodingService
+        {} as unknown as NCEIService, // nceiService
+        {} as unknown as LocationStore, // locationStore
+        {} as unknown as GeocodingService // geocodingService
       );
       const text = result.content[0].text;
 
@@ -303,7 +308,7 @@ describe('D9: ensemble_spread stripped from weather-summary sub-requests', () =>
       }),
       getEnsembleSpread: getEnsembleSpreadMock,
       getWeatherDescription: vi.fn().mockReturnValue('Clear'),
-    } as any;
+    } as unknown as OpenMeteoService;
 
     try {
       const result = await freshHandleGetWeatherSummary(
@@ -315,11 +320,11 @@ describe('D9: ensemble_spread stripped from weather-summary sub-requests', () =>
           include: ['forecast'],
           ensemble_spread: true,
         },
-        {} as any, // noaaService — never touched on this non-US path
+        {} as unknown as NOAAService, // noaaService — never touched on this non-US path
         fakeOpenMeteo,
-        {} as any, // nceiService
-        {} as any, // locationStore
-        {} as any // geocodingService
+        {} as unknown as NCEIService, // nceiService
+        {} as unknown as LocationStore, // locationStore
+        {} as unknown as GeocodingService // geocodingService
       );
       const text = result.content[0].text;
 

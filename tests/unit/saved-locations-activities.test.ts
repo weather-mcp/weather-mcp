@@ -166,7 +166,7 @@ describe('Saved Locations - Activities Feature', () => {
             latitude: 40.0,
             longitude: -105.0,
             name: 'Test Location',
-            activities: 'boating' as any
+            activities: 'boating' as unknown as string[]
           },
           locationStore,
           geocodingService
@@ -182,7 +182,7 @@ describe('Saved Locations - Activities Feature', () => {
             latitude: 40.0,
             longitude: -105.0,
             name: 'Test Location',
-            activities: [123, 'boating'] as any
+            activities: [123, 'boating'] as unknown as string[]
           },
           locationStore,
           geocodingService

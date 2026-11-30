@@ -381,7 +381,7 @@ describe('Saved Locations - Metadata preservation on update (bug fix F1)', () =>
             latitude: 40.0,
             longitude: -105.0,
             name: 'Test Location',
-            description: 123 as any
+            description: 123 as unknown as string
           },
           locationStore,
           geocodingService
@@ -397,7 +397,7 @@ describe('Saved Locations - Metadata preservation on update (bug fix F1)', () =>
             latitude: 40.0,
             longitude: -105.0,
             name: 'Test Location',
-            alternateNames: 'nope' as any
+            alternateNames: 'nope' as unknown as string[]
           },
           locationStore,
           geocodingService
@@ -413,7 +413,7 @@ describe('Saved Locations - Metadata preservation on update (bug fix F1)', () =>
             latitude: 40.0,
             longitude: -105.0,
             name: 'Test Location',
-            alternateNames: [123] as any
+            alternateNames: [123] as unknown as string[]
           },
           locationStore,
           geocodingService
@@ -429,7 +429,7 @@ describe('Saved Locations - Metadata preservation on update (bug fix F1)', () =>
             latitude: 40.0,
             longitude: -105.0,
             name: 'Test Location',
-            notes: 123 as any
+            notes: 123 as unknown as string
           },
           locationStore,
           geocodingService

@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { getWeatherImagery } from '../../src/handlers/weatherImageryHandler.js';
+import type { ImageryType } from '../../src/types/imagery.js';
 
 describe('Weather Imagery (v1.5.0)', () => {
   describe('Precipitation Radar', () => {
@@ -82,7 +83,7 @@ describe('Weather Imagery (v1.5.0)', () => {
         getWeatherImagery({
           latitude: 40.7128,
           longitude: -74.006,
-          type: 'invalid' as any,
+          type: 'invalid' as unknown as ImageryType,
           animated: false
         })
       ).rejects.toThrow();
