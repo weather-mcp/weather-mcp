@@ -38,6 +38,7 @@ Complete reference for all 18 MCP tools provided by the Weather MCP Server.
 18. [get_aviation_weather](#18-get_aviation_weather) — SIGMET and G-AIRMET hazards at the point, TAF, METAR and pilot reports, worldwide (G-AIRMETs: contiguous US only)
 
 Also in this document:
+- [US Drought Monitor line](#us-drought-monitor-line)
 - [Life-threatening alert banner](#life-threatening-alert-banner)
 - [Tool titles and approval hints](#tool-titles-and-approval-hints)
 - [Finding Coordinates](#finding-coordinates)
@@ -295,7 +296,7 @@ Get current weather conditions for a location (global).
 - `longitude` (required*): Longitude coordinate (-180 to 180)
 - `location_name` (optional): Name of a saved location — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `include_fire_weather` (optional): Include fire weather (default: false). US locations get NOAA's published indices; elsewhere a Fosberg Fire Weather Index computed by this server, with dryness context. With `source="metar"`, the Fosberg index is computed from the station's own temperature, dew point and sustained wind, with no dryness context
+- `include_fire_weather` (optional): Include fire weather (default: false). US locations get NOAA's published indices; elsewhere a Fosberg Fire Weather Index computed by this server, with dryness context. With `source="metar"`, the Fosberg index is computed from the station's own temperature, dew point and sustained wind, with no dryness context. On every source, a point in a US county also gets one US Drought Monitor line for that county (see [US Drought Monitor line](#us-drought-monitor-line))
 - `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**: official NCEI station normals when an `NCEI_API_TOKEN` is configured and the point is in the US (a token NCEI rejects falls back to Open-Meteo, with a note saying so), and 1991-2020 normals computed from the Open-Meteo archive everywhere else — which, since the server ships keyless, is the default path. One full-year archive pull is made per location and reused for every date there. For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS)
 - `source` (optional): `"auto"` (default), `"noaa"`, `"openmeteo"`, or `"metar"` — see Description
 - `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
@@ -363,7 +364,9 @@ What's the weather right now in Tokyo?
 - Fire weather indices (when `include_fire_weather=true`) — Haines Index, Grassland Fire Danger, Red Flag Threat, mixing height, transport winds, as published by NOAA
   (the category beside each figure — Red Flag Threat, and on the international
   path vapour-pressure deficit and topsoil moisture — is keyed on the value **as
-  displayed**, so the number and its label can never disagree)
+  displayed**, so the number and its label can never disagree), then the
+  [US Drought Monitor line](#us-drought-monitor-line) for the county. The drought
+  line still appears when the NOAA indices could not be retrieved
 - Thermal-stress context in extreme conditions (automatic, see below)
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 - All timestamps in local timezone, with the zone abbreviation (e.g. `12:50 AM CST`)
@@ -377,7 +380,9 @@ What's the weather right now in Tokyo?
 - Fire weather (when `include_fire_weather=true`) — a **Fosberg Fire Weather
   Index computed by this server** from the current temperature, humidity, and
   sustained wind, with its category, plus a dryness-context block (vapour-pressure
-  deficit, topsoil moisture) when the model reports those values
+  deficit, topsoil moisture) when the model reports those values, then the
+  [US Drought Monitor line](#us-drought-monitor-line) when the point is in a US
+  county (for example a US point queried with `source="openmeteo"`)
 - Thermal-stress context in extreme conditions (automatic, see below)
 - **No** life-threatening alert banner at an international point. It is gated on the location being one NWS serves, not on the source or the data path — so a point in an NWS-served territory, whose weather still renders through Open-Meteo, is eligible for it
 - All timestamps in the location's local timezone, with the zone abbreviation (`GMT+1` where the time-zone data has no short name)
@@ -478,7 +483,10 @@ absence of a bonus line needs no announcement.
   fire-danger rating, and there is no dryness context (a METAR does not carry
   it). A report that omits one of the three inputs gets one line naming what is
   missing instead of an index. At a US point, the section also points to
-  `source="noaa"` for NOAA's published Haines, grassland and red-flag indices
+  `source="noaa"` for NOAA's published Haines, grassland and red-flag indices.
+  The [US Drought Monitor line](#us-drought-monitor-line) follows when the point
+  is in a US county. It also appears when no station is found: the no-station
+  answer then carries a `## Fire Weather` section holding only that line
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 
 Any field the station did not report is omitted. The alert banner, by contrast, **is** available here:
@@ -1399,6 +1407,45 @@ never a statement that there is no severe risk. It is also omitted, silently,
 when the outlook cannot be fetched or read. For the authoritative picture see
 [spc.noaa.gov](https://www.spc.noaa.gov/) and call `get_alerts` for active
 warnings.
+
+## US Drought Monitor line
+
+With `include_fire_weather=true`, a point in a US county gets one line at the end
+of the fire-weather section, from the weekly [US Drought Monitor](https://droughtmonitor.unl.edu/)
+(NDMC–UNL, USDA, NOAA). The line is a fact about the place, so it is the same on
+every source: NOAA, Open-Meteo and METAR. For example:
+
+```
+🏜️ **Drought (US Drought Monitor, map of 2026-11-24):** Cook County, IL — 44% of the county in D1 Moderate Drought, 98% at least abnormally dry (D0). Drought area (D1–D4) up from 0% four weeks earlier.
+```
+
+- **County level, not a reading at the point.** Each percentage is a share of the
+  county's area. The county is named as USDM names it (a Connecticut planning
+  region, a Puerto Rico municipio).
+- **The worst category.** The line names the most severe category (D1 to D4) that
+  covers at least 1% of the county on its own, with that category's share, and the
+  share at D0 or worse ("at least abnormally dry"). When drought covers at least 1%
+  of the county but no single category does, the line gives the total D1–D4 share
+  instead. With no drought, it gives the D0 share ("abnormally dry (D0), none in
+  drought"), or says there is no drought or abnormal dryness in the county.
+- **The four-week change.** The D1–D4 share is compared with the map exactly four
+  weeks earlier: "up from N%" or "down from N%", or "unchanged". The
+  comparison is left out when that map is not in the answer, or when both shares
+  are 0%.
+- **Weekly maps.** USDM publishes one map a week, and the line names its date. A
+  newest map more than 14 days old is not shown.
+- **US only.** The point's coordinates (4 decimal places) go to the Census.gov
+  geographies lookup to find its county, and the US Drought Monitor receives only
+  the county code. A point outside boxes drawn around the US and its territories
+  makes no request. Neither does a saved location or `city_name` whose known
+  country is not the US or one of its territories. The boxes are wider than the
+  border, so a point just across it (Toronto) sends the Census lookup and gets no
+  county. Where Census returns no county, or USDM publishes no statistic for the
+  county (the US Virgin Islands), there is no line.
+- **Silent omit on failure.** The line is garnish: when either lookup fails, the
+  answer is refused or the map is stale, the line is left out with no message and
+  no retry. Its absence does not mean there is no drought. `get_weather_summary`
+  never asks for fire weather, so it never shows the line.
 
 ## Life-threatening alert banner
 

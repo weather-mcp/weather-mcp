@@ -210,7 +210,7 @@ Every tool is reachable through both entries, stdio and `weather-mcp-http`, with
 Full per-tool parameter reference: `docs/TOOLS.md`.
 
 1. **get_forecast** - 7-day forecasts (NOAA/Open-Meteo, auto-select by location); surfaces a life-threatening NWS alert banner above the response for NWS-served points (the US and its territories) (positive-assertion-only — absence is never an all-clear); `detail` output control; `include_normals` (global) and `include_astronomy`; `compare_models: true` returns a five-model agreement view and `ensemble_spread: true` returns ECMWF ENS member spread instead of a single forecast — the two flags are mutually exclusive and daily-only; `granularity: "minutely"` gives 2 h of 15-minute precipitation bands from HRRR / ICON-D2 by name, with coverage decided by the response (a not-covered disclosure elsewhere, no met.no fallback); `include_discussion` appends the local NWS office's latest Area Forecast Discussion and Hazardous Weather Outlook verbatim on every forecast path (US NWS offices; each absence or failure is one stated line); an SPC convective outlook line appears automatically for each day in the requested range when the point is inside a Marginal-or-higher area (contiguous US; positive-assertion-only — absence is never an all-clear; not in `get_weather_summary`); per-day heat-stress and frostbite lines appear automatically on both forecast paths when a day's high or low passes a gate (Open-Meteo: one garnish hourly request; NOAA: the gridpoint the forecast already reads, published wind chill where present; not the summary); an automatic per-day precipitation-type line (snow, rain, freezing rain) on the Open-Meteo forecast path; `include_solar` adds a `## Solar` section with daily solar radiation (kWh/m², peak sun hours) and sunshine hours on both forecast paths (one Open-Meteo garnish request; a failure is one stated line; validation error with minutely, compare_models, ensemble_spread)
-2. **get_current_conditions** - Current weather (NOAA stations in the US, Open-Meteo model data elsewhere, or worldwide METAR airport observations via `source="metar"`); surfaces the same life-threatening alert banner for NWS-served points (the US and its territories), gated on *location* not source (so a US `source="metar"` request gets it); `include_fire_weather` gives NOAA's published indices in the US and a server-computed Fosberg index on the Open-Meteo and METAR paths; automatically adds a frostbite-risk or heat-stress (WBGT) line in extreme conditions — no parameter, gated so moderate output is unchanged
+2. **get_current_conditions** - Current weather (NOAA stations in the US, Open-Meteo model data elsewhere, or worldwide METAR airport observations via `source="metar"`); surfaces the same life-threatening alert banner for NWS-served points (the US and its territories), gated on *location* not source (so a US `source="metar"` request gets it); `include_fire_weather` gives NOAA's published indices in the US and a server-computed Fosberg index on the Open-Meteo and METAR paths, plus, on every path, one US Drought Monitor line for a point in a US county (Census.gov county lookup at 4 dp, USDM by county code only; county-level shares of the weekly map, worst category ≥ 1% or the D1–D4 total when spread thin, four-week change; garnish, silent omit; not in the summary); automatically adds a frostbite-risk or heat-stress (WBGT) line in extreme conditions — no parameter, gated so moderate output is unchanged
 3. **get_alerts** - Weather alerts/warnings routed by country: NOAA (US), MSC GeoMet/ECCC (Canada), EUMETNET MeteoAlarm (38 European countries), and the national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA) and Indonesia (BMKG) — matched by alert polygon where the feed publishes geometry inline (PH/ID), country-level with an explicit note otherwise (IN, whose geometry endpoint is not server-reachable) — and JMA (Japan), matched to the point by class10 warning area from a committed geometry artifact, with the Japanese name verbatim and an English gloss where known; elsewhere the optional keyed Google Weather fallback (`GOOGLE_WEATHER_API_KEY`) or a clean not-covered message; `detail` output control
 4. **get_historical_weather** - Historical data 1940-present (Open-Meteo archive, global; NOAA for recent US dates); for US points and ranges up to 7 report days from 2011-10-01, an automatic section of nearby NOAA SPC preliminary storm reports (25 mi, per-day failure and not-published lines, never an implied all-clear); an automatic heating / cooling degree-day totals line on the Open-Meteo archive output (base 65°F / 18°C, (high + low) / 2, rounded once, N-of-M usable days)
 5. **get_weather_summary** - One-call overview: current + forecast + alerts (+ optional air quality, lightning); renders the life-threatening alert banner **once**, above its own header, never once per section
@@ -363,11 +363,11 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 
 ```
 tests/
-├── unit/          # 290 files; fast, no I/O. Fixture-based handler/service tests plus pure-module tests.
+├── unit/          # 348 files; fast, no I/O. Fixture-based handler/service tests plus pure-module tests.
 │                  #   Run under tests/setup/no-network.ts, which refuses every outbound socket
-├── integration/   # 13 files; offline, loopback only. Run under tests/setup/loopback-only.ts, which
+├── integration/   # 14 files; offline, loopback only. Run under tests/setup/loopback-only.ts, which
 │                  #   refuses every non-loopback connect (local servers, child processes, a fixture MQTT broker)
-└── live/          # 17 files; real upstreams. Never in `npm test`, CI or publish — run by hand with
+└── live/          # 19 files; real upstreams. Never in `npm test`, CI or publish — run by hand with
                    #   `npm run test:live` (serial, retry 1, 120 s timeout); some can flake
 ```
 
@@ -573,6 +573,8 @@ via `src/utils/unitFormat.ts`.
 - **EA bulk latest readings:** 15 minutes (every EA gauge measure publishes on a 15-minute period)
 - **EA station detail (typical-range thresholds):** 24 hours (gauge metadata; the threshold projection only — never a reading, see GOTCHAS G7)
 - **GOES GeoColor tiles and satellite composites (`satelliteTiles`):** 10 minutes (the latest scan, republished about every 10 minutes; the tiles carry no freshness header)
+- **Census county lookup (`countyLookup`):** 30 days (a coordinate to a county FIPS, or the not-covered null; county lines change rarely)
+- **US Drought Monitor county rows (`droughtMonitor`):** 6 hours (weekly map; the key carries the UTC date)
 - Newer entries (normals, Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
 
 ### Cache Implementation
@@ -842,7 +844,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.49.0 — Production Ready ✅
-- **Test Coverage:** 8,369 tests, 100% pass rate
+- **Test Coverage:** 8,481 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
