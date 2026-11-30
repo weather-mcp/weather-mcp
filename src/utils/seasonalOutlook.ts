@@ -17,7 +17,7 @@ import type { UnitPreferences } from '../config/units.js';
 import type { OpenMeteoSeasonalResponse } from '../types/openmeteo.js';
 import { convertPrecipFromMm } from './unitFormat.js';
 import { displayValue } from './displayBanding.js';
-import { finiteSampleAt } from './finiteSample.js';
+import { finiteOrNull, finiteSampleAt } from './finiteSample.js';
 
 /** Upper bound on rendered months; a longer upstream array is trimmed. */
 export const SEASONAL_MAX_MONTHS = 12;
@@ -76,7 +76,11 @@ function temperaturePart(tempK: number | undefined, prefs: UnitPreferences): str
   }
   const fahrenheit = prefs.temperature === 'F';
   // Anomaly (a difference): K x 1.8 for F, K as-is for C. No +32.
-  const display = displayValue(fahrenheit ? tempK * 1.8 : tempK, TEMPERATURE_DECIMALS);
+  const raw = finiteOrNull(fahrenheit ? tempK * 1.8 : tempK);
+  if (raw === null) {
+    return 'temperature unavailable';
+  }
+  const display = displayValue(raw, TEMPERATURE_DECIMALS);
   if (display === 0) {
     return `temperature ${NEAR_NORMAL}`;
   }

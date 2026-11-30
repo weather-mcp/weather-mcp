@@ -8,10 +8,11 @@
  *
  * Input temperatures arrive already in the caller's unit. A day with a missing
  * or non-finite high or low is excluded from the totals but still counts in
- * the day total. The guard is finite-ness, never truthiness: 0 is a real
+ * the day total, and so is a day whose mean overflows. The guard is finite-ness, never truthiness: 0 is a real
  * temperature (G56).
  */
 import { displayValue } from './displayBanding.js';
+import { finiteOrNull } from './finiteSample.js';
 
 /** Degree-day base per unit system. */
 export const DEGREE_DAY_BASE: { readonly F: 65; readonly C: 18 } = { F: 65, C: 18 };
@@ -44,7 +45,10 @@ export function computeDegreeDays(days: readonly DegreeDayInput[], base: number)
     if (!isUsable(day.max) || !isUsable(day.min)) {
       continue;
     }
-    const mean = (day.max + day.min) / 2;
+    const mean = finiteOrNull((day.max + day.min) / 2);
+    if (mean === null) {
+      continue;
+    }
     heating += Math.max(0, base - mean);
     cooling += Math.max(0, mean - base);
     usedDays += 1;
@@ -97,7 +101,11 @@ export function dailyExtremesFromHourly(
  * usable. Each total is rounded once here.
  */
 export function formatDegreeDaysLine(result: DegreeDayResult, unit: 'F' | 'C'): string | null {
-  if (result.usedDays === 0) {
+  if (
+    result.usedDays === 0 ||
+    finiteOrNull(result.heating) === null ||
+    finiteOrNull(result.cooling) === null
+  ) {
     return null;
   }
   const label = `°${unit}`;
