@@ -123,9 +123,10 @@ weather-mcp/
 npm run build
 ```
 
-2. Run the linter (ESLint, 0 problems expected):
+2. Run the linter (ESLint, 0 problems expected), then the typechecker over `src/` and `tests/`:
 ```bash
 npm run lint
+npm run typecheck
 ```
 
 3. Run the test suite (unit and integration, offline):

@@ -4,8 +4,8 @@
  * its private axios client, so the message under test is the one the service actually throws
  * (not a hand-typed copy), and the classifier's verdict is read against it.
  *
- * The private-client casts are not typechecked (GOTCHAS G103: `tsconfig.json` excludes
- * `tests/`). The per-row exact-message assertion and the one-request assertion are the
+ * The private-client casts are typechecked (`npm run typecheck`), but a cast proves nothing at
+ * runtime. The per-row exact-message assertion and the one-request assertion are the
  * positive control that the stub reached the real interceptor (G70).
  */
 

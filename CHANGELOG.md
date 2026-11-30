@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Contributors only: the gate now typechecks every test file.** `npm run typecheck` (`tsc -p tsconfig.eslint.json`) checks `src/` and every test directory, live tests included, and CI runs it after lint. Before this, the build read `src/` only and Vitest strips types without checking them, so a type error in a test was invisible. The 166 type errors this exposed across 39 test files (measured on v1.44.0) are fixed without changing any assertion. Nothing in the published package changed.
+
 ## [1.44.0] - 2026-11-29
 
 "Will this be rain or snow?" had no clear answer on the Open-Meteo forecast, which showed one precipitation total per day. A day with snow or a freezing-rain code now says what is falling.
