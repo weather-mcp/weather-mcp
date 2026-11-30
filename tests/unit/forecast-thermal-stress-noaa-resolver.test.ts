@@ -13,7 +13,6 @@ import {
   noaaThermalGateDates,
   resolveNoaaForecastThermalStress,
 } from '../../src/handlers/forecastThermalStress.js';
-import type { NOAAService } from '../../src/services/noaa.js';
 import type { ForecastPeriod, GridpointDataSeries, GridpointResponse } from '../../src/types/noaa.js';
 import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES, type UnitPreferences } from '../../src/config/units.js';
 import {
@@ -47,7 +46,7 @@ function hourly(date: string, zone: string, values: readonly (number | null)[], 
     uom,
     values: values.map((value, i) => ({
       validTime: `${start.plus({ hours: i }).toUTC().toISO({ suppressMilliseconds: true })}/PT1H`,
-      value: value as number,
+      value,
     })),
   };
 }
@@ -74,7 +73,7 @@ function gridpoint(spec: GridSpec): GridpointResponse {
       gridY: GRID.gridY,
       ...spec,
     },
-  } as unknown as GridpointResponse /* partial fixture: only the series under test */;
+  } satisfies GridpointResponse; // partial fixture: only the series under test are filled
 }
 
 function fakeNoaa(impl: () => Promise<GridpointResponse>) {
@@ -185,7 +184,7 @@ describe('noaaThermalGateDates', () => {
 
 describe('resolveNoaaForecastThermalStress', () => {
   const run = (noaa: ReturnType<typeof fakeNoaa>, periods: readonly ForecastPeriod[], where = PHOENIX, prefs = IMPERIAL_PREFERENCES) =>
-    resolveNoaaForecastThermalStress(noaa as unknown as NOAAService, GRID, where.lat, where.lon, where.zone, periods, prefs);
+    resolveNoaaForecastThermalStress(noaa, GRID, where.lat, where.lon, where.zone, periods, prefs);
 
   it('a mild forecast returns no lines and makes no gridpoint call', async () => {
     const noaa = fakeNoaa(() => Promise.resolve(gridpoint(hotDay(15))));

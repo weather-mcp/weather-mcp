@@ -242,7 +242,7 @@ const identity = (v: number): number => v;
  * returns an empty map after at most one warn.
  */
 export async function resolveNoaaForecastThermalStress(
-  noaaService: NOAAService,
+  noaaService: Pick<NOAAService, 'getGridpointData'>,
   grid: { gridId: string; gridX: number; gridY: number },
   latitude: number,
   longitude: number,

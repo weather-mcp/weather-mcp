@@ -276,7 +276,7 @@ export type PressureUnit = 'mb' | 'hPa' | 'inHg' | 'Pa';
  */
 export interface GridpointValue {
   validTime: string; // ISO 8601 time interval (e.g., "2025-11-06T06:00:00+00:00/PT12H")
-  value: number;
+  value: number | null;
 }
 
 /**
