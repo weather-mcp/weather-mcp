@@ -1,5 +1,6 @@
 /**
- * Multi-model forecast comparison — pure functions, no I/O, zero imports.
+ * Multi-model forecast comparison — pure functions, no I/O. Its one import is the zero-import leaf
+ * `finiteSample.ts` (the result-side finiteness guard).
  * Mirrors the `fireWeather.ts`/`firmsHotspots.ts` precedent: fetching the
  * multi-model Open-Meteo response is the service's job (T2), rendering the
  * agreement narrative is the handler's job (T3); every judgement call about
@@ -19,6 +20,8 @@
  * blend of (largely) these same models, not an independent member, and
  * including it would double-count and artificially tighten every spread.
  */
+
+import { finiteOrNull } from './finiteSample.js';
 
 /**
  * Curated set of Open-Meteo daily models requested for a comparison, in
@@ -50,8 +53,8 @@ const REQUESTED_VARIABLES = [
 
 /**
  * Local mirror of `OpenMeteoModelComparisonDaily` (`src/types/openmeteo.ts`,
- * D-types). Deliberately re-declared rather than imported — this module has
- * zero imports by design — but structurally identical, so the service's real
+ * D-types). Deliberately re-declared rather than imported — this module imports
+ * only the zero-import leaf `finiteSample.ts` — but structurally identical, so the service's real
  * response object is assignable here without a cast.
  */
 export interface RawModelComparisonDaily {
@@ -119,7 +122,9 @@ function median(values: number[]): number {
  * Min/max/range/median across a set of participating values. Returns a
  * zeroed, `count: 0` summary for an empty input rather than throwing — an
  * interior day can legitimately have zero participating models for one
- * variable while still rendering (D4 level 3, interior gaps retained).
+ * variable while still rendering (D4 level 3, interior gaps retained). A range
+ * or median that is not finite (huge but finite inputs overflow) gives the same
+ * empty summary, so `Infinity` never reaches a band or the render.
  */
 export function computeStatSummary(values: number[]): StatSummary {
   if (values.length === 0) {
@@ -128,7 +133,12 @@ export function computeStatSummary(values: number[]): StatSummary {
   const sorted = [...values].sort((a, b) => a - b);
   const min = sorted[0];
   const max = sorted[sorted.length - 1];
-  return { min, max, range: max - min, median: median(values), count: values.length };
+  const range = finiteOrNull(max - min);
+  const mid = finiteOrNull(median(values));
+  if (range === null || mid === null) {
+    return { min: 0, max: 0, range: 0, median: 0, count: 0 };
+  }
+  return { min, max, range, median: mid, count: values.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -401,8 +411,12 @@ function buildDay(
     const candidate = findOutlierCandidate(highValues);
     if (candidate) {
       const remaining = highValues.filter(v => v.model !== candidate.model).map(v => v.value);
-      const remainingBand = classifyTempSpread(computeStatSummary(remaining).range, tempUnit);
-      if (bandRank(remainingBand) < bandRank(band)) {
+      const remainingStats = computeStatSummary(remaining);
+      const remainingBand = classifyTempSpread(remainingStats.range, tempUnit);
+      // An empty residual summary (non-finite spread) bands as tight; it must never name a driver.
+      if (remainingStats.count === 0) {
+        outlierUnnamed = true;
+      } else if (bandRank(remainingBand) < bandRank(band)) {
         outlierModel = candidate.model;
       } else {
         outlierUnnamed = true;
@@ -441,7 +455,7 @@ function buildDay(
   return {
     date,
     bestMatch,
-    participantCount,
+    participantCount: highStats.count === 0 ? 0 : participantCount,
     totalModels,
     temperature: {
       high: highStats,

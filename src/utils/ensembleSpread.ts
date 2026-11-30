@@ -10,12 +10,14 @@
  *
  * This module MAY import pure→pure from `./modelComparison.js` (three
  * symbols only: `classifyTempSpread`, `weatherCodeBucket`, `precipThreshold`)
+ * and `finiteOrNull` from the zero-import leaf `./finiteSample.js`,
  * but never a service, and it never logs — the 64-member defensive ceiling
  * surfaces as a returned meta flag (`truncatedMembers`); the handler is
  * responsible for the `securityEvent` warn (assumption A6).
  */
 
 import { classifyTempSpread, weatherCodeBucket, precipThreshold } from './modelComparison.js';
+import { finiteOrNull } from './finiteSample.js';
 
 /** Local re-declaration of the two band/bucket types this module classifies into — kept in sync with modelComparison.ts by construction (both are literal-string unions of the same values), not imported, since this module's import budget is limited to the three named functions above. */
 export type TempSpreadBand = 'tight' | 'moderate' | 'divergent';
@@ -41,7 +43,7 @@ export const ENSEMBLE_MEMBER_COUNT = 50;
 /**
  * Local mirror of the service's `OpenMeteoEnsembleResponse.daily` shape
  * (`src/types/openmeteo.ts`, D-types). Deliberately re-declared rather than
- * imported — this module's import budget is limited to the three functions
+ * imported — this module's import budget is limited to the functions named
  * above — but structurally identical, so the service's real response object
  * is assignable here without a cast.
  */
@@ -178,12 +180,20 @@ export function computeSpreadStats(values: number[]): SpreadStatSummary {
     return { min: 0, max: 0, median: 0, p25: 0, p75: 0, count: 0 };
   }
   const sorted = [...values].sort((a, b) => a - b);
+  const median = finiteOrNull(percentileOf(sorted, 0.5));
+  const p25 = finiteOrNull(percentileOf(sorted, 0.25));
+  const p75 = finiteOrNull(percentileOf(sorted, 0.75));
+  // A percentile that is not finite (huge but finite members overflow the interpolation) gives the
+  // empty summary, so the day reads as having no participants rather than printing Infinity.
+  if (median === null || p25 === null || p75 === null) {
+    return { min: 0, max: 0, median: 0, p25: 0, p75: 0, count: 0 };
+  }
   return {
     min: sorted[0],
     max: sorted[sorted.length - 1],
-    median: percentileOf(sorted, 0.5),
-    p25: percentileOf(sorted, 0.25),
-    p75: percentileOf(sorted, 0.75),
+    median,
+    p25,
+    p75,
     count: sorted.length
   };
 }
@@ -383,7 +393,12 @@ function buildDay(
   const windValues = valuesAtDay(windSeries, index);
   const codeValues = valuesAtDay(codeSeries, index);
 
-  const highStats = computeSpreadStats(highValues);
+  const rawHighStats = computeSpreadStats(highValues);
+  // A finite p25 and p75 can still overflow their difference: treat that day as having no spread.
+  const highStats =
+    finiteOrNull(rawHighStats.p75 - rawHighStats.p25) === null
+      ? { min: 0, max: 0, median: 0, p25: 0, p75: 0, count: 0 }
+      : rawHighStats;
   const lowStats = computeSpreadStats(lowValues);
   const band = classifyTempSpread(highStats.p75 - highStats.p25, tempUnit);
 
