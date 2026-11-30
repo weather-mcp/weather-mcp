@@ -5,6 +5,16 @@ import { Cache } from '../../src/utils/cache.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequest: (...args: Parameters<OpenMeteoService['makeRequest']>) => Promise<unknown>;
+  cache: OpenMeteoService['cache'];
+};
+type NoaaPrivate = {
+  makeRequest: (...args: Parameters<NOAAService['makeRequest']>) => Promise<unknown>;
+  cache: NOAAService['cache'];
+};
+
 /**
  * Historical cache TTL is chosen from the END of the requested range (G7):
  * a range whose recent days are still being revised must not be cached forever.
@@ -29,8 +39,8 @@ describe('historical cache TTL follows the end of the range', () => {
     function setup() {
       const service = new OpenMeteoService();
       service.clearCache();
-      const setSpy = vi.spyOn((service as any).cache, 'set');
-      vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      const setSpy = vi.spyOn((service as unknown as OpenMeteoPrivate).cache, 'set');
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         latitude: 39.74,
         longitude: -104.99,
         hourly: { time: ['2026-10-26T00:00'], temperature_2m: [50] }
@@ -68,8 +78,8 @@ describe('historical cache TTL follows the end of the range', () => {
     function setup() {
       const service = new NOAAService();
       service.clearCache();
-      const setSpy = vi.spyOn((service as any).cache, 'set');
-      vi.spyOn(service as any, 'makeRequest').mockResolvedValue({ features: [] });
+      const setSpy = vi.spyOn((service as unknown as NoaaPrivate).cache, 'set');
+      vi.spyOn(service as unknown as NoaaPrivate, 'makeRequest').mockResolvedValue({ features: [] });
       return { service, setSpy };
     }
     const ago = (days: number) => new Date(NOW - days * DAY);

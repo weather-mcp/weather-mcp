@@ -71,6 +71,9 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { RainViewerResponse, ImageryContentBlock } from '../../src/types/imagery.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type RainViewerPrivate = { client: (typeof rainViewerService)['client'] };
+
 /**
  * Dummy LocationStore/GeocodingService — never touched when latitude and
  * longitude are supplied directly, since `resolveLocationAsync`'s
@@ -117,7 +120,7 @@ function buildRainViewerFeed(): RainViewerResponse {
 
 /** Stub the RainViewer feed fetch on the real singleton's private axios client. */
 function stubRainViewerFeed(): void {
-  vi.spyOn((rainViewerService as any).client, 'get').mockResolvedValue({
+  vi.spyOn((rainViewerService as unknown as RainViewerPrivate).client, 'get').mockResolvedValue({
     data: buildRainViewerFeed(),
     status: 200
   });
@@ -225,9 +228,9 @@ describe('Composited weather imagery — mocked end-to-end (deterministic)', () 
 
     // The radar overlay is fetched as however many tiles cover the centered
     // window (1-4), not a single fetch of the exact frame URL.
-    expect((axios.get as any).mock.calls.length).toBeGreaterThanOrEqual(1);
-    expect((axios.get as any).mock.calls.length).toBeLessThanOrEqual(4);
-    for (const [url] of (axios.get as any).mock.calls) {
+    expect(vi.mocked(axios.get).mock.calls.length).toBeGreaterThanOrEqual(1);
+    expect(vi.mocked(axios.get).mock.calls.length).toBeLessThanOrEqual(4);
+    for (const [url] of vi.mocked(axios.get).mock.calls) {
       expect(url as string).toMatch(/\/512\/\d+\/\d+\/\d+\//);
     }
 

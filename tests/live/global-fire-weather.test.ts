@@ -43,6 +43,11 @@ import type {
   OpenMeteoCurrentWeatherUnits
 } from '../../src/types/openmeteo.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequestToForecast: (...args: Parameters<OpenMeteoService['makeRequestToForecast']>) => Promise<unknown>;
+};
+
 /** Sydney, Australia — a non-US point, so this always routes to the Open-Meteo path (isInUS false). */
 const SYDNEY_LAT = -33.8688;
 const SYDNEY_LON = 151.2093;
@@ -122,7 +127,7 @@ describe('Global fire weather integration — mocked Open-Meteo response end-to-
       soil_moisture_0_to_1cm: 0.18 // 0.1-0.2 m3/m3 -> "dry" (describeTopsoilMoisture)
     });
 
-    vi.spyOn(openMeteoService as any, 'makeRequestToForecast').mockResolvedValue(fixture);
+    vi.spyOn(openMeteoService as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(fixture);
 
     const result = await handleGetCurrentConditions(
       {
@@ -184,7 +189,7 @@ describe('Global fire weather integration — mocked Open-Meteo response end-to-
       soil_moisture_0_to_1cm: null
     });
 
-    vi.spyOn(openMeteoService as any, 'makeRequestToForecast').mockResolvedValue(fixture);
+    vi.spyOn(openMeteoService as unknown as OpenMeteoPrivate, 'makeRequestToForecast').mockResolvedValue(fixture);
 
     const result = await handleGetCurrentConditions(
       {

@@ -61,6 +61,12 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MetarObservation } from '../../src/types/aviationWeather.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type AviationPrivate = {
+  client: AviationWeatherService['client'];
+  handleError: (...args: Parameters<AviationWeatherService['handleError']>) => Promise<never>;
+};
+
 /**
  * A genuine captured bbox response — Pacific NW stations, captured
  * 2026-08-13 (see the scratchpad capture behind T7's task brief). Kept
@@ -299,7 +305,7 @@ const UNUSED = {} as never;
 
 /** Stub a fresh service instance's private axios `client.get` to resolve with a canned 200 body. Scoped to this one instance — see the file header for why this isn't a module-level `vi.mock('axios')`. */
 function stubSuccess(service: AviationWeatherService, data: unknown, status = 200): void {
-  vi.spyOn((service as any).client, 'get').mockResolvedValue({ data, status });
+  vi.spyOn((service as unknown as AviationPrivate).client, 'get').mockResolvedValue({ data, status });
 }
 
 describe('METAR current conditions (mocked, deterministic)', () => {
@@ -389,7 +395,7 @@ describe('METAR current conditions (mocked, deterministic)', () => {
 
   it('produces the friendly no-station message (not a throw) on a 204 empty body across every search tier', async () => {
     const aviationWeatherService = new AviationWeatherService();
-    const getSpy = vi.spyOn((aviationWeatherService as any).client, 'get').mockResolvedValue({ data: '', status: 204 });
+    const getSpy = vi.spyOn((aviationWeatherService as unknown as AviationPrivate).client, 'get').mockResolvedValue({ data: '', status: 204 });
 
     // Mid-ocean point — no station is expected regardless, but the fixture
     // guarantees it via the 204 mock on every tier.
@@ -431,8 +437,8 @@ describe('METAR current conditions (mocked, deterministic)', () => {
     // constructor, so the real sanitization/mapping logic in
     // aviationWeather.ts runs (see file header for why this is reached by
     // direct reference rather than axios's own interceptor-handler array).
-    vi.spyOn((aviationWeatherService as any).client, 'get').mockImplementation(() =>
-      (aviationWeatherService as any).handleError(rawError)
+    vi.spyOn((aviationWeatherService as unknown as AviationPrivate).client, 'get').mockImplementation(() =>
+      (aviationWeatherService as unknown as AviationPrivate).handleError(rawError)
     );
 
     let caught: unknown;

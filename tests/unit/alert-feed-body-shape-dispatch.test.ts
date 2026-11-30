@@ -31,6 +31,14 @@ import { NominatimService } from '../../src/services/nominatim.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type MeteoAlarmPrivate = {
+  makeRequest: (...args: Parameters<MeteoAlarmService['makeRequest']>) => Promise<unknown>;
+};
+type GeoMetPrivate = {
+  makeRequest: (...args: Parameters<GeoMetService['makeRequest']>) => Promise<unknown>;
+};
+
 const BERLIN = { latitude: 52.52, longitude: 13.405 };
 const TORONTO = { latitude: 43.6532, longitude: -79.3832 };
 const METEOALARM_MSG = 'MeteoAlarm feed returned an unexpected shape';
@@ -76,12 +84,12 @@ describe('alert-feed wrong-shaped 200 through the MCP dispatch', () => {
 
   function stubMeteoAlarm(body: unknown) {
     vi.spyOn(NominatimService.prototype, 'reverseCountry').mockResolvedValue('de');
-    return vi.spyOn(MeteoAlarmService.prototype as any, 'makeRequest').mockResolvedValue(body);
+    return vi.spyOn(MeteoAlarmService.prototype as unknown as MeteoAlarmPrivate, 'makeRequest').mockResolvedValue(body);
   }
 
   function stubGeoMet(body: unknown) {
     vi.spyOn(NominatimService.prototype, 'reverseCountry').mockResolvedValue('ca');
-    return vi.spyOn(GeoMetService.prototype as any, 'makeRequest').mockResolvedValue(body);
+    return vi.spyOn(GeoMetService.prototype as unknown as GeoMetPrivate, 'makeRequest').mockResolvedValue(body);
   }
 
   it('get_alerts, Berlin: a wrong-shaped MeteoAlarm 200 is an error result, not the all-clear', async () => {

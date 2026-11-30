@@ -26,6 +26,10 @@ import {
 } from '../../src/utils/composite.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type RainViewerPrivate = { client: RainViewerService['client'] };
+type BasemapPrivate = { client: (typeof basemapService)['client'] };
+
 const FEED = JSON.stringify({
   version: '2.0',
   generated: 1700000000,
@@ -118,7 +122,7 @@ beforeEach(() => {
 describe('RainViewer metadata transport', () => {
   function serviceAt(route: string): RainViewerService {
     const svc = new RainViewerService();
-    (svc as any).client.defaults.baseURL = `${origin}/${route}`;
+    (svc as unknown as RainViewerPrivate).client.defaults.baseURL = `${origin}/${route}`;
     return svc;
   }
 
@@ -137,9 +141,9 @@ describe('RainViewer metadata transport', () => {
       // A valid feed padded to cap+1: without the cap it would resolve, so a
       // rejection can only come from the transport.
       const svc = new RainViewerService();
-      (svc as any).client.defaults.baseURL = `${origin}/${route === 'big' ? 'pad' : 'pad-chunked'}`;
+      (svc as unknown as RainViewerPrivate).client.defaults.baseURL = `${origin}/${route === 'big' ? 'pad' : 'pad-chunked'}`;
       // The query rides on the fixed suffix: /public/weather-maps.json?n=...
-      (svc as any).client.defaults.params = { n: RAINVIEWER_MAX_METADATA_BYTES + 1 };
+      (svc as unknown as RainViewerPrivate).client.defaults.params = { n: RAINVIEWER_MAX_METADATA_BYTES + 1 };
       // The service sanitizes the axios message, so the rejection type is the signal.
       await expect(svc.getRadarData()).rejects.toBeInstanceOf(ServiceUnavailableError);
     });
@@ -147,8 +151,8 @@ describe('RainViewer metadata transport', () => {
     it(`/${route}: exactly the cap is not refused by the transport`, async () => {
       // A valid feed padded to exactly the cap resolves; only the size differs from cap+1.
       const svc = new RainViewerService();
-      (svc as any).client.defaults.baseURL = `${origin}/${route === 'big' ? 'pad' : 'pad-chunked'}`;
-      (svc as any).client.defaults.params = { n: RAINVIEWER_MAX_METADATA_BYTES };
+      (svc as unknown as RainViewerPrivate).client.defaults.baseURL = `${origin}/${route === 'big' ? 'pad' : 'pad-chunked'}`;
+      (svc as unknown as RainViewerPrivate).client.defaults.params = { n: RAINVIEWER_MAX_METADATA_BYTES };
       const data = await svc.getRadarData();
       expect(data.radar.past).toHaveLength(1);
     });
@@ -188,7 +192,7 @@ describe('radar tile transport (RADAR_TILE_REQUEST_CONFIG)', () => {
 });
 
 describe('GIBS basemap transport (basemapService client)', () => {
-  const get = (path: string) => (basemapService as any).client.get(`${origin}${path}`, { responseType: 'arraybuffer' });
+  const get = (path: string) => (basemapService as unknown as BasemapPrivate).client.get(`${origin}${path}`, { responseType: 'arraybuffer' });
 
   it('control: a valid 256px PNG resolves', async () => {
     const res = await get('/ok-png-256');

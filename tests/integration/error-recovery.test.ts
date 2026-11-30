@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 
+// Private members reached by name through the class, so a rename fails the typecheck.
+type OpenMeteoPrivate = {
+  makeRequest: (...args: Parameters<OpenMeteoService['makeRequest']>) => Promise<unknown>;
+};
+
 /**
  * Error Recovery Integration Tests
  *
@@ -23,7 +28,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
   describe('Response Validation', () => {
     it('should validate hourly response data and throw on empty response', async () => {
       // Mock the internal makeRequest method to return empty data
-      vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         hourly: {
           time: [], // Empty data
           temperature_2m: []
@@ -36,7 +41,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
     });
 
     it('should validate daily response data and throw on empty response', async () => {
-      vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         daily: {
           time: [],
           temperature_2m_max: []
@@ -49,7 +54,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
     });
 
     it('should throw error when hourly data structure is missing', async () => {
-      vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         // Missing hourly property entirely
       });
 
@@ -59,7 +64,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
     });
 
     it('should throw error when daily data structure is missing', async () => {
-      vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         // Missing daily property entirely
       });
 
@@ -71,7 +76,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
 
   describe('Error Messages', () => {
     it('should provide helpful error message about date limitations', async () => {
-      vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         hourly: {
           time: [],
           temperature_2m: []
@@ -96,7 +101,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
     });
 
     it('should include date range in error message for clarity', async () => {
-      vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         hourly: {
           time: [],
           temperature_2m: []
@@ -140,7 +145,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
     });
 
     it('should accept valid coordinates at boundaries', async () => {
-      vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         hourly: {
           time: ['2024-01-01T00:00'],
           temperature_2m: [20]
@@ -160,7 +165,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
 
   describe('Parameter Building', () => {
     it('should build correct parameters for hourly data', async () => {
-      const makeRequestSpy = vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      const makeRequestSpy = vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         hourly: {
           time: ['2024-01-01T00:00'],
           temperature_2m: [20]
@@ -187,7 +192,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
     });
 
     it('should build correct parameters for daily data', async () => {
-      const makeRequestSpy = vi.spyOn(service as any, 'makeRequest').mockResolvedValue({
+      const makeRequestSpy = vi.spyOn(service as unknown as OpenMeteoPrivate, 'makeRequest').mockResolvedValue({
         daily: {
           time: ['2024-01-01'],
           temperature_2m_max: [25]
