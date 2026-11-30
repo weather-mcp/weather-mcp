@@ -13,6 +13,7 @@ import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveDroughtLine } from './droughtMonitorLine.js';
+import { fetchSnowpackSection, type SnowpackSource } from './snowpackSection.js';
 import { validateOptionalBoolean } from '../utils/validation.js';
 import { convertToFahrenheit } from '../utils/temperatureConversion.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
@@ -146,7 +147,8 @@ export async function handleGetCurrentConditions(
   acisService?: AcisService,
   aviationWeatherService?: AviationWeatherService,
   criticalAlertBanner?: boolean,
-  usdmService?: UsdmService
+  usdmService?: UsdmService,
+  snotelService?: SnowpackSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as CurrentConditionsArgs, locationStore, geocodingService);
@@ -191,6 +193,15 @@ export async function handleGetCurrentConditions(
         resolved,
         guessTimezoneFromCoords(latitude, longitude)
       )
+    : undefined;
+
+  // The SNOTEL snowpack section depends only on the place, so it starts here,
+  // beside the banner, and overlaps the observation fetch. It is appended once,
+  // below the path's footer, at the single return. `fetchSnowpackSection`
+  // never rejects, so the error path below can abandon it safely. With no
+  // service (the summary, every older caller) nothing is computed.
+  const snowpackPromise = snotelService
+    ? fetchSnowpackSection(snotelService, latitude, longitude, prefs, Date.now())
     : undefined;
 
   let output: string;
@@ -295,6 +306,12 @@ export async function handleGetCurrentConditions(
   // METAR arm which falls through to it), so wrapping it here covers all three
   // by construction.
   const banner = bannerPromise ? await bannerPromise : '';
+
+  // Below the footer, and inside the location line and the banner, which stay on top.
+  const snowpack = snowpackPromise ? await snowpackPromise : '';
+  if (snowpack) {
+    output += `${snowpack}\n`;
+  }
 
   return prependCriticalAlertBanner(prependLocationLine({
     content: [
