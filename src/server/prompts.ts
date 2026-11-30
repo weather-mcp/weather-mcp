@@ -148,6 +148,11 @@ function codePoints(s: string): number {
   return [...s].length;
 }
 
+/** The declared argument names of a prompt, or [] for an unknown name (for the factory's log). */
+export function promptArgNames(name: string): readonly string[] {
+  return findPrompt(name)?.args.map((a) => a.name) ?? [];
+}
+
 /** The prompts whose required tools are all enabled. */
 export function listPrompts(enabled: readonly ToolName[]): Prompt[] {
   return PROMPTS.filter((p) => isAvailable(p, enabled)).map((p) => ({
