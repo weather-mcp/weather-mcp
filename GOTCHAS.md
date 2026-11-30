@@ -286,6 +286,8 @@ disclosed country-level path is the safe direction.
 **Evidence:** 2026-08-23 (`f1b757e`, `0918007`) — raised as a major plan-review
 finding (codex-R5).
 
+**Also (2026-11-29, `610c66f`):** a row cap must not *return early* while the parser still has an envelope to check. `parseStormReportCsv` returned at row 5,001, before its three-section check, so an over-cap body missing a section was accepted as "trimmed" and cached. Flag the overflow, keep scanning the structure, decide at the end.
+
 **Status:** active. Note the companion trap: a pure zero-I/O util *detects* the
 trim but cannot log it, so the **service** must emit the `securityEvent`
 (found at `17b403b` when the inline path was trimming silently).
