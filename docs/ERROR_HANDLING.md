@@ -640,6 +640,18 @@ error. It is **not retried**,
 so a slow or dead NOAA alerts endpoint never adds latency to a forecast. Nothing about the failure
 reaches the tool result.
 
+### Historical Storm-Report Section Failures
+
+`get_historical_weather`'s storm-report section (US points) says what happened to each report
+day, and never lets a day it could not read look like a quiet day:
+
+- `Storm reports could not be retrieved for <date>.` — the request failed (timeout, outage, error
+  answer, oversize or unreadable file). It is not retried. It is logged once, by the SPC client.
+- `SPC published no storm report file for <date>.` — the SPC answered that no file exists.
+- `The SPC report day for <date> has not started yet; …` — no request is made.
+
+`No storm reports within 25 miles.` is shown only for a day whose file was read in full.
+
 ### Forecast Thermal-Stress Line Failures
 
 `get_forecast`'s per-day heat-stress and frostbite lines (Open-Meteo path) are positive assertions

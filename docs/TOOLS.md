@@ -601,6 +601,26 @@ If you get "No historical data available":
 - Note: Most recent data has a 5-day delay
 - Very recent dates (last 5 days) may not be available in archival data yet
 
+**Storm reports (automatic, US):** For a US point, a range of at most seven days, and dates
+on or after 2011-10-01, the response ends with the NOAA Storm Prediction Center's preliminary
+local storm reports (tornado, damaging wind, hail) near the point:
+
+- One block per SPC report day. A report day runs 12:00 UTC on its date to 12:00 UTC the next
+  day, so a late-evening local event can belong to the previous date's block. Each row shows the
+  time in UTC and in the point's local zone.
+- Reports within 25 miles (40.2 km in metric), nearest first, at most 10 per day with a count of
+  the rest. Each row gives the type, the magnitude (EF scale, wind speed, hail size in your units,
+  or "not yet rated" / "speed not measured" / "size not reported"), the place and distance, and
+  the report's comment on one line.
+- A day with nothing nearby says `No storm reports within 25 miles.` under a fixed caveat: the
+  reports are preliminary and not exhaustive, so their absence does not mean no severe weather
+  occurred.
+- A day that has not started yet (its 12:00 UTC start is still ahead) says so, and a day with no
+  published file says that. A day that could not be read says so. None of these is ever shown as
+  "no reports".
+- No section for a point outside the US, a saved or geocoded place whose country is known and is
+  not the US, a range over seven days, or a date before 2011-10-01. No request is made then.
+
 ### 5. get_weather_summary
 Get a combined weather overview for a location in a single call.
 

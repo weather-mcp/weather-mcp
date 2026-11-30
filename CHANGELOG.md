@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+"Did a tornado or hail hit near here on Tuesday?" had no answer in the server. For a US point and a range of up to seven days, `get_historical_weather` now lists the NOAA Storm Prediction Center's preliminary storm reports near it.
+
+### Added
+
+- **Nearby SPC storm reports on `get_historical_weather` (US).** For a US point, a range of up to seven days, and dates from October 2011 on, the response adds tornado, damaging-wind and hail reports within 25 miles, nearest first, for each SPC report day (12:00 UTC to 12:00 UTC). Each row gives the time (UTC and local), the magnitude in your units, the place, the distance and the report's comment. A quiet day says so under a caveat that the reports are preliminary and not exhaustive. A day that could not be read, has no published file, or has not started yet says that instead, never "no reports". Other points and longer ranges are unchanged.
+
 ## [1.42.0] - 2026-11-29
 
 Asking for current conditions from the nearest airport (`source="metar"`) at −30 °F in a strong wind gave no frostbite warning, although the NOAA and model readings for the same place did. The airport reading now carries the same warnings.
