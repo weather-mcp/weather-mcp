@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A seasonal outlook on `get_forecast` (`granularity: "seasonal"`).** The forecast stopped at 16 days, so a question about the coming winter or a trip months away had no answer. `granularity: "seasonal"` now returns one line per month for the next several months (currently seven): how far the month's mean temperature and total precipitation are forecast to sit from the model's own climatology, from ECMWF SEAS5 via Open-Meteo, at any point worldwide, US included. Below the months is the current ENSO status and synopsis from the NOAA Climate Prediction Center, which is left out silently if the CPC page cannot be read, and a short note on how limited seasonal skill is. A point the model does not cover says so and is not a forecast of normal conditions. A failed seasonal request is an error result. `source: "noaa"` and any other forecast option set away from its default are refused before any request. The life-threatening alert banner still appears; the SPC line does not. `get_weather_summary` is unchanged.
+
+### Changed
+
+- **`check_service_status` lists the new upstreams among those it does not check.** The Open-Meteo entry now names the seasonal host, and the NOAA Climate Prediction Center is a new entry.
+
 ## [1.50.0] - 2026-11-30
 
 The fire-weather section reported short-term dryness but could not say whether a region was in drought, the slow deficit behind most fire-season and farm questions in the US. It now shows the US Drought Monitor's weekly county category.
