@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-11-29
+
 "Will this be rain or snow?" had no clear answer on the Open-Meteo forecast, which showed one precipitation total per day. A day with snow or a freezing-rain code now says what is falling.
 
 ### Added
@@ -2779,7 +2781,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.43.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.0...HEAD
+[1.44.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.43.0...v1.44.0
 [1.43.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.42.0...v1.43.0
 [1.42.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.41.0...v1.42.0
 [1.41.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.40.5...v1.41.0
