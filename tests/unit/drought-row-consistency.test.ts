@@ -106,8 +106,7 @@ describe('USDM none/d0 row consistency', () => {
       const warn = vi.spyOn(logger, 'warn');
       const usdm = fake(async () => parseUsdmCountyRows(body(row(40, 60))));
       const line = await resolveDroughtLine(usdm, CHICAGO.latitude, CHICAGO.longitude, undefined, NOW);
-      expect(line).toContain('Cook County, IL');
-      expect(line.length).toBeGreaterThan(0);
+      expect(line).toContain('Cook County, IL — 60% of the county abnormally dry (D0), none in drought.');
       expect(warn).not.toHaveBeenCalled();
     });
   });

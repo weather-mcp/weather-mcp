@@ -364,7 +364,7 @@ Get current weather conditions for a location (global).
 - `longitude` (required*): Longitude coordinate (-180 to 180)
 - `location_name` (optional): Name of a saved location — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `include_fire_weather` (optional): Include fire weather (default: false). US locations get NOAA's published indices; elsewhere a Fosberg Fire Weather Index computed by this server, with dryness context. With `source="metar"`, the Fosberg index is computed from the station's own temperature, dew point and sustained wind, with no dryness context. On every source, a point in a US county also gets one US Drought Monitor line for that county (see [US Drought Monitor line](#us-drought-monitor-line))
+- `include_fire_weather` (optional): Include fire weather (default: false). US locations get NOAA's published indices; elsewhere a Fosberg Fire Weather Index computed by this server, with dryness context. With `source="metar"`, the Fosberg index is computed from the station's own temperature, dew point and sustained wind, with no dryness context. On every source, a point in a US county (or county-equivalent) also gets one US Drought Monitor line for that unit (see [US Drought Monitor line](#us-drought-monitor-line))
 - `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**: official NCEI station normals when an `NCEI_API_TOKEN` is configured and the point is in the US (a token NCEI rejects falls back to Open-Meteo, with a note saying so), and 1991-2020 normals computed from the Open-Meteo archive everywhere else — which, since the server ships keyless, is the default path. One full-year archive pull is made per location and reused for every date there. For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS)
 - `source` (optional): `"auto"` (default), `"noaa"`, `"openmeteo"`, or `"metar"` — see Description
 - `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
@@ -440,7 +440,7 @@ What's the weather right now in Tokyo?
   (the category beside each figure — Red Flag Threat, and on the international
   path vapour-pressure deficit and topsoil moisture — is keyed on the value **as
   displayed**, so the number and its label can never disagree), then the
-  [US Drought Monitor line](#us-drought-monitor-line) for the county. The drought
+  [US Drought Monitor line](#us-drought-monitor-line) for the county (or county-equivalent). The drought
   line still appears when the NOAA indices could not be retrieved
 - Thermal-stress context in extreme conditions (automatic, see below)
 - The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site (automatic)
@@ -458,7 +458,7 @@ What's the weather right now in Tokyo?
   sustained wind, with its category, plus a dryness-context block (vapour-pressure
   deficit, topsoil moisture) when the model reports those values, then the
   [US Drought Monitor line](#us-drought-monitor-line) when the point is in a US
-  county (for example a US point queried with `source="openmeteo"`)
+  county or county-equivalent (for example a US point queried with `source="openmeteo"`)
 - Thermal-stress context in extreme conditions (automatic, see below)
 - The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site
   (automatic; for example a US mountain point queried with `source="openmeteo"`)
@@ -563,7 +563,7 @@ absence of a bonus line needs no announcement.
   missing instead of an index. At a US point, the section also points to
   `source="noaa"` for NOAA's published Haines, grassland and red-flag indices.
   The [US Drought Monitor line](#us-drought-monitor-line) follows when the point
-  is in a US county. It also appears when no station is found: the no-station
+  is in a US county or county-equivalent. It also appears when no station is found: the no-station
   answer then carries a `## Fire Weather` section holding only that line
 - The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site,
   also on the no-station answer
