@@ -16,7 +16,8 @@ jobs:
       matrix:
         # The supported Node lines, written once. When one reaches end of life, drop it here and
         # raise engines.node in package.json in the same change (22 ends 2027-04-30).
-        node-version: [22, 24, 26]
+        # Node 26 is held back: the HTTPS proxy tunnel fails there (ROADMAP Hardening row).
+        node-version: [22, 24]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 

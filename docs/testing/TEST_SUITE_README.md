@@ -329,7 +329,7 @@ describe('Feature Name', () => {
 
 **Last Updated:** November 13, 2025
 **Test Framework:** Vitest v4.0.8
-**Node Version:** Node.js 22.7.0 or newer to run the server. For the full developer gate, use Node.js 22.13.0 or newer on the Node 22 line, or a current Node 24 or 26 release.
+**Node Version:** Node.js 22.7.0 or newer to run the server. For the full developer gate, use Node.js 22.13.0 or newer on the Node 22 line, or a current Node 24 release.
 
 **Quick Links:**
 - Full analysis report — `.devdocs/reports/TEST_COVERAGE_ANALYSIS_2025.md` (internal)
