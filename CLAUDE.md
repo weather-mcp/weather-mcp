@@ -111,6 +111,7 @@ src/
 │   ├── envBoolean.ts        # parseEnvBoolean — true/false/1/0, any case, else 'invalid'; returns, never warns (pure)
 │   ├── nowcast.ts           # minutely_15 nowcast: model superset boxes, 3-state response classification, quarter bands, hourly-probability pick (pure)
 │   ├── finiteSample.ts      # finiteSampleAt — one series sample, or undefined when null/non-finite (pure)
+│   ├── precipType.ts        # Open-Meteo daily precipitation-type line: snow (as returned, in/cm) and rain + showers parts, omitted when they round to 0; freezing-code suffix (56/57 drizzle, 66/67 rain); gated on display values (pure)
 │   ├── gridpointSeries.ts   # NWS gridpoint validTime → interval; value at an instant; max over a window; all-zero predicate (`isAllZero`); unit guard (`gridpointToDisplayUnit`); bounded with a securityEvent warn (pure)
 │   ├── connectionFailure.ts # Transport codes meaning "connection failed before any answer"; shared by the alert-feed services, NOAA and Open-Meteo (pure)
 │   ├── requestSpacer.ts     # Per-upstream request-start spacing by synchronous slot reservation (pure)
