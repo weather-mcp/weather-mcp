@@ -58,6 +58,7 @@ src/
 │   ├── forecastThermalStress.ts     # get_forecast's per-day heat-stress / frostbite lines, both paths: day gate; Open-Meteo: one garnish
 │   │                                #   hourly fetch; NOAA: the gridpoint the forecast already reads, published wind chill where present;
 │   │                                #   banded on the display value; never rejects
+│   ├── solarSection.ts              # get_forecast include_solar: one getSolarDaily call, never rejects; failure → one stated line, one warn unless the service logged it
 │   ├── tropicalCycloneContext.ts    # NHC tropical cyclone lines for a point (centre within 1,000 km or inside the 5-day cone);
 │   │                                #   positive-assertion-only, silent omit + one warn per failure, never rejects; unwired
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location

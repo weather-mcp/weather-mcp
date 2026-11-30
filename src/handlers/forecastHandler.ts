@@ -20,6 +20,7 @@ import {
 } from '../utils/validation.js';
 import { resolveLocationAsync, formatLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
+import { resolveSolarSection } from './solarSection.js';
 import { resolveForecastDiscussion } from './forecastDiscussion.js';
 import { resolveSpcOutlookLines } from './spcOutlookLine.js';
 import {
@@ -128,6 +129,7 @@ interface ForecastArgs extends UnitArgs {
   include_normals?: boolean;
   include_astronomy?: boolean;
   include_discussion?: boolean;
+  include_solar?: boolean;
   compare_models?: boolean;
   ensemble_spread?: boolean;
   source?: 'auto' | 'noaa' | 'openmeteo';
@@ -311,6 +313,12 @@ export async function handleGetForecast(
     'include_discussion',
     false
   );
+  // Daily solar irradiation (Open-Meteo), on request, on every standard forecast path.
+  const include_solar = validateOptionalBoolean(
+    (args as ForecastArgs)?.include_solar,
+    'include_solar',
+    false
+  );
   // Output verbosity: caps hourly output unless detail="full" (see hourlyEntryCap)
   const detail = validateDetail((args as ForecastArgs)?.detail);
 
@@ -358,6 +366,20 @@ export async function handleGetForecast(
   // answering a different question, the same posture as the guards above.
   if (granularity === 'minutely' && requestedSource === 'noaa') {
     throw new Error('granularity "minutely" uses Open-Meteo 15-minute model data; use source "auto" or "openmeteo"');
+  }
+
+  // The solar section is daily totals beside a standard forecast; the views below answer
+  // other questions, so the combination fails before any request rather than degrading.
+  if (include_solar) {
+    if (granularity === 'minutely') {
+      throw new Error('include_solar gives daily totals and cannot be combined with granularity "minutely"; use "daily" or "hourly"');
+    }
+    if (compare_models) {
+      throw new Error('include_solar cannot be combined with compare_models; request the solar section with the standard forecast');
+    }
+    if (ensemble_spread) {
+      throw new Error('include_solar cannot be combined with ensemble_spread; request the solar section with the standard forecast');
+    }
   }
 
   // BLOCKER-1 (diff review): a life-threatening warning must not be suppressed
@@ -418,6 +440,11 @@ export async function handleGetForecast(
       resolved.country_code
     );
   }
+
+  // Requested garnish, never rejects; started after every guard so it overlaps the forecast.
+  const solarPromise = include_solar
+    ? resolveSolarSection(openMeteoService, latitude, longitude, days)
+    : undefined;
 
   // Use NOAA for US locations or if explicitly requested
   let result: { content: Array<{ type: string; text: string }> };
@@ -608,11 +635,18 @@ export async function handleGetForecast(
 
   // Appended after the forecast body; the location line and banner below are
   // prepended, so their order is unchanged.
-  // The SPC lines first, directly under the forecast body, then the discussion.
+  // The SPC lines first, directly under the forecast body, then the solar section, then the
+  // discussion.
   if (spcPromise) {
     const spcLines = await spcPromise;
     if (spcLines && result.content.length > 0 && result.content[0]?.type === 'text') {
       result.content[0].text += '\n' + spcLines;
+    }
+  }
+  if (solarPromise) {
+    const solar = await solarPromise;
+    if (result.content.length > 0 && result.content[0]?.type === 'text') {
+      result.content[0].text += solar;
     }
   }
   if (discussionPromise) {
