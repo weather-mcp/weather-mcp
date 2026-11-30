@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.47.0] - 2026-11-30
+
+"How much sun will my panels get this week?" had no answer. The forecast showed a UV index, which is a skin-burn scale, not energy. Ask for `include_solar` and it now shows daily solar energy.
+
 ### Added
 
 - **Daily solar radiation on `get_forecast` (`include_solar`).** If you run rooftop solar or plan around the sun, ask for `include_solar: true` and the forecast gains a `## Solar` section. Each day shows its irradiation in kWh/m² (the same number as peak sun hours, which you multiply by your system's kW) and its sunshine out of daylight hours. It works on US (NOAA) and international forecasts, daily or hourly. The figure is horizontal irradiation before panel tilt, shading and losses, and the section says so. A day with no data reads "irradiation unavailable", never zero. If the request fails, one line says so and the forecast is still returned. The flag is off by default, so forecasts without it are unchanged.
@@ -2817,7 +2821,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.46.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.47.0...HEAD
+[1.47.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.46.0...v1.47.0
 [1.46.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.1...v1.46.0
 [1.45.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.0...v1.45.1
 [1.45.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.1...v1.45.0
