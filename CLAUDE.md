@@ -110,6 +110,7 @@ src/
 │   │                        #   US gate (isInUS or western Aleutians), 7-day / 2011-10-01 day list, 12Z report instant, display-rounded radius selection (G69), TTL pick, oneLine (pure)
 │   ├── displayBanding.ts    # displayValue — round to the render site's precision before banding (pure)
 │   ├── degreeDays.ts        # Heating / cooling degree days: (high + low) / 2 per day against 65°F / 18°C, hourly → complete local-date extremes (≥ 24 samples, string-sliced), N-of-M usable days, totals rounded once at render (pure)
+│   ├── solarRadiation.ts    # get_forecast include_solar section: MJ/m² ÷ 3.6 → kWh/m² (= peak sun hours), sunshine of daylight hours, null day "irradiation unavailable", all-null "not covered" text, rows bounded by days (pure)
 │   ├── envBoolean.ts        # parseEnvBoolean — true/false/1/0, any case, else 'invalid'; returns, never warns (pure)
 │   ├── nowcast.ts           # minutely_15 nowcast: model superset boxes, 3-state response classification, quarter bands, hourly-probability pick (pure)
 │   ├── finiteSample.ts      # finiteSampleAt — one series sample, or undefined when null/non-finite (pure)
