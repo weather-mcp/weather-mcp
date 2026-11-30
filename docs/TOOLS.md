@@ -60,6 +60,7 @@ Get weather forecast for any location worldwide.
 - `include_precipitation_probability` (optional): Include rain chances (default: true)
 - `include_normals` (optional): Include climate normals for comparison (default: false). Normals are **global**: official NCEI station normals when an `NCEI_API_TOKEN` is configured and the point is in the US (a token NCEI rejects falls back to Open-Meteo, with a note saying so), and 1991-2020 normals computed from the Open-Meteo archive everywhere else — which, since the server ships keyless, is the default path. One full-year archive pull is made per location and reused for every date there. For US locations, also appends the record high/low for the date and the year it was set (source: NOAA Regional Climate Centers / ACIS)
 - `include_discussion` (optional): Append the latest Area Forecast Discussion (AFD) and Hazardous Weather Outlook (HWO) from the point's National Weather Service office, verbatim inside a code block, with each product's issue time in the point's time zone (default: false). It works on every forecast mode (NOAA, Open-Meteo, the MET Norway fallback, `compare_models`, `ensemble_spread`, `granularity: "minutely"`). Each product renders one of three ways: the text; `<office> does not publish a Hazardous Weather Outlook through the NWS API.` (many offices publish none; this is not a statement that there are no hazards); or `The latest <product> could not be retrieved.` When the office itself cannot be found, one line says so. Outside the area US NWS offices serve, one line says that and no NWS request is made. A product longer than 32 KB is cut at a line break with a link to the full text. Not forwarded by `get_weather_summary`
+- `include_solar` (optional): Append a `## Solar` section with each forecast day's solar irradiation in kWh/m² (equal to peak sun hours, the figure PV sizing multiplies by a system's kW) and its sunshine of daylight hours (default: false). It works on the NOAA and Open-Meteo paths, daily and hourly, from one Open-Meteo request. The figure is horizontal irradiation before panel tilt, orientation, shading and system losses, not panel output. With `granularity: "minutely"`, `compare_models` or `ensemble_spread` it is a validation error. Not forwarded by `get_weather_summary`. See [Solar radiation section](#solar-radiation-section)
 - `include_astronomy` (optional): Include a per-day astronomy block — moon phase name, illumination %, moonrise/moonset, and civil/nautical/astronomical twilight times — plus one next-full-moon / next-new-moon line per response (default: false, daily forecasts only; computed locally, no API calls). Polar days render explicit "none (polar day)" / "none (polar night)" wording
 - `compare_models` (optional): Compare five global weather models and summarize their agreement instead of returning a single forecast (default: false) — see **Model comparison** below
 - `ensemble_spread` (optional): Summarize one model's ensemble members instead of returning a single forecast (default: false) — see **Ensemble spread** below. Mutually exclusive with `compare_models`
@@ -146,7 +147,7 @@ cannot. It shows the next two hours in eight 15-minute steps, in local time.
   publishes no 15-minute product. `source: "noaa"` is a validation error
   (NOAA has no 15-minute product); `"auto"` and `"openmeteo"` both reach the
   nowcast, US points included. `compare_models` and `ensemble_spread` are
-  validation errors with it. `days`, `detail`, `include_normals`,
+  validation errors with it, and so is `include_solar`. `days`, `detail`, `include_normals`,
   `include_astronomy` and `include_severe_weather` are ignored. The output is
   the same in imperial and metric apart from the clock format.
 - The life-threatening NWS alert banner appears above the nowcast exactly as it
@@ -183,6 +184,7 @@ Interactions, each deliberate:
 | `source: "noaa"` | **Validation error** — the comparison is Open-Meteo-only. Use `"auto"` or `"openmeteo"` |
 | `source: "auto"` at a US point | Goes straight to the comparison; NOAA is never called. The footer discloses that the NOAA/NWS point forecast is not among the compared models (`gfs_seamless` represents the US global model) |
 | `include_normals`, `include_astronomy` | **Silently ignored** — the comparison is a focused agreement product; both remain available in the standard view |
+| `include_solar` | **Validation error.** The solar section belongs to the standard forecast |
 | `include_precipitation_probability: false` | Composes — the probability fragment is dropped from the precipitation line |
 | `detail` | `summary` → one compact line per day; `standard` → the per-day blocks; `full` → additionally one compact per-model values line per variable group |
 | `days` | Unchanged 1–16. Model horizons are ragged (ECMWF ~14 days, GFS 15), so each day shows its participation count (e.g. "(4 of 5 models)") and trailing days with fewer than 2 models are trimmed with a note |
@@ -237,6 +239,7 @@ Interactions, each deliberate:
 | `source: "noaa"` | **Validation error** — the ensemble is Open-Meteo-only. Use `"auto"` or `"openmeteo"` |
 | `source: "auto"` at a US point | Goes straight to the spread; NOAA is never called. The footer discloses that the NOAA/NWS point forecast is not the model being spread |
 | `include_normals`, `include_astronomy`, `include_severe_weather` | **Silently ignored** — the spread is a focused confidence product; all remain available in the standard view |
+| `include_solar` | **Validation error.** The solar section belongs to the standard forecast |
 | `include_precipitation_probability` | **Silently ignored.** Unlike `compare_models`, where probability was a separately fetched variable, the wet-member fraction *is* the precipitation story here — the ensemble endpoint publishes no probability of its own |
 | `detail` | `summary` → one compact line per day; `standard` → the per-day blocks; `full` → additionally one absolute-envelope line per day. Never member dumps at any level |
 | `days` | Unchanged 1–16. ECMWF's daily ensemble data ends around day 14, so `days: 16` renders what exists and trims the rest under a note; interior gaps are retained and render with their reduced member count |
@@ -273,6 +276,7 @@ reason it strips `compare_models`.
 - A precipitation-type line, automatically, on Open-Meteo forecast days with snow or a freezing-drizzle / freezing-rain weather code (see [Precipitation type line](#precipitation-type-line))
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NWS forecast discussion (when `include_discussion=true`)
+- Daily solar radiation and sunshine hours (when `include_solar=true`; see [Solar radiation section](#solar-radiation-section))
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 - All timestamps in local timezone
 
@@ -656,7 +660,7 @@ Get a combined weather overview for a location in a single call.
 
 *Coordinates not required when `location_name` or `city_name` is provided. Precedence: coordinates > `location_name` > `city_name`.
 
-The summary forwards only the parameters listed here. Sub-tool parameters such as `granularity`, `include_normals`, `include_fire_weather`, `active_only` or `radius` are not forwarded, so the forecast section is always daily. For those options, call `get_forecast`, `get_current_conditions`, `get_air_quality`, `get_alerts` or `get_lightning_activity` directly.
+The summary forwards only the parameters listed here. Sub-tool parameters such as `granularity`, `include_normals`, `include_solar`, `include_fire_weather`, `active_only` or `radius` are not forwarded, so the forecast section is always daily. For those options, call `get_forecast`, `get_current_conditions`, `get_air_quality`, `get_alerts` or `get_lightning_activity` directly.
 
 **Description:**
 Best for broad questions like "What's the weather like in Seattle?" or "Is it safe to hike today?". Aggregates several specialized tools for one location in a single response, resolving the location once so there is no repeated geocoding. Sections that are unavailable for a location (e.g. alerts in a country not yet covered) are noted rather than failing the whole summary. For a single specific data product, call that specialized tool directly.
@@ -1331,6 +1335,35 @@ freezing drizzle or freezing rain, gets one line beneath `**Precipitation:**`:
   before. Hourly forecasts do not show it.
 - **Where.** The Open-Meteo forecast path, including `get_weather_summary`'s forecast section on
   that path. NOAA-served US forecasts quantify snow and ice in their own winter section instead.
+
+## Solar radiation section
+
+With `include_solar: true`, `get_forecast` appends one section after the forecast (and after any
+SPC line), before the NWS discussion:
+
+```
+## Solar
+
+- **Mon Nov 30:** 8.4 kWh/m² (8.4 peak sun hours) · sunshine 13.0 of 14.2 h
+- **Tue Dec 1:** 5.9 kWh/m² (5.9 peak sun hours) · sunshine 12.1 of 14.2 h
+
+*Open-Meteo forecast of horizontal irradiation, before panel tilt, orientation, shading and system losses; not panel output.*
+```
+
+- **Figure.** Open-Meteo's daily shortwave radiation sum, converted from MJ/m² to kWh/m² (÷ 3.6).
+  A kWh/m² of daily irradiation equals one peak sun hour, so you can multiply it by a system's kW
+  for a rough daily yield before losses. Unit settings do not change the section.
+- **Where.** The NOAA and Open-Meteo forecast paths, daily and hourly (one line per requested day
+  either way). The section always comes from Open-Meteo, so an answer served by the MET Norway
+  fallback, because Open-Meteo is down, carries the failure line below.
+- **Zero is real.** Polar night reads `0.0 kWh/m² … sunshine 0.0 of 0.0 h`.
+- **Missing data.** A day with no figure reads `irradiation unavailable`, never zero. When no day
+  has a figure, the section reads `No solar radiation forecast is available for this location. This
+  is not a forecast of zero sun.`
+- **Failure.** If the request fails, the section reads
+  `*Solar radiation could not be retrieved right now.*` and the forecast is still returned.
+- **Not with** `granularity: "minutely"`, `compare_models` or `ensemble_spread` (validation errors).
+  `get_weather_summary` does not forward the flag.
 
 ## SPC convective outlook line
 

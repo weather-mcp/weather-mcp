@@ -158,6 +158,12 @@ again. If the 1991-2020 record has too few samples for the date, it reads
 1991-2020 record.` That answer is cached with the location's normals, so a retry
 will not change it.
 
+`include_solar` on `get_forecast` is requested context and never fails the tool.
+If its one Open-Meteo request fails, the `## Solar` section reads `*Solar radiation
+could not be retrieved right now.*` and the forecast is returned as usual. It is
+not retried and nothing is cached, so the next call tries again. The failure is
+logged once to stderr with the error class only.
+
 **`get_forecast` outside the US does not show most of these.** A transient
 Open-Meteo failure — a 5xx, a rate limit, a timeout, or a network failure, after
 its own retries are spent — is answered by MET Norway instead, and you get a

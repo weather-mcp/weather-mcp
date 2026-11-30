@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Daily solar radiation on `get_forecast` (`include_solar`).** If you run rooftop solar or plan around the sun, ask for `include_solar: true` and the forecast gains a `## Solar` section. Each day shows its irradiation in kWh/m² (the same number as peak sun hours, which you multiply by your system's kW) and its sunshine out of daylight hours. It works on US (NOAA) and international forecasts, daily or hourly. The figure is horizontal irradiation before panel tilt, shading and losses, and the section says so. A day with no data reads "irradiation unavailable", never zero. If the request fails, one line says so and the forecast is still returned. The flag is off by default, so forecasts without it are unchanged.
+
 ## [1.46.0] - 2026-11-30
 
 "How many heating degree days did we have last January?" is the standard question behind energy-use and utility-bill comparisons. The archive held every input, but you had to do the sum yourself. Historical output now states it.
