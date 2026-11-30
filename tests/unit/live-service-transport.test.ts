@@ -169,6 +169,7 @@ const FIRMS_ROWS: Row[] = [
   { label: '429', reply: { status: 429, data: '' }, message: 'FIRMS service rate limit reached. Please try again later.', transport: true },
   { label: '500', reply: { status: 500, data: '' }, message: 'FIRMS service is temporarily unavailable. Please try again later.', transport: true },
   { label: '502', reply: { status: 502, data: '' }, message: 'FIRMS service is temporarily unavailable. Please try again later.', transport: true },
+  { label: '600 (regression)', reply: { status: 600, data: '' }, message: 'FIRMS service returned an error response.', transport: false },
   { label: '403 (regression)', reply: { status: 403, data: '' }, message: 'FIRMS service returned an error response.', transport: false },
   { label: '301 (regression)', reply: { status: 301, data: '' }, message: 'FIRMS service returned an error response.', transport: false },
   { label: '404 (regression)', reply: { status: 404, data: '' }, message: 'FIRMS regional data file not found.', transport: false },

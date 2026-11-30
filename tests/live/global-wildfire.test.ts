@@ -275,11 +275,13 @@ describe('Global wildfire integration — live keyless smoke test (skips only on
     // `Error details:` line. Classify that rendered detail with the same exact-string
     // classifier the other live tests use (G9). Only a FIRMS transport failure skips; any
     // other error fails red below, with the rendered detail in view.
+    // Any product rejection that is not a transport failure fails the test, whether or not a
+    // sibling product answered (a partial report would otherwise hide it).
+    const regression = rejections.find(error => !isFirmsTransportFailure(error));
+    if (regression !== undefined) {
+      throw regression;
+    }
     if (result.isError === true) {
-      const regression = rejections.find(error => !isFirmsTransportFailure(error));
-      if (regression !== undefined) {
-        throw regression;
-      }
       const detail = /Error details: (.*)/.exec(result.content[0]?.text ?? '')?.[1];
       if (rejections.length > 0 && detail !== undefined && isFirmsTransportFailure(new Error(detail))) {
         console.warn('\n=== Live FIRMS keyless smoke test skipped (FIRMS transport failure) ===\n', detail);
