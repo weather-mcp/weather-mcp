@@ -26,7 +26,7 @@ import { Cache } from '../utils/cache.js';
 import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
-import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
+import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { computeNormalsTable, getNormalsTableCacheKey, type NormalsTable } from '../utils/normals.js';
 import { getUserAgent } from '../utils/version.js';
@@ -99,10 +99,10 @@ const NORMALS_RETRY_JITTER_MS = 500;
  * attempt. `handleError` has classified every axios failure by the time a
  * ladder sees it, so this reads the class, never `error.message` — the typed
  * messages ("Rate limit exceeded for Open-Meteo") match no substring the old
- * test looked for, which is why nothing was ever retried (G129). A timeout is
- * the one transient class that is not retried: it has already spent
- * `API_TIMEOUT_MS`, so a second attempt ends past the MCP SDK's 60 s request
- * budget. Twin of `isTransientFailure` in `noaa.ts`, deliberately not shared.
+ * test looked for, which is why nothing was ever retried (G129). The deadline
+ * (`ECONNABORTED`) is the one transient class that is not retried: it has already
+ * spent `API_TIMEOUT_MS`, so a second attempt ends past the MCP SDK's 60 s request
+ * budget. A connect timeout (`ETIMEDOUT`) is a connection failure and is retried. Twin of `isTransientFailure` in `noaa.ts`, deliberately not shared.
  */
 function isTransientFailure(error: unknown): boolean {
   if (error instanceof ServiceUnavailableError) {
@@ -329,7 +329,9 @@ export class OpenMeteoService {
   }
 
   /**
-   * Handle API errors with helpful status information
+   * Handle API errors with helpful status information. Every transport message is fixed text; a
+   * timeout other than the `ECONNABORTED` deadline is unavailability; the body may be JSON `null`;
+   * upstream text (`reason`) reaches the log only under `LOG_PII`. The thrown errors keep it.
    */
   private async handleError(error: AxiosError): Promise<never> {
     // An oversize answer, checked *before* the `response` branch: the rejection carries no `response`
@@ -363,14 +365,16 @@ export class OpenMeteoService {
         );
       }
 
-      const data = error.response.data as OpenMeteoErrorResponse;
+      const data = (error.response.data ?? {}) as OpenMeteoErrorResponse;
+      // Read the upstream text only when it is a non-empty string (see the NOAA twin).
+      const upstreamReason = typeof data.reason === 'string' && data.reason !== '' ? data.reason : undefined;
 
       // Bad request
       if (status === 400) {
-        const reason = data.reason || 'Invalid request parameters';
+        const reason = upstreamReason ?? 'Invalid request parameters';
         logger.warn('Invalid request parameters', {
           service: 'OpenMeteo',
-          reason,
+          ...(isPiiLoggingEnabled() ? { reason } : {}),
           securityEvent: true
         });
         const badRequest = new InvalidLocationError(
@@ -406,7 +410,7 @@ export class OpenMeteoService {
         `Open-Meteo API error (${status})`,
         status,
         'OpenMeteo',
-        data.reason || 'Request failed',
+        upstreamReason ?? 'Request failed',
         [
           'https://open-meteo.com/en/docs',
           'https://github.com/open-meteo/open-meteo/issues'
@@ -420,17 +424,18 @@ export class OpenMeteoService {
     }
 
     // The shared set names "connection failed before any answer"; retry stays this service's own decision
-    // (isTransientFailure), and every code in the set is retried because none is ECONNABORTED.
-    if (isConnectionFailureCode(error.code)) {
+    // (isTransientFailure), and every code in the set is retried because none is ECONNABORTED. A connect
+    // timeout (ETIMEDOUT) is placed here too: the set leaves timeouts out on purpose, and it is retried.
+    if (error.code === 'ETIMEDOUT' || isConnectionFailureCode(error.code)) {
       throw new ServiceUnavailableError('OpenMeteo', error);
     }
 
     // Generic error
     throw new ApiError(
-      `Open-Meteo API request failed: ${error.message}`,
+      'Open-Meteo API request failed',
       500,
       'OpenMeteo',
-      `Request failed: ${error.message}`,
+      'Request failed before Open-Meteo answered.',
       [
         'https://github.com/open-meteo/open-meteo/issues',
         'https://open-meteo.com/en/docs'
@@ -997,7 +1002,7 @@ export class OpenMeteoService {
 
       logger.warn('Fire-weather variables rejected by Open-Meteo; retrying current conditions without them', {
         service: 'OpenMeteo',
-        reason: error.message
+        ...(isPiiLoggingEnabled() ? { reason: error.message } : {})
       });
 
       const fallbackParams = this.buildCurrentParams(latitude, longitude, prefs, false);

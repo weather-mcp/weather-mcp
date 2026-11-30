@@ -131,7 +131,7 @@ const OPENMETEO_ROWS: Row[] = [
   { label: '404 (regression)', reply: { status: 404, data: {} }, message: 'Open-Meteo API error (404)', transport: false },
   { label: '403 (regression)', reply: { status: 403, data: '' }, message: 'Open-Meteo API error (403)', transport: false },
   { label: '301 (regression)', reply: { status: 301, data: '' }, message: 'Open-Meteo returned status 301', transport: false },
-  { label: 'ETIMEDOUT (src finding S2)', reply: { code: 'ETIMEDOUT' }, message: 'Open-Meteo API request failed: connect ETIMEDOUT', transport: false },
+  { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: OM_DOWN, transport: true },
 ];
 
 const OPENMETEO_400_MESSAGE_PREFIX = 'Invalid request parameters';
@@ -143,7 +143,7 @@ const NOAA_ROWS: Row[] = [
   { label: '500', reply: { status: 500, data: {} }, message: NOAA_DOWN, transport: true },
   { label: '503', reply: { status: 503, data: {} }, message: NOAA_DOWN, transport: true },
   { label: '301 (regression)', reply: { status: 301, data: '' }, message: 'NOAA returned status 301', transport: false },
-  { label: 'ETIMEDOUT (src finding S2)', reply: { code: 'ETIMEDOUT' }, message: 'NOAA API request failed: connect ETIMEDOUT', transport: false },
+  { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: NOAA_DOWN, transport: true },
 ];
 
 const ACIS_ROWS: Row[] = [
@@ -236,7 +236,7 @@ describe('Open-Meteo transport classifier (real service, stubbed adapter)', () =
     await checkRow(captureOpenMeteoFlood, isOpenMeteoTransportFailure, row);
   });
 
-  it.each(OPENMETEO_ROWS.filter((r) => !r.label.includes('S2')))(
+  it.each(OPENMETEO_ROWS)(
     'forecast client: $label',
     async (row) => {
       await checkRow(captureOpenMeteoCurrent, isOpenMeteoTransportFailure, row);

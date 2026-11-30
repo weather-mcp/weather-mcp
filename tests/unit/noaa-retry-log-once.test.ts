@@ -137,7 +137,7 @@ describe('NOAA retry ladder: one log line per request', () => {
     const out = await settle(() => svc.getPointData(39.74, -104.99));
     expect(lines()).toHaveLength(1);
     expect(warnSpy.mock.calls[0][0]).toBe('Invalid request parameters');
-    expect(warnSpy.mock.calls[0][1]).toEqual({ service: 'NOAA', status: 400, detail: 'detail text', securityEvent: true });
+    expect(warnSpy.mock.calls[0][1]).toEqual({ service: 'NOAA', status: 400, securityEvent: true });
     expect(wasLogged(out.error)).toBe(true);
   });
 
@@ -201,7 +201,7 @@ describe('NOAA retry ladder: one log line per request', () => {
     expect(lines()).toHaveLength(2);
     const byMessage = new Map(warnSpy.mock.calls.map((c) => [c[0], c[1]]));
     expect(byMessage.get('Rate limit exceeded')).toEqual({ service: 'NOAA', securityEvent: true, attempts: 2, recovered: true });
-    expect(byMessage.get('Invalid request parameters')).toEqual({ service: 'NOAA', status: 400, detail: 'detail text', securityEvent: true });
+    expect(byMessage.get('Invalid request parameters')).toEqual({ service: 'NOAA', status: 400, securityEvent: true });
     expect(wasLogged(out.b)).toBe(true);
   });
 });

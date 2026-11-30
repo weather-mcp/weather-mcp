@@ -158,7 +158,8 @@ describe('NOAA and Open-Meteo connection-failure codes', () => {
       expect(result).not.toBeInstanceOf(ServiceUnavailableError);
       expect((result as ApiError).isRetryable).toBe(true);
       expect(adapter.calls()).toBe(ATTEMPTS);
-      expect((result as ApiError).userMessage).toBe('Request failed: connect CERT_HAS_EXPIRED');
+      expect((result as ApiError).userMessage).toBe(`Request failed before ${target.name} answered.`);
+      expect((result as ApiError).message).toBe(`${target.name} API request failed`);
     });
 
     it('maxRetries: 0 makes one call on ECONNRESET', async () => {

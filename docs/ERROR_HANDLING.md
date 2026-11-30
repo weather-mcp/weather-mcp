@@ -30,9 +30,10 @@ Reports whether each API answered and how (normally, rate limited, with an error
 
 Each NOAA call retries a rate limit (429), a server error (5xx) or a failed
 connection up to three times with backoff, waiting at most about 7 s in total,
-before you see one of the messages below. A timeout is not retried: it has used
-either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's
-budget. The critical-alert banner, fire-weather, severe/winter-weather and
+before you see one of the messages below. A connection that times out while it
+opens counts as a failed connection and is retried. A request that reaches its
+deadline is not retried: it has used either its own timeout (`API_TIMEOUT_MS`) or
+what remained of the tool call's budget. The critical-alert banner, fire-weather, severe/winter-weather and
 timezone lookups make one attempt only, since they never fail a response. The
 river-gauge lookups for `get_river_conditions` (NOAA NWPS) also make one
 attempt.
@@ -125,8 +126,8 @@ For more information:
 
 You see this message for every failure to connect: an unreachable host or
 network, a refused or dropped connection, or a temporary DNS failure. It comes
-after the retries described at the top of this section. A timeout shows the
-same message without a retry. Possible causes are a problem with your own
+after the retries described at the top of this section. A request that reaches
+its deadline shows the same message without a retry. Possible causes are a problem with your own
 internet connection or DNS, or an outage at NOAA. Check your connection, then
 the planned-outages page: https://weather-gov.github.io/api/planned-outages
 
@@ -164,7 +165,8 @@ response is unaffected.
 
 Each Open-Meteo call retries a rate limit (429), a server error (5xx) or a failed
 connection up to three times with backoff, waiting at most about 7 s in total. A
-timeout is not retried. The climate-normals pull keeps its own single retry on a
+connection that times out while it opens counts as a failed connection and is
+retried; a request that reaches its deadline is not. The climate-normals pull keeps its own single retry on a
 rate limit. Place-name lookups that reach Open-Meteo's geocoder are not retried;
 see [Location Lookup Errors](#location-lookup-errors).
 
@@ -186,8 +188,9 @@ logged once to stderr with the error class only.
 **`get_forecast` outside the US does not show most of these.** A transient
 Open-Meteo failure — a 5xx, a rate limit, a timeout, or a network failure, after
 its own retries are spent — is answered by MET Norway instead, and you get a
-forecast rather than an error. A timeout is not retried, so on a timeout the
-fallback fires at the timeout rather than after four of them. The messages below are what you see when that
+forecast rather than an error. A request that reaches its deadline is not retried, so the
+fallback fires at the deadline rather than after four of them; a connection that times out
+while it opens is retried first. The messages below are what you see when that
 fallback does not apply or does not help:
 
 - **Another tool asked.** Only `get_forecast` (and the forecast section of
@@ -280,8 +283,8 @@ For more information:
 
 You see this message for every failure to connect: an unreachable host or
 network, a refused or dropped connection, or a temporary DNS failure. It comes
-after the retries described at the top of this section. A timeout shows the
-same message without a retry. For `get_forecast` outside the US, MET Norway
+after the retries described at the top of this section. A request that reaches
+its deadline shows the same message without a retry. For `get_forecast` outside the US, MET Norway
 usually answers instead, as described above. Possible causes are a problem with
 your own internet connection or DNS, or an Open-Meteo outage. Check your
 connection, then the model-updates page:

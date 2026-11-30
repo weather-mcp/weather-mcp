@@ -22,8 +22,11 @@ import { RainViewerService } from '../../src/services/rainviewer.js';
 import { NIFCService } from '../../src/services/nifc.js';
 import { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { OpenMeteoService as OpenMeteoServiceImpl } from '../../src/services/openmeteo.js';
+import { NOAAService as NOAAServiceImpl } from '../../src/services/noaa.js';
+import { stubAdapter } from '../helpers/stubAdapter.js';
 import { LocationStoreUnreadableError } from '../../src/services/locationStore.js';
 import { readFileSync, writeFileSync } from 'fs';
+import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { clampBoundingBox } from '../../src/services/aviationWeather.js';
 import { getClimateNormals } from '../../src/utils/normals.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -343,6 +346,35 @@ describe('success-path log privacy', () => {
     await expect(handleError(at(403, {}))).rejects.toThrow();
   };
 
+  /** Drives the NOAA and Open-Meteo mappers at 400 with a body quoting a 6-dp coordinate. */
+  const CORE_UPSTREAM_TEXT = 'Invalid point 47.618273,-122.351946';
+  const driveCoreMapperErrors = async (): Promise<void> => {
+    const at = (status: number, data: unknown): AxiosError => {
+      const config = { headers: new AxiosHeaders() } as InternalAxiosRequestConfig;
+      const response = { status, statusText: '', headers: {}, config, data } as AxiosResponse;
+      return new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_REQUEST', config, undefined, response);
+    };
+    const om = new OpenMeteoServiceImpl();
+    const noaa = new NOAAServiceImpl();
+    await expect(
+      (om as unknown as { handleError: (e: AxiosError) => Promise<never> }).handleError(
+        at(400, { reason: CORE_UPSTREAM_TEXT })
+      )
+    ).rejects.toThrow();
+    await expect(
+      (noaa as unknown as { handleError: (e: AxiosError) => Promise<never> }).handleError(
+        at(400, { detail: CORE_UPSTREAM_TEXT })
+      )
+    ).rejects.toThrow();
+    // The fire-weather retry: both requests are answered 400, so the retry warn is written, then it rejects.
+    const fire = new OpenMeteoServiceImpl();
+    stubAdapter((fire as unknown as { forecastClient: AxiosInstance }).forecastClient, {
+      status: 400,
+      data: { reason: CORE_UPSTREAM_TEXT }
+    });
+    await expect(fire.getCurrentConditions(35.676213, 139.650312, IMPERIAL_PREFERENCES, true)).rejects.toThrow();
+  };
+
   const driveGeocoding = async (): Promise<void> => {
     const svc = new GeocodingService();
     const providers = svc as unknown as Record<'census' | 'nominatim' | 'openmeteo', { client: AxiosInstance }>;
@@ -563,6 +595,27 @@ describe('success-path log privacy', () => {
       }
     });
 
+    it('NOAA and Open-Meteo 400 lines carry no upstream text or coordinate', async () => {
+      await driveCoreMapperErrors();
+      const bad = find('Invalid request parameters');
+      const om = bad.filter((r) => r.metadata?.service === 'OpenMeteo');
+      const noaa = bad.filter((r) => r.metadata?.service === 'NOAA');
+      // Direct call plus the two fire-weather requests.
+      expect(om).toHaveLength(3);
+      for (const r of om) {
+        expect(r.metadata).toEqual({ service: 'OpenMeteo', securityEvent: true });
+      }
+      expect(noaa).toHaveLength(1);
+      expect(noaa[0].metadata).toEqual({ service: 'NOAA', status: 400, securityEvent: true });
+      const retry = find('Fire-weather variables rejected by Open-Meteo; retrying current conditions without them');
+      expect(retry).toHaveLength(1);
+      expect(retry[0].metadata).not.toHaveProperty('reason');
+      const all = whole();
+      for (const needle of ['47.618', '122.351', 'Invalid point']) {
+        expect(all).not.toContain(needle);
+      }
+    });
+
     it('geocoding debug lines carry no query', async () => {
       await driveGeocoding();
       const lines = records().filter((r) => /^(Census\.gov|Nominatim|Open-Meteo) geocode/.test(r.message));
@@ -661,6 +714,20 @@ describe('success-path log privacy', () => {
         error: NOMINATIM_400_ERROR,
         securityEvent: true,
       });
+    });
+
+    it('the NOAA and Open-Meteo 400 lines carry the upstream text', async () => {
+      await driveCoreMapperErrors();
+      const bad = find('Invalid request parameters');
+      const om = bad.filter((r) => r.metadata?.service === 'OpenMeteo');
+      const noaa = bad.filter((r) => r.metadata?.service === 'NOAA');
+      expect(om).toHaveLength(3);
+      expect(om[0].metadata?.reason).toBe(CORE_UPSTREAM_TEXT);
+      expect(noaa).toHaveLength(1);
+      expect(noaa[0].metadata?.detail).toBe(CORE_UPSTREAM_TEXT);
+      const retry = find('Fire-weather variables rejected by Open-Meteo; retrying current conditions without them');
+      expect(retry).toHaveLength(1);
+      expect(String(retry[0].metadata?.reason)).toContain(CORE_UPSTREAM_TEXT);
     });
 
     it('geocoding debug lines carry the query', async () => {
