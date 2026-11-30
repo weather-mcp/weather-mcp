@@ -315,7 +315,7 @@ function clampMarkerToImage(value: number): number {
 }
 
 type SatelliteCompositeResult =
-  | { kind: 'image'; base64: string; satellite: GoesSatellite }
+  | { kind: 'image'; base64: string; satellite: GoesSatellite; coastlines: boolean }
   | { kind: 'no-coverage' };
 
 /**
@@ -349,7 +349,7 @@ async function renderSatelliteComposite(
   if (CacheConfig.enabled) {
     const cached = compositeCache.get(cacheKey);
     if (cached) {
-      return { kind: 'image', base64: cached.toString('base64'), satellite };
+      return { kind: 'image', base64: cached.toString('base64'), satellite, coastlines: true };
     }
   }
 
@@ -360,7 +360,12 @@ async function renderSatelliteComposite(
 
   const composited = opaqueCanvas(COMPOSITE_SIZE);
   blendOnto(composited, window.satellite);
-  blendOnto(composited, window.features);
+  const coastlines = window.features !== null;
+  if (window.features !== null) {
+    blendOnto(composited, window.features);
+  } else {
+    logger.warn('Satellite coastline overlay unavailable; composite rendered without it', {});
+  }
   drawMarker(composited, markerX, markerY);
 
   const encoded = encodePng(composited);
@@ -370,18 +375,22 @@ async function renderSatelliteComposite(
     );
   }
 
-  if (CacheConfig.enabled) {
+  // A composite without its outlines is not cached, so the next call can get the full one.
+  if (CacheConfig.enabled && coastlines) {
     compositeCache.set(cacheKey, encoded, CacheConfig.ttl.satelliteTiles);
   }
 
-  return { kind: 'image', base64: encoded.toString('base64'), satellite };
+  return { kind: 'image', base64: encoded.toString('base64'), satellite, coastlines };
 }
 
 /** Lines describing an attached satellite composite, including the required attributions. */
-function satelliteAttachmentLines(satellite: GoesSatellite): string {
+function satelliteAttachmentLines(satellite: GoesSatellite, coastlines: boolean): string {
+  const outlines = coastlines
+    ? 'with coastlines and borders and a marker at the requested location.'
+    : 'with a marker at the requested location. Coastlines and borders are left out: the outline layer could not be retrieved.';
   return [
     '',
-    `**Composited map attached:** latest available ${satellite} GeoColor scan at zoom ${SATELLITE_TILE_ZOOM}, with coastlines and borders and a marker at the requested location.`,
+    `**Composited map attached:** latest available ${satellite} GeoColor scan at zoom ${SATELLITE_TILE_ZOOM}, ${outlines}`,
     '',
     `*Satellite imagery: NOAA ${satellite} ABI GeoColor. The tile service does not report the scan time, so none is given here.*`,
     GIBS_ATTRIBUTION
@@ -427,7 +436,7 @@ export async function handleGetWeatherImagery(
         if (rendered.kind === 'no-coverage') {
           formatted += SATELLITE_NO_COVERAGE_NOTE;
         } else {
-          formatted += satelliteAttachmentLines(rendered.satellite);
+          formatted += satelliteAttachmentLines(rendered.satellite, rendered.coastlines);
           content.push({ type: 'image', data: rendered.base64, mimeType: 'image/png' });
         }
       } catch (error) {

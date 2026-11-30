@@ -135,7 +135,7 @@ function limbWindow(n: number): PNG {
   return png;
 }
 
-function answerWith(satellite: () => PNG, features: () => PNG = () => solid(TRANSPARENT)): void {
+function answerWith(satellite: () => PNG, features: () => PNG | null = () => solid(TRANSPARENT)): void {
   mockGetSatelliteWindow.mockImplementation(() =>
     Promise.resolve({ satellite: satellite(), features: features() })
   );
@@ -368,6 +368,26 @@ describe('get_weather_imagery satellite composite', () => {
 });
 
 describe('satellite composite cache', () => {
+  it('with the coastline overlay unavailable, the image still renders, says so, warns once and is not cached', async () => {
+    const p = pointAt(14);
+    answerWith(() => solid(CLOUD), () => null);
+
+    const first = await satelliteComposite(p);
+    const text = textOf(first);
+    expect(first.content).toHaveLength(2);
+    expect(imageOf(first).width).toBe(512);
+    expect(text).toContain(
+      '**Composited map attached:** latest available GOES-East GeoColor scan at zoom 5, with a marker at the requested location. Coastlines and borders are left out: the outline layer could not be retrieved.'
+    );
+    expect(text).not.toContain('with coastlines and borders and a marker');
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy.mock.calls[0][0]).toBe('Satellite coastline overlay unavailable; composite rendered without it');
+    expect(satelliteCacheWrites(cacheSetSpy)).toEqual([]);
+
+    await satelliteComposite(p);
+    expect(mockGetSatelliteWindow).toHaveBeenCalledTimes(2);
+  });
+
   it('a second identical call is served from the cache, written at 600000 ms under the satellite key', async () => {
     const p = pointAt(8);
     const ttl = CacheConfig.ttl as unknown as { compositeImage: number };

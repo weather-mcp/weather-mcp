@@ -284,21 +284,25 @@ export class BasemapService {
     gx0: number,
     gy0: number,
     size: number
-  ): Promise<{ satellite: PNG; features: PNG }> {
+  ): Promise<{ satellite: PNG; features: PNG | null }> {
     const tileZ = z + 1;
     if (tileZ > GEOCOLOR_MAX_TILE_ZOOM) {
       throw new Error('GOES GeoColor tile zoom out of range');
     }
     const window = planTileWindow(gx0, gy0, size, BASE_TILE_PIXELS, z);
 
+    // The coastline overlay is best-effort here: GIBS answers intermittent 5xx for
+    // Reference_Features_15m at this zoom (2026-11-30: most of nine tiles failing at once), and
+    // the GeoColor scan is the answer, the outlines only orientation. A GeoColor failure still
+    // rejects the whole call.
     const [satellite, features] = await Promise.all([
       this.fetchLayerWindow(layer, tileZ, window),
-      this.fetchLayerWindow(FEATURES_LAYER, tileZ, window),
+      this.fetchLayerWindow(FEATURES_LAYER, tileZ, window).catch((): null => null),
     ]);
 
     return {
       satellite: cropTo(satellite, window.offsetX, window.offsetY, size, size),
-      features: cropTo(features, window.offsetX, window.offsetY, size, size),
+      features: features ? cropTo(features, window.offsetX, window.offsetY, size, size) : null,
     };
   }
 }

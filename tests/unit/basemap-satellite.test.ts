@@ -169,13 +169,15 @@ describe('BasemapService.getSatelliteWindow', () => {
     route(layer.name, solid(HALF));
     const out = await new BasemapService().getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size);
 
-    for (const img of [out.satellite, out.features]) {
+    expect(out.features).not.toBeNull();
+    const features = out.features as PNG;
+    for (const img of [out.satellite, features]) {
       expect(img.width).toBe(512);
       expect(img.height).toBe(512);
     }
     const i = (100 * 512 + 100) * 4;
     expect([...out.satellite.data.slice(i, i + 4)]).toEqual(HALF);
-    expect(out.features.data[i + 3]).toBe(0);
+    expect(features.data[i + 3]).toBe(0);
   });
 
   it('caches GeoColor at 600000 ms and features at 86400000 ms, honouring the clock', async () => {
@@ -249,6 +251,14 @@ describe('BasemapService.getSatelliteWindow', () => {
     mockGet.mockReset();
     route(layer.name, solid(OPAQUE_GREEN), new Map([[url(FEATURES, FEATURES_SET, 7, 13), httpError(404)]]));
     const out = await new BasemapService().getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size);
+    expect(out.satellite.width).toBe(512);
+  });
+
+  it('a features 500 leaves the overlay out (features: null) instead of rejecting; GeoColor still answers', async () => {
+    const layer = GEOCOLOR_LAYERS['GOES-East'];
+    route(layer.name, solid(OPAQUE_GREEN), new Map([[url(FEATURES, FEATURES_SET, 7, 13), httpError(500)]]));
+    const out = await new BasemapService().getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size);
+    expect(out.features).toBeNull();
     expect(out.satellite.width).toBe(512);
   });
 
