@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The drought line names the right kind of area, and refuses a self-contradicting map row.** The `get_current_conditions` drought line called every unit a county, so Hartford, CT read "no drought or abnormal dryness in the county" for the Capitol Planning Region. It now names the unit by the kind US Drought Monitor reports: county, parish, borough, planning region, municipality, census area, city or municipio, and "area" for any other name. It also refuses a map row whose "none" and D0 shares do not add up to 100%, so a self-contradicting row is never shown as drought; the line is left out instead, as for any other refused answer.
+
 ## [1.52.6] - 2026-11-30
 
 A radar map from `get_weather_imagery` with `composite: true` needs a handful of coastline-and-border tiles from NASA, and when that service had a bad moment, one failed tile threw the whole map away. The map now arrives without the outlines and says so.

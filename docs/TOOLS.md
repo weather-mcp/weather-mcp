@@ -1502,14 +1502,18 @@ every source: NOAA, Open-Meteo and METAR. For example:
 ```
 
 - **County level, not a reading at the point.** Each percentage is a share of the
-  county's area. The county is named as USDM names it (a Connecticut planning
-  region, a Puerto Rico municipio).
+  county's (or county-equivalent's) area. The county is named as USDM names it (a
+  Connecticut planning region, a Puerto Rico municipio), and the line calls it by its
+  kind: county, parish, borough, planning region, municipality, census area, city or
+  municipio, and "area" for any other name.
 - **The worst category.** The line names the most severe category (D1 to D4) that
-  covers at least 1% of the county on its own, with that category's share, and the
+  covers at least 1% of the unit on its own, with that category's share, and the
   share at D0 or worse ("at least abnormally dry"). When drought covers at least 1%
-  of the county but no single category does, the line gives the total D1–D4 share
+  of the unit but no single category does, the line gives the total D1–D4 share
   instead. With no drought, it gives the D0 share ("abnormally dry (D0), none in
-  drought"), or says there is no drought or abnormal dryness in the county.
+  drought"), or says there is no drought or abnormal dryness in the unit ("in the
+  county", "in the planning region", and so on). A map row whose "none" and D0 shares
+  do not add up to 100% is refused, and the line is left out.
 - **The four-week change.** The D1–D4 share is compared with the map exactly four
   weeks earlier: "up from N%" or "down from N%", or "unchanged". The
   comparison is left out when that map is not in the answer, or when both shares

@@ -139,7 +139,7 @@ data available for this location.` instead.
 
 The US Drought Monitor line in that section is left out with no message when
 its Census.gov county lookup or its US Drought Monitor request fails, when either
-answer is refused, or when the newest map is more than 14 days old. There is no
+answer is refused (including a map row whose shares contradict each other), or when the newest map is more than 14 days old. There is no
 retry, and the server logs one warning. The rest of the section, the NOAA
 failure line included, is unaffected. The line's absence is not a statement that
 the county is free of drought. See
