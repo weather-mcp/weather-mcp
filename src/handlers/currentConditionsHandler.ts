@@ -340,6 +340,23 @@ export async function handleGetCurrentConditions(
 type FrostbiteBasis = 'shown' | 'windChill' | 'airTempCalm' | 'airTempNoWind';
 
 /**
+ * The cold value the frostbite line reads when no wind chill was published.
+ * A computed chill wins. With no computed chill, the air temperature stands in
+ * only where it is honest: wind below the formula's 3 mph floor (calm air), or
+ * wind never reported (the line then says so). Wind at or above the floor with
+ * a refused chill (an overflow) is neither, so the cold side gets `null`.
+ */
+function coldValueWhenUncomputed(
+  computed: number | null,
+  tempF: number,
+  windMph: number | null
+): number | null {
+  if (computed !== null) return computed;
+  if (windMph === null || windMph < 3) return tempF;
+  return null;
+}
+
+/**
  * Render a fixed-°F value in the caller's preferred temperature unit.
  *
  * The thermal-stress indices are computed on fixed °F (so the band is
@@ -626,7 +643,7 @@ async function formatNOAACurrentConditions(
             : props.windSpeed.value * 2.23694)
         : null;
       const computed = windMph !== null ? calculateWindChillF(tempF, windMph) : null;
-      effectiveWindChillF = computed ?? tempF;
+      effectiveWindChillF = coldValueWhenUncomputed(computed, tempF, windMph);
       basis =
         computed !== null ? 'windChill' : windMph !== null ? 'airTempCalm' : 'airTempNoWind';
     }
@@ -1173,7 +1190,7 @@ async function formatOpenMeteoCurrentConditions(
     const computedWindChillF =
       thermalWindMph !== null ? calculateWindChillF(thermalTempF, thermalWindMph) : null;
     output += formatThermalStress(
-      computedWindChillF ?? thermalTempF,
+      coldValueWhenUncomputed(computedWindChillF, thermalTempF, thermalWindMph),
       thermalTempF,
       current.relative_humidity_2m ?? null,
       prefs,
@@ -1567,7 +1584,7 @@ async function formatMetarCurrentConditions(
     const metarOvercast =
       reportedCovers.length === 0 ? null : reportedCovers.some(cover => METAR_OVERCAST_COVERS.has(cover));
     output += formatThermalStress(
-      computedWindChillF ?? tempF,
+      coldValueWhenUncomputed(computedWindChillF, tempF, windMph),
       tempF,
       rh,
       prefs,
