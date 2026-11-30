@@ -19,6 +19,7 @@ import type {
   OpenMeteoModelComparisonResponse,
   OpenMeteoEnsembleResponse,
   OpenMeteoNowcastResponse,
+  OpenMeteoSeasonalResponse,
   ClimateNormals
 } from '../types/openmeteo.js';
 import { Cache } from '../utils/cache.js';
@@ -40,6 +41,7 @@ import {
   selectNowcastModel,
   type NowcastModel
 } from '../utils/nowcast.js';
+import { isSeasonalNotCovered } from '../utils/seasonalOutlook.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import {
   RateLimitError,
@@ -138,6 +140,7 @@ export interface OpenMeteoServiceConfig {
   marineURL?: string;
   floodURL?: string;
   ensembleURL?: string;
+  seasonalURL?: string;
   timeout?: number;
   maxRetries?: number;
 }
@@ -149,6 +152,7 @@ export class OpenMeteoService {
   private marineClient: AxiosInstance;
   private floodClient: AxiosInstance;
   private ensembleClient: AxiosInstance;
+  private seasonalClient: AxiosInstance;
   private maxRetries: number;
   private cache: Cache;
 
@@ -178,6 +182,8 @@ export class OpenMeteoService {
       // aggregates are a different product from both a plain forecast and
       // the multi-model comparison, both of which stay on forecastURL.
       ensembleURL = 'https://ensemble-api.open-meteo.com/v1',
+      // The seasonal API (ECMWF SEAS5 monthly anomalies) is its own subdomain.
+      seasonalURL = 'https://seasonal-api.open-meteo.com/v1',
       timeout = CacheConfig.apiTimeoutMs,
       maxRetries = 3
     } = config;
@@ -269,6 +275,22 @@ export class OpenMeteoService {
       adapter: withRequestDeadline(),
     });
 
+    // Seasonal client (SEAS5 monthly anomalies). Byte cap: a live monthly answer for a mid-latitude
+    // point (two anomaly series, 7 months) measured 495 bytes on 2026-11-30; the shared 2 MiB cap
+    // is far above 8x that.
+    this.seasonalClient = axios.create({
+      baseURL: seasonalURL,
+      timeout,
+      headers: {
+        'Accept': 'application/json',
+        'User-Agent': getUserAgent()
+      },
+      // A 3xx is an error, never followed.
+      maxRedirects: 0,
+      maxContentLength: OPENMETEO_MAX_RESPONSE_BYTES,
+      adapter: withRequestDeadline(),
+    });
+
     // Add response interceptor for error handling
     this.client.interceptors.response.use(
       response => response,
@@ -296,6 +318,11 @@ export class OpenMeteoService {
     );
 
     this.ensembleClient.interceptors.response.use(
+      response => response,
+      error => this.handleError(error)
+    );
+
+    this.seasonalClient.interceptors.response.use(
       response => response,
       error => this.handleError(error)
     );
@@ -1416,6 +1443,61 @@ export class OpenMeteoService {
         'No model comparison data available for the specified location'
       );
     }
+  }
+
+  /**
+   * Get SEAS5 monthly temperature and precipitation anomalies for a point
+   * (`get_forecast` `granularity: "seasonal"`). Contract call: a failure
+   * propagates with Open-Meteo's fixed sanitized message. Values stay in the
+   * upstream's fixed units (K, mm); no unit parameter is sent, so the cache key
+   * carries no unit signature. An all-null answer returns `null`, cached under
+   * the same key and TTL (G7).
+   */
+  async getSeasonalAnomalies(
+    latitude: number,
+    longitude: number
+  ): Promise<OpenMeteoSeasonalResponse | null> {
+    validateLatitude(latitude);
+    validateLongitude(longitude);
+
+    const cacheKey = Cache.generateKey('openmeteo-seasonal', latitude, longitude);
+    if (CacheConfig.enabled) {
+      // `!== undefined`, never truthy: the not-covered sentinel is a stored null.
+      const cached = this.cache.get(cacheKey);
+      if (cached !== undefined) {
+        return cached as OpenMeteoSeasonalResponse | null;
+      }
+    }
+
+    const params: Record<string, string | number> = {
+      latitude,
+      longitude,
+      monthly: 'temperature_2m_anomaly,precipitation_anomaly'
+    };
+    const body = await this.withRetry(() =>
+      this.seasonalClient.get<unknown>('/seasonal', { params }).then(r => r.data)
+    );
+
+    const monthly = (body as OpenMeteoSeasonalResponse | null | undefined)?.monthly;
+    if (typeof body !== 'object' || body === null || typeof monthly !== 'object' || monthly === null) {
+      throw new DataNotFoundError('OpenMeteo', 'Seasonal data was not in the expected shape');
+    }
+    const response = body as OpenMeteoSeasonalResponse;
+    const units = response.monthly_units;
+    const tUnit = units?.temperature_2m_anomaly;
+    const pUnit = units?.precipitation_anomaly;
+    if (
+      (tUnit !== undefined && tUnit !== 'K' && tUnit !== '°C') ||
+      (pUnit !== undefined && pUnit !== 'mm')
+    ) {
+      throw new DataNotFoundError('OpenMeteo', 'Seasonal data was not in the expected shape');
+    }
+
+    const result = isSeasonalNotCovered(response) ? null : response;
+    if (CacheConfig.enabled) {
+      this.cache.set(cacheKey, result, CacheConfig.ttl.seasonal);
+    }
+    return result;
   }
 
   /**

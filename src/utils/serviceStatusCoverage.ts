@@ -28,7 +28,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NOAA NCEI', ['ncei.ts'], ['www.ncei.noaa.gov']),
   entry('Aviation Weather Center METAR', ['aviationWeather.ts'], ['aviationweather.gov']),
   entry(
-    'Open-Meteo (forecast, air quality, marine, flood, ensemble and geocoding hosts)',
+    'Open-Meteo (forecast, air quality, marine, flood, ensemble, seasonal and geocoding hosts)',
     ['openmeteo.ts', 'geocoding.ts'],
     [
       'api.open-meteo.com',
@@ -36,6 +36,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
       'marine-api.open-meteo.com',
       'flood-api.open-meteo.com',
       'ensemble-api.open-meteo.com',
+      'seasonal-api.open-meteo.com',
       'geocoding-api.open-meteo.com',
     ]
   ),
