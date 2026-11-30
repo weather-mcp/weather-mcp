@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.52.6] - 2026-11-30
+
 A radar map from `get_weather_imagery` with `composite: true` needs a handful of coastline-and-border tiles from NASA, and when that service had a bad moment, one failed tile threw the whole map away. The map now arrives without the outlines and says so.
 
 ### Fixed
@@ -2919,7 +2921,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.6...HEAD
+[1.52.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.5...v1.52.6
 [1.52.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.4...v1.52.5
 [1.52.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.3...v1.52.4
 [1.52.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.2...v1.52.3
