@@ -7626,6 +7626,15 @@ series with `isAllZero` before reading the value now, and read the series as abs
 at any position. Do not apply this to `valueAt` itself: zero is a real constant for snowfall and precipitation
 probability.
 
+**`windChill` has no gaps: a calm or warm hour carries the air temperature, not `null`.**
+2026-11-30, noaa-forecast-thermal-stress T5 (Fairbanks AFG/492,119): 71 values, 0 nulls, the first
+values equal to `temperature` to the last digit. So "is a published wind chill present for this
+day" is true almost everywhere a grid publishes the field, and a band off it reads "wind chill"
+in calm air, where a computed value would read "air temperature … in calm air". That matches the
+current-conditions NOAA path, which bands off the station's published value. Do not treat a
+non-null `windChill` as evidence of wind, and do not write a fixture whose calm hours are `null`
+and then call it the live shape.
+
 **Status:** active, **extended 2026-11-25**. Verify line re-run 2026-11-25: still only `snow.ts:91`, `:142`. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
 [G162], [G69], [G56].
 
@@ -8239,6 +8248,12 @@ case the tool that wrote the file turned a `\u` escape in its input into the lit
 **Verify:** `grep -rnP '[\x{FEFF}\x{202F}\x{00A0}\x{2009}]' src/` prints nothing.
 
 **Evidence:** `2cd764a` (row 115), `b52dff4` (row 117), fixed in place each time. Again 2026-11-29 in rows 124 (`037a97c`, fixed `a28ad81`) and 126 (`2a4a13b`, fixed before commit): both times the authoring tool, not the author, produced the raw character. A Python string literal `'[\u202f\u00a0]'` and an editor/Write tool given `\u202f` in source text both write U+202F itself. After writing any file that should hold the escape, run the Verify grep before committing.
+
+**A file-writing tool can turn an escape into the character.** 2026-11-30,
+noaa-forecast-thermal-stress T3 (`5cff792`): a test helper written with `/[\u202f\u00a0]/g` in
+the tool's content landed on disk holding the two literal characters. It passed every test,
+because a literal U+202F matches U+202F, and only this entry's Verify grep caught it. Run the
+grep after any write that contains a `\u` escape, not only after typing one by hand.
 
 **Status:** active. Lint candidate: the Verify grep as a `check-doc-versions.sh` step or an ESLint
 `no-irregular-whitespace` setting with `skipRegExps: false`.

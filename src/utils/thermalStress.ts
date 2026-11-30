@@ -10,7 +10,8 @@
  * without a `Number.isFinite` check at every call site.
  *
  * Also exports the forecast-side pieces: `pickDailyThermalPeaks` (the per-day
- * heat and cold peak over an hourly series) and the two day gates
+ * heat and cold peak over an hourly series), `pickDailyPublishedWindChill`
+ * (the per-day lowest published wind chill, no computation) and the two day gates
  * `FORECAST_HEAT_DAY_GATE_F` / `FORECAST_COLD_DAY_GATE_F`.
  */
 
@@ -305,6 +306,34 @@ export function pickDailyThermalPeaks(
     }
 
     if (entry.heat !== undefined || entry.cold !== undefined) out.set(date, entry);
+  }
+  return out;
+}
+
+/**
+ * Per wanted local date, the lowest published wind chill (NWS gridpoint
+ * `windChill`, already in F). Ties go to the earliest hour. No temperature
+ * ceiling, no banding, raw values; basis is always 'windChill'. A date with
+ * no usable hour has no entry.
+ */
+export function pickDailyPublishedWindChill(
+  time: readonly string[],
+  windChillF: readonly (number | null)[],
+  dates: readonly string[]
+): Map<string, DailyColdPeak> {
+  const wanted = new Set(dates);
+  const out = new Map<string, DailyColdPeak>();
+  for (let i = 0; i < time.length; i++) {
+    const t = time[i];
+    if (typeof t !== 'string') continue;
+    const date = t.slice(0, 10);
+    if (!wanted.has(date)) continue;
+    const v = windChillF[i];
+    if (!usable(v)) continue;
+    const cur = out.get(date);
+    if (cur === undefined || v < cur.effectiveF) {
+      out.set(date, { time: t, effectiveF: v, basis: 'windChill' });
+    }
   }
   return out;
 }

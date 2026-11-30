@@ -1,7 +1,9 @@
 /**
  * NWS gridpoint series: validTime intervals, the value at an instant, the
- * maximum over a window, the all-zero predicate over a whole series, and the
- * unit guard that converts a current value only from its published unit.
+ * maximum over a window, the all-zero predicate over a whole series, the
+ * unit guard that converts a current value only from its published unit, and
+ * the hourly sampler (sampleGridpointHourly), which reads one series at many
+ * instants with one bound and one unit check.
  * Pure: reads no clock; callers pass the instants.
  */
 import { logger } from './logger.js';
@@ -172,4 +174,48 @@ export function gridpointToDisplayUnit(
     return null;
   }
   return convert(value);
+}
+
+/**
+ * Read one series at many instants. The series is bounded once, each validTime
+ * is parsed once, and the unit is checked once: a wrong or missing `uom` gives
+ * all null with a single warn, however many instants. An absent or empty series
+ * gives all null with no warn. For each instant the first containing interval
+ * decides (start inclusive, end exclusive). A value is read through
+ * finiteOrNull, then convert; 0 is a reading and is kept. The result has the
+ * same length as instantsMs.
+ */
+export function sampleGridpointHourly(
+  series: { uom?: string; values?: ReadonlyArray<{ validTime?: unknown; value?: unknown }> } | undefined,
+  field: string,
+  expectedUom: string,
+  convert: (v: number) => number,
+  instantsMs: readonly number[],
+  maxEntries: number = GRIDPOINT_MAX_ENTRIES
+): (number | null)[] {
+  const out: (number | null)[] = instantsMs.map(() => null);
+  const values = series?.values;
+  if (!values || values.length === 0) {
+    return out;
+  }
+  if (series?.uom !== expectedUom) {
+    logger.warn('Unrecognised gridpoint unit; line omitted', { field, uom: series?.uom ?? null });
+    return out;
+  }
+  const intervals: { interval: GridpointInterval; value: unknown }[] = [];
+  for (const entry of boundedValues(series, maxEntries)) {
+    const interval = parseValidTime(entry.validTime);
+    if (interval) {
+      intervals.push({ interval, value: entry.value });
+    }
+  }
+  return instantsMs.map((t) => {
+    for (const { interval, value } of intervals) {
+      if (interval.startMs <= t && t < interval.endMs) {
+        const v = finiteOrNull(value);
+        return v === null ? null : convert(v);
+      }
+    }
+    return null;
+  });
 }

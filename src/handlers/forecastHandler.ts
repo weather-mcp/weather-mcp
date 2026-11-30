@@ -22,7 +22,11 @@ import { resolveLocationAsync, formatLocationLine, prependCriticalAlertBanner } 
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveForecastDiscussion } from './forecastDiscussion.js';
 import { resolveSpcOutlookLines } from './spcOutlookLine.js';
-import { resolveForecastThermalStress } from './forecastThermalStress.js';
+import {
+  renderThermalStressByDay,
+  resolveForecastThermalStress,
+  resolveNoaaForecastThermalStress,
+} from './forecastThermalStress.js';
 import { precipitationTypeLine } from '../utils/precipType.js';
 import type { SpcService } from '../services/spc.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
@@ -477,7 +481,8 @@ export async function handleGetForecast(
           prefs,
           detail,
           acisService,
-          sharedPointsPromise
+          sharedPointsPromise,
+          thermalStress
         );
       } catch (error) {
         // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
@@ -730,7 +735,9 @@ async function formatNOAAForecast(
   acisService?: AcisService,
   // The handler's shared `/points` request when the discussion also needs it
   // (codex-R2); absent, this renderer makes its own exactly as before.
-  pointsPromise?: Promise<PointsResponse>
+  pointsPromise?: Promise<PointsResponse>,
+  // Per-day heat-stress and frostbite lines; `get_weather_summary` never passes it.
+  thermalStress?: boolean
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const noaaUnits = noaaUnitsParam(prefs);
   // Fetch point data once. It yields both the timezone AND the grid coordinates,
@@ -766,6 +773,22 @@ async function formatNOAAForecast(
     // For daily, show up to days * 2 (day/night periods)
     periods = forecast.properties.periods.slice(0, days * 2);
   }
+
+  // Garnish, never rejects: a gridpoint failure here must not reach the caller's
+  // catch, which would turn it into a false Open-Meteo fallback. Hourly gates on the
+  // requested range, not the display cap, as the Open-Meteo hourly block does.
+  const thermalLines = thermalStress
+    ? await resolveNoaaForecastThermalStress(
+        noaaService,
+        { gridId, gridX, gridY },
+        latitude,
+        longitude,
+        timezone,
+        granularity === 'hourly' ? publishedPeriods.slice(0, days * 24) : periods,
+        prefs
+      )
+    : new Map<string, string>();
+  const thermalDatesRendered = new Set<string>();
 
   // Format the forecast for display
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
@@ -875,6 +898,16 @@ async function formatNOAAForecast(
       output += `${period.detailedForecast}\n\n`;
     }
 
+    // Thermal-stress lines: once per local date, after the date's first period
+    if (thermalLines.size > 0 && granularity === 'daily' && period.startTime) {
+      const thermalDate = DateTime.fromISO(period.startTime, { zone: timezone }).toISODate();
+      const text = thermalDate ? thermalLines.get(thermalDate) : undefined;
+      if (thermalDate && text && !thermalDatesRendered.has(thermalDate)) {
+        thermalDatesRendered.add(thermalDate);
+        output += `${text}\n`;
+      }
+    }
+
     // Astronomy block: once per calendar date, after the date's first period
     if (include_astronomy && granularity === 'daily' && period.startTime) {
       const periodDate = DateTime.fromISO(period.startTime, { zone: timezone });
@@ -895,6 +928,10 @@ async function formatNOAAForecast(
     const firstDay = DateTime.fromISO(periods[0].startTime, { zone: timezone });
     output += formatNextQuarters(nextMoonQuarters(firstDay), timezone);
     output += `\n`;
+  }
+
+  if (granularity === 'hourly') {
+    output += renderThermalStressByDay(thermalLines, timezone);
   }
 
   output += `---\n`;
@@ -1222,20 +1259,7 @@ async function formatOpenMeteoForecast(
 
     // Hourly has no day headings, so every qualifying day's lines go in one block,
     // covering the whole requested range, not only the hours the display cap shows.
-    if (thermalLines.size > 0) {
-      output += `**Heat and cold stress by day (estimates):**\n`;
-      for (const [date, text] of thermalLines) {
-        const label = DateTime.fromISO(date, { zone: forecast.timezone }).toLocaleString({
-          weekday: 'long',
-          month: 'long',
-          day: 'numeric',
-        });
-        for (const line of text.split('\n').filter((l) => l.length > 0)) {
-          output += `- **${label}:** ${line}\n`;
-        }
-      }
-      output += `\n`;
-    }
+    output += renderThermalStressByDay(thermalLines, forecast.timezone);
   } else if (forecast.daily) {
     // Format daily data with sunrise/sunset
     const daily = forecast.daily;
