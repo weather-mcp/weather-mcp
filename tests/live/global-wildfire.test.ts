@@ -245,9 +245,21 @@ describe('Global wildfire integration — mocked CSV shapes end-to-end (determin
 
 describe('Global wildfire integration — live keyless smoke test (skips only on a FIRMS transport failure)', () => {
   it('fetches real FIRMS keyless data for a small regional file (Vienna, Austria) through the real handler', async () => {
-    // A completely unspied FIRMSService — real axios, real network, no
-    // FIRMS_MAP_KEY needed (keyless flat-file path, no secret needed).
-    const firmsService = new FIRMSService();
+    // A real FIRMSService — real axios, real network. `mapKey: ''` forces the keyless flat-file
+    // path even when FIRMS_MAP_KEY is exported in the shell running the live suite.
+    const firmsService = new FIRMSService({ mapKey: '' });
+    // Call-through spy: the handler renders only the first product's rejection, so record every
+    // one, and let a non-transport sibling fail the test even when the first one would skip (G9).
+    const rejections: unknown[] = [];
+    const realGetDetectionsByRegion = firmsService.getDetectionsByRegion.bind(firmsService);
+    vi.spyOn(firmsService, 'getDetectionsByRegion').mockImplementation(async (...args) => {
+      try {
+        return await realGetDetectionsByRegion(...args);
+      } catch (error) {
+        rejections.push(error);
+        throw error;
+      }
+    });
     const nominatimService = makeNominatimFake('at'); // Austria — avoids a live Nominatim dependency
 
     const result = await handleGetWildfireInfo(
@@ -263,9 +275,15 @@ describe('Global wildfire integration — live keyless smoke test (skips only on
     // `Error details:` line. Classify that rendered detail with the same exact-string
     // classifier the other live tests use (G9). Only a FIRMS transport failure skips; any
     // other error fails red below, with the rendered detail in view.
+    // Any product rejection that is not a transport failure fails the test, whether or not a
+    // sibling product answered (a partial report would otherwise hide it).
+    const regression = rejections.find(error => !isFirmsTransportFailure(error));
+    if (regression !== undefined) {
+      throw regression;
+    }
     if (result.isError === true) {
       const detail = /Error details: (.*)/.exec(result.content[0]?.text ?? '')?.[1];
-      if (detail !== undefined && isFirmsTransportFailure(new Error(detail))) {
+      if (rejections.length > 0 && detail !== undefined && isFirmsTransportFailure(new Error(detail))) {
         console.warn('\n=== Live FIRMS keyless smoke test skipped (FIRMS transport failure) ===\n', detail);
         return;
       }

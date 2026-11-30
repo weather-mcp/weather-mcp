@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+When NASA's satellite fire service was busy or briefly down, `get_wildfire_info` said only that it "returned an error response", the same words it used for answers that will never succeed. It now says when trying again later is likely to work.
+
+### Fixed
+
+- **FIRMS rate limits and server errors now say so.** When no NASA FIRMS product answered `get_wildfire_info`'s satellite path, a rate limit (HTTP 429) and a 500, 502 or 504 server error all read `FIRMS service returned an error response.`, the same text as a forbidden answer or a redirect, so the reader could not tell that trying again later might work. A 429 now reads `FIRMS service rate limit reached. Please try again later.` and every 5xx reads `FIRMS service is temporarily unavailable. Please try again later.`, the text a 503 already had. A 403 and a redirect keep the old text, because trying again does not fix them. A partial answer, where one satellite answers and the other fails, is unchanged. (`src/services/firms.ts`)
+
 ## [1.52.0] - 2026-11-30
 
 Current conditions said nothing about the snow lying in the mountains, the question behind backcountry trips, ski days and spring runoff in the western US and Alaska. Near an automated SNOTEL site, `get_current_conditions` now ends with that site's snowpack against its own median.
