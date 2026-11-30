@@ -15,7 +15,6 @@ import { OpenMeteoService } from '../../src/services/openmeteo.js';
 // Private members reached by name through the class, so a rename fails the typecheck.
 type OpenMeteoPrivate = {
   makeRequestToForecast: (...args: Parameters<OpenMeteoService['makeRequestToForecast']>) => Promise<unknown>;
-  makeRequestToFlood: (...args: Parameters<OpenMeteoService['makeRequestToFlood']>) => Promise<unknown>;
   makeRequestToMarine: (...args: Parameters<OpenMeteoService['makeRequestToMarine']>) => Promise<unknown>;
   makeRequestToAirQuality: (...args: Parameters<OpenMeteoService['makeRequestToAirQuality']>) => Promise<unknown>;
 };

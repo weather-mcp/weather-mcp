@@ -8,11 +8,7 @@ import { DataNotFoundError, InvalidLocationError } from '../../src/errors/ApiErr
 // Private members reached by name through the class, so a rename fails the typecheck.
 type OpenMeteoPrivate = {
   makeRequestToForecast: (...args: Parameters<OpenMeteoService['makeRequestToForecast']>) => Promise<unknown>;
-  makeRequestToEnsemble: (...args: Parameters<OpenMeteoService['makeRequestToEnsemble']>) => Promise<unknown>;
-  makeRequest: (...args: Parameters<OpenMeteoService['makeRequest']>) => Promise<unknown>;
   cache: OpenMeteoService['cache'];
-  ensembleClient: OpenMeteoService['ensembleClient'];
-  forecastClient: OpenMeteoService['forecastClient'];
 };
 
 /**
