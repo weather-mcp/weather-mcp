@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Heat-stress and frostbite lines on US forecasts served by NOAA.** Since 1.41.0 a forecast day that reaches heat stress or frostbite risk has carried a line saying so, but only on the Open-Meteo path, so most US forecasts never showed one. NOAA-served forecasts now do. The estimate uses the National Weather Service grid's own hourly temperature, humidity, wind and sky cover, so it cannot disagree with the NOAA high above it. The frostbite line uses the wind chill NWS publishes where it publishes one. On a daily forecast the line sits under the day's first period. On an hourly forecast the lines are gathered by day after the hourly rows. No extra request is made while caching is on, and nothing changes on a mild forecast. The lines stay out of `get_weather_summary`, and their absence is not an all-clear.
+
 ## [1.44.1] - 2026-11-29
 
 A maintenance release with no change to anything the server does. A type error in a test file used to pass every check; now it fails the build gate.

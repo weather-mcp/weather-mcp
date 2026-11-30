@@ -269,7 +269,7 @@ reason it strips `compare_models`.
 - Model agreement/divergence instead of a single forecast (when `compare_models=true`)
 - Per-day ensemble confidence, interquartile bands, and wet-member fractions instead of a single forecast (when `ensemble_spread=true`)
 - Snow and ice accumulation forecasts (when available)
-- Per-day heat-stress and frostbite lines, automatically, on the Open-Meteo forecast path (see [Forecast heat stress and frostbite](#forecast-heat-stress-and-frostbite))
+- Per-day heat-stress and frostbite lines, automatically, on both the NOAA and Open-Meteo forecast paths (see [Forecast heat stress and frostbite](#forecast-heat-stress-and-frostbite))
 - A precipitation-type line, automatically, on Open-Meteo forecast days with snow or a freezing-drizzle / freezing-rain weather code (see [Precipitation type line](#precipitation-type-line))
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NWS forecast discussion (when `include_discussion=true`)
@@ -1277,16 +1277,24 @@ or frostbite risk. There is no parameter, and nothing is shown in moderate weath
   `get_current_conditions`). They are estimates with project-heuristic bands, not agency ratings.
 - **The sun.** The WBGT estimate assumes full sun. When the worst hour is at night or under a
   forecast overcast sky, the line says so, because actual heat stress is then likely lower.
-- **Where.** Only on the Open-Meteo forecast path: points outside the US, `source="openmeteo"`, and
-  a US point that NOAA declines and Open-Meteo answers. US forecasts served by NOAA do not show the
-  lines yet, and neither do `compare_models`, `ensemble_spread`, `granularity="minutely"`, the
-  met.no fallback or `get_weather_summary`. With `granularity="hourly"` the lines are gathered in one
-  block, by day, after the hourly rows.
+- **Where.** On both forecast paths: NOAA (US points, `source="noaa"`) and Open-Meteo (points
+  outside the US, `source="openmeteo"`, and a US point that NOAA declines). On a NOAA daily forecast
+  a day's lines sit beneath that day's first period. `compare_models`, `ensemble_spread`,
+  `granularity="minutely"`, the met.no fallback and `get_weather_summary` do not show them. With
+  `granularity="hourly"` the lines are gathered in one block, by day, after the hourly rows, on both
+  paths.
+- **Inputs on the NOAA path.** The NWS grid's own hourly temperature, humidity, wind and sky cover,
+  from the gridpoint data the forecast already reads, so the line cannot disagree with the NOAA high
+  above it. The frostbite line bands off NWS's published wind chill where the grid publishes it for
+  that day, and computes it from temperature and wind otherwise. NWS publishes the air temperature
+  as the wind chill in calm hours, so a calm NOAA hour reads "wind chill".
 - **Cost.** A day is considered only when its forecast high is at least 79 °F or its low is at most
-  19 °F. Otherwise no extra request is made. When a day qualifies, one hourly request supplies the
-  inputs.
+  19 °F (on a NOAA forecast, a qualifying night also covers the next morning). Otherwise no extra
+  work is done. When a day qualifies, the Open-Meteo path makes one hourly request; the NOAA path
+  reuses the gridpoint data it already fetches, so it adds no request while caching is on.
 - **Absence is not an all-clear.** The lines are positive assertions only. If the hourly request
-  fails, the forecast renders without them, and nothing says so.
+  (Open-Meteo) or the gridpoint read (NOAA) fails, the forecast renders without them, and nothing
+  says so.
 
 ## Precipitation type line
 
