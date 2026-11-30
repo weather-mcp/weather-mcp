@@ -80,6 +80,7 @@ type Target = {
   name: string;
   tooLarge: string;
   redirect: string;
+  generic?: string;
   make: () => { client: Client; call: () => Promise<unknown> };
 };
 
@@ -88,6 +89,7 @@ const TARGETS: Target[] = [
     name: 'NOAA client',
     tooLarge: 'NOAA response too large',
     redirect: 'NOAA returned status 301',
+    generic: 'NOAA API request failed',
     make: () => {
       const s = new NOAAService();
       return { client: clientOf(s, 'client'), call: () => s.getPointData(DENVER.lat, DENVER.lon) };
@@ -97,6 +99,7 @@ const TARGETS: Target[] = [
     name: 'NOAA nwpsClient',
     tooLarge: 'NOAA response too large',
     redirect: 'NOAA returned status 301',
+    generic: 'NOAA API request failed',
     make: () => {
       const s = new NOAAService();
       return { client: clientOf(s, 'nwpsClient'), call: () => s.getNWPSGauge('TOPK1') };
@@ -106,6 +109,7 @@ const TARGETS: Target[] = [
     name: 'Open-Meteo archive client',
     tooLarge: 'Open-Meteo response too large',
     redirect: 'Open-Meteo returned status 301',
+    generic: 'Open-Meteo API request failed',
     make: () => {
       const s = new OpenMeteoService();
       return {
@@ -118,6 +122,7 @@ const TARGETS: Target[] = [
     name: 'Open-Meteo forecast client',
     tooLarge: 'Open-Meteo response too large',
     redirect: 'Open-Meteo returned status 301',
+    generic: 'Open-Meteo API request failed',
     make: () => {
       const s = new OpenMeteoService();
       return { client: clientOf(s, 'forecastClient'), call: () => s.getForecast(DENVER.lat, DENVER.lon) };
@@ -198,7 +203,12 @@ describe('upstream bounds: NOAA, Open-Meteo and Nominatim failure mapping', () =
       const result = await settleRejection(call);
       expect(result).toBeInstanceOf(ApiError);
       expect((result as ApiError).message).not.toBe(target.tooLarge);
-      expect((result as ApiError).message).toContain('stream aborted');
+      if (target.generic !== undefined) {
+        expect((result as ApiError).message).toBe(target.generic);
+        expect((result as ApiError).message).not.toContain('stream aborted');
+      } else {
+        expect((result as ApiError).message).toContain('stream aborted');
+      }
       expect((result as ApiError).isRetryable).toBe(true);
     });
   });

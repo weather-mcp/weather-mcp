@@ -23,7 +23,7 @@ import { Cache } from '../utils/cache.js';
 import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
-import { logger } from '../utils/logger.js';
+import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
@@ -137,8 +137,9 @@ export interface NOAAServiceConfig {
  * attempt. `handleError` has classified every axios failure by the time the
  * ladder sees it, so this reads the class, never `error.message` — the typed
  * messages match no substring the old test looked for, so nothing was ever
- * retried (G129). A timeout is not retried: it has already spent
- * `API_TIMEOUT_MS`, so a second attempt ends past the MCP SDK's 60 s budget.
+ * retried (G129). The deadline (`ECONNABORTED`) is not retried: it has already spent
+ * `API_TIMEOUT_MS`, so a second attempt ends past the MCP SDK's 60 s budget. A connect
+ * timeout (`ETIMEDOUT`) is a connection failure and is retried.
  * Twin of `isTransientFailure` in `openmeteo.ts`, deliberately not shared.
  */
 function isTransientFailure(error: unknown): boolean {
@@ -227,7 +228,9 @@ export class NOAAService {
   }
 
   /**
-   * Handle API errors with retry logic and helpful status information
+   * Handle API errors with retry logic and helpful status information. Every transport message is
+   * fixed text; a timeout other than the `ECONNABORTED` deadline is unavailability; the body may be
+   * JSON `null`; upstream text (`detail`) reaches the log only under `LOG_PII`. The thrown errors keep it.
    */
   private async handleError(error: AxiosError): Promise<never> {
     // An oversize answer, checked *before* the `response` branch: the rejection carries no `response`
@@ -260,7 +263,7 @@ export class NOAAService {
         );
       }
 
-      const data = error.response.data as NOAAErrorResponse;
+      const data = (error.response.data ?? {}) as NOAAErrorResponse;
 
       // Rate limit error - suggest retry
       if (status === 429) {
@@ -290,7 +293,7 @@ export class NOAAService {
         this.warnOrRecord(rejected, 'Invalid request parameters', {
           service: 'NOAA',
           status,
-          detail: data.detail || data.title,
+          ...(isPiiLoggingEnabled() ? { detail: data.detail || data.title } : {}),
           securityEvent: true
         });
         throw rejected;
@@ -308,17 +311,18 @@ export class NOAAService {
     }
 
     // The shared set names "connection failed before any answer"; retry stays this service's own decision
-    // (isTransientFailure), and every code in the set is retried because none is ECONNABORTED.
-    if (isConnectionFailureCode(error.code)) {
+    // (isTransientFailure), and every code in the set is retried because none is ECONNABORTED. A connect
+    // timeout (ETIMEDOUT) is placed here too: the set leaves timeouts out on purpose, and it is retried.
+    if (error.code === 'ETIMEDOUT' || isConnectionFailureCode(error.code)) {
       throw new ServiceUnavailableError('NOAA', error);
     }
 
     // Generic error
     throw new ApiError(
-      `NOAA API request failed: ${error.message}`,
+      'NOAA API request failed',
       500,
       'NOAA',
-      `Request failed: ${error.message}`,
+      'Request failed before NOAA answered.',
       ['https://weather-gov.github.io/api/reporting-issues'],
       true
     );
