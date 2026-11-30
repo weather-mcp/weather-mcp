@@ -182,11 +182,12 @@ describe('upstream bounds: METAR, ACIS and geocoding failure mapping', () => {
       expect(adapter.calls()).toBe(1);
     });
 
-    it('control: a 500 with a message body still forwards that message', async () => {
+    it('a 500 with a message body throws the fixed status text, not the body', async () => {
       const { client, call } = make();
       scriptAdapter(client, { status: 500, data: { message: 'backend down' } });
       const result = await settleRejection(call);
-      expect((result as Error).message).toBe('backend down');
+      expect((result as Error).message).toBe('ACIS API returned status 500');
+      expect((result as Error).message).not.toContain('backend down');
     });
 
     it('control: ENOTFOUND keeps its existing mapping', async () => {
@@ -196,11 +197,12 @@ describe('upstream bounds: METAR, ACIS and geocoding failure mapping', () => {
       expect((result as Error).message).toBe('Unable to connect to ACIS API');
     });
 
-    it('near-miss: ERR_BAD_RESPONSE without the maxContentLength message keeps the generic path', async () => {
+    it('near-miss: ERR_BAD_RESPONSE without the maxContentLength message takes the fixed fallback', async () => {
       const { client, call } = make();
       scriptAdapter(client, { code: AxiosError.ERR_BAD_RESPONSE, message: 'stream aborted' });
       const result = await settleRejection(call);
-      expect((result as Error).message).toBe('stream aborted');
+      expect((result as Error).message).toBe('ACIS request failed');
+      expect((result as Error).message).not.toContain('stream aborted');
     });
   });
 

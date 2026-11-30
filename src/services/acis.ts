@@ -36,6 +36,7 @@ import { getUserAgent } from '../utils/version.js';
 import { Cache } from '../utils/cache.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { CacheConfig } from '../config/cache.js';
+import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 
 export interface AcisServiceConfig {
   baseURL?: string;
@@ -241,7 +242,7 @@ export class AcisService {
       smry[0].length !== DAYS_IN_LEAP_YEAR ||
       smry[1].length !== DAYS_IN_LEAP_YEAR
     ) {
-      throw new Error(`Malformed ACIS StnData response for station ${stationId}`);
+      throw new Error('Malformed ACIS StnData response');
     }
 
     const days: DailyRecordSlot[] = [];
@@ -266,6 +267,11 @@ export class AcisService {
    * plain `Error`s — this is fine because records are garnish: every caller
    * of this service catches failures and omits the records line rather than
    * propagating them (see `src/utils/records.ts`).
+   *
+   * Every message is fixed text, or fixed text plus the numeric HTTP status.
+   * The response body and the axios message are never copied: the records
+   * line logs `error.message` at every `LOG_LEVEL`, and the live transport
+   * classifier matches exact strings.
    * @private
    */
   private async handleError(error: unknown): Promise<never> {
@@ -276,30 +282,21 @@ export class AcisService {
       }
 
       if (error.response) {
-        const status = error.response.status;
-        // A 3xx is never followed (`maxRedirects: 0`); decided before any read of the body.
-        if (status >= 300 && status < 400) {
-          throw new Error(`ACIS API returned status ${status}`);
-        }
-        const message = error.response.data?.message;
-        throw new Error(message || `ACIS API returned status ${status}`);
+        // The status alone decides the text, for a 3xx (never followed, `maxRedirects: 0`) and every
+        // other status alike. The body is never read.
+        throw new Error(`ACIS API returned status ${error.response.status}`);
       }
 
+      // Timeouts first: the shared connection-failure set leaves them out on purpose.
       if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
         throw new Error('ACIS request timed out');
       }
 
-      if (error.code === 'ENOTFOUND' || error.code === 'ECONNREFUSED') {
+      if (isConnectionFailureCode(error.code)) {
         throw new Error('Unable to connect to ACIS API');
       }
 
-      if (error.message) {
-        throw new Error(error.message);
-      }
-    }
-
-    if (error instanceof Error) {
-      throw error;
+      throw new Error('ACIS request failed');
     }
 
     throw new Error('Unknown error occurred while contacting ACIS');
@@ -308,7 +305,7 @@ export class AcisService {
 
 /** Minimal structural shape of an axios-style error, checked without `any`. */
 interface AxiosLikeError {
-  response?: { status: number; data?: { message?: string } };
+  response?: { status: number };
   code?: string;
   message?: string;
 }
