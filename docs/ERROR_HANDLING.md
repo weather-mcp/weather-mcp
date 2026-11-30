@@ -874,7 +874,9 @@ satellite's detections and one note naming each satellite left out, for example
 *… NOAA-21: request failed.* A satellite whose answer is not a FIRMS data file (an error page, an
 empty answer, or a file whose rows cannot be read) is treated like a failed request. The error block
 above appears only when no satellite answered usably. It carries the first failed satellite's fixed
-error; when that failure is an unusable HTTP 200 body, the message is
+error: a rate limit (HTTP 429) reads `FIRMS service rate limit reached. Please try again later.`, any
+5xx reads `FIRMS service is temporarily unavailable. Please try again later.`, and a 403 or a
+redirect reads `FIRMS service returned an error response.`; when that failure is an unusable HTTP 200 body, the message is
 `FIRMS returned an unexpected response.` Neither case is ever reported as "no satellite fire
 detections". When
 every satellite's feed is stale, the block carries `isError: true` and the message
