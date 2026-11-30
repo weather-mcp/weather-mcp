@@ -112,7 +112,7 @@ describe('http entry: prompts and instructions', () => {
   });
 
   it('prompts/get compare_places returns one user message', async () => {
-    const { status, body } = await rpc('prompts/get', { name: 'compare_places', arguments: { places: 'Lyon, Nice' } });
+    const { status, body } = await rpc('prompts/get', { name: 'compare_places', arguments: { place_1: 'Lyon', place_2: 'Nice' } });
     expect(status).toBe(200);
     const messages = body.result?.messages as Array<{ role: string; content: { type: string; text: string } }>;
     expect(messages).toHaveLength(1);
@@ -122,7 +122,7 @@ describe('http entry: prompts and instructions', () => {
   });
 
   it('a refused argument is HTTP 200 with JSON-RPC error -32602', async () => {
-    const { status, body } = await rpc('prompts/get', { name: 'compare_places', arguments: { places: 'Lyon' } });
+    const { status, body } = await rpc('prompts/get', { name: 'compare_places', arguments: { place_1: 'Lyon' } });
     expect(status).toBe(200);
     expect(body.result).toBeUndefined();
     expect(body.error?.code).toBe(-32602);

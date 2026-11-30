@@ -8360,6 +8360,26 @@ moved) as well as the target Berlin 1945 block. First recorded under the retired
 
 ---
 
+## G193 — A comma-separated list cannot carry place names, because place names contain commas
+
+**Trigger:** accepting several human place names in one string argument and splitting it on commas.
+
+**Rule:** give each place its own argument (or a structured, escaped form), and lock a qualified name
+such as `Washington, DC` as one item in a test.
+
+**Why:** commas are part of ordinary place labels. `Washington, DC, New York, NY` reads as two places
+to a person and becomes four strings under `.split(',')`. Three qualified names become six, and a
+2-to-5 count guard refuses them.
+
+**Verify:** `tests/unit/prompts.test.ts` "a qualified place name stays one place".
+
+**Evidence:** 2026-11-30, mcp-prompts diff review `codex-DR-C1`; `compare_places` moved from one
+`places` string to `place_1`–`place_5`.
+
+**Status:** active.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

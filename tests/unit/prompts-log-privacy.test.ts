@@ -1,7 +1,7 @@
 /**
  * Prompt arguments never reach the log (GD5 of .devdocs/plan-mcp-prompts-impl.md).
  * Method as tests/unit/log-privacy.test.ts: spy the console method the logger calls
- * (never process.stderr.write, G34), one sentinel per argument and per places entry,
+ * (never process.stderr.write, G34), one sentinel per argument,
  * served and every refusal class, at the default level and under LOG_PII=true.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -22,7 +22,7 @@ import { logger, LogLevel } from '../../src/utils/logger.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
-// One distinct sentinel per argument and per places entry (G62).
+// One distinct sentinel per argument (G62).
 const LOC = 'zqloc7731';
 const DEST = 'zqdest7732';
 const DATES = 'zqdates7733';
@@ -52,14 +52,14 @@ const EXTRA = { [UNDECLARED_KEY]: UNDECLARED_VALUE };
 const ROWS: Row[] = [
   { name: 'severe_weather_briefing', args: { location: LOC, ...EXTRA }, refused: false, prompt: 'severe_weather_briefing', argKeys: ['location'] },
   { name: 'trip_weather_check', args: { destination: DEST, dates: DATES, ...EXTRA }, refused: false, prompt: 'trip_weather_check', argKeys: ['dates', 'destination'] },
-  { name: 'compare_places', args: { places: `${P1}, ${P2}, ${P3}`, ...EXTRA }, refused: false, prompt: 'compare_places', argKeys: ['places'] },
+  { name: 'compare_places', args: { place_1: P1, place_2: P2, place_3: P3, ...EXTRA }, refused: false, prompt: 'compare_places', argKeys: ['place_1', 'place_2', 'place_3'] },
   { name: 'no_such_prompt', args: { location: LOC, ...EXTRA }, refused: true, prompt: 'unknown', argKeys: [] },
   { name: 'trip_weather_check', args: { dates: DATES, ...EXTRA }, refused: true, prompt: 'trip_weather_check', argKeys: ['dates'], argument: 'destination' },
   { name: 'severe_weather_briefing', args: { location: `${LOC}\u0007`, ...EXTRA }, refused: true, prompt: 'severe_weather_briefing', argKeys: ['location'], argument: 'location' },
   { name: 'severe_weather_briefing', args: { location: LOC + 'x'.repeat(500), ...EXTRA }, refused: true, prompt: 'severe_weather_briefing', argKeys: ['location'], argument: 'location' },
-  { name: 'compare_places', args: { places: `${P1}, , ${P2}`, ...EXTRA }, refused: true, prompt: 'compare_places', argKeys: ['places'], argument: 'places' },
-  { name: 'compare_places', args: { places: P1, ...EXTRA }, refused: true, prompt: 'compare_places', argKeys: ['places'], argument: 'places' },
-  { name: 'compare_places', args: { places: `${P1}, ${P2}, ${P3}, a, b, c`, ...EXTRA }, refused: true, prompt: 'compare_places', argKeys: ['places'], argument: 'places' }
+  { name: 'compare_places', args: { place_1: P1, place_2: `${P2}\u0007`, ...EXTRA }, refused: true, prompt: 'compare_places', argKeys: ['place_1', 'place_2'], argument: 'place_2' },
+  { name: 'compare_places', args: { place_1: P1, ...EXTRA }, refused: true, prompt: 'compare_places', argKeys: ['place_1'], argument: 'place_2' },
+  { name: 'compare_places', args: { place_1: P1, place_2: `${P2}${'x'.repeat(101)}`, place_3: P3, ...EXTRA }, refused: true, prompt: 'compare_places', argKeys: ['place_1', 'place_2', 'place_3'], argument: 'place_2' }
 ];
 
 describe('prompt log privacy', () => {

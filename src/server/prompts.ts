@@ -45,10 +45,7 @@ interface PromptSpec {
   render: (values: Readonly<Record<string, string | undefined>>) => string;
 }
 
-const PLACES_RAW_MAX = 600;
-const PLACE_ENTRY_MAX = 100;
-const PLACES_MIN = 2;
-const PLACES_MAX = 5;
+const PLACE_MAX = 100;
 
 const ALERTS_REPORTING =
   'Report the get_alerts result first and in substance as returned, including any coverage or ' +
@@ -100,19 +97,20 @@ const PROMPTS: readonly PromptSpec[] = [
     name: 'compare_places',
     title: 'Compare places',
     description: 'The forecast for 2 to 5 places, compared like for like.',
-    args: [
-      {
-        name: 'places',
-        description: 'Two to five places, separated by commas (saved aliases or place names).',
-        required: true,
-        max: PLACES_RAW_MAX,
-      },
-    ],
+    // One argument per place: a place name can contain a comma ("Washington, DC"), so a single
+    // comma-separated string cannot carry a list of them.
+    args: [1, 2, 3, 4, 5].map((n) => ({
+      name: `place_${n}`,
+      description: n <= 2 ? `Place ${n}: a saved alias or a place name.` : `Optional place ${n}: a saved alias or a place name.`,
+      required: n <= 2,
+      max: PLACE_MAX,
+    })),
     requiredTools: ['get_forecast'],
     render: (v) => {
-      const list = (v.places ?? '')
-        .split(',')
-        .map((p) => JSON.stringify(p.trim()))
+      const list = [1, 2, 3, 4, 5]
+        .map((n) => v[`place_${n}`])
+        .filter((p): p is string => p !== undefined)
+        .map((p) => JSON.stringify(p))
         .join(', ');
       return (
         `Compare the weather forecast for these places: ${list}. ` +
@@ -202,18 +200,6 @@ export function getPrompt(
     }
     if (codePoints(value) > arg.max) {
       refuse(`Argument "${arg.name}" is longer than ${arg.max} characters.`, arg.name);
-    }
-    if (spec.name === 'compare_places' && arg.name === 'places') {
-      const entries = value.split(',').map((e) => e.trim());
-      if (entries.some((e) => e.length === 0)) {
-        refuse('Argument "places" has an empty entry.', 'places');
-      }
-      if (entries.some((e) => codePoints(e) > PLACE_ENTRY_MAX)) {
-        refuse(`Argument "places" is longer than ${PLACE_ENTRY_MAX} characters.`, 'places');
-      }
-      if (entries.length < PLACES_MIN || entries.length > PLACES_MAX) {
-        refuse(`Argument "places" must list ${PLACES_MIN} to ${PLACES_MAX} places, separated by commas.`, 'places');
-      }
     }
     values[arg.name] = value;
   }

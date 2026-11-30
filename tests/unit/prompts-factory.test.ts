@@ -71,7 +71,7 @@ describe('prompts from the factory (ENABLED_TOOLS=standard)', () => {
   it.each([
     ['severe_weather_briefing', { location: 'Paris' }],
     ['trip_weather_check', { destination: 'Paris', dates: 'next week' }],
-    ['compare_places', { places: 'Lyon, Nice' }],
+    ['compare_places', { place_1: 'Lyon', place_2: 'Nice' }],
   ])('%s returns the pure module output as one user message', async (name, args) => {
     const result = await client.getPrompt({ name, arguments: args });
     expect(result.messages).toHaveLength(1);
@@ -82,7 +82,7 @@ describe('prompts from the factory (ENABLED_TOOLS=standard)', () => {
   it.each([
     ['severe_weather_briefing', {}, 'Missing required argument "location".', 'location'],
     ['trip_weather_check', { destination: 'x'.repeat(201) }, 'Argument "destination" is longer than 200 characters.', 'destination'],
-    ['compare_places', { places: 'Lyon' }, 'Argument "places" must list 2 to 5 places, separated by commas.', 'places'],
+    ['compare_places', { place_1: 'Lyon' }, 'Missing required argument "place_2".', 'place_2'],
     ['nope', {}, 'Unknown prompt.', 'name'],
   ])('%s with a fault arrives as -32602 with the fixed detail', async (name, args, detail, argument) => {
     const error = await refusal(name, args as Record<string, string>);

@@ -1490,7 +1490,7 @@ tools to call and how to report. It calls no tool and makes no upstream request 
 |---|---|---|
 | `severe_weather_briefing` | `location` (required, up to 200 characters) | `get_alerts`, then `get_forecast` |
 | `trip_weather_check` | `destination` (required, up to 200), `dates` (optional, up to 100; blank counts as absent) | `get_forecast`, `get_alerts` |
-| `compare_places` | `places` (required, 2 to 5 comma-separated entries, each up to 100, up to 600 in all) | `get_forecast`, once per place |
+| `compare_places` | `place_1`, `place_2` (required), `place_3` to `place_5` (optional), each up to 100 characters; one argument per place, so a name with a comma such as "Washington, DC" stays one place | `get_forecast`, once per place |
 
 - **What the briefing tells the model.** Report the `get_alerts` result first and as returned,
   including any not-covered note. Say there are no active warnings only if `get_alerts` returned that
@@ -1500,7 +1500,7 @@ tools to call and how to report. It calls no tool and makes no upstream request 
 - **Filtering.** A prompt is listed only when every tool it directs is enabled. With
   `ENABLED_TOOLS=all,-alerts`, only `compare_places` is listed; asking for one of the others is
   refused.
-- **Refusals.** A missing, blank, too long, or wrongly split argument, a control or formatting
+- **Refusals.** A missing, blank or too long argument, a control or formatting
   character, an unknown prompt name, or a prompt whose tool is disabled is refused with JSON-RPC
   invalid params (`-32602`). The refusal names the argument and never repeats its value. A
   non-string value is rejected earlier by the protocol layer (`-32603`).

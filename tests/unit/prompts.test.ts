@@ -57,7 +57,7 @@ describe('wording lock (no tool is said to check, monitor, guarantee or ensure)'
     strings.push(text('severe_weather_briefing', { location: 'Paris' }));
     strings.push(text('trip_weather_check', { destination: 'Paris', dates: 'next week' }));
     strings.push(text('trip_weather_check', { destination: 'Paris' }));
-    strings.push(text('compare_places', { places: 'Lyon, Nice' }));
+    strings.push(text('compare_places', { place_1: 'Lyon', place_2: 'Nice' }));
     for (const s of strings) expect(s).not.toMatch(BANNED);
   });
 });
@@ -91,9 +91,20 @@ describe('prompt text', () => {
   });
 
   it('compare: each place appears once, in order, JSON-quoted, for 2 and 5 places', () => {
-    expect(text('compare_places', { places: 'Lyon, Nice' })).toContain('these places: "Lyon", "Nice".');
-    const five = text('compare_places', { places: 'A, B, C, D, E' });
+    expect(text('compare_places', { place_1: 'Lyon', place_2: 'Nice' })).toContain('these places: "Lyon", "Nice".');
+    const five = text('compare_places', { place_1: 'A', place_2: 'B', place_3: 'C', place_4: 'D', place_5: 'E' });
     expect(five).toContain('these places: "A", "B", "C", "D", "E".');
+  });
+
+  it('compare: a qualified place name stays one place (diff review codex-DR-C1)', () => {
+    const t = text('compare_places', { place_1: 'Washington, DC', place_2: 'New York, NY' });
+    expect(t).toContain('these places: "Washington, DC", "New York, NY".');
+    expect(t.split('"Washington, DC"')).toHaveLength(2);
+    expect(t.split('"New York, NY"')).toHaveLength(2);
+  });
+
+  it('compare: blank optional places are absent, and the order follows the argument numbers', () => {
+    expect(text('compare_places', { place_1: 'A', place_2: 'B', place_3: '  ', place_5: 'E' })).toContain('these places: "A", "B", "E".');
   });
 
   it('a value containing a quote is escaped by JSON.stringify', () => {
@@ -158,13 +169,16 @@ describe('refusals', () => {
   });
 
   it.each([
-    ['1 entry', 'Lyon', 'Argument "places" must list 2 to 5 places, separated by commas.'],
-    ['6 entries', 'A, B, C, D, E, F', 'Argument "places" must list 2 to 5 places, separated by commas.'],
-    ['an empty entry', 'a,,b', 'Argument "places" has an empty entry.'],
-    ['a 101-point entry', `Lyon, ${'y'.repeat(101)}`, 'Argument "places" is longer than 100 characters.'],
-    ['raw 601', `Lyon, ${'z'.repeat(595)}`, 'Argument "places" is longer than 600 characters.'],
-  ])('places: %s', (_label, value, detail) => {
-    expectRefusal(refusal('compare_places', { places: value }), detail, 'places');
+    ['place_2 missing', { place_1: 'Lyon' }, 'Missing required argument "place_2".', 'place_2'],
+    ['place_1 blank', { place_1: '  ', place_2: 'Nice' }, 'Missing required argument "place_1".', 'place_1'],
+    ['a 101-point place', { place_1: 'Lyon', place_2: `${SENTINEL}${'y'.repeat(101 - SENTINEL.length)}` }, 'Argument "place_2" is longer than 100 characters.', 'place_2'],
+    ['a control character in an optional place', { place_1: 'A', place_2: 'B', place_4: `${SENTINEL}${BEL}` }, 'Argument "place_4" contains a control or formatting character.', 'place_4'],
+  ])('compare: %s', (_label, args, detail, argument) => {
+    expectRefusal(refusal('compare_places', args), detail, argument);
+  });
+
+  it('compare: a sixth place is an undeclared key and is ignored', () => {
+    expect(text('compare_places', { place_1: 'A', place_2: 'B', place_6: 'F' })).toContain('these places: "A", "B".');
   });
 
   it('a refusal never echoes the offending value', () => {
