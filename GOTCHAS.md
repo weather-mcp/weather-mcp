@@ -8309,6 +8309,57 @@ marked error reaches the caller.
 forecast-shared `/points` route went from 5 lines to 4, not 1.
 
 **Status:** active. The NOAA ladder now coalesces (`5525ec9`): `withRetry` collects `handleError`'s warns in a per-ladder `AsyncLocalStorage` scope and writes one line (the last record, with `attempts` and `recovered`). It marks the escaping error only when that line is its own. The rule still binds Open-Meteo's twin ladder and any new retried path.
+## G191 — An `McpError` a server handler throws arrives prefixed twice at an SDK client
+
+**Trigger:** asserting on the message of an error a request handler throws, through an SDK `Client`
+or over raw JSON-RPC.
+
+**Rule:** pin `code` and `data`, and pin the message only in the form that path produces. In SDK
+1.32.2 `new McpError(code, detail)` sets `.message` to `MCP error ${code}: ${detail}`
+(`types.js:2029-2034`). The server sends that `.message` as the JSON-RPC `error.message`
+(`protocol.js:426-427`), so a raw HTTP client sees it single-prefixed. An SDK `Client` then builds a
+second `McpError` from it (`protocol.js:485`), so it reads
+`MCP error -32602: MCP error -32602: <detail>`. A plain `Error` a handler throws arrives as `-32603`,
+and so does a request the SDK's own schema rejects before the handler runs (a non-string prompt
+argument).
+
+**Why:** a plan that pins "the fixed text" cannot pass, and a builder chasing the literal drops
+`McpError` or overrides `.message`. That loses the code the client needs.
+
+**Verify:** `tests/unit/prompts.test.ts` (single-prefixed, the pure module),
+`tests/unit/prompts-factory.test.ts` (double-prefixed through a `Client`; `-32603` for a non-string
+argument), `tests/integration/http-prompts.test.ts` (raw HTTP, `error.code` only).
+
+**Evidence:** 2026-11-30, mcp-prompts plan triage `codex-R2`, built as `a97ebbc` and `10573d8`.
+
+**Status:** active.
+
+---
+
+## G192 — A filtered `npm run examples` re-captures every block in that file and rewrites the stamp
+
+**Trigger:** regenerating one example capture with `npm run examples -- <file>` after an output
+change.
+
+**Rule:** treat a filtered capture as a whole-file capture. Diff the file against a pre-run copy,
+keep only the target block's lines, and restore everything else, the file stamp included, so the
+file's date still describes the restored blocks.
+
+**Why:** the filter selects the file, not the block. Every block in it is re-captured live, and
+`spliceStamp` (`scripts/capture-examples.mjs:354`, applied unconditionally at `:515`) rewrites the
+file-level capture stamp.
+
+**Evidence:** 2026-11-30, degree-days T4 (`09a659d`): `npm run examples -- historical-climate`
+re-captured the live `chicago-normals` block (today's observation, normals source and records all
+moved) as well as the target Berlin 1945 block. First recorded under the retired G86 by mistake
+(`5c32a81`); moved here.
+
+**Verify:** `grep -n 'spliceStamp' scripts/capture-examples.mjs` still shows the unconditional call.
+
+**Status:** active.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
@@ -8419,33 +8470,6 @@ for lightning, now on a second tool. Related: [G10] (the same
 dotenv-cwd hazard, inverted), [G19] (the check this defeats). Lint candidate — a
 probe helper that always spawns from a clean temp cwd would close it
 mechanically.
-
----
-
-## G191 — An `McpError` a server handler throws arrives prefixed twice at an SDK client
-
-**Trigger:** asserting on the message of an error a request handler throws, through an SDK `Client`
-or over raw JSON-RPC.
-
-**Rule:** pin `code` and `data`, and pin the message only in the form that path produces. In SDK
-1.32.2 `new McpError(code, detail)` sets `.message` to `MCP error ${code}: ${detail}`
-(`types.js:2029-2034`). The server sends that `.message` as the JSON-RPC `error.message`
-(`protocol.js:426-427`), so a raw HTTP client sees it single-prefixed. An SDK `Client` then builds a
-second `McpError` from it (`protocol.js:485`), so it reads
-`MCP error -32602: MCP error -32602: <detail>`. A plain `Error` a handler throws arrives as `-32603`,
-and so does a request the SDK's own schema rejects before the handler runs (a non-string prompt
-argument).
-
-**Why:** a plan that pins "the fixed text" cannot pass, and a builder chasing the literal drops
-`McpError` or overrides `.message`. That loses the code the client needs.
-
-**Verify:** `tests/unit/prompts.test.ts` (single-prefixed, the pure module),
-`tests/unit/prompts-factory.test.ts` (double-prefixed through a `Client`; `-32603` for a non-string
-argument), `tests/integration/http-prompts.test.ts` (raw HTTP, `error.code` only).
-
-**Evidence:** 2026-11-30, mcp-prompts plan triage `codex-R2`, built as `a97ebbc` and `10573d8`.
-
-**Status:** active.
 
 ---
 
@@ -8690,13 +8714,6 @@ diff review, deferred at triage and dispositioned at `/release` v1.29.0 as
 **ship as captured**. `git show v1.28.1:src/handlers/forecastHandler.ts` still
 reads the dead `properties.updated`, so the two files stamped `v1.28.1` quote
 output that tag cannot render; the other seven read `v1.25.18`.
-
-**A filtered capture is not a one-block capture.** 2026-11-30, degree-days T4 (`09a659d`):
-`npm run examples -- historical-climate` re-captured every block in that file, the live
-`chicago-normals` one included (today's observation, normals source and records all moved), and
-`spliceStamp` (`scripts/capture-examples.mjs:354`, applied unconditionally at `:515`) rewrote the
-file stamp. To land one block's change, diff the file against a pre-run copy and keep only that
-block's lines; restore the stamp with the restored blocks so the file's date still describes them.
 
 **Status:** retired. Related: [G12] (the doc anchors a release rewrites),
 [G11] (read the real output). Not lintable — the stamp is honest about capture
