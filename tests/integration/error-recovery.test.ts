@@ -180,7 +180,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
         timezone: 'auto'
       }));
 
-      const params = makeRequestSpy.mock.calls[0][1];
+      const params = makeRequestSpy.mock.calls[0][1] as Record<string, string | number>;
       expect(params.hourly).toBeDefined();
       expect(params.hourly).toContain('temperature_2m');
       expect(params.hourly).toContain('wind_speed_10m');
@@ -196,7 +196,7 @@ describe('Error Recovery - OpenMeteo Service', () => {
 
       await service.getHistoricalWeather(37.7749, -122.4194, '2024-01-01', '2024-01-02', false);
 
-      const params = makeRequestSpy.mock.calls[0][1];
+      const params = makeRequestSpy.mock.calls[0][1] as Record<string, string | number>;
       expect(params.daily).toBeDefined();
       expect(params.daily).toContain('temperature_2m_max');
       expect(params.daily).toContain('temperature_2m_min');
