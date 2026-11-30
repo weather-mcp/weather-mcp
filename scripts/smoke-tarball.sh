@@ -33,7 +33,8 @@ fi
 BIN="$WORK/consumer/node_modules/.bin"
 
 # shellcheck disable=SC2207
-BASIC=($(node -e "import(require('node:url').pathToFileURL(process.argv[1]).href).then(m => console.log(m.basicPresetNames().join(' ')))" "$ROOT/scripts/lib/derived-facts.mjs"))
+# The path travels in the environment, not argv: derived-facts.mjs treats argv[1] naming itself as a CLI run.
+BASIC=($(DERIVED_FACTS="$ROOT/scripts/lib/derived-facts.mjs" node -e "import(require('node:url').pathToFileURL(process.env.DERIVED_FACTS).href).then(m => console.log(m.basicPresetNames().join(' ')))"))
 
 set +e
 STDIO_OUT=$(env -i PATH="$PATH" HOME="$WORK/home" ENABLED_TOOLS=basic \
