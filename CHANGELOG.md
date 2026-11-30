@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.52.3] - 2026-11-30
+
 When the US temperature-records service could not be reached or answered badly, the server's log could pick up text from that service, from the network library, or the weather station's id. The log line is now always fixed text.
 
 ### Security
@@ -2891,7 +2893,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.3...HEAD
+[1.52.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.2...v1.52.3
 [1.52.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.1...v1.52.2
 [1.52.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.0...v1.52.1
 [1.52.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.51.0...v1.52.0
