@@ -306,3 +306,25 @@ export async function resolveNoaaForecastThermalStress(
     return new Map();
   }
 }
+
+/**
+ * The hourly forecast's thermal-stress block: hourly output has no day headings, so
+ * every qualifying day's lines go in one block. Shared by both forecast paths.
+ * Returns '' for an empty map.
+ */
+export function renderThermalStressByDay(lines: Map<string, string>, timeZone: string | undefined): string {
+  if (lines.size === 0) return '';
+  let output = `**Heat and cold stress by day (estimates):**\n`;
+  for (const [date, text] of lines) {
+    const label = DateTime.fromISO(date, { zone: timeZone }).toLocaleString({
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+    });
+    for (const line of text.split('\n').filter((l) => l.length > 0)) {
+      output += `- **${label}:** ${line}\n`;
+    }
+  }
+  output += `\n`;
+  return output;
+}

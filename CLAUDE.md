@@ -55,8 +55,9 @@ src/
 │   │                                #   silent omit + one log line per failed day (the SPC client's when it logged it), never rejects; not in the summary
 │   ├── stormReportsSection.ts       # get_historical_weather's SPC storm-report section (US, ≤ 7 report days, 25 mi): per-day failure /
 │   │                                #   not-published lines, never rejects
-│   ├── forecastThermalStress.ts     # get_forecast's per-day heat-stress / frostbite lines (Open-Meteo path): day gate, one garnish
-│   │                                #   hourly fetch, banded on the display value; never rejects
+│   ├── forecastThermalStress.ts     # get_forecast's per-day heat-stress / frostbite lines, both paths: day gate; Open-Meteo: one garnish
+│   │                                #   hourly fetch; NOAA: the gridpoint the forecast already reads, published wind chill where present;
+│   │                                #   banded on the display value; never rejects
 │   ├── tropicalCycloneContext.ts    # NHC tropical cyclone lines for a point (centre within 1,000 km or inside the 5-day cone);
 │   │                                #   positive-assertion-only, silent omit + one warn per failure, never rejects; unwired
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
