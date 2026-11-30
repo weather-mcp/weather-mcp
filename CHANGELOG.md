@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A NOAA or Open-Meteo connection timeout now reads as "temporarily unavailable".** A connection to NOAA or Open-Meteo that timed out while it opened used to fail with `Request failed: ` followed by the network library's own text, which could name the peer address. It now gives the same "currently unavailable" message as a refused connection. It is still retried, and an `auto` forecast outside the US still falls back to MET Norway. Any other unrecognised network failure now gives fixed text naming the service (`Request failed before NOAA answered.`). An error answer with an empty body no longer turns into an internal error.
+
+### Security
+
+- **Upstream rejection text no longer reaches the default log.** The text NOAA and Open-Meteo send back with a rejected request (Open-Meteo's `reason` on a 400, the National Weather Service's `detail` on a 4xx) can quote the requested point at full precision. It was written to the log at every `LOG_LEVEL`. It is now logged only with `LOG_PII=true`, in the error mappers' warnings and in the Open-Meteo fire-weather retry line. The error a tool returns is unchanged.
+
 ## [1.52.3] - 2026-11-30
 
 When the US temperature-records service could not be reached or answered badly, the server's log could pick up text from that service, from the network library, or the weather station's id. The log line is now always fixed text.
