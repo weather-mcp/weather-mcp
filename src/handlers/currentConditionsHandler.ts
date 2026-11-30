@@ -7,10 +7,12 @@ import { OpenMeteoService } from '../services/openmeteo.js';
 import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { AviationWeatherService } from '../services/aviationWeather.js';
+import type { UsdmService } from '../services/usdm.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
+import { resolveDroughtLine } from './droughtMonitorLine.js';
 import { validateOptionalBoolean } from '../utils/validation.js';
 import { convertToFahrenheit } from '../utils/temperatureConversion.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
@@ -124,6 +126,16 @@ function insertNoteAfterHeading(text: string, note: string): string {
   return `${text.slice(0, newline)}\n\n${note}${text.slice(newline)}`;
 }
 
+/**
+ * The drought line's one suffix, written once for every fire-weather section:
+ * `\n<line>\n` when the line resolved, nothing otherwise. Removing that exact
+ * suffix restores the output without it (GD8).
+ */
+async function droughtLineSuffix(droughtLine?: Promise<string>): Promise<string> {
+  const line = droughtLine ? await droughtLine : '';
+  return line ? `\n${line}\n` : '';
+}
+
 export async function handleGetCurrentConditions(
   args: unknown,
   noaaService: NOAAService,
@@ -133,7 +145,8 @@ export async function handleGetCurrentConditions(
   geocodingService: GeocodingService,
   acisService?: AcisService,
   aviationWeatherService?: AviationWeatherService,
-  criticalAlertBanner?: boolean
+  criticalAlertBanner?: boolean,
+  usdmService?: UsdmService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as CurrentConditionsArgs, locationStore, geocodingService);
@@ -149,6 +162,15 @@ export async function handleGetCurrentConditions(
     false
   );
   const prefs = resolveUnitPreferences(args as CurrentConditionsArgs);
+
+  // The drought line depends only on the place, so it is started once here,
+  // after validation and before the source arms, and overlaps the observation
+  // fetch. It is not awaited here: each fire-weather section awaits it at its
+  // append site. `resolveDroughtLine` never rejects, so a failed observation
+  // that abandons this promise cannot leave an unhandled rejection.
+  const droughtPromise = includeFireWeather && usdmService
+    ? resolveDroughtLine(usdmService, latitude, longitude, resolved.country_code)
+    : undefined;
 
   // Get source preference or auto-detect (US = NOAA station observations,
   // elsewhere = Open-Meteo model data)
@@ -193,7 +215,8 @@ export async function handleGetCurrentConditions(
         includeFireWeather,
         includeNormals,
         prefs,
-        acisService
+        acisService,
+        droughtPromise
       );
     } else if (useNOAA) {
       try {
@@ -206,7 +229,8 @@ export async function handleGetCurrentConditions(
           includeFireWeather,
           includeNormals,
           prefs,
-          acisService
+          acisService,
+          droughtPromise
         );
       } catch (error) {
         // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
@@ -236,7 +260,8 @@ export async function handleGetCurrentConditions(
             includeFireWeather,
             includeNormals,
             prefs,
-            acisService
+            acisService,
+            droughtPromise
           ),
           NOAA_FALLBACK_NOTE
         );
@@ -250,7 +275,8 @@ export async function handleGetCurrentConditions(
         includeFireWeather,
         includeNormals,
         prefs,
-        acisService
+        acisService,
+        droughtPromise
       );
     }
   } catch (error) {
@@ -427,7 +453,8 @@ async function formatNOAACurrentConditions(
   includeFireWeather: boolean,
   includeNormals: boolean,
   prefs: UnitPreferences,
-  acisService?: AcisService
+  acisService?: AcisService,
+  droughtLine?: Promise<string>
 ): Promise<string> {
   // One station-list fetch drives the freshness loop, the substitution note,
   // and the timezone — replacing the old getCurrentConditions wrapper call
@@ -861,6 +888,9 @@ async function formatNOAACurrentConditions(
       output += `\n## Fire Weather\n\n`;
       output += `⚠️ Fire weather data could not be retrieved right now; try again later.\n`;
     }
+    // After the indices and after the failure line alike: the drought line
+    // depends only on the place, so a gridpoint failure does not hide it.
+    output += await droughtLineSuffix(droughtLine);
   }
 
   // Climate Normals section (optional)
@@ -1078,7 +1108,8 @@ async function formatOpenMeteoCurrentConditions(
   includeFireWeather: boolean,
   includeNormals: boolean,
   prefs: UnitPreferences,
-  acisService?: AcisService
+  acisService?: AcisService,
+  droughtLine?: Promise<string>
 ): Promise<string> {
   const tempU = temperatureLabel(prefs);
   const windU = windSpeedLabel(prefs);
@@ -1227,6 +1258,7 @@ async function formatOpenMeteoCurrentConditions(
       current.soil_moisture_0_to_1cm,
       prefs
     );
+    output += await droughtLineSuffix(droughtLine);
   }
 
   // Climate Normals section (optional)
@@ -1370,7 +1402,7 @@ function formatMetarSky(pick: StationPick, prefs: UnitPreferences): string | und
 }
 
 /** Message shown when no station within any search tier can answer for this point. */
-function noStationMessage(prefs: UnitPreferences): string {
+function noStationMessage(prefs: UnitPreferences, droughtSuffix = ''): string {
   const far = withLabel(convertDistanceFromKm(250, prefs), distanceLabel(prefs), 0);
 
   let output = `# Current Conditions — No Station Nearby\n\n`;
@@ -1381,6 +1413,11 @@ function noStationMessage(prefs: UnitPreferences): string {
   output += `**Tip:** use \`source: "openmeteo"\` for model-interpolated conditions `;
   output += `at these exact coordinates. Those are an estimate rather than a `;
   output += `measurement, which is why they are not substituted automatically here.\n`;
+  // The drought line (`include_fire_weather`), in a section of its own before
+  // the footer; nothing at all when there is no line.
+  if (droughtSuffix) {
+    output += `\n## Fire Weather\n${droughtSuffix}`;
+  }
   output += `\n---\n`;
   output += `*Data source: NOAA Aviation Weather Center (aviationweather.gov) — METAR station observation*\n`;
 
@@ -1412,7 +1449,8 @@ async function formatMetarCurrentConditions(
   includeFireWeather: boolean,
   includeNormals: boolean,
   prefs: UnitPreferences,
-  acisService?: AcisService
+  acisService?: AcisService,
+  droughtLine?: Promise<string>
 ): Promise<string> {
   // Widen the search only as far as it has to go. Each tier is a superset of
   // the last, so a wider box can only find a nearer or fresher station; the
@@ -1436,7 +1474,10 @@ async function formatMetarCurrentConditions(
     logger.info('No usable METAR station within any search tier', {
       widestTierDegrees: SEARCH_TIERS[SEARCH_TIERS.length - 1]
     });
-    return noStationMessage(prefs);
+    // No station, but the drought line is a fact about the place, not about a
+    // station: `source: "metar"` must not drop it. An empty suffix leaves the
+    // no-station bytes unchanged.
+    return noStationMessage(prefs, await droughtLineSuffix(droughtLine));
   }
 
   const obs = pick.observation;
@@ -1632,6 +1673,7 @@ async function formatMetarCurrentConditions(
     if (isInUS(latitude, longitude)) {
       output += `\nFor a US location, NOAA publishes Haines, grassland and red-flag indices — use \`source: "noaa"\`.\n`;
     }
+    output += await droughtLineSuffix(droughtLine);
   }
 
   // Climate normals (optional) — supported here exactly as on the other two

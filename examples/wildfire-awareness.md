@@ -168,6 +168,8 @@ Air quality is acceptable; however, unusually sensitive people may experience mi
 
 What it *does* give you is the smoke-dispersion picture: a **502 ft mixing height (very poor dispersion)** with a 7 mph transport wind. That combination is worth knowing — if something did ignite, the smoke would sit low rather than lift away.
 
+One thing is not seasonal. On the US Drought Monitor map of 2026-11-24, **all of Denver County is in D2 Severe Drought**, unchanged from four weeks earlier. That figure is a share of the county's area, not a reading at your point, but it means the cold is sitting on dry ground.
+
 Note where these numbers come from: NOAA **publishes** fire-weather indices for US points, so on this path the server reports them rather than deriving anything. It reads the forecast hour that contains the time you asked, and converts NOAA's metres and km/h to feet and mph.
 <!-- /answer-3 -->
 
@@ -212,6 +214,8 @@ Winter season with minimal fire risk due to cold temperatures, snow cover, or hi
 **Transport Wind:** 7 mph (moderate smoke transport)
 
 *Fire danger indices (Haines Index, Grassland Fire Danger, Red Flag Threat) are calculated during elevated fire risk periods, typically during dry seasons or when Red Flag conditions are possible.*
+
+🏜️ **Drought (US Drought Monitor, map of 2026-11-24):** Denver County, CO — 100% of the county in D2 Severe Drought, 100% at least abnormally dry (D0). Drought area (D1–D4) unchanged from four weeks earlier.
 
 ---
 *Data source: NOAA National Weather Service*
@@ -412,7 +416,7 @@ Computed from current temperature, humidity, and sustained wind. Higher values m
 
 ---
 
-**Features shown:** `get_wildfire_info` on both paths — NIFC named incidents in the US (containment, distance to the mapped perimeter, safety tier) and NASA FIRMS satellite heat detections everywhere else (clustered hotspots from NOAA-20 and NOAA-21, each cluster naming the satellites that saw it, no names or containment, never an all-clear) · `get_current_conditions` with `include_fire_weather` on both paths — NOAA's published indices in the US, a server-computed Fosberg index with dryness context elsewhere, each labeled for what it is · `get_air_quality` on the US path — US AQI scale, pollutant breakdown (PM2.5 is the smoke signal), UV index, health recommendations.
+**Features shown:** `get_wildfire_info` on both paths — NIFC named incidents in the US (containment, distance to the mapped perimeter, safety tier) and NASA FIRMS satellite heat detections everywhere else (clustered hotspots from NOAA-20 and NOAA-21, each cluster naming the satellites that saw it, no names or containment, never an all-clear) · `get_current_conditions` with `include_fire_weather` on both paths — NOAA's published indices in the US, followed by the county's weekly US Drought Monitor line, and a server-computed Fosberg index with dryness context elsewhere, each labeled for what it is · `get_air_quality` on the US path — US AQI scale, pollutant breakdown (PM2.5 is the smoke signal), UV index, health recommendations.
 
 <!-- capture-stamp -->
 *Captured 2026-11-28 — raw output is live data and will differ when regenerated (`npm run examples`).*

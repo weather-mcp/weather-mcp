@@ -112,7 +112,7 @@ check_service_status({})
 
 Both checked services answered. This confirms they are reachable; it does not confirm that every request will succeed.
 
-**Not checked by this tool:** NOAA river gauges (NWPS); NOAA NCEI; Aviation Weather Center METAR; Open-Meteo (forecast, air quality, marine, flood, ensemble and geocoding hosts); Census.gov geocoder; Nominatim (OpenStreetMap); MET Norway; MeteoAlarm; MSC GeoMet; JMA; NDMA SACHET, PAGASA and BMKG; Google Weather; Google Pollen; Environment Agency; NIFC; NASA FIRMS; NASA GIBS; RainViewer; Blitzortung; RCC ACIS; NOAA Storm Prediction Center; NOAA CO-OPS (Tides & Currents); NOAA NDBC buoys; NOAA National Hurricane Center. A failure in one of these is not diagnosable here.
+**Not checked by this tool:** NOAA river gauges (NWPS); NOAA NCEI; Aviation Weather Center METAR; Open-Meteo (forecast, air quality, marine, flood, ensemble and geocoding hosts); Census.gov geocoder; Nominatim (OpenStreetMap); MET Norway; MeteoAlarm; MSC GeoMet; JMA; NDMA SACHET, PAGASA and BMKG; Google Weather; Google Pollen; Environment Agency; NIFC; NASA FIRMS; NASA GIBS; RainViewer; Blitzortung; RCC ACIS; NOAA Storm Prediction Center; NOAA CO-OPS (Tides & Currents); NOAA NDBC buoys; NOAA National Hurricane Center; US Drought Monitor. A failure in one of these is not diagnosable here.
 ````
 
 </details>

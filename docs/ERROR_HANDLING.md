@@ -136,6 +136,14 @@ right now; try again later.` and the rest of the response is unaffected. A
 station that publishes no fire-weather indices says `No atmospheric monitoring
 data available for this location.` instead.
 
+The US Drought Monitor line in that section is left out with no message when
+its Census.gov county lookup or its US Drought Monitor request fails, when either
+answer is refused, or when the newest map is more than 14 days old. There is no
+retry, and the server logs one warning. The rest of the section, the NOAA
+failure line included, is unaffected. The line's absence is not a statement that
+the county is free of drought. See
+[US Drought Monitor line](TOOLS.md#us-drought-monitor-line).
+
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
 data could not be retrieved right now; try again later.` and the rest of the
