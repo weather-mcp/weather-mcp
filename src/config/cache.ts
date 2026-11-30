@@ -113,6 +113,15 @@ export const CacheConfig = {
     // Observations typically update every 20-60 minutes
     currentConditions: 15 * MINUTE,
 
+    // SPC storm report day files (spc.ts getStormReports), a day that closed
+    // (12:00 UTC the next date) more than 48 h ago. SPC revises a file for months
+    // (last-modified of a 2025 file was months later), so not Infinity.
+    stormReportsFinal: 24 * HOUR,
+
+    // SPC storm report day files still filling or inside the 48 h correction
+    // window after the 12Z close. The live file answers cache-control max-age=300.
+    stormReportsFilling: 5 * MINUTE,
+
     // Weather alerts
     // Alerts can change rapidly, cache for shorter period
     alerts: 5 * MINUTE,
