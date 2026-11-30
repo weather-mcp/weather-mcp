@@ -3,7 +3,7 @@
  * time-to-onset (cold) and simplified WBGT / heat-stress exertion
  * category (heat).
  *
- * Pure module, zero imports — same discipline as `fireWeather.ts`. Unlike
+ * Pure module; its one import is the zero-import leaf `finiteSample.ts`. Unlike
  * that module's `NaN` sentinel (Fosberg), every function here returns
  * `null` on invalid/non-finite input; this is a deliberate, different
  * convention for this module, chosen so callers can `if (x === null)`
@@ -14,6 +14,7 @@
  * (the per-day lowest published wind chill, no computation) and the two day gates
  * `FORECAST_HEAT_DAY_GATE_F` / `FORECAST_COLD_DAY_GATE_F`.
  */
+import { finiteOrNull } from './finiteSample.js';
 
 /**
  * Calculate the North American Wind Chill Index (WCI).
@@ -40,7 +41,7 @@
  * @param tempF Air temperature in degrees Fahrenheit
  * @param windMph Sustained wind speed in miles per hour
  * @returns Wind chill in degrees Fahrenheit, or `null` if outside the
- *   formula's validity domain or given non-finite input
+ *   formula's validity domain, given non-finite input, or a non-finite result
  */
 export function calculateWindChillF(tempF: number, windMph: number): number | null {
   if (!Number.isFinite(tempF) || !Number.isFinite(windMph)) {
@@ -52,7 +53,7 @@ export function calculateWindChillF(tempF: number, windMph: number): number | nu
   }
 
   const vPow = Math.pow(windMph, 0.16);
-  return 35.74 + 0.6215 * tempF - 35.75 * vPow + 0.4275 * tempF * vPow;
+  return finiteOrNull(35.74 + 0.6215 * tempF - 35.75 * vPow + 0.4275 * tempF * vPow);
 }
 
 /**
@@ -142,7 +143,7 @@ export function getFrostbiteRisk(
  * @param tempF Air temperature in degrees Fahrenheit
  * @param rhPercent Relative humidity as a percentage (0-100 in normal use)
  * @returns Estimated WBGT in degrees Fahrenheit, or `null` if either
- *   input is non-finite
+ *   input is non-finite or the result is
  */
 export function calculateSimplifiedWbgtF(tempF: number, rhPercent: number): number | null {
   if (!Number.isFinite(tempF) || !Number.isFinite(rhPercent)) {
@@ -152,7 +153,7 @@ export function calculateSimplifiedWbgtF(tempF: number, rhPercent: number): numb
   const tempC = ((tempF - 32) * 5) / 9;
   const vapourPressure = (rhPercent / 100) * 6.105 * Math.exp((17.27 * tempC) / (237.7 + tempC));
   const wbgtC = 0.567 * tempC + 0.393 * vapourPressure + 3.94;
-  return (wbgtC * 9) / 5 + 32;
+  return finiteOrNull((wbgtC * 9) / 5 + 32);
 }
 
 /**
@@ -299,9 +300,14 @@ export function pickDailyThermalPeaks(
     const w = series.windMph[i];
     if (t <= 50 && usable(w)) {
       const chill = calculateWindChillF(t, w);
-      const effective = chill ?? t;
-      if (entry.cold === undefined || effective < entry.cold.effectiveF) {
-        entry.cold = { time, effectiveF: effective, basis: chill === null ? 'airTempCalm' : 'windChill' };
+      // A refused chill in wind at or above the formula's 3 mph floor is not
+      // calm air: skip the cold side for this hour rather than name the air
+      // temperature as a calm-air value.
+      if (!(chill === null && w >= 3)) {
+        const effective = chill ?? t;
+        if (entry.cold === undefined || effective < entry.cold.effectiveF) {
+          entry.cold = { time, effectiveF: effective, basis: chill === null ? 'airTempCalm' : 'windChill' };
+        }
       }
     }
 

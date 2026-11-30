@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A few computed figures could print `Infinity` or `NaN` if an upstream ever sent an absurdly large number. They now read as unavailable, the way missing data already did. Real data renders exactly as before.
+
+### Fixed
+
+- **Computed values no longer print `Infinity` or `NaN` from corrupt upstream numbers.** Several computed values checked their inputs but not their results, so a huge but finite input could overflow and print `Infinity` or `NaN`: degree-day totals, the seasonal temperature anomaly, the snowpack percentage of median, climate-normal averages and their departure line, model-comparison and ensemble spreads, and the wind chill and heat-stress estimates. Each now takes the path it already had for missing data: the line is left out, the value reads as unavailable, or a forecast day reads as having no spread to compare. A wind chill that cannot be computed on a windy reading is no longer shown as the air temperature "in calm air". Real data is unaffected.
+
 ## [1.52.4] - 2026-11-30
 
 When a connection to NOAA or Open-Meteo timed out, the answer and the summary showed the network library's own text, including the address it was trying to reach. And the text those services send back with a rejected request, which can quote the requested location exactly, went to the log by default. Both are now fixed text or kept out of the default log.
