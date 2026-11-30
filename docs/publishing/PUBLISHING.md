@@ -724,7 +724,7 @@ See [CLIENT_SETUP.md](https://github.com/weather-mcp/weather-mcp/blob/main/docs/
 
 - **Package**: [@dangahagan/weather-mcp](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 - **Tests**: XXX tests passing
-- **Node.js**: 18.0.0 or higher required
+- **Node.js**: 22.7.0 or newer required
 - **No API keys required**
 
 ### 📚 Documentation
@@ -1083,7 +1083,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '22'
           registry-url: 'https://registry.npmjs.org'
 
       - run: npm ci

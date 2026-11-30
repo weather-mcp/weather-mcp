@@ -52,6 +52,8 @@ export interface WriteSitesOptions extends CheckSitesOptions {
 
 export function parseToolNames(source: string): string[];
 export function toolNames(): string[];
+export function parseBasicPreset(source: string): string[];
+export function basicPresetNames(): string[];
 export function toolCount(): number;
 export function testCount(summaryLine: string | undefined): number | null;
 export function isRed(summaryLine: string | undefined): boolean;

@@ -11,12 +11,19 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The supported Node lines, written once. When one reaches end of life, drop it here and
+        # raise engines.node in package.json in the same change (22 ends 2027-04-30).
+        # Node 26 is held back: the HTTPS proxy tunnel fails there (ROADMAP Hardening row).
+        node-version: [22, 24]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version: ${{ matrix.node-version }}
           cache: npm
 
       - name: Install dependencies
@@ -25,12 +32,15 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Lint, typecheck and audit do not depend on the Node line; run them once, on 22.
       - name: Lint
+        if: matrix.node-version == 22
         run: npm run lint
 
       # Checks src/ and every test directory through tsconfig.eslint.json. tests/live/ is
       # checked here even though CI never runs it.
       - name: Typecheck
+        if: matrix.node-version == 22
         run: npm run typecheck
 
       # Offline gate: `npm test` runs the unit and integration projects.
@@ -40,3 +50,13 @@ jobs:
       # tests/live/ is never run in CI. Run it by hand with `npm run test:live`.
       - name: "Test (offline: unit + integration)"
         run: npm test
+
+      # `high` and not the default: the RF-38 moderates are an accepted exception.
+      - name: Audit
+        if: matrix.node-version == 22
+        run: npm audit --audit-level=high
+
+      # Installs the packed tarball into an empty project and starts both entries. Needs the
+      # build above (npm pack runs none).
+      - name: Tarball smoke
+        run: ./scripts/smoke-tarball.sh

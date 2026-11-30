@@ -16,18 +16,21 @@ jobs:
       contents: read
       id-token: write # npm provenance attestation
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
+          # One Node line on purpose: a matrix publish would race. ci.yml tests 22 and 24.
           node-version: 22
           registry-url: 'https://registry.npmjs.org'
 
-      # Trusted publishing (OIDC) requires npm >= 11.5.1.
-      # Pinned to npm 11 for now — npm 12 changes install-time defaults
-      # (lifecycle scripts off by default); revisit when adopting v12.
+      # Trusted publishing (OIDC) requires npm >= 11.5.1. The pin is exact because this
+      # job holds the OIDC id-token write permission and the npm it installs is the one
+      # that publishes. Dependabot cannot bump a version in a run line, so /release's
+      # periodic dependency step bumps it by hand (newest 11.x at least 7 days old).
+      # npm 12 changes install-time defaults (lifecycle scripts off); revisit when adopting it.
       - name: Update npm
-        run: npm install -g npm@11 && npm --version
+        run: npm install -g npm@11.21.3 && npm --version
 
       - name: Verify version consistency
         run: |
@@ -61,6 +64,11 @@ jobs:
       # decision to make in the open (CHANGELOG ### Security), not a flag.
       - name: Audit shipped dependencies
         run: npm audit --omit=dev --audit-level=high
+
+      # Install the packed tarball into an empty project and check both entries start.
+      # After Build, before publish: a tarball that cannot start never reaches npm.
+      - name: Tarball smoke
+        run: ./scripts/smoke-tarball.sh
 
       - name: Skip if version already published
         id: check

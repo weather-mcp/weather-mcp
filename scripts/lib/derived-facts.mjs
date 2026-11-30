@@ -12,7 +12,8 @@
  *
  * Why this parses the source rather than importing the module: an import needs a
  * precondition this has none of. `node --experimental-strip-types` on the .ts
- * needs Node >= 22.6 and the project's floor is Node >= 18; importing
+ * needs Node >= 22.6, which the supported floor (Node >= 22.7) now meets, but
+ * the flag was never the default and a parse needs no flag; importing
  * dist/config/tools.js needs a build that is present and newer than the source,
  * and check-doc-versions.sh does not build. The parse needs neither.
  *
@@ -24,7 +25,7 @@
  * above DOC_SITES for what is in the table, what is deliberately out of it, and
  * why it enumerates sites rather than facts.
  *
- * Plain ESM, Node >= 18, no dependencies beyond node:fs / node:url / node:path.
+ * Plain ESM, Node >= 22.7, no dependencies beyond node:fs / node:url / node:path.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -82,6 +83,39 @@ export function parseToolNames(source) {
  */
 export function toolNames() {
   return parseToolNames(readFileSync(TOOLS_TS, 'utf8'));
+}
+
+const BASIC_RE = /^ {2}basic: \[\r?\n([\s\S]*?)^ {2}\],/m;
+
+/**
+ * Parses the `basic` preset entries (the default ENABLED_TOOLS set) out of the
+ * text of src/config/tools.ts, with the same per-line rules as parseToolNames.
+ * @param {string} source
+ * @returns {string[]} the preset's tool names, in declaration order
+ */
+export function parseBasicPreset(source) {
+  const block = BASIC_RE.exec(String(source ?? ''));
+  if (block === null) {
+    throw new Error('basic preset block not found in src/config/tools.ts');
+  }
+  const names = [];
+  ENTRY_RE.lastIndex = 0;
+  let match;
+  while ((match = ENTRY_RE.exec(block[1])) !== null) {
+    names.push(match[1]);
+  }
+  if (names.length === 0) {
+    throw new Error('basic preset block is empty');
+  }
+  return names;
+}
+
+/**
+ * The default (basic) preset's tool names, read from src/config/tools.ts.
+ * @returns {string[]}
+ */
+export function basicPresetNames() {
+  return parseBasicPreset(readFileSync(TOOLS_TS, 'utf8'));
 }
 
 /**
