@@ -232,7 +232,8 @@ describe('Security Features - v1.0.0', () => {
       try {
         await service.getPointData(100, 0);
         expect.fail('Should have thrown');
-      } catch (err: any) {
+      } catch (err) {
+        if (!(err instanceof Error)) throw err;
         expect(err.message).toBeDefined();
         expect(typeof err.message).toBe('string');
       }
@@ -244,7 +245,8 @@ describe('Security Features - v1.0.0', () => {
       try {
         await service.getPointData(NaN, NaN);
         expect.fail('Should have thrown');
-      } catch (err: any) {
+      } catch (err) {
+        if (!(err instanceof Error)) throw err;
         // Error messages should not expose internal implementation details
         expect(err.message).not.toContain('stack');
         expect(err.message).not.toContain('password');

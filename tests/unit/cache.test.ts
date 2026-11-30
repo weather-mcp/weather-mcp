@@ -200,13 +200,13 @@ describe('Cache', () => {
 
     it('should throw error for object in key generation', () => {
       expect(() => {
-        Cache.generateKey('test', { foo: 'bar' } as any);
+        Cache.generateKey('test', { foo: 'bar' } as unknown as string);
       }).toThrow('Object not allowed');
     });
 
     it('should throw error for array in key generation', () => {
       expect(() => {
-        Cache.generateKey('test', [1, 2, 3] as any);
+        Cache.generateKey('test', [1, 2, 3] as unknown as string);
       }).toThrow('Object not allowed');
     });
 

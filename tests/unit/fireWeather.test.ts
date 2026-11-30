@@ -11,6 +11,7 @@ import {
   describeVpd,
   describeTopsoilMoisture,
 } from '../../src/utils/fireWeather.js';
+import type { GridpointDataSeries, GridpointValue } from '../../src/types/noaa.js';
 
 describe('Fire Weather Utilities', () => {
   describe('getHainesCategory', () => {
@@ -449,14 +450,14 @@ describe('Fire Weather Utilities', () => {
       });
 
       it('should return null for missing values property', () => {
-        const dataSeries = {} as any;
+        const dataSeries = {} as unknown as GridpointDataSeries;
         const result = getCurrentFireWeatherValue(dataSeries, NOW);
         expect(result).toBeNull();
       });
 
       it('should return null when the containing entry is missing its value property', () => {
         const dataSeries = {
-          values: [{ validTime: '2024-01-15T12:00:00+00:00/PT2H' } as any]
+          values: [{ validTime: '2024-01-15T12:00:00+00:00/PT2H' } as unknown as GridpointValue]
         };
         const result = getCurrentFireWeatherValue(dataSeries, NOW);
         expect(result).toBeNull();
@@ -464,7 +465,7 @@ describe('Fire Weather Utilities', () => {
 
       it('should return null when the containing entry has undefined value', () => {
         const dataSeries = {
-          values: [{ validTime: '2024-01-15T12:00:00+00:00/PT2H', value: undefined as any }]
+          values: [{ validTime: '2024-01-15T12:00:00+00:00/PT2H', value: undefined as unknown as GridpointValue['value'] }]
         };
         const result = getCurrentFireWeatherValue(dataSeries, NOW);
         expect(result).toBeNull();
@@ -472,7 +473,7 @@ describe('Fire Weather Utilities', () => {
 
       it('should return null when the containing entry has null value', () => {
         const dataSeries = {
-          values: [{ validTime: '2024-01-15T12:00:00+00:00/PT2H', value: null as any }]
+          values: [{ validTime: '2024-01-15T12:00:00+00:00/PT2H', value: null as unknown as GridpointValue['value'] }]
         };
         const result = getCurrentFireWeatherValue(dataSeries, NOW);
         expect(result).toBeNull();

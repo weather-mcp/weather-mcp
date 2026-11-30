@@ -195,7 +195,7 @@ describe('Unit Conversions', () => {
       });
 
       it('should return null for undefined value', () => {
-        expect(extractValue({ value: undefined, unitCode: 'test' } as any)).toBe(null);
+        expect(extractValue({ value: undefined, unitCode: 'test' } as unknown as Parameters<typeof extractValue>[0])).toBe(null);
       });
     });
   });

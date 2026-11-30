@@ -573,7 +573,7 @@ describe('Air Quality Utilities', () => {
       });
 
       it('should return N/A for null value', () => {
-        const result = formatPollutantConcentration(null as any, 'µg/m³');
+        const result = formatPollutantConcentration(null as unknown as number | undefined, 'µg/m³');
         expect(result).toBe('N/A');
       });
 

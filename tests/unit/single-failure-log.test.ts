@@ -57,7 +57,7 @@ import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { logger } from '../../src/utils/logger.js';
 import type { ResolvedLocation } from '../../src/utils/locationResolver.js';
 
-function fixture(name: string): any {
+function fixture(name: string): unknown {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url)), 'utf8'));
 }
 

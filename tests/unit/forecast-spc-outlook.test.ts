@@ -51,7 +51,10 @@ import { logger } from '../../src/utils/logger.js';
 // Fixtures and clock
 // ---------------------------------------------------------------------------
 
-function fixture(name: string): any {
+// The SPC day-1 body: each feature's window times are ISO strings the test shifts.
+type SpcFixture = { features: Array<{ properties: Record<string, string> }> };
+
+function fixture(name: string): SpcFixture {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url)), 'utf8'));
 }
 
