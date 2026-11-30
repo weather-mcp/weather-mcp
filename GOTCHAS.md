@@ -334,6 +334,13 @@ Extended 2026-11-30 (live-transport-classifiers, `f793c62`, `973ec8d`, `654ce2b`
 `d662f0d`): nine more live files migrated to per-service classifiers. The fire-weather test's
 Fosberg regex had no `u` flag and could never match, and the tolerant catch had logged that
 assertion failure as a network skip since v1.36.1.
+Extended 2026-11-30 (firms-status-messages, `300cd52`): **when the handler fans out and renders
+only the first rejection, classify every rejection, not the rendered line.** `get_wildfire_info`
+throws `failed[0]` of its FIRMS products (`wildfireHandler.ts:657-660`), so widening the classifier
+to 429/5xx would have let a skippable first product hide a 403 from the second. The live smoke now
+records every product rejection through a call-through spy and rethrows the first non-transport
+one before it reads the rendered `Error details:` line. It also pins `mapKey: ''`, because an
+exported key silently moves a "keyless" smoke onto the keyed path.
 
 **Status:** active.
 
