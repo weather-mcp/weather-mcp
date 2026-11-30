@@ -363,6 +363,10 @@ export const CacheConfig = {
     // is weekly (released Thursday) and the key moves daily; six hours bounds
     // how long a fresh release waits to be seen.
     droughtMonitor: 6 * HOUR,
+
+    // NOAA CPC ENSO discussion page, raw HTML cached whole (cpc.ts). CPC updates it
+    // monthly, on the second Thursday; six hours bounds the lag after an update.
+    ensoStatus: 6 * HOUR,
   },
 } as const;
 
