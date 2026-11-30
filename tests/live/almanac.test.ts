@@ -25,9 +25,11 @@
  * tolerant-of-live-network convention used by
  * tests/live/global-rivers.test.ts and
  * tests/live/safety-hazards.test.ts: the `live` project's timeout
- * governs, shape-only assertions (not exact values), and each test catches and logs
- * network errors instead of letting them fail — this file never turns the
- * suite red on a flaky connection.
+ * governs, shape-only assertions (not exact values). Per GOTCHAS G9 each live test
+ * skips (logs and passes) only when the service's transport classifier
+ * (`isAcisTransportFailure`, `isNoaaTransportFailure`, `isOpenMeteoTransportFailure`)
+ * recognises the failure; anything else is rethrown, and every `expect` runs
+ * after the try/catch, so a changed upstream shape turns the suite red.
  *
  * (Three other integration files — visualization-lightning.test.ts,
  * safety-hazards.test.ts, and global-rivers.test.ts — make live calls and
@@ -41,6 +43,11 @@ import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { AcisService } from '../../src/services/acis.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import {
+  isAcisTransportFailure,
+  isNoaaTransportFailure,
+  isOpenMeteoTransportFailure
+} from '../helpers/liveServiceTransport.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { AcisSmryEntry, AcisStnMetaStation } from '../../src/types/acis.js';
@@ -220,60 +227,78 @@ describe('Almanac integration — live smoke tests (tolerant of network flake)',
   it('fetches real ACIS daily records for a well-instrumented US station (St. Louis)', async () => {
     const acisService = new AcisService();
 
+    let station: Awaited<ReturnType<AcisService['findRecordsStation']>>;
     try {
-      const station = await acisService.findRecordsStation(ST_LOUIS_LAT, ST_LOUIS_LON);
-
-      // Shape, not values — station identity and exact records can change.
-      expect(typeof station.id).toBe('string');
-      expect(station.id.length).toBeGreaterThan(0);
-      expect(typeof station.name).toBe('string');
-      expect(station.name.length).toBeGreaterThan(0);
-      expect(Number.isInteger(station.porStartYear)).toBe(true);
-      expect(station.porStartYear).toBeGreaterThan(1800);
-      expect(station.porStartYear).toBeLessThanOrEqual(new Date().getFullYear());
-
-      const records = await acisService.getDailyRecords(station.id, station.name, station.porStartYear);
-
-      // Full 366-slot table, live-verified shape.
-      expect(records.days).toHaveLength(366);
-
-      let populatedSlots = 0;
-      for (const slot of records.days) {
-        if (slot.high) {
-          expect(typeof slot.high.value).toBe('number');
-          expect(Number.isFinite(slot.high.value)).toBe(true);
-          expect(slot.high.year).toBeGreaterThanOrEqual(station.porStartYear);
-          expect(slot.high.year).toBeLessThanOrEqual(new Date().getFullYear());
-          populatedSlots++;
-        }
-        if (slot.low) {
-          expect(typeof slot.low.value).toBe('number');
-          expect(Number.isFinite(slot.low.value)).toBe(true);
-          expect(slot.low.year).toBeGreaterThanOrEqual(station.porStartYear);
-          expect(slot.low.year).toBeLessThanOrEqual(new Date().getFullYear());
-        }
-      }
-      // A long-record climate station should have nearly all 366 calendar
-      // days populated on at least one side (some sparse gaps are normal).
-      expect(populatedSlots).toBeGreaterThan(300);
-
-      console.log('\n=== Live ACIS smoke test: St. Louis ===');
-      console.log(`Station: ${station.name} (${station.id}), records since ${station.porStartYear}`);
+      station = await acisService.findRecordsStation(ST_LOUIS_LAT, ST_LOUIS_LON);
     } catch (error) {
-      // Tolerant of live-network flake: log and pass rather than fail the suite.
+      // G9: skip only on the service's own transport failures; rethrow the rest.
+      if (!isAcisTransportFailure(error)) {
+        throw error;
+      }
       console.warn(
-        '\n=== Live ACIS smoke test skipped (network error) ===\n',
+        '\n=== Live ACIS smoke test skipped (transport failure) ===\n',
         error instanceof Error ? error.message : String(error)
       );
+      return;
     }
+
+    // Shape, not values — station identity and exact records can change.
+    expect(typeof station.id).toBe('string');
+    expect(station.id.length).toBeGreaterThan(0);
+    expect(typeof station.name).toBe('string');
+    expect(station.name.length).toBeGreaterThan(0);
+    expect(Number.isInteger(station.porStartYear)).toBe(true);
+    expect(station.porStartYear).toBeGreaterThan(1800);
+    expect(station.porStartYear).toBeLessThanOrEqual(new Date().getFullYear());
+
+    let records: Awaited<ReturnType<AcisService['getDailyRecords']>>;
+    try {
+      records = await acisService.getDailyRecords(station.id, station.name, station.porStartYear);
+    } catch (error) {
+      if (!isAcisTransportFailure(error)) {
+        throw error;
+      }
+      console.warn(
+        '\n=== Live ACIS smoke test skipped (transport failure) ===\n',
+        error instanceof Error ? error.message : String(error)
+      );
+      return;
+    }
+
+    // Full 366-slot table, live-verified shape.
+    expect(records.days).toHaveLength(366);
+
+    let populatedSlots = 0;
+    for (const slot of records.days) {
+      if (slot.high) {
+        expect(typeof slot.high.value).toBe('number');
+        expect(Number.isFinite(slot.high.value)).toBe(true);
+        expect(slot.high.year).toBeGreaterThanOrEqual(station.porStartYear);
+        expect(slot.high.year).toBeLessThanOrEqual(new Date().getFullYear());
+        populatedSlots++;
+      }
+      if (slot.low) {
+        expect(typeof slot.low.value).toBe('number');
+        expect(Number.isFinite(slot.low.value)).toBe(true);
+        expect(slot.low.year).toBeGreaterThanOrEqual(station.porStartYear);
+        expect(slot.low.year).toBeLessThanOrEqual(new Date().getFullYear());
+      }
+    }
+    // A long-record climate station should have nearly all 366 calendar
+    // days populated on at least one side (some sparse gaps are normal).
+    expect(populatedSlots).toBeGreaterThan(300);
+
+    console.log('\n=== Live ACIS smoke test: St. Louis ===');
+    console.log(`Station: ${station.name} (${station.id}), records since ${station.porStartYear}`);
   });
 
   it('renders Moon/Twilight/Next full moon lines for a live include_astronomy forecast call (Seattle)', async () => {
     const noaaService = new NOAAService();
     const openMeteoService = new OpenMeteoService();
 
+    let result: Awaited<ReturnType<typeof handleGetForecast>>;
     try {
-      const result = await handleGetForecast(
+      result = await handleGetForecast(
         {
           latitude: SEATTLE_LAT,
           longitude: SEATTLE_LON,
@@ -286,26 +311,32 @@ describe('Almanac integration — live smoke tests (tolerant of network flake)',
         {} as unknown as LocationStore, // unused — explicit coordinates short-circuit resolution
         {} as unknown as GeocodingService // unused for the same reason
       );
-
-      expect(result.content).toHaveLength(1);
-      const text = result.content[0].text;
-
-      // Shape, not values — moon phase/illumination/rise-set and twilight
-      // times change day to day; the golden-value tests in
-      // tests/unit/astronomy.test.ts cover exact accuracy.
-      expect(text).toContain('**Moon:**');
-      expect(text).toContain('**Twilight:**');
-      expect(text).toContain('**Next full moon:**');
-      expect(text).toContain('**Next new moon:**');
-
-      console.log('\n=== Live include_astronomy smoke test: Seattle ===');
-      console.log(`Response length: ${text.length} chars`);
     } catch (error) {
-      // Tolerant of live-network flake: log and pass rather than fail the suite.
+      // G9: skip only on classified transport failures; rethrow the rest. Both
+      // classifiers are composed because the `auto` route tries NOAA and can
+      // fall back to Open-Meteo, so either upstream's failure can surface here.
+      if (!isNoaaTransportFailure(error) && !isOpenMeteoTransportFailure(error)) {
+        throw error;
+      }
       console.warn(
-        '\n=== Live include_astronomy smoke test skipped (network error) ===\n',
+        '\n=== Live include_astronomy smoke test skipped (transport failure) ===\n',
         error instanceof Error ? error.message : String(error)
       );
+      return;
     }
+
+    expect(result.content).toHaveLength(1);
+    const text = result.content[0].text;
+
+    // Shape, not values — moon phase/illumination/rise-set and twilight
+    // times change day to day; the golden-value tests in
+    // tests/unit/astronomy.test.ts cover exact accuracy.
+    expect(text).toContain('**Moon:**');
+    expect(text).toContain('**Twilight:**');
+    expect(text).toContain('**Next full moon:**');
+    expect(text).toContain('**Next new moon:**');
+
+    console.log('\n=== Live include_astronomy smoke test: Seattle ===');
+    console.log(`Response length: ${text.length} chars`);
   });
 });
