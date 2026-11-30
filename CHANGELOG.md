@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-11-29
+
+"Is Thursday safe to work outside?" had an answer only for forecasts outside the US. US forecasts come from the National Weather Service, and they showed no heat-stress or frostbite line. Now they do.
+
 ### Added
 
 - **Heat-stress and frostbite lines on US forecasts served by NOAA.** Since 1.41.0 a forecast day that reaches heat stress or frostbite risk has carried a line saying so, but only on the Open-Meteo path, so most US forecasts never showed one. NOAA-served forecasts now do. The estimate uses the National Weather Service grid's own hourly temperature, humidity, wind and sky cover, so it cannot disagree with the NOAA high above it. The frostbite line uses the wind chill NWS publishes where it publishes one. On a daily forecast the line sits under the day's first period. On an hourly forecast the lines are gathered by day after the hourly rows. No extra request is made while caching is on, and nothing changes on a mild forecast. The lines stay out of `get_weather_summary`, and their absence is not an all-clear.
@@ -2793,7 +2797,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.0...HEAD
+[1.45.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.1...v1.45.0
 [1.44.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.0...v1.44.1
 [1.44.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.43.0...v1.44.0
 [1.43.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.42.0...v1.43.0
