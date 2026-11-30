@@ -103,7 +103,7 @@ function buildMetarObservation(overrides: Partial<MetarObservation> = {}): Metar
  * enough for the test).
  */
 function buildAviationFake(...tierResponses: MetarObservation[][]) {
-  const fn = vi.fn<[BoundingBox], Promise<MetarObservation[]>>();
+  const fn = vi.fn<(box: BoundingBox) => Promise<MetarObservation[]>>();
   for (const response of tierResponses) {
     fn.mockResolvedValueOnce(response);
   }
