@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Contributors only: every live smoke test now skips only on its service's own transport failure.** Nine files in `tests/live/` used to log any error, assertion failures included, as a network skip, so a green `npm run test:live` did not prove the upstreams answered. They now skip only on each service's exact timeout, connection or rate-limit text (one classifier per service, locked offline in `npm test`) and fail on anything else. This exposed one test that had never been able to pass: the fire-weather check, whose regex could not match an emoji. It is fixed. Nothing a user runs changes.
+
 ## [1.45.0] - 2026-11-29
 
 "Is Thursday safe to work outside?" had an answer only for forecasts outside the US. US forecasts come from the National Weather Service, and they showed no heat-stress or frostbite line. Now they do.
