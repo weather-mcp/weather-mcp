@@ -6,7 +6,7 @@
  * both normal wire shapes rather than errors. Every render site that reads a
  * series by index needs the same three-line test, and before this module it
  * was written privately in `normals.ts` and `marineConditionsHandler.ts` under
- * two different names.
+ * two different names. The module also holds the result-side guard, `finiteOrNull`.
  */
 
 /**
@@ -23,4 +23,17 @@ export function finiteSampleAt(
 ): number | undefined {
   const value = series?.[index];
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * A derived result, or `null` when it is not finite.
+ *
+ * `finiteSampleAt` checks one input sample. This checks a result: huge but
+ * finite inputs can still overflow a sum, a product or `Math.exp`, and
+ * `Infinity − Infinity` is `NaN`. A caller maps `null` to its module's own
+ * "no value" path, so the bad value never reaches `toFixed` or a band.
+ * The identity on every finite number, `-0` included.
+ */
+export function finiteOrNull(value: number): number | null {
+  return Number.isFinite(value) ? value : null;
 }
