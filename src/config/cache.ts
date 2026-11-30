@@ -375,6 +375,14 @@ export const CacheConfig = {
     // NOAA CPC ENSO discussion page, raw HTML cached whole (cpc.ts). CPC updates it
     // monthly, on the second Thursday; six hours bounds the lag after an update.
     ensoStatus: 6 * HOUR,
+
+    // NOAA SWPC (swpc.ts), the parsed values cached whole. Upstream sends max-age=60. OVATION
+    // advances every few minutes and the render labels its own Forecast Time, so a 5-minute-old
+    // grid never claims freshness it lacks; the 3-hour Kp blocks and the scales file change far
+    // less often.
+    swpcAurora: 5 * MINUTE,
+    swpcKp: 15 * MINUTE,
+    swpcScales: 15 * MINUTE,
   },
 } as const;
 
