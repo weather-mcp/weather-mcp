@@ -371,7 +371,10 @@ export const PRESETS = TOOL_PRESETS;
  * with 638. Re-measured 2026-11-30 on the built dist with get_weather_imagery's composite
  * description naming satellite maps (plan-satellite-composite): basic 14,362 and standard
  * 23,183 unchanged (neither preset carries the tool), full 35,247 (2 bytes shorter),
- * leaving 753 bytes of headroom. Budgets unchanged.
+ * leaving 753 bytes of headroom. Budgets unchanged. Re-measured 2026-11-30 on the built dist
+ * with get_forecast's seasonal granularity (plan-seasonal-outlook): basic 14,549, standard 23,370,
+ * full 35,434. No ceiling raised: `basic` keeps 451 bytes of headroom under 15,000 and `full`
+ * keeps 566 under 36,000.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

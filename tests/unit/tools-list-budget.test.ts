@@ -259,6 +259,9 @@ type FingerprintEntry = {
  * Since moved, deliberately, under plan-solar-forecast (T4): get_forecast.params
  * gains `include_solar`; get_forecast.defaults gains `include_solar: false`.
  *
+ * Since moved, deliberately, under plan-seasonal-outlook (T6): get_forecast.enums.granularity
+ * gains 'seasonal' (monthly SEAS5 anomalies).
+ *
  * The four projected fields are exactly what `deriveFingerprint` below
  * derives. Nothing else is locked: descriptions are Contract 2's job, and
  * `type`/`minimum`/`maximum` are deliberately outside the fingerprint — say
@@ -329,7 +332,7 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
     enums: {
       detail: ['full', 'standard', 'summary'],
       distance_unit: ['km', 'mi'],
-      granularity: ['daily', 'hourly', 'minutely'],
+      granularity: ['daily', 'hourly', 'minutely', 'seasonal'],
       precipitation_unit: ['inch', 'mm'],
       pressure_unit: ['hPa', 'inHg'],
       source: ['auto', 'noaa', 'openmeteo'],
