@@ -12,7 +12,8 @@
  * serialization cannot see it, and it never keeps an error alive.
  *
  * Only the degrading handlers may read the mark: the critical-alert banner, the
- * SPC line, the forecast discussion and the forecast thermal-stress lines. A
+ * SPC line, the forecast discussion, the forecast thermal-stress lines and the
+ * historical storm-report section. A
  * contract path never does: it propagates the error whatever the mark says.
  */
 

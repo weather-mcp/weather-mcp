@@ -22,7 +22,10 @@ import { pointInRing, type Ring } from './pointInPolygon.js';
 import type { TimeFormat } from '../config/units.js';
 import type { SpcFeature, SpcFeatureCollection, SpcFeatureProperties } from '../types/spc.js';
 
-/** Largest measured answer is 7,387 B; 1 MiB is far beyond 8x. */
+/**
+ * Largest measured outlook answer is 7,387 B; the largest measured storm-report CSV
+ * is 108,979 B (`200412_rpts_filtered.csv`, 800 lines). 1 MiB is 9.6x the larger.
+ */
 export const SPC_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 /**

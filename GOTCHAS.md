@@ -286,6 +286,8 @@ disclosed country-level path is the safe direction.
 **Evidence:** 2026-08-23 (`f1b757e`, `0918007`) — raised as a major plan-review
 finding (codex-R5).
 
+**Also (2026-11-29, `610c66f`):** a row cap must not *return early* while the parser still has an envelope to check. `parseStormReportCsv` returned at row 5,001, before its three-section check, so an over-cap body missing a section was accepted as "trimmed" and cached. Flag the overflow, keep scanning the structure, decide at the end.
+
 **Status:** active. Note the companion trap: a pure zero-I/O util *detects* the
 trim but cannot log it, so the **service** must emit the `securityEvent`
 (found at `17b403b` when the inline path was trimming silently).
@@ -8225,7 +8227,7 @@ case the tool that wrote the file turned a `\u` escape in its input into the lit
 
 **Verify:** `grep -rnP '[\x{FEFF}\x{202F}\x{00A0}\x{2009}]' src/` prints nothing.
 
-**Evidence:** `2cd764a` (row 115), `b52dff4` (row 117), fixed in place each time.
+**Evidence:** `2cd764a` (row 115), `b52dff4` (row 117), fixed in place each time. Again 2026-11-29 in rows 124 (`037a97c`, fixed `a28ad81`) and 126 (`2a4a13b`, fixed before commit): both times the authoring tool, not the author, produced the raw character. A Python string literal `'[\u202f\u00a0]'` and an editor/Write tool given `\u202f` in source text both write U+202F itself. After writing any file that should hold the escape, run the Verify grep before committing.
 
 **Status:** active. Lint candidate: the Verify grep as a `check-doc-versions.sh` step or an ESLint
 `no-irregular-whitespace` setting with `skipRegExps: false`.

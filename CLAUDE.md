@@ -53,6 +53,8 @@ src/
 │   │                                #   office-candidate pre-filter, one note per failed product, never rejects
 │   ├── spcOutlookLine.ts            # get_forecast's automatic SPC line (Marginal or above, in range); positive-assertion-only,
 │   │                                #   silent omit + one log line per failed day (the SPC client's when it logged it), never rejects; not in the summary
+│   ├── stormReportsSection.ts       # get_historical_weather's SPC storm-report section (US, ≤ 7 report days, 25 mi): per-day failure /
+│   │                                #   not-published lines, never rejects
 │   ├── forecastThermalStress.ts     # get_forecast's per-day heat-stress / frostbite lines (Open-Meteo path): day gate, one garnish
 │   │                                #   hourly fetch, banded on the display value; never rejects
 │   ├── tropicalCycloneContext.ts    # NHC tropical cyclone lines for a point (centre within 1,000 km or inside the 5-day cone);
@@ -70,7 +72,7 @@ src/
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
 │   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (keyless, OGL v3)
 │   ├── jma.ts               # JMA disaster-prevention XML — Japanese warnings; conditional index revalidation
-│   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files (whole file cached; no
+│   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files and daily storm-report CSVs (whole file cached; no
 │   │                        #   coordinate sent — containment is tested locally); never retried
 │   ├── nhc.ts               # NOAA National Hurricane Center — CurrentStorms.json and 5-day cone KMZs (allowlisted path,
 │   │                        #   no coordinate sent; whole parsed feed cached); never retried; unwired
@@ -103,6 +105,8 @@ src/
 │   │                        #   the deliberately wide pre-filter behind the discussion's "outside the area" sentence (pure)
 │   ├── spcOutlook.ts        # SPC categorical outlook: envelope parse, max-DN category at a point (label table, holes),
 │   │                        #   VALID_ISO / compact-UTC window, range test, line format; domain superset box (pure)
+│   ├── stormReports.ts      # SPC storm reports: one day file parsed by section header name (tornado / wind / hail), row cap returns no reports + trim flag (G8),
+│   │                        #   US gate (isInUS or western Aleutians), 7-day / 2011-10-01 day list, 12Z report instant, display-rounded radius selection (G69), TTL pick, oneLine (pure)
 │   ├── displayBanding.ts    # displayValue — round to the render site's precision before banding (pure)
 │   ├── envBoolean.ts        # parseEnvBoolean — true/false/1/0, any case, else 'invalid'; returns, never warns (pure)
 │   ├── nowcast.ts           # minutely_15 nowcast: model superset boxes, 3-state response classification, quarter bands, hourly-probability pick (pure)
@@ -118,7 +122,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section) to skip their own warn (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
 │   ├── timezone.ts          # Local-time formatting, formatObservationAge
@@ -195,7 +199,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 1. **get_forecast** - 7-day forecasts (NOAA/Open-Meteo, auto-select by location); surfaces a life-threatening NWS alert banner above the response for NWS-served points (the US and its territories) (positive-assertion-only — absence is never an all-clear); `detail` output control; `include_normals` (global) and `include_astronomy`; `compare_models: true` returns a five-model agreement view and `ensemble_spread: true` returns ECMWF ENS member spread instead of a single forecast — the two flags are mutually exclusive and daily-only; `granularity: "minutely"` gives 2 h of 15-minute precipitation bands from HRRR / ICON-D2 by name, with coverage decided by the response (a not-covered disclosure elsewhere, no met.no fallback); `include_discussion` appends the local NWS office's latest Area Forecast Discussion and Hazardous Weather Outlook verbatim on every forecast path (US NWS offices; each absence or failure is one stated line); an SPC convective outlook line appears automatically for each day in the requested range when the point is inside a Marginal-or-higher area (contiguous US; positive-assertion-only — absence is never an all-clear; not in `get_weather_summary`); per-day heat-stress and frostbite lines appear automatically on the Open-Meteo forecast path when a day's high or low passes a gate (one garnish hourly request; not the NOAA path, not the summary)
 2. **get_current_conditions** - Current weather (NOAA stations in the US, Open-Meteo model data elsewhere, or worldwide METAR airport observations via `source="metar"`); surfaces the same life-threatening alert banner for NWS-served points (the US and its territories), gated on *location* not source (so a US `source="metar"` request gets it); `include_fire_weather` gives NOAA's published indices in the US and a server-computed Fosberg index on the Open-Meteo and METAR paths; automatically adds a frostbite-risk or heat-stress (WBGT) line in extreme conditions — no parameter, gated so moderate output is unchanged
 3. **get_alerts** - Weather alerts/warnings routed by country: NOAA (US), MSC GeoMet/ECCC (Canada), EUMETNET MeteoAlarm (38 European countries), and the national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA) and Indonesia (BMKG) — matched by alert polygon where the feed publishes geometry inline (PH/ID), country-level with an explicit note otherwise (IN, whose geometry endpoint is not server-reachable) — and JMA (Japan), matched to the point by class10 warning area from a committed geometry artifact, with the Japanese name verbatim and an English gloss where known; elsewhere the optional keyed Google Weather fallback (`GOOGLE_WEATHER_API_KEY`) or a clean not-covered message; `detail` output control
-4. **get_historical_weather** - Historical data 1940-present (Open-Meteo archive, global; NOAA for recent US dates)
+4. **get_historical_weather** - Historical data 1940-present (Open-Meteo archive, global; NOAA for recent US dates); for US points and ranges up to 7 report days from 2011-10-01, an automatic section of nearby NOAA SPC preliminary storm reports (25 mi, per-day failure and not-published lines, never an implied all-clear)
 5. **get_weather_summary** - One-call overview: current + forecast + alerts (+ optional air quality, lightning); renders the life-threatening alert banner **once**, above its own header, never once per section
 6. **check_service_status** - Reachability check for NOAA and Open-Meteo — each probe reads its own HTTP status, so a rate limit, an error answer, an empty answer and no answer render apart, and a no-answer on both points at the local network first; names the upstreams it does not probe; cache performance metrics
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
@@ -464,7 +468,7 @@ if (series.values.length > maxEntries) {
 CACHE_ENABLED=true              # Enable/disable caching (default: true); true/false/1/0, any case — anything else
                                # warns and stays on. false reaches every service cache
 CACHE_MAX_SIZE=1000            # Max entries per cache (100-10000, default: 1000; a whole number, else warn + default);
-                               # the composite-map cache is fixed at 32 entries, and base-map tiles above 32 KiB are not cached
+                               # the composite-map cache is fixed at 32 entries, the storm-report cache at 64, and base-map tiles above 32 KiB are not cached
 
 # API Configuration
 API_TIMEOUT_MS=30000           # API timeout in milliseconds (5000-120000, default: 30000; a whole number, else warn + default) — the requests of one tool call share max(API_TIMEOUT_MS, 55 s); a direct connection that does not open fails at 5 s
@@ -823,7 +827,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.42.0 — Production Ready ✅
-- **Test Coverage:** 7,920 tests, 100% pass rate
+- **Test Coverage:** 8,007 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

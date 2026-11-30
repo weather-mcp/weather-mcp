@@ -21,6 +21,8 @@ import {
 } from '../utils/unitFormat.js';
 import { ApiConstants, FormatConstants, DisplayThresholds } from '../config/displayThresholds.js';
 import { isInUS } from '../utils/geography.js';
+import type { SpcService } from '../services/spc.js';
+import { resolveStormReportsSection } from './stormReportsSection.js';
 import { formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -54,7 +56,10 @@ export async function handleGetHistoricalWeather(
   noaaService: NOAAService,
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
-  geocodingService: GeocodingService
+  geocodingService: GeocodingService,
+  // Sixth and trailing: only the get_historical_weather dispatch passes it, so
+  // every other caller gets no storm-report section by construction (G93).
+  spcService?: SpcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location first (coordinates, saved name, or geocoded city), then
   // validate the date range. Coordinates from resolution are re-validated by
@@ -83,289 +88,312 @@ export async function handleGetHistoricalWeather(
     throw new Error(`End date (${end_date}) cannot be in the future. Current date is ${now.toISOString().split('T')[0]}.`);
   }
 
-  // A date-only end_date parses to midnight UTC, which would make a same-day
-  // range (start_date === end_date) a zero-width observation window on the
-  // NOAA path. Extend date-only ends to cover the whole calendar day, clamped
-  // to now (NOAA rejects future end times). Open-Meteo receives the calendar
-  // dates directly and already treats them inclusively.
-  const noaaEndTime = end_date.includes('T')
-    ? endTime
-    : new Date(Math.min(endTime.getTime() + (24 * 60 * 60 * 1000 - 1), now.getTime()));
-
-  // Determine which API to use based on date range
-  // If start date is older than threshold, use archival API
-  const thresholdDate = new Date(now.getTime() - ApiConstants.historicalDataThresholdDays * 24 * 60 * 60 * 1000);
-  const useArchivalData = startTime < thresholdDate;
-
-  // NOAA's observation API only covers US stations, so recent dates route
-  // there only for US points. Everywhere else uses the Open-Meteo archive,
-  // which serves data through yesterday (verified live 2026-07-16 — recent
-  // days blend ERA5T/model data, no 5-day gap).
-  const useNOAA = !useArchivalData && isInUS(latitude, longitude);
-
-  const fetchFromOpenMeteo = async (
-    fallbackNote?: string
-  ): Promise<{ content: Array<{ type: string; text: string }> }> => {
-    // Use Open-Meteo API for historical/archival data
-    try {
-      // Determine whether to use hourly or daily data based on date range
-      const daysDiff = Math.ceil((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24));
-      const useHourly = daysDiff <= ApiConstants.maxHourlyHistoricalDays;
-
-      const weatherData = await openMeteoService.getHistoricalWeather(
+  // The SPC storm-report section starts now, beside the main lookup, and never
+  // rejects; it is appended to a successful result only. No spcService, no section.
+  const stormSection = spcService
+    ? resolveStormReportsSection(
+        spcService,
         latitude,
         longitude,
-        start_date.split('T')[0], // Ensure YYYY-MM-DD format
+        start_date.split('T')[0],
         end_date.split('T')[0],
-        useHourly,
+        resolved.country_code,
         prefs
-      );
+      )
+    : Promise.resolve('');
 
-      // Format the response based on data granularity
-      if (useHourly && weatherData.hourly) {
-        // Format hourly observations. `limit` (default 168, ceiling 744 = 31
-        // days x 24h) applies only to this hourly branch; the daily-summary
-        // branch below always renders the full range.
-        const maxObservations = Math.min(limit, weatherData.hourly.time.length);
-        let output = `# Historical Weather Observations (Hourly)\n\n`;
-        // Use the requested date strings directly; constructing a Date and calling
-        // toLocaleDateString() would shift the displayed day in non-UTC server zones.
-        // The same holds for the per-observation headings below: Open-Meteo's
-        // archive times are naive wall-clock strings, so they print through
-        // formatWallClockDateTime / formatWallClockDate, never `new Date(s)`.
-        output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
-        output += `**Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
-        output += `**Number of observations:** ${maxObservations}${maxObservations < weatherData.hourly.time.length ? ` (of ${weatherData.hourly.time.length} available)` : ''}\n`;
-        output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
+  const main = async (): Promise<{ content: Array<{ type: string; text: string }> }> => {
+    // A date-only end_date parses to midnight UTC, which would make a same-day
+    // range (start_date === end_date) a zero-width observation window on the
+    // NOAA path. Extend date-only ends to cover the whole calendar day, clamped
+    // to now (NOAA rejects future end times). Open-Meteo receives the calendar
+    // dates directly and already treats them inclusively.
+    const noaaEndTime = end_date.includes('T')
+      ? endTime
+      : new Date(Math.min(endTime.getTime() + (24 * 60 * 60 * 1000 - 1), now.getTime()));
 
-        for (let i = 0; i < maxObservations; i++) {
-          output += `## ${formatWallClockDateTime(weatherData.hourly.time[i])}\n`;
+    // Determine which API to use based on date range
+    // If start date is older than threshold, use archival API
+    const thresholdDate = new Date(now.getTime() - ApiConstants.historicalDataThresholdDays * 24 * 60 * 60 * 1000);
+    const useArchivalData = startTime < thresholdDate;
 
-          const temperature = weatherData.hourly.temperature_2m?.[i];
-          if (temperature != null) {
-            output += `- **Temperature:** ${Math.round(temperature)}${tempU}\n`;
-          }
+    // NOAA's observation API only covers US stations, so recent dates route
+    // there only for US points. Everywhere else uses the Open-Meteo archive,
+    // which serves data through yesterday (verified live 2026-07-16 — recent
+    // days blend ERA5T/model data, no 5-day gap).
+    const useNOAA = !useArchivalData && isInUS(latitude, longitude);
 
-          const apparentTemperature = weatherData.hourly.apparent_temperature?.[i];
-          if (apparentTemperature != null) {
-            output += `- **Feels Like:** ${Math.round(apparentTemperature)}${tempU}\n`;
-          }
+    const fetchFromOpenMeteo = async (
+      fallbackNote?: string
+    ): Promise<{ content: Array<{ type: string; text: string }> }> => {
+      // Use Open-Meteo API for historical/archival data
+      try {
+        // Determine whether to use hourly or daily data based on date range
+        const daysDiff = Math.ceil((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24));
+        const useHourly = daysDiff <= ApiConstants.maxHourlyHistoricalDays;
 
-          const weatherCode = weatherData.hourly.weather_code?.[i];
-          if (weatherCode != null) {
-            output += `- **Conditions:** ${openMeteoService.getWeatherDescription(weatherCode)}\n`;
-          }
+        const weatherData = await openMeteoService.getHistoricalWeather(
+          latitude,
+          longitude,
+          start_date.split('T')[0], // Ensure YYYY-MM-DD format
+          end_date.split('T')[0],
+          useHourly,
+          prefs
+        );
 
-          const precipitation = weatherData.hourly.precipitation?.[i];
-          if (precipitation != null && precipitation > 0) {
-            output += `- **Precipitation:** ${precipitation.toFixed(2)} ${precipU}\n`;
-          }
+        // Format the response based on data granularity
+        if (useHourly && weatherData.hourly) {
+          // Format hourly observations. `limit` (default 168, ceiling 744 = 31
+          // days x 24h) applies only to this hourly branch; the daily-summary
+          // branch below always renders the full range.
+          const maxObservations = Math.min(limit, weatherData.hourly.time.length);
+          let output = `# Historical Weather Observations (Hourly)\n\n`;
+          // Use the requested date strings directly; constructing a Date and calling
+          // toLocaleDateString() would shift the displayed day in non-UTC server zones.
+          // The same holds for the per-observation headings below: Open-Meteo's
+          // archive times are naive wall-clock strings, so they print through
+          // formatWallClockDateTime / formatWallClockDate, never `new Date(s)`.
+          output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
+          output += `**Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
+          output += `**Number of observations:** ${maxObservations}${maxObservations < weatherData.hourly.time.length ? ` (of ${weatherData.hourly.time.length} available)` : ''}\n`;
+          output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
-          const snowfall = weatherData.hourly.snowfall?.[i];
-          if (snowfall != null && snowfall > 0) {
-            output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfall, prefs).toFixed(1)} ${precipU}\n`;
-          }
+          for (let i = 0; i < maxObservations; i++) {
+            output += `## ${formatWallClockDateTime(weatherData.hourly.time[i])}\n`;
 
-          const windSpeed = weatherData.hourly.wind_speed_10m?.[i];
-          if (windSpeed != null) {
-            output += `- **Wind:** ${Math.round(windSpeed)} ${windU}`;
-            const windDirection = weatherData.hourly.wind_direction_10m?.[i];
-            if (windDirection != null) {
-              output += ` from ${Math.round(windDirection)}°`;
+            const temperature = weatherData.hourly.temperature_2m?.[i];
+            if (temperature != null) {
+              output += `- **Temperature:** ${Math.round(temperature)}${tempU}\n`;
             }
+
+            const apparentTemperature = weatherData.hourly.apparent_temperature?.[i];
+            if (apparentTemperature != null) {
+              output += `- **Feels Like:** ${Math.round(apparentTemperature)}${tempU}\n`;
+            }
+
+            const weatherCode = weatherData.hourly.weather_code?.[i];
+            if (weatherCode != null) {
+              output += `- **Conditions:** ${openMeteoService.getWeatherDescription(weatherCode)}\n`;
+            }
+
+            const precipitation = weatherData.hourly.precipitation?.[i];
+            if (precipitation != null && precipitation > 0) {
+              output += `- **Precipitation:** ${precipitation.toFixed(2)} ${precipU}\n`;
+            }
+
+            const snowfall = weatherData.hourly.snowfall?.[i];
+            if (snowfall != null && snowfall > 0) {
+              output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfall, prefs).toFixed(1)} ${precipU}\n`;
+            }
+
+            const windSpeed = weatherData.hourly.wind_speed_10m?.[i];
+            if (windSpeed != null) {
+              output += `- **Wind:** ${Math.round(windSpeed)} ${windU}`;
+              const windDirection = weatherData.hourly.wind_direction_10m?.[i];
+              if (windDirection != null) {
+                output += ` from ${Math.round(windDirection)}°`;
+              }
+              output += `\n`;
+            }
+
+            const relativeHumidity = weatherData.hourly.relative_humidity_2m?.[i];
+            if (relativeHumidity != null) {
+              output += `- **Humidity:** ${Math.round(relativeHumidity)}%\n`;
+            }
+
+            const pressureMsl = weatherData.hourly.pressure_msl?.[i];
+            if (pressureMsl != null) {
+              // Open-Meteo returns pressure_msl in hPa regardless of unit params
+              output += `- **Pressure:** ${formatPressureFromPa(pressureMsl * 100, prefs)}\n`;
+            }
+
+            const cloudCover = weatherData.hourly.cloud_cover?.[i];
+            if (cloudCover != null) {
+              output += `- **Cloud Cover:** ${cloudCover}%\n`;
+            }
+
             output += `\n`;
           }
 
-          const relativeHumidity = weatherData.hourly.relative_humidity_2m?.[i];
-          if (relativeHumidity != null) {
-            output += `- **Humidity:** ${Math.round(relativeHumidity)}%\n`;
-          }
+          return prependLocationLine({
+            content: [
+              {
+                type: 'text',
+                text: fallbackNote ? insertNoteAfterHeading(output, fallbackNote) : output
+              }
+            ]
+          }, resolved);
+        } else if (weatherData.daily) {
+          // Format daily summaries
+          let output = `# Historical Weather Data (Daily Summaries)\n\n`;
+          output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
+          output += `**Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
+          output += `**Number of days:** ${weatherData.daily.time.length}\n`;
+          output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
-          const pressureMsl = weatherData.hourly.pressure_msl?.[i];
-          if (pressureMsl != null) {
-            // Open-Meteo returns pressure_msl in hPa regardless of unit params
-            output += `- **Pressure:** ${formatPressureFromPa(pressureMsl * 100, prefs)}\n`;
-          }
+          for (let i = 0; i < weatherData.daily.time.length; i++) {
+            output += `## ${formatWallClockDate(weatherData.daily.time[i])}\n`;
 
-          const cloudCover = weatherData.hourly.cloud_cover?.[i];
-          if (cloudCover != null) {
-            output += `- **Cloud Cover:** ${cloudCover}%\n`;
-          }
-
-          output += `\n`;
-        }
-
-        return prependLocationLine({
-          content: [
-            {
-              type: 'text',
-              text: fallbackNote ? insertNoteAfterHeading(output, fallbackNote) : output
+            const highTemp = weatherData.daily.temperature_2m_max?.[i];
+            if (highTemp != null) {
+              output += `- **High Temperature:** ${Math.round(highTemp)}${tempU}\n`;
             }
-          ]
-        }, resolved);
-      } else if (weatherData.daily) {
-        // Format daily summaries
-        let output = `# Historical Weather Data (Daily Summaries)\n\n`;
-        output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
-        output += `**Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
-        output += `**Number of days:** ${weatherData.daily.time.length}\n`;
-        output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
-        for (let i = 0; i < weatherData.daily.time.length; i++) {
-          output += `## ${formatWallClockDate(weatherData.daily.time[i])}\n`;
-
-          const highTemp = weatherData.daily.temperature_2m_max?.[i];
-          if (highTemp != null) {
-            output += `- **High Temperature:** ${Math.round(highTemp)}${tempU}\n`;
-          }
-
-          const lowTemp = weatherData.daily.temperature_2m_min?.[i];
-          if (lowTemp != null) {
-            output += `- **Low Temperature:** ${Math.round(lowTemp)}${tempU}\n`;
-          }
-
-          const meanTemp = weatherData.daily.temperature_2m_mean?.[i];
-          if (meanTemp != null) {
-            output += `- **Average Temperature:** ${Math.round(meanTemp)}${tempU}\n`;
-          }
-
-          const dailyWeatherCode = weatherData.daily.weather_code?.[i];
-          if (dailyWeatherCode != null) {
-            output += `- **Conditions:** ${openMeteoService.getWeatherDescription(dailyWeatherCode)}\n`;
-          }
-
-          const precipitationSum = weatherData.daily.precipitation_sum?.[i];
-          if (precipitationSum != null) {
-            output += `- **Precipitation:** ${precipitationSum.toFixed(2)} ${precipU}\n`;
-          }
-
-          const snowfallSum = weatherData.daily.snowfall_sum?.[i];
-          if (snowfallSum != null && snowfallSum > 0) {
-            output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfallSum, prefs).toFixed(1)} ${precipU}\n`;
-          }
-
-          const maxWindSpeed = weatherData.daily.wind_speed_10m_max?.[i];
-          if (maxWindSpeed != null) {
-            output += `- **Max Wind Speed:** ${Math.round(maxWindSpeed)} ${windU}\n`;
-          }
-
-          output += `\n`;
-        }
-
-        return prependLocationLine({
-          content: [
-            {
-              type: 'text',
-              text: fallbackNote ? insertNoteAfterHeading(output, fallbackNote) : output
+            const lowTemp = weatherData.daily.temperature_2m_min?.[i];
+            if (lowTemp != null) {
+              output += `- **Low Temperature:** ${Math.round(lowTemp)}${tempU}\n`;
             }
-          ]
-        }, resolved);
-      } else {
-        throw new Error('No weather data available in response');
+
+            const meanTemp = weatherData.daily.temperature_2m_mean?.[i];
+            if (meanTemp != null) {
+              output += `- **Average Temperature:** ${Math.round(meanTemp)}${tempU}\n`;
+            }
+
+            const dailyWeatherCode = weatherData.daily.weather_code?.[i];
+            if (dailyWeatherCode != null) {
+              output += `- **Conditions:** ${openMeteoService.getWeatherDescription(dailyWeatherCode)}\n`;
+            }
+
+            const precipitationSum = weatherData.daily.precipitation_sum?.[i];
+            if (precipitationSum != null) {
+              output += `- **Precipitation:** ${precipitationSum.toFixed(2)} ${precipU}\n`;
+            }
+
+            const snowfallSum = weatherData.daily.snowfall_sum?.[i];
+            if (snowfallSum != null && snowfallSum > 0) {
+              output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfallSum, prefs).toFixed(1)} ${precipU}\n`;
+            }
+
+            const maxWindSpeed = weatherData.daily.wind_speed_10m_max?.[i];
+            if (maxWindSpeed != null) {
+              output += `- **Max Wind Speed:** ${Math.round(maxWindSpeed)} ${windU}\n`;
+            }
+
+            output += `\n`;
+          }
+
+          return prependLocationLine({
+            content: [
+              {
+                type: 'text',
+                text: fallbackNote ? insertNoteAfterHeading(output, fallbackNote) : output
+              }
+            ]
+          }, resolved);
+        } else {
+          throw new Error('No weather data available in response');
+        }
+      } catch (error) {
+        // Typed API errors pass through so the dispatch renders the service's own
+        // message; anything else is wrapped with the historical prefix.
+        if (error instanceof ApiError) throw error;
+        const errorMessage = error instanceof Error ? errorTextForCaller(error) : 'Unknown error';
+        throw new Error(`Unable to retrieve historical data: ${errorMessage}`);
       }
-    } catch (error) {
-      // Typed API errors pass through so the dispatch renders the service's own
-      // message; anything else is wrapped with the historical prefix.
-      if (error instanceof ApiError) throw error;
-      const errorMessage = error instanceof Error ? errorTextForCaller(error) : 'Unknown error';
-      throw new Error(`Unable to retrieve historical data: ${errorMessage}`);
+    };
+
+    if (!useNOAA) {
+      return fetchFromOpenMeteo();
     }
-  };
 
-  if (!useNOAA) {
-    return fetchFromOpenMeteo();
-  }
+    try {
+      // Use real-time NOAA API for recent US data (last 7 days)
+      const observations = await noaaService.getHistoricalObservations(
+        latitude,
+        longitude,
+        startTime,
+        noaaEndTime,
+        limit
+      );
 
-  try {
-    // Use real-time NOAA API for recent US data (last 7 days)
-    const observations = await noaaService.getHistoricalObservations(
-      latitude,
-      longitude,
-      startTime,
-      noaaEndTime,
-      limit
-    );
+      if (!observations.features || observations.features.length === 0) {
+        return prependLocationLine({
+          content: [
+            {
+              type: 'text',
+              text: `No historical observations found for the specified date range (${start_date} to ${end_date}).\n\nThis may occur because:\n- The dates are outside the station's available data range\n- There are gaps in the observation records for this location\n- The weather station near this location may not have archived data for these dates\n\nNote: Historical weather data availability varies by location and weather station. Some stations have limited historical records.`
+            }
+          ]
+        }, resolved);
+      }
 
-    if (!observations.features || observations.features.length === 0) {
+      // NOAA timestamps are instants: print them in the location's zone, in today's
+      // format. formatInTimezone was rejected here because it would change the format.
+      const timeZone = guessTimezoneFromCoords(latitude, longitude);
+
+      // Format the observations
+      let output = `# Historical Weather Observations\n\n`;
+      output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
+      output += `**Number of observations:** ${observations.features.length}\n`;
+      output += `**Data source:** NOAA Real-time API\n`;
+      output += `**Timezone:** ${timeZone}\n\n`;
+
+      for (const obs of observations.features) {
+        const props = obs.properties;
+        output += `## ${new Date(props.timestamp).toLocaleString(undefined, { timeZone })}\n`;
+
+        if (props.temperature.value !== null) {
+          output += `- **Temperature:** ${formatTemperatureQV(props.temperature, prefs)}\n`;
+        }
+
+        if (props.textDescription) {
+          output += `- **Conditions:** ${props.textDescription}\n`;
+        }
+
+        if (props.windSpeed.value !== null) {
+          output += `- **Wind:** ${formatWindSpeedQV(props.windSpeed, prefs)}\n`;
+        }
+
+        output += `\n`;
+      }
+
+      // NOAA's response gives no indication when the reporting station stopped
+      // updating mid-window — the observations simply stop. Find the newest
+      // timestamp across ALL features (the API does not guarantee sort order)
+      // and flag a gap against the requested (already-now-capped) end time.
+      let newestTimestamp = new Date(observations.features[0].properties.timestamp);
+      for (const obs of observations.features) {
+        const obsTime = new Date(obs.properties.timestamp);
+        if (obsTime.getTime() > newestTimestamp.getTime()) {
+          newestTimestamp = obsTime;
+        }
+      }
+      const gapMinutes = (noaaEndTime.getTime() - newestTimestamp.getTime()) / (60 * 1000);
+      if (gapMinutes > DisplayThresholds.currentConditions.staleWarningMinutes) {
+        output += `*Observations end ${newestTimestamp.toLocaleString(undefined, { timeZone })}; the reporting station may have gone offline.*\n\n`;
+      }
+
       return prependLocationLine({
         content: [
           {
             type: 'text',
-            text: `No historical observations found for the specified date range (${start_date} to ${end_date}).\n\nThis may occur because:\n- The dates are outside the station's available data range\n- There are gaps in the observation records for this location\n- The weather station near this location may not have archived data for these dates\n\nNote: Historical weather data availability varies by location and weather station. Some stations have limited historical records.`
+            text: output
           }
         ]
       }, resolved);
-    }
-
-    // NOAA timestamps are instants: print them in the location's zone, in today's
-    // format. formatInTimezone was rejected here because it would change the format.
-    const timeZone = guessTimezoneFromCoords(latitude, longitude);
-
-    // Format the observations
-    let output = `# Historical Weather Observations\n\n`;
-    output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
-    output += `**Number of observations:** ${observations.features.length}\n`;
-    output += `**Data source:** NOAA Real-time API\n`;
-    output += `**Timezone:** ${timeZone}\n\n`;
-
-    for (const obs of observations.features) {
-      const props = obs.properties;
-      output += `## ${new Date(props.timestamp).toLocaleString(undefined, { timeZone })}\n`;
-
-      if (props.temperature.value !== null) {
-        output += `- **Temperature:** ${formatTemperatureQV(props.temperature, prefs)}\n`;
+    } catch (error) {
+      // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
+      // all sit inside them), so recent-date points NOAA rejects fall back to
+      // the Open-Meteo archive instead of erroring — the same contract as
+      // get_current_conditions/get_forecast. NOAA maps the coverage 404 to
+      // DataNotFoundError and other 4xx to InvalidLocationError; both are
+      // non-retryable "NOAA can't serve this request" failures. Transient
+      // failures (RateLimitError, ServiceUnavailableError, network) propagate.
+      if (!(error instanceof DataNotFoundError || error instanceof InvalidLocationError)) {
+        throw error;
       }
-
-      if (props.textDescription) {
-        output += `- **Conditions:** ${props.textDescription}\n`;
-      }
-
-      if (props.windSpeed.value !== null) {
-        output += `- **Wind:** ${formatWindSpeedQV(props.windSpeed, prefs)}\n`;
-      }
-
-      output += `\n`;
+      logger.warn('NOAA rejected recent-date historical location; falling back to Open-Meteo', {
+        ...redactCoordinatesForLogging(latitude, longitude),
+        fallback: true
+      });
+      return fetchFromOpenMeteo(NOAA_FALLBACK_NOTE);
     }
+  };
 
-    // NOAA's response gives no indication when the reporting station stopped
-    // updating mid-window — the observations simply stop. Find the newest
-    // timestamp across ALL features (the API does not guarantee sort order)
-    // and flag a gap against the requested (already-now-capped) end time.
-    let newestTimestamp = new Date(observations.features[0].properties.timestamp);
-    for (const obs of observations.features) {
-      const obsTime = new Date(obs.properties.timestamp);
-      if (obsTime.getTime() > newestTimestamp.getTime()) {
-        newestTimestamp = obsTime;
-      }
-    }
-    const gapMinutes = (noaaEndTime.getTime() - newestTimestamp.getTime()) / (60 * 1000);
-    if (gapMinutes > DisplayThresholds.currentConditions.staleWarningMinutes) {
-      output += `*Observations end ${newestTimestamp.toLocaleString(undefined, { timeZone })}; the reporting station may have gone offline.*\n\n`;
-    }
-
-    return prependLocationLine({
-      content: [
-        {
-          type: 'text',
-          text: output
-        }
-      ]
-    }, resolved);
-  } catch (error) {
-    // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
-    // all sit inside them), so recent-date points NOAA rejects fall back to
-    // the Open-Meteo archive instead of erroring — the same contract as
-    // get_current_conditions/get_forecast. NOAA maps the coverage 404 to
-    // DataNotFoundError and other 4xx to InvalidLocationError; both are
-    // non-retryable "NOAA can't serve this request" failures. Transient
-    // failures (RateLimitError, ServiceUnavailableError, network) propagate.
-    if (!(error instanceof DataNotFoundError || error instanceof InvalidLocationError)) {
-      throw error;
-    }
-    logger.warn('NOAA rejected recent-date historical location; falling back to Open-Meteo', {
-      ...redactCoordinatesForLogging(latitude, longitude),
-      fallback: true
-    });
-    return fetchFromOpenMeteo(NOAA_FALLBACK_NOTE);
+  const result = await main();
+  const section = await stormSection;
+  if (section && result.content.length > 0 && result.content[0]?.type === 'text') {
+    result.content[0].text += section;
   }
+  return result;
 }

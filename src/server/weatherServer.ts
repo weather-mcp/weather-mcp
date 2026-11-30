@@ -209,7 +209,8 @@ const jmaService = new JmaService();
  * dead on the path a default install actually exercises.
  */
 const metnoService = new MetnoService();
-// The SPC day files: passed to get_forecast only, never to the summary.
+// The SPC day files and storm-report files: passed to get_forecast (outlook line) and
+// get_historical_weather (storm-report section) only, never to the summary.
 const spcService = new SpcService();
 // NOAA CO-OPS tides and water levels, and NDBC buoy observations: passed to
 // get_marine_conditions only (its observed-water section), never to the summary.
@@ -937,7 +938,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_historical_weather':
             return await withAnalytics('get_historical_weather', async () =>
-              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService)
+              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService)
             );
 
           case 'get_weather_summary':
