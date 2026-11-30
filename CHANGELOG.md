@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.52.0] - 2026-11-30
+
+Current conditions said nothing about the snow lying in the mountains, the question behind backcountry trips, ski days and spring runoff in the western US and Alaska. Near an automated SNOTEL site, `get_current_conditions` now ends with that site's snowpack against its own median.
+
 ### Added
 
 - **Mountain snowpack on `get_current_conditions`.** Current conditions said nothing about how much snow lies in the mountains, the question behind backcountry trips, ski days and spring runoff. Within 25 km of an automated SNOTEL site of the USDA Natural Resources Conservation Service (NRCS), in the western US and Alaska, the answer now ends with a `Mountain Snowpack (SNOTEL)` section: the site's latest snow water equivalent and its date, the percentage of the site's median for that day, the snow depth, and the site's median seasonal peak. The section names the site, its elevation and its distance and direction from the point, and says that it is measured at the site, not at the requested location. It needs no parameter and is the same on every source (`noaa`, `openmeteo` and `metar`). A site with no snow and no median of snow (a summer day) shows nothing. The server downloads the NRCS active-site list, picks the nearest site itself, and asks NRCS for that site's data by its id alone; no coordinate is sent. If NRCS cannot be reached the section is left out with no message, so its absence does not mean there is no snow. `get_weather_summary` does not show it. Snowpack data: USDA NRCS SNOTEL.
@@ -2865,7 +2869,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.51.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.0...HEAD
+[1.52.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.51.0...v1.52.0
 [1.51.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.50.0...v1.51.0
 [1.50.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.49.0...v1.50.0
 [1.49.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.48.0...v1.49.0
