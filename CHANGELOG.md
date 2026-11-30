@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.44.1] - 2026-11-29
+
+A maintenance release with no change to anything the server does. A type error in a test file used to pass every check; now it fails the build gate.
+
 ### Changed
 
 - **Contributors only: the gate now typechecks every test file.** `npm run typecheck` (`tsc -p tsconfig.eslint.json`) checks `src/` and every test directory, live tests included, and CI runs it after lint. Before this, the build read `src/` only and Vitest strips types without checking them, so a type error in a test was invisible. The 166 type errors this exposed across 39 test files (measured on v1.44.0) are fixed without changing any assertion. Nothing in the published package changed.
@@ -2785,7 +2789,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.1...HEAD
+[1.44.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.44.0...v1.44.1
 [1.44.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.43.0...v1.44.0
 [1.43.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.42.0...v1.43.0
 [1.42.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.41.0...v1.42.0
