@@ -830,9 +830,7 @@ over `src/` and `tests/`. The typed rules read types through `tsconfig.eslint.js
 program that `npm run typecheck` also checks and the build does not read: a linted file it omits
 is a parse error, so a new test directory must be added to its `include`. They roughly double the lint's wall time
 (about 18 s against about 9.5 s).
-`@typescript-eslint/no-explicit-any` is off in `tests/`. `npm run typecheck` now typechecks
-them, so the condition for turning it on is met; the flip (215 sites in 40 files) is its own
-Hardening row in the roadmap. A new `eslint-disable` needs a `-- reason`;
+`@typescript-eslint/no-explicit-any` applies to `tests/` as it does to `src/`: a cast to reach a private member goes through a local structural type (`as unknown as { member: … }`), never `any`. A new `eslint-disable` needs a `-- reason`;
 unused ones fail the run.
 
 **The two TypeScript entries in `package.json` are deliberate.** `@typescript/native` is
