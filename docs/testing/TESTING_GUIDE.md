@@ -164,7 +164,7 @@ npm run dev
 
 **Server not starting**:
 - Check that `dist/index.js` exists (run `npm run build`)
-- Verify Node.js version (requires v18+)
+- Verify Node.js version (requires Node.js 22.7.0 or newer)
 - Check for port conflicts
 
 **NOAA API errors**:

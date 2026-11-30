@@ -82,7 +82,7 @@ Rules for the two URLs:
   and at least `/` as the path. Write `https://weather.example.net/`, not
   `https://weather.example.net`.
 
-Node.js **20 or newer** is required, for `weather-mcp-http` and for the stdio server alike.
+Node.js **22.7.0 or newer** is required, for `weather-mcp-http` and for the stdio server alike.
 
 ## Running it
 
