@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+"Will this be rain or snow?" had no clear answer on the Open-Meteo forecast, which showed one precipitation total per day. A day with snow or a freezing-rain code now says what is falling.
+
+### Added
+
+- **A per-day precipitation-type line on `get_forecast` (Open-Meteo path).** A day with snow or a freezing-drizzle / freezing-rain weather code gets `**Precipitation Type:**` with the snow and rain amounts in your units. Freezing drizzle or freezing rain is marked as possible, read from the day's weather code, not measured. Rain-only and dry days, hourly forecasts and NOAA-served US forecasts are unchanged. The line also appears in `get_weather_summary`'s forecast section on the Open-Meteo path.
+
 ## [1.43.0] - 2026-11-29
 
 "Did a tornado or hail hit near here on Tuesday?" had no answer in the server. For a US point and a range of up to seven days, `get_historical_weather` now lists the NOAA Storm Prediction Center's preliminary storm reports near it.
