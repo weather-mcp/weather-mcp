@@ -7,7 +7,7 @@
  * Real axios, no module mock; the service's client `get` is spied (the seam
  * fetchTile calls, G70). Each row gets a fresh BasemapService.
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, type MockInstance } from 'vitest';
 import { PNG } from 'pngjs';
 import { BasemapService } from '../../src/services/basemap.js';
 import { logger } from '../../src/utils/logger.js';
@@ -70,7 +70,7 @@ const statusErr = (status: number) => ({
 
 const run = (svc: BasemapService) => svc.getBaseWindow(6, 8704, 13824, 512);
 
-let warn: ReturnType<typeof vi.spyOn>;
+let warn: MockInstance<typeof logger.warn>;
 function spyWarn(): void {
   warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 }
@@ -210,9 +210,20 @@ describe('the drop warning', () => {
     const { svc } = makeService((url) => (featuresAt(TL, url) ? fail({ code: 'ECONNABORTED', message: 'timeout of 30000ms exceeded' }) : undefined));
     await run(svc);
     expect(warn).toHaveBeenCalledTimes(1);
-    const fields = warn.mock.calls[0][1] as Record<string, unknown>;
+    const fields = warn.mock.calls[0][1];
     expect(fields).toEqual({ service: 'GIBS', layer: FEATURES, code: 'ECONNABORTED' });
-    expect('status' in fields).toBe(false);
+    expect(fields !== undefined && 'status' in fields).toBe(false);
+  });
+
+  it('a body that breaks after HTTP 200 headers drops the outlines as a transport failure', async () => {
+    spyWarn();
+    const { svc } = makeService((url) =>
+      featuresAt(TL, url) ? fail({ code: 'ERR_BAD_RESPONSE', message: 'stream has been aborted', response: { status: 200 } }) : undefined
+    );
+    const result = await run(svc);
+    expect(result.outlinesDropped).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][1]).toEqual({ service: 'GIBS', layer: FEATURES, code: 'ERR_BODY_ABORTED' });
     const dump = JSON.stringify(warn.mock.calls[0]);
     for (const re of urlish) expect(dump).not.toMatch(re);
   });

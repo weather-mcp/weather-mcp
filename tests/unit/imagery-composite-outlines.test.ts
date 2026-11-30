@@ -95,8 +95,8 @@ describe('radar composite with the outline layer dropped', () => {
     expect(result.content[1]).toMatchObject({ type: 'image', mimeType: 'image/png' });
     const text = textOf(result);
     expect(text).toContain(DROPPED_LINE);
-    expect(text).toContain('RainViewer');
-    expect(text).toContain('NASA');
+    expect(text).toContain('*Radar imagery © RainViewer.*');
+    expect(text).toContain("*Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).*");
     const line = text.split('\n').find((l) => l.startsWith('**Composited map attached:**'));
     expect(line?.endsWith('could not be retrieved.')).toBe(true);
   });

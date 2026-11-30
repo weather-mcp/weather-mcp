@@ -174,10 +174,20 @@ interface TileFailureCause {
 /** The cause behind each fixed-text tile `Error` this module threw (keyed by the thrown error). */
 const tileFailureCauses = new WeakMap<Error, TileFailureCause>();
 
+/**
+ * The cause recorded for a fetch that failed after a 2xx status: the connection closed or the
+ * stream errored mid-body (axios attaches the 200 `response` to that error). It is a transport
+ * failure, not an answer, so it is droppable like a reset. An oversize body carries no response.
+ */
+const BODY_ABORTED_CODE = 'ERR_BODY_ABORTED';
+
 function tileFailureCause(error: unknown): TileFailureCause {
   const e = error as { code?: unknown; response?: { status?: unknown } } | null;
   const cause: TileFailureCause = {};
   const status = e?.response?.status;
+  if (typeof status === 'number' && status >= 200 && status <= 299) {
+    return { code: BODY_ABORTED_CODE };
+  }
   if (typeof status === 'number') {
     cause.status = status;
   }
@@ -189,8 +199,8 @@ function tileFailureCause(error: unknown): TileFailureCause {
 }
 
 /**
- * An upstream failure the outline layer may be dropped for: any 5xx, or no response
- * with a timeout or connection-failure code. Everything else (other 4xx, 3xx, an
+ * An upstream failure the outline layer may be dropped for: any 5xx, a body that broke
+ * after a 2xx status, or no response with a timeout or connection-failure code. Everything else (other 4xx, 3xx, an
  * oversize answer, a cancel, an error this module did not classify) fails loudly.
  */
 function isDroppableOutlineFailure(error: unknown): boolean {
@@ -201,7 +211,12 @@ function isDroppableOutlineFailure(error: unknown): boolean {
   if (cause.status !== undefined) {
     return cause.status >= 500 && cause.status <= 599;
   }
-  return cause.code === 'ECONNABORTED' || cause.code === 'ETIMEDOUT' || isConnectionFailureCode(cause.code);
+  return (
+    cause.code === 'ECONNABORTED' ||
+    cause.code === 'ETIMEDOUT' ||
+    cause.code === BODY_ABORTED_CODE ||
+    isConnectionFailureCode(cause.code)
+  );
 }
 
 /** A base-map window; `outlinesDropped` is present only when the outline layer was dropped. */
