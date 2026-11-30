@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: the NWS gridpoint value type now allows `null`.** NWS gridpoint series carry `null` entries, and the server already skipped them. The type now says so. The built JavaScript is unchanged, so no tool output changes.
+
 ## [1.52.1] - 2026-11-30
 
 When NASA's satellite fire service was busy or briefly down, `get_wildfire_info` said only that it "returned an error response", the same words it used for answers that will never succeed. It now says when trying again later is likely to work.
