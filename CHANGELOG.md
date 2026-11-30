@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+An internal correction with no change to what any tool returns: a type that claimed NWS forecast-grid values are always numbers now says they can be missing, as they already were in practice.
+
 ### Changed
 
 - **Internal: the NWS gridpoint value type now allows `null`.** NWS gridpoint series carry `null` entries, and the server already skipped them. The type now says so. The built JavaScript is unchanged, so no tool output changes.
