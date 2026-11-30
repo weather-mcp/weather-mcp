@@ -265,21 +265,40 @@ function utcDateKey(ms: number): string {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const OUTLOOK_DAY_COUNT = 3;
+
+/** True when `ms` starts one of the eight UTC 3-hour blocks (00:00, 03:00 ... 21:00). */
+function isKpBlockStart(ms: number): boolean {
+  const d = new Date(ms);
+  return d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0 &&
+    d.getUTCHours() % 3 === 0;
+}
+
 /**
- * UTC dates strictly after `nowMs`'s own date that hold all eight predicted blocks. A
- * partial day is not a day: the maximum of one block is not a day's maximum. Per day, the
- * maximum Kp and the earliest block that holds it.
+ * The UTC dates today+1 .. today+3 (the "3-Day" heading) that hold all eight predicted
+ * blocks, each on the 3-hour grid. A partial day is not a day: the maximum of one block
+ * is not a day's maximum, and a day holding an off-schedule row is not complete (SW-1).
+ * Per day, the maximum Kp and the earliest block that holds it.
  */
 export function kpOutlookDays(rows: KpRow[], nowMs: number): OutlookDay[] {
-  const today = utcDateKey(nowMs);
+  const todayStart = Date.parse(`${utcDateKey(nowMs)}T00:00:00Z`);
+  const outlookDates = new Set<string>();
+  for (let n = 1; n <= OUTLOOK_DAY_COUNT; n += 1) {
+    outlookDates.add(utcDateKey(todayStart + n * DAY_MS));
+  }
   const byDate = new Map<string, KpRow[]>();
+  const offSchedule = new Set<string>();
   for (const row of rows) {
     if (row.kind !== 'predicted') {
       continue;
     }
     const key = utcDateKey(row.startMs);
-    if (key <= today) {
+    if (!outlookDates.has(key)) {
       continue;
+    }
+    if (!isKpBlockStart(row.startMs)) {
+      offSchedule.add(key);
     }
     const list = byDate.get(key);
     if (list === undefined) {
@@ -291,7 +310,7 @@ export function kpOutlookDays(rows: KpRow[], nowMs: number): OutlookDay[] {
   const days: OutlookDay[] = [];
   for (const [date, list] of byDate) {
     const hours = new Set(list.map((r) => new Date(r.startMs).getUTCHours()));
-    if (list.length !== KP_BLOCKS_PER_DAY || hours.size !== KP_BLOCKS_PER_DAY) {
+    if (offSchedule.has(date) || list.length !== KP_BLOCKS_PER_DAY || hours.size !== KP_BLOCKS_PER_DAY) {
       continue;
     }
     const ordered = [...list].sort((a, b) => a.startMs - b.startMs);
@@ -340,6 +359,16 @@ export function gScaleWordsForPublished(scale: string): string | undefined {
 const DATE_STAMP = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_STAMP = /^\d{2}:\d{2}:\d{2}$/;
 
+/**
+ * A scales entry's `DateStamp` + `TimeStamp` as a real UTC instant, or undefined for a
+ * shape or calendar value that is not one (`2026-99-99 99:99:99`, `2026-02-31`): the same
+ * rollover check as every other SWPC stamp (SW-2).
+ */
+function scaleStampMs(dateStamp: string, timeStamp: string): number | undefined {
+  const match = ISO_Z.exec(`${dateStamp}T${timeStamp}Z`);
+  return match === null ? undefined : utcFromMatch(match);
+}
+
 function nonNullString(value: unknown): value is string {
   return typeof value === 'string';
 }
@@ -374,6 +403,7 @@ export function parseScales(body: unknown): SwpcScales {
     if (
       !nonNullString(dateStamp) || !DATE_STAMP.test(dateStamp) ||
       !nonNullString(timeStamp) || !TIME_STAMP.test(timeStamp) ||
+      scaleStampMs(dateStamp, timeStamp) === undefined ||
       !isPlainObject(r) || !isPlainObject(s)
     ) {
       continue;
@@ -451,7 +481,27 @@ function formatPublishedG(g: GScale | undefined): string {
 const GEOMAGNETIC_HEADING = 'Geomagnetic Activity Now';
 const OUTLOOK_HEADING = '3-Day Kp Outlook (UTC days)';
 
-export function formatGeomagneticSection(kp: Part<KpRow | undefined>, scales: Part<SwpcScales>): string {
+/**
+ * The observed scales entry when it is today's (UTC) and not later than `nowMs`; otherwise
+ * undefined, so a cached or frozen file's yesterday, a future stamp or an impossible stamp
+ * is never shown under "Now" (SW-2, G72).
+ */
+function currentObservedScale(g: GScale | undefined, nowMs: number): GScale | undefined {
+  if (g === undefined) {
+    return undefined;
+  }
+  const stampMs = scaleStampMs(g.dateStamp, g.timeStamp);
+  if (stampMs === undefined || stampMs > nowMs || utcDateKey(stampMs) !== utcDateKey(nowMs)) {
+    return undefined;
+  }
+  return g;
+}
+
+export function formatGeomagneticSection(
+  kp: Part<KpRow | undefined>,
+  scales: Part<SwpcScales>,
+  nowMs: number
+): string {
   if (!kp.ok && !scales.ok) {
     const reason = kp.reason === scales.reason ? kp.reason : `${kp.reason}; ${scales.reason}`;
     return formatSectionFailure(GEOMAGNETIC_HEADING, reason);
@@ -471,7 +521,7 @@ export function formatGeomagneticSection(kp: Part<KpRow | undefined>, scales: Pa
   if (!scales.ok) {
     lines.push(`**NOAA geomagnetic storm scale:** ${failureLine(scales.reason)}`);
   } else {
-    const g = scales.value.observed;
+    const g = currentObservedScale(scales.value.observed, nowMs);
     const asOf = g === undefined ? '' : ` (as of ${g.dateStamp} ${g.timeStamp.slice(0, 5)}Z)`;
     const text = formatPublishedG(g);
     lines.push(`**NOAA geomagnetic storm scale:** ${text}${text === 'not published' ? '' : asOf}`);
@@ -505,18 +555,30 @@ function cellLonText(lon: number): string {
   return lon === 0 || lon === 180 ? `${lon}°` : lon > 0 ? `${lon}°E` : `${-lon}°W`;
 }
 
+const DARKNESS_MAX_DECIMALS = 3;
+
 /**
- * The darkness sentence. The verdict comes from the raw altitude; the printed number uses
- * one decimal when the integer would read 12, so the number and the verdict never
- * disagree (G69).
+ * The darkness sentence. The verdict comes from the raw altitude. The printed number uses
+ * one decimal when the integer would read 12, and more decimals while a dark verdict would
+ * still print a value not more than 12° below, so a reader applying "more than 12° below"
+ * to the printed number reaches the verdict printed beside it (G69, SW-3). A value closer
+ * to the cutoff than the widest precision reads "just over 12°". A not-dark altitude below
+ * the horizon is at most 12°, and rounding never prints it above 12.
  */
 function darknessLine(sunAltitudeDeg: number): string {
   const dark = sunAltitudeDeg < DARKNESS_SUN_ALTITUDE_DEG;
   const below = sunAltitudeDeg < 0;
   const magnitude = Math.abs(sunAltitudeDeg);
+  const cutoff = Math.abs(DARKNESS_SUN_ALTITUDE_DEG);
   let shown = magnitude.toFixed(0);
   if (shown === '12') {
     shown = magnitude.toFixed(1);
+  }
+  for (let decimals = 2; dark && Number(shown) <= cutoff && decimals <= DARKNESS_MAX_DECIMALS; decimals += 1) {
+    shown = magnitude.toFixed(decimals);
+  }
+  if (dark && Number(shown) <= cutoff) {
+    shown = `just over ${cutoff}`;
   }
   const where = `${shown}° ${below ? 'below' : 'above'} the horizon`;
   return dark

@@ -96,16 +96,43 @@ describe('parseOvation', () => {
     expect(() => parseOvation(header({ coordinates: [...cells, [0, 0, 1]] }))).toThrow(SwpcShapeError);
   });
 
+  it('refuses an over-cap grid before reading any cell (SW-4)', () => {
+    // The appended cell is a duplicate, so the duplicate guard would also refuse this body;
+    // only the read counters tell the cap (no cell read) from a full walk.
+    const cells = [...fullCells(), [0, 0, 1]];
+    let indexReads = 0;
+    let readsPastCap = 0;
+    const counted = new Proxy(cells, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) {
+          indexReads += 1;
+          if (Number(key) >= OVATION_MAX_CELLS) {
+            readsPastCap += 1;
+          }
+        }
+        return Reflect.get(target, key, receiver) as unknown;
+      }
+    });
+    expect(() => parseOvation(header({ coordinates: counted }))).toThrow(SwpcShapeError);
+    expect(readsPastCap).toBe(0);
+    expect(indexReads).toBe(0);
+  });
+
   it.each([
     ['lon 360', [360, 0, 1]],
     ['lon -1', [-1, 0, 1]],
-    ['lat 91', [0, 91, 1]],
-    ['lat -91', [0, -91, 1]],
+    // Each row below is refused by its field guard alone: with that guard removed, the
+    // computed index is a free in-grid cell, so no later guard fires (SW-4). A latitude
+    // outside -90..90 always indexes outside the grid, so it is not a unique lock.
+    ['fractional lat 0.5', [0, 0.5, 1]],
+    ['string lat "0"', [0, '0', 1]],
     ['probability 101', [0, 0, 101]],
     ['probability -1', [0, 0, -1]],
     ['probability 2.5', [0, 0, 2.5]],
-    ['string lon', ['0', 0, 1]],
+    ['string lon "5"', ['5', -89, 1]],
     ['null probability', [0, 0, null]],
+    // Also refused by the probability guard (no third element): the four-element row is
+    // the length guard's unique lock.
     ['two elements', [0, 0]],
     ['four elements', [0, 0, 1, 1]]
   ])('refuses the grid for %s', (_name, cell) => {
@@ -248,6 +275,42 @@ describe('Kp rows', () => {
     expect(kpOutlookDays(dup, NOW)).toEqual([]);
   });
 
+  it('a day of off-schedule predicted rows is not a day (SW-1)', () => {
+    // The reviewer's fixture: eight rows 00:15 .. 07:15, Kp 1 .. 8, eight distinct hours.
+    const offSchedule = parseKpRows(
+      Array.from({ length: 8 }, (_, i) => ({
+        time_tag: `2026-12-01T0${i}:15:00`,
+        kp: i + 1,
+        observed: 'predicted',
+        noaa_scale: null
+      }))
+    );
+    expect(kpOutlookDays(offSchedule, NOW)).toEqual([]);
+    // On the hour but not on the 3-hour grid: 00:00 .. 07:00.
+    const offGrid = Array.from({ length: 8 }, (_, i) => row(`2026-12-01T0${i}:00:00`, i + 1, 'predicted'));
+    expect(kpOutlookDays(offGrid, NOW)).toEqual([]);
+    // One off-schedule row beside eight on-grid rows spoils the day too.
+    const mixed = [...day('2026-12-01', [1, 1, 1, 1, 1, 1, 1, 1]), row('2026-12-01T04:30:00', 8, 'predicted')];
+    expect(kpOutlookDays(mixed, NOW)).toEqual([]);
+  });
+
+  it('lists only today+1 .. today+3, matching the 3-Day heading (SW-1)', () => {
+    // The reviewer's fixture: four aligned future days.
+    const rows = parseKpRows(
+      Array.from({ length: 32 }, (_, i) => ({
+        time_tag: `2026-12-0${1 + Math.floor(i / 8)}T${String(3 * (i % 8)).padStart(2, '0')}:00:00`,
+        kp: 2,
+        observed: 'predicted',
+        noaa_scale: null
+      }))
+    );
+    expect(kpOutlookDays(rows, NOW).map((d) => d.date)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+    // Across a month end, from 23:59:59Z on the last day.
+    const lateNow = Date.UTC(2026, 10, 30, 23, 59, 59);
+    expect(kpOutlookDays(day('2026-12-04', [1, 1, 1, 1, 1, 1, 1, 1]), lateNow)).toEqual([]);
+    expect(kpOutlookDays(day('2026-12-03', [1, 1, 1, 1, 1, 1, 1, 1]), lateNow).map((d) => d.date)).toEqual(['2026-12-03']);
+  });
+
   it('today is never an outlook day', () => {
     expect(kpOutlookDays(day('2026-11-30', [1, 1, 1, 1, 1, 1, 1, 1]), NOW)).toEqual([]);
   });
@@ -311,12 +374,14 @@ describe('NOAA G words', () => {
     expect(gScaleWordsForPublished('G6')).toBeUndefined();
     const text = formatGeomagneticSection(
       { ok: true, value: row('2026-11-28T18:00:00', 4.67, 'observed', 'G1') },
-      { ok: false, reason: 'x' }
+      { ok: false, reason: 'x' },
+      NOW
     );
     expect(text).toContain('**Planetary Kp:** 4.67 (observed, 3-hour period from 2026-11-28 18:00Z) — G1 (Minor)');
     const unpublished = formatGeomagneticSection(
       { ok: true, value: row('2026-11-28T18:00:00', 4.67, 'observed') },
-      { ok: false, reason: 'x' }
+      { ok: false, reason: 'x' },
+      NOW
     );
     expect(unpublished).toContain('from 2026-11-28 18:00Z)\n');
   });
@@ -427,7 +492,7 @@ describe('section copy', () => {
   const kpNow = currentKp(parseKpRows(KP), NOW);
 
   it('geomagnetic section, quiet', () => {
-    expect(formatGeomagneticSection(ok(kpNow), ok(scales))).toBe(
+    expect(formatGeomagneticSection(ok(kpNow), ok(scales), NOW)).toBe(
       [
         '## Geomagnetic Activity Now',
         '',
@@ -447,7 +512,8 @@ describe('section copy', () => {
         G: { Scale: '1', Text: 'minor' }
       }
     });
-    expect(formatGeomagneticSection(ok(row('2026-11-28T18:00:00', 4.67, 'observed', 'G1')), ok(scalesG1))).toBe(
+    const g1Now = Date.UTC(2026, 10, 28, 20, 0);
+    expect(formatGeomagneticSection(ok(row('2026-11-28T18:00:00', 4.67, 'observed', 'G1')), ok(scalesG1), g1Now)).toBe(
       [
         '## Geomagnetic Activity Now',
         '',
@@ -458,7 +524,7 @@ describe('section copy', () => {
   });
 
   it('geomagnetic section, no current period and an unpublished scale', () => {
-    expect(formatGeomagneticSection(ok(undefined), ok({ observed: undefined, forecastByDate: new Map() }))).toBe(
+    expect(formatGeomagneticSection(ok(undefined), ok({ observed: undefined, forecastByDate: new Map() }), NOW)).toBe(
       [
         '## Geomagnetic Activity Now',
         '',
@@ -469,7 +535,7 @@ describe('section copy', () => {
   });
 
   it('geomagnetic section, one input failed and both failed', () => {
-    expect(formatGeomagneticSection({ ok: false, reason: 'SWPC Kp index request timed out' }, ok(scales))).toBe(
+    expect(formatGeomagneticSection({ ok: false, reason: 'SWPC Kp index request timed out' }, ok(scales), NOW)).toBe(
       [
         '## Geomagnetic Activity Now',
         '',
@@ -478,11 +544,59 @@ describe('section copy', () => {
       ].join('\n')
     );
     expect(
-      formatGeomagneticSection({ ok: false, reason: 'a' }, { ok: false, reason: 'b' })
+      formatGeomagneticSection({ ok: false, reason: 'a' }, { ok: false, reason: 'b' }, NOW)
     ).toBe('## Geomagnetic Activity Now\n\nCould not be retrieved (a; b) — not an all-clear.');
     expect(
-      formatGeomagneticSection({ ok: false, reason: 'a' }, { ok: false, reason: 'a' })
+      formatGeomagneticSection({ ok: false, reason: 'a' }, { ok: false, reason: 'a' }, NOW)
     ).toBe('## Geomagnetic Activity Now\n\nCould not be retrieved (a) — not an all-clear.');
+  });
+
+  describe('the "Now" G-scale is today\'s observed entry, at or before now (SW-2)', () => {
+    const NOT_PUBLISHED = '**NOAA geomagnetic storm scale:** not published';
+    const observed = (dateStamp: string, timeStamp: string): ReturnType<typeof parseScales> => ({
+      observed: { dateStamp, timeStamp, scale: '0', text: 'none' },
+      forecastByDate: new Map()
+    });
+    const scaleLine = (text: string): string | undefined =>
+      text.split('\n').find((l) => l.startsWith('**NOAA geomagnetic storm scale:**'));
+
+    it("the captured file replayed at 00:01Z next day: yesterday's entry is not shown", () => {
+      const text = formatGeomagneticSection(ok(undefined), ok(scales), Date.UTC(2026, 11, 1, 0, 1));
+      expect(scaleLine(text)).toBe(NOT_PUBLISHED);
+    });
+
+    it.each([
+      ['yesterday', '2026-11-29', '20:44:00'],
+      ['tomorrow', '2026-12-01', '20:44:00'],
+      ['later today', '2026-11-30', '20:48:00'],
+      ['an impossible stamp', '2026-99-99', '99:99:99'],
+      ['a rolled-over date', '2026-02-31', '00:00:00']
+    ])('an observed entry dated %s renders not published', (_name, date, time) => {
+      const text = formatGeomagneticSection(ok(kpNow), ok(observed(date, time)), NOW);
+      expect(scaleLine(text)).toBe(NOT_PUBLISHED);
+      expect(text).not.toContain('below G1');
+    });
+
+    it("today's entry at or before now is shown", () => {
+      expect(scaleLine(formatGeomagneticSection(ok(kpNow), ok(observed('2026-11-30', '20:47:00')), NOW))).toBe(
+        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:47Z)'
+      );
+      expect(scaleLine(formatGeomagneticSection(ok(kpNow), ok(observed('2026-11-30', '00:00:00')), NOW))).toBe(
+        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 00:00Z)'
+      );
+    });
+
+    it('parseScales skips an entry with an impossible stamp, not by regex alone', () => {
+      const raw = (SCALES as Record<string, Record<string, unknown>>)['0'];
+      expect(() => parseScales({ candidate: { ...raw, DateStamp: '2026-99-99', TimeStamp: '99:99:99' } })).toThrow(
+        SwpcShapeError
+      );
+      const mixed = parseScales({
+        good: raw,
+        bad: { ...raw, DateStamp: '2026-02-31', TimeStamp: '23:59:59' }
+      });
+      expect(mixed.observed?.dateStamp).toBe('2026-11-30');
+    });
   });
 
   it('outlook section, quiet days with published scales', () => {
@@ -574,6 +688,11 @@ describe('section copy', () => {
     [-12.4, 'Dark here now: the Sun is 12.4° below the horizon.'],
     [-11.6, 'Not dark here now: the Sun is 11.6° below the horizon (dark means more than 12° below).'],
     [-12.0, 'Not dark here now: the Sun is 12.0° below the horizon (dark means more than 12° below).'],
+    // SW-3: either side of the cutoff inside the 12.0 rounding bin.
+    [-12.04, 'Dark here now: the Sun is 12.04° below the horizon.'],
+    [-12.039202320251462, 'Dark here now: the Sun is 12.04° below the horizon.'],
+    [-11.96, 'Not dark here now: the Sun is 12.0° below the horizon (dark means more than 12° below).'],
+    [-12.0004, 'Dark here now: the Sun is just over 12° below the horizon.'],
     [-13.2, 'Dark here now: the Sun is 13° below the horizon.'],
     [-0.4, 'Not dark here now: the Sun is 0° below the horizon (dark means more than 12° below).'],
     [0, 'Not dark here now: the Sun is 0° above the horizon (dark means more than 12° below).']

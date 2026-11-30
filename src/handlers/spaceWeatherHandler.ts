@@ -103,7 +103,7 @@ export async function handleGetSpaceWeather(
 
   const text = [
     SPACE_WEATHER_TITLE,
-    formatGeomagneticSection(kpNow, scales),
+    formatGeomagneticSection(kpNow, scales, nowMs),
     formatOutlookSection(outlook, scales),
     formatAuroraSection({ placeLabel, latitude, longitude, grid, sunAltitudeDeg }),
     SPACE_WEATHER_SOURCE_LINE
