@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.52.9] - 2026-11-30
+
 An internal release with no change to the published server code: the test suite's type checks got stricter.
 
 ### Changed
@@ -2943,7 +2945,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.8...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.9...HEAD
+[1.52.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.8...v1.52.9
 [1.52.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.7...v1.52.8
 [1.52.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.6...v1.52.7
 [1.52.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.5...v1.52.6
