@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The server said it ran on Node.js 18, which has not been true since August 2025, and nothing tested the package as npm ships it. It now states the version it actually needs, and every release is installed from its own packed archive and started before it is published.
+
+### Changed
+
+- **Node.js 22.7.0 or newer is required.** `package.json` said Node 18 and the README said 20, but the server cannot start on anything older than 22.7.0: an astronomy library it depends on needs the module detection Node 22.7 turned on by default (22.0.0 and 22.6.0 fail to start; 22.7.0 starts). Node 20 also reached end of life on 2026-04-30. npm only warns on an older Node; the server then fails to start.
+- **Tested on Node 22 and 24.** Every change now runs the full test suite on Node 22 and 24. Node 26 runs the server, but HTTPS requests sent through a proxy (`HTTPS_PROXY`) do not work on it yet, so it is not yet a tested version.
+- **Every release is smoke-tested as npm ships it.** Before publishing, the release installs the packed package into an empty project and checks that both `weather-mcp` (over stdio) and `weather-mcp-http` start. The release workflow's tools are pinned to exact versions.
+
 ## [1.52.9] - 2026-11-30
 
 An internal release with no change to the published server code: the test suite's type checks got stricter.
