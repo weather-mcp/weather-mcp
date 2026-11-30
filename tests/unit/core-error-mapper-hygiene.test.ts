@@ -271,6 +271,29 @@ describe('NOAA and Open-Meteo error mapper table', () => {
       expect(result).toBeInstanceOf(InvalidLocationError);
       expect((result as Error).message).toContain('zq-noaa-detail');
     });
+
+    it('a non-string Open-Meteo reason takes the fixed fallback, never TypeError', async () => {
+      const { client, call } = omForecast.make();
+      stubAdapter(client, { status: 400, data: { reason: { toString: null } } });
+      const result = await settleRejection(call);
+      expect(result).toBeInstanceOf(InvalidLocationError);
+      expect(result).not.toBeInstanceOf(TypeError);
+      expect((result as Error).message).toContain('Invalid request parameters');
+    });
+
+    it('a non-string NOAA detail takes the title, then the fixed fallback, never TypeError', async () => {
+      const titled = noaaPoints.make();
+      stubAdapter(titled.client, { status: 400, data: { detail: { toString: null }, title: 'zq-noaa-title' } });
+      const withTitle = await settleRejection(titled.call);
+      expect(withTitle).toBeInstanceOf(InvalidLocationError);
+      expect((withTitle as Error).message).toContain('zq-noaa-title');
+
+      const bare = noaaPoints.make();
+      stubAdapter(bare.client, { status: 404, data: { detail: { toString: null } } });
+      const withoutTitle = await settleRejection(bare.call);
+      expect(withoutTitle).not.toBeInstanceOf(TypeError);
+      expect((withoutTitle as Error).message).toContain('Location not found');
+    });
   });
 
   describe('get_forecast auto serves met.no on an Open-Meteo ETIMEDOUT', () => {

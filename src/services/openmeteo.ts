@@ -366,10 +366,12 @@ export class OpenMeteoService {
       }
 
       const data = (error.response.data ?? {}) as OpenMeteoErrorResponse;
+      // Read the upstream text only when it is a non-empty string (see the NOAA twin).
+      const upstreamReason = typeof data.reason === 'string' && data.reason !== '' ? data.reason : undefined;
 
       // Bad request
       if (status === 400) {
-        const reason = data.reason || 'Invalid request parameters';
+        const reason = upstreamReason ?? 'Invalid request parameters';
         logger.warn('Invalid request parameters', {
           service: 'OpenMeteo',
           ...(isPiiLoggingEnabled() ? { reason } : {}),
@@ -408,7 +410,7 @@ export class OpenMeteoService {
         `Open-Meteo API error (${status})`,
         status,
         'OpenMeteo',
-        data.reason || 'Request failed',
+        upstreamReason ?? 'Request failed',
         [
           'https://open-meteo.com/en/docs',
           'https://github.com/open-meteo/open-meteo/issues'

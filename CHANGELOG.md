@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A NOAA or Open-Meteo connection timeout now reads as "temporarily unavailable".** A connection to NOAA or Open-Meteo that timed out while it opened used to fail with `Request failed: ` followed by the network library's own text, which could name the peer address. It now gives the same "currently unavailable" message as a refused connection. It is still retried, and an `auto` forecast outside the US still falls back to MET Norway. Any other unrecognised network failure now gives fixed text naming the service (`Request failed before NOAA answered.`). An error answer with an empty body no longer turns into an internal error.
+- **A NOAA or Open-Meteo connection timeout now reads as "temporarily unavailable".** A connection to NOAA or Open-Meteo that timed out while it opened used to fail with `Request failed: ` followed by the network library's own text, which could name the peer address. It now gives the same "currently unavailable" message as a refused connection. It is still retried, and an `auto` forecast that goes to Open-Meteo first still falls back to MET Norway. Any other unrecognised network failure now gives fixed text naming the service (`Request failed before NOAA answered.`). An error answer with an empty body, or with an error field that is not text, no longer turns into an internal error.
 
 ### Security
 

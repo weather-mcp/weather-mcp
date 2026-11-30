@@ -264,6 +264,11 @@ export class NOAAService {
       }
 
       const data = (error.response.data ?? {}) as NOAAErrorResponse;
+      // Read the upstream text only when it is a non-empty string: a present field of another type
+      // would otherwise throw TypeError on coercion and replace the mapped error.
+      const upstreamText =
+        (typeof data.detail === 'string' && data.detail !== '' ? data.detail : undefined) ??
+        (typeof data.title === 'string' && data.title !== '' ? data.title : undefined);
 
       // Rate limit error - suggest retry
       if (status === 429) {
@@ -279,7 +284,7 @@ export class NOAAService {
       if (status === 404) {
         throw new DataNotFoundError(
           'NOAA',
-          `${data.detail || data.title || 'Location not found'}\n\n` +
+          `${upstreamText ?? 'Location not found'}\n\n` +
           `This location may be outside NOAA's coverage area (US only).`
         );
       }
@@ -288,12 +293,12 @@ export class NOAAService {
       if (status >= 400 && status < 500) {
         const rejected = new InvalidLocationError(
           'NOAA',
-          data.detail || data.title || 'Invalid request'
+          upstreamText ?? 'Invalid request'
         );
         this.warnOrRecord(rejected, 'Invalid request parameters', {
           service: 'NOAA',
           status,
-          ...(isPiiLoggingEnabled() ? { detail: data.detail || data.title } : {}),
+          ...(isPiiLoggingEnabled() ? { detail: upstreamText } : {}),
           securityEvent: true
         });
         throw rejected;
