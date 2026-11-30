@@ -2,14 +2,13 @@
  * Integration tests for global wildfire coverage (NASA FIRMS satellite
  * fire detections) — per docs/plans/global-wildfire-plan.md D3/D4/D5 and the
  * "Testing" section's T6 (integration tests): mocked CSV shapes end-to-end
- * through the real handler, plus one tolerant keyless live smoke test.
+ * through the real handler, plus one keyless live smoke test.
  *
  * **This file makes live network calls** (the keyless FIRMS flat-file
- * fetch in the second describe block) and belongs to the project's
- * flaky-tolerant live-network set — re-run before blaming your diff. See
- * the "Flaky live-network tests" project memory and the tolerant-live-test
- * convention used throughout tests/live/ (almanac.test.ts,
- * global-rivers.test.ts, safety-hazards.test.ts).
+ * fetch in the second describe block). Per GOTCHAS G9 it skips only on a
+ * FIRMS transport failure, read from the handler's rendered `Error details:`
+ * line with the exact-string classifier in tests/helpers/liveServiceTransport.ts;
+ * any other failure, including an assertion, fails red.
  *
  * **Mock/live split — approach chosen:** Block 1 needs mocked HTTP; Block 2
  * needs the real network, in the same file. A module-level `vi.mock('axios')`
@@ -32,6 +31,7 @@ import type { NIFCService } from '../../src/services/nifc.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
+import { isFirmsTransportFailure } from '../helpers/liveServiceTransport.js';
 
 // ---------------------------------------------------------------------------
 // Shared fakes
@@ -240,50 +240,55 @@ describe('Global wildfire integration — mocked CSV shapes end-to-end (determin
 });
 
 // ---------------------------------------------------------------------------
-// Block 2 — one live smoke test on the keyless path (tolerant of network flake)
+// Block 2 — one live smoke test on the keyless path (skips only on a FIRMS transport failure)
 // ---------------------------------------------------------------------------
 
-describe('Global wildfire integration — live keyless smoke test (tolerant of network flake)', () => {
+describe('Global wildfire integration — live keyless smoke test (skips only on a FIRMS transport failure)', () => {
   it('fetches real FIRMS keyless data for a small regional file (Vienna, Austria) through the real handler', async () => {
     // A completely unspied FIRMSService — real axios, real network, no
     // FIRMS_MAP_KEY needed (keyless flat-file path, no secret needed).
     const firmsService = new FIRMSService();
     const nominatimService = makeNominatimFake('at'); // Austria — avoids a live Nominatim dependency
 
-    try {
-      const result = await handleGetWildfireInfo(
-        { latitude: 48.2, longitude: 16.4 }, // Vienna area — Europe regional cut (~410 KB)
-        inertNifcService,
-        inertLocationStore,
-        inertGeocodingService,
-        firmsService,
-        nominatimService
-      );
+    const result = await handleGetWildfireInfo(
+      { latitude: 48.2, longitude: 16.4 }, // Vienna area — Europe regional cut (~410 KB)
+      inertNifcService,
+      inertLocationStore,
+      inertGeocodingService,
+      firmsService,
+      nominatimService
+    );
 
-      expect(result.content).toHaveLength(1);
-      const text = result.content[0].text;
-
-      // Shape, not values — never assume fire activity either way.
-      expect(text.startsWith('# Wildfire Information Report')).toBe(true);
-      expect(text).toContain('**Source:** NASA FIRMS');
-
-      const hasNoDetectionsMessage = /No satellite fire detections in the (last 24 h|last \d+ days) within \d+ km\./.test(
-        text
-      );
-      const hasDetectionsCountLine = /\d+ satellite fire detections? in the (last 24 h|last \d+ days), grouped into \d+ clusters? within \d+ km/.test(
-        text
-      );
-      expect(hasNoDetectionsMessage || hasDetectionsCountLine).toBe(true);
-
-      console.log('\n=== Live FIRMS keyless smoke test: Vienna, Austria ===');
-      console.log(`Response length: ${text.length} chars`);
-      console.log(`Detections present: ${hasDetectionsCountLine}`);
-    } catch (error) {
-      // Tolerant of live-network flake: log and pass rather than fail the suite.
-      console.warn(
-        '\n=== Live FIRMS keyless smoke test skipped (network error) ===\n',
-        error instanceof Error ? error.message : String(error)
-      );
+    // FIRMS failures never escape the handler: it renders them as an isError result with an
+    // `Error details:` line. Classify that rendered detail with the same exact-string
+    // classifier the other live tests use (G9). Only a FIRMS transport failure skips; any
+    // other error fails red below, with the rendered detail in view.
+    if (result.isError === true) {
+      const detail = /Error details: (.*)/.exec(result.content[0]?.text ?? '')?.[1];
+      if (detail !== undefined && isFirmsTransportFailure(new Error(detail))) {
+        console.warn('\n=== Live FIRMS keyless smoke test skipped (FIRMS transport failure) ===\n', detail);
+        return;
+      }
     }
+    expect(result.isError).toBeUndefined();
+
+    expect(result.content).toHaveLength(1);
+    const text = result.content[0].text;
+
+    // Shape, not values — never assume fire activity either way.
+    expect(text.startsWith('# Wildfire Information Report')).toBe(true);
+    expect(text).toContain('**Source:** NASA FIRMS');
+
+    const hasNoDetectionsMessage = /No satellite fire detections in the (last 24 h|last \d+ days) within \d+ km\./.test(
+      text
+    );
+    const hasDetectionsCountLine = /\d+ satellite fire detections? in the (last 24 h|last \d+ days), grouped into \d+ clusters? within \d+ km/.test(
+      text
+    );
+    expect(hasNoDetectionsMessage || hasDetectionsCountLine).toBe(true);
+
+    console.log('\n=== Live FIRMS keyless smoke test: Vienna, Austria ===');
+    console.log(`Response length: ${text.length} chars`);
+    console.log(`Detections present: ${hasDetectionsCountLine}`);
   });
 });
