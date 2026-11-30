@@ -1,8 +1,8 @@
 /**
  * Locks every tool's display title and behaviour annotations (TOOL_METADATA in
  * src/config/tools.ts, spread into TOOL_DEFINITIONS) and proves they reach
- * tools/list over an in-process MCP client. Fields are read at runtime, and
- * this file is not typechecked by the gate (G103), so every contract is proved
+ * tools/list over an in-process MCP client. Fields are read at runtime from a
+ * JSON payload the compiler cannot see, so every contract is proved
  * by mutation of src/config/tools.ts.
  */
 

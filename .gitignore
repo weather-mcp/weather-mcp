@@ -5,6 +5,8 @@ node_modules/
 dist/
 *.js
 *.d.ts
+# Hand-written ambient declarations for tests (typechecked by npm run typecheck)
+!tests/helpers/*.d.ts
 *.map
 *.tsbuildinfo
 

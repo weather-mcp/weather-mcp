@@ -20,6 +20,7 @@
   "scripts": {
     "build": "tsc",
     "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.eslint.json",
     "dev": "tsx scripts/dev-entry.mjs src/index.ts",
     "dev:http": "tsx scripts/dev-entry.mjs src/http.ts",
     "start": "node dist/index.js",

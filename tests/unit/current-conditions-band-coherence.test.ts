@@ -662,7 +662,7 @@ describe('handleGetCurrentConditions — METAR Fosberg band coherence', () => {
     };
     const ncei = { isAvailable: vi.fn().mockReturnValue(false) };
     const aviation = {
-      getMetarsInBoundingBox: vi.fn<[BoundingBox], Promise<MetarObservation[]>>().mockResolvedValueOnce([buildMetarObservation()]),
+      getMetarsInBoundingBox: vi.fn<(box: BoundingBox) => Promise<MetarObservation[]>>().mockResolvedValueOnce([buildMetarObservation()]),
     };
 
     const result = await handleGetCurrentConditions(

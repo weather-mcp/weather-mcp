@@ -28,6 +28,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Checks src/ and every test directory through tsconfig.eslint.json. tests/live/ is
+      # checked here even though CI never runs it.
+      - name: Typecheck
+        run: npm run typecheck
+
       # Offline gate: `npm test` runs the unit and integration projects.
       # Unit runs under tests/setup/no-network.ts, which refuses every outbound socket.
       # Integration runs under tests/setup/loopback-only.ts. Local-server tests run,

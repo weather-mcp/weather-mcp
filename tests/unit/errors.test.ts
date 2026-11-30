@@ -483,8 +483,9 @@ describe('help links name the failing service', () => {
     AviationWeather: 'https://aviationweather.gov/',
   };
 
-  // Tests are not typechecked, so the Record above cannot prove it covers the
-  // union. This runtime check fails until a new member gets a link here too.
+  // `npm run typecheck` now proves the Record above covers the union. This runtime
+  // check stays as the guard for a run without the typecheck step. It fails until
+  // a new member gets a link here too.
   it('expects a link for exactly the members of the closed union', () => {
     expect(Object.keys(EXPECTED_HELP_LINK).sort()).toEqual([...API_SERVICE_NAMES].sort());
   });

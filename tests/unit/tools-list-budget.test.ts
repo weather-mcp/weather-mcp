@@ -80,6 +80,7 @@ import { TOOL_DEFINITIONS } from '../../src/server/weatherServer.js';
 import { PRESETS, TOOLS_LIST_BYTE_BUDGET } from '../../src/config/tools.js';
 
 type JsonSchemaProperty = {
+  description?: string;
   enum?: unknown[];
   default?: unknown;
   items?: { enum?: unknown[]; default?: unknown };

@@ -13,8 +13,8 @@
  * reject, exactly as it does against the network. See GOTCHAS G45/G70.
  *
  * `src/services/noaa.ts` and `src/services/openmeteo.ts` reach their axios
- * client through a private field; the cast below is not typechecked by the
- * gate (GOTCHAS G103 — `tsconfig.json` excludes `tests/`), so the positive
+ * client through a private field. `npm run typecheck` checks the cast below,
+ * but a cast says nothing about runtime, so the positive
  * control in the first `describe` block is what actually proves the seam
  * reaches the real interceptor, not the cast's type.
  */

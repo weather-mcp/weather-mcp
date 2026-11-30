@@ -9,6 +9,11 @@ import { handleGetWildfireInfo } from '../../src/handlers/wildfireHandler.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { NIFCService } from '../../src/services/nifc.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+
+/** Dummy LocationStore/GeocodingService: never touched when the args carry coordinates. */
+const UNUSED = {} as never;
 
 describe('River Conditions (v1.6.0)', () => {
   let noaaService: NOAAService;
@@ -179,7 +184,9 @@ describe('Wildfire Information (v1.6.0)', () => {
           longitude: -118.2437,
           radius: 100
         },
-        nifcService
+        nifcService,
+        UNUSED as LocationStore,
+        UNUSED as GeocodingService
       );
 
       expect(result).toBeDefined();
@@ -203,7 +210,9 @@ describe('Wildfire Information (v1.6.0)', () => {
           longitude: -104.9903,
           radius: 150
         },
-        nifcService
+        nifcService,
+        UNUSED as LocationStore,
+        UNUSED as GeocodingService
       );
 
       expect(result).toBeDefined();
@@ -222,7 +231,9 @@ describe('Wildfire Information (v1.6.0)', () => {
           longitude: -71.0589, // Boston
           radius: 100
         },
-        nifcService
+        nifcService,
+        UNUSED as LocationStore,
+        UNUSED as GeocodingService
       );
 
       expect(result).toBeDefined();
@@ -241,7 +252,9 @@ describe('Wildfire Information (v1.6.0)', () => {
           longitude: -118.2437,
           radius: 200 // Larger radius
         },
-        nifcService
+        nifcService,
+        UNUSED as LocationStore,
+        UNUSED as GeocodingService
       );
 
       expect(result).toBeDefined();
@@ -258,7 +271,9 @@ describe('Wildfire Information (v1.6.0)', () => {
           longitude: -118.2437,
           radius: 200
         },
-        nifcService
+        nifcService,
+        UNUSED as LocationStore,
+        UNUSED as GeocodingService
       );
 
       expect(result).toBeDefined();
@@ -292,14 +307,16 @@ describe('Wildfire Information (v1.6.0)', () => {
             latitude: -100, // Invalid
             longitude: -118
           },
-          nifcService
+          nifcService,
+          UNUSED as LocationStore,
+          UNUSED as GeocodingService
         )
       ).rejects.toThrow();
     });
 
     it('should handle missing coordinates', async () => {
       await expect(
-        handleGetWildfireInfo({}, nifcService)
+        handleGetWildfireInfo({}, nifcService, UNUSED as LocationStore, UNUSED as GeocodingService)
       ).rejects.toThrow();
     });
 
@@ -311,7 +328,9 @@ describe('Wildfire Information (v1.6.0)', () => {
           longitude: -118.2437,
           radius: 0.5 // Should be clamped to 1
         },
-        nifcService
+        nifcService,
+        UNUSED as LocationStore,
+        UNUSED as GeocodingService
       );
 
       expect(result).toBeDefined();

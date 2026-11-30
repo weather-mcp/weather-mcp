@@ -32,7 +32,7 @@
  *     SPC_DOMAIN_BOX (lat 24-50, lon -126 to -66); no request.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
@@ -235,7 +235,7 @@ function spcLines(text: string): string[] {
 // ---------------------------------------------------------------------------
 
 describe('handleGetForecast — the automatic SPC outlook line (T6)', () => {
-  let warnSpy: ReturnType<typeof vi.spyOn>;
+  let warnSpy: MockInstance<typeof logger.warn>;
 
   function spcWarns(): unknown[][] {
     return warnSpy.mock.calls.filter(call => call[0] === SPC_WARN);

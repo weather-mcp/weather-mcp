@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import type { Readable } from 'node:stream';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer as createHttpsServer } from 'node:https';
 import { connect, createServer, type Server, type Socket } from 'node:net';
@@ -190,14 +191,14 @@ function buildScript(
 }
 
 interface RunningChild {
-  readonly child: ChildProcessWithoutNullStreams;
+  readonly child: ChildProcessByStdio<null, Readable, Readable>;
   readonly stdout: () => string;
   readonly stderr: () => string;
   readonly exited: Promise<number | null>;
 }
 
 const tempDirs: string[] = [];
-const liveChildren = new Set<ChildProcessWithoutNullStreams>();
+const liveChildren = new Set<ChildProcessByStdio<null, Readable, Readable>>();
 
 interface RunOptions {
   /** The child's proxy URL, for userinfo or an `https:` proxy. Default: plain http to `proxy`. */

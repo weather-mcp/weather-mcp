@@ -5,7 +5,7 @@
  * CDO answers a rejected token with HTTP 400, not 401 or 403 — live-verified
  * 2026-11-27. The two bodies below are the ones it sent.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, type MockInstance } from 'vitest';
 
 const { mockGet, mockUse, mockCreate } = vi.hoisted(() => {
   const mockGet = vi.fn();
@@ -52,7 +52,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
   );
 }
 
-let logSpies: Array<ReturnType<typeof vi.spyOn>>;
+let logSpies: Array<MockInstance<typeof logger.info> | MockInstance<typeof logger.error>>;
 
 beforeEach(() => {
   mockGet.mockReset();

@@ -41,5 +41,5 @@ These are pointers to decisions, not the decisions themselves — follow the lin
 
 ## Before opening a pull request
 
-`npm run build` (0 errors), `npm test` (all passing), `npm audit` (clean). `CLAUDE.md` has the full
+`npm run build` (0 errors), `npm run lint` (0 problems), `npm run typecheck` (0 errors), `npm test` (all passing), `npm audit` (clean). `CLAUDE.md` has the full
 checklist and the commit-message convention.

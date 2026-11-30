@@ -13,7 +13,7 @@
  * G21 (see that block below for why).
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { Logger, LogLevel, parseLogLevel } from '../../src/utils/logger.js';
 
 describe('parseLogLevel', () => {
@@ -176,7 +176,7 @@ describe('parseLogLevel', () => {
 // calls — is therefore the faithful, working stand-in for "reached stderr"
 // / "never touched stdout" in this test environment.
 describe('Logger suppression by level (the contract the bug broke)', () => {
-  let errorSpy: ReturnType<typeof vi.spyOn>;
+  let errorSpy: MockInstance<typeof console.error>;
 
   beforeEach(() => {
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -3,7 +3,7 @@
  * Tests bounds checking, input validation, and resource protection
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { computeGeohashTiles } from '../../src/utils/geohash.js';
 import { logger } from '../../src/utils/logger.js';
 

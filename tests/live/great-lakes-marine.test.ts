@@ -8,6 +8,11 @@ import { NOAAService } from '../../src/services/noaa.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import { shouldUseNOAAMarine } from '../../src/utils/geography.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+
+/** Dummy LocationStore/GeocodingService: never touched when the args carry coordinates. */
+const UNUSED = {} as never;
 
 describe('Great Lakes Marine Conditions (v1.1.0)', () => {
   let noaaService: NOAAService;
@@ -60,7 +65,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
 
       expect(result).toBeDefined();
       expect(result.content).toHaveLength(1);
@@ -84,7 +89,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
 
       expect(result).toBeDefined();
       expect(result.content).toHaveLength(1);
@@ -108,7 +113,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
 
       expect(result).toBeDefined();
       expect(result.content).toHaveLength(1);
@@ -128,7 +133,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
 
       expect(result).toBeDefined();
       expect(result.content).toHaveLength(1);
@@ -149,7 +154,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
 
       expect(result).toBeDefined();
       expect(result.content).toHaveLength(1);
@@ -175,7 +180,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
       expect(result).toBeDefined();
       expect(result.content).toHaveLength(1);
 
@@ -194,7 +199,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
       expect(result).toBeDefined();
       expect(result.content).toHaveLength(1);
 
@@ -210,7 +215,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
       const text = result.content[0].text;
 
       // Check for standard marine data fields
@@ -225,7 +230,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
       const text = result.content[0].text;
 
       // Wind data should be present
@@ -242,7 +247,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
       };
 
       await expect(
-        handleGetMarineConditions(args, noaaService, openMeteoService)
+        handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService)
       ).rejects.toThrow();
     });
 
@@ -256,7 +261,7 @@ describe('Great Lakes Marine Conditions (v1.1.0)', () => {
         forecast: false
       };
 
-      const result = await handleGetMarineConditions(args, noaaService, openMeteoService);
+      const result = await handleGetMarineConditions(args, noaaService, openMeteoService, UNUSED as LocationStore, UNUSED as GeocodingService);
 
       // Should always get a result (either NOAA or Open-Meteo fallback)
       expect(result).toBeDefined();

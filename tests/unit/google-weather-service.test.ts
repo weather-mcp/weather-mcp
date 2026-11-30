@@ -76,13 +76,12 @@ const SAMPLE_ALERTS_RESPONSE: GoogleWeatherAlertsResponse = {
       urgency: 'Immediate',
       certainty: 'Observed',
       instruction: ['Seek shelter immediately'],
-      safetyRecommendations: ['Stay indoors'],
+      safetyRecommendations: [{ directive: 'Stay indoors' }],
       startTime: '2026-08-18T00:00:00Z',
       expirationTime: '2026-08-18T06:00:00Z',
       timezoneOffset: '+10:00',
       dataSource: {
         name: 'BOM',
-        fullName: 'Australian Bureau of Meteorology',
         authorityUri: 'http://www.bom.gov.au'
       }
     }

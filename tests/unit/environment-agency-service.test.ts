@@ -77,8 +77,8 @@ describe('EnvironmentAgencyService', () => {
       const result = await service.getStationsNear(53.96, -1.08, 25);
 
       // The fixture carries a mix of stations with and without riverName.
-      const withRiver = YORK_STATIONS.items.filter(
-        s => typeof (s as EAStation).riverName === 'string'
+      const withRiver = (YORK_STATIONS.items as EAStation[]).filter(
+        s => typeof s.riverName === 'string'
       ).length;
       const withoutRiver = (YORK_STATIONS.items as EAStation[]).length - withRiver;
       expect(withRiver).toBeGreaterThan(0);

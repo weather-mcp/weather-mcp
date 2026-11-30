@@ -251,7 +251,7 @@ describe('lightning pre-warm over non-object and malformed entries', () => {
   const VALID_B = { name: 'B', latitude: -30, longitude: 40 };
 
   function run(entries: readonly unknown[]) {
-    const prewarmLocation = vi.fn(async () => {});
+    const prewarmLocation = vi.fn<(latitude: number, longitude: number) => Promise<void>>(async () => {});
     const setInterval = vi.fn(() => 1 as unknown as ReturnType<typeof globalThis.setInterval>);
     const clearInterval = vi.fn();
     const scheduler: PrewarmScheduler = { setInterval, clearInterval };
@@ -272,7 +272,7 @@ describe('lightning pre-warm over non-object and malformed entries', () => {
     return { prewarmLocation, setInterval, clearInterval, logger: { info: spies[0], all: spies } };
   }
 
-  function loggedArgs(spies: ReturnType<typeof vi.spyOn>[]): string {
+  function loggedArgs(spies: Array<{ mock: { calls: readonly unknown[][] } }>): string {
     return JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
   }
 

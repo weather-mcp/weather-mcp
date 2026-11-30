@@ -52,7 +52,8 @@ function buildResponseWithStrikes(count: number): LightningActivityResponse {
     coverage: {
       monitoringSince: new Date('2024-01-01T10:00:00Z'),
       coverageMinutes: 60,
-      isComplete: true
+      isComplete: true,
+      feedUnavailable: false
     },
     source: 'Blitzortung.org',
     generatedAt: new Date()
@@ -588,7 +589,8 @@ describe('Lightning Activity Handler', () => {
         coverage: {
           monitoringSince: new Date('2024-01-01T10:00:00Z'),
           coverageMinutes: 60,
-          isComplete: true
+          isComplete: true,
+          feedUnavailable: false
         },
         source: 'Blitzortung.org',
         generatedAt: new Date('2024-01-01T13:00:00Z'),
@@ -647,7 +649,8 @@ describe('Lightning Activity Handler', () => {
         coverage: {
           monitoringSince: new Date('2024-01-01T10:00:00Z'),
           coverageMinutes: 60,
-          isComplete: true
+          isComplete: true,
+          feedUnavailable: false
         },
         source: 'Blitzortung.org',
         generatedAt: new Date('2024-01-01T13:00:00Z'),
@@ -707,7 +710,8 @@ describe('Lightning Activity Handler', () => {
           coverage: {
           monitoringSince: new Date('2024-01-01T10:00:00Z'),
           coverageMinutes: 60,
-          isComplete: true
+          isComplete: true,
+          feedUnavailable: false
         },
         source: 'Blitzortung.org',
           generatedAt: new Date()

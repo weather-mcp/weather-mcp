@@ -408,6 +408,7 @@ Being honest about what free public data can and can't do:
 
 ```bash
 npm run build          # Compile TypeScript
+npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand

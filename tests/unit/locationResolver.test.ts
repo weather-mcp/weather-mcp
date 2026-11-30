@@ -479,12 +479,14 @@ describe('resolveLocationAsync', () => {
         } as unknown as LocationStore;
         const { service, geocode } = makeGeocodingService([
           {
-            id: 1,
             name: 'Home, Kansas',
+            display_name: 'Home, Kansas',
             latitude: 38.5,
             longitude: -98.0,
             country_code: 'US',
-          } as GeocodingResult,
+            confidence: 'high',
+            source: 'census',
+          } satisfies GeocodingResult,
         ]);
 
         const resolved = await resolveLocationAsync({}, store, service);
@@ -612,7 +614,7 @@ describe('prependCriticalAlertBanner', () => {
   });
 
   it('is a no-op when the first block has no text', () => {
-    const result = { content: [{ type: 'text' }] };
+    const result: { content: Array<{ type: string; text?: string }> } = { content: [{ type: 'text' }] };
 
     prependCriticalAlertBanner(result, '🚨 BANNER 🚨\n\n');
 

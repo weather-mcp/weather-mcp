@@ -783,6 +783,7 @@ Note: MCP clients spawn `dist/index.js` at session start — a rebuild alone is 
 ```bash
 npm run build          # TypeScript compilation (0 errors)
 npm run lint           # ESLint (0 problems)
+npm run typecheck      # tsc over src/ and tests/ via tsconfig.eslint.json (0 errors)
 npm test              # All tests passing (100%)
 npm audit             # Broad pre-commit check: all deps, moderate
 ```
@@ -798,12 +799,12 @@ the logger, `src/index.ts`'s fatal record, the three config parsers and the `.en
 run before the logger exists — never a blanket `allow`), `import-x/no-cycle`, and the two type-aware promise
 rules `@typescript-eslint/no-floating-promises` and `@typescript-eslint/no-misused-promises`
 over `src/` and `tests/`. The typed rules read types through `tsconfig.eslint.json`, a
-lint-only program the build never reads: a linted file it omits is a parse error, so a new
-test directory must be added to its `include`. They roughly double the lint's wall time
+program that `npm run typecheck` also checks and the build does not read: a linted file it omits
+is a parse error, so a new test directory must be added to its `include`. They roughly double the lint's wall time
 (about 18 s against about 9.5 s).
-`@typescript-eslint/no-explicit-any` is off in `tests/` because the gate does not typecheck
-them (GOTCHAS G103); turn it on when a gate step **typechecks** `tests/` —
-`tsconfig.eslint.json` only type-reads them. A new `eslint-disable` needs a `-- reason`;
+`@typescript-eslint/no-explicit-any` is off in `tests/`. `npm run typecheck` now typechecks
+them, so the condition for turning it on is met; the flip (215 sites in 40 files) is its own
+Hardening row in the roadmap. A new `eslint-disable` needs a `-- reason`;
 unused ones fail the run.
 
 **The two TypeScript entries in `package.json` are deliberate.** `@typescript/native` is

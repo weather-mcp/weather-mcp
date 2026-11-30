@@ -9,11 +9,11 @@
  * config parser calls, not on `process.stderr.write`.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 
 type CacheConfigType = (typeof import('../../src/config/cache.js'))['CacheConfig'];
 
-let warnSpy: ReturnType<typeof vi.spyOn>;
+let warnSpy: MockInstance<typeof console.warn>;
 
 async function load(env: Record<string, string | undefined>): Promise<CacheConfigType> {
   // Unset all three first, so a value in the developer's shell or .env cannot leak in.
