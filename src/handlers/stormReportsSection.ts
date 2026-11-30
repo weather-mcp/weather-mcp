@@ -100,7 +100,14 @@ export async function resolveStormReportsSection(
     const days = stormReportDays(startDate, endDate);
     if (days === null || days.length === 0) return '';
 
-    const outcomes = await Promise.allSettled(days.map((day) => spcService.getStormReports(day)));
+    // A report day starts at 12:00 UTC on its date. One that has not started has no
+    // file yet, so it is said as that and never requested (a 404 there would read as
+    // "published nothing").
+    const nowMs = Date.now();
+    const notStarted = (day: string): boolean => Date.parse(`${day}T12:00:00Z`) > nowMs;
+    const outcomes = await Promise.allSettled(
+      days.map((day) => (notStarted(day) ? Promise.resolve(null) : spcService.getStormReports(day)))
+    );
     const zone = guessTimezoneFromCoords(latitude, longitude);
     const radius = radiusPhrase(prefs);
 
@@ -119,6 +126,10 @@ export async function resolveStormReportsSection(
           });
         }
         out += `Storm reports could not be retrieved for ${day}.\n`;
+        return;
+      }
+      if (outcome.value === null) {
+        out += `The SPC report day for ${day} has not started yet; it begins at 12:00 UTC on ${day}.\n`;
         return;
       }
       if (outcome.value.status === 'not-published') {

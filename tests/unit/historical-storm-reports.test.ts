@@ -195,6 +195,21 @@ describe('get_historical_weather SPC storm-report section', () => {
     expect(text).not.toContain('No storm reports within');
   });
 
+  it('a report day that has not started yet is said as that, with no request', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2025-04-03T00:30:00Z'));
+    try {
+      const spc = spcWith(published(FIXTURE));
+      const text = await call({ ...NEVADA_MO, start_date: '2025-04-02', end_date: '2025-04-03' }, spc);
+      expect(spc.getStormReports).toHaveBeenCalledTimes(1);
+      expect(spc.getStormReports).toHaveBeenCalledWith('2025-04-02');
+      expect(text).toContain('The SPC report day for 2025-04-03 has not started yet; it begins at 12:00 UTC on 2025-04-03.');
+      expect(text).not.toContain('SPC published no storm report file for 2025-04-03');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a trimmed file with nothing nearby renders the trim note, never the empty line (G8)', async () => {
     const trimmed: StormReportFile = { reports: [], trimmed: true, skippedRows: 0 };
     const text = await call({ ...NEVADA_MO, start_date: '2025-04-02', end_date: '2025-04-02' }, spcWith(published(trimmed)));
