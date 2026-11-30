@@ -816,6 +816,66 @@ export class OpenMeteoService {
   }
 
   /**
+   * Get the daily solar radiation totals for the include_solar section.
+   *
+   * Garnish: one request, no retry. Own cache key and the forecast TTL. The
+   * three daily fields do not depend on any unit parameter, so none is sent
+   * and the cache key carries no unit signature.
+   *
+   * @param latitude - Latitude coordinate (-90 to 90)
+   * @param longitude - Longitude coordinate (-180 to 180)
+   * @param days - Number of forecast days (1-16)
+   */
+  async getSolarDaily(
+    latitude: number,
+    longitude: number,
+    days: number
+  ): Promise<OpenMeteoForecastResponse> {
+    validateLatitude(latitude);
+    validateLongitude(longitude);
+
+    if (days < 1 || days > 16) {
+      throw new InvalidLocationError('OpenMeteo', 'Forecast days must be between 1 and 16');
+    }
+
+    const params = {
+      latitude,
+      longitude,
+      forecast_days: days,
+      timezone: 'auto',
+      daily: 'shortwave_radiation_sum,sunshine_duration,daylight_duration'
+    };
+
+    const fetchSolar = async (): Promise<OpenMeteoForecastResponse> => {
+      const response = await this.withRetry(
+        () => this.forecastClient.get<OpenMeteoForecastResponse>('/forecast', { params }).then(r => r.data),
+        0
+      );
+      if (!Array.isArray(response?.daily?.time)) {
+        throw new DataNotFoundError('OpenMeteo', 'No daily data available for the specified location');
+      }
+      const unit = response.daily_units?.shortwave_radiation_sum;
+      if (unit !== undefined && unit !== 'MJ/m²') {
+        throw new DataNotFoundError('OpenMeteo', 'Solar radiation data is not in the expected unit');
+      }
+      return response;
+    };
+
+    if (CacheConfig.enabled) {
+      const cacheKey = Cache.generateKey('openmeteo-solar-daily', latitude, longitude, days);
+      const cached = this.cache.get(cacheKey);
+      if (cached) {
+        return cached as OpenMeteoForecastResponse;
+      }
+      const response = await fetchSolar();
+      this.cache.set(cacheKey, response, CacheConfig.ttl.forecast);
+      return response;
+    }
+
+    return fetchSolar();
+  }
+
+  /**
    * Get current weather conditions from Open-Meteo Forecast API
    *
    * @param latitude - Latitude coordinate (-90 to 90)

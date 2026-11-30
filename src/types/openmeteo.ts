@@ -165,6 +165,7 @@ export interface OpenMeteoForecastDailyData {
   sunset?: string[];
   daylight_duration?: (number | null)[];
   sunshine_duration?: (number | null)[];
+  shortwave_radiation_sum?: (number | null)[];
   uv_index_max?: (number | null)[];
   precipitation_sum?: (number | null)[];
   rain_sum?: (number | null)[];
@@ -221,6 +222,7 @@ export interface OpenMeteoForecastDailyUnits {
   sunset?: string;
   daylight_duration?: string;
   sunshine_duration?: string;
+  shortwave_radiation_sum?: string;
   uv_index_max?: string;
   precipitation_sum?: string;
   rain_sum?: string;
