@@ -52,6 +52,7 @@ import { CoopsService } from '../services/coops.js';
 import { NdbcService } from '../services/ndbc.js';
 import { UsdmService } from '../services/usdm.js';
 import { SnotelService } from '../services/snotel.js';
+import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { GeocodingService } from '../services/geocoding.js';
@@ -78,6 +79,7 @@ import { handleGetLightningActivity } from '../handlers/lightningHandler.js';
 import { handleGetRiverConditions } from '../handlers/riverConditionsHandler.js';
 import { handleGetWildfireInfo } from '../handlers/wildfireHandler.js';
 import { handleGetAviationWeather } from '../handlers/aviationWeatherHandler.js';
+import { handleGetSpaceWeather } from '../handlers/spaceWeatherHandler.js';
 import { handleGetWeatherSummary } from '../handlers/weatherSummaryHandler.js';
 import {
   handleSaveLocation,
@@ -233,6 +235,9 @@ const usdmService = new UsdmService();
 // USDA NRCS SNOTEL (AWDB): passed to get_current_conditions only (the Mountain
 // Snowpack section), never to the summary, which does not reach it.
 const snotelService = new SnotelService();
+// NOAA SWPC (OVATION aurora grid, planetary Kp, NOAA scales): passed to get_space_weather
+// only, never to the summary or a prompt. Keyless; no coordinate is sent.
+const swpcService = new SwpcService();
 
 /**
  * Initialize the Google Weather API service for global alerts fallback.
@@ -764,6 +769,19 @@ export const TOOL_DEFINITIONS = {
     }
   },
 
+  get_space_weather: {
+    name: 'get_space_weather' as const,
+    ...TOOL_METADATA.get_space_weather,
+    description: 'Get space weather from NOAA SWPC: the current planetary Kp index and NOAA geomagnetic storm scale, the 3-day Kp outlook, and the NOAA OVATION probability of aurora overhead at a location, with whether it is dark there now. Use this when asked about the aurora, northern or southern lights, a geomagnetic storm, or the Kp index. The probability is for aurora overhead, not a visibility forecast, and excludes cloud cover (cloud cover is in get_current_conditions).',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        ...LOCATION_SCHEMA_PROPERTIES
+      },
+      required: []
+    }
+  },
+
   save_location: {
     name: 'save_location' as const,
     ...TOOL_METADATA.save_location,
@@ -1052,6 +1070,11 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
           case 'get_aviation_weather':
             return await withAnalytics('get_aviation_weather', async () =>
               handleGetAviationWeather(args, aviationWeatherService, locationStore, geocodingService)
+            );
+
+          case 'get_space_weather':
+            return await withAnalytics('get_space_weather', async () =>
+              handleGetSpaceWeather(args, swpcService, locationStore, geocodingService)
             );
 
           case 'save_location':
