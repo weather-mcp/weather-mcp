@@ -37,6 +37,15 @@ describe('formatDegreeDaysLine: totals that overflow', () => {
     expect(formatDegreeDaysLine(result, 'F')).toBeNull();
   });
 
+  it('returns null when each mean is finite and only the cooling total overflows', () => {
+    const days = [{ max: M, min: M }, ...Array.from({ length: 3 }, () => ({ max: 1e308, min: 5e307 }))];
+    const result = computeDegreeDays(days, 65);
+    expect(result.usedDays).toBe(3);
+    expect(Number.isFinite(result.heating)).toBe(true);
+    expect(Number.isFinite(result.cooling)).toBe(false);
+    expect(formatDegreeDaysLine(result, 'F')).toBeNull();
+  });
+
   it('is unchanged for finite totals', () => {
     const line = formatDegreeDaysLine(computeDegreeDays([{ max: 80, min: 60 }], 65), 'F');
     expect(line).toContain('5 cooling');

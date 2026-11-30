@@ -126,6 +126,20 @@ describe('computeSpreadStats — non-finite results', () => {
     expect(computeSpreadStats([-M, M]).count).toBe(0);
   });
 
+  const EMPTY = { min: 0, max: 0, median: 0, p25: 0, p75: 0, count: 0 };
+
+  it('only p25 overflows: [-M, M, M] gives the empty summary', () => {
+    expect(computeSpreadStats([-M, M, M])).toEqual(EMPTY);
+  });
+
+  it('only p75 overflows: [-M, -M, M] gives the empty summary', () => {
+    expect(computeSpreadStats([-M, -M, M])).toEqual(EMPTY);
+  });
+
+  it('only the median overflows: [-M, -M, M, M] gives the empty summary', () => {
+    expect(computeSpreadStats([-M, -M, M, M])).toEqual(EMPTY);
+  });
+
   it('finite percentiles with an overflowing IQR stay a real summary', () => {
     const stats = computeSpreadStats([-M, -M, 0, M, M]);
     expect(stats.count).toBe(5);
