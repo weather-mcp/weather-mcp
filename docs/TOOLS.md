@@ -37,6 +37,10 @@ Complete reference for all 19 MCP tools provided by the Weather MCP Server.
 
 18. [get_aviation_weather](#18-get_aviation_weather) — SIGMET and G-AIRMET hazards at the point, TAF, METAR and pilot reports, worldwide (G-AIRMETs: contiguous US only)
 
+**Space Weather**
+
+19. [get_space_weather](#19-get_space_weather) — Planetary Kp, geomagnetic storm scale and aurora overhead probability, global
+
 Also in this document:
 - [US Drought Monitor line](#us-drought-monitor-line)
 - [Mountain snowpack section](#mountain-snowpack-section)
@@ -1381,6 +1385,53 @@ A captured reply for a station and for a point is in [`examples/aviation-briefin
 
 ---
 
+### 19. get_space_weather
+Space weather from the NOAA Space Weather Prediction Center (SWPC), for any point on Earth: the current planetary Kp index and NOAA geomagnetic storm scale, a Kp outlook by UTC day, and the probability of aurora overhead at the point from NOAA's OVATION model, with whether it is dark there now. It answers "can I see the aurora tonight?" with NOAA's numbers. It does not give a visibility verdict.
+
+In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `space_weather`, `aurora`, `kp` (`ENABLED_TOOLS=basic,+aurora`).
+
+**Parameters:**
+- `latitude` / `longitude` (optional): Coordinates of the point
+- `location_name` (optional): Name of a saved location
+- `city_name` (optional): Free-text place name to geocode
+
+The location only. There is no `detail`, `units`, `source` or date parameter. With no location, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. A name-based request echoes the resolved place in a `**Location:**` line.
+
+**The reply, in this order:**
+
+1. **`## Geomagnetic Activity Now`**
+   - `**Planetary Kp:** 2.00 (estimated, 3-hour period from 2026-11-30 21:00Z)`. The value is the latest observed or estimated row of NOAA's planetary Kp file whose 3-hour UTC period contains the present time. A predicted row never supplies the current reading. At Kp 5 or above, the line adds NOAA's storm level, for example ` — G1 (Minor)`: the `noaa_scale` NOAA publishes on the row, or NOAA's Kp thresholds when the row publishes none (G1 at Kp 5, G2 at 6, G3 at 7, G4 at 8, G5 at 9).
+   - `**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 21:00Z)`. This is the G scale from NOAA's scales file, as published, with its time. A level of 1 to 5 reads `G1 (Minor)` and so on. When the file has no usable G entry, the line says `not published`.
+2. **`## 3-Day Kp Outlook (UTC days)`** — one line per complete UTC day after today: `- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none)`. A day is listed only when the file holds all eight of its predicted 3-hour periods, because the highest of a few periods is not the day's maximum. The maximum Kp carries the same storm-level suffix at Kp 5 or above. The forecast scale is NOAA's own G forecast for that date, or `not published`. Today is not an outlook day, so the outlook usually lists two or three days. When no day is complete, the section says `NOAA's file holds no complete predicted UTC day right now.`
+3. **`## Aurora at <place>`** — the place is the saved name, or the coordinates to 2 decimal places.
+   - `**21%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 22:07Z (nearest 1° grid cell, 70°N, 19°E).` The number is NOAA's OVATION nowcast for the nearest 1° grid cell, and the cell is named. It is the chance of aurora **overhead** at that cell. It is not the chance of seeing aurora on the horizon from farther away, and the server does not compute one.
+   - A darkness line from the Sun's altitude at the point now, computed locally: `Dark here now: the Sun is 40° below the horizon.` or `Not dark here now: the Sun is 3° above the horizon (dark means more than 12° below).` Dark means the Sun is more than 12° below the horizon (nautical twilight or darker).
+   - Always: `*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*` Cloud cover is not part of this tool.
+4. **A footer:** `*Source: NOAA Space Weather Prediction Center (SWPC)*`.
+
+**Times are UTC (Z)**, and the outlook days are UTC days, whatever the point's time zone.
+
+**Failure posture.** The three NOAA files (the OVATION grid, the Kp file and the scales file) are fetched together, and each section stands on its own:
+- A section whose input could not be retrieved keeps its heading and says `Could not be retrieved (<reason>) — not an all-clear.` A failed Kp file fails the Kp line, and the whole outlook; a failed scales file fails the storm-scale line and each day's forecast-scale clause; when both fail, the activity section is one failure line. A failed grid fails the aurora probability.
+- A missing value is stated, never shown as 0 or as quiet. With no current 3-hour period in the Kp file: `**Planetary Kp:** no current period in NOAA's file — not an all-clear.` With no value in the grid for the point's cell: `NOAA's OVATION grid has no value for this cell — not an all-clear.`
+- The reply is an error (`isError: true`) only when all three files failed. A reply with one or two failed sections is a normal answer with its failure lines.
+- A file whose shape the server cannot read is refused whole, never trimmed or read as "no activity". A failed request is not retried.
+
+**Not in this tool:** a yes/no aurora-visibility forecast, cloud cover, solar flares and radio blackouts (the R scale), solar radiation storms (the S scale), the solar wind and the 27-day outlook. `get_weather_summary` does not reach this tool, and no prompt directs it.
+
+**Examples:**
+```
+"Can I see the northern lights from Fairbanks tonight?"  → city_name: "Fairbanks, AK"
+"What's the Kp index right now?"                         → any location
+"Aurora chance at 69.65, 18.96?"                         → latitude: 69.65, longitude: 18.96
+```
+
+A captured reply for a northern and a southern point is in [`examples/space-weather.md`](../examples/space-weather.md).
+
+**Note:** Data from the NOAA Space Weather Prediction Center (services.swpc.noaa.gov), keyless. The three files are global: no coordinate is ever sent, and the point lookup and the darkness test run in the server. The OVATION grid is cached for 5 minutes, and the Kp and scales files for 15 minutes, shared by every location.
+
+---
+
 ## Forecast heat stress and frostbite
 
 `get_forecast` adds a line beneath a forecast day when that day is forecast to reach heat stress
@@ -1652,12 +1703,12 @@ when to ask you before a call.
 
 | Tools | readOnly | destructive | idempotent | openWorld |
 |-------|----------|-------------|------------|-----------|
-| The 12 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
+| The 13 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
 | `list_saved_locations`, `get_saved_location` | yes | — | — | no |
 | `save_location` | no | yes | no | yes |
 | `remove_saved_location` | no | yes | yes | no |
 
-- **16 tools are read-only.** They fetch data and change nothing.
+- **17 tools are read-only.** They fetch data and change nothing.
 - **`save_location` and `remove_saved_location` are the two writers.** Both change
   `~/.weather-mcp/locations.json`, and both are marked destructive: `save_location` can
   overwrite an existing alias's coordinates and clear a field you pass as empty.

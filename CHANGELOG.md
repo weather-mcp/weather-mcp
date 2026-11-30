@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+"Can I see the aurora tonight?" had no answer here: the server knew the clouds but nothing about the geomagnetic activity that makes an aurora. The new `get_space_weather` tool gives NOAA's space weather numbers for any point on Earth.
+
+### Added
+
+- **`get_space_weather`: geomagnetic activity and the aurora chance at a point.** Ask with coordinates, a saved location or a place name, as with any other tool. The answer has three sections, all from the NOAA Space Weather Prediction Center (SWPC). **Geomagnetic Activity Now** gives the planetary Kp index for the current 3-hour period, marked observed or estimated, and NOAA's geomagnetic storm scale (below G1, or G1 Minor to G5 Extreme). **3-Day Kp Outlook** gives the maximum predicted Kp for each complete UTC day after today, with NOAA's forecast storm scale for that day. **Aurora** gives the probability of aurora overhead at the nearest 1° cell of NOAA's OVATION model, with its valid time, and says whether it is dark at the point now (the Sun more than 12° below the horizon). The probability is for aurora overhead, not a promise that you will see one, and it does not include cloud cover: the answer says so and points to `get_current_conditions` for the clouds. Times are UTC. The tool works in both hemispheres. It is in the `full` and `all` presets (aliases `space_weather`, `aurora` and `kp`), not in `basic` or `standard`, and `get_weather_summary` does not include it.
+- **A failed section says so, and is never shown as quiet.** Each section stands on its own. A section whose NOAA file could not be retrieved keeps its heading and says `Could not be retrieved (<reason>) — not an all-clear.`, and the other sections still answer. A Kp file with no current period, or a grid with no value at the point, is stated in words, never shown as 0. The answer is an error only when all three NOAA files failed.
+- **No coordinate is sent to NOAA.** The three SWPC files are the same for every point. The server downloads them whole, caches the aurora grid for 5 minutes and the Kp and scales files for 15 minutes, and finds the point's cell itself.
+
+### Changed
+
+- **`check_service_status` lists the NOAA Space Weather Prediction Center among the upstreams it does not check.**
+
 ## [1.53.0] - 2026-11-30
 
 The server said it ran on Node.js 18, which has not been true since v1.18.0 (August 2026), and nothing tested the package as npm ships it. It now states the version it actually needs, and every release is installed from its own packed archive and started before it is published.

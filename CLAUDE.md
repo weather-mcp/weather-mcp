@@ -237,6 +237,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 13. **get_wildfire_info** - NIFC named incidents in the US, NASA FIRMS satellite heat detections elsewhere; `source` override, no cross-fallback
 14. **save_location** / 15. **list_saved_locations** / 16. **get_saved_location** / 17. **remove_saved_location** - Saved-location management
 18. **get_aviation_weather** - Aviation weather for an ICAO `station` or a location (never both): SIGMETs and G-AIRMETs whose area contains the point, the TAF (own or nearest, raw + decoded by field name), the TAF airport's raw METAR, PIREPs within 100 nm / 3 h; aviation units and Zulu times whatever the unit settings; hazards are contract (a failed, empty, oversize, cycle-changing or untestable feed is never "none"), METAR and PIREPs garnish; G-AIRMETs contiguous US only; `full`/`all` presets; not reached by `get_weather_summary`
+19. **get_space_weather** - NOAA SWPC space weather at a location: planetary Kp for the current 3-hour period (observed or estimated; an ended or missing period is stated, never quiet) with NOAA's published G scale, a max-Kp outlook per complete predicted UTC day with NOAA's forecast G scale, and the OVATION probability of aurora overhead at the nearest 1° cell with a local darkness line (Sun below −12°); three global files, no coordinate sent, never retried; three independent sections, each failure a "not an all-clear" line, `isError` only when all three files fail; no visibility verdict, cloud cover excluded; UTC times; `full`/`all` presets (aliases `space_weather`, `aurora`, `kp`); not reached by `get_weather_summary`
 
 ## Development Guidelines
 
@@ -592,6 +593,8 @@ via `src/utils/unitFormat.ts`.
 - **SNOTEL site data (`snotelData`):** 3 hours (8 daily values with medians; the latest day often lags a day; the key carries the UTC end date; a site with no data is cached as a null sentinel)
 - **SEAS5 seasonal anomalies (`seasonal`):** 12 hours (the model runs monthly; the not-covered null shares the key and TTL)
 - **CPC ENSO discussion page (`ensoStatus`):** 6 hours (raw page cached whole; CPC updates it monthly, on the second Thursday)
+- **SWPC OVATION aurora grid (`swpcAurora`):** 5 minutes (parsed grid cached whole; NOAA refreshes the nowcast every few minutes)
+- **SWPC planetary Kp and NOAA scales (`swpcKp`, `swpcScales`):** 15 minutes (parsed files cached whole; Kp periods are 3 hours)
 - Newer entries (normals, Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
 
 ### Cache Implementation
@@ -764,6 +767,7 @@ tools use to skip the reverse-geocode lookup.
 - ✅ `get_lightning_activity`, `get_river_conditions`, `get_wildfire_info`
 - ✅ `get_weather_summary` (composite; resolves once, fans out to the above)
 - ✅ `get_aviation_weather` (or an ICAO `station` instead, never both; the summary does not reach it)
+- ✅ `get_space_weather` (the location picks the aurora grid cell and the darkness line; the summary does not reach it)
 
 ## Common Tasks
 
