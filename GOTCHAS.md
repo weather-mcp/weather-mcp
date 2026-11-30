@@ -8664,6 +8664,13 @@ diff review, deferred at triage and dispositioned at `/release` v1.29.0 as
 reads the dead `properties.updated`, so the two files stamped `v1.28.1` quote
 output that tag cannot render; the other seven read `v1.25.18`.
 
+**A filtered capture is not a one-block capture.** 2026-11-30, degree-days T4 (`09a659d`):
+`npm run examples -- historical-climate` re-captured every block in that file, the live
+`chicago-normals` one included (today's observation, normals source and records all moved), and
+`spliceStamp` (`scripts/capture-examples.mjs:354`, applied unconditionally at `:515`) rewrote the
+file stamp. To land one block's change, diff the file against a pre-run copy and keep only that
+block's lines; restore the stamp with the restored blocks so the file's date still describes them.
+
 **Status:** retired. Related: [G12] (the doc anchors a release rewrites),
 [G11] (read the real output). Not lintable — the stamp is honest about capture
 time and wrong only if read as a release claim.
