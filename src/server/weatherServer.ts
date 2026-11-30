@@ -51,6 +51,7 @@ import { CpcService } from '../services/cpc.js';
 import { CoopsService } from '../services/coops.js';
 import { NdbcService } from '../services/ndbc.js';
 import { UsdmService } from '../services/usdm.js';
+import { SnotelService } from '../services/snotel.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { GeocodingService } from '../services/geocoding.js';
@@ -229,6 +230,9 @@ const ndbcService = new NdbcService();
 // get_current_conditions only (the include_fire_weather drought line), never to
 // the summary, which never asks for fire weather.
 const usdmService = new UsdmService();
+// USDA NRCS SNOTEL (AWDB): passed to get_current_conditions only (the Mountain
+// Snowpack section), never to the summary, which does not reach it.
+const snotelService = new SnotelService();
 
 /**
  * Initialize the Google Weather API service for global alerts fallback.
@@ -980,7 +984,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_current_conditions':
             return await withAnalytics('get_current_conditions', async () =>
-              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService)
+              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService)
             );
 
           case 'get_alerts':

@@ -144,6 +144,17 @@ failure line included, is unaffected. The line's absence is not a statement that
 the county is free of drought. See
 [US Drought Monitor line](TOOLS.md#us-drought-monitor-line).
 
+The mountain snowpack section on `get_current_conditions` (USDA NRCS SNOTEL) is
+left out with no message when the SNOTEL site list or the site's data cannot be
+fetched or read: a timeout, a refused or oversize answer, a body of the wrong
+shape, no data for the site, or a snow water equivalent in an unknown unit.
+There is no retry, a failed request is not cached, and the server logs one
+warning that carries no coordinate, site id or site name. A snow depth in an
+unknown unit drops only the depth, with its own warning. The rest of the
+response is unaffected, and when the observation itself fails, the error is the
+same as before. The section's absence is not a statement that there is no snow.
+See [Mountain snowpack section](TOOLS.md#mountain-snowpack-section).
+
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
 data could not be retrieved right now; try again later.` and the rest of the
