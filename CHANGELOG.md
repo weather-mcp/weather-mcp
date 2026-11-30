@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.50.0] - 2026-11-30
+
+The fire-weather section reported short-term dryness but could not say whether a region was in drought, the slow deficit behind most fire-season and farm questions in the US. It now shows the US Drought Monitor's weekly county category.
+
 ### Added
 
 - **The county's drought category in `get_current_conditions` fire weather (`include_fire_weather`).** Fire weather showed the day's indices but said nothing about whether the area was already in drought. A point in a US county now gets one more line in the fire-weather section, from the weekly US Drought Monitor (produced by the National Drought Mitigation Center at the University of Nebraska–Lincoln, USDA and NOAA): the most severe category that covers at least 1% of the county, with its share, the share that is at least abnormally dry, and the change in drought area from four weeks earlier. When drought covers part of the county but no single category reaches 1%, the line gives the total drought share instead. The figures are shares of the county's area on the map date the line names, not a reading at the point. The line is the same on every source (`noaa`, `openmeteo` and `metar`), and a map more than 14 days old is not shown. To find the county, the point's coordinates (4 decimal places) go to the Census.gov geographies lookup; the US Drought Monitor receives only the county code. Outside the US, where Census returns no county, or where the Drought Monitor publishes no figure for it, there is no line. If either lookup fails the line is left out with no message, so its absence does not mean there is no drought. `get_weather_summary` does not show it.
@@ -2841,7 +2845,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.49.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.50.0...HEAD
+[1.50.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.49.0...v1.50.0
 [1.49.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.48.0...v1.49.0
 [1.48.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.47.0...v1.48.0
 [1.47.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.46.0...v1.47.0
