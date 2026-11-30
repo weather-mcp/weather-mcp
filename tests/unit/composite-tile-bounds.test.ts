@@ -14,6 +14,7 @@ import {
   RADAR_TILE_MAX_BYTES,
   BASEMAP_TILE_MAX_BYTES,
 } from '../../src/utils/composite.js';
+import type { PNGWithMetadata } from 'pngjs';
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const EXACT_MESSAGE = /^Tile is not a 256px non-interlaced PNG$/;
@@ -347,7 +348,7 @@ describe('assembleTiles: decoded size is checked before the copy loop', () => {
   ]) {
     it(`refuses a decoded ${w} x ${h} tile with the fixed message`, () => {
       expect(() => assertTileHeader(genuine, 256)).not.toThrow();
-      const read = vi.spyOn(PNG.sync, 'read').mockReturnValue(new PNG({ width: w, height: h }));
+      const read = vi.spyOn(PNG.sync, 'read').mockReturnValue(new PNG({ width: w, height: h }) as PNGWithMetadata);
       let message = '';
       try {
         assembleTiles([genuine], 1, 1, 256);
@@ -362,7 +363,7 @@ describe('assembleTiles: decoded size is checked before the copy loop', () => {
   }
 
   it('assembles when the decoded size is 256 x 256 (control)', () => {
-    const read = vi.spyOn(PNG.sync, 'read').mockReturnValue(new PNG({ width: 256, height: 256 }));
+    const read = vi.spyOn(PNG.sync, 'read').mockReturnValue(new PNG({ width: 256, height: 256 }) as PNGWithMetadata);
     const out = assembleTiles([genuine], 1, 1, 256);
     expect(read).toHaveBeenCalledTimes(1);
     expect(out.width).toBe(256);

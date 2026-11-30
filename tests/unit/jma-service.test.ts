@@ -97,7 +97,7 @@ describe('JmaService', () => {
     vi.restoreAllMocks();
   });
 
-  function makeService(getNow: () => number): JmaService {
+  function makeService(getNow?: () => number): JmaService {
     return new JmaService({ now: getNow });
   }
 

@@ -105,7 +105,7 @@ describe('Lightning absent-strike-distance contracts (issue #83 lock)', () => {
       ['single located strike', [makeStrike(5)]],
       ['single overhead strike', [makeStrike(0)]]
     ] as const)('%s', async (_label, strikes) => {
-      mockGetLightningStrikes.mockResolvedValue(strikes as LightningStrike[]);
+      mockGetLightningStrikes.mockResolvedValue([...strikes]);
 
       const result = await getLightningActivity({ latitude: LAT, longitude: LON, timeWindow: 60 });
       expect(result.statistics.nearestDistance === null).toBe(result.safety.nearestStrikeDistance === null);

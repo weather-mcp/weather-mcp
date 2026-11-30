@@ -38,7 +38,7 @@ function baseResponse(overrides: Partial<LightningActivityResponse> = {}): Light
       nearestStrikeTime: null,
       isActiveThunderstorm: false,
     },
-    coverage: { monitoringSince: null, coverageMinutes: 0, isComplete: false },
+    coverage: { monitoringSince: null, coverageMinutes: 0, isComplete: false, feedUnavailable: false },
     source: 'Blitzortung.org',
     generatedAt: now,
     disclaimer: 'test disclaimer',
@@ -64,6 +64,7 @@ describe('formatLightningActivityResponse — limited-coverage messaging', () =>
           monitoringSince: new Date('2026-07-13T14:00:00Z'),
           coverageMinutes: 60,
           isComplete: true,
+          feedUnavailable: false,
         },
       }),
     );

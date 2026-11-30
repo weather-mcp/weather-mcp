@@ -1079,7 +1079,7 @@ describe('NationalCapService', () => {
       const service = makeService();
       const promise = service.getWarnings('in').catch(e => e as Error);
       await vi.advanceTimersByTimeAsync(10000);
-      const err = await promise;
+      const err = (await promise) as Error;
       expect(err.message).toBe('NDMA SACHET alert feed server error (status 500)');
     });
 
@@ -1102,7 +1102,7 @@ describe('NationalCapService', () => {
       const service = makeService();
       const promise = service.getWarnings('in').catch(e => e as Error);
       await vi.advanceTimersByTimeAsync(10000);
-      const err = await promise;
+      const err = (await promise) as Error;
       expect(err.message).toBe('NDMA SACHET alert feed request timed out');
     });
 

@@ -43,7 +43,7 @@ function forecastBody(daily: Daily, timezone = ZONE, hourly?: Record<string, unk
       temperature_2m_max: daily.max,
       temperature_2m_min: daily.min,
     },
-    ...(hourly ? { hourly: hourly as OpenMeteoForecastResponse['hourly'] } : {}),
+    ...(hourly ? { hourly: hourly as unknown as OpenMeteoForecastResponse['hourly'] /* partial fixture: only the series under test */ } : {}),
   } as OpenMeteoForecastResponse;
 }
 

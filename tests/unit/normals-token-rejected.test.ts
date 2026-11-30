@@ -48,7 +48,8 @@ async function render(om: ReturnType<typeof omFake>, ncei: unknown, pt = SEATTLE
   );
 }
 
-let spies: Record<'info' | 'warn' | 'error' | 'debug', ReturnType<typeof vi.spyOn>>;
+// Structural: logger.error's signature differs from the other three, so one MockInstance type does not fit all.
+let spies: Record<'info' | 'warn' | 'error' | 'debug', { mock: { calls: unknown[][] } }>;
 beforeEach(() => {
   spies = {
     info: vi.spyOn(logger, 'info').mockImplementation(() => {}),
@@ -72,7 +73,7 @@ describe('renderNormalsSection with a rejected NCEI token', () => {
   });
 
   it('follows the not-found note with the short note', async () => {
-    const om = omFake(() => Promise.reject(new DataNotFoundError('Open-Meteo', 'no samples')));
+    const om = omFake(() => Promise.reject(new DataNotFoundError('OpenMeteo', 'no samples')));
     const plain = await render(om, nceiFake(() => Promise.reject(new ServiceUnavailableError('NCEI', 'down'))));
     const text = await render(om, rejecting());
     expect(text).toBe(`${plain}${SHORT_NOTE}`);
