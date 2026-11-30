@@ -184,6 +184,9 @@ describe('parseUsdmCountyRows', () => {
     expect(() => parseUsdmCountyRows(JSON.stringify([row({ ...base, d0: 101 })]))).toThrow(shape);
     expect(() => parseUsdmCountyRows(JSON.stringify([row({ ...base, d3: -1 })]))).toThrow(shape);
     expect(() => parseUsdmCountyRows(JSON.stringify([row({ ...base, county: null })]))).toThrow(shape);
+    // Whitespace-only county or state is empty (diff review CDX-MINOR-1).
+    expect(() => parseUsdmCountyRows(JSON.stringify([row({ ...base, county: '   ' })]))).toThrow(shape);
+    expect(() => parseUsdmCountyRows(JSON.stringify([{ ...row(base), state: ' \t ' }]))).toThrow(shape);
     expect(() => parseUsdmCountyRows(JSON.stringify([row({ ...base, state: '' })]))).toThrow(shape);
     expect(() => parseUsdmCountyRows(JSON.stringify([row({ ...base, county: 'x'.repeat(81) })]))).toThrow(shape);
     expect(parseUsdmCountyRows(JSON.stringify([row({ ...base, county: 'x'.repeat(80) })]))).toHaveLength(1);

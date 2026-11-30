@@ -148,7 +148,8 @@ function readPercent(value: unknown): number | undefined {
 }
 
 function readText(value: unknown): string | undefined {
-  if (typeof value !== 'string' || value.length === 0 || value.length > FIELD_MAX_CHARS) {
+  // Whitespace-only is empty for the rendered line ("   , IL"); the untrimmed value is kept otherwise.
+  if (typeof value !== 'string' || value.trim().length === 0 || value.length > FIELD_MAX_CHARS) {
     return undefined;
   }
   return value;
