@@ -91,6 +91,7 @@ src/
 │   ├── ndbc.ts              # NOAA NDBC — the national latest_obs.txt buoy file, fetched whole; no retry
 │   ├── cpc.ts               # NOAA Climate Prediction Center — the ENSO diagnostic discussion page, raw HTML cached whole (parsed by utils/ensoStatus.ts); never retried; garnish
 │   ├── usdm.ts              # US Drought Monitor county statistics (cumulative, 35-day window, FIPS only) and the Census geographies county lookup (coordinate at 4 dp); garnish: no retry, fixed messages, logs { service, status, code }; parsed rows and the not-covered null cached
+│   ├── snotel.ts            # USDA NRCS AWDB — SNOTEL active-site list (whole, cached) and one site's 8-day WTEQ/SNWD with medians; only the station triplet is sent, never a coordinate; never retried
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records
 │   ├── ncei.ts              # NCEI climate normals (optional token, US)

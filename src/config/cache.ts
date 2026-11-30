@@ -353,6 +353,14 @@ export const CacheConfig = {
     // hours, so a day bounds memory without a refetch in practice.
     tropicalConeFile: 24 * HOUR,
 
+    // USDA NRCS SNOTEL active-site list, cached whole. The list changes a few
+    // times a season; 919 rows measured 2026-11-29.
+    snotelStations: 24 * HOUR,
+
+    // One SNOTEL site's 8-day daily values (WTEQ, SNWD, medians). The latest day
+    // lands during the station's morning and often lags a day.
+    snotelData: 3 * HOUR,
+
     // Census geographies county lookup: a coordinate (4 dp) to a county FIPS,
     // or the not-covered `null`. County lines change rarely but do (Connecticut
     // moved to planning regions in 2022), and `Infinity` is refused by the TTL
