@@ -627,7 +627,7 @@ export const TOOL_DEFINITIONS = {
         },
         composite: {
           type: 'boolean' as const,
-          description: 'Return a finished radar map — the overlay rendered onto a base map with a marker — as an MCP image content block alongside the text. Radar/precipitation only, and the latest frame only (animation stays URL-based). You always receive the image and can describe it; whether it displays inline depends on the client. Default: false',
+          description: 'Return a finished map with a location marker as an MCP image block beside the text: radar over a base map, or GOES satellite with coastlines (Americas, eastern Pacific). Latest frame only; animation stays URL-based. You always receive the image and can describe it; whether it displays inline depends on the client. Default: false',
           default: false
         },
         ...DETAIL_SCHEMA_PROPERTY

@@ -12,8 +12,8 @@ import {
   ImageryContentBlock
 } from '../types/imagery.js';
 import { rainViewerService } from '../services/rainviewer.js';
-import { gibsService } from '../services/gibs.js';
-import { basemapService } from '../services/basemap.js';
+import { gibsService, goesSatelliteFor, SATELLITE_TILE_ZOOM, type GoesSatellite } from '../services/gibs.js';
+import { basemapService, GEOCOLOR_LAYERS } from '../services/basemap.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
@@ -36,6 +36,8 @@ import {
   blendOnto,
   drawMarker,
   encodePng,
+  hasImageryAround,
+  opaqueCanvas,
   MAX_COMPOSITE_BYTES,
   COMPOSITE_CACHE_MAX_ENTRIES,
   RADAR_TILE_MAX_BYTES
@@ -57,8 +59,12 @@ interface WeatherImageryArgs {
  * three things that fully determine the output image. Radar frames are
  * immutable once published under their timestamp, so a repeat call inside the
  * feed cycle is looking at the identical picture
- * (`CacheConfig.ttl.compositeImage`). The entry count is fixed, so the cache
- * holds at most `COMPOSITE_CACHE_BYTE_BUDGET` bytes whatever `CACHE_MAX_SIZE` is.
+ * (`CacheConfig.ttl.compositeImage`). Satellite composites share the cache
+ * under a `satellite|…` key (it cannot collide with a radar key, which begins
+ * with the frame's `https://` URL) at `CacheConfig.ttl.satelliteTiles`, because
+ * GeoColor's WMTS `default` time is the latest scan and moves about every 10
+ * minutes. The entry count is fixed, so the cache holds at most
+ * `COMPOSITE_CACHE_BYTE_BUDGET` bytes whatever `CACHE_MAX_SIZE` is.
  */
 const compositeCache = new Cache<Buffer>(COMPOSITE_CACHE_MAX_ENTRIES);
 
@@ -73,6 +79,18 @@ const COMPOSITE_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weathe
  */
 const COMPOSITE_UNAVAILABLE_NOTE =
   '\n*Composite map unavailable for this request — the tile URLs and interactive-map link above still apply.*\n';
+
+/**
+ * Appended when a satellite composite was requested for a point the GOES disks
+ * do not see. Not a failure (no warn) and no weather claim: the raw GeoColor
+ * window is transparent around the marker.
+ */
+const SATELLITE_NO_COVERAGE_NOTE =
+  '\n*No GOES satellite coverage at this location; the composite needs a point in the Americas or the eastern Pacific.*\n';
+
+/** The GIBS attribution every composite carries (radar and satellite). */
+const GIBS_ATTRIBUTION =
+  "*Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).*";
 
 /**
  * The most recent frame that has actually been observed.
@@ -282,11 +300,92 @@ function compositeAttachmentLines(frame: ImageryFrame, zoom: number, animated: b
 
   lines.push('');
   lines.push('*Radar imagery © RainViewer.*');
-  lines.push(
-    "*Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).*"
-  );
+  lines.push(GIBS_ATTRIBUTION);
 
   return lines.join('\n');
+}
+
+/**
+ * Clamp a marker coordinate into the composite, as `renderComposite` does: a
+ * point at the edge of the Mercator projection lands one pixel past the
+ * clamped window, and drawing there would clip the whole marker away.
+ */
+function clampMarkerToImage(value: number): number {
+  return Math.min(COMPOSITE_SIZE - 1, Math.max(0, Math.round(value)));
+}
+
+type SatelliteCompositeResult =
+  | { kind: 'image'; base64: string; satellite: GoesSatellite }
+  | { kind: 'no-coverage' };
+
+/**
+ * Composite the latest GOES GeoColor scan with coastlines and borders and mark
+ * the requested location, returning the PNG as base64 — or `no-coverage` when
+ * the raw GeoColor window carries no imagery around the marker (off-disk is
+ * transparent; opaque black is a real night reading, so only alpha counts).
+ *
+ * Same window origin and marker clamp as `renderComposite`, at composite zoom
+ * `SATELLITE_TILE_ZOOM - 1` (tile zoom `SATELLITE_TILE_ZOOM`, the frame URL's
+ * zoom). Layers: opaque black canvas, raw GeoColor, coastlines/borders, marker;
+ * off-disk pixels inside a covered window render black. A no-coverage outcome
+ * is not cached here (its tiles are tiny and cached per tile).
+ *
+ * Throws on any failure (fetch, decode, over-cap encode) — the caller degrades
+ * to text-only output.
+ */
+async function renderSatelliteComposite(
+  latitude: number,
+  longitude: number
+): Promise<SatelliteCompositeResult> {
+  const z = SATELLITE_TILE_ZOOM - 1;
+  const satellite = goesSatelliteFor(longitude);
+  const layer = GEOCOLOR_LAYERS[satellite];
+  const { gx, gy } = latLonToGlobalPixel(latitude, longitude, z);
+  const { gx0, gy0 } = centeredWindowOrigin(gx, gy, COMPOSITE_SIZE, z);
+  const markerX = clampMarkerToImage(gx - gx0);
+  const markerY = clampMarkerToImage(gy - gy0);
+
+  const cacheKey = `satellite|${layer.name}|${z}|${gx0},${gy0}`;
+  if (CacheConfig.enabled) {
+    const cached = compositeCache.get(cacheKey);
+    if (cached) {
+      return { kind: 'image', base64: cached.toString('base64'), satellite };
+    }
+  }
+
+  const window = await basemapService.getSatelliteWindow(layer, z, gx0, gy0, COMPOSITE_SIZE);
+  if (!hasImageryAround(window.satellite, markerX, markerY)) {
+    return { kind: 'no-coverage' };
+  }
+
+  const composited = opaqueCanvas(COMPOSITE_SIZE);
+  blendOnto(composited, window.satellite);
+  blendOnto(composited, window.features);
+  drawMarker(composited, markerX, markerY);
+
+  const encoded = encodePng(composited);
+  if (encoded.length > MAX_COMPOSITE_BYTES) {
+    throw new Error(
+      `Composite of ${encoded.length} bytes exceeds the ${MAX_COMPOSITE_BYTES}-byte cap`
+    );
+  }
+
+  if (CacheConfig.enabled) {
+    compositeCache.set(cacheKey, encoded, CacheConfig.ttl.satelliteTiles);
+  }
+
+  return { kind: 'image', base64: encoded.toString('base64'), satellite };
+}
+
+/** Lines describing an attached satellite composite, including the required attributions. */
+function satelliteAttachmentLines(satellite: GoesSatellite): string {
+  return [
+    '',
+    `**Composited map attached:** latest available ${satellite} GeoColor scan at zoom ${SATELLITE_TILE_ZOOM}, with coastlines and borders and a marker at the requested location.`,
+    '',
+    `*Satellite imagery: NOAA ${satellite} ABI GeoColor. The tile service does not report the scan time, so none is given here.*`,
+    GIBS_ATTRIBUTION
+  ].join('\n');
 }
 
 /**
@@ -296,9 +395,10 @@ function compositeAttachmentLines(frame: ImageryFrame, zoom: number, animated: b
  * text-only agents).
  *
  * With `composite: true` the result additionally carries an MCP image content
- * block — the radar overlay rendered onto a base map (see the composite
- * helpers above). Requests without it are unaffected: same single text block,
- * same bytes.
+ * block — the radar overlay rendered onto a base map, or the latest GOES
+ * GeoColor scan with coastlines (see the composite helpers above). A satellite
+ * point outside the GOES disks gets a no-coverage note and no image. Requests
+ * without `composite` are unaffected: same single text block, same bytes.
  */
 export async function handleGetWeatherImagery(
   args: unknown,
@@ -322,10 +422,20 @@ export async function handleGetWeatherImagery(
 
   if (typedArgs.composite === true) {
     if (result.type === 'satellite') {
-      // A note, not an error — GeoColor is already a finished picture, so
-      // there is nothing to composite it onto (D7).
-      formatted +=
-        '\n*Note: composite rendering is available for radar/precipitation only. Satellite imagery is already a complete picture and needs no base map.*\n';
+      try {
+        const rendered = await renderSatelliteComposite(resolved.latitude, resolved.longitude);
+        if (rendered.kind === 'no-coverage') {
+          formatted += SATELLITE_NO_COVERAGE_NOTE;
+        } else {
+          formatted += satelliteAttachmentLines(rendered.satellite);
+          content.push({ type: 'image', data: rendered.base64, mimeType: 'image/png' });
+        }
+      } catch (error) {
+        logger.warn('Composite imagery unavailable, returning URL-based output', {
+          error: error instanceof Error ? error.message : String(error)
+        });
+        formatted += COMPOSITE_UNAVAILABLE_NOTE;
+      }
     } else {
       const frame = latestObservedFrame(result.frames);
 

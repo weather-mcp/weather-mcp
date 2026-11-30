@@ -7,7 +7,7 @@
  * for requests that don't ask for a composite — it stays untouched. This
  * file exercises the handler's composite wrapping specifically: the
  * `[text, image]` content-block shape, the degradation paths (no frame,
- * basemap failure, oversize encode), the animated/satellite special cases,
+ * basemap failure, oversize encode), the animated special cases,
  * the marker draw, the attribution text, and the module-level composite
  * cache.
  *
@@ -318,22 +318,6 @@ describe('get_weather_imagery composite branch', () => {
     expect(text).toContain(
       'The animation frames above stay URL-based — only the latest frame is composited.'
     );
-  });
-
-  it('satellite + composite adds a note, no image block, and never calls the basemap service', async () => {
-    const result = await handleGetWeatherImagery(
-      { latitude: MIAMI.latitude, longitude: MIAMI.longitude, type: 'satellite', composite: true },
-      locationStore,
-      geocodingService
-    );
-
-    expect(result.content).toHaveLength(1);
-    expect(result.content[0].type).toBe('text');
-    const text = (result.content[0] as { type: 'text'; text: string }).text;
-    expect(text).toContain('composite rendering is available for radar/precipitation only');
-
-    expect(mockGetBaseWindow).not.toHaveBeenCalled();
-    expect(mockAxiosGet).not.toHaveBeenCalled();
   });
 
   it('basemap failure degrades to text-only output with the unavailable note, without throwing', async () => {

@@ -368,7 +368,10 @@ export const PRESETS = TOOL_PRESETS;
  * Re-measured 2026-11-30 on the built dist with get_forecast's include_solar
  * (plan-solar-forecast): basic 14,362, standard 23,183, full 35,249. `full` raised from
  * 35,000 to 36,000 on purpose, leaving 751 bytes of headroom; `basic` stays inside 15,000
- * with 638.
+ * with 638. Re-measured 2026-11-30 on the built dist with get_weather_imagery's composite
+ * description naming satellite maps (plan-satellite-composite): basic 14,362 and standard
+ * 23,183 unchanged (neither preset carries the tool), full 35,247 (2 bytes shorter),
+ * leaving 753 bytes of headroom. Budgets unchanged.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
