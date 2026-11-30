@@ -1,18 +1,28 @@
 /**
- * The per-day heat-stress and frostbite lines on `get_forecast` (Open-Meteo path).
+ * The per-day heat-stress and frostbite lines on `get_forecast`, on both forecast paths.
  *
- * Positive-assertion-only and garnish: `resolveForecastThermalStress` never rejects.
- * A day is considered only when its daily high or low passes a superset gate
+ * Positive-assertion-only and garnish: neither resolver ever rejects. A day is
+ * considered only when its high or low passes a superset gate
  * (`FORECAST_HEAT_DAY_GATE_F`, `FORECAST_COLD_DAY_GATE_F`), so a mild forecast makes
- * no extra request and renders exactly as before. When a day passes, one hourly
- * request (fixed °F and mph, no retry) supplies the inputs; the peak hour per day is
- * banded on its rounded display value, as the current-conditions lines are. Any
- * failure omits the lines with one warn, class only, skipped when the service already
- * logged the failure (`loggedFailure.ts`). No line is ever a claim of safety.
+ * no extra request and renders exactly as before. The peak hour per day is banded on
+ * its rounded display value, as the current-conditions lines are. Any failure omits
+ * the lines with one warn, class only, skipped when the service already logged the
+ * failure (`loggedFailure.ts`). No line is ever a claim of safety.
+ *
+ * - Open-Meteo (`resolveForecastThermalStress`): one hourly request (fixed °F and mph,
+ *   no retry) supplies the inputs when a day passes.
+ * - NOAA (`resolveNoaaForecastThermalStress`): the gridpoint the forecast already
+ *   reads (cached, `maxRetries` 0). Heat is WBGT from the grid's own temperature and
+ *   humidity; frostbite bands off NWS's published wind chill where the grid publishes
+ *   it for that date, and is computed from temperature and wind otherwise. The
+ *   resolver must never reject: the NOAA call site's catch would otherwise turn a
+ *   gridpoint 404 into a false Open-Meteo fallback.
  */
 
 import { DateTime } from 'luxon';
 import type { OpenMeteoService } from '../services/openmeteo.js';
+import type { NOAAService } from '../services/noaa.js';
+import type { ForecastPeriod } from '../types/noaa.js';
 import type { OpenMeteoForecastResponse } from '../types/openmeteo.js';
 import type { UnitPreferences } from '../config/units.js';
 import { DisplayThresholds } from '../config/displayThresholds.js';
@@ -21,13 +31,16 @@ import {
   FORECAST_HEAT_DAY_GATE_F,
   getFrostbiteRisk,
   getWbgtCategory,
+  pickDailyPublishedWindChill,
   pickDailyThermalPeaks,
   type DailyColdPeak,
   type DailyHeatPeak,
   type ThermalHourSeries,
 } from '../utils/thermalStress.js';
 import { displayValue } from '../utils/displayBanding.js';
-import { celsiusToFahrenheit, fahrenheitToCelsius } from '../utils/units.js';
+import { celsiusToFahrenheit, fahrenheitToCelsius, kphToMph } from '../utils/units.js';
+import { isAllZero, sampleGridpointHourly } from '../utils/gridpointSeries.js';
+import { isSunUp } from '../utils/astronomy.js';
 import { formatLuxonTime, temperatureLabel } from '../utils/unitFormat.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
@@ -166,6 +179,128 @@ export async function resolveForecastThermalStress(
   } catch (error) {
     logger.warn('Forecast thermal-stress lines failed; omitted', {
       service: 'OpenMeteo',
+      errorClass: error instanceof Error ? error.name : typeof error,
+    });
+    return new Map();
+  }
+}
+
+const HOUR_MS = 3_600_000;
+
+/** A period temperature as a °F bound: the rounding bound for whole-°C SI output (G69). */
+function periodBoundsF(period: ForecastPeriod): { high: number; low: number } | null {
+  const t = period.temperature;
+  if (typeof t !== 'number' || !Number.isFinite(t)) return null;
+  if (period.temperatureUnit === 'F') return { high: t, low: t };
+  if (period.temperatureUnit === 'C') {
+    return { high: celsiusToFahrenheit(t + 0.5), low: celsiusToFahrenheit(t - 0.5) };
+  }
+  return null;
+}
+
+/**
+ * The local dates whose periods pass a thermal gate. A passing period marks the
+ * date of its start and the date of its end minus 1 ms, so a night period's
+ * early-morning low on D+1 is inside a marked date (A2). Sorted, unique.
+ */
+export function noaaThermalGateDates(periods: readonly ForecastPeriod[], timeZone: string): string[] {
+  const dates = new Set<string>();
+  for (const period of periods) {
+    const bounds = periodBoundsF(period);
+    if (!bounds) continue;
+    if (bounds.high < FORECAST_HEAT_DAY_GATE_F && bounds.low > FORECAST_COLD_DAY_GATE_F) continue;
+    const start = DateTime.fromISO(period.startTime, { zone: timeZone });
+    const end = DateTime.fromISO(period.endTime, { zone: timeZone }).minus({ milliseconds: 1 });
+    for (const dt of [start, end]) {
+      const date = dt.isValid ? dt.toISODate() : null;
+      if (date) dates.add(date);
+    }
+  }
+  return [...dates].sort();
+}
+
+/** Every whole-hour instant of each local date (23 or 25 on DST days), and its wall-clock key. */
+function hoursOf(dates: readonly string[], timeZone: string): { instantsMs: number[]; time: string[] } {
+  const instantsMs: number[] = [];
+  const time: string[] = [];
+  for (const date of dates) {
+    const start = DateTime.fromISO(date, { zone: timeZone }).startOf('day');
+    const end = start.plus({ days: 1 }).startOf('day');
+    if (!start.isValid || !end.isValid) continue;
+    for (let ms = start.toMillis(); ms < end.toMillis(); ms += HOUR_MS) {
+      instantsMs.push(ms);
+      time.push(DateTime.fromMillis(ms, { zone: timeZone }).toFormat("yyyy-MM-dd'T'HH:mm"));
+    }
+  }
+  return { instantsMs, time };
+}
+
+const identity = (v: number): number => v;
+
+/**
+ * The NOAA path's per-day lines, keyed by local date. Never rejects: any failure
+ * returns an empty map after at most one warn.
+ */
+export async function resolveNoaaForecastThermalStress(
+  noaaService: NOAAService,
+  grid: { gridId: string; gridX: number; gridY: number },
+  latitude: number,
+  longitude: number,
+  timeZone: string,
+  gatePeriods: readonly ForecastPeriod[],
+  prefs: UnitPreferences
+): Promise<Map<string, string>> {
+  const lines = new Map<string, string>();
+  try {
+    const dates = noaaThermalGateDates(gatePeriods, timeZone);
+    if (dates.length === 0) return lines;
+
+    let gridpoint: Awaited<ReturnType<NOAAService['getGridpointData']>>;
+    try {
+      gridpoint = await noaaService.getGridpointData(grid.gridId, grid.gridX, grid.gridY, 0);
+    } catch (error) {
+      if (!wasLogged(error)) {
+        logger.warn('Forecast thermal-stress gridpoint unavailable; lines omitted', {
+          service: 'NOAA',
+          errorClass: error instanceof Error ? error.name : typeof error,
+        });
+      }
+      return lines;
+    }
+
+    const props = gridpoint?.properties;
+    if (!props) return lines;
+    const { instantsMs, time } = hoursOf(dates, timeZone);
+    if (instantsMs.length === 0) return lines;
+
+    // An all-zero windSpeed series is the "not forecast" fill (G163, A4), not a calm week.
+    const windSeries = isAllZero(props.windSpeed) ? undefined : props.windSpeed;
+    const series: ThermalHourSeries = {
+      time,
+      temperatureF: sampleGridpointHourly(props.temperature, 'temperature', 'wmoUnit:degC', celsiusToFahrenheit, instantsMs),
+      relativeHumidity: sampleGridpointHourly(props.relativeHumidity, 'relativeHumidity', 'wmoUnit:percent', identity, instantsMs),
+      windMph: sampleGridpointHourly(windSeries, 'windSpeed', 'wmoUnit:km_h-1', kphToMph, instantsMs),
+      isDay: instantsMs.map((ms) => (isSunUp(latitude, longitude, new Date(ms)) ? 1 : 0)),
+      cloudCover: sampleGridpointHourly(props.skyCover, 'skyCover', 'wmoUnit:percent', identity, instantsMs),
+    };
+    const windChillF = sampleGridpointHourly(props.windChill, 'windChill', 'wmoUnit:degC', celsiusToFahrenheit, instantsMs);
+
+    const peaks = pickDailyThermalPeaks(series, dates, DisplayThresholds.temperature.showHeatIndex);
+    const published = pickDailyPublishedWindChill(time, windChillF, dates);
+    for (const date of dates) {
+      const cold = published.get(date) ?? peaks.get(date)?.cold;
+      const heat = peaks.get(date)?.heat;
+      // Cold before heat: the current-conditions order.
+      const rendered = [cold ? coldLine(cold, prefs) : null, heat ? heatLine(heat, prefs) : null]
+        .filter((line): line is string => line !== null)
+        .map((line) => `${line}\n`)
+        .join('');
+      if (rendered) lines.set(date, rendered);
+    }
+    return lines;
+  } catch (error) {
+    logger.warn('Forecast thermal-stress lines failed; omitted', {
+      service: 'NOAA',
       errorClass: error instanceof Error ? error.name : typeof error,
     });
     return new Map();
