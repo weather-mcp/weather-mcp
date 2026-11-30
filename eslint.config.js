@@ -37,8 +37,9 @@ export default tseslint.config(
   },
 
   // Type-aware rules. They read types through tsconfig.eslint.json, a lint-only program over
-  // src/ and the four test directories; the build never reads it. A file ESLint lints that the
-  // program omits is a parse error, never a silent skip, so a new test directory fails lint
+  // src/ and the four test directories. `npm run typecheck` also checks this program; the build
+  // never reads it. A file ESLint lints that
+  // the program omits is a parse error, never a silent skip, so a new test directory fails lint
   // until it is added there. Types come from the TS 6 API; the build is TS 7 (CLAUDE.md,
   // "Linting"). In tests/, anything typed `any` is invisible to both rules (GOTCHAS G103).
   {
@@ -75,9 +76,8 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
 
-  // Fakes cast to upstream shapes are the house pattern in tests/, and the gate does not
-  // typecheck tests/ at all (GOTCHAS G103). tsconfig.eslint.json only type-reads them for the
-  // promise rules above; it is not a typecheck. Revisit when a gate step typechecks tests/.
+  // Fakes cast to upstream shapes are the house pattern in tests/. `npm run typecheck` now
+  // typechecks tests/; turning no-explicit-any on is its own Hardening row (215 sites, 40 files).
   {
     files: ['tests/**'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
