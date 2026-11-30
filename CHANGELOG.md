@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.49.0] - 2026-11-30
+
+Asking `get_weather_imagery` for a finished picture (`composite: true`) worked for radar but returned only tile links for satellite imagery, which most assistants cannot display. Satellite now returns a picture too.
+
 ### Added
 
 - **Satellite pictures on `get_weather_imagery` (`composite: true` with `type: "satellite"`).** Asking for a satellite composite used to return only a note beside the tile URLs. It now returns a finished 512×512 map as an image: the latest GOES GeoColor scan around the point, with coastlines, borders and a marker at the location. It covers the Americas and the eastern Pacific. Elsewhere the reply says there is no GOES coverage there and attaches no image. The tile service does not report the scan time, so the reply does not give one. If the coastline layer cannot be fetched, the image comes without outlines, says so, and is not reused. If the satellite imagery itself cannot be fetched, the reply is the usual text and links with a one-line note. A complete satellite composite is reused for 10 minutes. Requests without `composite` are unchanged, and so are radar composites.
@@ -2833,7 +2837,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.48.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.49.0...HEAD
+[1.49.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.48.0...v1.49.0
 [1.48.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.47.0...v1.48.0
 [1.47.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.46.0...v1.47.0
 [1.46.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.45.1...v1.46.0
