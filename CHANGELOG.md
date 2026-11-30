@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-11-30
+
+The forecast stopped at 16 days, so it could not answer whether the coming months are likely to run warmer, colder, wetter or drier than usual, the question behind planting, heating budgets and long trips. `get_forecast` now returns a monthly seasonal outlook on request, with NOAA's current El Niño / La Niña status.
+
 ### Added
 
 - **A seasonal outlook on `get_forecast` (`granularity: "seasonal"`).** The forecast stopped at 16 days, so a question about the coming winter or a trip months away had no answer. `granularity: "seasonal"` now returns one line per month for the next several months (currently seven): how far the month's mean temperature and total precipitation are forecast to sit from the model's own climatology, from ECMWF SEAS5 via Open-Meteo, at any point worldwide, US included. Below the months is the current ENSO status and synopsis from the NOAA Climate Prediction Center, which is left out silently if the CPC page cannot be read, and a short note on how limited seasonal skill is. A point the model does not cover says so and is not a forecast of normal conditions. A failed seasonal request is an error result. `source: "noaa"` and any other forecast option set away from its default are refused before any request. The life-threatening alert banner still appears; the SPC line does not. `get_weather_summary` is unchanged.
@@ -2853,7 +2857,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.50.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.51.0...HEAD
+[1.51.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.50.0...v1.51.0
 [1.50.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.49.0...v1.50.0
 [1.49.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.48.0...v1.49.0
 [1.48.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.47.0...v1.48.0
