@@ -33,9 +33,17 @@
  *     catches everything from this path and degrades to the normal
  *     URL-based text output.
  *
- * Raw tile buffers are cached individually, keyed `layer/z/y/x`, at
- * `CacheConfig.ttl.basemapTiles` — near-static reference layers, so caching
- * hard is safe and keeps repeat composites to zero additional GIBS fetches.
+ *   - **GOES GeoColor is a third layer family** (`GEOCOLOR_LAYERS`): matrix set
+ *     `GoogleMapsCompatible_Level7` (zoom 0-7, so the window's tile zoom `z + 1`
+ *     must be <= 7), 256px tiles with source alpha kept (off-disk is transparent;
+ *     never flattened). It is live imagery, so its tiles are cached at
+ *     `CacheConfig.ttl.satelliteTiles` (10 min), not the near-static base-map TTL.
+ *
+ * Raw tile buffers are cached individually, keyed `layer/z/y/x`. Base-map and
+ * outline layers use `CacheConfig.ttl.basemapTiles` — near-static reference
+ * layers, so caching hard is safe and keeps repeat composites to zero
+ * additional GIBS fetches. A layer marked `volatile` uses
+ * `CacheConfig.ttl.satelliteTiles` instead.
  */
 
 import axios, { AxiosInstance } from 'axios';
@@ -55,6 +63,7 @@ import {
   BASEMAP_TILE_CACHE_MAX_BYTES
 } from '../utils/composite.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import type { GoesSatellite } from './gibs.js';
 
 /** WMTS REST base for EPSG:3857 "best" imagery — same endpoint family as `gibs.ts`. */
 const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
@@ -72,6 +81,8 @@ interface GibsLayer {
    * `MISSING_OPTIONAL_TILE`.
    */
   readonly optional?: boolean;
+  /** When true, tiles are live imagery and are cached at `ttl.satelliteTiles`. */
+  readonly volatile?: boolean;
 }
 
 /** Opaque land/water base layer — required; without it there is no map. */
@@ -95,6 +106,18 @@ export const FEATURES_LAYER: GibsLayer = {
   matrixSet: 'GoogleMapsCompatible_Level13',
   optional: true,
 };
+
+/**
+ * GOES GeoColor layers, by satellite. Required (never `optional`): a 404 fails
+ * the composite. Matrix set is the GeoColor one (Level7), not Level9/Level13.
+ */
+export const GEOCOLOR_LAYERS: Readonly<Record<GoesSatellite, GibsLayer>> = {
+  'GOES-East': { name: 'GOES-East_ABI_GeoColor', matrixSet: 'GoogleMapsCompatible_Level7', volatile: true },
+  'GOES-West': { name: 'GOES-West_ABI_GeoColor', matrixSet: 'GoogleMapsCompatible_Level7', volatile: true },
+};
+
+/** Highest tile zoom of the GeoColor matrix set (Level7). */
+const GEOCOLOR_MAX_TILE_ZOOM = 7;
 
 /** A fully transparent 256px tile, standing in for an absent optional tile. */
 const MISSING_OPTIONAL_TILE = encodePng(new PNG({ width: 256, height: 256 }));
@@ -192,7 +215,11 @@ export class BasemapService {
     assertTileHeader(buffer, BASE_TILE_PIXELS);
 
     if (CacheConfig.enabled && buffer.length <= BASEMAP_TILE_CACHE_MAX_BYTES) {
-      this.cache.set(cacheKey, buffer, CacheConfig.ttl.basemapTiles);
+      this.cache.set(
+        cacheKey,
+        buffer,
+        layer.volatile ? CacheConfig.ttl.satelliteTiles : CacheConfig.ttl.basemapTiles
+      );
     }
 
     return buffer;
@@ -243,6 +270,40 @@ export class BasemapService {
     blendOnto(base, features);
 
     return cropTo(base, window.offsetX, window.offsetY, size, size);
+  }
+
+  /**
+   * Fetch a GOES GeoColor window and the coastline/border outline layer for the
+   * same `size`×`size` window (zoom-`z` pixel space, tile zoom `z + 1`). Source
+   * alpha is kept on both images — no flatten, no blend; the caller composes.
+   * Any tile failure rejects the whole call.
+   */
+  async getSatelliteWindow(
+    layer: GibsLayer,
+    z: number,
+    gx0: number,
+    gy0: number,
+    size: number
+  ): Promise<{ satellite: PNG; features: PNG | null }> {
+    const tileZ = z + 1;
+    if (tileZ > GEOCOLOR_MAX_TILE_ZOOM) {
+      throw new Error('GOES GeoColor tile zoom out of range');
+    }
+    const window = planTileWindow(gx0, gy0, size, BASE_TILE_PIXELS, z);
+
+    // The coastline overlay is best-effort here: GIBS answers intermittent 5xx for
+    // Reference_Features_15m at this zoom (2026-11-30: most of nine tiles failing at once), and
+    // the GeoColor scan is the answer, the outlines only orientation. A GeoColor failure still
+    // rejects the whole call.
+    const [satellite, features] = await Promise.all([
+      this.fetchLayerWindow(layer, tileZ, window),
+      this.fetchLayerWindow(FEATURES_LAYER, tileZ, window).catch((): null => null),
+    ]);
+
+    return {
+      satellite: cropTo(satellite, window.offsetX, window.offsetY, size, size),
+      features: features ? cropTo(features, window.offsetX, window.offsetY, size, size) : null,
+    };
   }
 }
 

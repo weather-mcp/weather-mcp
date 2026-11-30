@@ -41,7 +41,8 @@ src/
 │   ├── marineConditionsHandler.ts
 │   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level and buoy: three parts fetched
 │   │                                #   concurrently, never rejects; per-part failure line; coverage line only when all three read their lists and found nothing
-│   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps)
+│   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor + outlines,
+│   │                                #   no-coverage note off the GOES disks, outlines best-effort)
 │   ├── lightningHandler.ts
 │   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / Open-Meteo Flood (elsewhere)
 │   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere)
@@ -93,7 +94,7 @@ src/
 │   │                        #   garnish calls (station METAR, PIREP) never retried
 │   ├── blitzortung.ts       # Blitzortung MQTT lightning
 │   ├── rainviewer.ts        # RainViewer radar tiles
-│   ├── gibs.ts / basemap.ts # NASA GIBS tiles; base-map fetch + stitch for composites
+│   ├── gibs.ts / basemap.ts # NASA GIBS tiles, shared GOES selector (goesSatelliteFor); base-map and GeoColor window fetch + stitch for composites
 │   └── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
 ├── types/                   # One file per upstream response shape (all optional fields for 3rd-party JSON)
 │   └── jma.ts               # JMA Atom index + VPWW53 warning document (JMA H27 schema, not CAP)
@@ -150,7 +151,7 @@ src/
 │   ├── metnoParse.ts        # met.no timeseries → daily across the 1 h/6 h seam; symbol gloss (pure, SI in/SI out)
 │   ├── jmaAreaResolver.ts   # Coordinate → class10 area (pure) + the artifact's one lazy load site
 │   ├── jmaWarningNames.ts   # JMA warning-name English gloss and tier classification (pure)
-│   ├── composite.ts         # PNG stitch/blend/marker/encode (pure)
+│   ├── composite.ts         # PNG stitch/blend/marker/encode; satellite coverage test by alpha around the marker (pure)
 │   ├── webMercator.ts       # Web-Mercator tile index + clamp latitude, shared by RainViewer and GIBS tile URLs (pure)
 │   ├── airQuality.ts / marine.ts / snow.ts / distance.ts / geohash.ts
 │   ├── tides.ts             # CO-OPS index parse, nearest station within 25 km, datum (MLLW / LWD), body classification,
@@ -212,7 +213,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
 8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`
 9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions and water level (25 km), the nearest NDBC buoy (50 km), each part stating its own failure
-10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global); `composite: true` returns a finished radar map over a NASA GIBS base map as an MCP image block
+10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan with coastlines (Americas and eastern Pacific; a no-coverage note elsewhere), as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
 12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback
 13. **get_wildfire_info** - NIFC named incidents in the US, NASA FIRMS satellite heat detections elsewhere; `source` override, no cross-fallback
@@ -475,7 +476,7 @@ if (series.values.length > maxEntries) {
 CACHE_ENABLED=true              # Enable/disable caching (default: true); true/false/1/0, any case — anything else
                                # warns and stays on. false reaches every service cache
 CACHE_MAX_SIZE=1000            # Max entries per cache (100-10000, default: 1000; a whole number, else warn + default);
-                               # the composite-map cache is fixed at 32 entries, the storm-report cache at 64, and base-map tiles above 32 KiB are not cached
+                               # the composite-map cache is fixed at 32 entries, the storm-report cache at 64, and GIBS base-map and satellite tiles above 32 KiB are not cached
 
 # API Configuration
 API_TIMEOUT_MS=30000           # API timeout in milliseconds (5000-120000, default: 30000; a whole number, else warn + default) — the requests of one tool call share max(API_TIMEOUT_MS, 55 s); a direct connection that does not open fails at 5 s
@@ -566,6 +567,7 @@ via `src/utils/unitFormat.ts`.
 - **NWPS gauge status (list + stage/flow series):** 30 minutes (per-refresh readings; observations are roughly hourly)
 - **EA bulk latest readings:** 15 minutes (every EA gauge measure publishes on a 15-minute period)
 - **EA station detail (typical-range thresholds):** 24 hours (gauge metadata; the threshold projection only — never a reading, see GOTCHAS G7)
+- **GOES GeoColor tiles and satellite composites (`satelliteTiles`):** 10 minutes (the latest scan, republished about every 10 minutes; the tiles carry no freshness header)
 - Newer entries (normals, Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
 
 ### Cache Implementation
@@ -835,7 +837,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.48.0 — Production Ready ✅
-- **Test Coverage:** 8,329 tests, 100% pass rate
+- **Test Coverage:** 8,369 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

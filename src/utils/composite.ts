@@ -42,9 +42,9 @@ export { PNG };
 
 // Live tile sizes: radar 1,096-41,085 B. Ceiling is one raw 512x512 RGBA tile (512^2 * 4 ~ 1 MiB) with headroom.
 export const RADAR_TILE_MAX_BYTES = 2 * 1024 * 1024;
-// Live tile sizes: GIBS 206-3,592 B. Ceiling is one raw 256x256 RGBA tile (256^2 * 4 = 256 KiB) with headroom.
+// Live tile sizes: GIBS base-map 206-3,592 B; GOES GeoColor 334 B-170 KB (measured 2026-11-30). Ceiling is one raw 256x256 RGBA tile (256^2 * 4 = 256 KiB) with headroom.
 export const BASEMAP_TILE_MAX_BYTES = 1024 * 1024;
-// Cache-admission size, 9x the largest live tile. A larger valid tile is used but not cached, so the base-map cache is bounded at CACHE_MAX_SIZE x 32 KiB.
+// Cache-admission size, 9x the largest base-map tile. GeoColor tiles (15-170 KB) mostly exceed it. A larger valid tile is used but not cached, so the base-map cache is bounded at CACHE_MAX_SIZE x 32 KiB.
 export const BASEMAP_TILE_CACHE_MAX_BYTES = 32 * 1024;
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -485,3 +485,43 @@ export const MAX_COMPOSITE_BYTES = 1_000_000;
 // Fixed on purpose, independent of CACHE_MAX_SIZE.
 export const COMPOSITE_CACHE_BYTE_BUDGET = 32_000_000;
 export const COMPOSITE_CACHE_MAX_ENTRIES = Math.floor(COMPOSITE_CACHE_BYTE_BUDGET / MAX_COMPOSITE_BYTES);
+
+/** Half-width of the coverage box, in pixels: ~40 km at tile zoom 5. */
+export const SATELLITE_COVERAGE_RADIUS_PX = 8;
+/** Share of the coverage box that must carry imagery (alpha > 0). */
+export const SATELLITE_COVERAGE_MIN_FRACTION = 0.5;
+
+/**
+ * Whether a raw satellite window has imagery around a marker pixel: at least
+ * `SATELLITE_COVERAGE_MIN_FRACTION` of the (2r+1)² box, clipped to the image,
+ * has alpha > 0. Alpha only — opaque black is a real night-ocean reading.
+ */
+export function hasImageryAround(png: PNG, cx: number, cy: number): boolean {
+  const r = SATELLITE_COVERAGE_RADIUS_PX;
+  const x0 = Math.max(0, cx - r);
+  const x1 = Math.min(png.width - 1, cx + r);
+  const y0 = Math.max(0, cy - r);
+  const y1 = Math.min(png.height - 1, cy + r);
+  let total = 0;
+  let covered = 0;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      total++;
+      if (png.data[(y * png.width + x) * 4 + 3] > 0) covered++;
+    }
+  }
+  if (total === 0) return false;
+  return covered >= total * SATELLITE_COVERAGE_MIN_FRACTION;
+}
+
+/** A `size`² PNG with every pixel opaque black. */
+export function opaqueCanvas(size: number): PNG {
+  const png = new PNG({ width: size, height: size });
+  for (let i = 0; i < png.data.length; i += 4) {
+    png.data[i] = 0;
+    png.data[i + 1] = 0;
+    png.data[i + 2] = 0;
+    png.data[i + 3] = 255;
+  }
+  return png;
+}

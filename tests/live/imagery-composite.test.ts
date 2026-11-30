@@ -43,24 +43,29 @@
  * which is a module singleton and therefore persists across tests within
  * this file.
  *
- * Block 2 (live smoke) makes real calls to RainViewer and NASA GIBS for one
- * location and only asserts the returned image block decodes to a
- * structurally valid 512×512 PNG. Per G9 the network call is wrapped so only a
- * classified RainViewer transport failure (`isRainViewerTransportFailure`) is
- * logged and skipped (any other thrown error is rethrown), and the
- * handler's own graceful degrade-to-text-only path when compositing fails
- * live) is logged and the test passes without asserting anything. Only a
- * *successful* image response that is structurally wrong — the wrong
- * dimensions, an undecodable PNG — is allowed to fail the test, since that
- * indicates a real bug rather than network flake.
+ * Block 2 (live smoke) makes real calls to RainViewer and NASA GIBS: one
+ * radar composite (Miami) and three satellite composites — a GOES-East point
+ * (Kansas), a GOES-West point (Seattle), and Tokyo, which the GOES disks do not
+ * see and so answers with the no-coverage note. Per G9 a thrown error skips
+ * only on a classified RainViewer transport failure
+ * (`isRainViewerTransportFailure`); anything else is rethrown. The handler
+ * degrades a failed composite to text-only output with one `logger.warn`
+ * carrying the fixed failure text, so a missing image block is a skip **only**
+ * when a spy on that warn saw a text in `isCompositeTransportFailure`'s fixed
+ * list (a 5xx or 429 from the tile host, or a named transport code). Any other
+ * missing image — a 4xx such as a wrong matrix set, an oversize tile, an
+ * over-cap encode, or no warn at all — fails the test
+ * (plan-satellite-composite-impl codex-R3). Read the result with
+ * `--reporter=verbose --silent=false` (G175), or a skip reads as a pass.
  */
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import axios from 'axios';
 import { PNG } from 'pngjs';
 import { handleGetWeatherImagery } from '../../src/handlers/weatherImageryHandler.js';
 import { rainViewerService } from '../../src/services/rainviewer.js';
 import { basemapService } from '../../src/services/basemap.js';
+import { logger } from '../../src/utils/logger.js';
 import { isRainViewerTransportFailure } from '../helpers/liveServiceTransport.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
@@ -290,7 +295,90 @@ describe('Composited weather imagery — mocked end-to-end (deterministic)', () 
   });
 });
 
+/** The warn the handler logs, once, when a composite degrades to text-only output. */
+const COMPOSITE_WARN = 'Composite imagery unavailable, returning URL-based output';
+
+/** Every tile layer a composite fetches; a failure text names one of them. */
+const GIBS_LAYERS = [
+  'OSM_Land_Water_Map',
+  'Reference_Features_15m',
+  'GOES-East_ABI_GeoColor',
+  'GOES-West_ABI_GeoColor',
+] as const;
+
+/** Transport codes the tile fetches report (axios timeouts and socket-level failures). */
+const TRANSPORT_CODES = [
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'EPIPE',
+  'ERR_NETWORK',
+] as const;
+
+/**
+ * The fixed composite-failure texts a live composite may skip on, matched by
+ * exact equality (G9): the tile host answered 5xx or 429, or the request never
+ * got an answer. Built from `tileFailureText` (src/services/basemap.ts) and
+ * `radarTileFailureText` (src/handlers/weatherImageryHandler.ts).
+ */
+const COMPOSITE_TRANSPORT_TEXTS: ReadonlySet<string> = new Set([
+  ...GIBS_LAYERS.flatMap((layer) => [
+    `GIBS basemap tile returned status 429 (${layer})`,
+    ...TRANSPORT_CODES.map((code) => `GIBS basemap tile fetch failed (${layer}): ${code}`),
+  ]),
+  'RainViewer radar tile returned status 429',
+  ...TRANSPORT_CODES.map((code) => `RainViewer radar tile fetch failed: ${code}`),
+]);
+const GIBS_SERVER_ERROR = new RegExp(`^GIBS basemap tile returned status 5\\d\\d \\((${GIBS_LAYERS.join('|')})\\)$`);
+const RAINVIEWER_TILE_SERVER_ERROR = /^RainViewer radar tile returned status 5\d\d$/;
+
+function isCompositeTransportFailure(text: string): boolean {
+  return (
+    COMPOSITE_TRANSPORT_TEXTS.has(text) ||
+    GIBS_SERVER_ERROR.test(text) ||
+    RAINVIEWER_TILE_SERVER_ERROR.test(text)
+  );
+}
+
+/** The failure texts of every composite-degraded warn the spy saw. */
+function compositeFailureTexts(spy: MockInstance): string[] {
+  return spy.mock.calls
+    .filter(([message]) => message === COMPOSITE_WARN)
+    .map(([, context]) => String((context as { error?: unknown } | undefined)?.error));
+}
+
+/**
+ * A response with no image block: skip (return true) only when the handler
+ * warned with a classified transport text; otherwise fail red with what it saw.
+ */
+function skipOnClassifiedCompositeFailure(label: string, spy: MockInstance, text: string | undefined): true {
+  const failures = compositeFailureTexts(spy);
+  if (failures.length > 0 && failures.every(isCompositeTransportFailure)) {
+    console.warn(`\n=== Live ${label} skipped (composite transport failure) ===\n`, failures.join('; '));
+    return true;
+  }
+  throw new Error(
+    `${label}: no image block, and the composite failure was not a classified transport failure. ` +
+      `Composite warns: ${JSON.stringify(failures)}. Text tail: ${JSON.stringify(text?.slice(-300))}`
+  );
+}
+
 describe('Composited weather imagery — live smoke test (tolerant of network flake)', () => {
+  let warnSpy: MockInstance;
+
+  beforeEach(() => {
+    warnSpy = vi.spyOn(logger, 'warn');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('composites a real RainViewer frame over real GIBS tiles and decodes a 512×512 PNG', async () => {
     let result: Awaited<ReturnType<typeof handleGetWeatherImagery>> | undefined;
 
@@ -318,13 +406,12 @@ describe('Composited weather imagery — live smoke test (tolerant of network fl
       | undefined;
 
     if (!imageBlock) {
-      // The handler itself degrades gracefully to text-only on any composite
-      // failure (a live GIBS/RainViewer hiccup, a transient timeout, etc.) —
-      // that is the designed behavior for exactly this situation, so treat it
-      // the same as a caught network error rather than a test failure.
-      console.warn(
-        '\n=== Live composite smoke test skipped (no image block — composite pipeline degraded to text-only) ===\n',
-        (result.content[0] as TextBlock | undefined)?.text?.slice(-300)
+      // The handler degrades to text-only on any composite failure. Skip only
+      // when its warn carried a classified transport text; anything else is red.
+      skipOnClassifiedCompositeFailure(
+        'radar composite smoke test',
+        warnSpy,
+        (result.content[0] as TextBlock | undefined)?.text
       );
       return;
     }
@@ -339,5 +426,63 @@ describe('Composited weather imagery — live smoke test (tolerant of network fl
 
     console.log('\n=== Live composite smoke test: Miami ===');
     console.log(`base64 image bytes: ${imageBlock.data.length}`);
+  });
+
+  it.each([
+    ['Kansas (GOES-East)', 39, -98, 'GOES-East'],
+    ['Seattle (GOES-West)', 47.6062, -122.3321, 'GOES-West'],
+  ] as const)('satellite composite at %s: a 512×512 PNG from the named satellite', async (label, latitude, longitude, satellite) => {
+    // Satellite output makes no RainViewer call, so nothing here is a classified
+    // throw: any thrown error fails the test.
+    const result = await handleGetWeatherImagery(
+      { latitude, longitude, type: 'satellite', composite: true },
+      UNUSED as LocationStore,
+      UNUSED as GeocodingService
+    );
+    const text = (result.content[0] as TextBlock).text;
+    const imageBlock = result.content.find((block) => block.type === 'image') as ImageBlock | undefined;
+
+    if (!imageBlock) {
+      skipOnClassifiedCompositeFailure(`satellite composite (${label})`, warnSpy, text);
+      return;
+    }
+
+    // An image block means the coverage test found alpha > 0 data in the raw
+    // GeoColor window around the marker; the output itself is opaque.
+    expect(result.content).toHaveLength(2);
+    expect(imageBlock.mimeType).toBe('image/png');
+    const decoded = PNG.sync.read(Buffer.from(imageBlock.data, 'base64'));
+    expect(decoded.width).toBe(512);
+    expect(decoded.height).toBe(512);
+    expect(decoded.data[(256 * 512 + 256) * 4 + 3]).toBe(255);
+    expect(text).toContain(
+      `**Composited map attached:** latest available ${satellite} GeoColor scan at zoom 5,`
+    );
+    expect(warnSpy.mock.calls.filter(([m]) => m === COMPOSITE_WARN)).toHaveLength(0);
+
+    const bytes = Buffer.from(imageBlock.data, 'base64').length;
+    console.log(`\n=== Live satellite composite: ${label} === encoded PNG bytes: ${bytes}`);
+  });
+
+  it('satellite composite at Tokyo (outside the GOES disks): the no-coverage note and no image', async () => {
+    const result = await handleGetWeatherImagery(
+      { latitude: 35.7, longitude: 139.7, type: 'satellite', composite: true },
+      UNUSED as LocationStore,
+      UNUSED as GeocodingService
+    );
+    const text = (result.content[0] as TextBlock).text;
+
+    expect(result.content.find((block) => block.type === 'image')).toBeUndefined();
+
+    if (!text.endsWith(
+      '\n*No GOES satellite coverage at this location; the composite needs a point in the Americas or the eastern Pacific.*\n'
+    )) {
+      skipOnClassifiedCompositeFailure('satellite composite (Tokyo)', warnSpy, text);
+      return;
+    }
+
+    expect(result.content).toHaveLength(1);
+    expect(warnSpy.mock.calls.filter(([m]) => m === COMPOSITE_WARN)).toHaveLength(0);
+    console.log('\n=== Live satellite composite: Tokyo === no-coverage note');
   });
 });
