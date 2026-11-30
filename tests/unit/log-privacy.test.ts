@@ -6,7 +6,8 @@ import {
   describeErrorForLogging,
   redactCoordinatesForLogging
 } from '../../src/utils/logger.js';
-import { DataNotFoundError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { DataNotFoundError, ServiceUnavailableError, InvalidLocationError } from '../../src/errors/ApiError.js';
+import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -157,6 +158,42 @@ const recentDate = (daysAgo: number): string =>
 // Coordinate-only args: the store and geocoder are never touched.
 const noStore = {} as unknown as LocationStore;
 const noGeocoder = {} as unknown as GeocodingService;
+
+
+/** A 6-dp coordinate pair inside an NWS-style rejection message (G62 sentinel, not vocabulary). */
+const MARINE_UPSTREAM = 'Zqmarine 7731 at 43.012873,-86.004129';
+/** Inside the Great Lakes box, so the marine handler tries NOAA first. */
+const LAKE_MICHIGAN_MARINE = { latitude: 43.012873, longitude: -86.004129 };
+
+/** NOAA marine fails with upstream text; the handler falls back to Open-Meteo and logs the fallback. */
+async function driveMarineFallback(): Promise<ReturnType<typeof vi.fn>> {
+  const noaa = {
+    getStations: vi.fn().mockRejectedValue(new Error('no station coverage')),
+    getGridpointDataByCoordinates: vi.fn().mockRejectedValue(new InvalidLocationError('NOAA', MARINE_UPSTREAM)),
+  };
+  const getMarine = vi.fn().mockResolvedValue({
+    latitude: 43.0,
+    longitude: -86.0,
+    generationtime_ms: 0.5,
+    utc_offset_seconds: 0,
+    timezone: 'America/Detroit',
+    timezone_abbreviation: 'EST',
+    elevation: 0,
+    current_units: { time: 'iso8601', wave_height: 'm' },
+    current: { time: '2026-07-16T11:00', interval: 3600, wave_height: 1.2, wave_direction: 200, wave_period: 9.0 },
+    daily_units: { time: 'iso8601', wave_height_max: 'm' },
+    daily: {
+      time: ['2026-07-16'],
+      wave_height_max: [1.2],
+      wave_direction_dominant: [200],
+      wave_period_max: [9],
+      swell_wave_height_max: [0],
+      swell_wave_direction_dominant: [190],
+    },
+  });
+  await handleGetMarineConditions(LAKE_MICHIGAN_MARINE, noaa as never, { getMarine } as never, {} as never, {} as never);
+  return getMarine;
+}
 
 describe('log-privacy helpers', () => {
   let savedLevel: LogLevel;
@@ -555,6 +592,17 @@ describe('success-path log privacy', () => {
   };
 
   describe('default logs — success path', () => {
+    it('marine NOAA-fallback line carries no upstream text', async () => {
+      const getMarine = await driveMarineFallback();
+      expect(getMarine).toHaveBeenCalledTimes(1);
+      const lines = find('NOAA marine data failed, falling back to Open-Meteo');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]!.metadata).toEqual({ latitude: 43.01, longitude: -86, name: 'InvalidLocationError' });
+      expect(whole()).not.toContain('Zqmarine');
+      expect(whole()).not.toContain('43.0128');
+      expect(whole()).not.toContain('86.0041');
+    });
+
     it('saved-location lines carry no alias, name, notes, alternate name, description or coordinates', () => {
       driveStore();
       expect(find('Created new saved location')).toHaveLength(1);
@@ -689,6 +737,16 @@ describe('success-path log privacy', () => {
   describe('LOG_PII opt-in — success path', () => {
     beforeEach(() => {
       vi.stubEnv('LOG_PII', 'true');
+    });
+
+    it('marine NOAA-fallback line carries the upstream text under LOG_PII', async () => {
+      await driveMarineFallback();
+      const lines = find('NOAA marine data failed, falling back to Open-Meteo');
+      expect(lines).toHaveLength(1);
+      const metadata = lines[0]!.metadata as Record<string, unknown>;
+      expect(metadata.message).toBe(MARINE_UPSTREAM);
+      expect(metadata.name).toBe('InvalidLocationError');
+      expect(typeof metadata.stack).toBe('string');
     });
 
     it('saved-location lines carry the alias but never the name', () => {
