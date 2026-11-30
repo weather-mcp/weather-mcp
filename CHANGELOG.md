@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A one-line privacy fix: when `get_marine_conditions` had to fall back from NOAA to Open-Meteo, the server's log could carry NOAA's error text, which may quote the requested location exactly.
+
+### Security
+
+- **The marine fallback warning no longer writes NOAA's rejection text to the default log.** When `get_marine_conditions` could not get NOAA's marine forecast and fell back to Open-Meteo, its warning carried NOAA's error message, which can quote the requested point at full precision. It now logs the error's type and code; the message and stack appear only with `LOG_PII=true`. The answer you get is unchanged.
+
 ## [1.52.7] - 2026-11-30
 
 The US Drought Monitor line called every place a county, which reads oddly in Connecticut, Louisiana, Alaska, Puerto Rico and Virginia's independent cities. It now uses the right word, and it refuses a map row that contradicts itself.

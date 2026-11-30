@@ -32,7 +32,7 @@ import {
 import { shouldUseNOAAMarine } from '../utils/geography.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import type { OpenMeteoMarineResponse } from '../types/openmeteo.js';
-import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
 import { formatInTimezone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
 
 interface MarineConditionsArgs {
@@ -147,7 +147,13 @@ export async function handleGetMarineConditions(
       logger.warn('NOAA marine data failed, falling back to Open-Meteo', {
         latitude: redacted3.lat,
         longitude: redacted3.lon,
-        error: (error as Error).message
+        ...describeErrorForLogging(error),
+        // NOAA's mapper wraps a transport failure as ServiceUnavailableError and keeps the
+        // axios code as causeCode; keep it here so a timeout is not just a generic class.
+        ...(typeof (error as { code?: unknown }).code !== 'string' &&
+        typeof (error as { causeCode?: unknown }).causeCode === 'string'
+          ? { code: (error as { causeCode: string }).causeCode }
+          : {})
       });
     }
   }
