@@ -139,25 +139,27 @@ describe('the tool budget at the National CAP refresh', () => {
     const result = state.value as NationalCapResult;
     expect(result.unavailableCount).toBeGreaterThan(0);
     expect(result.warnings.length + result.unavailableCount).toBe(DOC_COUNT);
-    // No request starts after the budget is spent.
-    expect(mockGet.mock.calls.length).toBeLessThanOrEqual(26);
   });
 
-  it('(b) a refresh cut short by the budget is not cached: the next call refreshes again', async () => {
+  it('(b) a refresh outliving a caller\'s budget is cached: the next call answers from it', async () => {
     const first = refreshAfter(30_000);
     await vi.advanceTimersByTimeAsync(55_000);
     expect(first.settled).toBe(true);
     expect(indexCalls()).toBe(1);
 
+    // The refresh runs on a budget of its own (sharedPull.ts), to its own 40 s deadline: at the
+    // limiter's 1 s spacing that is a partial set, cached by the 40 s rule as control (c) shows.
+    await vi.advanceTimersByTimeAsync(20_000);
+    const callsAfterRefresh = mockGet.mock.calls.length;
+
     const second = track(service.getWarnings('id'));
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(0);
     expect(second.settled).toBe(true);
-    expect(indexCalls()).toBe(2);
-    // The documents the first refresh loaded came from the document cache, so the second
-    // refresh, outside any budget, loads every one.
+    expect(indexCalls()).toBe(1);
+    expect(mockGet.mock.calls.length).toBe(callsAfterRefresh);
     const result = second.value as NationalCapResult;
-    expect(result.unavailableCount).toBe(0);
-    expect(result.warnings).toHaveLength(DOC_COUNT);
+    expect(result.warnings.length + result.unavailableCount).toBe(DOC_COUNT);
+    expect(result.warnings.length).toBeGreaterThan((first.value as NationalCapResult).warnings.length);
   });
 
   it('(c) control: with more than 40 s left, the refresh keeps its own 40 s deadline and caches the partial', async () => {

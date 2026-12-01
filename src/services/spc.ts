@@ -24,6 +24,7 @@ import { logger } from '../utils/logger.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import {
   STORM_REPORT_MAX_ROWS,
@@ -135,11 +136,16 @@ export class SpcService {
       const response = await this.client.get(`/products/outlook/day${day}otlk_cat.lyr.geojson`);
       return response.data;
     } catch (error) {
-      this.logFailure(error);
-      const failure = this.toSpcError(error);
-      markLogged(failure);
-      throw failure;
+      this.failRequest(error);
     }
+  }
+
+  /** Log, map and mark an outlook failure. Shared by the request catch and the spent-budget answer. */
+  private failRequest(error: unknown): never {
+    this.logFailure(error);
+    const failure = this.toSpcError(error);
+    markLogged(failure);
+    throw failure;
   }
 
   /**
@@ -153,24 +159,20 @@ export class SpcService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.inFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<SpcDayOutlook> => {
-      const body = await this.request(day);
-      const outlook = parseSpcCategoricalOutlook(body);
-      if (CacheConfig.enabled) {
-        this.cache.set(cacheKey, outlook, CacheConfig.ttl.alerts);
-      }
-      return outlook;
-    })().finally(() => {
-      this.inFlight.delete(cacheKey);
-    });
-
-    this.inFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.inFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<SpcDayOutlook> => {
+          const body = await this.request(day);
+          const outlook = parseSpcCategoricalOutlook(body);
+          if (CacheConfig.enabled) {
+            this.cache.set(cacheKey, outlook, CacheConfig.ttl.alerts);
+          }
+          return outlook;
+        })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
   }
 
   private async requestReports(reportDay: string): Promise<string> {
@@ -185,16 +187,21 @@ export class SpcService {
       if (isAxiosLikeError(error) && error.response?.status === 404) {
         throw new StormReportNotPublished();
       }
-      const failure = isAxiosLikeError(error) ? error : undefined;
-      logger.warn('SPC storm reports request failed', {
-        service: 'SPC',
-        status: failure?.response?.status,
-        code: failure?.code
-      });
-      const mapped = this.toSpcError(error, 'storm reports');
-      markLogged(mapped);
-      throw mapped;
+      this.failReportsRequest(error);
     }
+  }
+
+  /** Log, map and mark a storm-reports failure (a 404 is handled before). Shared with the spent-budget answer. */
+  private failReportsRequest(error: unknown): never {
+    const failure = isAxiosLikeError(error) ? error : undefined;
+    logger.warn('SPC storm reports request failed', {
+      service: 'SPC',
+      status: failure?.response?.status,
+      code: failure?.code
+    });
+    const mapped = this.toSpcError(error, 'storm reports');
+    markLogged(mapped);
+    throw mapped;
   }
 
   /**
@@ -212,49 +219,45 @@ export class SpcService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.reportInFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<StormReportDayResult> => {
-      let result: StormReportDayResult;
-      try {
-        const body = await this.requestReports(reportDay);
-        const file = parseStormReportCsv(body);
-        if (file.trimmed) {
-          logger.warn('SPC storm report file exceeds the row cap', {
-            service: 'SPC',
-            maxRows: STORM_REPORT_MAX_ROWS,
-            securityEvent: true
-          });
-        }
-        result = { status: 'published', file };
-      } catch (error) {
-        if (error instanceof StormReportNotPublished) {
-          result = { status: 'not-published' };
-        } else {
-          throw error;
-        }
-      }
-      if (CacheConfig.enabled) {
-        this.reportCache.set(
-          cacheKey,
-          result,
-          stormReportTtlMs(
-            reportDay,
-            nowMs,
-            CacheConfig.ttl.stormReportsFinal,
-            CacheConfig.ttl.stormReportsFilling
-          )
-        );
-      }
-      return result;
-    })().finally(() => {
-      this.reportInFlight.delete(cacheKey);
-    });
-
-    this.reportInFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.reportInFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<StormReportDayResult> => {
+          let result: StormReportDayResult;
+          try {
+            const body = await this.requestReports(reportDay);
+            const file = parseStormReportCsv(body);
+            if (file.trimmed) {
+              logger.warn('SPC storm report file exceeds the row cap', {
+                service: 'SPC',
+                maxRows: STORM_REPORT_MAX_ROWS,
+                securityEvent: true
+              });
+            }
+            result = { status: 'published', file };
+          } catch (error) {
+            if (error instanceof StormReportNotPublished) {
+              result = { status: 'not-published' };
+            } else {
+              throw error;
+            }
+          }
+          if (CacheConfig.enabled) {
+            this.reportCache.set(
+              cacheKey,
+              result,
+              stormReportTtlMs(
+                reportDay,
+                nowMs,
+                CacheConfig.ttl.stormReportsFinal,
+                CacheConfig.ttl.stormReportsFilling
+              )
+            );
+          }
+          return result;
+        })(),
+      () => this.failReportsRequest(budgetTimeoutError())
+    );
   }
 }

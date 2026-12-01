@@ -50,6 +50,17 @@ a proxy that never answers, `get_alerts` in the US answers at 55 s with:
 NOAA API Error: The NOAA weather service is temporarily unavailable. Please try again in a few minutes.
 ```
 
+When two tool calls need the same data at the same moment, the server sends one
+request and both wait for it. That shared request has a budget of its own, the
+same length, counted from when it starts, so it never takes on the deadline of
+whichever call started it. Each call still answers within its own budget: a call
+whose budget runs out first gets that service's timed-out message, while the
+request goes on for the other calls and fills the cache. The alert feeds of
+India, the Philippines and Indonesia are the one exception to "timed-out
+message": a call whose budget ends while a feed is loading gets the alerts
+loaded so far, with the rest counted as could-not-be-loaded and the note that
+this is not an all-clear.
+
 One connection limit is shorter. On every upstream request made directly (not through a proxy), a
 connection that does not open within 5 seconds fails at 5 seconds with that service's timed-out
 message. Once the connection is open, the request gets its full timeout. An upstream that is down

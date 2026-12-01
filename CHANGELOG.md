@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+When two tool calls asked for the same upstream data at the same moment, the second shared the first one's request — and with it the first call's deadline. A call that arrived with time to spare could be told the upstream timed out, and a call that arrived late could wait past its own deadline. This release also updates a dependency that had a critical security advisory.
+
+### Fixed
+
+- **A tool call that joins a request another call started no longer inherits that call's deadline.** The server sends one request when several calls need the same data (an alert feed, a forecast discussion, a station list, the space weather files and the rest). That shared request now runs on its own time budget, the full `max(API_TIMEOUT_MS, 55 s)`, from the moment it starts. Each call waits for it no longer than its own budget allows: a call with time left gets the answer, and a call whose budget runs out gets that service's own timed-out message at its own deadline, never later. A call alone behaves as before.
+- **The alert feeds of India, the Philippines and Indonesia are no longer cut short by another call's late start.** Since v1.35.5 a feed refresh stopped when the tool budget of the call that started it ran out, and the short list was not cached. Now a refresh always runs to its own 40-second limit and is cached as before. A call whose own budget ends first still gets the alerts loaded so far, with the rest counted as could-not-be-loaded and the note that this is not an all-clear; before the feed's list has been read it gets the feed's timed-out message.
+
+### Security
+
+- **The `cross-spawn` package the server ships with is updated to 7.1.2** (critical advisory GHSA-ghv9-86vm-4v8m: command injection on Windows when a batch file is spawned). It comes in through the MCP SDK. The server itself never spawns a batch file, but the advisory failed the publish audit, and an install now resolves the fixed version.
+
 ## [1.54.0] - 2026-11-30
 
 "Can I see the aurora tonight?" had no answer here: the server knew the clouds but nothing about the geomagnetic activity that makes an aurora. The new `get_space_weather` tool gives NOAA's space weather numbers for any point on Earth.

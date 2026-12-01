@@ -24,6 +24,7 @@ import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
@@ -931,25 +932,22 @@ export class NOAAService {
       }
     }
 
-    const pending = this.productInFlight.get(cacheKey);
-    if (pending) {
-      return pending;
-    }
-
-    const pull = (async () => {
-      const result = await this.pullLatestTextProduct(productType, office);
-      if (CacheConfig.enabled) {
-        this.cache.set(cacheKey, result, CacheConfig.ttl.alerts);
+    return sharedPull(
+      this.productInFlight,
+      cacheKey,
+      () =>
+        (async () => {
+          const result = await this.pullLatestTextProduct(productType, office);
+          if (CacheConfig.enabled) {
+            this.cache.set(cacheKey, result, CacheConfig.ttl.alerts);
+          }
+          return result;
+        })(),
+      () => {
+        // handleError's ECONNABORTED answer; a timeout logs nothing.
+        throw new ServiceUnavailableError('NOAA', budgetTimeoutError());
       }
-      return result;
-    })();
-
-    this.productInFlight.set(cacheKey, pull);
-    try {
-      return await pull;
-    } finally {
-      this.productInFlight.delete(cacheKey);
-    }
+    );
   }
 
   private async pullLatestTextProduct(

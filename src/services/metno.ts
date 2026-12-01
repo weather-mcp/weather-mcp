@@ -54,6 +54,7 @@ import {
 } from '../utils/metnoParse.js';
 import type { MetnoDailyAggregate } from '../utils/metnoParse.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 
 /** The one endpoint this service reads. */
 const METNO_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';
@@ -194,19 +195,20 @@ export class MetnoService {
       return cached.result;
     }
 
-    const existing = this.inFlight.get(cacheKey);
-    if (existing) {
-      return (await existing).result;
-    }
+    return (
+      await sharedPull(
+        this.inFlight,
+        cacheKey,
+        () => this.pull(cacheKey, lat, lon, timezone, cached),
+        () => this.failRequest(budgetTimeoutError())
+      )
+    ).result;
+  }
 
-    const pull = this.pull(cacheKey, lat, lon, timezone, cached).finally(() => {
-      // Deleted in a `finally`, so a rejected pull is neither cached nor left
-      // behind: the next caller retries rather than awaiting a dead promise.
-      this.inFlight.delete(cacheKey);
-    });
-
-    this.inFlight.set(cacheKey, pull);
-    return (await pull).result;
+  /** Log and map a request failure. Shared by the request catch and the spent-budget answer. */
+  private failRequest(error: unknown): never {
+    this.logFailure(error);
+    throw this.toMetnoError(error);
   }
 
   /** One upstream round trip, including the 304 paths. */
@@ -226,8 +228,7 @@ export class MetnoService {
           : {}),
       });
     } catch (error) {
-      this.logFailure(error);
-      throw this.toMetnoError(error);
+      this.failRequest(error);
     }
 
     // A 304 with nothing to serve. `validateStatus` admits 304 because a

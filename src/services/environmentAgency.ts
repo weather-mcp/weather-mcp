@@ -66,6 +66,7 @@ import { CacheConfig } from '../config/cache.js';
 import { logger } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 
 /** Base URL for every flood-monitoring endpoint this service reads. */
 const EA_BASE_URL = 'https://environment.data.gov.uk/flood-monitoring';
@@ -249,12 +250,23 @@ export class EnvironmentAgencyService {
     });
   }
 
+  /** Log and map a request failure. Shared by each fetcher's catch and the spent-budget answer. */
+  private failRequest(operation: string, error: unknown): never {
+    this.logFailure(operation, error);
+    throw this.toEAError(error);
+  }
+
   /**
    * Cache-then-in-flight-then-fetch. The single-flight map is keyed by the same
    * cache key, so N concurrent callers make one request; the entry is removed in
    * `finally`, so a rejection is retried rather than remembered.
    */
-  private async pull<T>(cacheKey: string, ttlMs: number, fetcher: () => Promise<T>): Promise<T> {
+  private async pull<T>(
+    cacheKey: string,
+    ttlMs: number,
+    fetcher: () => Promise<T>,
+    operation: string
+  ): Promise<T> {
     // CACHE_ENABLED=false bypasses the cache on read and write; the in-flight
     // map still collapses concurrent same-key callers onto one request.
     const cached = CacheConfig.enabled ? this.cache.get(cacheKey) : undefined;
@@ -262,23 +274,19 @@ export class EnvironmentAgencyService {
       return cached as T;
     }
 
-    const existing = this.inFlight.get(cacheKey);
-    if (existing) {
-      return existing as Promise<T>;
-    }
-
-    const pull = (async () => {
-      const value = await fetcher();
-      if (CacheConfig.enabled) {
-        this.cache.set(cacheKey, value, ttlMs);
-      }
-      return value;
-    })().finally(() => {
-      this.inFlight.delete(cacheKey);
-    });
-
-    this.inFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.inFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<T> => {
+          const value = await fetcher();
+          if (CacheConfig.enabled) {
+            this.cache.set(cacheKey, value, ttlMs);
+          }
+          return value;
+        })(),
+      () => this.failRequest(operation, budgetTimeoutError())
+    );
   }
 
   /**
@@ -309,8 +317,7 @@ export class EnvironmentAgencyService {
           }
         });
       } catch (error) {
-        this.logFailure('getStationsNear', error);
-        throw this.toEAError(error);
+        this.failRequest('getStationsNear', error);
       }
 
       const parsed = toItemArray<EAStation>(response.data?.items);
@@ -328,7 +335,7 @@ export class EnvironmentAgencyService {
         stations: truncated ? parsed.slice(0, MAX_STATIONS) : parsed,
         truncated
       };
-    });
+    }, 'getStationsNear');
   }
 
   /**
@@ -352,8 +359,7 @@ export class EnvironmentAgencyService {
           }
         });
       } catch (error) {
-        this.logFailure('getLatestLevelReadings', error);
-        throw this.toEAError(error);
+        this.failRequest('getLatestLevelReadings', error);
       }
 
       const parsed = toItemArray<EABulkReadingItem>(response.data?.items);
@@ -385,7 +391,7 @@ export class EnvironmentAgencyService {
       }
 
       return { readings, truncated };
-    });
+    }, 'getLatestLevelReadings');
   }
 
   /**
@@ -415,8 +421,7 @@ export class EnvironmentAgencyService {
           { params: { _view: 'full' } }
         );
       } catch (error) {
-        this.logFailure('getStationDetail', error);
-        throw this.toEAError(error);
+        this.failRequest('getStationDetail', error);
       }
 
       const station = toItemArray<EAStation>(response.data?.items)[0];
@@ -446,7 +451,7 @@ export class EnvironmentAgencyService {
       }
 
       return thresholds;
-    });
+    }, 'getStationDetail');
   }
 }
 

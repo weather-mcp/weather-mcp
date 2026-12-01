@@ -75,7 +75,7 @@ import { CacheConfig } from '../config/cache.js';
 import { logger } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { remainingToolBudgetMs } from '../utils/toolBudget.js';
+import { sharedPull } from '../utils/sharedPull.js';
 
 /**
  * The three national CAP feeds, as data rather than code. The only
@@ -207,6 +207,11 @@ export class NationalCapService {
   private feeds: Record<string, NationalCapFeed>;
   private limiters = new Map<string, FeedLimiter>();
   private inFlight = new Map<string, Promise<NationalCapResult>>();
+  /**
+   * The state of the refresh in flight per country, so a caller whose tool budget ends before the
+   * refresh does can be answered with the view so far (`capBudgetSpent`). Not a promise map.
+   */
+  private progress = new Map<string, RefreshProgress>();
   private now: () => Date;
   private backoffJitter: () => number;
   private documentTimeout: number;
@@ -445,20 +450,33 @@ export class NationalCapService {
       }
     }
 
-    // Join a refresh already running for this country rather than racing it.
-    const existing = this.inFlight.get(countryCode);
-    if (existing) {
-      logger.info('Joining in-flight national CAP refresh', { country: countryCode });
-      return existing;
-    }
-
-    // `finally` runs whether the refresh resolves or rejects, so a failed
+    // Join a refresh already running for this country rather than racing it. The refresh runs on
+    // a budget of its own and to its own 40 s deadline (`sharedPull.ts`); each caller waits for it
+    // no longer than its own tool budget, then gets the view so far (`capBudgetSpent`). A failed
     // refresh is never cached nor left behind for the next caller to join.
-    const pull = this.refresh(countryCode, feed).finally(() => {
-      this.inFlight.delete(countryCode);
-    });
-    this.inFlight.set(countryCode, pull);
-    return pull;
+    if (this.inFlight.has(countryCode)) {
+      logger.info('Joining in-flight national CAP refresh', { country: countryCode });
+    }
+    return sharedPull(
+      this.inFlight,
+      countryCode,
+      () => this.refresh(countryCode, feed),
+      () => this.capBudgetSpent(countryCode, feed)
+    );
+  }
+
+  /**
+   * The answer for a caller whose tool budget ends before the refresh does: the refresh's view at
+   * this instant (loaded warnings, the rest counted unavailable, unloaded linked geometry
+   * disclosed), or, before the index is read, the feed's timed-out error. The same answer the
+   * refresh's own deadline gives. Never cached; the warnings are copies the refresh cannot change.
+   */
+  private capBudgetSpent(countryCode: string, feed: NationalCapFeed): NationalCapResult {
+    const progress = this.progress.get(countryCode);
+    if (!progress || !progress.indexRead) {
+      throw new Error(`${feed.publisher} alert feed request timed out`);
+    }
+    return this.readView(refreshView(progress, this.now()));
   }
 
   /** Filter an assembled set to the current read view and derive its counts. */
@@ -481,16 +499,22 @@ export class NationalCapService {
     let deadlinePassed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    // The refresh deadline is clamped to the tool call's remaining budget
-    // (toolBudget.ts), read once, here. The limiter's sleeps and the fan-out
-    // are plain timers that never pass the axios seam, so without the clamp a
-    // refresh entered late in a call outlives the budget by up to 40 s.
+    // Published synchronously, before the first `await`, so a caller whose budget ends at any point
+    // of this refresh finds it (G20).
+    const progress: RefreshProgress = {
+      indexRead: false,
+      assembled: new Map(),
+      settled: new Set(),
+      entryCount: 0,
+      unavailableCount: 0,
+      indexTrimmed: false
+    };
+    this.progress.set(countryCode, progress);
+
+    // The refresh runs on a budget of its own (`sharedPull.ts`), so this is always its own 40 s.
+    // A caller with less time left is answered by `capBudgetSpent`, and the refresh keeps going.
     // `runBounded` races this deadline, so it bounds the limiter's sleeps too.
-    // `undefined` outside a tool call leaves the 40 s deadline as it was. A
-    // joined in-flight refresh runs under its first caller's budget.
-    const budget = remainingToolBudgetMs();
-    const deadlineMs = budget === undefined ? REFRESH_DEADLINE_MS : Math.min(REFRESH_DEADLINE_MS, budget);
-    const clampedByBudget = deadlineMs < REFRESH_DEADLINE_MS;
+    const deadlineMs = REFRESH_DEADLINE_MS;
 
     const deadline = new Promise<void>(resolve => {
       timer = setTimeout(() => {
@@ -523,11 +547,13 @@ export class NationalCapService {
       }
 
       const { entries, dropped } = normalizeIndexEntries(rawEntries);
-      let unavailableCount = dropped;
+      progress.entryCount = entries.length;
+      progress.unavailableCount = dropped;
+      progress.indexTrimmed = indexTrimmed;
+      progress.indexRead = true;
 
       // --- Documents ---------------------------------------------------
-      const assembled = new Map<number, NationalCapWarning>();
-      const settled = new Set<number>();
+      const { assembled, settled } = progress;
       // The polygon stage runs on the filtered read view, which has lost the
       // link back to the index entry — so the entry's version token is
       // carried here, keeping document and polygon keys on the same
@@ -549,19 +575,12 @@ export class NationalCapService {
             assembled.set(index, outcome);
             versionByWarning.set(outcome, this.versionToken(entry));
           } else {
-            unavailableCount += 1;
+            progress.unavailableCount += 1;
           }
         },
         deadline,
         () => deadlinePassed
       );
-
-      // Anything not settled by the deadline counts unavailable for this refresh.
-      for (let index = 0; index < entries.length; index++) {
-        if (!settled.has(index)) {
-          unavailableCount += 1;
-        }
-      }
 
       const all = [...assembled.values()];
 
@@ -606,19 +625,22 @@ export class NationalCapService {
         }
       }
 
-      const list: CachedList = { warnings: all, unavailableCount, indexTrimmed };
-      // A refresh cut short by one caller's budget is not cached: that caller's
-      // late start must not hand the next five minutes of callers, who have the
-      // full budget, a partial set. The document cache still keeps the work done.
-      if (CacheConfig.enabled && !(deadlinePassed && clampedByBudget)) {
-        // Cached even when some documents failed: a partial refresh is the
-        // honest answer for the next five minutes, disclosed by the count.
+      // The same view a caller whose budget ended earlier received: anything not settled by the
+      // deadline counts unavailable, and linked geometry not loaded is disclosed.
+      const list = refreshView(progress, this.now());
+      // Cached even when some documents failed or the 40 s deadline cut the refresh short: a
+      // partial refresh is the honest answer for the next five minutes, disclosed by the count.
+      // No caller's budget cuts a refresh short any more (`sharedPull.ts`).
+      if (CacheConfig.enabled) {
         this.cache.set(listKeyFor(countryCode), list, CacheConfig.ttl.alerts);
       }
       return this.readView(list);
     } finally {
       if (timer) {
         clearTimeout(timer);
+      }
+      if (this.progress.get(countryCode) === progress) {
+        this.progress.delete(countryCode);
       }
     }
   }
@@ -859,6 +881,43 @@ interface PolygonCacheEntry {
   rings: Array<Array<[number, number]>>;
   trimmed: boolean;
   failed: number;
+}
+
+/** The state of one refresh, readable by a caller whose budget ends before the refresh does. */
+interface RefreshProgress {
+  /** Whether the index has been read and normalised; before that there is no view. */
+  indexRead: boolean;
+  /** Loaded warnings by index position, in completion order. The polygon stage mutates these. */
+  assembled: Map<number, NationalCapWarning>;
+  /** Index positions whose document has settled, loaded or not. */
+  settled: Set<number>;
+  entryCount: number;
+  /** Entries dropped at normalisation plus documents that failed. */
+  unavailableCount: number;
+  indexTrimmed: boolean;
+}
+
+/**
+ * The refresh's assembled set at this instant, as a list a reader cannot change: every warning is
+ * a copy, every index entry not yet settled counts unavailable, and a linked warning in the active
+ * view still without geometry is geometry-unavailable. The refresh's own completion and its 40 s
+ * deadline read this same function, so a late caller and the cache see one assembly rule.
+ */
+function refreshView(progress: RefreshProgress, now: Date): CachedList {
+  const warnings = [...progress.assembled.values()].map(freshCopy);
+  const active = new Set(filterActiveCapWarnings(warnings, now));
+  for (const warning of warnings) {
+    if (active.has(warning) && warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0) {
+      warning.polygonUnavailable = true;
+    }
+  }
+  let unavailableCount = progress.unavailableCount;
+  for (let index = 0; index < progress.entryCount; index++) {
+    if (!progress.settled.has(index)) {
+      unavailableCount += 1;
+    }
+  }
+  return { warnings, unavailableCount, indexTrimmed: progress.indexTrimmed };
 }
 
 function listKeyFor(countryCode: string): string {

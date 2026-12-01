@@ -24,7 +24,10 @@
  * aborting (G114).
  *
  * A nested run replaces the budget for its own scope (`AsyncLocalStorage`
- * semantics). Nothing nests today.
+ * semantics). One thing nests: a shared in-flight pull runs under
+ * `runWithFreshToolBudget`, a fresh budget of the same length starting when the
+ * pull starts (`sharedPull.ts`), so a pull does not inherit the deadline of
+ * whichever tool call happened to start it.
  *
  * Pure and I/O-free apart from the injected clock.
  */
@@ -45,6 +48,8 @@ export interface ToolBudgetDeps {
 interface ToolBudgetStore {
   deadlineAt: number;
   now: () => number;
+  /** The budget's full length, so a nested fresh budget can repeat it. */
+  budgetMs: number;
 }
 
 const storage = new AsyncLocalStorage<ToolBudgetStore>();
@@ -71,7 +76,28 @@ export function runWithToolBudget<T>(
   deps: ToolBudgetDeps = {}
 ): Promise<T> {
   const now = deps.now ?? (() => performance.now());
-  const store: ToolBudgetStore = { deadlineAt: now() + budgetMs, now };
+  const store: ToolBudgetStore = { deadlineAt: now() + budgetMs, now, budgetMs };
+  return storage.run(store, fn);
+}
+
+/**
+ * Run `fn` under a fresh budget of the enclosing budget's length, starting
+ * now, on the enclosing clock. Outside a run, `fn` runs as it is, with no
+ * budget. The enclosing store is not changed.
+ *
+ * A shared in-flight pull runs here (`sharedPull.ts`): its lifetime is a
+ * property of the pull, not of the tool call that started it.
+ */
+export function runWithFreshToolBudget<T>(fn: () => Promise<T>): Promise<T> {
+  const enclosing = storage.getStore();
+  if (enclosing === undefined) {
+    return fn();
+  }
+  const store: ToolBudgetStore = {
+    deadlineAt: enclosing.now() + enclosing.budgetMs,
+    now: enclosing.now,
+    budgetMs: enclosing.budgetMs
+  };
   return storage.run(store, fn);
 }
 
