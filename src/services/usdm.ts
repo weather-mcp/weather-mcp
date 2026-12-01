@@ -27,6 +27,7 @@ import { logger } from '../utils/logger.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import {
   CENSUS_GEOGRAPHIES_MAX_RESPONSE_BYTES,
@@ -145,16 +146,21 @@ export class UsdmService {
       const response = await client.get(path, { params });
       return response.data;
     } catch (error) {
-      const failure = isAxiosLikeError(error) ? error : undefined;
-      logger.warn(service === 'Census' ? 'Census county lookup failed' : 'USDM request failed', {
-        service,
-        status: failure?.response?.status,
-        code: failure?.code,
-      });
-      const mapped = toUsdmError(service, error);
-      markLogged(mapped);
-      throw mapped;
+      this.failRequest(service, error);
     }
+  }
+
+  /** Log, map and mark a request failure. Shared by the request catch and the spent-budget answer. */
+  private failRequest(service: UpstreamName, error: unknown): never {
+    const failure = isAxiosLikeError(error) ? error : undefined;
+    logger.warn(service === 'Census' ? 'Census county lookup failed' : 'USDM request failed', {
+      service,
+      status: failure?.response?.status,
+      code: failure?.code,
+    });
+    const mapped = toUsdmError(service, error);
+    markLogged(mapped);
+    throw mapped;
   }
 
   /**
@@ -170,32 +176,28 @@ export class UsdmService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.inFlightCounty.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<string | null> => {
-      const body = await this.request(this.censusClient, 'Census', CENSUS_PATH, {
-        x,
-        y,
-        benchmark: 'Public_AR_Current',
-        vintage: 'Current_Current',
-        layers: 'Counties',
-        format: 'json',
-      });
-      // Outside the request `catch`: a refused body keeps the parser's fixed text and is never cached.
-      const fips = parseCensusCountyFips(typeof body === 'string' ? body : '');
-      if (CacheConfig.enabled) {
-        this.countyCache.set(cacheKey, fips, CacheConfig.ttl.countyLookup);
-      }
-      return fips;
-    })().finally(() => {
-      this.inFlightCounty.delete(cacheKey);
-    });
-
-    this.inFlightCounty.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.inFlightCounty,
+      cacheKey,
+      () =>
+        (async (): Promise<string | null> => {
+          const body = await this.request(this.censusClient, 'Census', CENSUS_PATH, {
+            x,
+            y,
+            benchmark: 'Public_AR_Current',
+            vintage: 'Current_Current',
+            layers: 'Counties',
+            format: 'json',
+          });
+          // Outside the request `catch`: a refused body keeps the parser's fixed text and is never cached.
+          const fips = parseCensusCountyFips(typeof body === 'string' ? body : '');
+          if (CacheConfig.enabled) {
+            this.countyCache.set(cacheKey, fips, CacheConfig.ttl.countyLookup);
+          }
+          return fips;
+        })(),
+      () => this.failRequest('Census', budgetTimeoutError())
+    );
   }
 
   /**
@@ -213,28 +215,24 @@ export class UsdmService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.inFlightRows.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<UsdmCountyRow[]> => {
-      const body = await this.request(this.usdmClient, 'USDM', USDM_PATH, {
-        aoi: fips,
-        startdate,
-        enddate,
-        statisticsType: '1',
-      });
-      const rows = parseUsdmCountyRows(typeof body === 'string' ? body : '');
-      if (CacheConfig.enabled) {
-        this.rowsCache.set(cacheKey, rows, CacheConfig.ttl.droughtMonitor);
-      }
-      return rows;
-    })().finally(() => {
-      this.inFlightRows.delete(cacheKey);
-    });
-
-    this.inFlightRows.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.inFlightRows,
+      cacheKey,
+      () =>
+        (async (): Promise<UsdmCountyRow[]> => {
+          const body = await this.request(this.usdmClient, 'USDM', USDM_PATH, {
+            aoi: fips,
+            startdate,
+            enddate,
+            statisticsType: '1',
+          });
+          const rows = parseUsdmCountyRows(typeof body === 'string' ? body : '');
+          if (CacheConfig.enabled) {
+            this.rowsCache.set(cacheKey, rows, CacheConfig.ttl.droughtMonitor);
+          }
+          return rows;
+        })(),
+      () => this.failRequest('USDM', budgetTimeoutError())
+    );
   }
 }

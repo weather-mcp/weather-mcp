@@ -1,0 +1,276 @@
+/**
+ * The garnish-feed single-flight joins moved onto `sharedPull` (plan `shared-pull-budget`, T2).
+ *
+ * Per site: (1) parity — a caller whose budget is spent at entry gets exactly what the site gives
+ * today when its request times out (class, text, logged mark, logger calls), with no request; (2)
+ * expired wait — a caller whose budget ends while a shared pull is in flight gets the parity error,
+ * and a joiner with time left gets the pull's later answer from the one request.
+ *
+ * Fake timers (G133): each service is built before `vi.useFakeTimers()`, time moves only through
+ * `advanceTimersByTimeAsync`, and the budget clock is the faked `Date` (G155).
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+const { mockGet } = vi.hoisted(() => ({ mockGet: vi.fn() }));
+
+vi.mock('axios', () => ({
+  default: { create: () => ({ get: (...args: unknown[]) => mockGet(...args) }) }
+}));
+
+import { CpcService } from '../../src/services/cpc.js';
+import { NdbcService } from '../../src/services/ndbc.js';
+import { NhcService } from '../../src/services/nhc.js';
+import { SnotelService } from '../../src/services/snotel.js';
+import { SpcService } from '../../src/services/spc.js';
+import { SwpcService } from '../../src/services/swpc.js';
+import { UsdmService } from '../../src/services/usdm.js';
+import { logger } from '../../src/utils/logger.js';
+import { wasLogged } from '../../src/utils/loggedFailure.js';
+import { runWithToolBudget } from '../../src/utils/toolBudget.js';
+
+const clock = { now: () => Date.now() };
+const fixturePath = (n: string): string => new URL(`../fixtures/${n}`, import.meta.url).pathname;
+const text = (n: string): string => readFileSync(fixturePath(n), 'utf8');
+const json = (n: string): unknown => JSON.parse(text(n));
+
+const CONE_FILE = 'AL092024_016Aadv_CONE.kmz';
+const CONE_URL = `https://www.nhc.noaa.gov/storm_graphics/api/${CONE_FILE}`;
+const TRIPLET = '415:CO:SNTL';
+const NOW = Date.UTC(2026, 10, 29, 12);
+const USDM_NOW = Date.UTC(2026, 10, 30, 12);
+
+function coneBytes(): ArrayBuffer {
+  const buf = readFileSync(fixturePath('nhc-cone-al092024-016Aadv.kmz'));
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+}
+
+interface Site {
+  name: string;
+  /** The fixed timeout text the site gives today. */
+  message: string;
+  make: () => unknown;
+  call: (service: unknown) => Promise<unknown>;
+  body: () => unknown;
+}
+
+const SITES: Site[] = [
+  {
+    name: 'cpc getEnsoDiscussionPage',
+    message: 'CPC ENSO page request timed out',
+    make: () => new CpcService(),
+    call: s => (s as CpcService).getEnsoDiscussionPage(),
+    body: () => '<html><body>ENSO Alert System Status: Not Active</body></html>'
+  },
+  {
+    name: 'ndbc getLatestObservations',
+    message: 'NDBC request timed out',
+    make: () => new NdbcService(),
+    call: s => (s as NdbcService).getLatestObservations(),
+    body: () => text('ndbc-latest-obs.txt')
+  },
+  {
+    name: 'nhc getActiveStorms',
+    message: 'NHC storm feed request timed out',
+    make: () => new NhcService(),
+    call: s => (s as NhcService).getActiveStorms(),
+    body: () => json('nhc-current-storms-empty.json')
+  },
+  {
+    name: 'nhc getCone',
+    message: 'NHC forecast cone request timed out',
+    make: () => new NhcService(),
+    call: s => (s as NhcService).getCone(CONE_URL),
+    body: () => coneBytes()
+  },
+  {
+    name: 'snotel getStations',
+    message: 'SNOTEL request timed out',
+    make: () => new SnotelService(),
+    call: s => (s as SnotelService).getStations(),
+    body: () => json('snotel-stations-20261129.json')
+  },
+  {
+    name: 'snotel getSiteData',
+    message: 'SNOTEL request timed out',
+    make: () => new SnotelService(),
+    call: s => (s as SnotelService).getSiteData(TRIPLET, NOW),
+    body: () => json('snotel-data-415-CO-20261129.json')
+  },
+  {
+    name: 'spc getDayOutlook',
+    message: 'SPC outlook request timed out',
+    make: () => new SpcService(),
+    call: s => (s as SpcService).getDayOutlook(1),
+    body: () => ({ type: 'FeatureCollection', features: [] })
+  },
+  {
+    name: 'spc getStormReports',
+    message: 'SPC storm reports request timed out',
+    make: () => new SpcService(),
+    call: s => (s as SpcService).getStormReports('2025-04-02'),
+    body: () => text('spc-reports-250402-filtered.csv')
+  },
+  {
+    name: 'swpc aurora grid',
+    message: 'SWPC aurora grid request timed out',
+    make: () => new SwpcService(),
+    call: s => (s as SwpcService).getAuroraGrid(),
+    body: () => json('swpc-ovation-20261130-trimmed.json')
+  },
+  {
+    name: 'swpc Kp index',
+    message: 'SWPC Kp index request timed out',
+    make: () => new SwpcService(),
+    call: s => (s as SwpcService).getKpRows(),
+    body: () => json('swpc-kp-20261130.json')
+  },
+  {
+    name: 'swpc scales',
+    message: 'SWPC space weather scales request timed out',
+    make: () => new SwpcService(),
+    call: s => (s as SwpcService).getScales(),
+    body: () => json('swpc-scales-20261130.json')
+  },
+  {
+    name: 'usdm getCountyFips',
+    message: 'Census county lookup request timed out',
+    make: () => new UsdmService(),
+    call: s => (s as UsdmService).getCountyFips(41.8781234, -87.6298765),
+    body: () => text('census-geographies-chicago.json')
+  },
+  {
+    name: 'usdm getCountyRows',
+    message: 'US Drought Monitor request timed out',
+    make: () => new UsdmService(),
+    call: s => (s as UsdmService).getCountyRows('17031', USDM_NOW),
+    body: () => text('usdm-county-17031.json')
+  }
+];
+
+/** What the site gives today when its request times out: no budget, an axios-like rejection. */
+function timeoutRejection(): Error {
+  return Object.assign(new Error('timeout of 30000ms exceeded'), {
+    code: 'ECONNABORTED',
+    isAxiosError: true
+  });
+}
+
+interface Outcome {
+  ctor: unknown;
+  message: string;
+  logged: boolean;
+  warn: unknown[][];
+  error: unknown[][];
+}
+
+async function captureFailure(run: () => Promise<unknown>): Promise<Outcome> {
+  vi.mocked(logger.warn).mockClear();
+  vi.mocked(logger.error).mockClear();
+  const caught = await run().then(
+    () => undefined,
+    (e: unknown) => e
+  );
+  expect(caught).toBeInstanceOf(Error);
+  const err = caught as Error;
+  return {
+    ctor: err.constructor,
+    message: err.message,
+    logged: wasLogged(err),
+    warn: vi.mocked(logger.warn).mock.calls.map(c => [...c]),
+    error: vi.mocked(logger.error).mock.calls.map(c => [...c])
+  };
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>(res => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+beforeEach(() => {
+  mockGet.mockReset();
+  vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe.each(SITES)('$name', site => {
+  it('(1) parity: a spent budget answers as the request timeout does, with no request', async () => {
+    mockGet.mockRejectedValue(timeoutRejection());
+    const reference = await captureFailure(() => site.call(site.make()));
+    expect(reference.message).toBe(site.message);
+    expect(reference.warn.length + reference.error.length).toBeGreaterThan(0);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    mockGet.mockClear();
+    const subject = await captureFailure(() =>
+      runWithToolBudget(0, () => site.call(site.make()))
+    );
+    expect(subject.ctor).toBe(reference.ctor);
+    expect(subject.message).toBe(reference.message);
+    expect(subject.logged).toBe(reference.logged);
+    expect(subject.warn).toEqual(reference.warn);
+    expect(subject.error).toEqual(reference.error);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('(2) expired wait: the caller times out, a joiner with time left gets the answer', async () => {
+    mockGet.mockRejectedValue(timeoutRejection());
+    const reference = await captureFailure(() => site.call(site.make()));
+
+    mockGet.mockReset();
+    mockGet.mockResolvedValue({ data: site.body() });
+    const expected = await site.call(site.make());
+
+    mockGet.mockReset();
+    const upstream = deferred<{ data: unknown }>();
+    mockGet.mockReturnValue(upstream.promise);
+    const service = site.make(); // before fake timers (G133)
+    vi.useFakeTimers();
+
+    const first = runWithToolBudget(1_000, () => site.call(service), clock).then(
+      v => ({ v }),
+      (e: unknown) => ({ e })
+    );
+    const second = runWithToolBudget(55_000, () => site.call(service), clock);
+    const secondSettled = vi.fn();
+    void second.then(secondSettled, secondSettled);
+
+    vi.mocked(logger.warn).mockClear();
+    vi.mocked(logger.error).mockClear();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const firstResult = await first;
+    expect('e' in firstResult).toBe(true);
+    const err = (firstResult as { e: Error }).e;
+    expect(err.constructor).toBe(reference.ctor);
+    expect(err.message).toBe(reference.message);
+    expect(wasLogged(err)).toBe(reference.logged);
+    expect(vi.mocked(logger.warn).mock.calls.map(c => [...c])).toEqual(reference.warn);
+    expect(vi.mocked(logger.error).mock.calls.map(c => [...c])).toEqual(reference.error);
+    expect(secondSettled).not.toHaveBeenCalled();
+
+    upstream.resolve({ data: site.body() });
+    await expect(second).resolves.toEqual(expected);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('snotel getSiteData post-processing', () => {
+  it('maps a null (no data) answer to undefined for the joiner as for the originator', async () => {
+    const upstream = deferred<{ data: unknown }>();
+    mockGet.mockReturnValue(upstream.promise);
+    const service = new SnotelService();
+    const a = service.getSiteData(TRIPLET, NOW);
+    const b = runWithToolBudget(55_000, () => service.getSiteData(TRIPLET, NOW));
+    upstream.resolve({ data: [] });
+    await expect(a).resolves.toBeUndefined();
+    await expect(b).resolves.toBeUndefined();
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+});

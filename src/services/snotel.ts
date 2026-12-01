@@ -24,6 +24,7 @@ import { logger } from '../utils/logger.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import {
   SNOTEL_MAX_RESPONSE_BYTES,
@@ -113,16 +114,21 @@ export class SnotelService {
       const response = await this.client.get(path, { params });
       return response.data;
     } catch (error) {
-      const failure = isAxiosLikeError(error) ? error : undefined;
-      logger.warn('SNOTEL request failed', {
-        service: 'SNOTEL',
-        status: failure?.response?.status,
-        code: failure?.code,
-      });
-      const mapped = toSnotelError(error);
-      markLogged(mapped);
-      throw mapped;
+      this.failRequest(error);
     }
+  }
+
+  /** Log, map and mark a request failure. Shared by the request catch and the spent-budget answer. */
+  private failRequest(error: unknown): never {
+    const failure = isAxiosLikeError(error) ? error : undefined;
+    logger.warn('SNOTEL request failed', {
+      service: 'SNOTEL',
+      status: failure?.response?.status,
+      code: failure?.code,
+    });
+    const mapped = toSnotelError(error);
+    markLogged(mapped);
+    throw mapped;
   }
 
   /** The active SNOTEL site list, whole. */
@@ -132,35 +138,31 @@ export class SnotelService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.inFlightStations.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<SnotelStationList> => {
-      const body = await this.request(STATIONS_PATH, {
-        stationTriplets: '*:*:SNTL',
-        activeOnly: true,
-      });
-      // Outside the request `catch`: a refused body keeps the parser's fixed text and is never cached.
-      const list = parseSnotelStations(body);
-      if (list.trimmed) {
-        logger.warn('SNOTEL station list exceeds the cap', {
-          service: 'SNOTEL',
-          maxStations: SNOTEL_MAX_STATIONS,
-          securityEvent: true,
-        });
-      }
-      if (CacheConfig.enabled) {
-        this.stationsCache.set(cacheKey, list, CacheConfig.ttl.snotelStations);
-      }
-      return list;
-    })().finally(() => {
-      this.inFlightStations.delete(cacheKey);
-    });
-
-    this.inFlightStations.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.inFlightStations,
+      cacheKey,
+      () =>
+        (async (): Promise<SnotelStationList> => {
+          const body = await this.request(STATIONS_PATH, {
+            stationTriplets: '*:*:SNTL',
+            activeOnly: true,
+          });
+          // Outside the request `catch`: a refused body keeps the parser's fixed text and is never cached.
+          const list = parseSnotelStations(body);
+          if (list.trimmed) {
+            logger.warn('SNOTEL station list exceeds the cap', {
+              service: 'SNOTEL',
+              maxStations: SNOTEL_MAX_STATIONS,
+              securityEvent: true,
+            });
+          }
+          if (CacheConfig.enabled) {
+            this.stationsCache.set(cacheKey, list, CacheConfig.ttl.snotelStations);
+          }
+          return list;
+        })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
   }
 
   /**
@@ -181,30 +183,27 @@ export class SnotelService {
     if (cached !== undefined) {
       return cached ?? undefined;
     }
-    const existing = this.inFlightData.get(cacheKey);
-    if (existing) {
-      return (await existing) ?? undefined;
-    }
-
-    const pull = (async (): Promise<SnotelSiteData | null> => {
-      const body = await this.request(DATA_PATH, {
-        stationTriplets: triplet,
-        elements: 'WTEQ,SNWD',
-        duration: 'DAILY',
-        beginDate,
-        endDate,
-        centralTendencyType: 'MEDIAN',
-      });
-      const data = parseSnotelData(body, triplet) ?? null;
-      if (CacheConfig.enabled) {
-        this.dataCache.set(cacheKey, data, CacheConfig.ttl.snotelData);
-      }
-      return data;
-    })().finally(() => {
-      this.inFlightData.delete(cacheKey);
-    });
-
-    this.inFlightData.set(cacheKey, pull);
-    return (await pull) ?? undefined;
+    const pulled = await sharedPull(
+      this.inFlightData,
+      cacheKey,
+      () =>
+        (async (): Promise<SnotelSiteData | null> => {
+          const body = await this.request(DATA_PATH, {
+            stationTriplets: triplet,
+            elements: 'WTEQ,SNWD',
+            duration: 'DAILY',
+            beginDate,
+            endDate,
+            centralTendencyType: 'MEDIAN',
+          });
+          const data = parseSnotelData(body, triplet) ?? null;
+          if (CacheConfig.enabled) {
+            this.dataCache.set(cacheKey, data, CacheConfig.ttl.snotelData);
+          }
+          return data;
+        })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
+    return pulled ?? undefined;
   }
 }

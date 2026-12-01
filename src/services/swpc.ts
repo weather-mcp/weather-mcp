@@ -22,6 +22,7 @@ import { logger } from '../utils/logger.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import {
   SwpcShapeError,
@@ -120,6 +121,21 @@ export class SwpcService {
     });
   }
 
+  /** Log, map and mark a request failure. Shared by the request catch and the spent-budget answer. */
+  private failRequest(error: unknown, product: Product): never {
+    const failure = isAxiosLikeError(error) ? error : undefined;
+    // The Error slot stays empty: an axios error carries the URL and the body.
+    logger.warn('SWPC request failed', {
+      service: 'SWPC',
+      product,
+      status: failure?.response?.status,
+      code: failure?.code
+    });
+    const mapped = toSwpcError(error, product);
+    markLogged(mapped);
+    throw mapped;
+  }
+
   /** One GET, no retry. Warns once, then throws a marked fixed error. */
   private async request(path: string, product: Product, maxContentLength?: number): Promise<unknown> {
     let data: unknown;
@@ -130,17 +146,7 @@ export class SwpcService {
       );
       data = response.data;
     } catch (error) {
-      const failure = isAxiosLikeError(error) ? error : undefined;
-      // The Error slot stays empty: an axios error carries the URL and the body.
-      logger.warn('SWPC request failed', {
-        service: 'SWPC',
-        product,
-        status: failure?.response?.status,
-        code: failure?.code
-      });
-      const mapped = toSwpcError(error, product);
-      markLogged(mapped);
-      throw mapped;
+      this.failRequest(error, product);
     }
     // G111: axios hands an empty body over as '', not null.
     if (data === '' || data === null || data === undefined) {
@@ -166,33 +172,29 @@ export class SwpcService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.inFlight.get(cacheKey);
-    if (existing) {
-      return existing as Promise<T>;
-    }
-
-    const flight = (async (): Promise<T> => {
-      const body = await this.request(path, product, maxContentLength);
-      let parsed: T;
-      try {
-        parsed = parse(body);
-      } catch (error) {
-        if (error instanceof SwpcShapeError) {
-          logger.warn('SWPC request failed', { service: 'SWPC', product, code: 'SHAPE' });
-          markLogged(error);
-        }
-        throw error;
-      }
-      if (CacheConfig.enabled) {
-        cache.set(cacheKey, parsed, ttlMs);
-      }
-      return parsed;
-    })().finally(() => {
-      this.inFlight.delete(cacheKey);
-    });
-
-    this.inFlight.set(cacheKey, flight);
-    return flight;
+    return sharedPull(
+      this.inFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<T> => {
+          const body = await this.request(path, product, maxContentLength);
+          let parsed: T;
+          try {
+            parsed = parse(body);
+          } catch (error) {
+            if (error instanceof SwpcShapeError) {
+              logger.warn('SWPC request failed', { service: 'SWPC', product, code: 'SHAPE' });
+              markLogged(error);
+            }
+            throw error;
+          }
+          if (CacheConfig.enabled) {
+            cache.set(cacheKey, parsed, ttlMs);
+          }
+          return parsed;
+        })(),
+      () => this.failRequest(budgetTimeoutError(), product)
+    );
   }
 
   /** The OVATION aurora grid, parsed whole. */
