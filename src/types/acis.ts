@@ -12,33 +12,40 @@
 /**
  * A single station entry from a `/StnMeta` response
  * (requested with `meta: "name,sids,ll,valid_daterange"`).
+ *
+ * Every field is optional, as for any third-party JSON: the parser in
+ * `../services/acis.ts` takes the entry as `unknown` and narrows each field,
+ * so this type documents the expected shape and vouches for nothing.
  */
 export interface AcisStnMetaStation {
-  name: string;
+  name?: string;
   /**
    * Station identifiers across contributing networks, e.g. "USW00024233 6".
    * A "threaded" (stitched, longest-continuous-record) identifier typically
    * contains "thr" (e.g. "BOSthr").
    */
-  sids: string[];
-  /** [longitude, latitude]. */
-  ll: [number, number];
+  sids?: string[];
+  /** [longitude, latitude]. Requested but read by nothing. */
+  ll?: [number, number];
   /**
    * One [start, end] ISO date pair per requested elem (here: maxt, mint), in
    * the same order as the `elems` request parameter.
    */
-  valid_daterange: [string, string][];
+  valid_daterange?: AcisDateRange[];
 }
 
+/** One `[start, end]` ISO date pair from `valid_daterange`. */
+export type AcisDateRange = [start?: string, end?: string];
+
 export interface AcisStnMetaResponse {
-  meta: AcisStnMetaStation[];
+  meta?: AcisStnMetaStation[];
 }
 
 /**
  * A single [value, date-of-record] pair from a `/StnData` `smry` summary.
  * `value` is a string: a plain number, "M" (missing), or "T" (trace).
  */
-export type AcisSmryEntry = [string, string];
+export type AcisSmryEntry = [value?: string, date?: string];
 
 export interface AcisStnDataResponse {
   meta?: { name?: string; sids?: string[] };
@@ -47,7 +54,7 @@ export interface AcisStnDataResponse {
    * leap-calendar day-of-year (see `dayOfYearIndex` in `../services/acis.js`)
    * and holding `[value, date-of-record]`.
    */
-  smry: [AcisSmryEntry[], AcisSmryEntry[]];
+  smry?: [AcisSmryEntry[], AcisSmryEntry[]];
 }
 
 /** One parsed record value: the extreme temperature (°F) and the year it was set. */

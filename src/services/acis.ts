@@ -22,11 +22,9 @@
 
 import axios, { AxiosInstance } from 'axios';
 import type {
-  AcisSmryEntry,
   AcisStation,
   AcisStnDataResponse,
   AcisStnMetaResponse,
-  AcisStnMetaStation,
   DailyRecords,
   DailyRecordSlot,
   DailyRecordValue
@@ -162,7 +160,14 @@ export class AcisService {
         meta: META_FIELDS
       });
 
-      const stations = response.data?.meta ?? [];
+      // The body is `unknown` until narrowed: a 200 passes the interceptor untouched, so a
+      // wrong shape here would otherwise reach the parser as a typed value and throw a
+      // native TypeError whose engine text the records warn would log.
+      const meta: unknown = response.data?.meta;
+      if (meta !== undefined && meta !== null && !Array.isArray(meta)) {
+        throw new Error('Malformed ACIS StnMeta response');
+      }
+      const stations: unknown[] = meta ?? [];
       if (stations.length === 0) {
         continue;
       }
@@ -328,34 +333,52 @@ function isThreadedSid(sid: string): boolean {
   return /thr/i.test(sid);
 }
 
+/** A plain JSON object, narrowed from `unknown`. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The string elements of a `sids` value, or an empty list when it is not an array. */
+function readSids(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((sid): sid is string => typeof sid === 'string') : [];
+}
+
 /** Pick the preferred sid to query `/StnData` with: a threaded id if present, else the first. */
-function pickStationId(sids: string[] | undefined): string | undefined {
-  if (!sids || sids.length === 0) {
+function pickStationId(sids: string[]): string | undefined {
+  if (sids.length === 0) {
     return undefined;
   }
   return sids.find(isThreadedSid) ?? sids[0];
-}
-
-function hasThreadedSid(sids: string[] | undefined): boolean {
-  return sids !== undefined && sids.some(isThreadedSid);
 }
 
 /**
  * Compute a station's period-of-record start year and length (in days) from
  * its `valid_daterange` ranges (one pair per requested elem). Uses the
  * earliest start and latest end across all ranges.
+ *
+ * A pair is used only when both items are strings that parse as dates; any
+ * other pair is skipped. The string test matters beyond type safety:
+ * `new Date(null)` is the epoch, so an unchecked `null` start would rank the
+ * station as having records since 1970.
  */
 function computePeriodOfRecord(
-  ranges: [string, string][] | undefined
+  ranges: unknown
 ): { startYear: number; lengthDays: number } | null {
-  if (!ranges || ranges.length === 0) {
+  if (!Array.isArray(ranges) || ranges.length === 0) {
     return null;
   }
 
   let minStart: Date | null = null;
   let maxEnd: Date | null = null;
 
-  for (const [startStr, endStr] of ranges) {
+  for (const pair of ranges) {
+    if (!Array.isArray(pair)) {
+      continue;
+    }
+    const [startStr, endStr]: unknown[] = pair;
+    if (typeof startStr !== 'string' || typeof endStr !== 'string') {
+      continue;
+    }
     const start = new Date(startStr);
     const end = new Date(endStr);
     if (isNaN(start.getTime()) || isNaN(end.getTime())) {
@@ -380,9 +403,11 @@ function computePeriodOfRecord(
 /**
  * Select the best station candidate from a `/StnMeta` result set: longest
  * period of record first, preferring a threaded station id as a tiebreaker.
- * Stations without a usable date range or station id are skipped.
+ * An entry that is not an object, or has no usable date range or station id,
+ * is skipped. A name that is not a string becomes `''`: no render reads it,
+ * so it must not cost a station its records.
  */
-function selectBestStation(stations: AcisStnMetaStation[]): AcisStation | null {
+function selectBestStation(stations: unknown[]): AcisStation | null {
   interface Candidate {
     id: string;
     name: string;
@@ -393,17 +418,21 @@ function selectBestStation(stations: AcisStnMetaStation[]): AcisStation | null {
 
   const candidates: Candidate[] = [];
   for (const station of stations) {
-    const id = pickStationId(station.sids);
+    if (!isRecord(station)) {
+      continue;
+    }
+    const sids = readSids(station.sids);
+    const id = pickStationId(sids);
     const record = computePeriodOfRecord(station.valid_daterange);
     if (!id || !record) {
       continue;
     }
     candidates.push({
       id,
-      name: station.name,
+      name: typeof station.name === 'string' ? station.name : '',
       porStartYear: record.startYear,
       porLengthDays: record.lengthDays,
-      threaded: hasThreadedSid(station.sids)
+      threaded: sids.some(isThreadedSid)
     });
   }
 
@@ -422,12 +451,16 @@ function selectBestStation(stations: AcisStnMetaStation[]): AcisStation | null {
   return { id: best.id, name: best.name, porStartYear: best.porStartYear };
 }
 
-/** Parse a single ACIS `[value, date]` smry entry into a record value, or `undefined` if unusable. */
-function parseSmryEntry(entry: AcisSmryEntry | undefined): DailyRecordValue | undefined {
-  if (!entry) {
+/**
+ * Parse a single ACIS `[value, date]` smry entry into a record value, or
+ * `undefined` if unusable. The entry is `unknown`: anything but an array
+ * whose value and date are usable strings gives `undefined`, as "M" does.
+ */
+function parseSmryEntry(entry: unknown): DailyRecordValue | undefined {
+  if (!Array.isArray(entry)) {
     return undefined;
   }
-  const [rawValue, rawDate] = entry;
+  const [rawValue, rawDate]: unknown[] = entry;
   const value = parseAcisNumber(rawValue);
   if (value === undefined) {
     return undefined;
@@ -439,18 +472,18 @@ function parseSmryEntry(entry: AcisSmryEntry | undefined): DailyRecordValue | un
   return { value, year };
 }
 
-/** ACIS values arrive as strings: a plain number, "M" (missing), or "T" (trace). */
-function parseAcisNumber(raw: string | undefined): number | undefined {
-  if (raw === undefined || raw === 'M' || raw === 'T' || raw.trim() === '') {
+/** ACIS values arrive as strings: a plain number, "M" (missing), or "T" (trace). Anything else is unusable. */
+function parseAcisNumber(raw: unknown): number | undefined {
+  if (typeof raw !== 'string' || raw === 'M' || raw === 'T' || raw.trim() === '') {
     return undefined;
   }
   const n = Number(raw);
   return Number.isFinite(n) ? n : undefined;
 }
 
-/** Extract the 4-digit year from an ACIS date string ("1977-08-12"). */
-function parseAcisYear(raw: string | undefined): number | undefined {
-  if (!raw) {
+/** Extract the 4-digit year from an ACIS date string ("1977-08-12"). Anything but a string is unusable. */
+function parseAcisYear(raw: unknown): number | undefined {
+  if (typeof raw !== 'string') {
     return undefined;
   }
   const match = /^(\d{4})-/.exec(raw);
