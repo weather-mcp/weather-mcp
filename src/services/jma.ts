@@ -75,6 +75,7 @@ import {
   parseJmaWarningDocument
 } from '../utils/jmaParse.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import type { JmaIndexEntry, JmaIndexResult, JmaWarningDocument } from '../types/jma.js';
 
 /** The long-term index: roughly seven days of bulletins. */
@@ -270,6 +271,12 @@ export class JmaService {
     });
   }
 
+  /** Log and map a request failure. Shared by each caller's catch and the spent-budget answer. */
+  private failRequest(operation: 'index' | 'document', what: string, error: unknown): never {
+    this.logFailure(operation, error);
+    throw this.toJmaError(error, what);
+  }
+
   /**
    * Cache-then-in-flight-then-fetch.
    *
@@ -277,30 +284,32 @@ export class JmaService {
    * make one request; the entry is deleted in `finally`, so a rejection is
    * retried rather than remembered.
    */
-  private async pull<T>(cacheKey: string, ttlMs: number, fetcher: () => Promise<T>): Promise<T> {
+  private async pull<T>(
+    cacheKey: string,
+    ttlMs: number,
+    fetcher: () => Promise<T>,
+    operation: 'index' | 'document',
+    what: string
+  ): Promise<T> {
     // CACHE_ENABLED=false bypasses the cache on read and write; the in-flight
     // map still collapses concurrent same-key callers onto one request.
     const cached = CacheConfig.enabled ? this.cache.get(cacheKey) : undefined;
     if (cached !== undefined) {
       return cached as T;
     }
-    const existing = this.inFlight.get(cacheKey);
-    if (existing) {
-      return existing as Promise<T>;
-    }
-
-    const pull = (async () => {
-      const value = await fetcher();
-      if (CacheConfig.enabled) {
-        this.cache.set(cacheKey, value, ttlMs);
-      }
-      return value;
-    })().finally(() => {
-      this.inFlight.delete(cacheKey);
-    });
-
-    this.inFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.inFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<T> => {
+          const value = await fetcher();
+          if (CacheConfig.enabled) {
+            this.cache.set(cacheKey, value, ttlMs);
+          }
+          return value;
+        })(),
+      () => this.failRequest(operation, what, budgetTimeoutError())
+    );
   }
 
   /**
@@ -325,20 +334,14 @@ export class JmaService {
       return cached.result;
     }
 
-    const existing = this.inFlight.get(cacheKey);
-    if (existing) {
-      return (await (existing as Promise<CachedIndex>)).result;
-    }
-
-    const pull = (async (): Promise<CachedIndex> => {
+    const start = async (): Promise<CachedIndex> => {
       let response;
       try {
         response = await this.client.get<string>(JMA_INDEX_URL, {
           headers: cached?.etag ? { 'If-None-Match': cached.etag } : undefined
         });
       } catch (error) {
-        this.logFailure('index', error);
-        throw this.toJmaError(error, 'alert index');
+        this.failRequest('index', 'alert index', error);
       }
 
       // A 304 with nothing to serve. `validateStatus` admits 304 because a
@@ -387,12 +390,13 @@ export class JmaService {
         this.cache.set(cacheKey, fresh, CacheConfig.ttl.jmaIndex);
       }
       return fresh;
-    })().finally(() => {
-      this.inFlight.delete(cacheKey);
-    });
+    };
 
-    this.inFlight.set(cacheKey, pull);
-    return (await pull).result;
+    return (
+      await sharedPull(this.inFlight, cacheKey, start, () =>
+        this.failRequest('index', 'alert index', budgetTimeoutError())
+      )
+    ).result;
   }
 
   /**
@@ -450,11 +454,10 @@ export class JmaService {
           maxBodyLength: JMA_MAX_DOCUMENT_BYTES
         });
       } catch (error) {
-        this.logFailure('document', error);
-        throw this.toJmaError(error, 'warning document');
+        this.failRequest('document', 'warning document', error);
       }
       return parseJmaWarningDocument(typeof response.data === 'string' ? response.data : '');
-    });
+    }, 'document', 'warning document');
   }
 
   /**
