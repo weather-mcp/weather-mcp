@@ -7362,7 +7362,7 @@ go red.
 it landed in `dd53ef3`/`e521b4b`.
 
 **Status:** active. Related: [G19] (the summary's second path), [G132] (a seam change reaches
-callers nobody listed; this is the converse: a seam misses callers on another transport).
+callers nobody listed; this is the converse: a seam misses callers on another transport), [G195] (the same rule for a shared request).
 
 ---
 
@@ -7454,6 +7454,10 @@ it names only NOAA and Open-Meteo, this entry holds.
 `MeteoAlarm cache hit` in a later row, and its positive control had to stay last to pass. Pinning
 `CACHE_ENABLED=false` made the file pass under `--sequence.shuffle` and narrowed the mutation's red
 rows to exactly the two it reaches.
+
+**Evidence (2):** 2026-11-30, shared-pull-budget T5 (`c9b250d`): a National CAP refresh now
+finishes after its caller leaves and caches its list, so `tool-budget-dispatch` (g) answered from
+(f)'s cached Indonesia list. The test carries its faked clock past the 5 min alerts TTL instead.
 
 **Status:** active. Since 2026-11-23 (`438c00d`) the function's own docstring states this limit and that it has no production caller. Fix candidate: make `clearServiceCaches()` clear every factory service. That is a
 `src/` change with its own plan. Related: [G70] (stub at the factory's prototype), [G45].
@@ -8416,6 +8420,62 @@ aborted"), so a classifier keyed on the status reads a broken body as an answer 
 2xx on a rejected fetch as a transport failure; an oversize body carries no response and stays loud.
 
 **Status:** active.
+
+---
+
+## G195 — A shared promise carries the async context of the call that created it
+
+**Trigger:** a second caller joining work another caller started — a single-flight
+`Map<string, Promise<T>>`, a memoised request, a shared refresh — when per-call context travels in an
+`AsyncLocalStorage` (the tool budget, `src/utils/toolBudget.ts`; the caller audience).
+
+**Rule:** join only through `sharedPull` (`src/utils/sharedPull.ts`). The pull runs under
+`runWithFreshToolBudget`, a budget of its own; each caller's **wait** is bounded by its own
+remainder and then answered by that site's `budgetSpent`, which must equal the site's
+request-timeout answer. Never read the store inside the shared work to decide something about a
+caller. `tests/unit/shared-pull-wiring.test.ts` fails on a hand-written join. A harness that models
+a "late" caller must spend time on a budget of the normal length; a short budget *length* is
+repeated by the fresh budget and reproduces the old defect on fixed code.
+
+**Why:** a promise keeps the context it was created in, so every axios request inside a shared pull
+read the starter's remaining budget at the seam. A late starter failed a joiner that had 55 s
+(scenario A), and a late joiner waited past its own budget for the starter's request (scenario B).
+National CAP read the budget inside its refresh and cut the list short for every joiner.
+
+**Verify:** in `src/utils/sharedPull.ts`, replace `runWithFreshToolBudget(start)` with `start()`;
+`tests/unit/shared-pull.test.ts` (4) goes red. Replace the wait timer's delay with
+`Math.ceil(remaining) + 100000`; (1), (2) and (5) go red.
+
+**Evidence:** 2026-11-30, shared-pull-budget (roadmap row 151), `7a10df1` … `c9b250d`. Filed as
+space-weather plan review `codex-R2`; reproduced on the built dist before the design
+(`.devdocs/qa-shared-pull-budget.md` §2). The design-time repro used a 300 ms budget for the late
+leader and still failed on the fixed code; the production-shaped repro passed.
+
+**Status:** active. Related: [G154] (the same rule for the shared MQTT connection), [G171] (a store
+read outside its scope), [G185] (dedupe where no map exists).
+
+---
+
+## G196 — `codeOnly` collapses a multi-line block comment, so a source scanner's line numbers drift
+
+**Trigger:** a source-scanning test (`tests/helpers/codeOnly.ts`) that reports `file:line` for a
+violation.
+
+**Rule:** blank comments and strings while keeping every newline before computing a line number,
+with a string-aware pass; never a bare `/\*[\s\S]*?\*/` regex, which also matches inside a
+string such as the Accept header `'*/*;q=0.5'` in `src/services/nationalCap.ts` and swallows the
+code after it. Cover it with a fixture whose comment spans lines and one with `*/*` in a string.
+
+**Why:** `codeOnly` replaces a whole block comment with one space, so every later line number is
+short by the comment's height; the naive fix hid real code and made an allowlist entry match
+nothing.
+
+**Verify:** `tests/unit/shared-pull-wiring.test.ts` positive controls ("line numbers survive a
+multi-line block comment", "a block-comment opener inside a string").
+
+**Evidence:** 2026-11-30, shared-pull-budget T6 (`8ad98c5`).
+
+**Status:** active. Related: [G165] (a scanner's non-vacuity floor).
 
 ---
 
