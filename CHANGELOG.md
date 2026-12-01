@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The US temperature records line (`include_normals`) trusted the shape of every value inside an ACIS answer. One unexpected value could drop the whole line, and one missing date could credit a station with records back to 1970. This release checks each value and skips only the bad ones.
+
+### Fixed
+
+- **US temperature records survive malformed nested data from ACIS.** The records line under `include_normals` comes from the NOAA Regional Climate Centers' ACIS service. A response with the right outer shape but a bad value inside it (a number where text belongs, a `null` station, a station list that is not a list) used to stop the parse with a JavaScript error. The records line was then dropped, and the log carried the engine's error text. Now a bad value is skipped: a bad day blanks only that day's high or low, a bad station is passed over for the next one, and a station list that is not a list is one fixed log message. A station whose date range started with a missing value could also be dated to 1970 and win over a station with a longer real record. That no longer happens. Valid ACIS data renders as before.
+
 ## [1.54.1] - 2026-12-01
 
 When two tool calls asked for the same upstream data at the same moment, the second shared the first one's request — and with it the first call's deadline. A call that arrived with time to spare could be told the upstream timed out, and a call that arrived late could wait past its own deadline. This release also updates a dependency that had a critical security advisory.
