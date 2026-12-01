@@ -8479,6 +8479,33 @@ multi-line block comment", "a block-comment opener inside a string").
 
 ---
 
+## G197 — A response interceptor sanitizes failures only; a 200 reaches the parser with whatever nested types the upstream sent
+
+**Trigger:** writing or changing a service parser that reads nested slots of a third-party JSON
+body (array elements, tuple items, object fields below the envelope), especially where the
+declared type is a tuple such as `[string, string]` or has required fields.
+
+**Rule:** narrow every nested slot from `unknown` at the parse boundary (`typeof`,
+`Array.isArray`, a plain-object check) and skip a bad element. Do not throw on it, and do not trust
+the declared type. Check the envelope too: `data?.meta ?? []` lets a non-array object through,
+and its `length` is `undefined`, so the emptiness test passes it on to a `for…of`.
+
+**Why:** the error interceptor's fixed-text table covers only rejected requests. A fulfilled 200
+goes straight to the parser, so a numeric value where a string was typed throws
+`raw.trim is not a function`. The garnish catch then logs the engine's text in place of a fixed
+diagnostic. The silent half is worse: `new Date(null)` is the epoch, not `Invalid Date`, so an
+unchecked `null` date ranks a station as having records since 1970, and nothing throws.
+
+**Verify:** `tests/unit/acis-nested-slot-guards.test.ts` ("never dates a station from an epoch
+built out of a null range start", and the per-slot `it.each` rows).
+
+**Evidence:** 2026-12-01, acis-nested-slot-guards T1 (`c578adb`). Filed as `codex-MAJOR-2` of the
+acis-fixed-errors diff review (2026-11-30).
+
+**Status:** active. Related: [G9] (a non-transport parse failure must rethrow in a live test).
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
