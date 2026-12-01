@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.1] - 2026-12-01
+
 When two tool calls asked for the same upstream data at the same moment, the second shared the first one's request — and with it the first call's deadline. A call that arrived with time to spare could be told the upstream timed out, and a call that arrived late could wait past its own deadline. This release also updates a dependency that had a critical security advisory.
 
 ### Fixed
@@ -2980,7 +2982,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.1...HEAD
+[1.54.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.0...v1.54.1
 [1.54.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.53.0...v1.54.0
 [1.53.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.9...v1.53.0
 [1.52.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.8...v1.52.9
