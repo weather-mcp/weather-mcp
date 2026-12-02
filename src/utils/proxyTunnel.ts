@@ -12,7 +12,10 @@
  *   `Agent.createSocket` accepts a returned socket or the callback, so its request bookkeeping is
  *   unchanged. Every path settles the callback exactly once.
  * - A 200 answer is upgraded to TLS to the origin, as https-proxy-agent 5 does
- *   (`dist/agent.js:118-128`). No other answer is replayed: the CONNECT leg is not authenticated,
+ *   (`dist/agent.js:118-128`). An IP origin is upgraded with no SNI and with the IP as `host`, so
+ *   the certificate identity is still checked against the IP. A synchronous throw from the upgrade
+ *   settles the request with a fixed message and the thrown code; it never escapes the socket
+ *   handler. No other answer is replayed: the CONNECT leg is not authenticated,
  *   and hpa 5's replay (`agent.js:130-152`) hands the proxy's bytes to the request as the origin's
  *   HTTPS response, so a `203` with a body would be an accepted answer that no TLS ever covered.
  *   A 4xx or 5xx reaches the request as a response built here from the status code alone, so a 407
@@ -235,10 +238,37 @@ class TunnelAgent extends https.Agent {
         for (const key of ['host', 'hostname', 'path', 'port']) {
           delete tlsOptions[key];
         }
-        // Truthy fallback, as hpa 5 (`agent.js:124`): Node sets servername '' for an IP origin,
-        // and an empty name would let TLS identity fall through to the proxy's host.
-        const servername = (options as { servername?: string }).servername || originHost;
-        settle(null, tls.connect({ ...(tlsOptions as tls.ConnectionOptions), socket, servername }));
+        // Truthy fallback, as hpa 5 (`agent.js:124`): Node sets servername '' for an IP origin.
+        // An IP is never sent as SNI: RFC 6066 forbids it, Node 22 warns (DEP0123) and Node 26
+        // throws. Omitting servername alone would skip the certificate identity check (measured),
+        // so an IP goes in `host`, which names the identity to check and dials nothing over a
+        // supplied socket. A hostname is sent as today.
+        const chosen = (options as { servername?: string }).servername || originHost;
+        let upgradeOptions: tls.ConnectionOptions;
+        if (net.isIP(chosen) !== 0) {
+          delete tlsOptions.servername;
+          upgradeOptions = { ...(tlsOptions as tls.ConnectionOptions), socket, host: originHost };
+        } else {
+          upgradeOptions = { ...(tlsOptions as tls.ConnectionOptions), socket, servername: chosen };
+        }
+        let upgraded: tls.TLSSocket;
+        try {
+          upgraded = tls.connect(upgradeOptions);
+        } catch (thrown) {
+          // A synchronous throw here would escape the socket handler as an uncaught exception.
+          // Keep a string code (G138), never the message: Node's names the origin.
+          const code = (thrown as { code?: unknown } | null)?.code;
+          socket.on('error', () => undefined);
+          socket.destroy();
+          settle(
+            Object.assign(
+              new Error('TLS upgrade to the origin failed'),
+              typeof code === 'string' ? { code } : {}
+            )
+          );
+          return;
+        }
+        settle(null, upgraded);
         return;
       }
 
