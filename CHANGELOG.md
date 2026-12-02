@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A forecast whose earlier steps run long now falls back to MET Norway instead of timing out.** On `auto`, when NOAA turns a point away (or Open-Meteo's own retries run long) and Open-Meteo then stops responding, the forecast used to wait until the tool's time budget was spent, and MET Norway had no time left to answer. The cascade now ends its NOAA and Open-Meteo attempts 8 seconds before that budget, so MET Norway gets the last part of it when time remains for the forecast section (at least about 4 seconds even after a retry pause). A NOAA forecast that is still loading when that slice starts is answered by MET Norway too, with the note `NOAA did not answer in time; showing MET Norway model data instead.` The same applies to the forecast section of `get_weather_summary`, but the reserve does not share time out across its sections: an earlier section can spend the budget first. If MET Norway also fails, you see the NOAA or Open-Meteo error, as before. Every forecast that NOAA or Open-Meteo answers before those last seconds is unchanged; one that would only have answered inside them is now cut, so if MET Norway is down at the same moment, the call returns an error where it used to answer late. (`src/utils/toolBudget.ts`, `src/handlers/forecastHandler.ts`)
+
 ## [1.54.6] - 2026-12-02
 
 On Node 26, a server configured with an HTTPS proxy stopped as soon as it made a request to an upstream addressed by an IP address rather than a host name, because Node 26 no longer accepts an IP address as the TLS server name that the proxy tunnel passed it. This release fixes the tunnel without weakening the certificate check, and puts Node 26 back into the tested versions. Every upstream the server ships with is addressed by host name, so a default install was not affected.

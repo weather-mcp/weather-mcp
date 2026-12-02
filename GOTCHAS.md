@@ -8545,6 +8545,22 @@ acis-fixed-errors diff review (2026-11-30).
 
 ---
 
+## G200 — Moving a deadline earlier turns a slow success into a timeout, and the existing fallback guards may propagate it
+
+**Trigger:** shortening any step's deadline inside a tool call: `runWithToolBudgetReserve`, a smaller per-request `timeout`, or a new nested budget around a step that a fallback `catch` wraps.
+
+**Rule:** before shortening a step, list what the step's `catch` does with the class its timeout produces (`ECONNABORTED` → `ServiceUnavailableError` in NOAA and Open-Meteo). If the guard propagates that class, the shorter deadline converts a request that used to succeed late into a user-visible error. Give the cut its own branch (answer from the step the deadline was moved for), gated on the deadline being the reason (`causeCode === 'ECONNABORTED'` **and** the remainder at or below the reserve), so an ordinary early timeout keeps its old contract. Write a test that a slow-but-successful request on `main` is still answered on the branch. **A timeout code plus a later clock reading does not identify which deadline fired:** the seam's timer is armed with `Math.ceil(remaining)` on libuv's loop-cached clock while the budget reads `performance.now`, so a reserve-cut timer can be caught with a fraction of a millisecond more than the reserve left. Compare with a named slack (`METNO_RESERVE_CUT_SLACK_MS`, `bb5b6da`), and test both sides of the boundary.
+
+**Why:** the forecast cascade's reserve (row 161) cut a NOAA forecast that took 50 s on `main` at 47 s. NOAA's reject guard falls back only on `DataNotFoundError` / `InvalidLocationError`, so the cut timeout propagated as a 503 where `main` served NOAA. The design's cost section named only garnish loss; the triage found it.
+
+**Evidence:** forecast-cascade-budget-reserve triage `codex-R2`; fixed in T2 (`5e509b8`, `metnoAfterReserveCutNoaa`, test case 11), 2026-12-02.
+
+**Verify:** `grep -n "metnoAfterReserveCutNoaa" src/handlers/forecastHandler.ts` shows the branch called in the NOAA catch before the reject guard.
+
+**Status:** active. Related: [G154], [G195].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

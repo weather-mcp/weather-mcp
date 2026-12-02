@@ -81,7 +81,13 @@ import type {
   EnsembleSpreadResult,
   EnsembleDay,
 } from '../utils/ensembleSpread.js';
-import { DataNotFoundError, InvalidLocationError, isRetryableError } from '../errors/ApiError.js';
+import {
+  DataNotFoundError,
+  InvalidLocationError,
+  ServiceUnavailableError,
+  isRetryableError
+} from '../errors/ApiError.js';
+import { remainingToolBudgetMs, runWithToolBudgetReserve } from '../utils/toolBudget.js';
 import { MetnoService } from '../services/metno.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
 import {
@@ -117,6 +123,57 @@ const METNO_FALLBACK_NOTE =
  */
 const NOAA_REJECT_METNO_FALLBACK_NOTE =
   '*NOAA does not cover this location and Open-Meteo is not responding; showing MET Norway model data instead.*';
+
+/**
+ * Note shown when an auto-routed NOAA forecast was still loading when the
+ * budget reserve began, and MET Norway answered in the reserve instead.
+ *
+ * NOAA covers this point; it did not answer in time. Never "does not cover":
+ * that would be false here. Same register as the notes above.
+ */
+const NOAA_SLOW_METNO_FALLBACK_NOTE =
+  '*NOAA did not answer in time; showing MET Norway model data instead.*';
+
+/**
+ * The last slice of an `auto` forecast's tool budget, kept for MET Norway.
+ *
+ * The cascade's NOAA attempt (with the `/points` request it shares with the
+ * discussion) and its Open-Meteo attempt each run under this reserve
+ * (`underMetnoReserve`), so each ends this long before the tool budget and
+ * met.no, the last step, starts with this slice left. Both reserves come from the dispatch's deadline, so the two attempts
+ * end at the same instant whatever time each starts.
+ *
+ * Evidence. One uncached met.no request to `/complete` (the endpoint
+ * `METNO_FORECAST_URL` names), with no If-Modified-Since, measured 2026-12-02
+ * from the workstation at 6 points: 0.37-0.51 s and 4.7-5.9 KB on the wire
+ * with gzip (axios's default); 0.60 s and 63-89 KB decoded with identity. The
+ * worst single backoff sleep that can overrun the nested deadline is 4 s (full
+ * jitter on `2^2 x 1000`, `openmeteo.ts` and `noaa.ts` retry ladders; neither
+ * reads the budget). So met.no starts with at least 4 s in the worst case, over
+ * 6x the slowest measured request. At dispatch the nested remainder is 47 s,
+ * above the default 30 s per-request deadline, so no first request moves.
+ *
+ * One consequence: an operator with `API_TIMEOUT_MS` above 47 000 sees the
+ * cascade's first request clamped by up to 8 s, because the budget less the
+ * reserve is below the request's own timeout.
+ *
+ * Revisit when a logged `fell back to MET Norway` still fails at the deadline.
+ */
+export const METNO_BUDGET_RESERVE_MS = 8_000;
+
+/**
+ * Slack on the reserve-cut test in `metnoAfterReserveCutNoaa` (triage
+ * codex-DR-2). A request deadline clamped to the reserve arms a
+ * `Math.ceil(remaining)` ms timer (`httpDeadline.ts`) on libuv's loop-cached
+ * clock, while `remainingToolBudgetMs()` reads `performance.now` exactly. The
+ * timer can therefore fire a fraction of a millisecond early, and the catch
+ * then reads a remainder just above the reserve (8000.x). Without slack that
+ * reserve-cut NOAA timeout is classed as an early one and MET Norway is never
+ * asked. 1 s is far above timer granularity. A request's own timeout that
+ * fires within the slack of the cut is also "NOAA did not answer in time", so
+ * MET Norway answering it is the intended result, not a widened contract.
+ */
+export const METNO_RESERVE_CUT_SLACK_MS = 1_000;
 
 /**
  * Insert a note line directly under the output's top heading (first line),
@@ -499,8 +556,13 @@ export async function handleGetForecast(
   // concurrent cold calls would each miss the cache. Every other path leaves the
   // discussion to make its own garnish request.
   const noaaPrimary = useNOAA && granularity !== 'minutely' && !ensemble_spread && !compare_models;
+  // The forecast's own `/points` request, so it runs under the same reserve as
+  // the NOAA attempt that awaits it (triage codex-R1); the discussion below
+  // stays outside the reserve, as garnish.
   const sharedPointsPromise =
-    include_discussion && noaaPrimary ? noaaService.getPointData(latitude, longitude) : undefined;
+    include_discussion && noaaPrimary
+      ? underMetnoReserve(requestedSource, metnoService, () => noaaService.getPointData(latitude, longitude))
+      : undefined;
   const discussionPromise = include_discussion
     ? resolveForecastDiscussion(noaaService, resolved, latitude, longitude, prefs, sharedPointsPromise)
     : undefined;
@@ -586,68 +648,93 @@ export async function handleGetForecast(
       );
     } else if (useNOAA) {
       try {
-        result = await formatNOAAForecast(
-          noaaService,
-          openMeteoService,
-          nceiService,
-          latitude,
-          longitude,
-          days,
-          granularity,
-          include_precipitation_probability,
-          include_severe_weather,
-          include_normals,
-          include_astronomy,
-          prefs,
-          detail,
-          acisService,
-          sharedPointsPromise,
-          thermalStress
+        // Only the NOAA attempt runs under the reserve. The catch below, and the
+        // Open-Meteo attempt it starts, run on the dispatch's budget, so the two
+        // attempts are siblings that end at the same instant, never nested.
+        result = await underMetnoReserve(requestedSource, metnoService, () =>
+          formatNOAAForecast(
+            noaaService,
+            openMeteoService,
+            nceiService,
+            latitude,
+            longitude,
+            days,
+            granularity,
+            include_precipitation_probability,
+            include_severe_weather,
+            include_normals,
+            include_astronomy,
+            prefs,
+            detail,
+            acisService,
+            sharedPointsPromise,
+            thermalStress
+          )
         );
       } catch (error) {
-        // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
-        // all sit inside them), so auto-routed points NOAA rejects fall back to
-        // Open-Meteo instead of erroring. NOAA maps the coverage 404 ("Unable to
-        // provide data for requested point") to DataNotFoundError and other 4xx
-        // to InvalidLocationError — both are non-retryable "NOAA can't serve
-        // this request" failures, so both fall back. Transient failures
-        // (RateLimitError, ServiceUnavailableError, network) still propagate,
-        // and explicit source="noaa" keeps its error contract.
-        if (
-          requestedSource !== 'auto' ||
-          !(error instanceof DataNotFoundError || error instanceof InvalidLocationError)
-        ) {
-          throw error;
-        }
-        logger.warn('NOAA rejected auto-routed location; falling back to Open-Meteo', {
-          ...redactCoordinatesForLogging(latitude, longitude),
-          fallback: true
-        });
-        // The same guarded call as the Open-Meteo arm below, so a transient
-        // Open-Meteo failure here reaches MET Norway too. One note, naming
-        // whoever actually served: `NOAA_FALLBACK_NOTE` says Open-Meteo data is
-        // shown, which would be false above a met.no render.
-        const served = await openMeteoWithMetnoFallback({
-          openMeteoService,
-          nceiService,
+        // The reserve cut a NOAA forecast that was still loading (triage
+        // codex-R2): NOAA covers this point, it did not answer in time. Answer
+        // from MET Norway on the dispatch's budget. The remainder test tells
+        // this from an ordinary NOAA timeout early in the call, which keeps
+        // its error contract below.
+        const slowNoaa = await metnoAfterReserveCutNoaa(
+          error,
+          requestedSource,
+          metnoService,
           latitude,
           longitude,
           days,
           granularity,
           include_precipitation_probability,
-          include_normals,
-          include_astronomy,
-          prefs,
-          detail,
-          acisService,
-          thermalStress,
-          metnoService,
-          requestedSource
-        });
-        result = served.result;
-        const note = served.servedBy === 'metno' ? NOAA_REJECT_METNO_FALLBACK_NOTE : NOAA_FALLBACK_NOTE;
-        if (result.content.length > 0 && result.content[0]?.type === 'text' && result.content[0].text) {
-          result.content[0].text = insertNoteAfterHeading(result.content[0].text, note);
+          prefs
+        );
+        if (slowNoaa) {
+          result = slowNoaa;
+        } else {
+          // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
+          // all sit inside them), so auto-routed points NOAA rejects fall back to
+          // Open-Meteo instead of erroring. NOAA maps the coverage 404 ("Unable to
+          // provide data for requested point") to DataNotFoundError and other 4xx
+          // to InvalidLocationError — both are non-retryable "NOAA can't serve
+          // this request" failures, so both fall back. Transient failures
+          // (RateLimitError, ServiceUnavailableError, network) still propagate,
+          // and explicit source="noaa" keeps its error contract.
+          if (
+            requestedSource !== 'auto' ||
+            !(error instanceof DataNotFoundError || error instanceof InvalidLocationError)
+          ) {
+            throw error;
+          }
+          logger.warn('NOAA rejected auto-routed location; falling back to Open-Meteo', {
+            ...redactCoordinatesForLogging(latitude, longitude),
+            fallback: true
+          });
+          // The same guarded call as the Open-Meteo arm below, so a transient
+          // Open-Meteo failure here reaches MET Norway too. One note, naming
+          // whoever actually served: `NOAA_FALLBACK_NOTE` says Open-Meteo data is
+          // shown, which would be false above a met.no render.
+          const served = await openMeteoWithMetnoFallback({
+            openMeteoService,
+            nceiService,
+            latitude,
+            longitude,
+            days,
+            granularity,
+            include_precipitation_probability,
+            include_normals,
+            include_astronomy,
+            prefs,
+            detail,
+            acisService,
+            thermalStress,
+            metnoService,
+            requestedSource
+          });
+          result = served.result;
+          const note = served.servedBy === 'metno' ? NOAA_REJECT_METNO_FALLBACK_NOTE : NOAA_FALLBACK_NOTE;
+          if (result.content.length > 0 && result.content[0]?.type === 'text' && result.content[0].text) {
+            result.content[0].text = insertNoteAfterHeading(result.content[0].text, note);
+          }
         }
       }
     } else {
@@ -1263,6 +1350,87 @@ interface OpenMeteoWithMetnoFallbackContext {
 }
 
 /**
+ * Run one cascade attempt under the MET Norway budget reserve, when met.no is
+ * the step after it: an `auto` request on a server with `metnoService` wired.
+ * Otherwise `fn` runs on the budget it already has, exactly as before.
+ *
+ * Every arm that reaches this is daily or hourly: the seasonal, minutely,
+ * ensemble and comparison arms return earlier in `handleGetForecast` and have
+ * no met.no step, so no granularity test is needed here.
+ */
+function underMetnoReserve<T>(
+  requestedSource: string,
+  metnoService: MetnoService | undefined,
+  fn: () => Promise<T>
+): Promise<T> {
+  return requestedSource === 'auto' && metnoService
+    ? runWithToolBudgetReserve(METNO_BUDGET_RESERVE_MS, fn)
+    : fn();
+}
+
+/**
+ * MET Norway's answer when the reserve cut a NOAA forecast that was still
+ * loading (triage codex-R2), or `undefined` when this is not that case.
+ *
+ * The case is an `auto` request with met.no wired, a NOAA
+ * `ServiceUnavailableError` from the request deadline (`causeCode`
+ * `ECONNABORTED`), and no more than the reserve (plus
+ * `METNO_RESERVE_CUT_SLACK_MS`) left on the dispatch's budget.
+ * A NOAA timeout with more time left is an ordinary failure and keeps its error
+ * contract. Runs on the caller's budget, never under a reserve. If met.no fails
+ * too, the **NOAA error** propagates unchanged and met.no's text never surfaces.
+ */
+async function metnoAfterReserveCutNoaa(
+  noaaError: unknown,
+  requestedSource: string,
+  metnoService: MetnoService | undefined,
+  latitude: number,
+  longitude: number,
+  days: number,
+  granularity: 'daily' | 'hourly',
+  include_precipitation_probability: boolean,
+  prefs: UnitPreferences
+): Promise<{ content: Array<{ type: string; text: string }> } | undefined> {
+  if (
+    requestedSource !== 'auto' ||
+    !metnoService ||
+    !(noaaError instanceof ServiceUnavailableError) ||
+    noaaError.causeCode !== 'ECONNABORTED'
+  ) {
+    return undefined;
+  }
+  const remaining = remainingToolBudgetMs();
+  if (remaining === undefined || remaining > METNO_BUDGET_RESERVE_MS + METNO_RESERVE_CUT_SLACK_MS) {
+    return undefined;
+  }
+
+  let fallback: { content: Array<{ type: string; text: string }> };
+  try {
+    fallback = await formatMetnoForecast(
+      metnoService,
+      latitude,
+      longitude,
+      days,
+      granularity,
+      include_precipitation_probability,
+      prefs
+    );
+  } catch {
+    throw noaaError;
+  }
+
+  // Logged after met.no served, in the shape of the Open-Meteo fallback's warn.
+  logger.warn('NOAA did not answer in time; fell back to MET Norway', {
+    ...redactCoordinatesForLogging(latitude, longitude),
+    fallback: true
+  });
+  if (fallback.content.length > 0 && fallback.content[0]?.type === 'text' && fallback.content[0].text) {
+    fallback.content[0].text = insertNoteAfterHeading(fallback.content[0].text, NOAA_SLOW_METNO_FALLBACK_NOTE);
+  }
+  return fallback;
+}
+
+/**
  * The one guarded Open-Meteo forecast call, shared by the Open-Meteo arm and
  * the NOAA-reject arm of `handleGetForecast`, so both answer the same
  * Open-Meteo failure the same way. On a transient failure of an `auto` request
@@ -1292,20 +1460,24 @@ async function openMeteoWithMetnoFallback(
     requestedSource
   } = ctx;
   try {
-    const result = await formatOpenMeteoForecast(
-      openMeteoService,
-      nceiService,
-      latitude,
-      longitude,
-      days,
-      granularity,
-      include_precipitation_probability,
-      include_normals,
-      include_astronomy,
-      prefs,
-      detail,
-      acisService,
-      thermalStress
+    // Only the Open-Meteo attempt runs under the reserve; met.no below runs on
+    // the caller's budget and so starts with the reserved slice left.
+    const result = await underMetnoReserve(requestedSource, metnoService, () =>
+      formatOpenMeteoForecast(
+        openMeteoService,
+        nceiService,
+        latitude,
+        longitude,
+        days,
+        granularity,
+        include_precipitation_probability,
+        include_normals,
+        include_astronomy,
+        prefs,
+        detail,
+        acisService,
+        thermalStress
+      )
     );
     return { result, servedBy: 'openmeteo' };
   } catch (error) {

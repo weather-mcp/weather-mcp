@@ -41,7 +41,10 @@ attempt.
 All the requests of one tool call share one budget of `max(API_TIMEOUT_MS, 55 s)`,
 counted from the moment the tool is called. This is 55 seconds at the default,
 under the 60 seconds an MCP client usually waits. A request gets the smaller of
-its own timeout and what is left. Once the budget is spent, each further request
+its own timeout and what is left. `get_forecast` on `auto` is the one exception:
+its NOAA and Open-Meteo attempts end 8 seconds early, so MET Norway can still
+answer in the time that remains (see
+[Open-Meteo API Errors](#open-meteo-api-errors)). Once the budget is spent, each further request
 fails at once with that service's timed-out message, the same text as a request
 that timed out on its own, because at the tool's level it did. For example, behind
 a proxy that never answers, `get_alerts` in the US answers at 55 s with:
@@ -138,7 +141,11 @@ For more information:
 You see this message for every failure to connect: an unreachable host or
 network, a refused or dropped connection, or a temporary DNS failure. It comes
 after the retries described at the top of this section. A request that reaches
-its deadline shows the same message without a retry. Possible causes are a problem with your own
+its deadline shows the same message without a retry. For `get_forecast` on `auto`, a NOAA
+forecast that is still loading when the last 8 seconds of the tool's time budget start is
+answered by MET Norway instead, with the note `NOAA did not answer in time; showing MET Norway
+model data instead.` A NOAA timeout earlier in the call, or a MET Norway failure after it,
+shows this message. Possible causes are a problem with your own
 internet connection or DNS, or an outage at NOAA. Check your connection, then
 the planned-outages page: https://weather-gov.github.io/api/planned-outages
 
@@ -199,10 +206,13 @@ logged once to stderr with the error class only.
 **`get_forecast` outside the US does not show most of these.** A transient
 Open-Meteo failure — a 5xx, a rate limit, a timeout, or a network failure, after
 its own retries are spent — is answered by MET Norway instead, and you get a
-forecast rather than an error. A request that reaches its deadline is not retried, so the
-fallback fires at the deadline rather than after four of them; a connection that times out
-while it opens is retried first. The messages below are what you see when that
-fallback does not apply or does not help:
+forecast rather than an error. A request that reaches its deadline is not retried, and a
+connection that times out while it opens is retried first. On `auto`, the Open-Meteo attempt
+ends 8 seconds before the tool's time budget does, so MET Norway still has the last part of it
+when time remains for the forecast section: usually those 8 seconds, and at least about 4 seconds
+when a retry pause runs past the cut. In `get_weather_summary`, an earlier section can
+spend the budget first; the reserve does not share time out across sections. The messages
+below are what you see when that fallback does not apply or does not help:
 
 - **Another tool asked.** Only `get_forecast` (and the forecast section of
   `get_weather_summary`) has this fallback. `get_historical_weather`,
