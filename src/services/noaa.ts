@@ -26,6 +26,7 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
+import { markNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import {
@@ -406,6 +407,20 @@ export class NOAAService {
   }
 
   /**
+   * A request made after the point resolved: the grid forecast, the hourly forecast or a station's
+   * observations. A failure is marked (`markNoaaProductFailure`) and rethrown as the same object, so
+   * a fallback arm can tell it from a coverage rejection. Never used for the point or station lookups.
+   */
+  private async productRequest<T>(url: string): Promise<T> {
+    try {
+      return await this.makeRequest<T>(url);
+    } catch (error) {
+      markNoaaProductFailure(error);
+      throw error;
+    }
+  }
+
+  /**
    * Get cache statistics
    */
   getCacheStats() {
@@ -514,14 +529,14 @@ export class NOAAService {
         return cached as ForecastResponse;
       }
 
-      const result = await this.makeRequest<ForecastResponse>(url);
+      const result = await this.productRequest<ForecastResponse>(url);
 
       // Cache with forecast TTL (2 hours)
       this.cache.set(cacheKey, result, CacheConfig.ttl.forecast);
       return result;
     }
 
-    return this.makeRequest<ForecastResponse>(url);
+    return this.productRequest<ForecastResponse>(url);
   }
 
   /**
@@ -538,14 +553,14 @@ export class NOAAService {
         return cached as ForecastResponse;
       }
 
-      const result = await this.makeRequest<ForecastResponse>(url);
+      const result = await this.productRequest<ForecastResponse>(url);
 
       // Cache with forecast TTL (2 hours) - hourly forecasts update at same rate as daily
       this.cache.set(cacheKey, result, CacheConfig.ttl.forecast);
       return result;
     }
 
-    return this.makeRequest<ForecastResponse>(url);
+    return this.productRequest<ForecastResponse>(url);
   }
 
   /**
@@ -689,7 +704,7 @@ export class NOAAService {
         return cached as ObservationCollectionResponse;
       }
 
-      const result = await this.makeRequest<ObservationCollectionResponse>(url);
+      const result = await this.productRequest<ObservationCollectionResponse>(url);
 
       // Smart TTL from the END of the range; a query with no end is open-ended
       // to now and never final
@@ -698,7 +713,7 @@ export class NOAAService {
       return result;
     }
 
-    return this.makeRequest<ObservationCollectionResponse>(url);
+    return this.productRequest<ObservationCollectionResponse>(url);
   }
 
   /**

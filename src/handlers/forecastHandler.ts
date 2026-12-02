@@ -89,6 +89,7 @@ import {
 } from '../errors/ApiError.js';
 import { remainingToolBudgetMs, runWithToolBudgetReserve } from '../utils/toolBudget.js';
 import { MetnoService } from '../services/metno.js';
+import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
 import {
   NOWCAST_MODELS,
@@ -133,6 +134,31 @@ const NOAA_REJECT_METNO_FALLBACK_NOTE =
  */
 const NOAA_SLOW_METNO_FALLBACK_NOTE =
   '*NOAA did not answer in time; showing MET Norway model data instead.*';
+
+/**
+ * Note shown when an auto-routed point resolved at NOAA (`/points` answered)
+ * but its forecast request then failed with a 404 or other 4xx, and Open-Meteo
+ * answered instead.
+ *
+ * The point resolved, so NOAA covers it: the coverage note would be a false
+ * claim here (G53). Names who failed and who answered, in the register of the
+ * notes above. Chosen only when `NOAAService` marked the error as a product
+ * failure (`src/utils/noaaProductFailure.ts`).
+ */
+const NOAA_PRODUCT_FAILURE_NOTE =
+  '*NOAA could not provide its forecast for this location; showing Open-Meteo model data instead.*';
+
+/**
+ * Note shown when NOAA's forecast failed after the point resolved, as
+ * `NOAA_PRODUCT_FAILURE_NOTE`, and MET Norway answered because Open-Meteo
+ * failed transiently too.
+ *
+ * One note naming both steps, for the reason `NOAA_REJECT_METNO_FALLBACK_NOTE`
+ * gives; never the coverage claim, for the reason `NOAA_PRODUCT_FAILURE_NOTE`
+ * gives.
+ */
+const NOAA_PRODUCT_FAILURE_METNO_NOTE =
+  '*NOAA could not provide its forecast for this location and Open-Meteo is not responding; showing MET Norway model data instead.*';
 
 /**
  * The last slice of an `auto` forecast's tool budget, kept for MET Norway.
@@ -699,15 +725,25 @@ export async function handleGetForecast(
           // this request" failures, so both fall back. Transient failures
           // (RateLimitError, ServiceUnavailableError, network) still propagate,
           // and explicit source="noaa" keeps its error contract.
+          //
+          // An error NOAAService marked (`isNoaaProductFailure`) is a product
+          // failure, not a coverage rejection: `/points` resolved and the
+          // forecast request after it failed with a 404 or other 4xx. It falls
+          // back the same way, under the same gate, but its note says NOAA could
+          // not provide its forecast — the point resolved, so the coverage note
+          // would be false (G53). The log line keeps its text and gains
+          // `noaaStage: 'product'`; an unmarked error logs exactly what it did.
           if (
             requestedSource !== 'auto' ||
             !(error instanceof DataNotFoundError || error instanceof InvalidLocationError)
           ) {
             throw error;
           }
+          const productFailure = isNoaaProductFailure(error);
           logger.warn('NOAA rejected auto-routed location; falling back to Open-Meteo', {
             ...redactCoordinatesForLogging(latitude, longitude),
-            fallback: true
+            fallback: true,
+            ...(productFailure ? { noaaStage: 'product' } : {})
           });
           // The same guarded call as the Open-Meteo arm below, so a transient
           // Open-Meteo failure here reaches MET Norway too. One note, naming
@@ -731,7 +767,9 @@ export async function handleGetForecast(
             requestedSource
           });
           result = served.result;
-          const note = served.servedBy === 'metno' ? NOAA_REJECT_METNO_FALLBACK_NOTE : NOAA_FALLBACK_NOTE;
+          const note = productFailure
+            ? (served.servedBy === 'metno' ? NOAA_PRODUCT_FAILURE_METNO_NOTE : NOAA_PRODUCT_FAILURE_NOTE)
+            : (served.servedBy === 'metno' ? NOAA_REJECT_METNO_FALLBACK_NOTE : NOAA_FALLBACK_NOTE);
           if (result.content.length > 0 && result.content[0]?.type === 'text' && result.content[0].text) {
             result.content[0].text = insertNoteAfterHeading(result.content[0].text, note);
           }

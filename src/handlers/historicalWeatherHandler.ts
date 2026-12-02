@@ -26,6 +26,7 @@ import { resolveStormReportsSection } from './stormReportsSection.js';
 import { formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import type { TemperatureUnit } from '../config/units.js';
 import {
   DEGREE_DAY_BASE,
@@ -38,6 +39,18 @@ import {
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
 const NOAA_FALLBACK_NOTE =
   '*NOAA does not cover this location; showing Open-Meteo model data instead.*';
+
+/**
+ * Note shown when a recent-date point resolved at NOAA (`/points` and the
+ * station list answered) but the observations request then failed with a 404
+ * or other 4xx, and the Open-Meteo archive answered instead.
+ *
+ * The point resolved, so NOAA covers it: the coverage note would be a false
+ * claim here (G53). Chosen only when `NOAAService` marked the error as a
+ * product failure (`src/utils/noaaProductFailure.ts`).
+ */
+const NOAA_OBSERVATIONS_FAILURE_NOTE =
+  '*NOAA could not provide its observations for this location; showing Open-Meteo model data instead.*';
 
 /**
  * Insert a note line directly under the output's top heading (first line),
@@ -403,14 +416,22 @@ export async function handleGetHistoricalWeather(
       // DataNotFoundError and other 4xx to InvalidLocationError; both are
       // non-retryable "NOAA can't serve this request" failures. Transient
       // failures (RateLimitError, ServiceUnavailableError, network) propagate.
+      //
+      // An error NOAAService marked (`isNoaaProductFailure`) is a product
+      // failure, not a coverage rejection: the point resolved and the
+      // observations request failed. It falls back the same way, but its note
+      // says NOAA could not provide its observations (G53), and the log line
+      // gains `noaaStage: 'product'`; an unmarked error logs exactly what it did.
       if (!(error instanceof DataNotFoundError || error instanceof InvalidLocationError)) {
         throw error;
       }
+      const productFailure = isNoaaProductFailure(error);
       logger.warn('NOAA rejected recent-date historical location; falling back to Open-Meteo', {
         ...redactCoordinatesForLogging(latitude, longitude),
-        fallback: true
+        fallback: true,
+        ...(productFailure ? { noaaStage: 'product' } : {})
       });
-      return fetchFromOpenMeteo(NOAA_FALLBACK_NOTE);
+      return fetchFromOpenMeteo(productFailure ? NOAA_OBSERVATIONS_FAILURE_NOTE : NOAA_FALLBACK_NOTE);
     }
   };
 
