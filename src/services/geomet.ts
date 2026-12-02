@@ -24,6 +24,7 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache } from '../utils/cache.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { CacheConfig } from '../config/cache.js';
+import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 
 export interface GeoMetServiceConfig {
   baseURL?: string;
@@ -235,7 +236,7 @@ export class GeoMetService {
    * retried up to `maxRetries` times with exponential backoff and jitter; a
    * timeout and any other status are not. The decision is
    * `GeoMetRequestError.transient`, set once in `handleError` — the thrown
-   * message is never read.
+   * message is never read. A backoff the tool budget cannot fit is not taken: the ladder ends with the error it holds.
    * @private
    */
   private async makeRequest(bbox: string, retries = 0): Promise<GeoMetFeatureCollection> {
@@ -248,6 +249,7 @@ export class GeoMetService {
       if (retries < this.maxRetries && error instanceof GeoMetRequestError && error.transient) {
         const baseDelay = Math.pow(2, retries) * 1000;
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
+        if (!backoffFitsToolBudget(delay)) throw error;
         await new Promise(resolve => setTimeout(resolve, delay));
         return this.makeRequest(bbox, retries + 1);
       }
