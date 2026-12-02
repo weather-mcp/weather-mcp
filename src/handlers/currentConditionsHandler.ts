@@ -27,6 +27,7 @@ import {
   formatPrecipFromMm,
   formatPressureFromPa,
   formatTemperatureFromC,
+  convertTemperatureFromC,
   formatElevationFromM,
   convertWindFromMps,
   convertDistanceFromKm,
@@ -54,8 +55,10 @@ import {
   mpsToMph,
   knotsToMph,
   metersToMiles,
-  metersToFeet
+  metersToFeet,
+  extractValue
 } from '../utils/units.js';
+import { finiteOrNull } from '../utils/finiteSample.js';
 import {
   calculateWindChillF,
   getFrostbiteRisk,
@@ -95,7 +98,7 @@ import {
 } from '../utils/timezone.js';
 import { renderNormalsSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
-import type { ObservationResponse, StationResponse } from '../types/noaa.js';
+import type { ObservationResponse, QuantitativeValue, StationResponse } from '../types/noaa.js';
 
 interface CurrentConditionsArgs extends UnitArgs {
   latitude?: number;
@@ -363,9 +366,38 @@ function coldValueWhenUncomputed(
  * identical regardless of unit preferences), but any value echoed into the
  * output has to be shown in the caller's unit like every other temperature.
  */
-function formatFahrenheitInPrefs(valueF: number, prefs: UnitPreferences): string {
-  const shown = prefs.temperature === 'C' ? fahrenheitToCelsius(valueF) : valueF;
+function formatFahrenheitInPrefs(valueF: number, prefs: UnitPreferences): string | null {
+  // A value finite in °F can overflow on the way to °C, (f − 32) × 5 past
+  // Number.MAX_VALUE; `null` tells the caller to omit the line.
+  const shown = finiteOrNull(prefs.temperature === 'C' ? fahrenheitToCelsius(valueF) : valueF);
+  if (shown === null) return null;
   return `${Math.round(shown)}${temperatureLabel(prefs)}`;
+}
+
+/**
+ * The QuantitativeValue to hand `formatTemperatureQV`, or `undefined` when the
+ * value it would print is not finite, so the formatter takes its own absent
+ * path (`N/A`) and the caller can omit an optional line. Mirrors the
+ * formatter's arithmetic (a `degF` value goes through °C, then to the caller's
+ * unit), because a published °F value can overflow on that round trip.
+ */
+function displayableTemperatureQV(
+  qv: QuantitativeValue | undefined,
+  prefs: UnitPreferences
+): QuantitativeValue | undefined {
+  const value = extractValue(qv);
+  if (value === null) return qv;
+  const celsius = qv?.unitCode?.includes('degF') ? ((value - 32) * 5) / 9 : value;
+  return finiteOrNull(convertTemperatureFromC(celsius, prefs)) === null ? undefined : qv;
+}
+
+/**
+ * A Celsius value as display text in the caller's unit (`formatTemperatureFromC`'s
+ * form), or `null` when the converted value is not finite.
+ */
+function temperatureFromCText(celsius: number, prefs: UnitPreferences): string | null {
+  const shown = finiteOrNull(convertTemperatureFromC(celsius, prefs));
+  return shown === null ? null : formatTemperatureFromC(celsius, prefs);
 }
 
 /** The WBGT line's caveat when nothing says the full-sun assumption fails. */
@@ -429,8 +461,9 @@ function formatThermalStress(
     const roundedWindChillF = Math.round(effectiveWindChillF);
     if (roundedWindChillF <= DisplayThresholds.thermalStress.showFrostbiteAtWindChillF) {
       const risk = getFrostbiteRisk(roundedWindChillF);
-      if (risk) {
-        const shown = formatFahrenheitInPrefs(roundedWindChillF, prefs);
+      // Every basis omits the line when the value cannot be displayed (plan fact 4).
+      const shown = risk ? formatFahrenheitInPrefs(roundedWindChillF, prefs) : null;
+      if (risk && shown !== null) {
         let lead = '';
         let trail = '';
         switch (basis) {
@@ -461,12 +494,13 @@ function formatThermalStress(
       const roundedWbgtF = Math.round(wbgtF);
       if (roundedWbgtF >= DisplayThresholds.thermalStress.showWbgtF) {
         const category = getWbgtCategory(roundedWbgtF);
-        if (category) {
+        const shownWbgt = formatFahrenheitInPrefs(roundedWbgtF, prefs);
+        if (category && shownWbgt !== null) {
           // The band descriptions are written as standalone sentences; here
           // the clause follows a dash mid-sentence.
           const action = category.description.charAt(0).toLowerCase() + category.description.slice(1);
           const caveat = (sunExposure ? WBGT_SUN_CAVEATS[sunExposure] : undefined) ?? WBGT_FULL_SUN_CAVEAT;
-          output += `🥵 **Heat stress (${category.level}):** estimated WBGT ${formatFahrenheitInPrefs(roundedWbgtF, prefs)} — ${action} ${caveat}\n`;
+          output += `🥵 **Heat stress (${category.level}):** estimated WBGT ${shownWbgt} — ${action} ${caveat}\n`;
         }
       }
     }
@@ -600,13 +634,20 @@ async function formatNOAACurrentConditions(
   // strings shown to the user are formatted in the caller's preferred unit.
   const tempF = convertToFahrenheit(props.temperature.value, props.temperature.unitCode);
   if (tempF !== null) {
-    output += `**Temperature:** ${formatTemperatureQV(props.temperature, prefs)}\n`;
+    // A value whose display conversion overflows prints the formatter's own N/A.
+    output += `**Temperature:** ${formatTemperatureQV(displayableTemperatureQV(props.temperature, prefs), prefs)}\n`;
 
     // Show heat index when temperature is high and heat index is available
     if (props.heatIndex) {
       const heatIndexF = convertToFahrenheit(props.heatIndex.value, props.heatIndex.unitCode);
-      if (heatIndexF !== null && tempF > DisplayThresholds.temperature.showHeatIndex && heatIndexF > tempF) {
-        output += `**Feels Like (Heat Index):** ${formatTemperatureQV(props.heatIndex, prefs)}\n`;
+      const heatIndexShown = displayableTemperatureQV(props.heatIndex, prefs);
+      if (
+        heatIndexF !== null &&
+        heatIndexShown !== undefined &&
+        tempF > DisplayThresholds.temperature.showHeatIndex &&
+        heatIndexF > tempF
+      ) {
+        output += `**Feels Like (Heat Index):** ${formatTemperatureQV(heatIndexShown, prefs)}\n`;
       }
     }
 
@@ -620,8 +661,14 @@ async function formatNOAACurrentConditions(
       const windChillF = convertToFahrenheit(props.windChill.value, props.windChill.unitCode);
       if (windChillF !== null) {
         effectiveWindChillF = windChillF;
-        if (tempF < DisplayThresholds.temperature.showWindChill && windChillF < tempF) {
-          output += `**Feels Like (Wind Chill):** ${formatTemperatureQV(props.windChill, prefs)}\n`;
+        // The band input stays the published value; only the line needs a displayable one.
+        const windChillShown = displayableTemperatureQV(props.windChill, prefs);
+        if (
+          windChillShown !== undefined &&
+          tempF < DisplayThresholds.temperature.showWindChill &&
+          windChillF < tempF
+        ) {
+          output += `**Feels Like (Wind Chill):** ${formatTemperatureQV(windChillShown, prefs)}\n`;
           windChillLineShown = true;
         }
       }
@@ -1554,14 +1601,23 @@ async function formatMetarCurrentConditions(
 
   // --- Measurements (D6 units). Absent fields are omitted, never blanked:
   // wgst appears in 14% of reports and wxString in 8%, so sparse is normal.
+  // A value whose display conversion overflows is omitted like an absent one;
+  // the thermal inputs below read the measurements, not the display text.
+  const dewpText =
+    obs.dewp != null && Number.isFinite(obs.dewp) ? temperatureFromCText(obs.dewp, prefs) : null;
   if (obs.temp != null && Number.isFinite(obs.temp)) {
-    const extras: string[] = [];
-    if (obs.dewp != null && Number.isFinite(obs.dewp)) {
-      extras.push(`dew point ${formatTemperatureFromC(obs.dewp, prefs)}`);
-      extras.push(`humidity ${relativeHumidityFromDewpoint(obs.temp, obs.dewp)}%`);
+    const tempText = temperatureFromCText(obs.temp, prefs);
+    if (tempText !== null) {
+      const extras: string[] = [];
+      if (obs.dewp != null && Number.isFinite(obs.dewp)) {
+        if (dewpText !== null) extras.push(`dew point ${dewpText}`);
+        extras.push(`humidity ${relativeHumidityFromDewpoint(obs.temp, obs.dewp)}%`);
+      }
+      output += `**Temperature:** ${tempText}`;
+      output += extras.length > 0 ? ` (${extras.join(', ')})\n` : `\n`;
+    } else if (dewpText !== null) {
+      output += `**Dew Point:** ${dewpText}\n`;
     }
-    output += `**Temperature:** ${formatTemperatureFromC(obs.temp, prefs)}`;
-    output += extras.length > 0 ? ` (${extras.join(', ')})\n` : `\n`;
 
     // Thermal stress, computed from the METAR itself in fixed native units (G69:
     // the shared renderer converts only for display): air temperature and dew
@@ -1591,8 +1647,8 @@ async function formatMetarCurrentConditions(
       computedWindChillF !== null ? 'windChill' : windMph !== null ? 'airTempCalm' : 'airTempNoWind',
       wbgtSunExposure({ sunUp: metarSunUp, overcast: metarOvercast })
     );
-  } else if (obs.dewp != null && Number.isFinite(obs.dewp)) {
-    output += `**Dew Point:** ${formatTemperatureFromC(obs.dewp, prefs)}\n`;
+  } else if (dewpText !== null) {
+    output += `**Dew Point:** ${dewpText}\n`;
   }
 
   // Wind: knots natively, so kt -> m/s -> the caller's unit.
