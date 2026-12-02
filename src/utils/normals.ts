@@ -17,7 +17,7 @@ import { temperatureLabel, precipitationLabel } from './unitFormat.js';
 import type { OpenMeteoService } from '../services/openmeteo.js';
 import type { NCEIService } from '../services/ncei.js';
 import { NceiTokenRejectedError } from '../services/ncei.js';
-import { logger, redactCoordinatesForLogging } from './logger.js';
+import { logger, redactCoordinatesForLogging, describeErrorForLogging } from './logger.js';
 import { isInUS } from './geography.js';
 import { DataNotFoundError } from '../errors/ApiError.js';
 import { MONTH_NAMES } from './records.js';
@@ -490,7 +490,13 @@ export async function getClimateNormals(
           ...redactCoordinatesForLogging(latitude, longitude),
           month,
           day,
-          error: (error as Error).message
+          ...describeErrorForLogging(error),
+          // NCEI's mapper wraps a transport failure as ServiceUnavailableError and keeps the
+          // axios code as causeCode; keep it here so a timeout is not just a generic class.
+          ...(typeof (error as { code?: unknown }).code !== 'string' &&
+          typeof (error as { causeCode?: unknown }).causeCode === 'string'
+            ? { code: (error as { causeCode: string }).causeCode }
+            : {})
         });
       }
     }

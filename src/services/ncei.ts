@@ -436,11 +436,13 @@ export class NCEIService {
     }
 
     if (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT') {
-      throw new ServiceUnavailableError('NCEI', 'Request timed out');
+      // Only the checked transport code rides along (as causeCode), never the axios error
+      // itself: its text and config can carry the request URL, and the token is in the query.
+      throw new ServiceUnavailableError('NCEI', 'Request timed out', Object.assign(new Error(), { code: e.code }));
     }
 
     if (isConnectionFailureCode(e.code)) {
-      throw new ServiceUnavailableError('NCEI', 'Unable to connect to NCEI API');
+      throw new ServiceUnavailableError('NCEI', 'Unable to connect to NCEI API', Object.assign(new Error(), { code: e.code }));
     }
 
     throw new ServiceUnavailableError('NCEI', e.message || 'Unknown error occurred');
