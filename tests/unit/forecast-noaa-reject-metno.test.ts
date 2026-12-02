@@ -231,6 +231,7 @@ function expectCombinedNoteRender(text: string): void {
   expect(text.startsWith('# Weather Forecast')).toBe(true);
   const headingEnd = text.indexOf('\n');
   expect(text.indexOf(NOAA_REJECT_METNO_FALLBACK_NOTE)).toBe(headingEnd + 2);
+  expect(text.split(NOAA_REJECT_METNO_FALLBACK_NOTE).length - 1).toBe(1);
   expect(text).toContain(METNO_ATTRIBUTION);
   expect(text).not.toContain(NOAA_FALLBACK_NOTE);
   expect(text).not.toContain(METNO_FALLBACK_NOTE);
@@ -433,7 +434,7 @@ describe('handleGetWeatherSummary — NOAA-rejected point reaches met.no (G19)',
     const text = textOf(await callSummary({ ...TORONTO }, fakes));
 
     expect(fakes.metno.getForecast).toHaveBeenCalledTimes(1);
-    expect(text).toContain(NOAA_REJECT_METNO_FALLBACK_NOTE);
+    expect(text.split(NOAA_REJECT_METNO_FALLBACK_NOTE).length - 1).toBe(1);
     expect(text).toContain(METNO_ATTRIBUTION);
     expect(text).not.toContain('## forecast (unavailable)');
     expect(text).not.toContain(NOAA_FALLBACK_NOTE);
