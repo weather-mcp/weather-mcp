@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.11] - 2026-12-02
+
 A maintenance release. Nothing the server returns changes. One test of the space-weather tool could time out when the whole suite ran on a busy machine, because it was the first to load the server; the server is now loaded before that test starts.
 
 ### Changed
@@ -3074,7 +3076,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.11...HEAD
+[1.54.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...v1.54.11
 [1.54.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...v1.54.10
 [1.54.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...v1.54.9
 [1.54.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...v1.54.8
