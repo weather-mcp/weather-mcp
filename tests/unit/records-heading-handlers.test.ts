@@ -292,17 +292,27 @@ const SITES: Array<[string, (f: Fixture) => Promise<string>]> = [
 
 const HEADING = '## 📊 Climate Context';
 
-function count(text: string, needle: string): number {
-  return text.split(needle).length - 1;
+// Headings and the records line are matched at a line start (G96): an
+// indented heading is a code block, not a section.
+const HEADING_LINE = /^## 📊 Climate Context$/gm;
+const RECORDS_LINE = /^\*\*Records for /m;
+
+function headingCount(text: string): number {
+  return (text.match(HEADING_LINE) ?? []).length;
+}
+
+function headingIndex(text: string): number {
+  return text.search(/^## 📊 Climate Context$/m);
 }
 
 describe.each(SITES)('%s', (_name, run) => {
   it('overflowing normals + working records: the records line gets its own heading', async () => {
     const text = await run({ normals: OVERFLOW, acisWorks: true });
     expect(text).not.toContain('**Normal ');
-    expect(count(text, HEADING)).toBe(1);
-    const h = text.indexOf(HEADING);
-    const r = text.indexOf('**Records for');
+    expect(headingCount(text)).toBe(1);
+    const h = headingIndex(text);
+    const r = text.search(RECORDS_LINE);
+    expect(h).toBeGreaterThanOrEqual(0);
     expect(r).toBeGreaterThan(h);
     const between = text.slice(h + HEADING.length, r);
     expect(between).not.toMatch(/^#{1,6} /m);
@@ -310,10 +320,11 @@ describe.each(SITES)('%s', (_name, run) => {
 
   it('ordinary normals: heading, then the normals, then the records', async () => {
     const text = await run({ normals: ORDINARY, acisWorks: true });
-    expect(count(text, HEADING)).toBe(1);
-    const h = text.indexOf(HEADING);
-    const n = text.indexOf('**Normal High:**');
-    const r = text.indexOf('**Records for');
+    expect(headingCount(text)).toBe(1);
+    const h = headingIndex(text);
+    const n = text.search(/^\*\*Normal High:\*\*/m);
+    const r = text.search(RECORDS_LINE);
+    expect(h).toBeGreaterThanOrEqual(0);
     expect(n).toBeGreaterThan(h);
     expect(r).toBeGreaterThan(n);
   });
@@ -321,6 +332,21 @@ describe.each(SITES)('%s', (_name, run) => {
   it('overflowing normals + failing records: no heading, no records line', async () => {
     const text = await run({ normals: OVERFLOW, acisWorks: false });
     expect(text).not.toContain('Climate Context');
+    expect(text).not.toContain('**Records for');
+    // The rest of the answer is intact: it is exactly the working-records
+    // answer with its climate block removed, not an empty or truncated body.
+    const withRecords = await run({ normals: OVERFLOW, acisWorks: true });
+    const h = headingIndex(withRecords);
+    const block = withRecords.slice(h - 1).match(/^\n## 📊 Climate Context\n\n[^\n]*\n[^\n]*\n/);
+    expect(block).not.toBeNull();
+    expect(text).toBe(withRecords.slice(0, h - 1) + withRecords.slice(h - 1 + (block?.[0].length ?? 0)));
+    expect(text.length).toBeGreaterThan(100);
+  });
+
+  it('ordinary normals + failing records: heading and normals stay, no records line', async () => {
+    const text = await run({ normals: ORDINARY, acisWorks: false });
+    expect(headingCount(text)).toBe(1);
+    expect(text.search(/^\*\*Normal High:\*\*/m)).toBeGreaterThan(headingIndex(text));
     expect(text).not.toContain('**Records for');
   });
 });
