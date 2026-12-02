@@ -16,9 +16,12 @@
  * claim for it to falsify. Two consequences ride on it:
  *
  * - **No retry layer on this path, anywhere.** By the time the fallback fires,
- *   the caller has already waited out Open-Meteo's own attempts (on a timeout
- *   that is one attempt, so the fallback fires at the timeout), so the budget
- *   is one request. A 403 in particular is never retried: met.no's ToS warns
+ *   the caller has already waited out Open-Meteo's own attempts. On an `auto`
+ *   cascade the Open-Meteo attempt (and NOAA's ahead of it) ends
+ *   `METNO_BUDGET_RESERVE_MS` (`forecastHandler.ts`) before the tool budget, so
+ *   met.no keeps that last slice when time remains for the forecast section. The
+ *   reserve does not allocate time across `get_weather_summary` sections: an
+ *   earlier section can spend the budget first. The budget is one request. A 403 in particular is never retried: met.no's ToS warns
  *   that sites exceeding its limit are throttled, and retrying a throttle is
  *   how a throttle becomes a block.
  * - **No met.no error text ever reaches the user.** Every message below is
