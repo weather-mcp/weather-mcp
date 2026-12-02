@@ -328,13 +328,13 @@ describe('(h2) an IPv6 origin takes the IP rule with its bare address', () => {
 });
 
 describe('(h3) a hostname origin is upgraded as before', () => {
-  it('servername set → sent as SNI, no host key', async () => {
+  it('servername set → that name is sent as SNI (not the host), no host key', async () => {
     const { options } = await upgradeOptionsFor({
       host: 'origin.invalid',
       port: 443,
-      servername: 'origin.invalid'
+      servername: 'tls-name.invalid'
     });
-    expect(options.servername).toBe('origin.invalid');
+    expect(options.servername).toBe('tls-name.invalid');
     expect(options).not.toHaveProperty('host');
   });
 
