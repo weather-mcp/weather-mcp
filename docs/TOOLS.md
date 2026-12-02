@@ -1,6 +1,6 @@
 # Tool Reference
 
-Complete reference for all 18 MCP tools provided by the Weather MCP Server.
+Complete reference for all 19 MCP tools provided by the Weather MCP Server.
 
 > **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](../README.md#tool-selection) in the README.
 
@@ -36,6 +36,10 @@ Complete reference for all 18 MCP tools provided by the Weather MCP Server.
 **Aviation**
 
 18. [get_aviation_weather](#18-get_aviation_weather) — SIGMET and G-AIRMET hazards at the point, TAF, METAR and pilot reports, worldwide (G-AIRMETs: contiguous US only)
+
+**Space Weather**
+
+19. [get_space_weather](#19-get_space_weather) — Planetary Kp, geomagnetic storm scale and aurora overhead probability, global
 
 Also in this document:
 - [US Drought Monitor line](#us-drought-monitor-line)
@@ -73,16 +77,17 @@ Get weather forecast for any location worldwide.
 *Coordinates not required when `location_name` or `city_name` is provided. Precedence: coordinates > `location_name` > `city_name`.
 
 **Description:**
-Automatically selects the best data source: NOAA for US locations (more detailed) or Open-Meteo for international locations, with **MET Norway as an outage fallback behind the Open-Meteo branch** — and on a US **hourly** request it names the product it picked, because NOAA's human-adjusted grid and Open-Meteo's model output can disagree at that resolution, with `source: "openmeteo"` one parameter away. Supports extended forecasts up to 16 days on the Open-Meteo path — NOAA publishes 7 days daily and about 6.5 days hourly, and a request beyond that renders what NOAA has plus a disclosure line naming the delivered and requested counts. Includes sunrise/sunset times, daylight duration, temperature, precipitation, wind, and UV index. When a location is resolved from `location_name` or `city_name`, the matched place is shown in a `**Location:**` header so ambiguous names are transparent.
+Automatically selects the best data source: NOAA for US locations (more detailed) or Open-Meteo for international locations, with **MET Norway as an outage fallback behind the standard daily or hourly Open-Meteo forecast on `auto`**, including the one that answers after a NOAA rejection (not the seasonal, minutely, `compare_models` or `ensemble_spread` paths) — and on a US **hourly** request it names the product it picked, because NOAA's human-adjusted grid and Open-Meteo's model output can disagree at that resolution, with `source: "openmeteo"` one parameter away. Supports extended forecasts up to 16 days on the Open-Meteo path — NOAA publishes 7 days daily and about 6.5 days hourly, and a request beyond that renders what NOAA has plus a disclosure line naming the delivered and requested counts. Includes sunrise/sunset times, daylight duration, temperature, precipitation, wind, and UV index. When a location is resolved from `location_name` or `city_name`, the matched place is shown in a `**Location:**` header so ambiguous names are transparent.
 
 **Routing, including the fallback branch.** `auto` sends US points to NOAA and
-everything else to Open-Meteo. Two branches then catch a failure rather than
-propagating it, and they answer **opposite** questions:
+everything else to Open-Meteo. Three branches then catch a failure rather than
+propagating it. The first two answer **opposite** questions:
 
 | branch | fires when | answered by |
 |---|---|---|
-| NOAA -> Open-Meteo | NOAA says it does not cover this point (a 404 or other 4xx) — a permanent rejection, and the US routing box overruns the border, so Toronto and Vancouver land here | Open-Meteo, with a note saying so |
-| Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a request that reaches its deadline is not retried, so the fallback fires at the deadline; a connection that times out while it opens is retried first) | MET Norway Locationforecast, with a note saying so |
+| NOAA -> Open-Meteo | NOAA says it does not cover this point (a 404 or other 4xx) — a permanent rejection, and the US routing box overruns the border, so Toronto and Vancouver land here; or the point resolved at NOAA and the NOAA forecast request (daily or hourly) then fails with a 404 or other 4xx | Open-Meteo, with a note saying so. After a coverage rejection the note says NOAA does not cover this location; after a forecast-request failure it says `NOAA could not provide its forecast for this location; showing Open-Meteo model data instead.` and makes no coverage claim |
+| Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a request that reaches its deadline is not retried, and a connection that times out while it opens is retried first). On `auto`, Open-Meteo's attempt, and NOAA's ahead of it, ends 8 seconds before the tool's time budget, so MET Norway gets the last part of it when time remains for the forecast section: usually those 8 seconds, and at least about 4 seconds when a retry pause runs past the cut. A NOAA or Open-Meteo answer that would only have arrived in that last part is cut, so if MET Norway then fails too, the call returns an error where it previously answered late. It also applies after a NOAA rejection, so a border city such as Toronto is covered | MET Norway Locationforecast, with a note saying so; after a NOAA rejection, one note names both steps (after a NOAA forecast-request failure, that note says NOAA could not provide its forecast, not that it does not cover the point) |
+| NOAA -> MET Norway | On `auto`, a NOAA forecast is still loading when those last 8 seconds start, for example a slow first lookup of the point followed by a slow forecast request. A NOAA timeout earlier in the call still returns the NOAA error | MET Norway Locationforecast, with the note `NOAA did not answer in time; showing MET Norway model data instead.` If MET Norway also fails, you see the NOAA error |
 
 The second branch is new in v1.30.0 and has three properties worth stating
 plainly:
@@ -105,7 +110,9 @@ plainly:
 If MET Norway also fails, the **original Open-Meteo error** is what you see. No
 forecast is fabricated and no empty-but-cheerful response is returned. The same
 fallback applies to the `forecast` section of `get_weather_summary`, which routes
-through this handler.
+through this handler. The 8-second reserve does not share time out across the
+summary's sections: an earlier section can spend the budget before the forecast
+section starts.
 
 Every request Open-Meteo answers normally is byte-for-byte unchanged.
 
@@ -653,6 +660,13 @@ The server automatically chooses the best data source based on your date range:
   - ✓ Includes: temperature, conditions, wind speed, humidity, pressure
   - ✓ High reliability and availability
   - ⚠️ US locations only
+  - Falls back to the Open-Meteo archive (below) when NOAA answers with a 404 or other 4xx, with a
+    note above the data. When NOAA does not cover the point (for example Toronto, inside the US
+    routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`
+    When the point resolved at NOAA but the observations request then fails, it says
+    `NOAA could not provide its observations for this location; showing Open-Meteo model data instead.`
+    A rate limit, a 5xx or a network failure at NOAA is not a fallback: you see the NOAA error.
+    There is no MET Norway step on this tool.
 
 - **Older than 7 days**: Uses Open-Meteo Historical Weather API
   - ✓ No API token required
@@ -969,14 +983,14 @@ A satellite composite (`type: "satellite"`) is the latest GOES GeoColor scan at 
 The map is **centered on the requested coordinates**, so the marker sits at the middle of the image and you see roughly equal weather in every direction. (Near a pole the window is clamped to the edge of the Web Mercator projection, so the marker sits off-center — there is no imagery beyond the edge to center it against.)
 
 Rules and caveats:
-- **Outlines are best-effort.** If the GIBS coastline and border layer cannot be retrieved because of an upstream failure (a server error, a timeout or a failed connection), a radar composite is still returned over the base map without outlines and says so: *Coastlines and borders are left out: the outline layer could not be retrieved.* That map is not cached, so the next request tries again. A satellite composite already behaved this way.
+- **Outlines are best-effort.** If the GIBS coastline and border layer cannot be retrieved because of an upstream failure (a server error, a timeout or a failed connection), a radar composite is still returned over the base map without outlines and says so: *Coastlines and borders are left out: the outline layer could not be retrieved.* That map is not cached, so the next request tries again. A covered satellite composite follows the same rule.
 - **Satellite composites cover the Americas and the eastern Pacific only.** When the GeoColor scan has no imagery around the requested point (Tokyo, for example; western Europe sits at the edge of the GOES-East view), the response is the normal text plus *No GOES satellite coverage at this location; the composite needs a point in the Americas or the eastern Pacific.* and no image. That is not an error, and it says nothing about the weather there.
 - **The satellite scan time is not reported.** The GIBS tile service does not give it, so the attachment line says "latest available" scan and the text states that no scan time is given.
-- **Satellite without outlines.** If the coastline and border layer cannot be retrieved, the satellite image is still returned, without outlines, and the attachment line says *Coastlines and borders are left out: the outline layer could not be retrieved.* That image is not cached, so the next call tries for the full map again.
+- **Satellite without outlines.** On a covered satellite request, if the coastline and border layer cannot be retrieved because of an upstream failure (a server error, a timeout or a failed connection), the satellite image is still returned, without outlines, and the attachment line says *Coastlines and borders are left out: the outline layer could not be retrieved.* That image is not cached, so the next call tries for the full map again.
 - **Satellite caching.** A finished satellite composite is cached for 10 minutes, about the rate at which GIBS republishes the GeoColor scan. GeoColor tiles are also cached for 10 minutes, but only tiles of 32 KiB or less; most tiles are larger and are fetched again for each new composite.
 - **Latest observed frame only.** With `animated: true` the animation frames stay URL-based and only the newest observed frame is composited (forecast/nowcast frames are never used as "the latest radar"). Compositing a full 13-frame loop would be a multi-megabyte payload.
 - **Client rendering varies.** The assistant always receives the image and can describe what it shows; whether it displays inline is up to the MCP client. Text-only clients ignore image blocks per protocol and still get the complete text answer.
-- **Degrades quietly.** If any step of the composite fails — for a satellite composite, any GeoColor tile — the response is the normal URL-based text plus a one-line note (*Composite map unavailable for this request*). The tool call itself never fails because compositing failed.
+- **Degrades quietly.** If any step of the composite fails — for a satellite composite, any GeoColor tile or an outline failure that is not an upstream failure — the response is the normal URL-based text plus a one-line note (*Composite map unavailable for this request*). The tool call itself never fails because compositing failed.
 - Typical radar payloads run 30–97 KB (PNG) / 40–129 KB (base64). Satellite composites are larger: the live reads measured about 530 KB (PNG), about 710 KB as base64. A composite over 1,000,000 bytes is not sent; the response gets the one-line note instead. Attribution is included in the text block: RainViewer and NASA GIBS/ESDIS for radar, NOAA GOES and NASA GIBS/ESDIS for satellite.
 
 ### 11. get_lightning_activity
@@ -1381,6 +1395,53 @@ A captured reply for a station and for a point is in [`examples/aviation-briefin
 
 ---
 
+### 19. get_space_weather
+Space weather from the NOAA Space Weather Prediction Center (SWPC), for any point on Earth: the current planetary Kp index and NOAA geomagnetic storm scale, a Kp outlook by UTC day, and the probability of aurora overhead at the point from NOAA's OVATION model, with whether it is dark there now. It answers "can I see the aurora tonight?" with NOAA's numbers. It does not give a visibility verdict.
+
+In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `space_weather`, `aurora`, `kp` (`ENABLED_TOOLS=basic,+aurora`).
+
+**Parameters:**
+- `latitude` / `longitude` (optional): Coordinates of the point
+- `location_name` (optional): Name of a saved location
+- `city_name` (optional): Free-text place name to geocode
+
+The location only. There is no `detail`, `units`, `source` or date parameter. With no location, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. A name-based request echoes the resolved place in a `**Location:**` line.
+
+**The reply, in this order:**
+
+1. **`## Geomagnetic Activity Now`**
+   - `**Planetary Kp:** 2.00 (estimated, 3-hour period from 2026-11-30 21:00Z)`. The value is the latest observed or estimated row of NOAA's planetary Kp file whose 3-hour UTC period contains the present time. A predicted row never supplies the current reading. At Kp 5 or above, the line adds NOAA's storm level, for example ` — G1 (Minor)`: the `noaa_scale` NOAA publishes on the row, or NOAA's Kp thresholds when the row publishes none (G1 at Kp 5, G2 at 6, G3 at 7, G4 at 8, G5 at 9).
+   - `**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 21:00Z)`. This is the G scale from NOAA's scales file, as published, with its time. A level of 1 to 5 reads `G1 (Minor)` and so on. When the file has no usable G entry, or its newest observed entry is not from today (UTC), the line says `not published`, so an old or future-dated scale is never shown as the current one.
+2. **`## 3-Day Kp Outlook (UTC days)`** — one line per complete UTC day after today: `- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none)`. A day is listed only when the file holds all eight of its predicted 3-hour periods, because the highest of a few periods is not the day's maximum. The maximum Kp carries the same storm-level suffix at Kp 5 or above. The forecast scale is NOAA's own G forecast for that date, or `not published`. Today is not an outlook day, so the outlook usually lists two or three days. When no day is complete, the section says `NOAA's file holds no complete predicted UTC day right now.`
+3. **`## Aurora at <place>`** — the place is the saved name, or the coordinates to 2 decimal places.
+   - `**21%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-11-30 22:07Z (nearest 1° grid cell, 70°N, 19°E).` The number is NOAA's OVATION nowcast for the nearest 1° grid cell, and the cell is named. It is the chance of aurora **overhead** at that cell. It is not the chance of seeing aurora on the horizon from farther away, and the server does not compute one.
+   - A darkness line from the Sun's altitude at the point now, computed locally: `Dark here now: the Sun is 40° below the horizon.` or `Not dark here now: the Sun is 3° above the horizon (dark means more than 12° below).` Dark means the Sun is more than 12° below the horizon (nautical twilight or darker).
+   - Always: `*This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*` Cloud cover is not part of this tool.
+4. **A footer:** `*Source: NOAA Space Weather Prediction Center (SWPC)*`.
+
+**Times are UTC (Z)**, and the outlook days are UTC days, whatever the point's time zone.
+
+**Failure posture.** The three NOAA files (the OVATION grid, the Kp file and the scales file) are fetched together, and each section stands on its own:
+- A section whose input could not be retrieved keeps its heading and says `Could not be retrieved (<reason>) — not an all-clear.` A failed Kp file fails the Kp line, and the whole outlook; a failed scales file fails the storm-scale line and each day's forecast-scale clause; when both fail, the activity section is one failure line. A failed grid fails the aurora probability.
+- A missing value is stated, never shown as 0 or as quiet. With no current 3-hour period in the Kp file: `**Planetary Kp:** no current period in NOAA's file — not an all-clear.` With no value in the grid for the point's cell: `NOAA's OVATION grid has no value for this cell — not an all-clear.`
+- The reply is an error (`isError: true`) only when all three files failed. A reply with one or two failed sections is a normal answer with its failure lines.
+- A file whose shape the server cannot read is refused whole, never trimmed or read as "no activity". A failed request is not retried.
+
+**Not in this tool:** a yes/no aurora-visibility forecast, cloud cover, solar flares and radio blackouts (the R scale), solar radiation storms (the S scale), the solar wind and the 27-day outlook. `get_weather_summary` does not reach this tool, and no prompt directs it.
+
+**Examples:**
+```
+"Can I see the northern lights from Fairbanks tonight?"  → city_name: "Fairbanks, AK"
+"What's the Kp index right now?"                         → any location
+"Aurora chance at 69.65, 18.96?"                         → latitude: 69.65, longitude: 18.96
+```
+
+A captured reply for a northern and a southern point is in [`examples/space-weather.md`](../examples/space-weather.md).
+
+**Note:** Data from the NOAA Space Weather Prediction Center (services.swpc.noaa.gov), keyless. The three files are global: no coordinate is ever sent, and the point lookup and the darkness test run in the server. The OVATION grid is cached for 5 minutes, and the Kp and scales files for 15 minutes, shared by every location.
+
+---
+
 ## Forecast heat stress and frostbite
 
 `get_forecast` adds a line beneath a forecast day when that day is forecast to reach heat stress
@@ -1652,12 +1713,12 @@ when to ask you before a call.
 
 | Tools | readOnly | destructive | idempotent | openWorld |
 |-------|----------|-------------|------------|-----------|
-| The 12 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
+| The 13 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
 | `list_saved_locations`, `get_saved_location` | yes | — | — | no |
 | `save_location` | no | yes | no | yes |
 | `remove_saved_location` | no | yes | yes | no |
 
-- **16 tools are read-only.** They fetch data and change nothing.
+- **17 tools are read-only.** They fetch data and change nothing.
 - **`save_location` and `remove_saved_location` are the two writers.** Both change
   `~/.weather-mcp/locations.json`, and both are marked destructive: `save_location` can
   overwrite an existing alias's coordinates and clear a field you pass as empty.

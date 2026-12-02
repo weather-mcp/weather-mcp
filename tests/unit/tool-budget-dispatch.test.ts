@@ -220,14 +220,17 @@ describe('the tool budget through the dispatch', () => {
 
   afterEach(async () => {
     if (responder) {
-      // A refresh cut short by its deadline leaves BMKG limiter sleeps queued on the National CAP
-      // singleton. `useRealTimers` would discard those fake timers and leave the limiter's chain
-      // pending forever, so the next test's first BMKG request would never start. Let them run.
-      await tick(10_000);
+      // A National CAP refresh outlives the caller's budget and runs to its own 40 s deadline
+      // (sharedPull.ts), leaving BMKG limiter sleeps queued on the singleton. `useRealTimers` would
+      // discard those fake timers and leave the limiter's chain pending forever, so the next test's
+      // first BMKG request would never start. Let the refresh finish and the sleeps run.
+      await tick(25_000);
     }
     // Well past the spacer's 1 s interval, so the next test's first lookup never waits.
     perfBase = performance.now() + 10_000;
-    dateCarry = Date.now() + 10_000;
+    // Past the 5 min alerts TTL too: a National CAP refresh now finishes after its caller leaves
+    // and caches its list on the singleton, which clearServiceCaches() does not reach (G158).
+    dateCarry = Date.now() + 10_000 + 5 * 60_000;
     await client.close();
     axios.defaults.adapter = originalAdapter;
     vi.useRealTimers();
@@ -347,9 +350,6 @@ describe('the tool budget through the dispatch', () => {
     expect(text).toMatch(/alerts? in the BMKG feed could not be loaded/);
     expect(text).toContain('this is not an all-clear');
     expect(text).not.toContain('✅');
-    for (const at of entries) {
-      expect(at).toBeLessThan(BUDGET);
-    }
   });
 
   it("(g) the summary's alerts section for Indonesia answers at the budget, not at 69 s", async () => {
@@ -368,8 +368,5 @@ describe('the tool budget through the dispatch', () => {
     const text = textOf(state.value);
     expect(text).toMatch(/alerts? in the BMKG feed could not be loaded/);
     expect(text).not.toContain('✅');
-    for (const at of entries) {
-      expect(at).toBeLessThan(BUDGET);
-    }
   });
 });

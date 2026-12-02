@@ -20,6 +20,7 @@ import { markLogged } from '../utils/loggedFailure.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { CPC_MAX_RESPONSE_BYTES } from '../utils/ensoStatus.js';
 
 const ENSO_PAGE_PATH = '/products/analysis_monitoring/enso_advisory/ensodisc.shtml';
@@ -91,22 +92,27 @@ export class CpcService {
     return new Error('CPC ENSO page unreachable');
   }
 
+  /** Log, map and mark a request failure. Shared by the request catch and the spent-budget answer. */
+  private failRequest(error: unknown): never {
+    const failure = isAxiosLikeError(error) ? error : undefined;
+    // The Error slot stays empty: an axios error carries the URL and the body.
+    logger.warn('CPC ENSO page request failed', {
+      service: 'CPC',
+      status: failure?.response?.status,
+      code: failure?.code
+    });
+    const mapped = this.toCpcError(error);
+    markLogged(mapped);
+    throw mapped;
+  }
+
   private async request(): Promise<string> {
     let data: unknown;
     try {
       const response = await this.client.get(ENSO_PAGE_PATH);
       data = response.data;
     } catch (error) {
-      const failure = isAxiosLikeError(error) ? error : undefined;
-      // The Error slot stays empty: an axios error carries the URL and the body.
-      logger.warn('CPC ENSO page request failed', {
-        service: 'CPC',
-        status: failure?.response?.status,
-        code: failure?.code
-      });
-      const mapped = this.toCpcError(error);
-      markLogged(mapped);
-      throw mapped;
+      this.failRequest(error);
     }
     // G111: axios hands an empty body over as '', not null.
     if (typeof data !== 'string' || data === '') {
@@ -125,22 +131,18 @@ export class CpcService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.inFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<string> => {
-      const body = await this.request();
-      if (CacheConfig.enabled) {
-        this.cache.set(cacheKey, body, CacheConfig.ttl.ensoStatus);
-      }
-      return body;
-    })().finally(() => {
-      this.inFlight.delete(cacheKey);
-    });
-
-    this.inFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.inFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<string> => {
+          const body = await this.request();
+          if (CacheConfig.enabled) {
+            this.cache.set(cacheKey, body, CacheConfig.ttl.ensoStatus);
+          }
+          return body;
+        })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
   }
 }

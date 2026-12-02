@@ -38,6 +38,7 @@ export const TOOL_NAMES = [
   'get_river_conditions',
   'get_wildfire_info',
   'get_aviation_weather',
+  'get_space_weather',
   'save_location',
   'list_saved_locations',
   'get_saved_location',
@@ -72,6 +73,7 @@ export const TOOL_METADATA: Record<ToolName, { title: string; annotations: ToolA
   get_river_conditions: { title: 'River Conditions', annotations: { readOnlyHint: true, openWorldHint: true } },
   get_wildfire_info: { title: 'Wildfire Info', annotations: { readOnlyHint: true, openWorldHint: true } },
   get_aviation_weather: { title: 'Aviation Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_space_weather: { title: 'Space Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
   // Overwrites an existing alias and clears a field on an explicit "", so not additive-only;
   // geocodes location_query against external services; a repeat call rewrites updated_at.
   save_location: {
@@ -134,6 +136,7 @@ const TOOL_PRESETS: Record<string, ToolName[]> = {
     'get_river_conditions',
     'get_wildfire_info',
     'get_aviation_weather',
+    'get_space_weather',
     'search_location',
     'check_service_status',
     'save_location',
@@ -158,6 +161,7 @@ const TOOL_PRESETS: Record<string, ToolName[]> = {
     'get_river_conditions',
     'get_wildfire_info',
     'get_aviation_weather',
+    'get_space_weather',
     'save_location',
     'list_saved_locations',
     'get_saved_location',
@@ -202,7 +206,10 @@ const TOOL_ALIASES: Record<string, ToolName> = {
   'fire': 'get_wildfire_info',
   'fires': 'get_wildfire_info',
   'smoke': 'get_wildfire_info',
-  'aviation': 'get_aviation_weather'
+  'aviation': 'get_aviation_weather',
+  'space_weather': 'get_space_weather',
+  'aurora': 'get_space_weather',
+  'kp': 'get_space_weather'
 };
 
 /**
@@ -374,9 +381,12 @@ export const PRESETS = TOOL_PRESETS;
  * leaving 753 bytes of headroom. Budgets unchanged. Re-measured 2026-11-30 on the built dist
  * with get_forecast's seasonal granularity (plan-seasonal-outlook): basic 14,549, standard 23,370,
  * full 35,434. No ceiling raised: `basic` keeps 451 bytes of headroom under 15,000 and `full`
- * keeps 566 under 36,000.
+ * keeps 566 under 36,000. Re-measured 2026-11-30 on the built dist with get_space_weather
+ * (plan-space-weather), whose definition is 1,219 bytes: basic 14,549 and standard 23,370
+ * unchanged (neither preset carries the tool), full 36,654 (`all` the same). `full` raised
+ * from 36,000 to 37,000 on purpose, leaving 346 bytes of headroom.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
-  full: 36000,
+  full: 37000,
 };

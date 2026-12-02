@@ -27,6 +27,7 @@ import { CacheConfig } from '../config/cache.js';
 import { logger } from '../utils/logger.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import {
   NDBC_MAX_RESPONSE_BYTES,
@@ -110,14 +111,19 @@ export class NdbcService {
       const response = await this.client.get(LATEST_OBS_PATH);
       return response.data;
     } catch (error) {
-      const failure = isAxiosLikeError(error) ? error : undefined;
-      logger.warn('NDBC request failed', {
-        service: 'NDBC',
-        status: failure?.response?.status,
-        code: failure?.code,
-      });
-      throw this.toNdbcError(error);
+      this.failRequest(error);
     }
+  }
+
+  /** Log and map a request failure. Shared by the request catch and the spent-budget answer. */
+  private failRequest(error: unknown): never {
+    const failure = isAxiosLikeError(error) ? error : undefined;
+    logger.warn('NDBC request failed', {
+      service: 'NDBC',
+      status: failure?.response?.status,
+      code: failure?.code,
+    });
+    throw this.toNdbcError(error);
   }
 
   /**
@@ -131,34 +137,30 @@ export class NdbcService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.inFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<LatestObs> => {
-      const body = await this.request();
-      // Outside the request `catch`: a refused body keeps the parser's fixed text and is never cached.
-      // A non-string body cannot come from `responseType: 'text'`; if one arrives it is refused as `''`.
-      const obs = parseLatestObs(typeof body === 'string' ? body : '');
-      if (obs.trimmed) {
-        // G8: the pure parser detects the trim; the service is where it is logged.
-        logger.warn('NDBC latest observations trimmed to the row cap', {
-          service: 'NDBC',
-          maxRows: NDBC_MAX_ROWS,
-          securityEvent: true,
-        });
+    return sharedPull(
+      this.inFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<LatestObs> => {
+        const body = await this.request();
+        // Outside the request `catch`: a refused body keeps the parser's fixed text and is never cached.
+        // A non-string body cannot come from `responseType: 'text'`; if one arrives it is refused as `''`.
+        const obs = parseLatestObs(typeof body === 'string' ? body : '');
+        if (obs.trimmed) {
+          // G8: the pure parser detects the trim; the service is where it is logged.
+          logger.warn('NDBC latest observations trimmed to the row cap', {
+            service: 'NDBC',
+            maxRows: NDBC_MAX_ROWS,
+            securityEvent: true,
+          });
+          return obs;
+        }
+        if (CacheConfig.enabled) {
+          this.cache.set(cacheKey, obs, CacheConfig.ttl.ndbcLatestObs);
+        }
         return obs;
-      }
-      if (CacheConfig.enabled) {
-        this.cache.set(cacheKey, obs, CacheConfig.ttl.ndbcLatestObs);
-      }
-      return obs;
-    })().finally(() => {
-      this.inFlight.delete(cacheKey);
-    });
-
-    this.inFlight.set(cacheKey, pull);
-    return pull;
+      })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
   }
 }

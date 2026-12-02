@@ -34,6 +34,7 @@ import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { calculateDistance } from '../utils/distance.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { finiteOrNull } from '../utils/finiteSample.js';
 
 export interface NCEIServiceConfig {
   baseURL?: string;
@@ -245,16 +246,27 @@ export class NCEIService {
       if (!temps) {
         continue;
       }
+      // A finite CDO value can overflow in the rounding multiply. Such a station is skipped
+      // exactly as one with a missing value is, before its monthly request is made.
+      const tempHigh = finiteOrNull(round1(temps.tmax));
+      const tempLow = finiteOrNull(round1(temps.tmin));
+      if (tempHigh === null || tempLow === null) {
+        continue;
+      }
 
       const monthlyPrecip = await this.fetchMonthlyPrecipitationNormal(station.id, monthlyDate);
       if (monthlyPrecip === null) {
         continue;
       }
+      const precipitation = finiteOrNull(round2(monthlyPrecip / daysInMonth));
+      if (precipitation === null) {
+        continue;
+      }
 
       const normals: ClimateNormals = {
-        tempHigh: round1(temps.tmax),
-        tempLow: round1(temps.tmin),
-        precipitation: round2(monthlyPrecip / daysInMonth),
+        tempHigh,
+        tempLow,
+        precipitation,
         source: 'NCEI',
         month,
         day
@@ -424,11 +436,14 @@ export class NCEIService {
     }
 
     if (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT') {
-      throw new ServiceUnavailableError('NCEI', 'Request timed out');
+      // Only the checked transport code rides along (as causeCode), never the axios error
+      // itself: its text and config can carry request details (the URL, and the
+      // `token` request header that carries the CDO token).
+      throw new ServiceUnavailableError('NCEI', 'Request timed out', Object.assign(new Error(), { code: e.code }));
     }
 
     if (isConnectionFailureCode(e.code)) {
-      throw new ServiceUnavailableError('NCEI', 'Unable to connect to NCEI API');
+      throw new ServiceUnavailableError('NCEI', 'Unable to connect to NCEI API', Object.assign(new Error(), { code: e.code }));
     }
 
     throw new ServiceUnavailableError('NCEI', e.message || 'Unknown error occurred');

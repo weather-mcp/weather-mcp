@@ -26,6 +26,7 @@ import { CacheConfig } from '../config/cache.js';
 import { logger } from '../utils/logger.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { readFirstKmlEntry } from '../utils/kmz.js';
 import type { Ring } from '../utils/pointInPolygon.js';
@@ -121,6 +122,12 @@ export class NhcService {
     return new Error(`${product} is not available`);
   }
 
+  /** Log, map and throw a request failure. Shared by the request catch and the spent-budget answer. */
+  private failRequest(product: NhcProduct, error: unknown): never {
+    this.logFailure(error);
+    throw this.toNhcError(product, error);
+  }
+
   private logFailure(error: unknown): void {
     const failure = isAxiosLikeError(error) ? error : undefined;
     // The Error slot stays empty: an axios error carries the URL and the body.
@@ -144,8 +151,7 @@ export class NhcService {
       });
       return response.data;
     } catch (error) {
-      this.logFailure(error);
-      throw this.toNhcError(product, error);
+      this.failRequest(product, error);
     }
   }
 
@@ -163,33 +169,29 @@ export class NhcService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.feedInFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<ParsedCurrentStorms> => {
-      const body = await this.request('NHC storm feed', '/CurrentStorms.json', {
-        accept: 'application/json'
-      });
-      const parsed = parseCurrentStorms(body);
-      if (parsed.trimmed) {
-        logger.warn('NHC storm feed trimmed to the record cap', {
-          service: 'NHC',
-          cap: NHC_MAX_STORMS,
-          securityEvent: true
-        });
-      }
-      if (CacheConfig.enabled) {
-        this.feedCache.set(cacheKey, parsed, CacheConfig.ttl.alerts);
-      }
-      return parsed;
-    })().finally(() => {
-      this.feedInFlight.delete(cacheKey);
-    });
-
-    this.feedInFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.feedInFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<ParsedCurrentStorms> => {
+          const body = await this.request('NHC storm feed', '/CurrentStorms.json', {
+            accept: 'application/json'
+          });
+          const parsed = parseCurrentStorms(body);
+          if (parsed.trimmed) {
+            logger.warn('NHC storm feed trimmed to the record cap', {
+              service: 'NHC',
+              cap: NHC_MAX_STORMS,
+              securityEvent: true
+            });
+          }
+          if (CacheConfig.enabled) {
+            this.feedCache.set(cacheKey, parsed, CacheConfig.ttl.alerts);
+          }
+          return parsed;
+        })(),
+      () => this.failRequest('NHC storm feed', budgetTimeoutError())
+    );
   }
 
   /**
@@ -208,30 +210,26 @@ export class NhcService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.coneInFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<Ring[]> => {
-      const body = await this.request('NHC forecast cone', `/storm_graphics/api/${fileName}`, {
-        responseType: 'arraybuffer',
-        accept: 'application/vnd.google-earth.kmz, application/zip;q=0.9, */*;q=0.5'
-      });
-      const bytes = toBytes(body);
-      if (bytes === undefined) {
-        throw new Error('NHC forecast cone returned an unexpected body');
-      }
-      const rings = parseConeKml(readFirstKmlEntry(bytes));
-      if (CacheConfig.enabled) {
-        this.coneCache.set(cacheKey, rings, CacheConfig.ttl.tropicalConeFile);
-      }
-      return rings;
-    })().finally(() => {
-      this.coneInFlight.delete(cacheKey);
-    });
-
-    this.coneInFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.coneInFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<Ring[]> => {
+          const body = await this.request('NHC forecast cone', `/storm_graphics/api/${fileName}`, {
+            responseType: 'arraybuffer',
+            accept: 'application/vnd.google-earth.kmz, application/zip;q=0.9, */*;q=0.5'
+          });
+          const bytes = toBytes(body);
+          if (bytes === undefined) {
+            throw new Error('NHC forecast cone returned an unexpected body');
+          }
+          const rings = parseConeKml(readFirstKmlEntry(bytes));
+          if (CacheConfig.enabled) {
+            this.coneCache.set(cacheKey, rings, CacheConfig.ttl.tropicalConeFile);
+          }
+          return rings;
+        })(),
+      () => this.failRequest('NHC forecast cone', budgetTimeoutError())
+    );
   }
 }

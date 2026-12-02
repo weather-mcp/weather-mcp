@@ -1,8 +1,11 @@
 /**
  * The radar base map keeps the base layer when the outline layer
  * (Reference_Features_15m) fails upstream: a 5xx, a timeout or a connection
- * failure drops the whole overlay, and the result is tagged `outlinesDropped`.
- * Any other failure still rejects. Literal statuses and codes throughout (G160).
+ * failure drops the whole overlay, and the result is tagged `outlinesDropped`
+ * with its `outlineDropCause`. Any other failure still rejects. The service
+ * never logs the drop: it returns the cause, and the handler warns once the
+ * composite is served (tests/unit/imagery-outline-drop-warn.test.ts). Literal
+ * statuses and codes throughout (G160).
  *
  * Real axios, no module mock; the service's client `get` is spied (the seam
  * fetchTile calls, G70). Each row gets a fresh BasemapService.
@@ -191,28 +194,25 @@ describe('the full and 404 paths carry no flag', () => {
   });
 });
 
-describe('the drop warning', () => {
-  const urlish = [/https:\/\//, /gibs\.earthdata/, /\d+\/\d+\/\d+/];
-
-  it('warns exactly once with a status when all four features tiles answer 503', async () => {
+describe('the drop cause', () => {
+  it('carries the status when all four features tiles answer 503, and does not warn', async () => {
     spyWarn();
     const { svc } = makeService((url) => (url.includes(FEATURES) ? fail(statusErr(503)) : undefined));
     const result = await run(svc);
     expect(result.outlinesDropped).toBe(true);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][1]).toEqual({ service: 'GIBS', layer: FEATURES, status: 503 });
-    const dump = JSON.stringify(warn.mock.calls[0]);
-    for (const re of urlish) expect(dump).not.toMatch(re);
+    expect(warn).not.toHaveBeenCalled();
+    expect(result.outlineDropCause).toEqual({ layer: FEATURES, status: 503 });
   });
 
-  it('warns with a code and no status key on a timeout', async () => {
+  it('carries a code and no status key on a timeout, and does not warn', async () => {
     spyWarn();
     const { svc } = makeService((url) => (featuresAt(TL, url) ? fail({ code: 'ECONNABORTED', message: 'timeout of 30000ms exceeded' }) : undefined));
-    await run(svc);
-    expect(warn).toHaveBeenCalledTimes(1);
-    const fields = warn.mock.calls[0][1];
-    expect(fields).toEqual({ service: 'GIBS', layer: FEATURES, code: 'ECONNABORTED' });
-    expect(fields !== undefined && 'status' in fields).toBe(false);
+    const result = await run(svc);
+    expect(result.outlinesDropped).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    const cause = result.outlineDropCause;
+    expect(cause).toEqual({ layer: FEATURES, code: 'ECONNABORTED' });
+    expect(cause !== undefined && 'status' in cause).toBe(false);
   });
 
   it('a body that breaks after HTTP 200 headers drops the outlines as a transport failure', async () => {
@@ -222,10 +222,8 @@ describe('the drop warning', () => {
     );
     const result = await run(svc);
     expect(result.outlinesDropped).toBe(true);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][1]).toEqual({ service: 'GIBS', layer: FEATURES, code: 'ERR_BODY_ABORTED' });
-    const dump = JSON.stringify(warn.mock.calls[0]);
-    for (const re of urlish) expect(dump).not.toMatch(re);
+    expect(warn).not.toHaveBeenCalled();
+    expect(result.outlineDropCause).toEqual({ layer: FEATURES, code: 'ERR_BODY_ABORTED' });
   });
 });
 

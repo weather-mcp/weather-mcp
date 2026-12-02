@@ -44,6 +44,7 @@ import { isSunUp } from '../utils/astronomy.js';
 import { formatLuxonTime, temperatureLabel } from '../utils/unitFormat.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
+import { finiteOrNull } from '../utils/finiteSample.js';
 
 const FULL_SUN_CAVEAT =
   '*Estimated from forecast temperature and humidity assuming full sun; thresholds vary with acclimatization.*';
@@ -56,10 +57,14 @@ function toF(value: number, prefs: UnitPreferences): number {
   return prefs.temperature === 'C' ? celsiusToFahrenheit(value) : value;
 }
 
-/** The current-conditions rule: show the rounded °F value, converted for a metric reader. */
-function shownTemperature(shownF: number, prefs: UnitPreferences): string {
-  const value = prefs.temperature === 'C' ? Math.round(fahrenheitToCelsius(shownF)) : shownF;
-  return `${value}${temperatureLabel(prefs)}`;
+/**
+ * The current-conditions rule: show the rounded °F value, converted for a metric reader.
+ * `null` when the °C value overflows ((f − 32) × 5 past Number.MAX_VALUE): the line is omitted.
+ */
+function shownTemperature(shownF: number, prefs: UnitPreferences): string | null {
+  if (prefs.temperature !== 'C') return `${shownF}${temperatureLabel(prefs)}`;
+  const celsius = finiteOrNull(fahrenheitToCelsius(shownF));
+  return celsius === null ? null : `${Math.round(celsius)}${temperatureLabel(prefs)}`;
 }
 
 /** The hour of a local wall-clock string, read and printed in UTC so no process zone moves it (G162). */
@@ -77,10 +82,12 @@ function coldLine(peak: DailyColdPeak, prefs: UnitPreferences): string | null {
   if (shownF > DisplayThresholds.thermalStress.showFrostbiteAtWindChillF) return null;
   const risk = getFrostbiteRisk(shownF);
   if (!risk) return null;
+  const shown = shownTemperature(shownF, prefs);
+  if (shown === null) return null;
   const what = peak.basis === 'windChill' ? 'wind chill' : 'air temperature';
   const calm = peak.basis === 'airTempCalm' ? ' in calm air' : '';
   return (
-    `🥶 **Frostbite risk (${risk.level}):** ${what} ${shownTemperature(shownF, prefs)}${calm} around ` +
+    `🥶 **Frostbite risk (${risk.level}):** ${what} ${shown}${calm} around ` +
     `${hourLabel(peak.time, prefs)} — exposed skin can freeze in ${risk.timeToFrostbite}. ` +
     `Cover all skin and limit time outdoors.`
   );
@@ -91,10 +98,12 @@ function heatLine(peak: DailyHeatPeak, prefs: UnitPreferences): string | null {
   if (shownF < DisplayThresholds.thermalStress.showWbgtF) return null;
   const category = getWbgtCategory(shownF);
   if (!category) return null;
+  const shown = shownTemperature(shownF, prefs);
+  if (shown === null) return null;
   const caveat =
     peak.sunExposure === 'night' ? NIGHT_CAVEAT : peak.sunExposure === 'overcast' ? OVERCAST_CAVEAT : FULL_SUN_CAVEAT;
   return (
-    `🥵 **Heat stress (${category.level}):** estimated WBGT ${shownTemperature(shownF, prefs)} around ` +
+    `🥵 **Heat stress (${category.level}):** estimated WBGT ${shown} around ` +
     `${hourLabel(peak.time, prefs)} — ${lowerFirst(category.description)} ${caveat}`
   );
 }

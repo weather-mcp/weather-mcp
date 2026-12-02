@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.53.0 (Production Ready)
+- **Version:** 1.54.7 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -68,6 +68,8 @@ src/
 │   │                                #   pre-filter, Census county gate, garnish (never rejects, one warn per failure), started before the source arms
 │   ├── snowpackSection.ts           # get_current_conditions' SNOTEL section: box gate, nearest site within 25 km, season gate; silent omit + one warn
 │   │                                #   per failure (the service's when it logged), never rejects; appended below the footer on every path; not in the summary
+│   ├── spaceWeatherHandler.ts       # get_space_weather: Kp now + NOAA G scale, complete-day Kp outlook, OVATION overhead probability at the nearest cell + darkness;
+│   │                                #   three fetches concurrent, each failure one not-an-all-clear line; isError only when all three fail
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers)
@@ -94,6 +96,7 @@ src/
 │   ├── cpc.ts               # NOAA Climate Prediction Center — the ENSO diagnostic discussion page, raw HTML cached whole (parsed by utils/ensoStatus.ts); never retried; garnish
 │   ├── usdm.ts              # US Drought Monitor county statistics (cumulative, 35-day window, FIPS only) and the Census geographies county lookup (coordinate at 4 dp); garnish: no retry, fixed messages, logs { service, status, code }; parsed rows and the not-covered null cached
 │   ├── snotel.ts            # USDA NRCS AWDB — SNOTEL active-site list (whole, cached) and one site's 8-day WTEQ/SNWD with medians; only the station triplet is sent, never a coordinate; never retried
+│   ├── swpc.ts              # NOAA Space Weather Prediction Center — OVATION aurora grid, planetary Kp (observed/estimated/predicted) and NOAA scales; three global files, no coordinate sent; parsed values cached; never retried
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records
 │   ├── ncei.ts              # NCEI climate normals (optional token, US)
@@ -134,14 +137,16 @@ src/
 │   ├── connectionFailure.ts # Transport codes meaning "connection failed before any answer"; shared by the alert-feed services, NOAA and Open-Meteo (pure)
 │   ├── requestSpacer.ts     # Per-upstream request-start spacing by synchronous slot reservation (pure)
 │   ├── httpDeadline.ts      # withRequestDeadline — one wall-clock deadline per axios request (proxy included), emitted as axios's own ECONNABORTED; every axios.create passes it; hands a tunnelled https request proxy: false and a per-request TunnelAgent on its own signal; gives a non-tunnelled `maxRedirects: 0` request a shared keep-alive agent with a 5 s connect cut (`CONNECT_TIMEOUT_MS`)
-│   ├── toolBudget.ts        # Per-tool-call wall-clock budget (max(API_TIMEOUT_MS, 55 s)) carried in an AsyncLocalStorage; read by httpDeadline at the seam and by the lightning query, written by the dispatch; arms no timer (pure)
+│   ├── toolBudget.ts        # Per-tool-call wall-clock budget (max(API_TIMEOUT_MS, 55 s)) carried in an AsyncLocalStorage; read by httpDeadline at the seam and by the lightning query, written by the dispatch; runWithFreshToolBudget nests a fresh budget of the same length for a shared pull (sharedPull.ts); runWithToolBudgetReserve ends a step `reserveMs` before the enclosing deadline (same length kept, so a shared pull inside still gets a fresh full budget) — the forecast cascade's NOAA and Open-Meteo attempts, so MET Norway keeps the last slice; arms no timer (pure)
+│   ├── sharedPull.ts        # The one single-flight join: a shared pull runs on a fresh budget of its own (runWithFreshToolBudget); each caller waits no longer than its own remainder, then gets the site's budgetSpent answer; one ref'd timer per waiting caller
 │   ├── callerAudience.ts    # Per-tool-call caller audience (local owner or remote caller) in an AsyncLocalStorage; written by the dispatch, read by errorTextForCaller and the saved-location renders; "local" outside a scope (pure)
 │   ├── proxyTunnel.ts       # Per-request CONNECT tunnel agent hooked on the deadline's signal; tunnelProxyFor mirrors axios's proxy-from-env selection (no logging)
 │   ├── savedLocationShape.ts  # Saved-location record-shape contract — entry predicate, write-side validator, read-side describer and stored-field readers; the write-only size limits (pure)
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, drought line, snowpack section) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, drought line, snowpack section, space weather sections) to skip their own warn (pure)
+│   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast or observations failure after the point resolved; read only by the get_forecast and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
 │   ├── timezone.ts          # Local-time formatting, formatObservationAge
@@ -174,6 +179,7 @@ src/
 │   │                        #   qualification, the tropical cyclone line (pure; unwired)
 │   ├── droughtMonitor.ts    # US Drought Monitor: Census county-FIPS parse, USDM cumulative-row parse (by field name, non-increasing D0-D4, 16-row cap refuses), 35-day window, worst category from categorical display values (derived from cumulative), 28-day trend, 14-day staleness, the drought line (pure)
 │   ├── snowpack.ts          # SNOTEL: superset box, station-list parse by field name (cap; a trimmed list names no site), nearest site within 25 km, 8-day window, WTEQ/SNWD parse by elementCode (latest usable day), season gate, section copy (pure)
+│   ├── spaceWeather.ts      # NOAA SWPC: OVATION grid parse (cap refuses, cells validated, 255 = no value), nearest 1° cell across 0/360, Kp rows by field name (now = latest non-predicted block containing now; complete predicted UTC days), scales classified by shape, NOAA G words, section copy (pure)
 │   ├── strikeBuffer.ts      # Blitzortung message parser (size, JSON, typed coordinates/time, future skew) and the bounded strike buffer (pure)
 │   └── version.ts
 ├── config/
@@ -210,7 +216,7 @@ src/
 9. **The HTTP entry's stage stack is ordered, and the order is the security model.** `src/server/httpApp.ts` builds, in this order: `GET /healthz` (constant body, ahead of host validation so a proxy probe answers) → the SDK's host-header validation → `mcpAuthMetadataRouter` (RFC 9728, unauthenticated) → on the MCP route, every method: access log → missing-token classifier → `requireBearerAuth` → `POST` only: `express.json` with a 256 KB limit → a fresh `Server` and stateless transport per request → any other method 405 → a final error handler, so express never reaches its default handler (which prints `err.stack`). A new middleware goes into that order, or its plan says why
 10. **Prompts are pure text templates.** `src/server/prompts.ts` builds the three MCP prompts and the `instructions` string with no I/O; the factory lists a prompt only when every tool it directs is enabled. A prompt never calls a tool or an upstream, so it runs outside the tool budget, and its wording never says a tool checks, monitors or guarantees alerts (a test locks that)
 
-## Key Features (18 MCP Tools)
+## Key Features (19 MCP Tools)
 
 All location-based tools accept coordinates, a saved `location_name`, or a
 free-text `city_name` (geocoded on demand) — see [Currently Supported Tools](#currently-supported-tools).
@@ -233,6 +239,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 13. **get_wildfire_info** - NIFC named incidents in the US, NASA FIRMS satellite heat detections elsewhere; `source` override, no cross-fallback
 14. **save_location** / 15. **list_saved_locations** / 16. **get_saved_location** / 17. **remove_saved_location** - Saved-location management
 18. **get_aviation_weather** - Aviation weather for an ICAO `station` or a location (never both): SIGMETs and G-AIRMETs whose area contains the point, the TAF (own or nearest, raw + decoded by field name), the TAF airport's raw METAR, PIREPs within 100 nm / 3 h; aviation units and Zulu times whatever the unit settings; hazards are contract (a failed, empty, oversize, cycle-changing or untestable feed is never "none"), METAR and PIREPs garnish; G-AIRMETs contiguous US only; `full`/`all` presets; not reached by `get_weather_summary`
+19. **get_space_weather** - NOAA SWPC space weather at a location: planetary Kp for the current 3-hour period (observed or estimated; an ended or missing period is stated, never quiet) with NOAA's published G scale, a max-Kp outlook per complete predicted UTC day with NOAA's forecast G scale, and the OVATION probability of aurora overhead at the nearest 1° cell with a local darkness line (Sun below −12°); three global files, no coordinate sent, never retried; three independent sections, each failure a "not an all-clear" line, `isError` only when all three files fail; no visibility verdict, cloud cover excluded; UTC times; `full`/`all` presets (aliases `space_weather`, `aurora`, `kp`); not reached by `get_weather_summary`
 
 ## Development Guidelines
 
@@ -355,9 +362,9 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 
 - TTLs live in `CacheConfig.ttl.*` (`src/config/cache.ts`); reuse an existing entry when the data's volatility matches rather than adding one (Google alerts reuse `alerts`), and add a named entry when you'd otherwise hardcode `Infinity`. `tests/unit/cache-ttl-wiring.test.ts` fails on a numeric, literal-only or `Infinity` TTL at a `cache.set` call in `src/` (its allowlist is empty), and pins each rewired write to its own entry; it does not see a literal passed through a `pull(cacheKey, ttlMs, …)` wrapper.
 - Cache the *table*, not the per-date slice, for anything derived from a bulk pull (normals).
-- Dedupe concurrent same-key pulls with a `Map<string, Promise<T>>` deleted in `finally`, so a rejected pull is never cached nor left behind.
+- Dedupe concurrent same-key pulls with a `Map<string, Promise<T>>` joined **only** through `sharedPull` (`src/utils/sharedPull.ts`), which deletes the entry when the pull settles, so a rejected pull is never cached nor left behind. `tests/unit/shared-pull-wiring.test.ts` fails on any other use of such a map (two allowlisted `.has` reads keep the joining info logs).
 - A per-upstream rate budget is one `RequestSpacer` (`src/utils/requestSpacer.ts`) per upstream, built in the composition root and passed to every client of that upstream. It reserves each start slot synchronously before any `await` (G20) and spaces **starts**, not completions, so a slow or failed request never stalls the next. On every wake it re-checks the last *actual* start against a monotonic clock (`performance.now`) and sleeps the remainder, so overdue timers delivered together after an event-loop stall still dispatch one interval apart; the read, compare and record after each wake are one synchronous run (G20). Nominatim's is shared by `NominatimService` and `GeocodingService`'s provider, and it is per process.
-- Every `axios.create` passes `adapter: withRequestDeadline()` (`src/utils/httpDeadline.ts`), and so does the config constant of every direct `axios.get`-style call (the radar tile fetch, `RADAR_TILE_REQUEST_CONFIG`); `tests/unit/http-deadline-wiring.test.ts` fails on either without it. Every `axios.create` (and that config constant) also sets `maxRedirects: 0` and a measured `maxContentLength` named `<SERVICE>_MAX_RESPONSE_BYTES` beside it (≥ 8× the largest answer the design sweep measured), and every mapper turns an oversize (`ERR_BAD_RESPONSE` plus a `maxContentLength` message, checked before the `response` branch) and a 3xx into fixed, non-retried text; `tests/unit/http-bounds-wiring.test.ts` fails on a site without both keys. axios's own `timeout` is an inactivity timer, and on the follow-redirects transport it never starts behind a proxy that does not answer the `CONNECT`. The wrapper races one wall-clock deadline at the merged config's `timeout` and rejects with axios's own `ECONNABORTED` / `timeout of <N>ms exceeded`, so no error mapper changes. Its timer is ref'd (G114). The deadline also releases the proxy socket: on an `https:` request that `proxy-from-env` routes through a proxy, the wrapper passes `proxy: false` and a per-request tunnel agent (`src/utils/proxyTunnel.ts`) hooked on **its own** signal, because Node emits nothing on a request destroyed before it has a socket. `tests/integration/http-deadline-proxy.test.ts` asserts the child exits and the proxy sees the socket close. The seam also pins the native transport's agent: a non-tunnelled `maxRedirects: 0` request with no caller agent gets a shared keep-alive agent with `timeout: CONNECT_TIMEOUT_MS` (5 s), which Node replaces with axios's request timeout once the socket connects, so it cuts the connect phase only, and only on a request that has a timeout (the agent's timeout destroys nothing without axios's timeout listener); no client in `src/` uses follow-redirects and every one sets a timeout, so every non-tunnelled request gets the cut (`tests/unit/http-deadline-native-agent.test.ts`, `tests/integration/http-deadline-native-agent.test.ts`). Every request of one tool call also settles within one budget, `max(API_TIMEOUT_MS, 55 s)` from dispatch (`src/utils/toolBudget.ts`, written by the `CallToolRequestSchema` dispatch): the wrapper clamps its deadline to the remainder, and a request that starts with the budget spent rejects at once with the same `ECONNABORTED` (`timeout of 0ms exceeded`), so no mapper changes. MQTT never passes the seam, so `getLightningStrikes` reads the same budget and bounds its own waits; the shared connection keeps its own timer.
+- Every `axios.create` passes `adapter: withRequestDeadline()` (`src/utils/httpDeadline.ts`), and so does the config constant of every direct `axios.get`-style call (the radar tile fetch, `RADAR_TILE_REQUEST_CONFIG`); `tests/unit/http-deadline-wiring.test.ts` fails on either without it. Every `axios.create` (and that config constant) also sets `maxRedirects: 0` and a measured `maxContentLength` named `<SERVICE>_MAX_RESPONSE_BYTES` beside it (≥ 8× the largest answer the design sweep measured), and every mapper turns an oversize (`ERR_BAD_RESPONSE` plus a `maxContentLength` message, checked before the `response` branch) and a 3xx into fixed, non-retried text; `tests/unit/http-bounds-wiring.test.ts` fails on a site without both keys. axios's own `timeout` is an inactivity timer, and on the follow-redirects transport it never starts behind a proxy that does not answer the `CONNECT`. The wrapper races one wall-clock deadline at the merged config's `timeout` and rejects with axios's own `ECONNABORTED` / `timeout of <N>ms exceeded`, so no error mapper changes. Its timer is ref'd (G114). The deadline also releases the proxy socket: on an `https:` request that `proxy-from-env` routes through a proxy, the wrapper passes `proxy: false` and a per-request tunnel agent (`src/utils/proxyTunnel.ts`) hooked on **its own** signal, because Node emits nothing on a request destroyed before it has a socket. `tests/integration/http-deadline-proxy.test.ts` asserts the child exits and the proxy sees the socket close. The seam also pins the native transport's agent: a non-tunnelled `maxRedirects: 0` request with no caller agent gets a shared keep-alive agent with `timeout: CONNECT_TIMEOUT_MS` (5 s), which Node replaces with axios's request timeout once the socket connects, so it cuts the connect phase only, and only on a request that has a timeout (the agent's timeout destroys nothing without axios's timeout listener); no client in `src/` uses follow-redirects and every one sets a timeout, so every non-tunnelled request gets the cut (`tests/unit/http-deadline-native-agent.test.ts`, `tests/integration/http-deadline-native-agent.test.ts`). Every request of one tool call also settles within one budget, `max(API_TIMEOUT_MS, 55 s)` from dispatch (`src/utils/toolBudget.ts`, written by the `CallToolRequestSchema` dispatch): the wrapper clamps its deadline to the remainder, and a request that starts with the budget spent rejects at once with the same `ECONNABORTED` (`timeout of 0ms exceeded`), so no mapper changes. MQTT never passes the seam, so `getLightningStrikes` reads the same budget and bounds its own waits; the shared connection keeps its own timer. The same rule holds for a shared request: a single-flight pull runs on a fresh budget of its own (`runWithFreshToolBudget`), so it never takes the deadline of the call that started it, and each caller waits on it for no longer than its own remainder, then gets that site's request-timeout answer (`budgetSpent`). One step can end early inside the budget: `runWithToolBudgetReserve` moves a step's deadline `reserveMs` ahead of the enclosing one, and its one user is the `get_forecast` `auto` cascade (`METNO_BUDGET_RESERVE_MS`, 8 s, `src/handlers/forecastHandler.ts`), whose NOAA and Open-Meteo attempts stop early so MET Norway keeps the last slice when time remains for the forecast section; it does not allocate time across `get_weather_summary` sections. National CAP's answer at that point is the refresh's view so far (loaded warnings as copies, the rest counted unavailable), and its refresh always runs to its own 40 s.
 - Bound every upstream array (`securityEvent` warn + caveat when the cap trims): 5,000 FIRMS rows, 64 ensemble members, gridpoint series lengths.
 
 ### Process
@@ -588,6 +595,8 @@ via `src/utils/unitFormat.ts`.
 - **SNOTEL site data (`snotelData`):** 3 hours (8 daily values with medians; the latest day often lags a day; the key carries the UTC end date; a site with no data is cached as a null sentinel)
 - **SEAS5 seasonal anomalies (`seasonal`):** 12 hours (the model runs monthly; the not-covered null shares the key and TTL)
 - **CPC ENSO discussion page (`ensoStatus`):** 6 hours (raw page cached whole; CPC updates it monthly, on the second Thursday)
+- **SWPC OVATION aurora grid (`swpcAurora`):** 5 minutes (parsed grid cached whole; NOAA refreshes the nowcast every few minutes)
+- **SWPC planetary Kp and NOAA scales (`swpcKp`, `swpcScales`):** 15 minutes (parsed files cached whole; Kp periods are 3 hours)
 - Newer entries (normals, Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
 
 ### Cache Implementation
@@ -760,6 +769,7 @@ tools use to skip the reverse-geocode lookup.
 - ✅ `get_lightning_activity`, `get_river_conditions`, `get_wildfire_info`
 - ✅ `get_weather_summary` (composite; resolves once, fans out to the above)
 - ✅ `get_aviation_weather` (or an ICAO `station` instead, never both; the summary does not reach it)
+- ✅ `get_space_weather` (the location picks the aurora grid cell and the darkness line; the summary does not reach it)
 
 ## Common Tasks
 
@@ -816,7 +826,7 @@ npm test              # All tests passing (100%)
 npm audit             # Broad pre-commit check: all deps, moderate
 ```
 
-The publish path enforces a stricter, narrower gate: `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass. CI runs the gate on Node 22 and 24 (`engines` is `>=22.7.0`; Node 26 is held out until its HTTPS proxy tunnel works), and `./scripts/smoke-tarball.sh` (install the packed tarball into an empty project, start both entries) runs in CI and in `publish.yml` before `npm publish`. Actions are pinned by SHA and npm by exact version in `publish.yml`. `./scripts/check-doc-versions.sh` also fails on a `src/` directory with no map row, on a module in an enumerated directory that the map does not name (`types/` and `analytics/` are excluded), and on a committed home path.
+The publish path enforces a stricter, narrower gate: `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass. CI runs the gate on Node 22, 24 and 26 (`engines` is `>=22.7.0`), and `./scripts/smoke-tarball.sh` (install the packed tarball into an empty project, start both entries) runs in CI and in `publish.yml` before `npm publish`, and `publish.yml` publishes the tarball it smoked. Actions are pinned by SHA and npm by exact version in `publish.yml`. `./scripts/check-doc-versions.sh` also fails on a `src/` directory with no map row, on a module in an enumerated directory that the map does not name (`types/` and `analytics/` are excluded), and on a committed home path.
 
 ### Linting
 
@@ -854,15 +864,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.53.0 — Production Ready ✅
-- **Test Coverage:** 8,954 tests, 100% pass rate
+- **Version:** 1.54.7 — Production Ready ✅
+- **Test Coverage:** 9,419 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
-- **New in v1.53.0:** Node 22.7.0+ floor; CI on 22/24; tarball smoke before publish
-- **New in v1.52.9:** tests: no-explicit-any on
-- **New in v1.52.8:** marine fallback warn keeps NOAA text out of default logs
+- **New in v1.54.7:** MET Norway keeps the forecast's last seconds; honest NOAA product-failure note
+- **New in v1.54.6:** Node 26 proxy tunnel no longer stops on an IP-address origin; CI tests Node 26
+- **New in v1.54.5:** Damaged GIBS tiles not cached; satellite outlines follow the radar rule
 
 ## Useful References
 
@@ -885,7 +895,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-11-30 (v1.53.0)
+**Last Updated:** 2026-12-02 (v1.54.7)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

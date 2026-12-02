@@ -467,7 +467,7 @@ both systems: `get_wildfire_info` (`100 km (62.1 miles)`, NIFC and FIRMS) and th
 Before counting the metric half of the matrix as coverage, diff imperial against metric on one side:
 an identical pair means the axis was not exercised, and a unit change on that path needs a probe that
 reaches a unit-dependent line (the Open-Meteo and EA river paths read `resolveUnitPreferences`).
-**Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27** (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **re-run 2026-09-01**
+**Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27** (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **extended 2026-12-02** (gibs-tile-failures T3: a GOES GeoColor composite image differs between two processes of the **same** build a minute apart — 38% of pixels base against base — so a satellite image hash cannot be matched by an immediate retry; match the masked text and show the same-build drift instead), **re-run 2026-09-01**
 (openmeteo-nullable-scalar-types T1–T3: the plan told the sweep in advance that
 a probe landing on a wire null would differ from base by exactly the omitted
 line and to record that as the fix, not drift — Sydney Heads (two `Peak Period`
@@ -4031,6 +4031,15 @@ src/` check is no longer "prose hits only". For an advisory in that subtree, say
 unreachable from `weather-mcp` (stdio: `src/index.ts`'s import graph) and **reachable** from
 `weather-mcp-http` — `SECURITY.md` *Which advisories are reachable* is the standing text.
 
+**Extended 2026-12-02 (noaa-reject-metno-route, `2ef5b9d`): the opposite failure — `npm audit fix`
+changes too much.** A new high advisory on `ws` 8.21.0 (through `mqtt`) turned the baseline gate red
+on `main` between releases. Here the fixed `ws` 8.23.0 was outside the cooldown, so `npm audit fix`
+did change the lockfile, but it also moved the unrelated dev eslint tree (≈330 lockfile lines). For
+one transitive package, `npm update <pkg> --package-lock-only` moves that package alone (6 lines,
+inside the parent's range). Then confirm both `npm audit --audit-level=high` and the publish form
+`npm audit --omit=dev --audit-level=high` exit 0. Precedent for landing it: a lockfile-only
+`security:` commit on the feature branch plus a CHANGELOG `### Security` line (`60d41d6` cross-spawn).
+
 ---
 
 ## G67 — A fixture captured from a live feed expires, because the consumer under test has a recency guard
@@ -7362,7 +7371,7 @@ go red.
 it landed in `dd53ef3`/`e521b4b`.
 
 **Status:** active. Related: [G19] (the summary's second path), [G132] (a seam change reaches
-callers nobody listed; this is the converse: a seam misses callers on another transport).
+callers nobody listed; this is the converse: a seam misses callers on another transport), [G195] (the same rule for a shared request).
 
 ---
 
@@ -7454,6 +7463,10 @@ it names only NOAA and Open-Meteo, this entry holds.
 `MeteoAlarm cache hit` in a later row, and its positive control had to stay last to pass. Pinning
 `CACHE_ENABLED=false` made the file pass under `--sequence.shuffle` and narrowed the mutation's red
 rows to exactly the two it reaches.
+
+**Evidence (2):** 2026-11-30, shared-pull-budget T5 (`c9b250d`): a National CAP refresh now
+finishes after its caller leaves and caches its list, so `tool-budget-dispatch` (g) answered from
+(f)'s cached Indonesia list. The test carries its faked clock past the 5 min alerts TTL instead.
 
 **Status:** active. Since 2026-11-23 (`438c00d`) the function's own docstring states this limit and that it has no production caller. Fix candidate: make `clearServiceCaches()` clear every factory service. That is a
 `src/` change with its own plan. Related: [G70] (stub at the factory's prototype), [G45].
@@ -8416,6 +8429,135 @@ aborted"), so a classifier keyed on the status reads a broken body as an answer 
 2xx on a rejected fetch as a transport failure; an oversize body carries no response and stays loud.
 
 **Status:** active.
+
+---
+
+## G195 — A shared promise carries the async context of the call that created it
+
+**Trigger:** a second caller joining work another caller started — a single-flight
+`Map<string, Promise<T>>`, a memoised request, a shared refresh — when per-call context travels in an
+`AsyncLocalStorage` (the tool budget, `src/utils/toolBudget.ts`; the caller audience).
+
+**Rule:** join only through `sharedPull` (`src/utils/sharedPull.ts`). The pull runs under
+`runWithFreshToolBudget`, a budget of its own; each caller's **wait** is bounded by its own
+remainder and then answered by that site's `budgetSpent`, which must equal the site's
+request-timeout answer. Never read the store inside the shared work to decide something about a
+caller. `tests/unit/shared-pull-wiring.test.ts` fails on a hand-written join. A harness that models
+a "late" caller must spend time on a budget of the normal length; a short budget *length* is
+repeated by the fresh budget and reproduces the old defect on fixed code.
+
+**Why:** a promise keeps the context it was created in, so every axios request inside a shared pull
+read the starter's remaining budget at the seam. A late starter failed a joiner that had 55 s
+(scenario A), and a late joiner waited past its own budget for the starter's request (scenario B).
+National CAP read the budget inside its refresh and cut the list short for every joiner.
+
+**Verify:** in `src/utils/sharedPull.ts`, replace `runWithFreshToolBudget(start)` with `start()`;
+`tests/unit/shared-pull.test.ts` (4) goes red. Replace the wait timer's delay with
+`Math.ceil(remaining) + 100000`; (1), (2) and (5) go red.
+
+**Evidence:** 2026-11-30, shared-pull-budget (roadmap row 151), `7a10df1` … `c9b250d`. Filed as
+space-weather plan review `codex-R2`; reproduced on the built dist before the design
+(`.devdocs/qa-shared-pull-budget.md` §2). The design-time repro used a 300 ms budget for the late
+leader and still failed on the fixed code; the production-shaped repro passed.
+
+**Status:** active. Related: [G154] (the same rule for the shared MQTT connection), [G171] (a store
+read outside its scope), [G185] (dedupe where no map exists).
+
+---
+
+## G196 — `codeOnly` collapses a multi-line block comment, so a source scanner's line numbers drift
+
+**Trigger:** a source-scanning test (`tests/helpers/codeOnly.ts`) that reports `file:line` for a
+violation.
+
+**Rule:** blank comments and strings while keeping every newline before computing a line number,
+with a string-aware pass; never a bare `/\*[\s\S]*?\*/` regex, which also matches inside a
+string such as the Accept header `'*/*;q=0.5'` in `src/services/nationalCap.ts` and swallows the
+code after it. Cover it with a fixture whose comment spans lines and one with `*/*` in a string.
+
+**Why:** `codeOnly` replaces a whole block comment with one space, so every later line number is
+short by the comment's height; the naive fix hid real code and made an allowlist entry match
+nothing.
+
+**Verify:** `tests/unit/shared-pull-wiring.test.ts` positive controls ("line numbers survive a
+multi-line block comment", "a block-comment opener inside a string").
+
+**Evidence:** 2026-11-30, shared-pull-budget T6 (`8ad98c5`).
+
+**Status:** active. Related: [G165] (a scanner's non-vacuity floor).
+
+---
+
+## G197 — A response interceptor sanitizes failures only; a 200 reaches the parser with whatever nested types the upstream sent
+
+**Trigger:** writing or changing a service parser that reads nested slots of a third-party JSON
+body (array elements, tuple items, object fields below the envelope), especially where the
+declared type is a tuple such as `[string, string]` or has required fields.
+
+**Rule:** narrow every nested slot from `unknown` at the parse boundary (`typeof`,
+`Array.isArray`, a plain-object check) and skip a bad element. Do not throw on it, and do not trust
+the declared type. Check the envelope too: `data?.meta ?? []` lets a non-array object through,
+and its `length` is `undefined`, so the emptiness test passes it on to a `for…of`.
+
+**Why:** the error interceptor's fixed-text table covers only rejected requests. A fulfilled 200
+goes straight to the parser, so a numeric value where a string was typed throws
+`raw.trim is not a function`. The garnish catch then logs the engine's text in place of a fixed
+diagnostic. The silent half is worse: `new Date(null)` is the epoch, not `Invalid Date`, so an
+unchecked `null` date ranks a station as having records since 1970, and nothing throws.
+
+**Verify:** `tests/unit/acis-nested-slot-guards.test.ts` ("never dates a station from an epoch
+built out of a null range start", and the per-slot `it.each` rows).
+
+**Evidence:** 2026-12-01, acis-nested-slot-guards T1 (`c578adb`). Filed as `codex-MAJOR-2` of the
+acis-fixed-errors diff review (2026-11-30).
+
+**Status:** active. Related: [G9] (a non-transport parse failure must rethrow in a live test).
+
+---
+
+## G198 — `pngjs` does not reliably reject a PNG whose IDAT is random bytes, so a "corrupt tile" fixture built that way is flaky
+
+**Trigger:** a test fixture meant to be an undecodable PNG (a tile, an image block) that keeps a valid header and fills the IDAT chunk with random or arbitrary bytes.
+
+**Rule:** build the corrupt body as a **well-formed zlib stream of scanlines with an invalid filter byte** (for example filter type 9), with valid chunk framing and CRCs. `PNG.sync.read` then fails every time with `Unrecognised filter type - 9`. Before relying on the fixture, assert in the test itself that `assertTileHeader` accepts it and `PNG.sync.read` throws.
+
+**Why:** `PNG.sync.read` on random IDAT bytes threw on the first read and then decoded the same buffer on the next five reads in one process. The test that proved "undecodable tile is refused" passed or failed by run.
+
+**Evidence:** 2026-12-02, gibs-tile-failures T1 (`f0017bc`, `tests/unit/basemap-tile-decode.test.ts`).
+
+**Status:** active.
+
+---
+
+## G199 — Node 26 throws on an IP-address TLS `servername`, and dropping it alone skips the certificate identity check
+
+**Trigger:** any `tls.connect` (or `https` agent `createConnection`) that sets `servername` from a host that can be an IP literal, in particular the proxy tunnel's upgrade over a supplied socket (`src/utils/proxyTunnel.ts`), or moving the CI matrix to a new Node major.
+
+**Rule:** never pass an IP as `servername`. For an IP origin, omit `servername` **and** pass `host: <the IP>`: with a supplied `socket`, `host` dials nothing and names the identity `checkServerIdentity` checks. Test the identity with a certificate that does not list the address, not only with one that does. Wrap a `tls.connect` that runs inside a socket event handler in `try`/`catch` and settle the request: a synchronous throw there is an uncaught exception, which the process guards turn into a shutdown.
+
+**Why:** Node 22 only warns (DEP0123); Node 26 throws `ERR_INVALID_ARG_VALUE`. The throw came from the proxy socket's `readable` handler, so on Node 26 an HTTPS request through a proxy to an IP origin killed the process, and the integration child printed nothing ("the proxy never sees a CONNECT" was the wrong first diagnosis: it did). Measured both fixes on 22 and 26: omitting `servername` alone accepted a certificate for 127.0.0.1 on a request to 127.0.0.2; omitting it and passing `host` refused it with `ERR_TLS_CERT_ALTNAME_INVALID`.
+
+**Evidence:** node26-tunnel-servername T1 (`337f93d`), T2 (`91570ab`), 2026-12-02; `tests/integration/proxy-tunnel-ip-origin.test.ts`.
+
+**Verify:** `grep -n "servername" src/utils/proxyTunnel.ts` shows the IP branch deleting it and passing `host: originHost`.
+
+**Status:** active.
+
+---
+
+## G200 — Moving a deadline earlier turns a slow success into a timeout, and the existing fallback guards may propagate it
+
+**Trigger:** shortening any step's deadline inside a tool call: `runWithToolBudgetReserve`, a smaller per-request `timeout`, or a new nested budget around a step that a fallback `catch` wraps.
+
+**Rule:** before shortening a step, list what the step's `catch` does with the class its timeout produces (`ECONNABORTED` → `ServiceUnavailableError` in NOAA and Open-Meteo). If the guard propagates that class, the shorter deadline converts a request that used to succeed late into a user-visible error. Give the cut its own branch (answer from the step the deadline was moved for), gated on the deadline being the reason (`causeCode === 'ECONNABORTED'` **and** the remainder at or below the reserve), so an ordinary early timeout keeps its old contract. Write a test that a slow-but-successful request on `main` is still answered on the branch. **A timeout code plus a later clock reading does not identify which deadline fired:** the seam's timer is armed with `Math.ceil(remaining)` on libuv's loop-cached clock while the budget reads `performance.now`, so a reserve-cut timer can be caught with a fraction of a millisecond more than the reserve left. Compare with a named slack (`METNO_RESERVE_CUT_SLACK_MS`, `bb5b6da`), and test both sides of the boundary.
+
+**Why:** the forecast cascade's reserve (row 161) cut a NOAA forecast that took 50 s on `main` at 47 s. NOAA's reject guard falls back only on `DataNotFoundError` / `InvalidLocationError`, so the cut timeout propagated as a 503 where `main` served NOAA. The design's cost section named only garnish loss; the triage found it.
+
+**Evidence:** forecast-cascade-budget-reserve triage `codex-R2`; fixed in T2 (`5e509b8`, `metnoAfterReserveCutNoaa`, test case 11), 2026-12-02.
+
+**Verify:** `grep -n "metnoAfterReserveCutNoaa" src/handlers/forecastHandler.ts` shows the branch called in the NOAA catch before the reject guard.
+
+**Status:** active. Related: [G154], [G195].
 
 ---
 

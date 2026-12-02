@@ -17,7 +17,7 @@ import { temperatureLabel, precipitationLabel } from './unitFormat.js';
 import type { OpenMeteoService } from '../services/openmeteo.js';
 import type { NCEIService } from '../services/ncei.js';
 import { NceiTokenRejectedError } from '../services/ncei.js';
-import { logger, redactCoordinatesForLogging } from './logger.js';
+import { logger, redactCoordinatesForLogging, describeErrorForLogging } from './logger.js';
 import { isInUS } from './geography.js';
 import { DataNotFoundError } from '../errors/ApiError.js';
 import { MONTH_NAMES } from './records.js';
@@ -34,16 +34,22 @@ import { finiteOrNull, finiteSampleAt } from './finiteSample.js';
 
 /**
  * Climate normals are stored canonically in imperial units (°F, inches).
- * These helpers convert them to the caller's preferred units for display.
+ * These helpers convert them to the caller's preferred units for display, or
+ * return `null` when the conversion overflows (a finite stored value can leave
+ * the double range once converted); the caller omits that line.
  */
-function normalTempToPref(fahrenheit: number, prefs: UnitPreferences): number {
-  return prefs.temperature === 'C' ? Math.round(((fahrenheit - 32) * 5) / 9) : Math.round(fahrenheit);
+function normalTempToPref(fahrenheit: number, prefs: UnitPreferences): number | null {
+  return finiteOrNull(
+    prefs.temperature === 'C' ? Math.round(((fahrenheit - 32) * 5) / 9) : Math.round(fahrenheit)
+  );
 }
 
-function normalPrecipToPref(inches: number, prefs: UnitPreferences): number {
-  return prefs.precipitation === 'mm'
-    ? Math.round(inches * 25.4 * 10) / 10
-    : Math.round(inches * 100) / 100;
+function normalPrecipToPref(inches: number, prefs: UnitPreferences): number | null {
+  return finiteOrNull(
+    prefs.precipitation === 'mm'
+      ? Math.round(inches * 25.4 * 10) / 10
+      : Math.round(inches * 100) / 100
+  );
 }
 
 /**
@@ -283,13 +289,28 @@ export function formatNormals(
   const normalHigh = normalTempToPref(normals.tempHigh, prefs);
   const normalLow = normalTempToPref(normals.tempLow, prefs);
 
+  const normalPrecip = normalPrecipToPref(normals.precipitation, prefs);
+
+  // Every line whose display conversion overflowed is omitted; with none left
+  // there is no section at all.
+  if (normalHigh === null && normalLow === null && normalPrecip === null) {
+    return '';
+  }
+
   let output = `\n${CLIMATE_SECTION_HEADING}\n\n`;
-  output += `**Normal High:** ${normalHigh}${tempU}\n`;
-  output += `**Normal Low:** ${normalLow}${tempU}\n`;
-  output += `**Normal Precipitation:** ${normalPrecipToPref(normals.precipitation, prefs)} ${precipitationLabel(prefs)}\n`;
+  if (normalHigh !== null) {
+    output += `**Normal High:** ${normalHigh}${tempU}\n`;
+  }
+  if (normalLow !== null) {
+    output += `**Normal Low:** ${normalLow}${tempU}\n`;
+  }
+  if (normalPrecip !== null) {
+    output += `**Normal Precipitation:** ${normalPrecip} ${precipitationLabel(prefs)}\n`;
+  }
 
   if (currentTemp) {
-    if (currentTemp.high !== undefined) {
+    // A departure compares against the normal, so it goes with an omitted normal.
+    if (currentTemp.high !== undefined && normalHigh !== null) {
       const departure = calculateDeparture(currentTemp.high, normalHigh);
       if (departure !== '') {
         output += `**High Departure:** ${departure}${tempU}`;
@@ -302,7 +323,7 @@ export function formatNormals(
       }
     }
 
-    if (currentTemp.low !== undefined) {
+    if (currentTemp.low !== undefined && normalLow !== null) {
       const departure = calculateDeparture(currentTemp.low, normalLow);
       if (departure !== '') {
         output += `**Low Departure:** ${departure}${tempU}`;
@@ -369,6 +390,12 @@ export async function renderNormalsSection(
     );
 
     const section = formatNormals(normals, currentTemps, prefs);
+    if (section === '') {
+      // Every line overflowed: no section. A rejected key still shows (garnish rule).
+      return outcome.nceiTokenRejected
+        ? `\n${CLIMATE_SECTION_HEADING}\n\n*Note: NCEI_API_TOKEN was rejected.*\n`
+        : '';
+    }
     return outcome.nceiTokenRejected
       ? `${section}*Note: NCEI_API_TOKEN was rejected; these are Open-Meteo normals.*\n`
       : section;
@@ -463,7 +490,13 @@ export async function getClimateNormals(
           ...redactCoordinatesForLogging(latitude, longitude),
           month,
           day,
-          error: (error as Error).message
+          ...describeErrorForLogging(error),
+          // NCEI's mapper wraps a transport failure as ServiceUnavailableError and keeps the
+          // axios code as causeCode; keep it here so a timeout is not just a generic class.
+          ...(typeof (error as { code?: unknown }).code !== 'string' &&
+          typeof (error as { causeCode?: unknown }).causeCode === 'string'
+            ? { code: (error as { causeCode: string }).causeCode }
+            : {})
         });
       }
     }

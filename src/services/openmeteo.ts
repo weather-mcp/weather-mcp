@@ -27,6 +27,7 @@ import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { computeNormalsTable, getNormalsTableCacheKey, type NormalsTable } from '../utils/normals.js';
 import { getUserAgent } from '../utils/version.js';
@@ -2151,21 +2152,24 @@ export class OpenMeteoService {
     }
 
     // Join a pull already running for this location rather than racing it (D3).
-    const inFlight = this.normalsTableInFlight.get(cacheKey);
-    if (inFlight) {
+    if (this.normalsTableInFlight.has(cacheKey)) {
       const redacted = redactCoordinatesForLogging(latitude, longitude);
       logger.info('Joining in-flight climate normals table pull', { ...redacted });
-      return inFlight;
     }
 
-    // `finally` runs whether the pull resolves or rejects, so a failed pull
+    // The helper deletes the entry when the pull settles, so a failed pull
     // leaves nothing behind — the next caller starts a fresh one (A7).
-    const pull = this.fetchNormalsTable(latitude, longitude, cacheKey).finally(() => {
-      this.normalsTableInFlight.delete(cacheKey);
-    });
-    this.normalsTableInFlight.set(cacheKey, pull);
-
-    return pull;
+    return sharedPull(
+      this.normalsTableInFlight,
+      cacheKey,
+      () => this.fetchNormalsTable(latitude, longitude, cacheKey),
+      () => {
+        // What the pull's own catch logs for a timeout, then handleError's answer.
+        const err = new ServiceUnavailableError('OpenMeteo', budgetTimeoutError());
+        this.logNormalsTableFailure(err);
+        throw err;
+      }
+    );
   }
 
   /**
@@ -2227,8 +2231,13 @@ export class OpenMeteoService {
 
       return table;
     } catch (error) {
-      logger.error('Failed to compute climate normals table', undefined, { ...describeErrorForLogging(error) });
+      this.logNormalsTableFailure(error);
       throw error;
     }
+  }
+
+  /** The one log line for a failed normals pull; also the spent-budget answer's (shared pull). */
+  private logNormalsTableFailure(error: unknown): void {
+    logger.error('Failed to compute climate normals table', undefined, { ...describeErrorForLogging(error) });
   }
 }

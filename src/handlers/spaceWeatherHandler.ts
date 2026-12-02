@@ -1,0 +1,117 @@
+/**
+ * Handler for get_space_weather: geomagnetic activity now, the complete-day Kp outlook and
+ * the OVATION aurora probability at a point (NOAA SWPC).
+ *
+ * Three sections, each fed by independent fetches started together:
+ * - Geomagnetic Activity Now: the Kp file and the scales file;
+ * - 3-Day Kp Outlook: the Kp file and the scales file;
+ * - Aurora at <place>: the OVATION grid, plus darkness computed locally.
+ *
+ * A failed input renders its own "could not be retrieved — not an all-clear" line where it
+ * is used, never "quiet" or "no aurora". The result is an error (`isError: true`) only when
+ * all three fetches failed; the flag comes from what this render observed, never from the
+ * text (G45). A partial answer carries no `isError` key. There is no visibility verdict:
+ * the probability is NOAA's, overhead, and cloud cover is not in it.
+ */
+
+import type { SwpcService } from '../services/swpc.js';
+import type { LocationStore } from '../services/locationStore.js';
+import type { GeocodingService } from '../services/geocoding.js';
+import { resolveLocationAsync, prependLocationLine, type LocationInput } from '../utils/locationResolver.js';
+import { errorTextForCaller } from '../errors/ApiError.js';
+import { logger } from '../utils/logger.js';
+import { wasLogged } from '../utils/loggedFailure.js';
+import { sunAltitudeDegrees } from '../utils/astronomy.js';
+import {
+  SPACE_WEATHER_TITLE,
+  SPACE_WEATHER_SOURCE_LINE,
+  currentKp,
+  kpOutlookDays,
+  formatGeomagneticSection,
+  formatOutlookSection,
+  formatAuroraSection,
+  type KpRow,
+  type OutlookDay,
+  type Part
+} from '../utils/spaceWeather.js';
+
+export type SpaceWeatherSource = Pick<SwpcService, 'getAuroraGrid' | 'getKpRows' | 'getScales'>;
+
+export interface SpaceWeatherResult {
+  content: Array<{ type: 'text'; text: string }>;
+  isError?: true;
+}
+
+type InputName = 'aurora' | 'kp' | 'scales';
+
+/**
+ * One input's outcome as a `Part`. A failure is read through `errorTextForCaller`, so a
+ * remote caller never sees a runtime error's text, and is warned once here only when the
+ * service has not already logged it. The warn carries no coordinate, place or message.
+ */
+function toPart<T>(outcome: PromiseSettledResult<T>, input: InputName): Part<T> {
+  if (outcome.status === 'fulfilled') {
+    return { ok: true, value: outcome.value };
+  }
+  const error: unknown = outcome.reason;
+  if (!wasLogged(error)) {
+    logger.warn('SWPC section unavailable', {
+      service: 'SWPC',
+      section: input,
+      errorClass: error instanceof Error ? error.name : typeof error
+    });
+  }
+  return { ok: false, reason: errorTextForCaller(error) };
+}
+
+function mapPart<T, U>(part: Part<T>, fn: (value: T) => U): Part<U> {
+  return part.ok ? { ok: true, value: fn(part.value) } : part;
+}
+
+export async function handleGetSpaceWeather(
+  args: unknown,
+  swpc: SpaceWeatherSource,
+  locationStore: LocationStore,
+  geocodingService: GeocodingService,
+  nowMs: number = Date.now()
+): Promise<SpaceWeatherResult> {
+  const resolved = await resolveLocationAsync((args ?? {}) as LocationInput, locationStore, geocodingService);
+  const { latitude, longitude } = resolved;
+
+  // All three start before any is awaited; each settles on its own.
+  const [gridOutcome, kpOutcome, scalesOutcome] = await Promise.allSettled([
+    swpc.getAuroraGrid(),
+    swpc.getKpRows(),
+    swpc.getScales()
+  ]);
+
+  const grid = toPart(gridOutcome, 'aurora');
+  const kpRows = toPart(kpOutcome, 'kp');
+  const scales = toPart(scalesOutcome, 'scales');
+
+  const kpNow: Part<KpRow | undefined> = mapPart(kpRows, (rows) => currentKp(rows, nowMs));
+  const outlook: Part<OutlookDay[]> = mapPart(kpRows, (rows) => kpOutlookDays(rows, nowMs));
+
+  const placeLabel = resolved.location_name ?? `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`;
+  // Local computation; a failure drops the darkness line rather than the answer.
+  let sunAltitudeDeg: number | undefined;
+  try {
+    sunAltitudeDeg = sunAltitudeDegrees(latitude, longitude, new Date(nowMs));
+  } catch {
+    sunAltitudeDeg = undefined;
+  }
+
+  const text = [
+    SPACE_WEATHER_TITLE,
+    formatGeomagneticSection(kpNow, scales, nowMs),
+    formatOutlookSection(outlook, scales),
+    formatAuroraSection({ placeLabel, latitude, longitude, grid, sunAltitudeDeg }),
+    SPACE_WEATHER_SOURCE_LINE
+  ].join('\n\n');
+
+  const result: SpaceWeatherResult = { content: [{ type: 'text', text }] };
+  if (!grid.ok && !kpRows.ok && !scales.ok) {
+    result.isError = true;
+  }
+  return prependLocationLine(result, resolved);
+}

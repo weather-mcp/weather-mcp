@@ -7,6 +7,91 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.7] - 2026-12-02
+
+Two forecast fallbacks gave the wrong answer at the edges. When NOAA and then Open-Meteo were slow, a forecast could run out of time before MET Norway was even asked, and return an error that MET Norway could have answered in under a second. And when NOAA covered a place but its forecast or observations request failed, the fallback note said NOAA did not cover the location. This release keeps the last part of the forecast's time for MET Norway and makes the note say what actually happened. The npm package is now published from the exact tarball that the release checks install and start.
+
+### Fixed
+
+- **A forecast whose earlier steps run long now falls back to MET Norway instead of timing out.** On `auto`, when NOAA turns a point away (or Open-Meteo's own retries run long) and Open-Meteo then stops responding, the forecast used to wait until the tool's time budget was spent, and MET Norway had no time left to answer. The cascade now ends its NOAA and Open-Meteo attempts 8 seconds before that budget, so MET Norway gets the last part of it when time remains for the forecast section (at least about 4 seconds even after a retry pause). A NOAA forecast that is still loading when that slice starts is answered by MET Norway too, with the note `NOAA did not answer in time; showing MET Norway model data instead.` The same applies to the forecast section of `get_weather_summary`, but the reserve does not share time out across its sections: an earlier section can spend the budget first. If MET Norway also fails, you see the NOAA or Open-Meteo error, as before. Every forecast that NOAA or Open-Meteo answers before those last seconds is unchanged; one that would only have answered inside them is now cut, so if MET Norway is down at the same moment, the call returns an error where it used to answer late. (`src/utils/toolBudget.ts`, `src/handlers/forecastHandler.ts`)
+- **A NOAA forecast or observations failure no longer says NOAA does not cover the location.** When NOAA resolves a point but its forecast request (daily or hourly) then fails with a 404 or other 4xx, `get_forecast` (and the forecast section of `get_weather_summary`) still falls back to Open-Meteo, or to MET Norway when Open-Meteo is also not responding, and the note now says NOAA could not provide its forecast for this location. When the same happens to the recent-observations request of `get_historical_weather`, it still falls back to the Open-Meteo archive, and the note now says NOAA could not provide its observations. A point NOAA does not cover, such as Toronto, keeps the old note on both tools. (`src/services/noaa.ts`, `src/utils/noaaProductFailure.ts`, `src/handlers/forecastHandler.ts`, `src/handlers/historicalWeatherHandler.ts`)
+
+## [1.54.6] - 2026-12-02
+
+On Node 26, a server configured with an HTTPS proxy stopped as soon as it made a request to an upstream addressed by an IP address rather than a host name, because Node 26 no longer accepts an IP address as the TLS server name that the proxy tunnel passed it. This release fixes the tunnel without weakening the certificate check, and puts Node 26 back into the tested versions. Every upstream the server ships with is addressed by host name, so a default install was not affected.
+
+### Fixed
+
+- **An HTTPS request through a proxy to an IP-address origin no longer crashes the server on Node 26.** When a proxy is configured and an upstream is addressed by an IPv4 or IPv6 address rather than a host name, Node 26 refused the TLS connection inside the tunnel and the error stopped the server. The tunnel now opens that connection without a server name and still checks the origin's certificate against the IP address, so a certificate that does not name the address is refused, as on Node 22 and 24. A failure in that step now reaches the calling tool as a request error instead of stopping the server. CI now tests Node 26 as well.
+
+## [1.54.5] - 2026-12-02
+
+A composited map (`composite: true` on `get_weather_imagery`) could keep failing for up to a day after NASA's tile service sent one damaged map tile, because the damaged tile was cached and reused. A satellite composite also hid every kind of outline failure behind an image without coastlines, including failures that mean something is wrong on our side. This release stops caching damaged tiles and gives the satellite composite the same outline rule as the radar composite.
+
+### Fixed
+
+- **A damaged GIBS map tile is no longer kept and reused.** A GIBS tile that arrived damaged but still looked like a PNG could be cached, for up to a day for a base-map or outline tile, and every composite that needed it failed until the cache entry expired. Each tile is now checked before it is cached, and the next composite request fetches a damaged one again.
+
+### Changed
+
+- **A satellite composite now leaves its outlines out only when NASA's tile service fails.** On a covered satellite request, the coastline and border outlines are left out only for an upstream failure (a server error, a timeout or a failed connection), as on the radar composite. Any other outline failure, such as a rejected request or a tile that cannot be read, now returns the URL-based text with the "Composite map unavailable" note instead of an image without outlines. A point outside the GOES view still gets the no-coverage note.
+
+## [1.54.4] - 2026-12-02
+
+A converted value could render as `Infinity` when an upstream sent a corrupt number near the top of the numeric range, in several weather lines and the climate-normals section. Each of those places now leaves out the value it cannot show and keeps the rest. Real data renders exactly as before. This release also stops one log line from recording NCEI's own error text.
+
+### Fixed
+
+- **A huge but finite upstream value no longer prints `Infinity` after a unit conversion.** Some conversions multiply, so a corrupt value near the top of the number range could render as `Infinity` or `-Infinity` once shown in your units. Each affected place now leaves that one value out and keeps the rest. These are the frostbite and heat-stress lines in current conditions and the forecast; the station `Temperature:`, `Feels Like`, dew-point and 24-hour range values in current conditions (NOAA and METAR), where an unshowable temperature reads `N/A`; the SNOTEL snowpack values; the climate-normal lines and the US temperature records line under `include_normals`. A keyed NCEI normals station whose values cannot be rounded is skipped for the next station, or for the Open-Meteo normals. Real data renders exactly as before.
+- **The NCEI climate-normals fallback warning no longer logs the upstream error text.** When NCEI failed and the normals fell back to Open-Meteo, the log line carried NCEI's own error message at every log level. It now carries the error class and, for a timeout or a connection failure, its code. The message appears only with `LOG_PII=true`.
+
+## [1.54.3] - 2026-12-02
+
+A forecast for a place just outside the US that sits inside the US routing box, such as Toronto or Vancouver, failed outright when Open-Meteo was down, even though MET Norway was there to answer it. This release sends those forecasts to MET Norway like every other forecast outside the US. It also updates a dependency that had a high security advisory.
+
+### Fixed
+
+- **A forecast for a point NOAA does not cover now reaches MET Norway when Open-Meteo is not responding.** On `auto`, a point inside the US routing box that NOAA rejects, such as Toronto or Vancouver, is answered by Open-Meteo. Since v1.30.0, MET Norway has answered a forecast when Open-Meteo fails with a rate limit, a server error, a timeout or a network failure, but not on this path: there, an Open-Meteo outage returned an error. Now MET Norway answers, and one note names both steps: `NOAA does not cover this location and Open-Meteo is not responding; showing MET Norway model data instead.` The same applies to the forecast section of `get_weather_summary`. If MET Norway also fails, you see the Open-Meteo error, as before. (`src/handlers/forecastHandler.ts`)
+
+### Security
+
+- **The `ws` package the server ships with is updated to 8.23.0** (high advisory GHSA-37g9-w4hg-h9qr: memory exhaustion through unbounded automatic pong responses). It comes in through `mqtt`, the optional dependency of the lightning tool. The server's only MQTT connection is to the Blitzortung broker, but the advisory failed the publish audit, and an install now resolves the fixed version.
+
+## [1.54.2] - 2026-12-01
+
+The US temperature records line (`include_normals`) trusted the shape of every value inside an ACIS answer. One unexpected value could drop the whole line, and one missing date could credit a station with records back to 1970. This release checks each value and skips only the bad ones.
+
+### Fixed
+
+- **US temperature records survive malformed nested data from ACIS.** The records line under `include_normals` comes from the NOAA Regional Climate Centers' ACIS service. A response with the right outer shape but a bad value inside it (a number where text belongs, a `null` station, a station list that is not a list) used to stop the parse with a JavaScript error. The records line was then dropped, and the log carried the engine's error text. Now a bad value is skipped: a bad day blanks only that day's high or low, a bad station is passed over for the next one, and a station list that is not a list is one fixed log message. A station whose date range started with a missing value could also be dated to 1970 and win over a station with a longer real record. That no longer happens. Valid ACIS data renders as before.
+
+## [1.54.1] - 2026-12-01
+
+When two tool calls asked for the same upstream data at the same moment, the second shared the first one's request — and with it the first call's deadline. A call that arrived with time to spare could be told the upstream timed out, and a call that arrived late could wait past its own deadline. This release also updates a dependency that had a critical security advisory.
+
+### Fixed
+
+- **A tool call that joins a request another call started no longer inherits that call's deadline.** The server sends one request when several calls need the same data (an alert feed, a forecast discussion, a station list, the space weather files and the rest). That shared request now runs on its own time budget, the full `max(API_TIMEOUT_MS, 55 s)`, from the moment it starts. Each call waits for it no longer than its own budget allows: a call with time left gets the answer, and a call whose budget runs out gets that service's own timed-out message at its own deadline, never later. A call alone behaves as before.
+- **The alert feeds of India, the Philippines and Indonesia are no longer cut short by another call's late start.** Since v1.35.5 a feed refresh stopped when the tool budget of the call that started it ran out, and the short list was not cached. Now a refresh always runs to its own 40-second limit and is cached as before. A call whose own budget ends first still gets the alerts loaded so far, with the rest counted as could-not-be-loaded and the note that this is not an all-clear; before the feed's list has been read it gets the feed's timed-out message.
+
+### Security
+
+- **The `cross-spawn` package the server ships with is updated to 7.1.2** (critical advisory GHSA-ghv9-86vm-4v8m: command injection on Windows when a batch file is spawned). It comes in through the MCP SDK. The server itself never spawns a batch file, but the advisory failed the publish audit, and an install now resolves the fixed version.
+
+## [1.54.0] - 2026-11-30
+
+"Can I see the aurora tonight?" had no answer here: the server knew the clouds but nothing about the geomagnetic activity that makes an aurora. The new `get_space_weather` tool gives NOAA's space weather numbers for any point on Earth.
+
+### Added
+
+- **`get_space_weather`: geomagnetic activity and the aurora chance at a point.** Ask with coordinates, a saved location or a place name, as with any other tool. The answer has three sections, all from the NOAA Space Weather Prediction Center (SWPC). **Geomagnetic Activity Now** gives the planetary Kp index for the current 3-hour period, marked observed or estimated, and NOAA's geomagnetic storm scale (below G1, or G1 Minor to G5 Extreme). **3-Day Kp Outlook** gives the maximum predicted Kp for each complete UTC day after today, with NOAA's forecast storm scale for that day. **Aurora** gives the probability of aurora overhead at the nearest 1° cell of NOAA's OVATION model, with its valid time, and says whether it is dark at the point now (the Sun more than 12° below the horizon). The probability is for aurora overhead, not a promise that you will see one, and it does not include cloud cover: the answer says so and points to `get_current_conditions` for the clouds. Times are UTC. The tool works in both hemispheres. It is in the `full` and `all` presets (aliases `space_weather`, `aurora` and `kp`), not in `basic` or `standard`, and `get_weather_summary` does not include it.
+- **A failed section says so, and is never shown as quiet.** Each section stands on its own. A section whose NOAA file could not be retrieved keeps its heading and says `Could not be retrieved (<reason>) — not an all-clear.`, and the other sections still answer. A Kp file with no current period, or a grid with no value at the point, is stated in words, never shown as 0. The answer is an error only when all three NOAA files failed.
+- **No coordinate is sent to NOAA.** The three SWPC files are the same for every point. The server downloads them whole, caches the aurora grid for 5 minutes and the Kp and scales files for 15 minutes, and finds the point's cell itself.
+
+### Changed
+
+- **`check_service_status` lists the NOAA Space Weather Prediction Center among the upstreams it does not check.**
+
 ## [1.53.0] - 2026-11-30
 
 The server said it ran on Node.js 18, which has not been true since v1.18.0 (August 2026), and nothing tested the package as npm ships it. It now states the version it actually needs, and every release is installed from its own packed archive and started before it is published.
@@ -2955,7 +3040,15 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.53.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...HEAD
+[1.54.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.6...v1.54.7
+[1.54.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.5...v1.54.6
+[1.54.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.4...v1.54.5
+[1.54.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.3...v1.54.4
+[1.54.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.2...v1.54.3
+[1.54.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.1...v1.54.2
+[1.54.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.0...v1.54.1
+[1.54.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.53.0...v1.54.0
 [1.53.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.9...v1.53.0
 [1.52.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.8...v1.52.9
 [1.52.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.52.7...v1.52.8

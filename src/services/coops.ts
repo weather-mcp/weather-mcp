@@ -29,6 +29,7 @@ import { logger } from '../utils/logger.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import {
   COOPS_DATUM_ERROR_PATTERN,
   COOPS_INDEX_MAX_ROWS,
@@ -166,9 +167,14 @@ export class CoopsService {
       if (answer !== undefined) {
         return answer;
       }
-      this.logFailure(error);
-      throw this.toCoopsError(error);
+      this.failRequest(error);
     }
+  }
+
+  /** Log and map a request failure. Shared by the request catch and the spent-budget answer. */
+  private failRequest(error: unknown): never {
+    this.logFailure(error);
+    throw this.toCoopsError(error);
   }
 
   /** The tide-prediction station index (`type=tidepredictions`), 3,502 rows measured. */
@@ -187,34 +193,30 @@ export class CoopsService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.indexInFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<StationIndex> => {
-      const body = await this.request(STATIONS_PATH, { type });
-      // Outside the request `catch`: a refused envelope keeps its own fixed text and is never cached.
-      const index = parseStationIndex(body);
-      if (index.trimmed) {
-        // G8: the pure parser detects the trim; the service is where it is logged.
-        logger.warn('CO-OPS station index trimmed to the row cap', {
-          service: 'CO-OPS',
-          maxRows: COOPS_INDEX_MAX_ROWS,
-          securityEvent: true,
-        });
-        return index;
-      }
-      if (CacheConfig.enabled) {
-        this.indexCache.set(cacheKey, index, CacheConfig.ttl.tideStationIndex);
-      }
-      return index;
-    })().finally(() => {
-      this.indexInFlight.delete(cacheKey);
-    });
-
-    this.indexInFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.indexInFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<StationIndex> => {
+          const body = await this.request(STATIONS_PATH, { type });
+          // Outside the request `catch`: a refused envelope keeps its own fixed text and is never cached.
+          const index = parseStationIndex(body);
+          if (index.trimmed) {
+            // G8: the pure parser detects the trim; the service is where it is logged.
+            logger.warn('CO-OPS station index trimmed to the row cap', {
+              service: 'CO-OPS',
+              maxRows: COOPS_INDEX_MAX_ROWS,
+              securityEvent: true,
+            });
+            return index;
+          }
+          if (CacheConfig.enabled) {
+            this.indexCache.set(cacheKey, index, CacheConfig.ttl.tideStationIndex);
+          }
+          return index;
+        })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
   }
 
   /**
@@ -229,38 +231,34 @@ export class CoopsService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.dataInFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<CoopsDataOutcome> => {
-      const body = await this.request(DATAGETTER_PATH, {
-        product: 'predictions',
-        interval: 'hilo',
-        begin_date: beginHour,
-        // One hour more than the window: `begin_date` is floored to the hour, so a plain 48 would
-        // stop up to 59 minutes short of `now + 48 h` (diff-review codex-M1). The render still
-        // filters to exactly [now, now + 48 h).
-        range: String(TIDE_WINDOW_HOURS + 1),
-        station: id,
-        datum: 'MLLW',
-        units: 'english',
-        time_zone: 'gmt',
-        format: 'json',
-        application: 'weather-mcp',
-      });
-      const outcome = this.acceptOutcome(classifyCoopsBody(body));
-      if (CacheConfig.enabled) {
-        this.dataCache.set(cacheKey, outcome, CacheConfig.ttl.tidePredictions);
-      }
-      return outcome;
-    })().finally(() => {
-      this.dataInFlight.delete(cacheKey);
-    });
-
-    this.dataInFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.dataInFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<CoopsDataOutcome> => {
+          const body = await this.request(DATAGETTER_PATH, {
+            product: 'predictions',
+            interval: 'hilo',
+            begin_date: beginHour,
+            // One hour more than the window: `begin_date` is floored to the hour, so a plain 48 would
+            // stop up to 59 minutes short of `now + 48 h` (diff-review codex-M1). The render still
+            // filters to exactly [now, now + 48 h).
+            range: String(TIDE_WINDOW_HOURS + 1),
+            station: id,
+            datum: 'MLLW',
+            units: 'english',
+            time_zone: 'gmt',
+            format: 'json',
+            application: 'weather-mcp',
+          });
+          const outcome = this.acceptOutcome(classifyCoopsBody(body));
+          if (CacheConfig.enabled) {
+            this.dataCache.set(cacheKey, outcome, CacheConfig.ttl.tidePredictions);
+          }
+          return outcome;
+        })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
   }
 
   /** The latest observed water level for `stationId` at `datum` (`MLLW`, or `LWD` on the Great Lakes; GD4). */
@@ -271,33 +269,29 @@ export class CoopsService {
     if (cached !== undefined) {
       return cached;
     }
-    const existing = this.dataInFlight.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const pull = (async (): Promise<CoopsDataOutcome> => {
-      const body = await this.request(DATAGETTER_PATH, {
-        product: 'water_level',
-        date: 'latest',
-        station: id,
-        datum,
-        units: 'english',
-        time_zone: 'gmt',
-        format: 'json',
-        application: 'weather-mcp',
-      });
-      const outcome = this.acceptOutcome(classifyCoopsBody(body));
-      if (CacheConfig.enabled) {
-        this.dataCache.set(cacheKey, outcome, CacheConfig.ttl.waterLevelLatest);
-      }
-      return outcome;
-    })().finally(() => {
-      this.dataInFlight.delete(cacheKey);
-    });
-
-    this.dataInFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.dataInFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<CoopsDataOutcome> => {
+          const body = await this.request(DATAGETTER_PATH, {
+            product: 'water_level',
+            date: 'latest',
+            station: id,
+            datum,
+            units: 'english',
+            time_zone: 'gmt',
+            format: 'json',
+            application: 'weather-mcp',
+          });
+          const outcome = this.acceptOutcome(classifyCoopsBody(body));
+          if (CacheConfig.enabled) {
+            this.dataCache.set(cacheKey, outcome, CacheConfig.ttl.waterLevelLatest);
+          }
+          return outcome;
+        })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
   }
 
   private checkStationId(stationId: string): string {

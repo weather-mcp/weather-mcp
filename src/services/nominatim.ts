@@ -28,6 +28,7 @@ import type {
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { logger, redactCoordinatesForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { getUserAgent } from '../utils/version.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
@@ -269,13 +270,15 @@ export class NominatimService {
 
     // No await between this check and the publish below (G20); memo published
     // before the body runs (G113).
-    const pending = this.reverseInFlight.get(cacheKey);
-    if (pending) return pending;
-    const pull = Promise.resolve()
-      .then(() => this.fetchReverseCountry(latitude, longitude, cacheKey))
-      .finally(() => { this.reverseInFlight.delete(cacheKey); });
-    this.reverseInFlight.set(cacheKey, pull);
-    return pull;
+    return sharedPull(
+      this.reverseInFlight,
+      cacheKey,
+      () => Promise.resolve().then(() => this.fetchReverseCountry(latitude, longitude, cacheKey)),
+      () => {
+        // handleError's ECONNABORTED answer; a timeout logs nothing.
+        throw new ServiceUnavailableError('Nominatim', budgetTimeoutError());
+      }
+    );
   }
 
   /**

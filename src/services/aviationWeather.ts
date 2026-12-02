@@ -51,6 +51,7 @@ import type {
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { roundBoxOutward } from '../utils/tafForecast.js';
@@ -547,28 +548,27 @@ export class AviationWeatherService {
       }
     }
 
-    const pending = this.inFlight.get(cacheKey) as Promise<T[]> | undefined;
-    if (pending) {
-      return pending;
-    }
-
-    const pull = (async () => {
-      const data = await this.makeRequest(path, params, true);
-      const rows = parseFeed<T>(data);
-      if (CacheConfig.enabled && cacheable(rows)) {
-        this.cache.set(cacheKey, rows, CacheConfig.ttl.alerts);
+    return sharedPull(
+      this.inFlight,
+      cacheKey,
+      () =>
+        (async () => {
+          const data = await this.makeRequest(path, params, true);
+          const rows = parseFeed<T>(data);
+          if (CacheConfig.enabled && cacheable(rows)) {
+            this.cache.set(cacheKey, rows, CacheConfig.ttl.alerts);
+          }
+          return rows;
+        })(),
+      () => {
+        // The interceptor's timeout answer, built from the same synthetic error. Nothing is logged.
+        throw new ServiceUnavailableError(
+          'AviationWeather',
+          'AviationWeather API request timed out',
+          budgetTimeoutError()
+        );
       }
-      return rows;
-    })();
-
-    this.inFlight.set(cacheKey, pull);
-    try {
-      return await pull;
-    } finally {
-      if (this.inFlight.get(cacheKey) === pull) {
-        this.inFlight.delete(cacheKey);
-      }
-    }
+    );
   }
 
   /**

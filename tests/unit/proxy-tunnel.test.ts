@@ -270,8 +270,8 @@ describe('(g) an IPv6 proxy is dialled by its bare address', () => {
   });
 });
 
-describe('(h) the origin TLS servername falls back on an empty value', () => {
-  it('an IP origin with servername "" is upgraded with the origin IP, over the proxy socket', async () => {
+describe('(h) an IP origin is upgraded with no SNI, and identity is checked against the IP', () => {
+  it('an IPv4 origin with servername "" is upgraded with host = the origin IP and no servername, over the proxy socket', async () => {
     const proxySocket = new StubSocket();
     vi.spyOn(net, 'connect').mockImplementation(() => proxySocket as unknown as net.Socket);
     const upgraded = new StubSocket();
@@ -289,9 +289,110 @@ describe('(h) the origin TLS servername falls back on an empty value', () => {
     expect(err).toBeNull();
     expect(stream).toBe(upgraded);
     const options = upgrade.mock.calls[0]?.[0] as tls.ConnectionOptions;
-    expect(options.servername).toBe('203.0.113.5');
+    expect(options).not.toHaveProperty('servername');
     expect(options.socket).toBe(proxySocket);
+    expect(options.host).toBe('203.0.113.5');
+  });
+});
+
+/** Dial an origin through a stubbed proxy, answer 200, and return the upgrade spy's options. */
+async function upgradeOptionsFor(
+  originOptions: Record<string, unknown>
+): Promise<{ options: tls.ConnectionOptions; written: string[] }> {
+  const proxySocket = new StubSocket();
+  vi.spyOn(net, 'connect').mockImplementation(() => proxySocket as unknown as net.Socket);
+  const upgraded = new StubSocket();
+  const upgrade = vi.spyOn(tls, 'connect').mockImplementation(() => upgraded as unknown as tls.TLSSocket);
+  const agent = createTunnelAgent(new URL('http://proxy.example.invalid:3128'), new AbortController().signal);
+  const { cb, settled } = capture();
+  agent.createConnection(originOptions as never, cb);
+  proxySocket.emit('connect');
+  proxySocket.feed('HTTP/1.1 200 Connection established\r\n\r\n');
+  const result = await settled;
+  expect(result.err).toBeNull();
+  expect(result.stream).toBe(upgraded);
+  expect(upgrade).toHaveBeenCalledTimes(1);
+  return {
+    options: upgrade.mock.calls[0]?.[0] as tls.ConnectionOptions,
+    written: proxySocket.written
+  };
+}
+
+describe('(h2) an IPv6 origin takes the IP rule with its bare address', () => {
+  it('CONNECT names [2001:db8::5]:443; the upgrade has no servername and host 2001:db8::5', async () => {
+    const { options, written } = await upgradeOptionsFor({ host: '2001:db8::5', port: 443, servername: '' });
+    expect(written[0]).toMatch(/^CONNECT \[2001:db8::5\]:443 HTTP\/1\.1\r\n/);
+    expect(options).not.toHaveProperty('servername');
+    expect(options.host).toBe('2001:db8::5');
+  });
+});
+
+describe('(h3) a hostname origin is upgraded as before', () => {
+  it('servername set → that name is sent as SNI (not the host), no host key', async () => {
+    const { options } = await upgradeOptionsFor({
+      host: 'origin.invalid',
+      port: 443,
+      servername: 'tls-name.invalid'
+    });
+    expect(options.servername).toBe('tls-name.invalid');
     expect(options).not.toHaveProperty('host');
+  });
+
+  it('servername absent → the origin host is the SNI, no host key', async () => {
+    const { options } = await upgradeOptionsFor({ host: 'origin.invalid', port: 443 });
+    expect(options.servername).toBe('origin.invalid');
+    expect(options).not.toHaveProperty('host');
+  });
+});
+
+describe('(h4) a synchronous throw from the TLS upgrade settles the request and never escapes', () => {
+  function throwingUpgrade(thrown: unknown): {
+    proxySocket: StubSocket;
+    calls: Settled[];
+    settled: Promise<Settled>;
+  } {
+    const proxySocket = new StubSocket();
+    vi.spyOn(net, 'connect').mockImplementation(() => proxySocket as unknown as net.Socket);
+    vi.spyOn(tls, 'connect').mockImplementation(() => {
+      throw thrown;
+    });
+    const agent = createTunnelAgent(new URL('http://proxy.example.invalid:3128'), new AbortController().signal);
+    const { cb, settled } = capture();
+    const calls: Settled[] = [];
+    agent.createConnection({ host: '203.0.113.5', port: 443, servername: '' } as never, (err, stream) => {
+      calls.push({ err, stream });
+      cb(err, stream);
+    });
+    proxySocket.emit('connect');
+    return { proxySocket, calls, settled };
+  }
+
+  it('a thrown string code is kept under a fixed message', async () => {
+    const { proxySocket, calls, settled } = throwingUpgrade(
+      Object.assign(
+        new TypeError(
+          'Setting the TLS ServerName to an IP address is not permitted. Received 203.0.113.5'
+        ),
+        { code: 'ERR_INVALID_ARG_VALUE' }
+      )
+    );
+    expect(() => proxySocket.feed('HTTP/1.1 200 Connection established\r\n\r\n')).not.toThrow();
+    const { err } = await settled;
+    expect(err?.code).toBe('ERR_INVALID_ARG_VALUE');
+    expect(err?.message).toBe('TLS upgrade to the origin failed');
+    expect(err?.message).not.toMatch(/203\.0\.113\.5|ServerName/);
+    expect(proxySocket.destroyed).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a throw with no code settles with no code and the fixed message', async () => {
+    const { proxySocket, calls, settled } = throwingUpgrade(new Error('boom 203.0.113.5'));
+    expect(() => proxySocket.feed('HTTP/1.1 200 Connection established\r\n\r\n')).not.toThrow();
+    const { err } = await settled;
+    expect(err?.code).toBeUndefined();
+    expect(err?.message).toBe('TLS upgrade to the origin failed');
+    expect(proxySocket.destroyed).toBe(true);
+    expect(calls).toHaveLength(1);
   });
 });
 
