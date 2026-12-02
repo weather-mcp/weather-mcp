@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.11] - 2026-12-02
+
+A maintenance release. Nothing the server returns changes. One test of the space-weather tool could time out when the whole suite ran on a busy machine, because it was the first to load the server; the server is now loaded before that test starts.
+
+### Changed
+
+- **The space-weather dispatch test no longer times out under load.** Its first case paid the one-time cost of loading the whole server inside its 5-second limit, and on a busy machine (seen on Node 24 and 26) that ran over. The server now loads once before the cases run, under a longer setup limit; no assertion and no test limit changed. This affects only people running the project's tests.
+
 ## [1.54.10] - 2026-12-02
 
 A maintenance release. Nothing the server returns changes. Automated dependency updates had been breaking the build by locking a development preview of the TypeScript compiler; they now leave the compiler for a person to update.
@@ -3068,7 +3076,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.11...HEAD
+[1.54.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...v1.54.11
 [1.54.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...v1.54.10
 [1.54.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...v1.54.9
 [1.54.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...v1.54.8

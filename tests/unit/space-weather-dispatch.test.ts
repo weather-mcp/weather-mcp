@@ -21,7 +21,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, it, expect, afterEach, vi, type MockInstance } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi, type MockInstance } from 'vitest';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { parseOvation, parseKpRows, parseScales } from '../../src/utils/spaceWeather.js';
@@ -218,6 +218,14 @@ async function call(h: Harness, name: string, args?: Record<string, unknown>) {
 function swpcCalls(h: Harness): number[] {
   return [h.swpc.grid.mock.calls.length, h.swpc.kp.mock.calls.length, h.swpc.scales.mock.calls.length];
 }
+
+// The first `setup()` paid the cold transform of the whole server graph inside
+// the first row's 5 s budget, which timed out under full-suite load. Import it
+// once here, under the hook's own timeout; `setup()` still resets modules and
+// re-imports per row, now from the warm transform cache.
+beforeAll(async () => {
+  await import('../../src/server/weatherServer.js');
+}, 30_000);
 
 describe('get_space_weather — dispatch under ENABLED_TOOLS=all', () => {
   it('tools/list carries the tool with its title, annotations and location-only schema', async () => {
