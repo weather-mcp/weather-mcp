@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A damaged GIBS map tile is no longer kept and reused, and a satellite composite leaves its outlines out only when NASA's tile service fails.** With `composite: true`, a GIBS tile that arrived damaged but still looked like a PNG could be cached, for up to a day for a base-map or outline tile, and every composite that needed it failed until it expired. Each tile is now checked before it is cached, and the next composite request fetches a damaged one again. On a covered satellite request, the coastline and border outlines are now left out only for an upstream failure (a server error, a timeout or a failed connection), as on the radar composite. Any other outline failure, such as a rejected request or a tile that cannot be read, now returns the URL-based text with the "Composite map unavailable" note instead of an image without outlines. A point outside the GOES view still gets the no-coverage note. (`src/services/basemap.ts`, `src/handlers/weatherImageryHandler.ts`)
+
 ## [1.54.4] - 2026-12-02
 
 A converted value could render as `Infinity` when an upstream sent a corrupt number near the top of the numeric range, in several weather lines and the climate-normals section. Each of those places now leaves out the value it cannot show and keeps the rest. Real data renders exactly as before. This release also stops one log line from recording NCEI's own error text.
