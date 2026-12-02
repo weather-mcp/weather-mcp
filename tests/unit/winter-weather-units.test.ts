@@ -5,17 +5,20 @@
  * derived from the src functions with no prefs (G75), never pasted; U+202F /
  * U+00A0 are normalised on both sides. Only Date is faked (G133). The fakes
  * replace the services' real seam (getGridpointData, getLatestObservation).
+ *
+ * The server-wide unit default is read from the environment once, when
+ * src/config/units.ts is first imported. So the handlers are imported here
+ * under a stubbed environment (every WEATHER_* unit variable unset, or
+ * WEATHER_UNITS=metric for the env-default rows) after vi.resetModules(): an
+ * ambient WEATHER_UNITS in the shell never reaches the implicit-imperial rows.
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeAll, afterAll } from 'vitest';
 import {
   extractSnowfallForecast,
   extractIceAccumulation,
   extractSnowDepth,
   formatSnowData,
 } from '../../src/utils/snow.js';
-import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
-import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
-import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { FormatConstants } from '../../src/config/displayThresholds.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
@@ -33,23 +36,72 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const UNIT_ENV = [
+  'WEATHER_UNITS',
+  'WEATHER_TEMPERATURE_UNIT',
+  'WEATHER_WIND_SPEED_UNIT',
+  'WEATHER_PRECIPITATION_UNIT',
+  'WEATHER_PRESSURE_UNIT',
+  'WEATHER_DISTANCE_UNIT',
+  'WEATHER_TIME_FORMAT',
+] as const;
+
+interface Handlers {
+  handleGetForecast: typeof import('../../src/handlers/forecastHandler.js').handleGetForecast;
+  handleGetCurrentConditions: typeof import('../../src/handlers/currentConditionsHandler.js').handleGetCurrentConditions;
+  handleGetWeatherSummary: typeof import('../../src/handlers/weatherSummaryHandler.js').handleGetWeatherSummary;
+}
+
+/** Import the three handlers fresh, with every unit variable unset except `WEATHER_UNITS=system`. */
+async function loadHandlers(system?: 'metric'): Promise<Handlers> {
+  for (const key of UNIT_ENV) {
+    vi.stubEnv(key, undefined);
+  }
+  if (system) {
+    vi.stubEnv('WEATHER_UNITS', system);
+  }
+  vi.resetModules();
+  const [f, c, s] = await Promise.all([
+    import('../../src/handlers/forecastHandler.js'),
+    import('../../src/handlers/currentConditionsHandler.js'),
+    import('../../src/handlers/weatherSummaryHandler.js'),
+  ]);
+  vi.unstubAllEnvs();
+  return {
+    handleGetForecast: f.handleGetForecast,
+    handleGetCurrentConditions: c.handleGetCurrentConditions,
+    handleGetWeatherSummary: s.handleGetWeatherSummary,
+  };
+}
+
+let H: Handlers;
+beforeAll(async () => {
+  H = await loadHandlers();
+});
+afterAll(() => {
+  vi.resetModules();
+});
+
 const LOCATION_ZONE = 'America/Los_Angeles';
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 const START = '2025-11-08T03:00:00Z';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAYS = FormatConstants.defaultForecastDays;
 
-const norm = (s: string): string => s.replace(/[  ]/g, ' ');
+const norm = (s: string): string => s.replace(/[\u202f\u00a0]/g, ' ');
 const textOf = (r: { content: Array<{ type: string; text: string }> }): string =>
   norm(r.content.map(b => b.text).join('\n'));
 
 // ---- gridpoint + forecast fakes (copied from winter-period-zone.test.ts) ----
 
-function gridpoint(snowUom = 'wmoUnit:mm') {
+function gridpoint(snowUom = 'wmoUnit:mm', snowValues?: unknown) {
   const validTime = `${new Date(new Date(START).getTime() + 60 * 60 * 1000).toISOString()}/PT6H`;
   return {
     properties: {
-      snowfallAmount: { uom: snowUom, values: [{ validTime, value: 128.0 }] },
+      snowfallAmount: {
+        uom: snowUom,
+        values: snowValues === undefined ? [{ validTime, value: 128.0 }] : snowValues,
+      },
       iceAccumulation: { uom: 'wmoUnit:mm', values: [{ validTime, value: 6.0 }] },
     },
   };
@@ -105,7 +157,7 @@ function stations(): StationCollectionResponse {
   };
 }
 
-function noaaFake(snowUom = 'wmoUnit:mm') {
+function noaaFake(snowUom = 'wmoUnit:mm', snowValues?: unknown) {
   const response = {
     properties: {
       units: 'us', forecastGenerator: 'test',
@@ -121,8 +173,8 @@ function noaaFake(snowUom = 'wmoUnit:mm') {
     }),
     getForecast: vi.fn().mockResolvedValue(response),
     getHourlyForecast: vi.fn().mockResolvedValue(response),
-    getGridpointData: vi.fn().mockResolvedValue(gridpoint(snowUom)),
-    getGridpointDataByCoordinates: vi.fn().mockResolvedValue(gridpoint(snowUom)),
+    getGridpointData: vi.fn().mockResolvedValue(gridpoint(snowUom, snowValues)),
+    getGridpointDataByCoordinates: vi.fn().mockResolvedValue(gridpoint(snowUom, snowValues)),
     getStations: vi.fn().mockResolvedValue(stations()),
     getLatestObservation: vi.fn().mockResolvedValue(observation()),
     getAlerts: vi.fn().mockResolvedValue({ type: 'FeatureCollection', features: [] }),
@@ -141,11 +193,16 @@ function freezeDate(): void {
   vi.setSystemTime(new Date(START));
 }
 
-async function forecast(args: Record<string, unknown>, snowUom?: string) {
+async function forecast(
+  args: Record<string, unknown>,
+  snowUom?: string,
+  snowValues?: unknown,
+  handlers: Handlers = H
+) {
   freezeDate();
-  const result = await handleGetForecast(
+  const result = await handlers.handleGetForecast(
     { ...SEATTLE, ...args },
-    noaaFake(snowUom) as unknown as NOAAService,
+    noaaFake(snowUom, snowValues) as unknown as NOAAService,
     openMeteoFake() as unknown as OpenMeteoService,
     {} as unknown as LocationStore,
     {} as unknown as GeocodingService
@@ -207,12 +264,29 @@ describe('get_forecast NOAA winter block follows the precipitation unit', () => 
     expect(text).not.toContain('**Snowfall Forecast:**');
     expect((result as { isError?: boolean }).isError).toBeUndefined();
   });
+
+  it('7: a wrong snowfall uom with values: null keeps the ice line (G197)', async () => {
+    const { result, text } = await forecast({ units: 'metric' }, 'wmoUnit:cm', null);
+    expect(text).toContain('**Ice Accumulation:** 6.0 mm (');
+    expect(text).not.toContain('**Snowfall Forecast:**');
+    expect((result as { isError?: boolean }).isError).toBeUndefined();
+  });
+
+  it('9: WEATHER_UNITS=metric as the server default, no unit args, prints cm and mm', async () => {
+    const metricDefault = await loadHandlers('metric');
+    const { text } = await forecast({}, undefined, undefined, metricDefault);
+    expect(text).toContain('**Snowfall Forecast:** 12.8 cm (');
+    expect(text).toContain('**Ice Accumulation:** 6.0 mm (');
+    for (const label of ['Snowfall Forecast', 'Ice Accumulation']) {
+      expect(lineOf(text, label)).not.toMatch(/\d\s?in\b/);
+    }
+  });
 });
 
 describe('get_current_conditions NOAA snow depth follows the precipitation unit', () => {
-  async function current(args: Record<string, unknown>): Promise<string> {
+  async function current(args: Record<string, unknown>, handlers: Handlers = H): Promise<string> {
     freezeDate();
-    const result = await handleGetCurrentConditions(
+    const result = await handlers.handleGetCurrentConditions(
       { ...SEATTLE, source: 'noaa', ...args },
       noaaFake() as unknown as NOAAService,
       openMeteoFake() as unknown as OpenMeteoService,
@@ -230,12 +304,19 @@ describe('get_current_conditions NOAA snow depth follows the precipitation unit'
     expect(await current({})).toContain(imperial);
     expect(await current({ units: 'metric' })).toContain('**Snow Depth:** 32.5 cm on ground');
   });
+
+  it('8: WEATHER_UNITS=metric as the server default, no unit args, prints cm', async () => {
+    const metricDefault = await loadHandlers('metric');
+    const text = await current({}, metricDefault);
+    expect(text).toContain('**Snow Depth:** 32.5 cm on ground');
+    expect(lineOf(text, 'Snow Depth')).not.toMatch(/\d\s?in\b/);
+  });
 });
 
 describe('get_weather_summary reaches both lines (G19)', () => {
   async function summary(args: Record<string, unknown>): Promise<string> {
     freezeDate();
-    const result = await handleGetWeatherSummary(
+    const result = await H.handleGetWeatherSummary(
       { ...SEATTLE, include: ['current', 'forecast'], source: 'noaa', ...args },
       noaaFake() as unknown as NOAAService,
       openMeteoFake() as unknown as OpenMeteoService,

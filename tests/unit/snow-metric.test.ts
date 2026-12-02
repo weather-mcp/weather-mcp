@@ -263,4 +263,80 @@ describe('NOAA winter-weather lines in the caller unit', () => {
       });
     });
   });
+
+  describe('10. malformed 200 bodies (G197)', () => {
+    const ice = series([6], 'wmoUnit:mm');
+
+    it('a bad-unit snowfall series with values: null is absent; the valid ice line still renders', () => {
+      const grid = {
+        snowfallAmount: { uom: 'wmoUnit:cm', values: null },
+        iceAccumulation: ice
+      } as unknown as GridpointProperties;
+      const snowfallAmount = extractSnowfallForecast(grid);
+      const iceAccumulation = extractIceAccumulation(grid);
+      expect(snowfallAmount).toBeUndefined();
+      expect(winterBlockLines(formatSnowData({ snowfallAmount, iceAccumulation }, METRIC))).toEqual([
+        '**Ice Accumulation:** 6.0 mm'
+      ]);
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['null', null],
+      ['an object', { length: 3 }],
+      ['a string', 'abc']
+    ])('values of %s reads as an absent series for both readers, with no warn', (_label, values) => {
+      const grid = {
+        snowfallAmount: { uom: 'wmoUnit:mm', values },
+        iceAccumulation: { uom: 'wmoUnit:mm', values }
+      } as unknown as GridpointProperties;
+      expect(extractSnowfallForecast(grid)).toBeUndefined();
+      expect(extractIceAccumulation(grid)).toBeUndefined();
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('a numeric-string sample is skipped, never concatenated into the total', () => {
+      const grid = {
+        snowfallAmount: {
+          uom: 'wmoUnit:mm',
+          values: ['40', 50, 38].map((value, i) => ({
+            validTime: `2026-12-02T${String(i * 6).padStart(2, '0')}:00:00+00:00/PT6H`,
+            value
+          }))
+        },
+        iceAccumulation: ice
+      } as unknown as GridpointProperties;
+      const snowfallAmount = extractSnowfallForecast(grid);
+      expect(snowfallAmount).toMatchObject({ mm: 88 });
+      const out = formatSnowData({ snowfallAmount, iceAccumulation: extractIceAccumulation(grid) }, METRIC);
+      expect(winterBlockLines(out)).toEqual(['**Snowfall Forecast:** 8.8 cm', '**Ice Accumulation:** 6.0 mm']);
+    });
+
+    it('null entries, NaN, Infinity and an entry with no validTime are skipped in both readers', () => {
+      const values = [
+        null,
+        { validTime: '2026-12-02T00:00:00+00:00/PT6H', value: Number.NaN },
+        { validTime: '2026-12-02T06:00:00+00:00/PT6H', value: Infinity },
+        { value: 99 },
+        { validTime: '2026-12-02T12:00:00+00:00/PT6H', value: 6 }
+      ];
+      const grid = {
+        snowfallAmount: { uom: 'wmoUnit:mm', values },
+        iceAccumulation: { uom: 'wmoUnit:mm', values }
+      } as unknown as GridpointProperties;
+      expect(extractSnowfallForecast(grid)).toMatchObject({ mm: 6 });
+      expect(extractIceAccumulation(grid)).toMatchObject({ mm: 6 });
+    });
+
+    it('a non-finite ice mm under metric omits the ice line and keeps snowfall (C2)', () => {
+      const out = formatSnowData(
+        {
+          snowfallAmount: { value: 5, unit: 'in', mm: 128 },
+          iceAccumulation: { value: 0.24, unit: 'in', mm: Infinity }
+        },
+        METRIC
+      );
+      expect(winterBlockLines(out)).toEqual(['**Snowfall Forecast:** 12.8 cm']);
+    });
+  });
 });

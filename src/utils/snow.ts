@@ -9,7 +9,7 @@
  * `mm`. The presence gates are in inches and never depend on the unit setting.
  */
 
-import { GridpointProperties, ObservationProperties } from '../types/noaa.js';
+import { GridpointDataSeries, GridpointProperties, GridpointValue, ObservationProperties } from '../types/noaa.js';
 import type { UnitPreferences } from '../config/units.js';
 import { finiteOrNull } from './finiteSample.js';
 import { logger } from './logger.js';
@@ -92,6 +92,31 @@ export function extractSnowDepth(observation: ObservationProperties): SnowData['
 }
 
 /**
+ * True when a gridpoint series is present and its `values` is a non-empty
+ * array. A 200 body is not type-checked (G197), so a `values` of `null`, an
+ * object or a string reads as an absent series: no line and no warn, the same
+ * as a missing or empty one, and the peer series is unaffected. The `uom`
+ * guard runs after this and before any sample is read.
+ */
+function hasSeriesEntries(series: GridpointDataSeries | undefined): series is GridpointDataSeries {
+  return series !== undefined && series !== null && Array.isArray(series.values) && series.values.length > 0;
+}
+
+/**
+ * True when one series entry can be summed: an object with a string
+ * `validTime` and a finite numeric `value`. Anything else (`null`, a numeric
+ * string such as `"40"`, `NaN`, `Infinity`, a missing `validTime`) is skipped,
+ * never coerced into the total.
+ */
+function isUsableSample(entry: unknown): entry is GridpointValue & { value: number } {
+  if (typeof entry !== 'object' || entry === null) {
+    return false;
+  }
+  const { value, validTime } = entry as { value?: unknown; validTime?: unknown };
+  return typeof validTime === 'string' && typeof value === 'number' && Number.isFinite(value);
+}
+
+/**
  * Print an accumulation window's two ends as calendar dates. With `timeZone`,
  * the dates are the location's; without it, the server's (the pre-existing
  * output, kept for callers that pass none).
@@ -112,7 +137,7 @@ export function extractSnowfallForecast(
   endTime?: Date,
   timeZone?: string
 ): SnowData['snowfallAmount'] | undefined {
-  if (!gridpoint.snowfallAmount || gridpoint.snowfallAmount.values.length === 0) {
+  if (!hasSeriesEntries(gridpoint.snowfallAmount)) {
     return undefined;
   }
 
@@ -124,7 +149,7 @@ export function extractSnowfallForecast(
   }
 
   for (const entry of snowfallSeries.values) {
-    if (entry.value === null || entry.value === undefined) {
+    if (!isUsableSample(entry)) {
       continue;
     }
 
@@ -170,7 +195,7 @@ export function extractIceAccumulation(
   endTime?: Date,
   timeZone?: string
 ): SnowData['iceAccumulation'] | undefined {
-  if (!gridpoint.iceAccumulation || gridpoint.iceAccumulation.values.length === 0) {
+  if (!hasSeriesEntries(gridpoint.iceAccumulation)) {
     return undefined;
   }
 
@@ -182,7 +207,7 @@ export function extractIceAccumulation(
   }
 
   for (const entry of iceSeries.values) {
-    if (entry.value === null || entry.value === undefined) {
+    if (!isUsableSample(entry)) {
       continue;
     }
 
