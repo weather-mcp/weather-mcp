@@ -54,7 +54,7 @@ import {
   hasWinterWeather
 } from '../utils/snow.js';
 import { formatInTimezone, guessTimezoneFromCoords } from '../utils/timezone.js';
-import { renderNormalsSection, getDateComponents } from '../utils/normals.js';
+import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import {
   computeDayAstronomy,
@@ -1215,7 +1215,7 @@ async function formatNOAAForecast(
         }
       }
 
-      output += await renderNormalsSection(
+      const normalsSection = await renderNormalsSection(
         openMeteoService,
         nceiService,
         latitude,
@@ -1228,17 +1228,16 @@ async function formatNOAAForecast(
 
       // US temperature records: independent of the normals fetch above (D4/A5)
       // — a records line can render even if normals failed, and vice versa.
+      let recordsLine: string | undefined;
       if (isInUS(latitude, longitude) && acisService) {
         try {
-          const recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
-          if (recordsLine) {
-            output += `\n${recordsLine}\n`;
-          }
+          recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
         } catch {
           // getRecordsLine never throws, but stay defensive per D4 — records
           // must never fail the primary forecast response.
         }
       }
+      output += composeClimateSection(normalsSection, recordsLine);
     }
   }
 
@@ -1801,7 +1800,7 @@ async function formatOpenMeteoForecast(
         low: firstDayLow != null ? Math.round(firstDayLow) : undefined
       };
 
-      output += await renderNormalsSection(
+      const normalsSection = await renderNormalsSection(
         openMeteoService,
         nceiService,
         latitude,
@@ -1814,17 +1813,16 @@ async function formatOpenMeteoForecast(
 
       // US temperature records: independent of the normals fetch above (D4/A5)
       // — a records line can render even if normals failed, and vice versa.
+      let recordsLine: string | undefined;
       if (isInUS(latitude, longitude) && acisService) {
         try {
-          const recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
-          if (recordsLine) {
-            output += `\n${recordsLine}\n`;
-          }
+          recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
         } catch {
           // getRecordsLine never throws, but stay defensive per D4 — records
           // must never fail the primary forecast response.
         }
       }
+      output += composeClimateSection(normalsSection, recordsLine);
     }
   }
 

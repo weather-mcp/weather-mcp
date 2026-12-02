@@ -96,7 +96,7 @@ import {
   getTimezoneAbbreviation,
   formatObservationAge
 } from '../utils/timezone.js';
-import { renderNormalsSection, getDateComponents } from '../utils/normals.js';
+import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import type { ObservationResponse, QuantitativeValue, StationResponse } from '../types/noaa.js';
 
@@ -996,7 +996,7 @@ async function formatNOAACurrentConditions(
       low: min24F !== null ? toPref(min24F) : undefined
     };
 
-    output += await renderNormalsSection(
+    const normalsSection = await renderNormalsSection(
       openMeteoService,
       nceiService,
       latitude,
@@ -1009,17 +1009,16 @@ async function formatNOAACurrentConditions(
 
     // US temperature records: independent of the normals fetch above (D4/A5)
     // — a records line can render even if normals failed, and vice versa.
+    let recordsLine: string | undefined;
     if (isInUS(latitude, longitude) && acisService) {
       try {
-        const recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
-        if (recordsLine) {
-          output += `\n${recordsLine}\n`;
-        }
+        recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
       } catch {
         // getRecordsLine never throws, but stay defensive per D4 — records
         // must never fail the primary current-conditions response.
       }
     }
+    output += composeClimateSection(normalsSection, recordsLine);
   }
 
   output += `\n---\n`;
@@ -1361,7 +1360,7 @@ async function formatOpenMeteoCurrentConditions(
       low: low != null ? Math.round(low) : undefined
     };
 
-    output += await renderNormalsSection(
+    const normalsSection = await renderNormalsSection(
       openMeteoService,
       nceiService,
       latitude,
@@ -1375,17 +1374,16 @@ async function formatOpenMeteoCurrentConditions(
     // US temperature records: independent of the normals fetch above (D4/A5)
     // — a records line can render even if normals failed, and vice versa.
     // This site is reachable for a US point via explicit source="openmeteo".
+    let recordsLine: string | undefined;
     if (isInUS(latitude, longitude) && acisService) {
       try {
-        const recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
-        if (recordsLine) {
-          output += `\n${recordsLine}\n`;
-        }
+        recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
       } catch {
         // getRecordsLine never throws, but stay defensive per D4 — records
         // must never fail the primary current-conditions response.
       }
     }
+    output += composeClimateSection(normalsSection, recordsLine);
   }
 
   output += `\n---\n`;
@@ -1785,7 +1783,7 @@ async function formatMetarCurrentConditions(
     const { month, day } = normalsDay;
 
     // No comparable station high/low on this path — normals render on their own.
-    output += await renderNormalsSection(
+    const normalsSection = await renderNormalsSection(
       openMeteoService,
       nceiService,
       latitude,
@@ -1798,17 +1796,16 @@ async function formatMetarCurrentConditions(
 
     // US temperature records, independent of the normals fetch above — either
     // can render without the other. Non-US makes no ACIS request at all.
+    let recordsLine: string | undefined;
     if (isInUS(latitude, longitude) && acisService) {
       try {
-        const recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
-        if (recordsLine) {
-          output += `\n${recordsLine}\n`;
-        }
+        recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
       } catch {
         // getRecordsLine never throws, but records must never fail the
         // primary response.
       }
     }
+    output += composeClimateSection(normalsSection, recordsLine);
   }
 
   output += `\n---\n`;
