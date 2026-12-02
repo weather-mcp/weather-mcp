@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+Under metric units, NOAA's snowfall, ice and snow-depth lines still printed inches, beside a forecast that was otherwise in centimetres and millimetres. They now follow the precipitation unit. A malformed NOAA snowfall or ice series could also erase the healthy line beside it; each series is now checked on its own. This release also picks up a fix for a denial-of-service advisory in the XML parser that reads the XML warning feeds behind `get_alerts`.
+
+### Changed
 
 - **The NOAA winter-weather lines now follow the precipitation unit.** The `## ❄️ Winter Weather` lines of `get_forecast` (`**Snowfall Forecast:**`, `**Ice Accumulation:**`) and `get_current_conditions` (`**Snow Depth:**`), and the same lines in `get_weather_summary`, always printed inches. Under `WEATHER_UNITS=metric`, `units: "metric"` or `precipitation_unit: "mm"`, they now print snow in cm and ice in mm, with one decimal (for example `**Snowfall Forecast:** 12.8 cm`), computed from the unrounded amount rather than from the rounded inches. Which lines appear does not depend on the unit. Imperial output is unchanged. A NOAA snowfall or ice series in a unit other than millimetres, or with no unit, now omits its line and logs a warning, rather than printing a guessed amount. A malformed snowfall or ice series (no list of values, or a non-numeric sample) is now skipped on its own, so it no longer erases a valid line beside it or prints an impossible total. (`src/utils/snow.ts`, `src/handlers/forecastHandler.ts`, `src/handlers/currentConditionsHandler.ts`)
+
+### Security
+
+- **The `fast-xml-parser` package the server ships with is updated to 5.12.1** (advisory GHSA-7cfw-w2rf-f3jc: a crafted attribute in an XML document could make the validator spend excessive time). It reads the XML warning feeds behind `get_alerts` for India, the Philippines, Indonesia and Japan. The same update moves `axios`, `dotenv` and `jose` to their latest patch releases.
 
 ## [1.54.7] - 2026-12-02
 
