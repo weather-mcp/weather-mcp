@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+With `include_normals`, a US point's daily temperature records sit under a `## 📊 Climate Context` heading. When every normals value was unusable and left out, the heading disappeared with them, and the records line fell under whatever section came before it, such as the winter-weather block. The records line now keeps its own heading.
+
 ### Fixed
 
 - **The US records line keeps its `Climate Context` heading when the normals above it could not be shown.** With `include_normals`, a US point's daily records line sits under the `## 📊 Climate Context` heading, below the normals. When every normals line was left out, the heading went with them, and the records line appeared under whatever section came before it. The heading now stays whenever the records line is shown, on `get_forecast` (NOAA and Open-Meteo) and `get_current_conditions` (NOAA, Open-Meteo and METAR). Output with normals present is unchanged. (`src/utils/normals.ts`, `src/handlers/forecastHandler.ts`, `src/handlers/currentConditionsHandler.ts`)
