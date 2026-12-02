@@ -21,10 +21,13 @@ if [ "$#" -eq 1 ]; then
     echo "smoke-tarball: $1 is not a .tgz file" >&2
     exit 2
   fi
-  # CDPATH is cleared so an exported CDPATH can neither redirect the cd nor print a path.
-  GIVEN_DIR=$(CDPATH='' cd -P -- "$(dirname -- "$1")" && pwd -P) \
-    || { echo "smoke-tarball: $1 is not a .tgz file" >&2; exit 2; }
-  GIVEN="$GIVEN_DIR/$(basename -- "$1")"
+  # Made absolute by prefixing the caller's directory, with no cd and no command substitution:
+  # $(...) strips trailing newlines, so a rebuilt path could name a sibling directory, and a
+  # parent named "-" would make cd read OLDPWD. The path the -f test checked is the one installed.
+  case "$1" in
+    /*) GIVEN="$1" ;;
+    *) GIVEN="$PWD/$1" ;;
+  esac
 fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

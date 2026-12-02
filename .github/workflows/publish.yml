@@ -130,6 +130,7 @@ jobs:
           # 40 x 15s puts the last probe at ~600s, 2.4x the worst observed lag.
           ATTEMPTS="${NPM_VERIFY_ATTEMPTS:-40}"
           INTERVAL="${NPM_VERIFY_INTERVAL_S:-15}"
+          SEEN_VERSION=0
           for i in $(seq 1 "$ATTEMPTS"); do
             PUBLISHED=$(npm view "@dangahagan/weather-mcp@${PKG_VERSION}" version 2>/dev/null || true)
             if [ "$PUBLISHED" = "$PKG_VERSION" ]; then
@@ -145,6 +146,7 @@ jobs:
                 echo "::error::npm serves v${PKG_VERSION} with integrity ${SERVED}, but the smoked tarball is ${EXPECTED_INTEGRITY}"
                 exit 1
               fi
+              SEEN_VERSION=1
             fi
             echo "Attempt $i/$ATTEMPTS: not visible yet"
             if [ "$i" -lt "$ATTEMPTS" ]; then
@@ -153,6 +155,13 @@ jobs:
           done
           # Exhaustion is not evidence of failure: the poller cannot tell "npm is
           # slow" from "npm dropped it". Publish succeeded, so warn and exit 0.
+          if [ "$SEEN_VERSION" = 1 ]; then
+            # The version was visible but its integrity never read: say that, and give the exact check.
+            MSG="v${PKG_VERSION} is visible on npm, but its dist.integrity could not be read after ${ATTEMPTS} probes over $((ATTEMPTS * INTERVAL))s, so the published bytes are unconfirmed. Check with: npm view @dangahagan/weather-mcp@${PKG_VERSION} dist.integrity - it should be ${EXPECTED_INTEGRITY}. Do not re-run this workflow and do not npm publish by hand."
+            echo "::warning::${MSG}"
+            echo "⚠️ ${MSG}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           JQ_FILTER='.["dist-tags"].latest'
           MSG="v${PKG_VERSION} was accepted by npm but is not retrievable yet after ${ATTEMPTS} probes over $((ATTEMPTS * INTERVAL))s. The publish step succeeded, so the tarball is signed and propagating. Confirm with: curl -s https://registry.npmjs.org/@dangahagan/weather-mcp | jq -r '${JQ_FILTER}' - do not re-run this workflow and do not npm publish by hand."
           echo "::warning::${MSG}"
