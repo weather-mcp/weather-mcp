@@ -195,6 +195,31 @@ async function driveMarineFallback(noaaError: Error = new InvalidLocationError('
   return getMarine;
 }
 
+/** A sentinel CDO error text, with a 6-dp coordinate pair and a marker standing in for a keyed URL. */
+const NCEI_UPSTREAM = 'Zqncei 4417 at 39.739236,-104.990251 tk-ncei-hyg-7731';
+
+/** NCEI rejects with `error`; getClimateNormals logs the fallback and answers from Open-Meteo. */
+async function driveNceiFallback(error: Error): Promise<void> {
+  const ncei = {
+    isAvailable: () => true,
+    getClimateNormals: vi.fn().mockRejectedValue(error),
+  } as unknown as NCEIService;
+  const openMeteo = {
+    getHistoricalWeather: vi.fn().mockResolvedValue({
+      latitude: 39.74,
+      longitude: -104.99,
+      generationtime_ms: 0.5,
+      utc_offset_seconds: 0,
+      timezone: 'America/Denver',
+      timezone_abbreviation: 'MST',
+      elevation: 1600,
+      daily_units: { time: 'iso8601' },
+      daily: { time: [], temperature_2m_max: [], temperature_2m_min: [], precipitation_sum: [] },
+    }),
+  } as unknown as OpenMeteoService;
+  await getClimateNormals(openMeteo, ncei, 39.739236, -104.990251, 7, 4).catch(() => undefined);
+}
+
 describe('log-privacy helpers', () => {
   let savedLevel: LogLevel;
   let errorSpy: ReturnType<typeof vi.spyOn>;
@@ -612,6 +637,26 @@ describe('success-path log privacy', () => {
       expect(whole()).not.toContain('Zqmarine');
     });
 
+    it('NCEI fallback line carries no CDO text', async () => {
+      await driveNceiFallback(new DataNotFoundError('NCEI', NCEI_UPSTREAM));
+      const lines = find('NCEI climate normals failed, falling back to Open-Meteo');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]!.metadata).toEqual({ lat: 39.74, lon: -104.99, month: 7, day: 4, name: 'DataNotFoundError' });
+      expect(whole()).not.toContain('Zqncei');
+      expect(whole()).not.toContain('tk-ncei-hyg-7731');
+      expect(whole()).not.toContain('39.7392');
+      expect(whole()).not.toContain('104.9902');
+    });
+
+    it('NCEI fallback line keeps a wrapped transport code', async () => {
+      const cause = Object.assign(new Error(NCEI_UPSTREAM), { code: 'ECONNABORTED' });
+      await driveNceiFallback(new ServiceUnavailableError('NCEI', 'Request timed out', cause));
+      const lines = find('NCEI climate normals failed, falling back to Open-Meteo');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]!.metadata).toEqual({ lat: 39.74, lon: -104.99, month: 7, day: 4, name: 'ServiceUnavailableError', code: 'ECONNABORTED' });
+      expect(whole()).not.toContain('Zqncei');
+    });
+
     it('saved-location lines carry no alias, name, notes, alternate name, description or coordinates', () => {
       driveStore();
       expect(find('Created new saved location')).toHaveLength(1);
@@ -756,6 +801,15 @@ describe('success-path log privacy', () => {
       expect(metadata.message).toBe(MARINE_UPSTREAM);
       expect(metadata.name).toBe('InvalidLocationError');
       expect(typeof metadata.stack).toBe('string');
+    });
+
+    it('NCEI fallback line carries the upstream text under LOG_PII', async () => {
+      await driveNceiFallback(new DataNotFoundError('NCEI', NCEI_UPSTREAM));
+      const lines = find('NCEI climate normals failed, falling back to Open-Meteo');
+      expect(lines).toHaveLength(1);
+      const metadata = lines[0]!.metadata as Record<string, unknown>;
+      expect(metadata.message).toBe(NCEI_UPSTREAM);
+      expect(metadata.name).toBe('DataNotFoundError');
     });
 
     it('saved-location lines carry the alias but never the name', () => {

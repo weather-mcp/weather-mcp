@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A converted value could render as `Infinity` when an upstream sent a corrupt number near the top of the numeric range, in several weather lines and the climate-normals section. Each of those places now leaves out the value it cannot show and keeps the rest. Real data renders exactly as before. This release also stops one log line from recording NCEI's own error text.
+
+### Fixed
+
+- **A huge but finite upstream value no longer prints `Infinity` after a unit conversion.** Some conversions multiply, so a corrupt value near the top of the number range could render as `Infinity` or `-Infinity` once shown in your units. Each affected place now leaves that one value out and keeps the rest. These are the frostbite and heat-stress lines in current conditions and the forecast; the station `Temperature:`, `Feels Like`, dew-point and 24-hour range values in current conditions (NOAA and METAR), where an unshowable temperature reads `N/A`; the SNOTEL snowpack values; the climate-normal lines and the US temperature records line under `include_normals`. A keyed NCEI normals station whose values cannot be rounded is skipped for the next station, or for the Open-Meteo normals. Real data renders exactly as before.
+- **The NCEI climate-normals fallback warning no longer logs the upstream error text.** When NCEI failed and the normals fell back to Open-Meteo, the log line carried NCEI's own error message at every log level. It now carries the error class and, for a timeout or a connection failure, its code. The message appears only with `LOG_PII=true`.
+
 ## [1.54.3] - 2026-12-02
 
 A forecast for a place just outside the US that sits inside the US routing box, such as Toronto or Vancouver, failed outright when Open-Meteo was down, even though MET Norway was there to answer it. This release sends those forecasts to MET Norway like every other forecast outside the US. It also updates a dependency that had a high security advisory.

@@ -321,16 +321,18 @@ function monthDay(date: string): string {
   return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}`;
 }
 
-function sweText(inches: number, prefs: UnitPreferences): string {
-  return prefs.precipitation === 'mm'
-    ? `${Math.round(inches * MM_PER_INCH)} mm`
-    : `${inches.toFixed(1)} in`;
+/** `null` when the metric conversion overflows: the caller omits the value. */
+function sweText(inches: number, prefs: UnitPreferences): string | null {
+  if (prefs.precipitation !== 'mm') return `${inches.toFixed(1)} in`;
+  const mm = finiteOrNull(inches * MM_PER_INCH);
+  return mm === null ? null : `${Math.round(mm)} mm`;
 }
 
-function depthText(inches: number, prefs: UnitPreferences): string {
-  return prefs.precipitation === 'mm'
-    ? `${Math.round(inches * CM_PER_INCH)} cm`
-    : `${Math.round(inches)} in`;
+/** `null` when the metric conversion overflows: the caller omits the clause. */
+function depthText(inches: number, prefs: UnitPreferences): string | null {
+  if (prefs.precipitation !== 'mm') return `${Math.round(inches)} in`;
+  const cm = finiteOrNull(inches * CM_PER_INCH);
+  return cm === null ? null : `${Math.round(cm)} cm`;
 }
 
 function elevationText(feet: number, prefs: UnitPreferences): string {
@@ -351,6 +353,9 @@ export function formatSnowpackSection(
   if (swe === undefined) {
     throw new SnotelShapeError('SNOTEL snow water equivalent is missing');
   }
+  // SWE is the section's subject: an overflowing value omits the section.
+  const sweShown = sweText(swe.value, prefs);
+  if (sweShown === null) return '';
   const shownDistance = Math.round(convertDistanceFromKm(distanceKm, prefs));
   const label = distanceLabel(prefs);
   const distance = shownDistance < 1 ? `less than 1 ${label}` : `${shownDistance} ${label}`;
@@ -360,9 +365,11 @@ export function formatSnowpackSection(
     pct = 'no median is published for this site';
   } else if (swe.median > 0) {
     const percent = finiteOrNull((100 * swe.value) / swe.median);
-    pct = percent === null
+    const medianShown = sweText(swe.median, prefs);
+    // The percent is a comparison against the median: it leaves with it (G68).
+    pct = percent === null || medianShown === null
       ? 'no median is published for this site'
-      : `${Math.round(percent)}% of median (${sweText(swe.median, prefs)})`;
+      : `${Math.round(percent)}% of median (${medianShown})`;
   } else {
     pct = 'above a median of 0';
   }
@@ -370,18 +377,20 @@ export function formatSnowpackSection(
   let depthClause = '';
   if (data.depth !== undefined) {
     const on = data.depth.date !== swe.date ? ` on ${monthDay(data.depth.date)}` : '';
-    depthClause = ` · snow depth ${depthText(data.depth.value, prefs)}${on}`;
+    const depthShown = depthText(data.depth.value, prefs);
+    if (depthShown !== null) depthClause = ` · snow depth ${depthShown}${on}`;
   }
 
   const lines = [
     '',
     '## Mountain Snowpack (SNOTEL)',
     '',
-    `**${oneLine(station.name, NAME_MAX_CHARS)} SNOTEL** (${elevationText(station.elevationFt, prefs)}, ${distance} ${compassPoint(bearingDeg)}) — snow water equivalent ${sweText(swe.value, prefs)} on ${monthDay(swe.date)}, ${pct}${depthClause}.`
+    `**${oneLine(station.name, NAME_MAX_CHARS)} SNOTEL** (${elevationText(station.elevationFt, prefs)}, ${distance} ${compassPoint(bearingDeg)}) — snow water equivalent ${sweShown} on ${monthDay(swe.date)}, ${pct}${depthClause}.`
   ];
   if (data.medianPeak !== undefined) {
     const p = data.medianPeak;
-    lines.push(`Median peak ${sweText(p.value, prefs)} around ${MONTHS[p.month - 1]} ${p.day}.`);
+    const peakShown = sweText(p.value, prefs);
+    if (peakShown !== null) lines.push(`Median peak ${peakShown} around ${MONTHS[p.month - 1]} ${p.day}.`);
   }
   lines.push(
     '*Measured at the SNOTEL site, not at this location; snowpack changes sharply with elevation and exposure.*',

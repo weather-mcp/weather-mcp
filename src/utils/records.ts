@@ -14,6 +14,7 @@
 import { AcisService, dayOfYearIndex } from '../services/acis.js';
 import { UnitPreferences, IMPERIAL_PREFERENCES } from '../config/units.js';
 import { temperatureLabel } from './unitFormat.js';
+import { finiteOrNull } from './finiteSample.js';
 import { logger, redactCoordinatesForLogging } from './logger.js';
 
 /** Attribution line rendered immediately after the records line. */
@@ -27,12 +28,15 @@ export const MONTH_NAMES = [
 /**
  * Climate records are stored canonically in °F (ACIS's `maxt`/`mint` are
  * Fahrenheit). Convert to the caller's preferred units for display, mirroring
- * `formatNormals`'s `normalTempToPref` helper.
+ * `formatNormals`'s `normalTempToPref` helper. Returns `null` when the
+ * conversion overflows; that side is then treated as absent.
  */
-function fahrenheitToPref(fahrenheit: number, prefs: UnitPreferences): number {
-  return prefs.temperature === 'C'
-    ? Math.round(((fahrenheit - 32) * 5) / 9)
-    : Math.round(fahrenheit);
+function fahrenheitToPref(fahrenheit: number, prefs: UnitPreferences): number | null {
+  return finiteOrNull(
+    prefs.temperature === 'C'
+      ? Math.round(((fahrenheit - 32) * 5) / 9)
+      : Math.round(fahrenheit)
+  );
 }
 
 /**
@@ -80,11 +84,21 @@ export async function getRecordsLine(
 
     const tempUnit = temperatureLabel(prefs);
     const parts: string[] = [];
-    if (slot.high) {
-      parts.push(`High ${fahrenheitToPref(slot.high.value, prefs)}${tempUnit} (${slot.high.year})`);
+    const high = slot.high ? fahrenheitToPref(slot.high.value, prefs) : null;
+    const low = slot.low ? fahrenheitToPref(slot.low.value, prefs) : null;
+    if (slot.high && high !== null) {
+      parts.push(`High ${high}${tempUnit} (${slot.high.year})`);
     }
-    if (slot.low) {
-      parts.push(`Low ${fahrenheitToPref(slot.low.value, prefs)}${tempUnit} (${slot.low.year})`);
+    if (slot.low && low !== null) {
+      parts.push(`Low ${low}${tempUnit} (${slot.low.year})`);
+    }
+    if (parts.length === 0) {
+      logger.warn('ACIS records slot has no displayable high/low for this date', {
+        ...redacted,
+        month,
+        day
+      });
+      return undefined;
     }
 
     const dateLabel = `${MONTH_NAMES[month - 1]} ${day}`;
