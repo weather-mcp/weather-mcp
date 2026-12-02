@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+On Node 26, a server configured with an HTTPS proxy stopped as soon as it made a request to an upstream addressed by an IP address rather than a host name, because Node 26 no longer accepts an IP address as the TLS server name that the proxy tunnel passed it. This release fixes the tunnel without weakening the certificate check, and puts Node 26 back into the tested versions. Every upstream the server ships with is addressed by host name, so a default install was not affected.
+
 ### Fixed
 
 - **An HTTPS request through a proxy to an IP-address origin no longer crashes the server on Node 26.** When a proxy is configured and an upstream is addressed by an IPv4 or IPv6 address rather than a host name, Node 26 refused the TLS connection inside the tunnel and the error stopped the server. The tunnel now opens that connection without a server name and still checks the origin's certificate against the IP address, so a certificate that does not name the address is refused, as on Node 22 and 24. A failure in that step now reaches the calling tool as a request error instead of stopping the server. CI now tests Node 26 as well.
