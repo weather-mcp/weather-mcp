@@ -7635,7 +7635,7 @@ the printed mixing height was 3.3 times too low.
 
 **Verify:** `grep -rnE "for \(const entry of series\.values\)|= entry\.validTime\.split\('/'\)" src/`
 names the readers that still select by position or by start. Since 2026-11-24 it prints only
-`src/utils/snow.ts:132`, `:189` (accumulation over a window, a different question); the marine reader at
+`src/utils/snow.ts:157`, `:214` (accumulation over a window, a different question); the marine reader at
 `src/utils/marine.ts:30` that it named on 2026-11-14 now reads through `valueAt`. Since 2026-12-02
 (snow-units-metric) those two readers check the series' `uom` and omit their line on anything but `wmoUnit:mm`.
 
@@ -7675,7 +7675,7 @@ never a substring. A test fixture for the fallback must use a code with no `m` i
 branch.
 
 **Status:** active, **extended 2026-12-02** (`uom` guard on the two snow readers, `4f48cd7`; the substring note
-above). Verify line re-run 2026-12-02: `snow.ts:132`, `:189`. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
+above). Verify line re-run 2026-12-02: `snow.ts:157`, `:214`. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
 [G162], [G69], [G56].
 
 ---
