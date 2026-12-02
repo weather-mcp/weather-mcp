@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.8] - 2026-12-02
+
 Under metric units, NOAA's snowfall, ice and snow-depth lines still printed inches, beside a forecast that was otherwise in centimetres and millimetres. They now follow the precipitation unit. A malformed NOAA snowfall or ice series could also erase the healthy line beside it; each series is now checked on its own. This release also picks up a fix for a denial-of-service advisory in the XML parser that reads the XML warning feeds behind `get_alerts`.
 
 ### Changed
@@ -3050,7 +3052,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...HEAD
+[1.54.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...v1.54.8
 [1.54.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.6...v1.54.7
 [1.54.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.5...v1.54.6
 [1.54.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.4...v1.54.5
