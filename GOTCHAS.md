@@ -7370,7 +7370,7 @@ go red.
 **Evidence:** 2026-10-21, tool-time-budget. Codex plan review R1 found it, the plan was amended, and
 it landed in `dd53ef3`/`e521b4b`.
 
-**Status:** active. Related: [G19] (the summary's second path), [G132] (a seam change reaches
+**Status:** active. Retry-backoff and request-spacer sleeps read the budget (`backoffFitsToolBudget`, `RequestSpacer.reserve`), so no bounded-exception note is owed for them (2026-12-02, `.devdocs/plan-retry-sleep-tool-budget.md`). Related: [G19] (the summary's second path), [G132] (a seam change reaches
 callers nobody listed; this is the converse: a seam misses callers on another transport), [G195] (the same rule for a shared request).
 
 ---

@@ -30,7 +30,8 @@ Reports whether each API answered and how (normally, rate limited, with an error
 
 Each NOAA call retries a rate limit (429), a server error (5xx) or a failed
 connection up to three times with backoff, waiting at most about 7 s in total,
-before you see one of the messages below. A connection that times out while it
+before you see one of the messages below. Near the end of the tool call's budget a
+retry can be skipped (see the budget paragraph below). A connection that times out while it
 opens counts as a failed connection and is retried. A request that reaches its
 deadline is not retried: it has used either its own timeout (`API_TIMEOUT_MS`) or
 what remained of the tool call's budget. The critical-alert banner, fire-weather, severe/winter-weather and
@@ -60,6 +61,13 @@ a proxy that never answers, `get_alerts` in the US answers at 55 s with:
 NOAA API Error: The NOAA weather service is temporarily unavailable. Please try again in a few minutes.
 ```
 
+A retry is not started when the time left could not fit its wait and the retry itself. You then
+get the service's error at once, rather than a timeout after a wait that could not help. This holds
+for every retry described in this document. For `get_forecast` on `auto`, a NOAA retry skipped
+because its wait would have reached the last 8 seconds hands off to MET Norway, as a NOAA failure in
+those 8 seconds does. An Open-Meteo retry skipped this way leaves a transient failure, which MET
+Norway answers as described under [Open-Meteo API Errors](#open-meteo-api-errors).
+
 When two tool calls need the same data at the same moment, the server sends one
 request and both wait for it. That shared request has a budget of its own, the
 same length, counted from when it starts, so it never takes on the deadline of
@@ -81,7 +89,8 @@ outright therefore fails fast, rather than at `API_TIMEOUT_MS`. A request sent t
 `## <section> (unavailable)`. A lightning section started with the budget spent
 shows its *Live feed unavailable* note. A spent budget is never an all-clear on
 alerts: the alerts section or tool shows the failure, never
-`No active weather alerts`. A tool that makes one request, and every answer that
+`No active weather alerts`. An alert feed whose retry was skipped late in the call is no
+different: the summary shows `## alerts (unavailable)`. A tool that makes one request, and every answer that
 arrives in time, is unchanged.
 
 #### Service Outage (5xx errors)
@@ -192,8 +201,9 @@ response is unaffected.
 Each Open-Meteo call retries a rate limit (429), a server error (5xx) or a failed
 connection up to three times with backoff, waiting at most about 7 s in total. A
 connection that times out while it opens counts as a failed connection and is
-retried; a request that reaches its deadline is not. The climate-normals pull keeps its own single retry on a
-rate limit. Place-name lookups that reach Open-Meteo's geocoder are not retried;
+retried; a request that reaches its deadline is not. Near the end of the tool call's budget a retry
+can be skipped (see the budget paragraph under [NOAA API Errors](#noaa-api-errors)). The
+climate-normals pull keeps its own single retry on a rate limit, skipped the same way. Place-name lookups that reach Open-Meteo's geocoder are not retried;
 see [Location Lookup Errors](#location-lookup-errors).
 
 `include_normals` on `get_forecast` and `get_current_conditions` is optional
@@ -328,7 +338,9 @@ https://open-meteo.com/en/docs/model-updates
 Environment and Climate Change Canada's MSC GeoMet. Each GeoMet call retries a rate limit (429), a
 server error (5xx) or a failed connection up to three times with backoff, waiting at most about
 7 s in total, before you see one of the messages below. A timeout is not retried: it has used
-either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. Every message is fixed text written by this
+either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. Near the end
+of that budget a retry can be skipped (see the budget paragraph under
+[NOAA API Errors](#noaa-api-errors)). Every message is fixed text written by this
 server. Text from GeoMet's response body, or from a gateway in front of it, is never shown. A 200
 answer whose body is not the alerts collection (a maintenance page, a gateway's error object, an
 empty body) is an error, never an empty answer, and it is not retried.
@@ -355,7 +367,9 @@ fetch is always an error and never an empty "no alerts" answer.
 there, read EUMETNET's MeteoAlarm country feed. Each MeteoAlarm call retries a rate limit (429), a
 server error (5xx) or a failed connection up to three times with backoff, waiting at most about
 7 s in total, before you see one of the messages below. A timeout is not retried: it has used
-either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. A 200 answer
+either its own timeout (`API_TIMEOUT_MS`) or what remained of the tool call's budget. Near the end
+of that budget a retry can be skipped (see the budget paragraph under
+[NOAA API Errors](#noaa-api-errors)). A 200 answer
 whose body is not the warnings feed (a maintenance page, a gateway's error object, an empty body,
 or a warning entry whose `alert`, `identifier` or `info` has the wrong type) is an error, never an empty answer, and it is not
 retried. Every message is fixed text written by this server. Text from the feed, or from a gateway
@@ -414,7 +428,8 @@ source and has no aviation section.
 
 Most requests retry a gateway error (502, 503 or 504) or a failed connection (refused or
 unresolvable) up to three times with backoff, waiting at most about 7 s in total, before you see
-one of the messages below. That covers the METAR search of `source="metar"` and, in
+one of the messages below. Near the end of the tool call's budget a retry can be skipped (see the
+budget paragraph under [NOAA API Errors](#noaa-api-errors)). That covers the METAR search of `source="metar"` and, in
 `get_aviation_weather`, the station lookup, the TAF requests and the SIGMET and G-AIRMET feeds.
 Two `get_aviation_weather` requests make **one attempt and never retry**: the TAF airport's METAR
 and the pilot-report search. Both are optional parts of the reply, so an outage costs them one
@@ -1383,6 +1398,10 @@ service is down.
 **Each service is named for its own outcome.** The `Tried` line gives one of `found no match`,
 `timed out`, `rate-limited the request` or `is unavailable` for each service, in the order they
 were tried. A failure is always named for the service that failed.
+
+Census.gov and Nominatim are spaced by this server's own rate limit. Near the end of a tool call, a
+service whose rate-limit queue is longer than the time left is not waited for: it is named
+`is unavailable` at once and the next service is tried.
 
 **A "no match" can list a failed service.** If one service fails and another answers with no match,
 the result is still "no match":
