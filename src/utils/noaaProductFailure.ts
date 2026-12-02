@@ -1,0 +1,32 @@
+/**
+ * NOAA product-failure mark: a request that ran after the point resolved, and failed.
+ *
+ * `NOAAService` marks the error it throws when the grid forecast, the hourly forecast or a
+ * station's observations request fails (`markNoaaProductFailure`). The point and station lookups
+ * are never marked, so a mark means "NOAA resolved this point and then could not provide the
+ * product". It is not a coverage rejection, and a note built on it must not say NOAA does not
+ * cover the place.
+ *
+ * The mark is NOT a field on the error. It lives in a WeakSet keyed by object identity, so
+ * `formatErrorForUser`, `errorTextForCaller`, `Object.keys` and serialization cannot see it, and it
+ * never keeps an error alive.
+ *
+ * Only the two NOAA fallback arms read it: get_forecast's and get_historical_weather's. Pure, zero I/O.
+ */
+
+const productFailures = new WeakSet<object>();
+
+/** Record that `error` is a NOAA product failure. A non-object is a no-op. Never throws. */
+export function markNoaaProductFailure(error: unknown): void {
+  if ((typeof error === 'object' && error !== null) || typeof error === 'function') {
+    productFailures.add(error);
+  }
+}
+
+/** True when `error` was passed to `markNoaaProductFailure`. False for any non-object. */
+export function isNoaaProductFailure(error: unknown): boolean {
+  if ((typeof error === 'object' && error !== null) || typeof error === 'function') {
+    return productFailures.has(error);
+  }
+  return false;
+}
