@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The NOAA winter-weather lines now follow the precipitation unit.** The `## ❄️ Winter Weather` lines of `get_forecast` (`**Snowfall Forecast:**`, `**Ice Accumulation:**`) and `get_current_conditions` (`**Snow Depth:**`), and the same lines in `get_weather_summary`, always printed inches. Under `WEATHER_UNITS=metric`, `units: "metric"` or `precipitation_unit: "mm"`, they now print snow in cm and ice in mm, with one decimal (for example `**Snowfall Forecast:** 12.8 cm`), computed from the unrounded amount rather than from the rounded inches. Which lines appear does not depend on the unit. Imperial output is unchanged. A NOAA snowfall or ice series in a unit other than millimetres, or with no unit, now omits its line and logs a warning, rather than printing a guessed amount. (`src/utils/snow.ts`, `src/handlers/forecastHandler.ts`, `src/handlers/currentConditionsHandler.ts`)
+
 ## [1.54.7] - 2026-12-02
 
 Two forecast fallbacks gave the wrong answer at the edges. When NOAA and then Open-Meteo were slow, a forecast could run out of time before MET Norway was even asked, and return an error that MET Norway could have answered in under a second. And when NOAA covered a place but its forecast or observations request failed, the fallback note said NOAA did not cover the location. This release keeps the last part of the forecast's time for MET Norway and makes the note say what actually happened. The npm package is now published from the exact tarball that the release checks install and start.
