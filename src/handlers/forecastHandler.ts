@@ -162,6 +162,20 @@ const NOAA_SLOW_METNO_FALLBACK_NOTE =
 export const METNO_BUDGET_RESERVE_MS = 8_000;
 
 /**
+ * Slack on the reserve-cut test in `metnoAfterReserveCutNoaa` (triage
+ * codex-DR-2). A request deadline clamped to the reserve arms a
+ * `Math.ceil(remaining)` ms timer (`httpDeadline.ts`) on libuv's loop-cached
+ * clock, while `remainingToolBudgetMs()` reads `performance.now` exactly. The
+ * timer can therefore fire a fraction of a millisecond early, and the catch
+ * then reads a remainder just above the reserve (8000.x). Without slack that
+ * reserve-cut NOAA timeout is classed as an early one and MET Norway is never
+ * asked. 1 s is far above timer granularity. A request's own timeout that
+ * fires within the slack of the cut is also "NOAA did not answer in time", so
+ * MET Norway answering it is the intended result, not a widened contract.
+ */
+export const METNO_RESERVE_CUT_SLACK_MS = 1_000;
+
+/**
  * Insert a note line directly under the output's top heading (first line),
  * keeping the heading itself as the first thing the client renders.
  */
@@ -1360,7 +1374,8 @@ function underMetnoReserve<T>(
  *
  * The case is an `auto` request with met.no wired, a NOAA
  * `ServiceUnavailableError` from the request deadline (`causeCode`
- * `ECONNABORTED`), and no more than the reserve left on the dispatch's budget.
+ * `ECONNABORTED`), and no more than the reserve (plus
+ * `METNO_RESERVE_CUT_SLACK_MS`) left on the dispatch's budget.
  * A NOAA timeout with more time left is an ordinary failure and keeps its error
  * contract. Runs on the caller's budget, never under a reserve. If met.no fails
  * too, the **NOAA error** propagates unchanged and met.no's text never surfaces.
@@ -1385,7 +1400,7 @@ async function metnoAfterReserveCutNoaa(
     return undefined;
   }
   const remaining = remainingToolBudgetMs();
-  if (remaining === undefined || remaining > METNO_BUDGET_RESERVE_MS) {
+  if (remaining === undefined || remaining > METNO_BUDGET_RESERVE_MS + METNO_RESERVE_CUT_SLACK_MS) {
     return undefined;
   }
 

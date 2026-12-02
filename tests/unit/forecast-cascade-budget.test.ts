@@ -44,6 +44,8 @@ import { DataNotFoundError, ServiceUnavailableError } from '../../src/errors/Api
 const BUDGET = 55_000;
 /** `undefined` on `main`, so every arithmetic assertion on it fails there. */
 const RESERVE = (forecastModule as Record<string, unknown>)['METNO_BUDGET_RESERVE_MS'] as number;
+/** Slack on the reserve-cut test (triage codex-DR-2); `undefined` before that fix. */
+const SLACK = (forecastModule as Record<string, unknown>)['METNO_RESERVE_CUT_SLACK_MS'] as number;
 
 /** Inside the CONUS routing box, so `auto` routes it to NOAA first; NOAA rejects it. */
 const TORONTO = { latitude: 43.6532, longitude: -79.3832 };
@@ -496,8 +498,12 @@ describe('forecast cascade — outside a budget run', () => {
 // ---------------------------------------------------------------------------
 
 describe('forecast cascade — a NOAA forecast cut by the reserve', () => {
-  function slowNoaa(h: Harness, pointsMs: number, forecastMs: (r: number | undefined) => number): ServiceUnavailableError {
-    const noaaError = deadlineError('NOAA');
+  function slowNoaa(
+    h: Harness,
+    pointsMs: number,
+    forecastMs: (r: number | undefined) => number,
+    noaaError: ServiceUnavailableError = deadlineError('NOAA')
+  ): ServiceUnavailableError {
     h.noaa.getPointData.mockImplementation(async () => {
       h.seen.noaaPoints.push(remainingToolBudgetMs());
       h.clock.t += pointsMs;
@@ -553,6 +559,51 @@ describe('forecast cascade — a NOAA forecast cut by the reserve', () => {
 
     const error: unknown = await forecastUnderBudget(h, { ...SEATTLE }).catch((e: unknown) => e);
 
+    expect(error).toBe(noaaError);
+    expect(h.metno.getForecast).not.toHaveBeenCalled();
+    expect(h.openMeteo.getForecast).not.toHaveBeenCalled();
+  });
+
+  it('case 12b: a deadline timer that fires 0.5 ms early (remainder = reserve + 0.5 ms) → met.no serves (codex-DR-2)', async () => {
+    const h = buildHarness();
+    slowNoaa(h, 25_000, r => (r ?? 0) - 0.5);
+    let atCatch: number | undefined;
+    h.metno.getForecast.mockImplementation(async () => {
+      atCatch = remainingToolBudgetMs();
+      h.seen.metno.push(atCatch);
+      return buildMetnoAggregate();
+    });
+
+    const text = textOf(await forecastUnderBudget(h, { ...SEATTLE }));
+
+    expect(atCatch).toBe(RESERVE + 0.5);
+    expect(h.metno.getForecast).toHaveBeenCalledTimes(1);
+    expect(text).toContain(NOAA_SLOW_METNO_FALLBACK_NOTE);
+    expect(text).toContain(METNO_ATTRIBUTION);
+  });
+
+  it('case 12c: a deadline abort with reserve + slack + 1 ms left is an early timeout → the NOAA error propagates (codex-DR-2)', async () => {
+    const h = buildHarness();
+    expect(SLACK).toBeGreaterThan(0);
+    const noaaError = slowNoaa(h, 25_000, r => (r ?? 0) - SLACK - 1);
+
+    const error: unknown = await forecastUnderBudget(h, { ...SEATTLE }).catch((e: unknown) => e);
+
+    expect(h.seen.noaaForecast).toEqual([BUDGET - RESERVE - 25_000]);
+    expect(error).toBe(noaaError);
+    expect(h.metno.getForecast).not.toHaveBeenCalled();
+    expect(h.openMeteo.getForecast).not.toHaveBeenCalled();
+  });
+
+  it('case 12d: a late NOAA 503 (not a deadline) at the reserve point propagates; met.no never called (codex-DR-3)', async () => {
+    const h = buildHarness();
+    const cause = Object.assign(new Error('Request failed with status code 503'), { code: 'ERR_BAD_RESPONSE' });
+    const noaaError = slowNoaa(h, 25_000, r => r ?? 0, new ServiceUnavailableError('NOAA', cause));
+
+    const error: unknown = await forecastUnderBudget(h, { ...SEATTLE }).catch((e: unknown) => e);
+
+    expect(h.seen.noaaForecast).toEqual([BUDGET - RESERVE - 25_000]);
+    expect((error as ServiceUnavailableError).causeCode).not.toBe('ECONNABORTED');
     expect(error).toBe(noaaError);
     expect(h.metno.getForecast).not.toHaveBeenCalled();
     expect(h.openMeteo.getForecast).not.toHaveBeenCalled();
