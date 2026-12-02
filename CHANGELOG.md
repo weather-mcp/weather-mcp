@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A NOAA station-list failure no longer says NOAA does not cover the location.** When NOAA resolves a US point but its list of nearby stations then fails with a 404 or other 4xx, `get_current_conditions` (and the current section of `get_weather_summary`) and `get_historical_weather` still fall back to Open-Meteo, and the note now says NOAA could not provide its current observations (or, on `get_historical_weather`, its observations) for this location, instead of saying NOAA does not cover the location. A point NOAA does not cover, such as Toronto, keeps the old note. (`src/services/noaa.ts`, `src/handlers/currentConditionsHandler.ts`)
+
 ## [1.54.11] - 2026-12-02
 
 A maintenance release. Nothing the server returns changes. One test of the space-weather tool could time out when the whole suite ran on a busy machine, because it was the first to load the server; the server is now loaded before that test starts.
