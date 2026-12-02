@@ -56,6 +56,12 @@ const NOMINATIM_HELP_LINKS = [
   'https://wiki.openstreetmap.org/wiki/Nominatim'
 ];
 
+/**
+ * What `handleError` reads: an axios error, or the spacer's spent-budget rejection (a plain `Error`
+ * with code `ECONNABORTED` and no response).
+ */
+type NominatimFailure = Error & Pick<AxiosError, 'code' | 'response'>;
+
 export interface NominatimServiceConfig {
   baseURL?: string;
   timeout?: number;
@@ -104,7 +110,7 @@ export class NominatimService {
    * Handle API errors with helpful status information
    * @private
    */
-  private async handleError(error: AxiosError): Promise<never> {
+  private async handleError(error: NominatimFailure): Promise<never> {
     // An oversize answer, checked *before* the `response` branch: the rejection carries no `response`,
     // so it would otherwise reach the generic branch and forward the raw axios text. Gated on the code
     // *and* the message, so another ERR_BAD_RESPONSE keeps today's path.
@@ -290,7 +296,18 @@ export class NominatimService {
     longitude: number,
     cacheKey: string
   ): Promise<string | null> {
-    await this.enforceRateLimit();
+    try {
+      await this.enforceRateLimit();
+    } catch (error) {
+      // The spacer refuses a wait the tool budget cannot cover with the seam's spent-budget error
+      // (a plain Error, code ECONNABORTED); handleError gives it the ServiceUnavailableError a
+      // request timeout gets. Anything else (the spacer's injection error) propagates unchanged.
+      const spacerError = error as NominatimFailure;
+      if (spacerError instanceof Error && spacerError.code === 'ECONNABORTED') {
+        return this.handleError(spacerError);
+      }
+      throw error;
+    }
 
     const params = {
       lat: latitude,
