@@ -71,6 +71,7 @@ import { isSunUp } from '../utils/astronomy.js';
 import { milesToKm } from '../utils/distance.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { UnitPreferences } from '../config/units.js';
 import { DisplayThresholds } from '../config/displayThresholds.js';
 import { displayValue } from '../utils/displayBanding.js';
@@ -116,6 +117,18 @@ const KNOTS_TO_MPS = 0.514444;
 /** Note shown when an auto-routed NOAA request falls back to Open-Meteo. */
 const NOAA_FALLBACK_NOTE =
   '*NOAA does not cover this location; showing Open-Meteo model data instead.*';
+
+/**
+ * Note shown when an auto-routed point resolved at NOAA (`/points` answered)
+ * but the station list then failed with a 404 or other 4xx, and Open-Meteo
+ * answered instead.
+ *
+ * The point resolved, so NOAA covers it: the coverage note would be a false
+ * claim here (G53). Chosen only when `NOAAService` marked the error as a
+ * product failure (`src/utils/noaaProductFailure.ts`).
+ */
+const NOAA_CURRENT_FAILURE_NOTE =
+  '*NOAA could not provide its current observations for this location; showing Open-Meteo model data instead.*';
 
 /**
  * Insert a note line directly under the output's top heading (first line),
@@ -255,15 +268,23 @@ export async function handleGetCurrentConditions(
         // this request" failures, so both fall back. Transient failures
         // (RateLimitError, ServiceUnavailableError, network) still propagate,
         // and explicit source="noaa" keeps its error contract.
+        //
+        // An error NOAAService marked (`isNoaaProductFailure`) is a product
+        // failure, not a coverage rejection: the point resolved and the station
+        // list then failed. It falls back the same way, but its note says NOAA
+        // could not provide its current observations (G53), and the log line
+        // gains `noaaStage: 'product'`; an unmarked error logs exactly what it did.
         if (
           requestedSource !== 'auto' ||
           !(error instanceof DataNotFoundError || error instanceof InvalidLocationError)
         ) {
           throw error;
         }
+        const productFailure = isNoaaProductFailure(error);
         logger.warn('NOAA rejected auto-routed location; falling back to Open-Meteo', {
           ...redactCoordinatesForLogging(latitude, longitude),
-          fallback: true
+          fallback: true,
+          ...(productFailure ? { noaaStage: 'product' } : {})
         });
         output = insertNoteAfterHeading(
           await formatOpenMeteoCurrentConditions(
@@ -277,7 +298,7 @@ export async function handleGetCurrentConditions(
             acisService,
             droughtPromise
           ),
-          NOAA_FALLBACK_NOTE
+          productFailure ? NOAA_CURRENT_FAILURE_NOTE : NOAA_FALLBACK_NOTE
         );
       }
     } else {

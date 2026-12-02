@@ -41,9 +41,9 @@ const NOAA_FALLBACK_NOTE =
   '*NOAA does not cover this location; showing Open-Meteo model data instead.*';
 
 /**
- * Note shown when a recent-date point resolved at NOAA (`/points` and the
- * station list answered) but the observations request then failed with a 404
- * or other 4xx, and the Open-Meteo archive answered instead.
+ * Note shown when a recent-date point resolved at NOAA (`/points` answered)
+ * but the station list or the observations request then failed with a 404 or
+ * other 4xx, and the Open-Meteo archive answered instead.
  *
  * The point resolved, so NOAA covers it: the coverage note would be a false
  * claim here (G53). Chosen only when `NOAAService` marked the error as a

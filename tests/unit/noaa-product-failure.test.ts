@@ -162,18 +162,20 @@ describe.each([true, false])('NOAAService product requests, cache enabled = %s',
     expect(isNoaaProductFailure(err)).toBe(false);
   });
 
-  it('getStations 404 rejects unmarked at the /points step and at the station-list step', async () => {
+  it('getStations 404 at the /points step rejects unmarked', async () => {
     const atPoints = new NOAAService({ maxRetries: 0 });
     route([['/points/', 404]]);
     const e1 = await caught(atPoints.getStations(33.45, -112.07));
     expect(e1).toBeInstanceOf(DataNotFoundError);
     expect(isNoaaProductFailure(e1)).toBe(false);
+  });
 
+  it('getStations 404 at the station-list step rejects marked (the point resolved)', async () => {
     const atList = new NOAAService({ maxRetries: 0 });
     route([['/points/', 200, POINTS], ['/stations', 404]]);
     const e2 = await caught(atList.getStations(33.45, -112.07));
     expect(e2).toBeInstanceOf(DataNotFoundError);
-    expect(isNoaaProductFailure(e2)).toBe(false);
+    expect(isNoaaProductFailure(e2)).toBe(true);
   });
 
   it('getHistoricalObservations: observations 404 is marked; /points 404 is not', async () => {
