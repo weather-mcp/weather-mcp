@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.9] - 2026-12-02
+
 With `include_normals`, a US point's daily temperature records sit under a `## 📊 Climate Context` heading. When every normals value was unusable and left out, the heading disappeared with them, and the records line fell under whatever section came before it, such as the winter-weather block. The records line now keeps its own heading.
 
 ### Fixed
@@ -3058,7 +3060,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...HEAD
+[1.54.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...v1.54.9
 [1.54.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...v1.54.8
 [1.54.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.6...v1.54.7
 [1.54.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.5...v1.54.6
