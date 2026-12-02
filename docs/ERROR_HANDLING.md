@@ -900,16 +900,15 @@ no interlacing, and it must decode to that size. If any tile fails, the composit
 out and the response is the normal URL-based text plus the one-line note *Composite map unavailable for
 this request*. The tool call itself succeeds. The reason is logged to stderr, without the tile URL.
 
-The coastline and border outlines are optional on both kinds of composite. On a **radar** composite, if
-any outline tile fails upstream (a server error, a timeout or a failed connection), the radar map is still
-returned over the base map without outlines, its attachment line says *Coastlines and borders are left
-out: the outline layer could not be retrieved.*, one warning is logged to stderr, and that map is not
-cached. Any other outline failure (a rejected request, a redirect, an oversized or invalid tile) and any
-base-map failure still give the unavailable note. On a **satellite** composite, if an
-outline tile fails in any other way than a 404 (a missing outline tile is left blank, as on radar),
-the GeoColor image is still returned without outlines, the attachment line says
-*Coastlines and borders are left out: the outline layer could not be retrieved.*, one warning is logged
-to stderr, and that image is not cached. A GeoColor tile failure still gives the unavailable note.
+The coastline and border outlines are optional on both kinds of composite, under one rule. If any
+outline tile fails upstream (a server error, a timeout or a failed connection), the map is still
+returned without outlines: the radar map over the base map, or, on a covered satellite request, the
+GeoColor image. Its attachment line says *Coastlines and borders are left out: the outline layer could
+not be retrieved.*, and that map is not cached. One warning is logged to stderr, with the service, the
+layer and the HTTP status or error code, and only when the map is returned. A missing outline tile
+(a 404) is left blank on both. Any other outline failure (a rejected request, a redirect, an oversized
+or undecodable tile) gives the unavailable note on a radar composite and on a covered satellite
+request, as does any base-map or GeoColor tile failure.
 
 A satellite composite for a point outside the GOES view gives no image and the note *No GOES satellite
 coverage at this location; the composite needs a point in the Americas or the eastern Pacific.* That

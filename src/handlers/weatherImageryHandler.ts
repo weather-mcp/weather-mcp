@@ -13,7 +13,7 @@ import {
 } from '../types/imagery.js';
 import { rainViewerService } from '../services/rainviewer.js';
 import { gibsService, goesSatelliteFor, SATELLITE_TILE_ZOOM, type GoesSatellite } from '../services/gibs.js';
-import { basemapService, GEOCOLOR_LAYERS } from '../services/basemap.js';
+import { basemapService, GEOCOLOR_LAYERS, type OutlineDropCause } from '../services/basemap.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
@@ -231,7 +231,9 @@ async function fetchRadarWindow(
  * pole, where the window is clamped to the edge of the projection).
  *
  * The base map's outline layer is best-effort: when GIBS cannot serve it, the
- * composite is still returned (`coastlines: false`) but is not cached.
+ * composite is still returned (`coastlines: false`) but is not cached. The drop
+ * is logged here, once, only after every fetch has resolved and the encode has
+ * passed its cap, so the log never says a map was rendered when it was not.
  *
  * Throws on any failure (unparseable URL, fetch, decode, over-cap encode) —
  * the caller degrades to text-only output.
@@ -284,6 +286,13 @@ async function renderComposite(
     );
   }
 
+  if (!coastlines) {
+    logger.warn('GIBS outline layer unavailable; base map rendered without it', {
+      service: 'GIBS',
+      ...outlineDropFields(composited.outlineDropCause),
+    });
+  }
+
   // A composite without its outlines is not cached, so the next call can get the full one.
   if (CacheConfig.enabled && coastlines) {
     compositeCache.set(cacheKey, encoded, CacheConfig.ttl.compositeImage);
@@ -321,6 +330,20 @@ function compositeAttachmentLines(
 }
 
 /**
+ * The log fields of an outline drop: the layer and the status or code, read from the cause the
+ * service returned. Empty when there is no cause, so a window tagged by the flag alone still logs
+ * `{ service }`. No `basemap.js` value is read here.
+ */
+function outlineDropFields(
+  cause: OutlineDropCause | undefined
+): { layer: string; status: number } | { layer: string; code: string } | Record<string, never> {
+  if (cause === undefined) {
+    return {};
+  }
+  return 'status' in cause ? { layer: cause.layer, status: cause.status } : { layer: cause.layer, code: cause.code };
+}
+
+/**
  * Clamp a marker coordinate into the composite, as `renderComposite` does: a
  * point at the edge of the Mercator projection lands one pixel past the
  * clamped window, and drawing there would clip the whole marker away.
@@ -344,6 +367,11 @@ type SatelliteCompositeResult =
  * zoom). Layers: opaque black canvas, raw GeoColor, coastlines/borders, marker;
  * off-disk pixels inside a covered window render black. A no-coverage outcome
  * is not cached here (its tiles are tiny and cached per tile).
+ *
+ * Coverage is tested first: an off-disk point gets `no-coverage` whatever the
+ * outline layer did. On a covered point, an outline failure that is not an
+ * upstream failure (`outlineError`) is thrown; an upstream one renders without
+ * outlines and is logged once, after the encode passes its cap.
  *
  * Throws on any failure (fetch, decode, over-cap encode) — the caller degrades
  * to text-only output.
@@ -372,14 +400,15 @@ async function renderSatelliteComposite(
   if (!hasImageryAround(window.satellite, markerX, markerY)) {
     return { kind: 'no-coverage' };
   }
+  if (window.outlineError !== undefined) {
+    throw window.outlineError;
+  }
 
   const composited = opaqueCanvas(COMPOSITE_SIZE);
   blendOnto(composited, window.satellite);
   const coastlines = window.features !== null;
   if (window.features !== null) {
     blendOnto(composited, window.features);
-  } else {
-    logger.warn('Satellite coastline overlay unavailable; composite rendered without it', {});
   }
   drawMarker(composited, markerX, markerY);
 
@@ -388,6 +417,13 @@ async function renderSatelliteComposite(
     throw new Error(
       `Composite of ${encoded.length} bytes exceeds the ${MAX_COMPOSITE_BYTES}-byte cap`
     );
+  }
+
+  if (!coastlines) {
+    logger.warn('Satellite coastline overlay unavailable; composite rendered without it', {
+      service: 'GIBS',
+      ...outlineDropFields(window.outlineDropCause),
+    });
   }
 
   // A composite without its outlines is not cached, so the next call can get the full one.
