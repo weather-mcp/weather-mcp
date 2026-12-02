@@ -149,6 +149,11 @@ function buildOpenMeteoForecastResponse(): OpenMeteoForecastResponse {
       temperature_2m_max: [48, 47],
       temperature_2m_min: [39, 38],
     },
+    // Distinct from the daily block, so an hourly request that is answered daily cannot pass.
+    hourly: {
+      time: ['2026-12-02T00:00', '2026-12-02T01:00'],
+      temperature_2m: [41, 40],
+    },
   };
 }
 
@@ -342,7 +347,11 @@ describe('handleGetForecast — NOAA product failure after the point resolved', 
     const text = textOf(await callForecast({ ...SEATTLE, granularity: 'hourly' }, fakes));
 
     expect(urlsCalled().some(u => u.includes('/forecast/hourly'))).toBe(true);
-    expect(lineUnderHeading(text, '# Weather Forecast')).toBe(NOAA_PRODUCT_FAILURE_NOTE);
+    // Fourth argument of OpenMeteoService.getForecast is `hourly: boolean` (triage codex-DR1).
+    expect(fakes.openMeteo.getForecast).toHaveBeenCalledTimes(1);
+    expect(fakes.openMeteo.getForecast.mock.calls[0]?.[3]).toBe(true);
+    expect(lineUnderHeading(text, '# Weather Forecast (Hourly)')).toBe(NOAA_PRODUCT_FAILURE_NOTE);
+    expect(text).not.toContain('# Weather Forecast (Daily)');
     expectNoCoverageNote(text);
   });
 
@@ -485,8 +494,9 @@ describe('handleGetWeatherSummary — NOAA product failure (G19)', () => {
 
     expect(text).not.toContain('## forecast (unavailable)');
     expect(text.split(NOAA_PRODUCT_FAILURE_NOTE).length - 1).toBe(1);
-    // The note is its own line in the forecast section, not a fragment of another.
-    expect(text.split('\n')).toContain(NOAA_PRODUCT_FAILURE_NOTE);
+    // The note sits directly under the forecast section's own heading, not elsewhere in the
+    // composite (G96, triage codex-DR3).
+    expect(lineUnderHeading(text, '# Weather Forecast')).toBe(NOAA_PRODUCT_FAILURE_NOTE);
     expectNoCoverageNote(text);
   });
 });

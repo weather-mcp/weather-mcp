@@ -105,6 +105,18 @@ describe('noaaProductFailure module', () => {
     expect(isNoaaProductFailure(e)).toBe(true);
   });
 
+  it('marking leaves the error object unchanged: own keys and JSON serialization (triage codex-DR2)', () => {
+    const e = new DataNotFoundError('NOAA', 'Fixture detail');
+    const keysBefore = Reflect.ownKeys(e);
+    const enumerableBefore = Object.keys(e);
+    const jsonBefore = JSON.stringify(e);
+    markNoaaProductFailure(e);
+    expect(isNoaaProductFailure(e)).toBe(true);
+    expect(Reflect.ownKeys(e)).toEqual(keysBefore);
+    expect(Object.keys(e)).toEqual(enumerableBefore);
+    expect(JSON.stringify(e)).toBe(jsonBefore);
+  });
+
   it('marks a plain object and a function', () => {
     const o = {};
     const f = (): void => undefined;
