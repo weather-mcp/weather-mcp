@@ -1,9 +1,24 @@
 /**
  * Utility functions for extracting and formatting snow data
- * from NOAA API responses
+ * from NOAA API responses.
+ *
+ * Each extracted member carries the rounded inch amount (`value`/`unit`) and
+ * the physical amount in millimetres (`mm`). `formatSnowData` prints the inches
+ * when the caller's precipitation unit is not `mm` (or no preferences are
+ * given), and under `precipitation: 'mm'` prints snow in cm and ice in mm from
+ * `mm`. The presence gates are in inches and never depend on the unit setting.
  */
 
 import { GridpointProperties, ObservationProperties } from '../types/noaa.js';
+import type { UnitPreferences } from '../config/units.js';
+import { finiteOrNull } from './finiteSample.js';
+import { logger } from './logger.js';
+
+/**
+ * The unit the two gridpoint accumulation series (snowfallAmount,
+ * iceAccumulation) are read in. Any other unit, or none, omits the line.
+ */
+const GRIDPOINT_ACCUMULATION_UOM = 'wmoUnit:mm';
 
 /**
  * Snow data extracted from observations or gridpoint forecasts
@@ -12,16 +27,19 @@ export interface SnowData {
   snowDepth?: {
     value: number; // in inches
     unit: string; // "in"
+    mm?: number; // physical amount in millimetres, before inch conversion and rounding; absent on hand-built data
   };
   snowfallAmount?: {
     value: number; // in inches
     unit: string; // "in"
     period?: string; // time period (e.g., "Next 6 hours", "Today")
+    mm?: number; // physical amount in millimetres, before inch conversion and rounding; absent on hand-built data
   };
   iceAccumulation?: {
     value: number; // in inches
     unit: string; // "in"
     period?: string;
+    mm?: number; // physical amount in millimetres, before inch conversion and rounding; absent on hand-built data
   };
 }
 
@@ -45,15 +63,20 @@ export function extractSnowDepth(observation: ObservationProperties): SnowData['
   const unit = observation.snowDepth.unitCode;
 
   let inches: number;
+  let mm: number;
   if (unit?.includes('cm') || unit?.includes('centimeter')) {
     inches = value / 2.54; // cm to inches
+    mm = value * 10;
   } else if (unit?.includes('m') && !unit?.includes('mm')) {
     inches = value * 39.3701; // meters to inches
+    mm = value * 1000;
   } else if (unit?.includes('mm') || unit?.includes('millimeter')) {
     inches = mmToInches(value);
+    mm = value;
   } else {
     // Assume centimeters if unit unclear
     inches = value / 2.54;
+    mm = value * 10;
   }
 
   // Only return if there's actually snow on the ground
@@ -63,7 +86,8 @@ export function extractSnowDepth(observation: ObservationProperties): SnowData['
 
   return {
     value: Math.round(inches * 10) / 10, // Round to 1 decimal
-    unit: 'in'
+    unit: 'in',
+    mm
   };
 }
 
@@ -94,6 +118,10 @@ export function extractSnowfallForecast(
 
   let totalSnowfall = 0;
   const snowfallSeries = gridpoint.snowfallAmount;
+  if (snowfallSeries.uom !== GRIDPOINT_ACCUMULATION_UOM) {
+    logger.warn('Unrecognised gridpoint unit; line omitted', { field: 'snowfallAmount', uom: snowfallSeries.uom ?? null });
+    return undefined;
+  }
 
   for (const entry of snowfallSeries.values) {
     if (entry.value === null || entry.value === undefined) {
@@ -126,7 +154,8 @@ export function extractSnowfallForecast(
   return {
     value: Math.round(inches * 10) / 10, // Round to 1 decimal
     unit: 'in',
-    period: startTime && endTime ? formatPeriod(startTime, endTime, timeZone) : undefined
+    period: startTime && endTime ? formatPeriod(startTime, endTime, timeZone) : undefined,
+    mm: totalSnowfall
   };
 }
 
@@ -147,6 +176,10 @@ export function extractIceAccumulation(
 
   let totalIce = 0;
   const iceSeries = gridpoint.iceAccumulation;
+  if (iceSeries.uom !== GRIDPOINT_ACCUMULATION_UOM) {
+    logger.warn('Unrecognised gridpoint unit; line omitted', { field: 'iceAccumulation', uom: iceSeries.uom ?? null });
+    return undefined;
+  }
 
   for (const entry of iceSeries.values) {
     if (entry.value === null || entry.value === undefined) {
@@ -177,14 +210,41 @@ export function extractIceAccumulation(
   return {
     value: Math.round(inches * 100) / 100, // Round to 2 decimals (ice is often small amounts)
     unit: 'in',
-    period: startTime && endTime ? formatPeriod(startTime, endTime, timeZone) : undefined
+    period: startTime && endTime ? formatPeriod(startTime, endTime, timeZone) : undefined,
+    mm: totalIce
   };
 }
 
 /**
- * Format snow data for display
+ * Millimetres to centimetres for the metric snow lines; null when the stored
+ * amount is absent or the result is not finite (that line is omitted).
  */
-export function formatSnowData(snowData: SnowData): string {
+function metricCm(mm: number | undefined): number | null {
+  return mm === undefined ? null : finiteOrNull(mm / 10);
+}
+
+/**
+ * Millimetres for the metric ice line; null when absent or not finite.
+ */
+function metricMm(mm: number | undefined): number | null {
+  return mm === undefined ? null : finiteOrNull(mm);
+}
+
+/**
+ * Format snow data for display.
+ *
+ * With no `prefs`, or a precipitation unit other than `mm`, prints the stored
+ * inch values (`value`/`unit`) exactly as before. With `precipitation: 'mm'`,
+ * prints snow depth and snowfall in cm and ice accumulation in mm, from each
+ * member's `mm`; a member with no usable `mm` omits its line, and never falls
+ * back to inches. Which members are present never depends on the unit: the
+ * extractors' gates decide that.
+ */
+export function formatSnowData(snowData: SnowData, prefs?: UnitPreferences): string {
+  if (prefs?.precipitation === 'mm') {
+    return formatSnowDataMetric(snowData);
+  }
+
   const parts: string[] = [];
 
   if (snowData.snowDepth) {
@@ -199,6 +259,39 @@ export function formatSnowData(snowData: SnowData): string {
   if (snowData.iceAccumulation) {
     const period = snowData.iceAccumulation.period ? ` (${snowData.iceAccumulation.period})` : '';
     parts.push(`**Ice Accumulation:** ${snowData.iceAccumulation.value}${snowData.iceAccumulation.unit}${period}`);
+  }
+
+  return parts.length > 0 ? `\n## ❄️ Winter Weather\n\n${parts.join('\n')}\n` : '';
+}
+
+/**
+ * The metric render of `formatSnowData`: snow in cm, ice in mm, one decimal,
+ * a space before the unit.
+ */
+function formatSnowDataMetric(snowData: SnowData): string {
+  const parts: string[] = [];
+
+  if (snowData.snowDepth) {
+    const cm = metricCm(snowData.snowDepth.mm);
+    if (cm !== null) {
+      parts.push(`**Snow Depth:** ${cm.toFixed(1)} cm on ground`);
+    }
+  }
+
+  if (snowData.snowfallAmount) {
+    const cm = metricCm(snowData.snowfallAmount.mm);
+    if (cm !== null) {
+      const period = snowData.snowfallAmount.period ? ` (${snowData.snowfallAmount.period})` : '';
+      parts.push(`**Snowfall Forecast:** ${cm.toFixed(1)} cm${period}`);
+    }
+  }
+
+  if (snowData.iceAccumulation) {
+    const mm = metricMm(snowData.iceAccumulation.mm);
+    if (mm !== null) {
+      const period = snowData.iceAccumulation.period ? ` (${snowData.iceAccumulation.period})` : '';
+      parts.push(`**Ice Accumulation:** ${mm.toFixed(1)} mm${period}`);
+    }
   }
 
   return parts.length > 0 ? `\n## ❄️ Winter Weather\n\n${parts.join('\n')}\n` : '';
