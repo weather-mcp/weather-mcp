@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.7] - 2026-12-02
+
 Two forecast fallbacks gave the wrong answer at the edges. When NOAA and then Open-Meteo were slow, a forecast could run out of time before MET Norway was even asked, and return an error that MET Norway could have answered in under a second. And when NOAA covered a place but its forecast or observations request failed, the fallback note said NOAA did not cover the location. This release keeps the last part of the forecast's time for MET Norway and makes the note say what actually happened. The npm package is now published from the exact tarball that the release checks install and start.
 
 ### Fixed
@@ -3038,7 +3040,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...HEAD
+[1.54.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.6...v1.54.7
 [1.54.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.5...v1.54.6
 [1.54.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.4...v1.54.5
 [1.54.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.3...v1.54.4
