@@ -1185,7 +1185,7 @@ async function formatNOAAForecast(
     };
 
     if (hasWinterWeather(winterData)) {
-      output += formatSnowData(winterData);
+      output += formatSnowData(winterData, prefs);
     }
   } catch {
     // Winter weather data is optional, silently skip if unavailable

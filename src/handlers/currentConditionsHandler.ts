@@ -857,7 +857,7 @@ async function formatNOAACurrentConditions(
   if (snowDepth) {
     const snowData = { snowDepth };
     if (hasWinterWeather(snowData)) {
-      output += formatSnowData(snowData);
+      output += formatSnowData(snowData, prefs);
     }
   }
 
