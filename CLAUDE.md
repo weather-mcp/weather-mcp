@@ -825,7 +825,7 @@ npm test              # All tests passing (100%)
 npm audit             # Broad pre-commit check: all deps, moderate
 ```
 
-The publish path enforces a stricter, narrower gate: `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass. CI runs the gate on Node 22 and 24 (`engines` is `>=22.7.0`; Node 26 is held out until its HTTPS proxy tunnel works), and `./scripts/smoke-tarball.sh` (install the packed tarball into an empty project, start both entries) runs in CI and in `publish.yml` before `npm publish`. Actions are pinned by SHA and npm by exact version in `publish.yml`. `./scripts/check-doc-versions.sh` also fails on a `src/` directory with no map row, on a module in an enumerated directory that the map does not name (`types/` and `analytics/` are excluded), and on a committed home path.
+The publish path enforces a stricter, narrower gate: `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass. CI runs the gate on Node 22, 24 and 26 (`engines` is `>=22.7.0`), and `./scripts/smoke-tarball.sh` (install the packed tarball into an empty project, start both entries) runs in CI and in `publish.yml` before `npm publish`. Actions are pinned by SHA and npm by exact version in `publish.yml`. `./scripts/check-doc-versions.sh` also fails on a `src/` directory with no map row, on a module in an enumerated directory that the map does not name (`types/` and `analytics/` are excluded), and on a committed home path.
 
 ### Linting
 

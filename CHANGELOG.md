@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An HTTPS request through a proxy to an IP-address origin no longer crashes the server on Node 26.** When a proxy is configured and an upstream is addressed by an IPv4 or IPv6 address rather than a host name, Node 26 refused the TLS connection inside the tunnel and the error stopped the server. The tunnel now opens that connection without a server name and still checks the origin's certificate against the IP address, so a certificate that does not name the address is refused, as on Node 22 and 24. A failure in that step now reaches the calling tool as a request error instead of stopping the server. CI now tests Node 26 as well.
+
 ## [1.54.5] - 2026-12-02
 
 A composited map (`composite: true` on `get_weather_imagery`) could keep failing for up to a day after NASA's tile service sent one damaged map tile, because the damaged tile was cached and reused. A satellite composite also hid every kind of outline failure behind an image without coastlines, including failures that mean something is wrong on our side. This release stops caching damaged tiles and gives the satellite composite the same outline rule as the radar composite.
