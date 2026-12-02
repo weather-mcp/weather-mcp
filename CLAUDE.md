@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.54.5 (Production Ready)
+- **Version:** 1.54.6 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -825,7 +825,7 @@ npm test              # All tests passing (100%)
 npm audit             # Broad pre-commit check: all deps, moderate
 ```
 
-The publish path enforces a stricter, narrower gate: `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass. CI runs the gate on Node 22 and 24 (`engines` is `>=22.7.0`; Node 26 is held out until its HTTPS proxy tunnel works), and `./scripts/smoke-tarball.sh` (install the packed tarball into an empty project, start both entries) runs in CI and in `publish.yml` before `npm publish`. Actions are pinned by SHA and npm by exact version in `publish.yml`. `./scripts/check-doc-versions.sh` also fails on a `src/` directory with no map row, on a module in an enumerated directory that the map does not name (`types/` and `analytics/` are excluded), and on a committed home path.
+The publish path enforces a stricter, narrower gate: `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass. CI runs the gate on Node 22, 24 and 26 (`engines` is `>=22.7.0`), and `./scripts/smoke-tarball.sh` (install the packed tarball into an empty project, start both entries) runs in CI and in `publish.yml` before `npm publish`. Actions are pinned by SHA and npm by exact version in `publish.yml`. `./scripts/check-doc-versions.sh` also fails on a `src/` directory with no map row, on a module in an enumerated directory that the map does not name (`types/` and `analytics/` are excluded), and on a committed home path.
 
 ### Linting
 
@@ -863,15 +863,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.54.5 — Production Ready ✅
-- **Test Coverage:** 9,344 tests, 100% pass rate
+- **Version:** 1.54.6 — Production Ready ✅
+- **Test Coverage:** 9,352 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.54.6:** Node 26 proxy tunnel no longer stops on an IP-address origin; CI tests Node 26
 - **New in v1.54.5:** Damaged GIBS tiles not cached; satellite outlines follow the radar rule
 - **New in v1.54.4:** Overflowing display conversions render no Infinity; NCEI log text gated
-- **New in v1.54.3:** NOAA-rejected forecasts reach MET Norway; ws security update
 
 ## Useful References
 
@@ -894,7 +894,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-02 (v1.54.5)
+**Last Updated:** 2026-12-02 (v1.54.6)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

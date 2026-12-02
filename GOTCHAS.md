@@ -8529,6 +8529,22 @@ acis-fixed-errors diff review (2026-11-30).
 
 ---
 
+## G199 — Node 26 throws on an IP-address TLS `servername`, and dropping it alone skips the certificate identity check
+
+**Trigger:** any `tls.connect` (or `https` agent `createConnection`) that sets `servername` from a host that can be an IP literal, in particular the proxy tunnel's upgrade over a supplied socket (`src/utils/proxyTunnel.ts`), or moving the CI matrix to a new Node major.
+
+**Rule:** never pass an IP as `servername`. For an IP origin, omit `servername` **and** pass `host: <the IP>`: with a supplied `socket`, `host` dials nothing and names the identity `checkServerIdentity` checks. Test the identity with a certificate that does not list the address, not only with one that does. Wrap a `tls.connect` that runs inside a socket event handler in `try`/`catch` and settle the request: a synchronous throw there is an uncaught exception, which the process guards turn into a shutdown.
+
+**Why:** Node 22 only warns (DEP0123); Node 26 throws `ERR_INVALID_ARG_VALUE`. The throw came from the proxy socket's `readable` handler, so on Node 26 an HTTPS request through a proxy to an IP origin killed the process, and the integration child printed nothing ("the proxy never sees a CONNECT" was the wrong first diagnosis: it did). Measured both fixes on 22 and 26: omitting `servername` alone accepted a certificate for 127.0.0.1 on a request to 127.0.0.2; omitting it and passing `host` refused it with `ERR_TLS_CERT_ALTNAME_INVALID`.
+
+**Evidence:** node26-tunnel-servername T1 (`337f93d`), T2 (`91570ab`), 2026-12-02; `tests/integration/proxy-tunnel-ip-origin.test.ts`.
+
+**Verify:** `grep -n "servername" src/utils/proxyTunnel.ts` shows the IP branch deleting it and passing `host: originHost`.
+
+**Status:** active.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

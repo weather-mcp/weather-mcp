@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.6] - 2026-12-02
+
+On Node 26, a server configured with an HTTPS proxy stopped as soon as it made a request to an upstream addressed by an IP address rather than a host name, because Node 26 no longer accepts an IP address as the TLS server name that the proxy tunnel passed it. This release fixes the tunnel without weakening the certificate check, and puts Node 26 back into the tested versions. Every upstream the server ships with is addressed by host name, so a default install was not affected.
+
+### Fixed
+
+- **An HTTPS request through a proxy to an IP-address origin no longer crashes the server on Node 26.** When a proxy is configured and an upstream is addressed by an IPv4 or IPv6 address rather than a host name, Node 26 refused the TLS connection inside the tunnel and the error stopped the server. The tunnel now opens that connection without a server name and still checks the origin's certificate against the IP address, so a certificate that does not name the address is refused, as on Node 22 and 24. A failure in that step now reaches the calling tool as a request error instead of stopping the server. CI now tests Node 26 as well.
+
 ## [1.54.5] - 2026-12-02
 
 A composited map (`composite: true` on `get_weather_imagery`) could keep failing for up to a day after NASA's tile service sent one damaged map tile, because the damaged tile was cached and reused. A satellite composite also hid every kind of outline failure behind an image without coastlines, including failures that mean something is wrong on our side. This release stops caching damaged tiles and gives the satellite composite the same outline rule as the radar composite.
@@ -3023,7 +3031,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.6...HEAD
+[1.54.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.5...v1.54.6
 [1.54.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.4...v1.54.5
 [1.54.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.3...v1.54.4
 [1.54.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.2...v1.54.3
