@@ -85,8 +85,8 @@ propagating it. The first two answer **opposite** questions:
 
 | branch | fires when | answered by |
 |---|---|---|
-| NOAA -> Open-Meteo | NOAA says it does not cover this point (a 404 or other 4xx) — a permanent rejection, and the US routing box overruns the border, so Toronto and Vancouver land here | Open-Meteo, with a note saying so |
-| Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a request that reaches its deadline is not retried, and a connection that times out while it opens is retried first). On `auto`, Open-Meteo's attempt, and NOAA's ahead of it, ends 8 seconds before the tool's time budget, so MET Norway gets the last part of it when time remains for the forecast section: usually those 8 seconds, and at least about 4 seconds when a retry pause runs past the cut. A NOAA or Open-Meteo answer that would only have arrived in that last part is cut, so if MET Norway then fails too, the call returns an error where it previously answered late. It also applies after a NOAA rejection, so a border city such as Toronto is covered | MET Norway Locationforecast, with a note saying so; after a NOAA rejection, one note names both steps |
+| NOAA -> Open-Meteo | NOAA says it does not cover this point (a 404 or other 4xx) — a permanent rejection, and the US routing box overruns the border, so Toronto and Vancouver land here; or the point resolved at NOAA and the NOAA forecast request (daily or hourly) then fails with a 404 or other 4xx | Open-Meteo, with a note saying so. After a coverage rejection the note says NOAA does not cover this location; after a forecast-request failure it says `NOAA could not provide its forecast for this location; showing Open-Meteo model data instead.` and makes no coverage claim |
+| Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a request that reaches its deadline is not retried, and a connection that times out while it opens is retried first). On `auto`, Open-Meteo's attempt, and NOAA's ahead of it, ends 8 seconds before the tool's time budget, so MET Norway gets the last part of it when time remains for the forecast section: usually those 8 seconds, and at least about 4 seconds when a retry pause runs past the cut. A NOAA or Open-Meteo answer that would only have arrived in that last part is cut, so if MET Norway then fails too, the call returns an error where it previously answered late. It also applies after a NOAA rejection, so a border city such as Toronto is covered | MET Norway Locationforecast, with a note saying so; after a NOAA rejection, one note names both steps (after a NOAA forecast-request failure, that note says NOAA could not provide its forecast, not that it does not cover the point) |
 | NOAA -> MET Norway | On `auto`, a NOAA forecast is still loading when those last 8 seconds start, for example a slow first lookup of the point followed by a slow forecast request. A NOAA timeout earlier in the call still returns the NOAA error | MET Norway Locationforecast, with the note `NOAA did not answer in time; showing MET Norway model data instead.` If MET Norway also fails, you see the NOAA error |
 
 The second branch is new in v1.30.0 and has three properties worth stating
@@ -660,6 +660,13 @@ The server automatically chooses the best data source based on your date range:
   - ✓ Includes: temperature, conditions, wind speed, humidity, pressure
   - ✓ High reliability and availability
   - ⚠️ US locations only
+  - Falls back to the Open-Meteo archive (below) when NOAA answers with a 404 or other 4xx, with a
+    note above the data. When NOAA does not cover the point (for example Toronto, inside the US
+    routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`
+    When the point resolved at NOAA but the observations request then fails, it says
+    `NOAA could not provide its observations for this location; showing Open-Meteo model data instead.`
+    A rate limit, a 5xx or a network failure at NOAA is not a fallback: you see the NOAA error.
+    There is no MET Norway step on this tool.
 
 - **Older than 7 days**: Uses Open-Meteo Historical Weather API
   - ✓ No API token required
