@@ -467,7 +467,7 @@ both systems: `get_wildfire_info` (`100 km (62.1 miles)`, NIFC and FIRMS) and th
 Before counting the metric half of the matrix as coverage, diff imperial against metric on one side:
 an identical pair means the axis was not exercised, and a unit change on that path needs a probe that
 reaches a unit-dependent line (the Open-Meteo and EA river paths read `resolveUnitPreferences`).
-**Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27** (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **re-run 2026-09-01**
+**Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27** (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **extended 2026-12-02** (gibs-tile-failures T3: a GOES GeoColor composite image differs between two processes of the **same** build a minute apart — 38% of pixels base against base — so a satellite image hash cannot be matched by an immediate retry; match the masked text and show the same-build drift instead), **re-run 2026-09-01**
 (openmeteo-nullable-scalar-types T1–T3: the plan told the sweep in advance that
 a probe landing on a wire null would differ from base by exactly the omitted
 line and to record that as the fix, not drift — Sydney Heads (two `Peak Period`
@@ -8512,6 +8512,20 @@ built out of a null range start", and the per-slot `it.each` rows).
 acis-fixed-errors diff review (2026-11-30).
 
 **Status:** active. Related: [G9] (a non-transport parse failure must rethrow in a live test).
+
+---
+
+## G198 — `pngjs` does not reliably reject a PNG whose IDAT is random bytes, so a "corrupt tile" fixture built that way is flaky
+
+**Trigger:** a test fixture meant to be an undecodable PNG (a tile, an image block) that keeps a valid header and fills the IDAT chunk with random or arbitrary bytes.
+
+**Rule:** build the corrupt body as a **well-formed zlib stream of scanlines with an invalid filter byte** (for example filter type 9), with valid chunk framing and CRCs. `PNG.sync.read` then fails every time with `Unrecognised filter type - 9`. Before relying on the fixture, assert in the test itself that `assertTileHeader` accepts it and `PNG.sync.read` throws.
+
+**Why:** `PNG.sync.read` on random IDAT bytes threw on the first read and then decoded the same buffer on the next five reads in one process. The test that proved "undecodable tile is refused" passed or failed by run.
+
+**Evidence:** 2026-12-02, gibs-tile-failures T1 (`f0017bc`, `tests/unit/basemap-tile-decode.test.ts`).
+
+**Status:** active.
 
 ---
 
