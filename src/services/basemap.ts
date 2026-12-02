@@ -245,7 +245,7 @@ export class BasemapService {
    * Fetch one raw tile buffer, serving from cache when available. Any
    * network/HTTP failure is rethrown as a plain `Error` (garnish precedent —
    * see module doc comment); there is no retry ladder. Every tile's PNG
-   * header is checked before it is cached, so a bad tile is never held. Tiles above
+   * header is checked and its body decoded before it is cached, so a bad tile is never held. Tiles above
    * `BASEMAP_TILE_CACHE_MAX_BYTES` are used but not cached.
    * @private
    */
@@ -281,6 +281,18 @@ export class BasemapService {
 
     // Outside the catch above, so the optional-layer 404 tolerance never swallows it.
     assertTileHeader(buffer, BASE_TILE_PIXELS);
+
+    // The header check does not prove the body decodes. Decode a network-fetched tile once, so an
+    // undecodable one is refused here and never cached; the 404 placeholder is our own encoding.
+    // Fixed text, layer name only, and no recorded cause: the outline-drop rule reads that as not
+    // droppable, so a corrupt outline tile fails loudly. The decoded image is not kept.
+    if (buffer !== MISSING_OPTIONAL_TILE) {
+      try {
+        PNG.sync.read(buffer);
+      } catch {
+        throw new Error(`GIBS basemap tile undecodable (${layer.name})`);
+      }
+    }
 
     if (CacheConfig.enabled && buffer.length <= BASEMAP_TILE_CACHE_MAX_BYTES) {
       this.cache.set(
