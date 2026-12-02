@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+When NOAA or Open-Meteo was slow, the forecast stopped waiting for it 8 seconds before the tool's time limit and asked MET Norway instead. A forecast that would have arrived in those last seconds was thrown away. If MET Norway was also down, you got an error although a good forecast was on its way. Now MET Norway starts beside the slow source at that point, and whichever forecast arrives first is shown.
+
 ### Fixed
 
-- **A forecast that NOAA or Open-Meteo answers only in the last seconds of the tool's time budget is no longer cut.** On `get_forecast` with `source: "auto"` (and the forecast section of `get_weather_summary`), MET Norway now starts beside the slow forecast 8 seconds before the budget ends, and the first forecast wins, so a late NOAA or Open-Meteo forecast is served again when MET Norway is down. A NOAA or Open-Meteo failure in those last seconds now waits on MET Norway rather than returning an error at once. (`src/handlers/forecastHandler.ts`, `src/utils/toolBudget.ts`)
+- **A forecast that NOAA or Open-Meteo answers only in the last seconds of the tool's time budget is no longer cut.** On `get_forecast` with `source: "auto"` (and the forecast section of `get_weather_summary`), MET Norway now starts beside the slow forecast 8 seconds before the budget ends, and the first forecast wins, so a late NOAA or Open-Meteo forecast is served again when MET Norway is down. A forced `source` never falls back, as before. (`src/handlers/forecastHandler.ts`, `src/utils/toolBudget.ts`)
+
+### Changed
+
+- **A NOAA or Open-Meteo failure in the last 8 seconds now waits on MET Norway.** Earlier in the call such a failure is handled exactly as before. Inside the last 8 seconds the server waits for MET Norway and shows its forecast with a note, or shows the original error if MET Norway also fails. The note and the server log say the source "did not answer in time", including when it failed rather than ran slow. (`src/handlers/forecastHandler.ts`)
 
 ## [1.54.12] - 2026-12-02
 
