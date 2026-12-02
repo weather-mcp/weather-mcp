@@ -8558,17 +8558,33 @@ acis-fixed-errors diff review (2026-11-30).
 
 ## G200 — Moving a deadline earlier turns a slow success into a timeout, and the existing fallback guards may propagate it
 
-**Trigger:** shortening any step's deadline inside a tool call: `runWithToolBudgetReserve`, a smaller per-request `timeout`, or a new nested budget around a step that a fallback `catch` wraps.
+**Trigger:** shortening any step's deadline inside a tool call: a smaller per-request `timeout`, or a new nested budget around a step that a fallback `catch` wraps.
 
-**Rule:** before shortening a step, list what the step's `catch` does with the class its timeout produces (`ECONNABORTED` → `ServiceUnavailableError` in NOAA and Open-Meteo). If the guard propagates that class, the shorter deadline converts a request that used to succeed late into a user-visible error. Give the cut its own branch (answer from the step the deadline was moved for), gated on the deadline being the reason (`causeCode === 'ECONNABORTED'` **and** the remainder at or below the reserve), so an ordinary early timeout keeps its old contract. Write a test that a slow-but-successful request on `main` is still answered on the branch. **A timeout code plus a later clock reading does not identify which deadline fired:** the seam's timer is armed with `Math.ceil(remaining)` on libuv's loop-cached clock while the budget reads `performance.now`, so a reserve-cut timer can be caught with a fraction of a millisecond more than the reserve left. Compare with a named slack (`METNO_RESERVE_CUT_SLACK_MS`, `bb5b6da`), and test both sides of the boundary.
+**Rule:** before shortening a step, list what the step's `catch` does with the class its timeout produces (`ECONNABORTED` → `ServiceUnavailableError` in NOAA and Open-Meteo). If the guard propagates that class, the shorter deadline converts a request that used to succeed late into a user-visible error. Give the cut its own branch (answer from the step the deadline was moved for), gated on the deadline being the reason (`causeCode === 'ECONNABORTED'` **and** the remainder at or below the reserve), so an ordinary early timeout keeps its old contract. Write a test that a slow-but-successful request on `main` is still answered on the branch. **A timeout code plus a later clock reading does not identify which deadline fired:** the seam's timer is armed with `Math.ceil(remaining)` on libuv's loop-cached clock while the budget reads `performance.now`, so a reserve-cut timer can be caught with a fraction of a millisecond more than the reserve left. Compare with a named slack (`METNO_RESERVE_CUT_SLACK_MS`, `bb5b6da`), and test both sides of the boundary. **The preferred fix is not to move the deadline at all:** start the later step beside the slow one at the point you would have cut it, and serve whichever answers first. The slow step keeps its full deadline, so a late success is still served when the later step fails, and no guard has to tell one timeout from another (`runWithMetnoHandoff` in `src/handlers/forecastHandler.ts`).
 
 **Why:** the forecast cascade's reserve (row 161) cut a NOAA forecast that took 50 s on `main` at 47 s. NOAA's reject guard falls back only on `DataNotFoundError` / `InvalidLocationError`, so the cut timeout propagated as a 503 where `main` served NOAA. The design's cost section named only garnish loss; the triage found it.
 
-**Evidence:** forecast-cascade-budget-reserve triage `codex-R2`; fixed in T2 (`5e509b8`, `metnoAfterReserveCutNoaa`, test case 11), 2026-12-02.
+**Evidence:** forecast-cascade-budget-reserve triage `codex-R2`; fixed in T2 (`5e509b8`, `metnoAfterReserveCutNoaa`, test case 11), 2026-12-02. Superseded by forecast-metno-hedged-handoff (row 168), `44fe470`, 2026-12-02: the reserve and its cut branch are gone; MET Norway starts beside the slow forecast instead.
 
-**Verify:** `grep -n "metnoAfterReserveCutNoaa" src/handlers/forecastHandler.ts` shows the branch called in the NOAA catch before the reject guard.
+**Verify:** in `src/handlers/forecastHandler.ts`, make the handoff timer in `runWithMetnoHandoff` never arm; `tests/unit/forecast-metno-handoff.test.ts` cases 1 and 2 and `tests/unit/forecast-cascade-budget.test.ts` cases 1 and 2 go red. `forecast-cascade-budget.test.ts` case 12e (a NOAA forecast that answers at 50 s is served when MET Norway fails) is the slow-success lock: it is red on the reserve (`main` before `44fe470`) and stays green when the timer never arms, because with no timer NOAA is simply served. Verified 2026-12-02.
 
 **Status:** active. Related: [G154], [G195].
+
+---
+
+## G201 — Vitest's fake `setTimeout` runs its callback outside the `AsyncLocalStorage` context that scheduled it
+
+**Trigger:** code whose timer callback reads per-call context from an `AsyncLocalStorage` (the tool budget, the caller audience), tested under `vi.useFakeTimers` with `setTimeout` faked.
+
+**Rule:** bind the callback to the scheduling context with `AsyncResource.bind` (`node:async_hooks`), as `runWithMetnoHandoff` does for the MET Norway handoff timer. It is correct under real timers too. Never "fix" it in the test, by re-entering the store around the advance or stubbing the read: the test is right that the callback has no context, and only the binding makes the code independent of the timer implementation.
+
+**Why:** a real Node timer carries the async context of the `setTimeout` call into its callback; the fake timers (`@sinonjs/fake-timers`) call it from `advanceTimersByTimeAsync`, in the test's own context. So the store reads `undefined` in the callback under fake timers and the right value in production. In T1 the handoff timer started MET Norway with no budget: every met.no request read `undefined` where `8000` was expected, while the same code worked live.
+
+**Verify:** remove `AsyncResource.bind` from the handoff timer in `src/handlers/forecastHandler.ts`; 20 cases across `tests/unit/forecast-cascade-budget.test.ts` and `tests/unit/forecast-metno-handoff.test.ts` go red, case 1 of the first with `expected [ undefined ] to deeply equal [ 8000 ]`. Standalone, a three-case Vitest file showed real timers keep the store, fake timers lose it, and `AsyncResource.bind` keeps it. Verified 2026-12-02.
+
+**Evidence:** forecast-metno-hedged-handoff T1, `44fe470`, 2026-12-02; tracker NOTE.
+
+**Status:** active. Related: [G171], [G155].
 
 ---
 
