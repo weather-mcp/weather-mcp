@@ -19,7 +19,6 @@ updates:
           - "@types/*"
           - "@vitest/*"
           - "typescript"
-          - "@typescript/native"
           - "eslint"
           - "typescript-eslint"
           - "eslint-*"
@@ -48,6 +47,9 @@ updates:
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # `@typescript/native` is an npm alias (`npm:typescript@^7`). Dependabot resolves the alias name
+      # as a real package and locks a TS 7 nightly that `npm ci` then rejects. Bump it by hand.
+      - dependency-name: "@typescript/native"
     # Automatically rebase PRs when they become outdated
     rebase-strategy: "auto"
     # Add reviewers (customize with actual GitHub usernames if desired)

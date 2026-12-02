@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.10] - 2026-12-02
+
+A maintenance release. Nothing the server returns changes. Automated dependency updates had been breaking the build by locking a development preview of the TypeScript compiler; they now leave the compiler for a person to update.
+
+### Changed
+
+- **Automated dependency updates no longer touch the build compiler.** The project builds with TypeScript 7 through an npm alias, and the update bot read the alias as a separate package and locked a nightly build that a clean install then rejected. The bot now ignores that alias; it is updated by hand. This affects only people building the project from source.
+
 ## [1.54.9] - 2026-12-02
 
 With `include_normals`, a US point's daily temperature records sit under a `## 📊 Climate Context` heading. When every normals value was unusable and left out, the heading disappeared with them, and the records line fell under whatever section came before it, such as the winter-weather block. The records line now keeps its own heading.
@@ -3060,7 +3068,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...HEAD
+[1.54.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...v1.54.10
 [1.54.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...v1.54.9
 [1.54.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...v1.54.8
 [1.54.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.6...v1.54.7
