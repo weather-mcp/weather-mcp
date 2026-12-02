@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.3] - 2026-12-02
+
 A forecast for a place just outside the US that sits inside the US routing box, such as Toronto or Vancouver, failed outright when Open-Meteo was down, even though MET Norway was there to answer it. This release sends those forecasts to MET Norway like every other forecast outside the US. It also updates a dependency that had a high security advisory.
 
 ### Fixed
@@ -3000,7 +3002,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.3...HEAD
+[1.54.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.2...v1.54.3
 [1.54.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.1...v1.54.2
 [1.54.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.0...v1.54.1
 [1.54.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.53.0...v1.54.0
