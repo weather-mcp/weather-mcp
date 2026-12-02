@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.13] - 2026-12-02
+
 When NOAA or Open-Meteo was slow, the forecast stopped waiting for it 8 seconds before the tool's time limit and asked MET Norway instead. A forecast that would have arrived in those last seconds was thrown away. If MET Norway was also down, you got an error although a good forecast was on its way. Now MET Norway starts beside the slow source at that point, and whichever forecast arrives first is shown.
 
 ### Fixed
@@ -3094,7 +3096,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.12...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.13...HEAD
+[1.54.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.12...v1.54.13
 [1.54.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.11...v1.54.12
 [1.54.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...v1.54.11
 [1.54.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...v1.54.10
