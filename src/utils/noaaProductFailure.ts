@@ -11,7 +11,8 @@
  * `formatErrorForUser`, `errorTextForCaller`, `Object.keys` and serialization cannot see it, and it
  * never keeps an error alive.
  *
- * Only the two NOAA fallback arms read it: get_forecast's and get_historical_weather's. Pure, zero I/O.
+ * Only the three NOAA fallback arms read it: get_forecast's, get_current_conditions' and
+ * get_historical_weather's. Pure, zero I/O.
  */
 
 const productFailures = new WeakSet<object>();
