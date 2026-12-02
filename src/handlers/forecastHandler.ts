@@ -87,7 +87,7 @@ import {
   InvalidLocationError,
   isRetryableError
 } from '../errors/ApiError.js';
-import { remainingToolBudgetMs } from '../utils/toolBudget.js';
+import { remainingToolBudgetMs, skippedBackoffMs } from '../utils/toolBudget.js';
 import { MetnoService } from '../services/metno.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
@@ -1462,8 +1462,10 @@ const HANDOFF_STAGE_NOTES: Record<HandoffStage, string> = {
  * 3. The chain rejects: a timer-started met.no is awaited; it serves, or the
  *    **chain's** error propagates. A rejection that lands at or past the
  *    handoff instant before the timer callback has run starts met.no itself,
- *    as the timer would have. Before that instant the chain's error
- *    propagates at once (the contract before the handoff point).
+ *    as the timer would have. So does a rejection whose retry ladder ended
+ *    early on a backoff the budget could not fit (`skippedBackoffMs`), when
+ *    that backoff would have reached the handoff instant. Before that instant
+ *    the chain's error propagates at once (the contract before the handoff point).
  * 4. A timer-started met.no fails: the chain's outcome is final.
  * 5. The core resolved before met.no answered: the chain is served.
  *
@@ -1550,11 +1552,16 @@ async function runWithMetnoHandoff(
           // Past the handoff instant, but ahead of a due (or 0 ms) timer
           // callback: the rejection is a microtask and can land first. The
           // monotonic remainder, not the timer, says which side of the handoff
-          // point this is (diff-review codex-DR-1). The flag write and the
-          // start are one synchronous run with the timer's (G20).
+          // point this is (diff-review codex-DR-1). A ladder that ended early
+          // because the budget could not fit its backoff counts as having
+          // waited that backoff (`skippedBackoffMs`): had it slept, it would
+          // still be pending at the handoff instant, as on a ladder that sleeps
+          // (triage codex-R1). The flag write and the start are one
+          // synchronous run with the timer's (G20).
           if (!startedByTimer && !metnoPromise) {
             const remaining = remainingToolBudgetMs();
-            if (remaining !== undefined && remaining <= METNO_BUDGET_RESERVE_MS) {
+            const skipped = skippedBackoffMs(error) ?? 0;
+            if (remaining !== undefined && remaining - skipped <= METNO_BUDGET_RESERVE_MS) {
               clearTimer();
               startedByTimer = true;
               // Rule 3 below awaits it; `start()` carries its own rejection handler.

@@ -29,6 +29,7 @@ import { markLogged } from '../utils/loggedFailure.js';
 import { markNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { backoffFitsToolBudget, markSkippedBackoff } from '../utils/toolBudget.js';
 import {
   RateLimitError,
   ServiceUnavailableError,
@@ -362,12 +363,27 @@ export class NOAAService {
    * only when that record is its own. The write, the mark and the throw are one
    * synchronous run (G20), and the flush reads the local `log`, never the store,
    * because this `catch` runs after `run` has returned (G171).
+   *
+   * A backoff that the tool budget cannot fit is not taken: the ladder ends with
+   * the error it has (`backoffFitsToolBudget`), through the same flush, and the
+   * skipped wait is recorded on that error (`markSkippedBackoff`).
    */
   private async withRetry<T>(
     attempt: () => Promise<T>,
     maxRetries: number = this.maxRetries
   ): Promise<T> {
     const log: LadderLog = { records: [] };
+    // The ladder's one exit flush: write the last record once and mark the escaping error
+    // when the record is its own. Called synchronously right before `throw` (G20, G171).
+    const flushOnFailure = (error: unknown, attempts: number): void => {
+      const last = log.records[log.records.length - 1];
+      if (last) {
+        logger.warn(last.message, attempts > 1 ? { ...last.metadata, attempts } : last.metadata);
+        if (last.error === error) {
+          markLogged(error);
+        }
+      }
+    };
     for (let retries = 0; ; retries++) {
       try {
         const result = await ladderLog.run(log, attempt);
@@ -378,19 +394,17 @@ export class NOAAService {
         return result;
       } catch (error) {
         if (retries >= maxRetries || !isTransientFailure(error)) {
-          const last = log.records[log.records.length - 1];
-          if (last) {
-            const attempts = retries + 1;
-            logger.warn(last.message, attempts > 1 ? { ...last.metadata, attempts } : last.metadata);
-            if (last.error === error) {
-              markLogged(error);
-            }
-          }
+          flushOnFailure(error, retries + 1);
           throw error;
         }
         // Exponential backoff with jitter to prevent thundering herd
         const baseDelay = Math.pow(2, retries) * 1000;
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
+        if (!backoffFitsToolBudget(delay)) {
+          markSkippedBackoff(error, delay);
+          flushOnFailure(error, retries + 1);
+          throw error;
+        }
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }

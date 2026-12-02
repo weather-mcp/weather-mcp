@@ -3,7 +3,9 @@ import {
   MIN_RETRY_ATTEMPT_MS,
   backoffFitsToolBudget,
   runWithToolBudget,
-  runWithFreshToolBudget
+  runWithFreshToolBudget,
+  markSkippedBackoff,
+  skippedBackoffMs
 } from '../../src/utils/toolBudget.js';
 import { CONNECT_TIMEOUT_MS } from '../../src/utils/httpDeadline.js';
 
@@ -68,5 +70,27 @@ describe('backoffFitsToolBudget', () => {
       });
       expect(backoffFitsToolBudget(0)).toBe(false);
     });
+  });
+});
+
+describe('markSkippedBackoff / skippedBackoffMs', () => {
+  it('records the skipped delay against the error instance, and only that instance', () => {
+    const error = new Error('x');
+    expect(skippedBackoffMs(error)).toBeUndefined();
+    markSkippedBackoff(error, 3_900);
+    expect(skippedBackoffMs(error)).toBe(3_900);
+    expect(skippedBackoffMs(new Error('x'))).toBeUndefined();
+  });
+
+  it('records nothing for a non-object error or a negative or non-finite delay', () => {
+    markSkippedBackoff('text', 500);
+    expect(skippedBackoffMs('text')).toBeUndefined();
+    markSkippedBackoff(null, 500);
+    expect(skippedBackoffMs(null)).toBeUndefined();
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const error = new Error('x');
+      markSkippedBackoff(error, bad);
+      expect(skippedBackoffMs(error)).toBeUndefined();
+    }
   });
 });

@@ -143,3 +143,31 @@ export function backoffFitsToolBudget(delayMs: number): boolean {
     remaining > delayMs + MIN_RETRY_ATTEMPT_MS
   );
 }
+
+/**
+ * Skipped backoffs, by the error the ladder ended with. A ladder that ends
+ * early (`backoffFitsToolBudget` false) records the wait it did not take, so a
+ * caller that would have acted at a later instant (the forecast handoff to MET
+ * Norway, `runWithMetnoHandoff`) can tell that the ladder's error arrived early.
+ * Weak keys: an error that is dropped takes its mark with it.
+ */
+const skippedBackoffs = new WeakMap<object, number>();
+
+/**
+ * Record that the ladder ending with `error` skipped a backoff of `delayMs`.
+ * A non-object error, or a negative or non-finite delay, records nothing.
+ */
+export function markSkippedBackoff(error: unknown, delayMs: number): void {
+  if (typeof error !== 'object' || error === null) return;
+  if (!Number.isFinite(delayMs) || delayMs < 0) return;
+  skippedBackoffs.set(error, delayMs);
+}
+
+/**
+ * The backoff the ladder skipped before it ended with `error`, or `undefined`
+ * when it took every backoff (or never reached one).
+ */
+export function skippedBackoffMs(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  return skippedBackoffs.get(error);
+}

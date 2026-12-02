@@ -44,6 +44,7 @@ import {
 } from '../utils/nowcast.js';
 import { isSeasonalNotCovered } from '../utils/seasonalOutlook.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { backoffFitsToolBudget, markSkippedBackoff } from '../utils/toolBudget.js';
 import {
   RateLimitError,
   ServiceUnavailableError,
@@ -449,6 +450,10 @@ export class OpenMeteoService {
    * Run one request attempt, retrying a transient failure (`isTransientFailure`)
    * up to `maxRetries` times with exponential backoff. The error that ends the
    * ladder propagates as the same instance — never wrapped or re-typed.
+   *
+   * A backoff that the tool budget cannot fit is not taken: the ladder ends with
+   * the error it has (`backoffFitsToolBudget`), and the skipped wait is recorded
+   * on that error (`markSkippedBackoff`).
    */
   private async withRetry<T>(
     attempt: () => Promise<T>,
@@ -464,6 +469,10 @@ export class OpenMeteoService {
         // Exponential backoff with jitter to prevent thundering herd
         const baseDelay = Math.pow(2, retries) * 1000;
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
+        if (!backoffFitsToolBudget(delay)) {
+          markSkippedBackoff(error, delay);
+          throw error;
+        }
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
@@ -2177,6 +2186,8 @@ export class OpenMeteoService {
    * bounded retry on a rate limit (D3). A second 429 — and every non-429
    * error, immediately — propagates unchanged to the call site's existing
    * catch, so normals stay garnish and never fail the parent response.
+   * A backoff that the tool budget cannot fit is not taken: the pull ends with
+   * the error it has (`backoffFitsToolBudget`).
    * @private
    */
   private async fetchNormalsTable(
@@ -2208,12 +2219,17 @@ export class OpenMeteoService {
           throw error;
         }
 
+        // Tested before the warn, so the log never claims a retry that does not happen.
+        const delay = NORMALS_RETRY_DELAY_MS + Math.random() * NORMALS_RETRY_JITTER_MS;
+        if (!backoffFitsToolBudget(delay)) {
+          throw error;
+        }
+
         logger.warn('Climate normals archive pull rate-limited, retrying once', {
           ...redacted,
           service: 'OpenMeteo'
         });
 
-        const delay = NORMALS_RETRY_DELAY_MS + Math.random() * NORMALS_RETRY_JITTER_MS;
         await new Promise(resolve => setTimeout(resolve, delay));
 
         // A second 429 propagates — one retry is the whole budget.
