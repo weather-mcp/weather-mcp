@@ -7635,8 +7635,9 @@ the printed mixing height was 3.3 times too low.
 
 **Verify:** `grep -rnE "for \(const entry of series\.values\)|= entry\.validTime\.split\('/'\)" src/`
 names the readers that still select by position or by start. Since 2026-11-24 it prints only
-`src/utils/snow.ts:91`, `:142` (accumulation over a window, a different question); the marine reader at
-`src/utils/marine.ts:30` that it named on 2026-11-14 now reads through `valueAt`.
+`src/utils/snow.ts:157`, `:214` (accumulation over a window, a different question); the marine reader at
+`src/utils/marine.ts:30` that it named on 2026-11-14 now reads through `valueAt`. Since 2026-12-02
+(snow-units-metric) those two readers check the series' `uom` and omit their line on anything but `wmoUnit:mm`.
 
 **Evidence:** 2026-11-14, fire-weather-units-interval: T1 `633276d` (the module), T2 `aad79ca` (fire weather),
 T4 `967a82b` (severe-weather window). Live: nine offices on 2026-11-14 and the T6 read
@@ -7664,7 +7665,17 @@ current-conditions NOAA path, which bands off the station's published value. Do 
 non-null `windChill` as evidence of wind, and do not write a fixture whose calm hours are `null`
 and then call it the live shape.
 
-**Status:** active, **extended 2026-11-25**. Verify line re-run 2026-11-25: still only `snow.ts:91`, `:142`. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
+**A `wmoUnit:` prefix satisfies a substring unit test.** 2026-12-02, snow-units-metric (plan triage
+`codex-R1`). `extractSnowDepth` classifies `snowDepth.unitCode` with `includes('cm')`, then
+`includes('m') && !includes('mm')`. The `wmoUnit:` namespace itself contains an `m`, so any namespaced code the
+first branch does not catch (an unknown one, or a spelled-out `wmoUnit:millimeter`) lands in the metre branch
+and is multiplied by 1,000. Every code NWS sends today (`wmoUnit:cm`, `m`, `mm`) classifies correctly, so no
+live output is wrong. Compare the whole code (`=== 'wmoUnit:mm'`), as the two gridpoint readers now do, and
+never a substring. A test fixture for the fallback must use a code with no `m` in it, or it tests the metre
+branch.
+
+**Status:** active, **extended 2026-12-02** (`uom` guard on the two snow readers, `4f48cd7`; the substring note
+above). Verify line re-run 2026-12-02: `snow.ts:157`, `:214`. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
 [G162], [G69], [G56].
 
 ---

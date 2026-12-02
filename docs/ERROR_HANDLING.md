@@ -38,6 +38,13 @@ timezone lookups make one attempt only, since they never fail a response. The
 river-gauge lookups for `get_river_conditions` (NOAA NWPS) also make one
 attempt.
 
+The winter-weather lines read NOAA's forecast-grid snowfall and ice series only
+when the series says it is in millimetres. A series in any other unit, or with
+no unit, leaves out its `**Snowfall Forecast:**` or `**Ice Accumulation:**`
+line and logs one warning (`Unrecognised gridpoint unit; line omitted`) with the
+field name and the unit. The forecast still answers, and a missing line is not a
+statement that no snow or ice is forecast.
+
 All the requests of one tool call share one budget of `max(API_TIMEOUT_MS, 55 s)`,
 counted from the moment the tool is called. This is 55 seconds at the default,
 under the 60 seconds an MCP client usually waits. A request gets the smaller of
