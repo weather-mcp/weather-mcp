@@ -208,8 +208,9 @@ Open-Meteo failure — a 5xx, a rate limit, a timeout, or a network failure, aft
 its own retries are spent — is answered by MET Norway instead, and you get a
 forecast rather than an error. A request that reaches its deadline is not retried, and a
 connection that times out while it opens is retried first. On `auto`, the Open-Meteo attempt
-ends 8 seconds before the tool's time budget does, so MET Norway still has those 8 seconds
-when time remains for the forecast section. In `get_weather_summary`, an earlier section can
+ends 8 seconds before the tool's time budget does, so MET Norway still has the last part of it
+when time remains for the forecast section: usually those 8 seconds, and at least about 4 seconds
+when a retry pause runs past the cut. In `get_weather_summary`, an earlier section can
 spend the budget first; the reserve does not share time out across sections. The messages
 below are what you see when that fallback does not apply or does not help:
 
