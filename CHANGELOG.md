@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.9] - 2026-12-02
+
+With `include_normals`, a US point's daily temperature records sit under a `## 📊 Climate Context` heading. When every normals value was unusable and left out, the heading disappeared with them, and the records line fell under whatever section came before it, such as the winter-weather block. The records line now keeps its own heading.
+
+### Fixed
+
+- **The US records line keeps its `Climate Context` heading when the normals above it could not be shown.** With `include_normals`, a US point's daily records line sits under the `## 📊 Climate Context` heading, below the normals. When every normals line was left out, the heading went with them, and the records line appeared under whatever section came before it. The heading now stays whenever the records line is shown, on `get_forecast` (NOAA and Open-Meteo) and `get_current_conditions` (NOAA, Open-Meteo and METAR). Output with normals present is unchanged. (`src/utils/normals.ts`, `src/handlers/forecastHandler.ts`, `src/handlers/currentConditionsHandler.ts`)
+
 ## [1.54.8] - 2026-12-02
 
 Under metric units, NOAA's snowfall, ice and snow-depth lines still printed inches, beside a forecast that was otherwise in centimetres and millimetres. They now follow the precipitation unit. A malformed NOAA snowfall or ice series could also erase the healthy line beside it; each series is now checked on its own. This release also picks up a fix for a denial-of-service advisory in the XML parser that reads the XML warning feeds behind `get_alerts`.
@@ -3052,7 +3060,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...HEAD
+[1.54.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...v1.54.9
 [1.54.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...v1.54.8
 [1.54.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.6...v1.54.7
 [1.54.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.5...v1.54.6

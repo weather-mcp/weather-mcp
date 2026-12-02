@@ -261,6 +261,17 @@ export function calculateDeparture(actual: number, normal: number): string {
 const CLIMATE_SECTION_HEADING = '## 📊 Climate Context';
 
 /**
+ * Append a records line to a rendered climate section. The records line opens
+ * the heading only when the normals left none (an empty section); otherwise it
+ * follows the section as the call sites always wrote it.
+ */
+export function composeClimateSection(section: string, recordsLine: string | undefined): string {
+  if (!recordsLine) return section;
+  if (section === '') return `\n${CLIMATE_SECTION_HEADING}\n\n${recordsLine}\n`;
+  return `${section}\n${recordsLine}\n`;
+}
+
+/**
  * The two failure notes. A `DataNotFoundError` is a cached, stable answer about
  * the place; anything else is a pull that did not complete, so its note says
  * nothing about the place. Both are fixed strings: never render the error text.
