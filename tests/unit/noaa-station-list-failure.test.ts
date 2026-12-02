@@ -132,6 +132,18 @@ describe('station-list failure after the point resolved', () => {
     expect(stationCalls).toHaveLength(1);
   });
 
+  it('getStations without maxRetries on a default-retry service retries the station list on a 503', async () => {
+    vi.useFakeTimers();
+    const svc = new NOAAService();
+    route([['/points/', 200, POINTS], ['/stations', 503]]);
+    const pending = caught(svc.getStations(33.45, -112.07));
+    await vi.advanceTimersByTimeAsync(30_000);
+    await pending;
+    const stationCalls = mockGet.mock.calls.filter(([u]) => String(u).includes('/stations'));
+    // The service's own count (3 retries) reaches the station list: 1 + 3 requests.
+    expect(stationCalls).toHaveLength(4);
+  });
+
   it('getHistoricalObservations: station-list 404 is marked and no observations request is made', async () => {
     const svc = new NOAAService({ maxRetries: 0 });
     route([['/points/', 200, POINTS], ['/stations', 404]]);
