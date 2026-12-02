@@ -229,30 +229,28 @@ describe('Security Features - v1.0.0', () => {
     it('should provide helpful error messages for invalid input', async () => {
       const service = new NOAAService();
 
-      try {
-        await service.getPointData(100, 0);
-        expect.fail('Should have thrown');
-      } catch (err) {
-        if (!(err instanceof Error)) throw err;
-        expect(err.message).toBeDefined();
-        expect(typeof err.message).toBe('string');
-      }
+      const err: unknown = await service.getPointData(100, 0).then(
+        () => undefined,
+        (e: unknown) => e
+      );
+      expect(err).toBeInstanceOf(Error);
+      expect(typeof (err as Error).message).toBe('string');
     });
 
     it('should maintain security through error messages', async () => {
       const service = new NOAAService();
 
-      try {
-        await service.getPointData(NaN, NaN);
-        expect.fail('Should have thrown');
-      } catch (err) {
-        if (!(err instanceof Error)) throw err;
-        // Error messages should not expose internal implementation details
-        expect(err.message).not.toContain('stack');
-        expect(err.message).not.toContain('password');
-        expect(err.message).not.toContain('secret');
-        expect(err.message).not.toContain('token');
-      }
+      const err: unknown = await service.getPointData(NaN, NaN).then(
+        () => undefined,
+        (e: unknown) => e
+      );
+      expect(err).toBeInstanceOf(Error);
+      // Error messages should not expose internal implementation details
+      const message = (err as Error).message;
+      expect(message).not.toContain('stack');
+      expect(message).not.toContain('password');
+      expect(message).not.toContain('secret');
+      expect(message).not.toContain('token');
     });
   });
 
