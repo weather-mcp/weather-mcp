@@ -3,6 +3,7 @@
  * Supports both NOAA (US) and Open-Meteo (global) forecast sources
  */
 
+import { AsyncResource } from 'node:async_hooks';
 import { DateTime } from 'luxon';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
@@ -21,7 +22,7 @@ import {
 import { resolveLocationAsync, formatLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveSolarSection } from './solarSection.js';
-import { resolveForecastDiscussion } from './forecastDiscussion.js';
+import { DISCUSSION_OFFICE_UNAVAILABLE_LINE, resolveForecastDiscussion } from './forecastDiscussion.js';
 import { resolveSpcOutlookLines } from './spcOutlookLine.js';
 import {
   renderThermalStressByDay,
@@ -84,10 +85,9 @@ import type {
 import {
   DataNotFoundError,
   InvalidLocationError,
-  ServiceUnavailableError,
   isRetryableError
 } from '../errors/ApiError.js';
-import { remainingToolBudgetMs, runWithToolBudgetReserve } from '../utils/toolBudget.js';
+import { remainingToolBudgetMs } from '../utils/toolBudget.js';
 import { MetnoService } from '../services/metno.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { describeMetnoSymbol } from '../utils/metnoParse.js';
@@ -127,7 +127,7 @@ const NOAA_REJECT_METNO_FALLBACK_NOTE =
 
 /**
  * Note shown when an auto-routed NOAA forecast was still loading when the
- * budget reserve began, and MET Norway answered in the reserve instead.
+ * handoff point was reached, and MET Norway answered first.
  *
  * NOAA covers this point; it did not answer in time. Never "does not cover":
  * that would be false here. Same register as the notes above.
@@ -161,45 +161,22 @@ const NOAA_PRODUCT_FAILURE_METNO_NOTE =
   '*NOAA could not provide its forecast for this location and Open-Meteo is not responding; showing MET Norway model data instead.*';
 
 /**
- * The last slice of an `auto` forecast's tool budget, kept for MET Norway.
- *
- * The cascade's NOAA attempt (with the `/points` request it shares with the
- * discussion) and its Open-Meteo attempt each run under this reserve
- * (`underMetnoReserve`), so each ends this long before the tool budget and
- * met.no, the last step, starts with this slice left. Both reserves come from the dispatch's deadline, so the two attempts
- * end at the same instant whatever time each starts.
+ * The handoff offset of an `auto` forecast: MET Norway starts this long before
+ * the tool budget ends if the primary (NOAA, or Open-Meteo) has not produced
+ * its core forecast by then, and runs beside it (`runWithMetnoHandoff`). The
+ * primary is never cut: both run on the dispatch's budget and the first core
+ * forecast wins (design §2, plan-forecast-metno-hedged-handoff).
  *
  * Evidence. One uncached met.no request to `/complete` (the endpoint
  * `METNO_FORECAST_URL` names), with no If-Modified-Since, measured 2026-12-02
  * from the workstation at 6 points: 0.37-0.51 s and 4.7-5.9 KB on the wire
  * with gzip (axios's default); 0.60 s and 63-89 KB decoded with identity. The
- * worst single backoff sleep that can overrun the nested deadline is 4 s (full
- * jitter on `2^2 x 1000`, `openmeteo.ts` and `noaa.ts` retry ladders; neither
- * reads the budget). So met.no starts with at least 4 s in the worst case, over
- * 6x the slowest measured request. At dispatch the nested remainder is 47 s,
- * above the default 30 s per-request deadline, so no first request moves.
- *
- * One consequence: an operator with `API_TIMEOUT_MS` above 47 000 sees the
- * cascade's first request clamped by up to 8 s, because the budget less the
- * reserve is below the request's own timeout.
+ * handoff timer does not wait on any retry sleep, so met.no always starts with
+ * this whole slice left, over 13x the slowest measured request.
  *
  * Revisit when a logged `fell back to MET Norway` still fails at the deadline.
  */
 export const METNO_BUDGET_RESERVE_MS = 8_000;
-
-/**
- * Slack on the reserve-cut test in `metnoAfterReserveCutNoaa` (triage
- * codex-DR-2). A request deadline clamped to the reserve arms a
- * `Math.ceil(remaining)` ms timer (`httpDeadline.ts`) on libuv's loop-cached
- * clock, while `remainingToolBudgetMs()` reads `performance.now` exactly. The
- * timer can therefore fire a fraction of a millisecond early, and the catch
- * then reads a remainder just above the reserve (8000.x). Without slack that
- * reserve-cut NOAA timeout is classed as an early one and MET Norway is never
- * asked. 1 s is far above timer granularity. A request's own timeout that
- * fires within the slack of the cut is also "NOAA did not answer in time", so
- * MET Norway answering it is the intended result, not a widened contract.
- */
-export const METNO_RESERVE_CUT_SLACK_MS = 1_000;
 
 /**
  * Insert a note line directly under the output's top heading (first line),
@@ -582,16 +559,21 @@ export async function handleGetForecast(
   // concurrent cold calls would each miss the cache. Every other path leaves the
   // discussion to make its own garnish request.
   const noaaPrimary = useNOAA && granularity !== 'minutely' && !ensemble_spread && !compare_models;
-  // The forecast's own `/points` request, so it runs under the same reserve as
-  // the NOAA attempt that awaits it (triage codex-R1); the discussion below
-  // stays outside the reserve, as garnish.
+  // The forecast's own `/points` request, on the dispatch's budget; the NOAA
+  // attempt awaits it. The settled flags let a MET Norway handoff win skip a
+  // discussion still waiting on it (triage codex-R2).
   const sharedPointsPromise =
-    include_discussion && noaaPrimary
-      ? underMetnoReserve(requestedSource, metnoService, () => noaaService.getPointData(latitude, longitude))
-      : undefined;
+    include_discussion && noaaPrimary ? noaaService.getPointData(latitude, longitude) : undefined;
+  let sharedPointsSettled = false;
+  sharedPointsPromise?.then(
+    () => { sharedPointsSettled = true; },
+    () => { sharedPointsSettled = true; }
+  );
   const discussionPromise = include_discussion
     ? resolveForecastDiscussion(noaaService, resolved, latitude, longitude, prefs, sharedPointsPromise)
     : undefined;
+  let discussionSettled = false;
+  void discussionPromise?.then(() => { discussionSettled = true; });
 
   // The SPC convective outlook line: positive-assertion-only, never rejects.
   // Only days whose window overlaps the requested range qualify: the next 2 h
@@ -624,6 +606,8 @@ export async function handleGetForecast(
 
   // Use NOAA for US locations or if explicitly requested
   let result: { content: Array<{ type: string; text: string }> };
+  // True when MET Norway, handed the forecast at the handoff point, answered first.
+  let metnoHandoffWon = false;
   try {
     if (granularity === 'seasonal') {
       // Seasonal short-circuits routing: ECMWF SEAS5 via Open-Meteo at every point, US
@@ -673,12 +657,22 @@ export async function handleGetForecast(
         detail
       );
     } else if (useNOAA) {
-      try {
-        // Only the NOAA attempt runs under the reserve. The catch below, and the
-        // Open-Meteo attempt it starts, run on the dispatch's budget, so the two
-        // attempts are siblings that end at the same instant, never nested.
-        result = await underMetnoReserve(requestedSource, metnoService, () =>
-          formatNOAAForecast(
+      // On `auto` with met.no wired, MET Norway is handed the forecast at the
+      // handoff point while this chain keeps running; the first core forecast
+      // wins (design §2, `runWithMetnoHandoff`). Before that point every guard
+      // below keeps its contract.
+      const outcome = await runAutoForecastChain({
+        requestedSource,
+        metnoService,
+        latitude,
+        longitude,
+        days,
+        granularity,
+        include_precipitation_probability,
+        prefs
+      }, 'noaa', async handoff => {
+        try {
+          return await formatNOAAForecast(
             noaaService,
             openMeteoService,
             nceiService,
@@ -694,29 +688,10 @@ export async function handleGetForecast(
             detail,
             acisService,
             sharedPointsPromise,
-            thermalStress
-          )
-        );
-      } catch (error) {
-        // The reserve cut a NOAA forecast that was still loading (triage
-        // codex-R2): NOAA covers this point, it did not answer in time. Answer
-        // from MET Norway on the dispatch's budget. The remainder test tells
-        // this from an ordinary NOAA timeout early in the call, which keeps
-        // its error contract below.
-        const slowNoaa = await metnoAfterReserveCutNoaa(
-          error,
-          requestedSource,
-          metnoService,
-          latitude,
-          longitude,
-          days,
-          granularity,
-          include_precipitation_probability,
-          prefs
-        );
-        if (slowNoaa) {
-          result = slowNoaa;
-        } else {
+            thermalStress,
+            handoff?.markCore
+          );
+        } catch (error) {
           // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
           // all sit inside them), so auto-routed points NOAA rejects fall back to
           // Open-Meteo instead of erroring. NOAA maps the coverage 404 ("Unable to
@@ -740,6 +715,9 @@ export async function handleGetForecast(
             throw error;
           }
           const productFailure = isNoaaProductFailure(error);
+          if (handoff) {
+            handoff.stage = productFailure ? 'noaa-product' : 'noaa-reject';
+          }
           logger.warn('NOAA rejected auto-routed location; falling back to Open-Meteo', {
             ...redactCoordinatesForLogging(latitude, longitude),
             fallback: true,
@@ -764,42 +742,66 @@ export async function handleGetForecast(
             acisService,
             thermalStress,
             metnoService,
-            requestedSource
+            requestedSource,
+            handoff
           });
-          result = served.result;
+          const fallbackResult = served.result;
           const note = productFailure
             ? (served.servedBy === 'metno' ? NOAA_PRODUCT_FAILURE_METNO_NOTE : NOAA_PRODUCT_FAILURE_NOTE)
             : (served.servedBy === 'metno' ? NOAA_REJECT_METNO_FALLBACK_NOTE : NOAA_FALLBACK_NOTE);
-          if (result.content.length > 0 && result.content[0]?.type === 'text' && result.content[0].text) {
-            result.content[0].text = insertNoteAfterHeading(result.content[0].text, note);
+          if (
+            fallbackResult.content.length > 0 &&
+            fallbackResult.content[0]?.type === 'text' &&
+            fallbackResult.content[0].text
+          ) {
+            fallbackResult.content[0].text = insertNoteAfterHeading(fallbackResult.content[0].text, note);
           }
+          return fallbackResult;
         }
-      }
+      });
+      result = outcome.result;
+      metnoHandoffWon = outcome.metnoStage !== undefined;
     } else {
-      // Use Open-Meteo for international locations
-      const served = await openMeteoWithMetnoFallback({
-        openMeteoService,
-        nceiService,
+      // Use Open-Meteo for international locations. MET Norway is handed the
+      // forecast at the handoff point as on the NOAA arm (design §2).
+      const outcome = await runAutoForecastChain({
+        requestedSource,
+        metnoService,
         latitude,
         longitude,
         days,
         granularity,
         include_precipitation_probability,
-        include_normals,
-        include_astronomy,
-        prefs,
-        detail,
-        acisService,
-        thermalStress,
-        metnoService,
-        requestedSource
-      });
-      result = served.result;
-      if (served.servedBy === 'metno') {
-        if (result.content.length > 0 && result.content[0]?.type === 'text' && result.content[0].text) {
-          result.content[0].text = insertNoteAfterHeading(result.content[0].text, METNO_FALLBACK_NOTE);
+        prefs
+      }, 'openmeteo', async handoff => {
+        const served = await openMeteoWithMetnoFallback({
+          openMeteoService,
+          nceiService,
+          latitude,
+          longitude,
+          days,
+          granularity,
+          include_precipitation_probability,
+          include_normals,
+          include_astronomy,
+          prefs,
+          detail,
+          acisService,
+          thermalStress,
+          metnoService,
+          requestedSource,
+          handoff
+        });
+        const servedResult = served.result;
+        if (served.servedBy === 'metno') {
+          if (servedResult.content.length > 0 && servedResult.content[0]?.type === 'text' && servedResult.content[0].text) {
+            servedResult.content[0].text = insertNoteAfterHeading(servedResult.content[0].text, METNO_FALLBACK_NOTE);
+          }
         }
-      }
+        return servedResult;
+      });
+      result = outcome.result;
+      metnoHandoffWon = outcome.metnoStage !== undefined;
     }
   } catch (error) {
     // The forecast failed, but the banner may still have resolved. Carry it on
@@ -826,7 +828,12 @@ export async function handleGetForecast(
     }
   }
   if (discussionPromise) {
-    const discussion = await discussionPromise;
+    // After a handoff win the answer does not wait for a NOAA `/points` lookup
+    // still pending (triage codex-R2): the office is unknown, so say so.
+    const discussion =
+      metnoHandoffWon && sharedPointsPromise && !sharedPointsSettled && !discussionSettled
+        ? `\n## Forecast discussion (NWS)\n\n${DISCUSSION_OFFICE_UNAVAILABLE_LINE}\n`
+        : await discussionPromise;
     if (result.content.length > 0 && result.content[0]?.type === 'text') {
       result.content[0].text += discussion;
     }
@@ -947,7 +954,9 @@ async function formatNOAAForecast(
   // (codex-R2); absent, this renderer makes its own exactly as before.
   pointsPromise?: Promise<PointsResponse>,
   // Per-day heat-stress and frostbite lines; `get_weather_summary` never passes it.
-  thermalStress?: boolean
+  thermalStress?: boolean,
+  // The handoff's core instant (design §2); absent, this is the old path.
+  onCore?: () => void
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const noaaUnits = noaaUnitsParam(prefs);
   // Fetch point data once. It yields both the timezone AND the grid coordinates,
@@ -963,6 +972,7 @@ async function formatNOAAForecast(
   const forecast = granularity === 'hourly'
     ? await noaaService.getHourlyForecast(gridId, gridX, gridY, noaaUnits)
     : await noaaService.getForecast(gridId, gridX, gridY, noaaUnits);
+  onCore?.();
 
   // Read what NOAA actually published from the *unsliced* response, before the
   // display cap below narrows it. NOAA's daily product is fixed at 7 day/night
@@ -1384,87 +1394,263 @@ interface OpenMeteoWithMetnoFallbackContext {
   thermalStress: boolean | undefined;
   metnoService: MetnoService | undefined;
   requestedSource: string;
+  /** The call's MET Norway handoff, when one is armed (`runWithMetnoHandoff`). */
+  handoff?: MetnoHandoff;
 }
 
+type ForecastResult = { content: Array<{ type: string; text: string }> };
+
 /**
- * Run one cascade attempt under the MET Norway budget reserve, when met.no is
- * the step after it: an `auto` request on a server with `metnoService` wired.
- * Otherwise `fn` runs on the budget it already has, exactly as before.
- *
- * Every arm that reaches this is daily or hourly: the seasonal, minutely,
- * ensemble and comparison arms return earlier in `handleGetForecast` and have
- * no met.no step, so no granularity test is needed here.
+ * How far the primary chain of an `auto` forecast had got, read when MET
+ * Norway's answer is served after the handoff: it picks the note (design §3).
+ * The international arm starts at `'openmeteo'`; the NOAA arm starts at
+ * `'noaa'` and moves on when the reject guard falls back to Open-Meteo.
  */
-function underMetnoReserve<T>(
-  requestedSource: string,
-  metnoService: MetnoService | undefined,
-  fn: () => Promise<T>
-): Promise<T> {
-  return requestedSource === 'auto' && metnoService
-    ? runWithToolBudgetReserve(METNO_BUDGET_RESERVE_MS, fn)
-    : fn();
+type HandoffStage = 'noaa' | 'noaa-reject' | 'noaa-product' | 'openmeteo';
+
+/**
+ * The per-call MET Norway handoff (design §1). One object per `auto` forecast
+ * call that runs inside a tool budget with met.no wired; never shared across
+ * calls.
+ */
+interface MetnoHandoff {
+  /** Set by the primary chain as it moves (see `HandoffStage`). */
+  stage: HandoffStage;
+  /** True only when the handoff timer made the first `start()` call. */
+  readonly startedByTimer: boolean;
+  /**
+   * Memoised: the first call starts met.no, every later call returns the same
+   * promise, so the timer and the early immediate path never ask twice. The
+   * promise carries a no-op rejection handler from creation, so an abandoned
+   * met.no never surfaces as an unhandled rejection.
+   */
+  start(): Promise<ForecastResult>;
+  /** The primary's core forecast resolved: the race is the primary's (rule 5); clears the timer. */
+  markCore(): void;
 }
 
-/**
- * MET Norway's answer when the reserve cut a NOAA forecast that was still
- * loading (triage codex-R2), or `undefined` when this is not that case.
- *
- * The case is an `auto` request with met.no wired, a NOAA
- * `ServiceUnavailableError` from the request deadline (`causeCode`
- * `ECONNABORTED`), and no more than the reserve (plus
- * `METNO_RESERVE_CUT_SLACK_MS`) left on the dispatch's budget.
- * A NOAA timeout with more time left is an ordinary failure and keeps its error
- * contract. Runs on the caller's budget, never under a reserve. If met.no fails
- * too, the **NOAA error** propagates unchanged and met.no's text never surfaces.
- */
-async function metnoAfterReserveCutNoaa(
-  noaaError: unknown,
-  requestedSource: string,
-  metnoService: MetnoService | undefined,
-  latitude: number,
-  longitude: number,
-  days: number,
-  granularity: 'daily' | 'hourly',
-  include_precipitation_probability: boolean,
-  prefs: UnitPreferences
-): Promise<{ content: Array<{ type: string; text: string }> } | undefined> {
-  if (
-    requestedSource !== 'auto' ||
-    !metnoService ||
-    !(noaaError instanceof ServiceUnavailableError) ||
-    noaaError.causeCode !== 'ECONNABORTED'
-  ) {
-    return undefined;
-  }
-  const remaining = remainingToolBudgetMs();
-  if (remaining === undefined || remaining > METNO_BUDGET_RESERVE_MS + METNO_RESERVE_CUT_SLACK_MS) {
-    return undefined;
-  }
+/** What the handoff race served, and how far the chain had got if met.no served it. */
+interface HandoffOutcome {
+  result: ForecastResult;
+  /** Present only when a timer-started met.no answer was served. */
+  metnoStage?: HandoffStage;
+}
 
-  let fallback: { content: Array<{ type: string; text: string }> };
+/** The met.no notes, by the stage the primary chain had reached (design §3). */
+const HANDOFF_STAGE_NOTES: Record<HandoffStage, string> = {
+  noaa: NOAA_SLOW_METNO_FALLBACK_NOTE,
+  'noaa-reject': NOAA_REJECT_METNO_FALLBACK_NOTE,
+  'noaa-product': NOAA_PRODUCT_FAILURE_METNO_NOTE,
+  openmeteo: METNO_FALLBACK_NOTE
+};
+
+/**
+ * Run the primary chain of an `auto` forecast with MET Norway handed the
+ * forecast at the handoff point (design §1-§2,
+ * `.devdocs/plan-forecast-metno-hedged-handoff.md`).
+ *
+ * One ref'd timer (G114) is armed here, before the chain's first await, for
+ * `METNO_BUDGET_RESERVE_MS` before the tool budget ends. It reads the budget
+ * once and bounds nothing (G154): every request still takes its deadline from
+ * the seam. Its callback keeps this call's async context (G171), so met.no's
+ * requests read the dispatch budget. When it fires and the primary's core
+ * forecast has not resolved, met.no starts beside the primary. The outcome, at
+ * one decision site:
+ *
+ * 1. The chain resolves first: it is served; a pending met.no is ignored.
+ * 2. A timer-started met.no answers while the core is pending: met.no is served.
+ * 3. The chain rejects: a timer-started met.no is awaited; it serves, or the
+ *    **chain's** error propagates. A rejection that lands at or past the
+ *    handoff instant before the timer callback has run starts met.no itself,
+ *    as the timer would have. Before that instant the chain's error
+ *    propagates at once (the contract before the handoff point).
+ * 4. A timer-started met.no fails: the chain's outcome is final.
+ * 5. The core resolved before met.no answered: the chain is served.
+ *
+ * The loser is never awaited and never aborted. `MetnoService.getForecast`
+ * goes through `sharedPull`, which runs the pull on a fresh budget of its own
+ * (`runWithFreshToolBudget`): only this call's wait ends at the dispatch
+ * budget, and a losing met.no pull can outlive the call and still writes its
+ * cache (G195). The timer is cleared on every exit.
+ */
+async function runWithMetnoHandoff(
+  initialStage: HandoffStage,
+  remainingMs: number,
+  startMetno: () => Promise<ForecastResult>,
+  chain: (handoff: MetnoHandoff) => Promise<ForecastResult>
+): Promise<HandoffOutcome> {
+  let metnoPromise: Promise<ForecastResult> | undefined;
+  let startedByTimer = false;
+  let coreResolved = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Set by the race below before any timer can fire (both are synchronous here).
+  let onTimerStart: ((metno: Promise<ForecastResult>) => void) | undefined;
+
+  const clearTimer = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+
+  const handoff: MetnoHandoff = {
+    stage: initialStage,
+    get startedByTimer() {
+      return startedByTimer;
+    },
+    start() {
+      if (!metnoPromise) {
+        metnoPromise = startMetno();
+        metnoPromise.catch(() => undefined);
+      }
+      return metnoPromise;
+    },
+    // An arrow, so it can be passed on detached as `onCore`.
+    markCore: () => {
+      coreResolved = true;
+      clearTimer();
+    }
+  };
+
+  // Flags are read and acted on in one synchronous run (G20). The callback is
+  // bound to this call's async context explicitly (G171), so met.no reads the
+  // dispatch budget whatever timer implementation runs it.
+  timer = setTimeout(AsyncResource.bind(() => {
+    timer = undefined;
+    if (coreResolved || metnoPromise) return;
+    startedByTimer = true;
+    onTimerStart?.(handoff.start());
+  }), Math.max(0, remainingMs - METNO_BUDGET_RESERVE_MS));
+
   try {
-    fallback = await formatMetnoForecast(
-      metnoService,
-      latitude,
-      longitude,
-      days,
-      granularity,
-      include_precipitation_probability,
-      prefs
-    );
-  } catch {
-    throw noaaError;
+    const primary = chain(handoff);
+    return await new Promise<HandoffOutcome>((resolve, reject) => {
+      let settled = false;
+      const serveMetno = (result: ForecastResult): void => {
+        settled = true;
+        resolve({ result, metnoStage: handoff.stage });
+      };
+      onTimerStart = metno => {
+        metno.then(
+          result => {
+            // Rule 2; rule 5 when the core resolved first.
+            if (!settled && !coreResolved) serveMetno(result);
+          },
+          () => undefined // Rule 4: the chain decides.
+        );
+      };
+      primary.then(
+        result => {
+          if (settled) return;
+          settled = true;
+          resolve({ result });
+        },
+        (error: unknown) => {
+          if (settled) return;
+          // Past the handoff instant, but ahead of a due (or 0 ms) timer
+          // callback: the rejection is a microtask and can land first. The
+          // monotonic remainder, not the timer, says which side of the handoff
+          // point this is (diff-review codex-DR-1). The flag write and the
+          // start are one synchronous run with the timer's (G20).
+          if (!startedByTimer && !metnoPromise) {
+            const remaining = remainingToolBudgetMs();
+            if (remaining !== undefined && remaining <= METNO_BUDGET_RESERVE_MS) {
+              clearTimer();
+              startedByTimer = true;
+              // Rule 3 below awaits it; `start()` carries its own rejection handler.
+              void handoff.start();
+            }
+          }
+          if (!startedByTimer) {
+            settled = true;
+            reject(error);
+            return;
+          }
+          // Rule 3: met.no was handed the forecast; its answer, or the chain's error.
+          handoff.start().then(
+            result => {
+              if (!settled) serveMetno(result);
+            },
+            () => {
+              if (settled) return;
+              settled = true;
+              reject(error);
+            }
+          );
+        }
+      );
+    });
+  } finally {
+    clearTimer();
   }
+}
 
-  // Logged after met.no served, in the shape of the Open-Meteo fallback's warn.
-  logger.warn('NOAA did not answer in time; fell back to MET Norway', {
-    ...redactCoordinatesForLogging(latitude, longitude),
-    fallback: true
-  });
-  if (fallback.content.length > 0 && fallback.content[0]?.type === 'text' && fallback.content[0].text) {
-    fallback.content[0].text = insertNoteAfterHeading(fallback.content[0].text, NOAA_SLOW_METNO_FALLBACK_NOTE);
+/** What the gated handoff needs besides the chain itself. */
+interface AutoForecastChainContext {
+  requestedSource: string;
+  metnoService: MetnoService | undefined;
+  latitude: number;
+  longitude: number;
+  days: number;
+  granularity: 'daily' | 'hourly';
+  include_precipitation_probability: boolean;
+  prefs: UnitPreferences;
+}
+
+/**
+ * Run the daily or hourly primary chain, with the MET Norway handoff armed
+ * when the gate holds: an `auto` request, `metnoService` wired, and a tool
+ * budget to read. Otherwise the chain runs alone, exactly as before the
+ * handoff (forced `source`, no met.no client, a direct call outside a budget
+ * run). On a met.no handoff win this inserts the stage's note and logs the one
+ * `fell back to MET Norway` warn, with `handoff: true`.
+ */
+async function runAutoForecastChain(
+  ctx: AutoForecastChainContext,
+  initialStage: HandoffStage,
+  chain: (handoff?: MetnoHandoff) => Promise<ForecastResult>
+): Promise<HandoffOutcome> {
+  const { requestedSource, metnoService, latitude, longitude } = ctx;
+  const remaining = requestedSource === 'auto' && metnoService ? remainingToolBudgetMs() : undefined;
+  if (!metnoService || remaining === undefined) {
+    return { result: await chain(undefined) };
   }
-  return fallback;
+  const outcome = await runWithMetnoHandoff(
+    initialStage,
+    remaining,
+    () =>
+      formatMetnoForecast(
+        metnoService,
+        latitude,
+        longitude,
+        ctx.days,
+        ctx.granularity,
+        ctx.include_precipitation_probability,
+        ctx.prefs
+      ),
+    chain
+  );
+  if (outcome.metnoStage === undefined) {
+    return outcome;
+  }
+  // Logged after met.no served. The text keeps the `fell back to MET Norway`
+  // suffix the revisit trigger greps; `handoff: true` separates the timer
+  // start from the early immediate path (triage codex-R4).
+  logger.warn(
+    outcome.metnoStage === 'noaa'
+      ? 'NOAA did not answer in time; fell back to MET Norway'
+      : 'Open-Meteo did not answer in time; fell back to MET Norway',
+    {
+      ...redactCoordinatesForLogging(latitude, longitude),
+      fallback: true,
+      handoff: true
+    }
+  );
+  const { result } = outcome;
+  if (result.content.length > 0 && result.content[0]?.type === 'text' && result.content[0].text) {
+    result.content[0].text = insertNoteAfterHeading(result.content[0].text, HANDOFF_STAGE_NOTES[outcome.metnoStage]);
+  }
+  return outcome;
 }
 
 /**
@@ -1494,27 +1680,25 @@ async function openMeteoWithMetnoFallback(
     acisService,
     thermalStress,
     metnoService,
-    requestedSource
+    requestedSource,
+    handoff
   } = ctx;
   try {
-    // Only the Open-Meteo attempt runs under the reserve; met.no below runs on
-    // the caller's budget and so starts with the reserved slice left.
-    const result = await underMetnoReserve(requestedSource, metnoService, () =>
-      formatOpenMeteoForecast(
-        openMeteoService,
-        nceiService,
-        latitude,
-        longitude,
-        days,
-        granularity,
-        include_precipitation_probability,
-        include_normals,
-        include_astronomy,
-        prefs,
-        detail,
-        acisService,
-        thermalStress
-      )
+    const result = await formatOpenMeteoForecast(
+      openMeteoService,
+      nceiService,
+      latitude,
+      longitude,
+      days,
+      granularity,
+      include_precipitation_probability,
+      include_normals,
+      include_astronomy,
+      prefs,
+      detail,
+      acisService,
+      thermalStress,
+      handoff?.markCore
     );
     return { result, servedBy: 'openmeteo' };
   } catch (error) {
@@ -1543,17 +1727,27 @@ async function openMeteoWithMetnoFallback(
       throw error;
     }
 
+    // After the handoff point the race in `runWithMetnoHandoff` owns met.no's
+    // answer (rule 3): one decision site, one warn.
+    if (handoff?.startedByTimer) {
+      throw error;
+    }
+
     let fallback: { content: Array<{ type: string; text: string }> };
     try {
-      fallback = await formatMetnoForecast(
-        metnoService,
-        latitude,
-        longitude,
-        days,
-        granularity,
-        include_precipitation_probability,
-        prefs
-      );
+      // The handoff's memoised start when one is armed, so a timer firing
+      // during this await finds met.no started and asks nothing more.
+      fallback = await (handoff
+        ? handoff.start()
+        : formatMetnoForecast(
+            metnoService,
+            latitude,
+            longitude,
+            days,
+            granularity,
+            include_precipitation_probability,
+            prefs
+          ));
     } catch {
       // Both down. The **original Open-Meteo error** propagates, not
       // met.no's: the user's error contract is unchanged and met.no's
@@ -1586,7 +1780,9 @@ async function formatOpenMeteoForecast(
   prefs: UnitPreferences,
   detail: DetailLevel,
   acisService?: AcisService,
-  thermalStress?: boolean
+  thermalStress?: boolean,
+  // The handoff's core instant (design §2); absent, this is the old path.
+  onCore?: () => void
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Unit labels for output (Open-Meteo returns values already in requested units)
   const tempU = temperatureLabel(prefs);
@@ -1601,6 +1797,7 @@ async function formatOpenMeteoForecast(
     granularity === 'hourly',
     prefs
   );
+  onCore?.();
 
   // Per-day heat-stress / frostbite lines: gated, garnish, never rejects. Empty
   // (and no extra request) unless a day's high or low passes its gate.

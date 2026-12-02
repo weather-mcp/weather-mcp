@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-9%2C506%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-9%2C540%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 19 tools, zero API keys, zero signup, zero cost.**
@@ -58,7 +58,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 9,506 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 9,540 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 19 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -108,7 +108,7 @@ A prompt is listed only when the tools it uses are enabled. The server also send
 
 ## Feature highlights
 
-- **Smart source selection** — US queries use NOAA (detailed, includes forecaster narratives); everywhere else uses Open-Meteo. You never have to pick — and on a US *hourly* forecast the answer tells you which product you got and when NOAA last published it, so reaching for `source="openmeteo"` is a choice you can make rather than one made silently for you. If Open-Meteo is having an outage, a forecast outside the US is answered by MET Norway rather than failing, and says so.
+- **Smart source selection** — US queries use NOAA (detailed, includes forecaster narratives); everywhere else uses Open-Meteo. You never have to pick — and on a US *hourly* forecast the answer tells you which product you got and when NOAA last published it, so reaching for `source="openmeteo"` is a choice you can make rather than one made silently for you. If Open-Meteo is having an outage, or a NOAA or Open-Meteo forecast is still loading in the last seconds of the call, MET Norway answers instead, and the forecast says so.
 - **International weather alerts** — `get_alerts` routes by country: NOAA in the US, Environment and Climate Change Canada alerts in Canada, the official national warnings of 38 European countries via EUMETNET MeteoAlarm, the national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA) and Indonesia (BMKG), and the Japan Meteorological Agency's own disaster-prevention feed in Japan — shown unmodified, with the issuing service credited. Where a feed publishes geometry inline, warnings are matched to your exact point by the alert's own polygon rather than to the whole country (the Philippines and Indonesia today; Europe remains country-level). Japanese warnings are matched to your point by JMA warning area, with the Japanese name shown as published and an English gloss beside it. Border cities like Toronto get the right country's alerts, not the nearest bounding box's.
 - **Real observations worldwide** — ask for what a station is *actually reporting* and `get_current_conditions` will read the nearest airport's METAR (`source="metar"`): a genuine instrument reading anywhere on earth, with the station, its distance, and the observation age always stated. Outside the US this is the difference between a measurement and a model estimate.
 - **Aviation weather** — ask *"what's the TAF for JFK, and is anyone reporting turbulence?"* and `get_aviation_weather` answers for an airport or any point: SIGMETs and G-AIRMETs whose area contains it, the TAF in raw and decoded form, the airport's METAR, and nearby pilot reports, in knots, statute miles, feet and UTC whatever your unit setting. A hazard feed that failed or could not be checked says so; it is never shown as "none". In the `full` preset. Not an official flight briefing.
@@ -134,7 +134,7 @@ All free, all public, no authentication required:
 |--------|----------|----------|
 | [NOAA Weather API](https://www.weather.gov/documentation/services-web-api) | US forecasts, current conditions, alerts, fire weather | US |
 | [Open-Meteo](https://open-meteo.com/) | Global forecasts, historical data (1940+), air quality, marine, geocoding, climate normals, fire-weather inputs, seasonal outlooks (ECMWF SEAS5) | Global |
-| [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) | Global forecasts, used only when Open-Meteo fails transiently, or when NOAA has not answered a US forecast by the last seconds of the call (about a nine-day horizon, daily only) — CC BY 4.0 | Global |
+| [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) | Global forecasts, used only when Open-Meteo fails transiently, or when NOAA or Open-Meteo has not answered a forecast by the last seconds of the call (about a nine-day horizon, daily only) — CC BY 4.0 | Global |
 | [NOAA Storm Prediction Center](https://www.spc.noaa.gov/) | Day 1–3 categorical convective outlooks (the `get_forecast` SPC line) and daily preliminary storm reports (the `get_historical_weather` section) | Contiguous US (reports: all US) |
 | [NOAA Climate Prediction Center](https://www.cpc.ncep.noaa.gov/) | ENSO status and synopsis | Global context |
 | [NOAA SWPC](https://www.swpc.noaa.gov/) | Planetary Kp, NOAA space weather scales and the OVATION aurora nowcast (get_space_weather) | Global |
@@ -430,7 +430,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 9,506 tests
+npm test && npm run test:live   # Run all 9,540 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```
