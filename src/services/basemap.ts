@@ -31,9 +31,11 @@
  *     precedent — see Findings): this service throws plain `Error`s, no
  *     retry ladder, no custom `ApiError` subclass. The imagery handler
  *     catches everything from this path and degrades to the normal
- *     URL-based text output. The outline layer is best-effort on the radar
- *     path: an upstream failure (5xx, timeout, connection) drops the whole
- *     overlay, and the base map is returned tagged `outlinesDropped` (G194).
+ *     URL-based text output. The outline layer is best-effort on both the
+ *     radar and the satellite path, by one rule: an upstream failure (5xx,
+ *     timeout, connection, a body that broke mid-transfer) drops the whole
+ *     overlay, and the result carries the drop cause (G194). This service
+ *     never logs a drop; the handler does, once the map is actually served.
  *
  *   - **GOES GeoColor is a third layer family** (`GEOCOLOR_LAYERS`): matrix set
  *     `GoogleMapsCompatible_Level7` (zoom 0-7, so the window's tile zoom `z + 1`
@@ -66,7 +68,6 @@ import {
 } from '../utils/composite.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
-import { logger } from '../utils/logger.js';
 import type { GoesSatellite } from './gibs.js';
 
 /** WMTS REST base for EPSG:3857 "best" imagery — same endpoint family as `gibs.ts`. */
@@ -102,10 +103,10 @@ export const BASE_LAYER: GibsLayer = {
  * polar rows there is no coastline or border to draw and the tile 404s
  * (observed live at `7/1/63` and `7/126/63`). Losing decorative outlines is
  * not a reason to lose the whole map, so a 404 here degrades to a blank tile.
- * On the radar path (`getBaseWindow`) an upstream failure — a 5xx, a timeout or
- * a connection failure — drops the whole outline layer instead. Any other 4xx
- * still fails loudly: a wrong tile matrix set returns 400, which must never
- * silently render a base-only map.
+ * On both composite paths (`getBaseWindow`, `getSatelliteWindow`) an upstream
+ * failure — a 5xx, a timeout or a connection failure — drops the whole outline
+ * layer instead. Any other failure still fails loudly: a wrong tile matrix set
+ * returns 400, which must never silently render a map without its outlines.
  */
 export const FEATURES_LAYER: GibsLayer = {
   name: 'Reference_Features_15m',
@@ -199,30 +200,61 @@ function tileFailureCause(error: unknown): TileFailureCause {
 }
 
 /**
- * An upstream failure the outline layer may be dropped for: any 5xx, a body that broke
- * after a 2xx status, or no response with a timeout or connection-failure code. Everything else (other 4xx, 3xx, an
- * oversize answer, a cancel, an error this module did not classify) fails loudly.
+ * Why the outline layer was dropped, for the handler's one drop warn: the layer name and the
+ * upstream status, or the constant-shaped transport code. Carries no URL, tile address or
+ * caught message.
  */
-function isDroppableOutlineFailure(error: unknown): boolean {
+export type OutlineDropCause =
+  | { readonly layer: string; readonly status: number }
+  | { readonly layer: string; readonly code: string };
+
+/**
+ * The drop cause for an upstream failure the outline layer may be dropped for: any 5xx, a body
+ * that broke after a 2xx status, or no response with a timeout or connection-failure code.
+ * `undefined` for everything else (other 4xx, 3xx, an oversize answer, an undecodable tile, a
+ * cancel, an error this module did not classify), which fails loudly.
+ */
+function droppableOutlineCause(error: unknown, layerName: string): OutlineDropCause | undefined {
   const cause = error instanceof Error ? tileFailureCauses.get(error) : undefined;
   if (cause === undefined) {
-    return false;
+    return undefined;
   }
   if (cause.status !== undefined) {
-    return cause.status >= 500 && cause.status <= 599;
+    return cause.status >= 500 && cause.status <= 599 ? { layer: layerName, status: cause.status } : undefined;
   }
-  return (
-    cause.code === 'ECONNABORTED' ||
-    cause.code === 'ETIMEDOUT' ||
-    cause.code === BODY_ABORTED_CODE ||
-    isConnectionFailureCode(cause.code)
-  );
+  const code = cause.code;
+  if (
+    code !== undefined &&
+    (code === 'ECONNABORTED' || code === 'ETIMEDOUT' || code === BODY_ABORTED_CODE || isConnectionFailureCode(code))
+  ) {
+    return { layer: layerName, code };
+  }
+  return undefined;
 }
 
-/** A base-map window; `outlinesDropped` is present only when the outline layer was dropped. */
-export type BaseWindow = PNG & { readonly outlinesDropped?: true };
+/**
+ * A base-map window. `outlinesDropped` and `outlineDropCause` are present only when the outline
+ * layer was dropped; the flag is kept beside the cause for callers that read only the flag.
+ */
+export type BaseWindow = PNG & {
+  readonly outlinesDropped?: true;
+  readonly outlineDropCause?: OutlineDropCause;
+};
 
-type OutlineWindow = { features: PNG } | { features: null; cause: TileFailureCause };
+/**
+ * A satellite window. `features` is `null` when the outline layer is absent, and then exactly one
+ * of the two keys says why: `outlineDropCause` for an upstream failure (render without outlines),
+ * `outlineError` for any other failure (the fixed-text `Error`; the caller decides whether to
+ * fail, after testing coverage). Neither key is present when `features` is an image.
+ */
+export interface SatelliteWindow {
+  readonly satellite: PNG;
+  readonly features: PNG | null;
+  readonly outlineDropCause?: OutlineDropCause;
+  readonly outlineError?: Error;
+}
+
+type OutlineWindow = { features: PNG } | { features: null; cause: OutlineDropCause };
 
 export class BasemapService {
   private client: AxiosInstance;
@@ -336,8 +368,9 @@ export class BasemapService {
    *
    * Both layers' fetches run concurrently. A failed base tile rejects the whole
    * call. A failed outline tile rejects it too, unless every outline failure is
-   * upstream (5xx, timeout, connection): then the whole overlay is dropped, the
-   * base map is returned tagged `outlinesDropped`, and one warn names the layer.
+   * upstream (5xx, timeout, connection): then the whole overlay is dropped and the
+   * base map is returned tagged `outlinesDropped` with its `outlineDropCause`. No
+   * log line here: the handler logs the drop once the composite is served.
    */
   async getBaseWindow(z: number, gx0: number, gy0: number, size: number): Promise<BaseWindow> {
     const tileZ = z + 1;
@@ -351,13 +384,7 @@ export class BasemapService {
     flattenOpaque(base);
     if (outline.features === null) {
       const cropped = cropTo(base, window.offsetX, window.offsetY, size, size);
-      // After the join and the base crop: a rejected base or outline window never logs a drop.
-      logger.warn('GIBS outline layer unavailable; base map rendered without it', {
-        service: 'GIBS',
-        layer: FEATURES_LAYER.name,
-        ...(outline.cause.status !== undefined ? { status: outline.cause.status } : { code: outline.cause.code }),
-      });
-      return Object.assign(cropped, { outlinesDropped: true as const });
+      return Object.assign(cropped, { outlinesDropped: true as const, outlineDropCause: outline.cause });
     }
     blendOnto(base, outline.features);
 
@@ -365,8 +392,8 @@ export class BasemapService {
   }
 
   /**
-   * The outline layer for a radar base window. Every tile settles before deciding: the
-   * first non-droppable rejection (address order) is rethrown as-is, so a 400 beside a
+   * The outline layer for a radar or satellite window. Every tile settles before deciding:
+   * the first non-droppable rejection (address order) is rethrown as-is, so a 400 beside a
    * 503 still fails loudly whatever the timing. With only droppable rejections, the
    * fulfilled tiles are still validated and decoded (a corrupt tile rejects before any
    * drop), then the whole overlay is dropped with the first droppable cause.
@@ -381,27 +408,31 @@ export class BasemapService {
       addresses.map(([tx, ty]) => this.fetchTile(FEATURES_LAYER, tileZ, tx, ty))
     );
 
-    const rejected = settled.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
-    const loud = rejected.find((r) => !isDroppableOutlineFailure(r.reason));
-    if (loud !== undefined) {
-      throw loud.reason;
+    let firstCause: OutlineDropCause | undefined;
+    for (const result of settled) {
+      if (result.status === 'rejected') {
+        const cause = droppableOutlineCause(result.reason, FEATURES_LAYER.name);
+        if (cause === undefined) {
+          throw result.reason;
+        }
+        firstCause ??= cause;
+      }
     }
 
     const buffers = settled.map((r) => (r.status === 'fulfilled' ? r.value : MISSING_OPTIONAL_TILE));
     const features = assembleTiles(buffers, window.tileXs.length, window.tileYs.length, BASE_TILE_PIXELS);
-    const first = rejected[0];
-    if (first === undefined) {
-      return { features };
-    }
-    const cause = (first.reason instanceof Error ? tileFailureCauses.get(first.reason) : undefined) ?? {};
-    return { features: null, cause };
+    return firstCause === undefined ? { features } : { features: null, cause: firstCause };
   }
 
   /**
    * Fetch a GOES GeoColor window and the coastline/border outline layer for the
    * same `size`×`size` window (zoom-`z` pixel space, tile zoom `z + 1`). Source
    * alpha is kept on both images — no flatten, no blend; the caller composes.
-   * Any tile failure rejects the whole call.
+   * Any GeoColor tile failure rejects the whole call. The outline layer follows
+   * the radar drop rule (`fetchOutlineWindow`): an upstream failure gives
+   * `features: null` with `outlineDropCause`; any other outline failure gives
+   * `features: null` with `outlineError` and does not reject, so the caller can
+   * test coverage before deciding to fail. Nothing is logged here.
    */
   async getSatelliteWindow(
     layer: GibsLayer,
@@ -409,7 +440,7 @@ export class BasemapService {
     gx0: number,
     gy0: number,
     size: number
-  ): Promise<{ satellite: PNG; features: PNG | null }> {
+  ): Promise<SatelliteWindow> {
     const tileZ = z + 1;
     if (tileZ > GEOCOLOR_MAX_TILE_ZOOM) {
       throw new Error('GOES GeoColor tile zoom out of range');
@@ -419,16 +450,26 @@ export class BasemapService {
     // The coastline overlay is best-effort here: GIBS answers intermittent 5xx for
     // Reference_Features_15m at this zoom (2026-11-30: most of nine tiles failing at once), and
     // the GeoColor scan is the answer, the outlines only orientation. A GeoColor failure still
-    // rejects the whole call.
-    const [satellite, features] = await Promise.all([
+    // rejects the whole call. A loud outline failure is carried, not thrown: an off-disk point
+    // gets its no-coverage note whatever the outline layer did.
+    const [satellite, outline] = await Promise.all([
       this.fetchLayerWindow(layer, tileZ, window),
-      this.fetchLayerWindow(FEATURES_LAYER, tileZ, window).catch((): null => null),
+      this.fetchOutlineWindow(tileZ, window).then(
+        (result): OutlineWindow | { features: null; error: Error } => result,
+        (error: unknown) => ({
+          features: null,
+          error: error instanceof Error ? error : new Error(`GIBS basemap tile fetch failed (${FEATURES_LAYER.name})`),
+        })
+      ),
     ]);
 
-    return {
-      satellite: cropTo(satellite, window.offsetX, window.offsetY, size, size),
-      features: features ? cropTo(features, window.offsetX, window.offsetY, size, size) : null,
-    };
+    const croppedSatellite = cropTo(satellite, window.offsetX, window.offsetY, size, size);
+    if (outline.features !== null) {
+      return { satellite: croppedSatellite, features: cropTo(outline.features, window.offsetX, window.offsetY, size, size) };
+    }
+    return 'error' in outline
+      ? { satellite: croppedSatellite, features: null, outlineError: outline.error }
+      : { satellite: croppedSatellite, features: null, outlineDropCause: outline.cause };
   }
 }
 
