@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.12] - 2026-12-02
+
 When NOAA recognised a US location but its list of nearby weather stations then failed, current conditions and recent history told you NOAA does not cover the location, which was false. They still answer from Open-Meteo, and the note now says NOAA could not provide its observations.
 
 ### Fixed
@@ -3082,7 +3084,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.11...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.12...HEAD
+[1.54.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.11...v1.54.12
 [1.54.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...v1.54.11
 [1.54.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...v1.54.10
 [1.54.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...v1.54.9
