@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.4] - 2026-12-02
+
 A converted value could render as `Infinity` when an upstream sent a corrupt number near the top of the numeric range, in several weather lines and the climate-normals section. Each of those places now leaves out the value it cannot show and keeps the rest. Real data renders exactly as before. This release also stops one log line from recording NCEI's own error text.
 
 ### Fixed
@@ -3009,7 +3011,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.4...HEAD
+[1.54.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.3...v1.54.4
 [1.54.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.2...v1.54.3
 [1.54.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.1...v1.54.2
 [1.54.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.0...v1.54.1
