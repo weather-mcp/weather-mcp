@@ -407,13 +407,14 @@ export class NOAAService {
   }
 
   /**
-   * A request made after the point resolved: the grid forecast, the hourly forecast or a station's
-   * observations. A failure is marked (`markNoaaProductFailure`) and rethrown as the same object, so
-   * a fallback arm can tell it from a coverage rejection. Never used for the point or station lookups.
+   * A request made after the point resolved: the grid forecast, the hourly forecast, the station
+   * list or a station's observations. A failure is marked (`markNoaaProductFailure`) and rethrown as
+   * the same object, so a fallback arm can tell it from a coverage rejection. Never used for the
+   * point lookup. `maxRetries` is forwarded as given; `undefined` keeps the service's own count.
    */
-  private async productRequest<T>(url: string): Promise<T> {
+  private async productRequest<T>(url: string, maxRetries?: number): Promise<T> {
     try {
-      return await this.makeRequest<T>(url);
+      return await this.makeRequest<T>(url, maxRetries);
     } catch (error) {
       markNoaaProductFailure(error);
       throw error;
@@ -605,7 +606,8 @@ export class NOAAService {
    * answers the shorthand `/points/{lat},{lon}/stations` with a 301 to that URL, and this client
    * never follows a redirect (`maxRedirects: 0`), so the shorthand would fail every US
    * current-conditions request. The `/points` answer is cached with no expiry, so after a point's
-   * first request this costs nothing extra.
+   * first request this costs nothing extra. A station-list failure is marked
+   * (`markNoaaProductFailure`), because the point has resolved; a `/points` failure is not.
    */
   async getStations(latitude: number, longitude: number, maxRetries?: number): Promise<StationCollectionResponse> {
     const cacheKey = Cache.generateKey('stations', latitude.toFixed(4), longitude.toFixed(4));
@@ -619,7 +621,7 @@ export class NOAAService {
     const pointData = await this.getPointData(latitude, longitude, maxRetries);
     const { gridId, gridX, gridY } = pointData.properties;
     const url = `/gridpoints/${gridId}/${gridX},${gridY}/stations`;
-    const result = await this.makeRequest<StationCollectionResponse>(url, maxRetries);
+    const result = await this.productRequest<StationCollectionResponse>(url, maxRetries);
 
     if (CacheConfig.enabled) {
       // Cache with stations TTL (24 hours - stations rarely change)
