@@ -107,6 +107,18 @@ const METNO_FALLBACK_NOTE =
   '*Open-Meteo is not responding; showing MET Norway model data instead.*';
 
 /**
+ * Note shown when an auto-routed point NOAA rejects is then answered by MET
+ * Norway, because Open-Meteo failed transiently too.
+ *
+ * One note naming both steps, in the register of the two above, rather than
+ * both of them stacked: `NOAA_FALLBACK_NOTE` says Open-Meteo data is shown,
+ * which would be false above a met.no render. Says "is not responding" rather
+ * than "is down" for the reason `METNO_FALLBACK_NOTE` gives.
+ */
+const NOAA_REJECT_METNO_FALLBACK_NOTE =
+  '*NOAA does not cover this location and Open-Meteo is not responding; showing MET Norway model data instead.*';
+
+/**
  * Insert a note line directly under the output's top heading (first line),
  * keeping the heading itself as the first thing the client renders.
  */
@@ -611,7 +623,11 @@ export async function handleGetForecast(
           ...redactCoordinatesForLogging(latitude, longitude),
           fallback: true
         });
-        result = await formatOpenMeteoForecast(
+        // The same guarded call as the Open-Meteo arm below, so a transient
+        // Open-Meteo failure here reaches MET Norway too. One note, naming
+        // whoever actually served: `NOAA_FALLBACK_NOTE` says Open-Meteo data is
+        // shown, which would be false above a met.no render.
+        const served = await openMeteoWithMetnoFallback({
           openMeteoService,
           nceiService,
           latitude,
@@ -624,83 +640,37 @@ export async function handleGetForecast(
           prefs,
           detail,
           acisService,
-          thermalStress
-        );
+          thermalStress,
+          metnoService,
+          requestedSource
+        });
+        result = served.result;
+        const note = served.servedBy === 'metno' ? NOAA_REJECT_METNO_FALLBACK_NOTE : NOAA_FALLBACK_NOTE;
         if (result.content.length > 0 && result.content[0]?.type === 'text' && result.content[0].text) {
-          result.content[0].text = insertNoteAfterHeading(result.content[0].text, NOAA_FALLBACK_NOTE);
+          result.content[0].text = insertNoteAfterHeading(result.content[0].text, note);
         }
       }
     } else {
       // Use Open-Meteo for international locations
-      try {
-        result = await formatOpenMeteoForecast(
-          openMeteoService,
-          nceiService,
-          latitude,
-          longitude,
-          days,
-          granularity,
-          include_precipitation_probability,
-          include_normals,
-          include_astronomy,
-          prefs,
-          detail,
-          acisService,
-          thermalStress
-        );
-      } catch (error) {
-        // **The complement of the NOAA fallback's guard above, and getting it
-        // backwards is the whole failure mode.** That one answers "NOAA does
-        // not cover this point" — a permanent rejection. This one answers
-        // "Open-Meteo is not answering right now" — a transient failure. Swap
-        // them and we would fall back on a bad coordinate, hiding our own 400
-        // forever, while propagating the outage this exists to cover.
-        //
-        // Keyed on `isRetryableError`, **not** on `instanceof
-        // ServiceUnavailableError || instanceof RateLimitError`: the
-        // `instanceof` pair reads as the obvious choice and misses the
-        // unclassified-network case, which Open-Meteo maps to a plain
-        // `ApiError` with `isRetryable: true`.
-        //
-        // The `requestedSource !== 'auto'` arm is a copy of the NOAA
-        // fallback's own line: a forced `source: "openmeteo"` keeps its error
-        // contract, because the caller named that authority.
-        if (
-          requestedSource !== 'auto' ||
-          !metnoService ||
-          !(error instanceof Error) ||
-          !isRetryableError(error)
-        ) {
-          throw error;
-        }
-
-        let fallback: { content: Array<{ type: string; text: string }> };
-        try {
-          fallback = await formatMetnoForecast(
-            metnoService,
-            latitude,
-            longitude,
-            days,
-            granularity,
-            include_precipitation_probability,
-            prefs
-          );
-        } catch {
-          // Both down. The **original Open-Meteo error** propagates, not
-          // met.no's: the user's error contract is unchanged and met.no's
-          // message never surfaces. No fabricated forecast, no
-          // empty-but-cheerful render.
-          throw error;
-        }
-
-        // Logged after the fallback succeeded, so a `fallback: true` warn
-        // naming MET Norway means it was actually served — which is the signal
-        // the design's revisit trigger reads.
-        logger.warn('Open-Meteo failed transiently; fell back to MET Norway', {
-          ...redactCoordinatesForLogging(latitude, longitude),
-          fallback: true
-        });
-        result = fallback;
+      const served = await openMeteoWithMetnoFallback({
+        openMeteoService,
+        nceiService,
+        latitude,
+        longitude,
+        days,
+        granularity,
+        include_precipitation_probability,
+        include_normals,
+        include_astronomy,
+        prefs,
+        detail,
+        acisService,
+        thermalStress,
+        metnoService,
+        requestedSource
+      });
+      result = served.result;
+      if (served.servedBy === 'metno') {
         if (result.content.length > 0 && result.content[0]?.type === 'text' && result.content[0].text) {
           result.content[0].text = insertNoteAfterHeading(result.content[0].text, METNO_FALLBACK_NOTE);
         }
@@ -1271,6 +1241,127 @@ async function formatMetnoForecast(
   output += `*Forecast data by MET Norway (CC BY 4.0)*\n`;
 
   return { content: [{ type: 'text', text: output }] };
+}
+
+/** Everything one Open-Meteo forecast call and its MET Norway fallback need. */
+interface OpenMeteoWithMetnoFallbackContext {
+  openMeteoService: OpenMeteoService;
+  nceiService: NCEIService | undefined;
+  latitude: number;
+  longitude: number;
+  days: number;
+  granularity: 'daily' | 'hourly';
+  include_precipitation_probability: boolean;
+  include_normals: boolean;
+  include_astronomy: boolean;
+  prefs: UnitPreferences;
+  detail: DetailLevel;
+  acisService: AcisService | undefined;
+  thermalStress: boolean | undefined;
+  metnoService: MetnoService | undefined;
+  requestedSource: string;
+}
+
+/**
+ * The one guarded Open-Meteo forecast call, shared by the Open-Meteo arm and
+ * the NOAA-reject arm of `handleGetForecast`, so both answer the same
+ * Open-Meteo failure the same way. On a transient failure of an `auto` request
+ * it answers from MET Norway; otherwise, and when met.no fails too, the
+ * original Open-Meteo error propagates.
+ *
+ * Inserts no note: each arm owns its note, chosen from `servedBy`.
+ */
+async function openMeteoWithMetnoFallback(
+  ctx: OpenMeteoWithMetnoFallbackContext
+): Promise<{ result: { content: Array<{ type: string; text: string }> }; servedBy: 'openmeteo' | 'metno' }> {
+  const {
+    openMeteoService,
+    nceiService,
+    latitude,
+    longitude,
+    days,
+    granularity,
+    include_precipitation_probability,
+    include_normals,
+    include_astronomy,
+    prefs,
+    detail,
+    acisService,
+    thermalStress,
+    metnoService,
+    requestedSource
+  } = ctx;
+  try {
+    const result = await formatOpenMeteoForecast(
+      openMeteoService,
+      nceiService,
+      latitude,
+      longitude,
+      days,
+      granularity,
+      include_precipitation_probability,
+      include_normals,
+      include_astronomy,
+      prefs,
+      detail,
+      acisService,
+      thermalStress
+    );
+    return { result, servedBy: 'openmeteo' };
+  } catch (error) {
+    // **The complement of the NOAA fallback's guard in `handleGetForecast`,
+    // and getting it backwards is the whole failure mode.** That one answers "NOAA does
+    // not cover this point" — a permanent rejection. This one answers
+    // "Open-Meteo is not answering right now" — a transient failure. Swap
+    // them and we would fall back on a bad coordinate, hiding our own 400
+    // forever, while propagating the outage this exists to cover.
+    //
+    // Keyed on `isRetryableError`, **not** on `instanceof
+    // ServiceUnavailableError || instanceof RateLimitError`: the
+    // `instanceof` pair reads as the obvious choice and misses the
+    // unclassified-network case, which Open-Meteo maps to a plain
+    // `ApiError` with `isRetryable: true`.
+    //
+    // The `requestedSource !== 'auto'` arm is a copy of the NOAA
+    // fallback's own line: a forced `source: "openmeteo"` keeps its error
+    // contract, because the caller named that authority.
+    if (
+      requestedSource !== 'auto' ||
+      !metnoService ||
+      !(error instanceof Error) ||
+      !isRetryableError(error)
+    ) {
+      throw error;
+    }
+
+    let fallback: { content: Array<{ type: string; text: string }> };
+    try {
+      fallback = await formatMetnoForecast(
+        metnoService,
+        latitude,
+        longitude,
+        days,
+        granularity,
+        include_precipitation_probability,
+        prefs
+      );
+    } catch {
+      // Both down. The **original Open-Meteo error** propagates, not
+      // met.no's: the user's error contract is unchanged and met.no's
+      // message never surfaces. No fabricated forecast, no
+      // empty-but-cheerful render.
+      throw error;
+    }
+
+    // Logged after the fallback succeeded, so a `fallback: true` warn
+    // naming MET Norway means it was actually served — which is the signal
+    // the design's revisit trigger reads.
+    logger.warn('Open-Meteo failed transiently; fell back to MET Norway', {
+      ...redactCoordinatesForLogging(latitude, longitude),
+      fallback: true
+    });
+    return { result: fallback, servedBy: 'metno' };
+  }
 }
 
 async function formatOpenMeteoForecast(

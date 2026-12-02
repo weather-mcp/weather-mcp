@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A forecast for a place just outside the US that sits inside the US routing box, such as Toronto or Vancouver, failed outright when Open-Meteo was down, even though MET Norway was there to answer it. This release sends those forecasts to MET Norway like every other forecast outside the US. It also updates a dependency that had a high security advisory.
+
+### Fixed
+
+- **A forecast for a point NOAA does not cover now reaches MET Norway when Open-Meteo is not responding.** On `auto`, a point inside the US routing box that NOAA rejects, such as Toronto or Vancouver, is answered by Open-Meteo. Since v1.30.0, MET Norway has answered a forecast when Open-Meteo fails with a rate limit, a server error, a timeout or a network failure, but not on this path: there, an Open-Meteo outage returned an error. Now MET Norway answers, and one note names both steps: `NOAA does not cover this location and Open-Meteo is not responding; showing MET Norway model data instead.` The same applies to the forecast section of `get_weather_summary`. If MET Norway also fails, you see the Open-Meteo error, as before. (`src/handlers/forecastHandler.ts`)
+
+### Security
+
+- **The `ws` package the server ships with is updated to 8.23.0** (high advisory GHSA-37g9-w4hg-h9qr: memory exhaustion through unbounded automatic pong responses). It comes in through `mqtt`, the optional dependency of the lightning tool. The server's only MQTT connection is to the Blitzortung broker, but the advisory failed the publish audit, and an install now resolves the fixed version.
+
 ## [1.54.2] - 2026-12-01
 
 The US temperature records line (`include_normals`) trusted the shape of every value inside an ACIS answer. One unexpected value could drop the whole line, and one missing date could credit a station with records back to 1970. This release checks each value and skips only the bad ones.

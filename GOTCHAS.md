@@ -4031,6 +4031,15 @@ src/` check is no longer "prose hits only". For an advisory in that subtree, say
 unreachable from `weather-mcp` (stdio: `src/index.ts`'s import graph) and **reachable** from
 `weather-mcp-http` — `SECURITY.md` *Which advisories are reachable* is the standing text.
 
+**Extended 2026-12-02 (noaa-reject-metno-route, `2ef5b9d`): the opposite failure — `npm audit fix`
+changes too much.** A new high advisory on `ws` 8.21.0 (through `mqtt`) turned the baseline gate red
+on `main` between releases. Here the fixed `ws` 8.23.0 was outside the cooldown, so `npm audit fix`
+did change the lockfile, but it also moved the unrelated dev eslint tree (≈330 lockfile lines). For
+one transitive package, `npm update <pkg> --package-lock-only` moves that package alone (6 lines,
+inside the parent's range). Then confirm both `npm audit --audit-level=high` and the publish form
+`npm audit --omit=dev --audit-level=high` exit 0. Precedent for landing it: a lockfile-only
+`security:` commit on the feature branch plus a CHANGELOG `### Security` line (`60d41d6` cross-spawn).
+
 ---
 
 ## G67 — A fixture captured from a live feed expires, because the consumer under test has a recency guard
