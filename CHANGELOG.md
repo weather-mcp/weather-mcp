@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.10] - 2026-12-02
+
 A maintenance release. Nothing the server returns changes. Automated dependency updates had been breaking the build by locking a development preview of the TypeScript compiler; they now leave the compiler for a person to update.
 
 ### Changed
@@ -3066,7 +3068,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...HEAD
+[1.54.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.9...v1.54.10
 [1.54.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.8...v1.54.9
 [1.54.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.7...v1.54.8
 [1.54.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.6...v1.54.7
