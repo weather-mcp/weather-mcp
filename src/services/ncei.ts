@@ -437,7 +437,8 @@ export class NCEIService {
 
     if (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT') {
       // Only the checked transport code rides along (as causeCode), never the axios error
-      // itself: its text and config can carry the request URL, and the token is in the query.
+      // itself: its text and config can carry request details (the URL, and the
+      // `token` request header that carries the CDO token).
       throw new ServiceUnavailableError('NCEI', 'Request timed out', Object.assign(new Error(), { code: e.code }));
     }
 

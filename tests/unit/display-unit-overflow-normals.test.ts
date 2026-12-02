@@ -144,6 +144,7 @@ describe('getRecordsLine display-unit overflow', () => {
     const line = await getRecordsLine(acis(1e308, 49), 47.6, -122.3, 8, 12, IMPERIAL_PREFERENCES);
     expect(line).toBeDefined();
     expectNoNonFinite(line!);
+    expect(line).toContain('High 1e+308°F (1977)');
     expect(line).toContain('Low 49°F (1953)');
   });
 });

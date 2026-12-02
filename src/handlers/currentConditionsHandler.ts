@@ -721,19 +721,27 @@ async function formatNOAACurrentConditions(
     );
   }
 
-  // 24-hour temperature range
+  // 24-hour temperature range. A side whose display value overflows is
+  // omitted like an absent one; the line goes when neither side survives.
   const max24F = props.maxTemperatureLast24Hours ? convertToFahrenheit(props.maxTemperatureLast24Hours.value, props.maxTemperatureLast24Hours.unitCode) : null;
   const min24F = props.minTemperatureLast24Hours ? convertToFahrenheit(props.minTemperatureLast24Hours.value, props.minTemperatureLast24Hours.unitCode) : null;
-  if (max24F !== null || min24F !== null) {
+  const max24Shown =
+    max24F !== null ? displayableTemperatureQV(props.maxTemperatureLast24Hours, prefs) : undefined;
+  const min24Shown =
+    min24F !== null ? displayableTemperatureQV(props.minTemperatureLast24Hours, prefs) : undefined;
+  if (max24Shown !== undefined || min24Shown !== undefined) {
     let range = `**24-Hour Range:**`;
-    if (max24F !== null) range += ` High ${formatTemperatureQV(props.maxTemperatureLast24Hours, prefs)}`;
-    if (max24F !== null && min24F !== null) range += ` /`;
-    if (min24F !== null) range += ` Low ${formatTemperatureQV(props.minTemperatureLast24Hours, prefs)}`;
+    if (max24Shown !== undefined) range += ` High ${formatTemperatureQV(max24Shown, prefs)}`;
+    if (max24Shown !== undefined && min24Shown !== undefined) range += ` /`;
+    if (min24Shown !== undefined) range += ` Low ${formatTemperatureQV(min24Shown, prefs)}`;
     output += `${range}\n`;
   }
 
-  if (props.dewpoint.value !== null) {
-    output += `**Dewpoint:** ${formatTemperatureQV(props.dewpoint, prefs)}\n`;
+  // A dew point whose display value overflows takes the null form: no line.
+  const dewpointShown =
+    props.dewpoint.value !== null ? displayableTemperatureQV(props.dewpoint, prefs) : undefined;
+  if (dewpointShown !== undefined) {
+    output += `**Dewpoint:** ${formatTemperatureQV(dewpointShown, prefs)}\n`;
   }
 
   if (props.relativeHumidity.value !== null) {
@@ -1609,9 +1617,12 @@ async function formatMetarCurrentConditions(
     const tempText = temperatureFromCText(obs.temp, prefs);
     if (tempText !== null) {
       const extras: string[] = [];
-      if (obs.dewp != null && Number.isFinite(obs.dewp)) {
-        if (dewpText !== null) extras.push(`dew point ${dewpText}`);
-        extras.push(`humidity ${relativeHumidityFromDewpoint(obs.temp, obs.dewp)}%`);
+      // Humidity only beside a shown dew point, and only when it is finite: two
+      // huge operands make the Magnus formula Inf / Inf.
+      if (obs.dewp != null && Number.isFinite(obs.dewp) && dewpText !== null) {
+        extras.push(`dew point ${dewpText}`);
+        const humidity = finiteOrNull(relativeHumidityFromDewpoint(obs.temp, obs.dewp));
+        if (humidity !== null) extras.push(`humidity ${humidity}%`);
       }
       output += `**Temperature:** ${tempText}`;
       output += extras.length > 0 ? ` (${extras.join(', ')})\n` : `\n`;

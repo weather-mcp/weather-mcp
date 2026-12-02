@@ -104,5 +104,7 @@ describe('SNOTEL metric overflow', () => {
     const text = render(site({ swe: { value: M, median: 20 } }), imperial);
     expect(text).toContain('## Mountain Snowpack (SNOTEL)');
     noOverflowWords(text.replace(/% of median.*/, ''));
+    const main = text.split('\n').find((l) => l.includes('snow water equivalent')) ?? '';
+    expect(main).toContain('snow water equivalent 1.7976931348623157e+308 in on ');
   });
 });

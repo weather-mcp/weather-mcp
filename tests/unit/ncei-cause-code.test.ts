@@ -1,8 +1,9 @@
 /**
  * The NCEI mapper keeps the checked transport code as `causeCode` on the
  * ServiceUnavailableError it throws, and chains nothing else from the axios
- * error: its text and stack can carry the request URL, and the token rides
- * the query string.
+ * error: its text and config can carry request details — the URL, and the
+ * `token` request header that carries the CDO token. The synthetic error text
+ * below carries both, so the assertions catch either leaking.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -25,7 +26,7 @@ import { NCEIService } from '../../src/services/ncei.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 
 const FIXTURE_TOKEN = 'tk-ncei-hyg-7731';
-const URL_TEXT = `https://www.ncei.noaa.gov/cdo-web/api/v2/data?token=${FIXTURE_TOKEN}`;
+const REQUEST_TEXT = `GET https://www.ncei.noaa.gov/cdo-web/api/v2/data (header token: ${FIXTURE_TOKEN})`;
 
 type Interceptor = (error: unknown) => Promise<never>;
 
@@ -36,7 +37,7 @@ beforeEach(() => {
 async function mapped(code: string): Promise<ServiceUnavailableError> {
   new NCEIService({ token: FIXTURE_TOKEN });
   const onRejected = mockUse.mock.calls[mockUse.mock.calls.length - 1][1] as Interceptor;
-  const axiosShaped = Object.assign(new Error(`${code} ${URL_TEXT}`), { code });
+  const axiosShaped = Object.assign(new Error(`${code} ${REQUEST_TEXT}`), { code });
   return onRejected(axiosShaped).then(
     () => { throw new Error('expected a rejection'); },
     (error: unknown) => error as ServiceUnavailableError
