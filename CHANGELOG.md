@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.5] - 2026-12-02
+
 A composited map (`composite: true` on `get_weather_imagery`) could keep failing for up to a day after NASA's tile service sent one damaged map tile, because the damaged tile was cached and reused. A satellite composite also hid every kind of outline failure behind an image without coastlines, including failures that mean something is wrong on our side. This release stops caching damaged tiles and gives the satellite composite the same outline rule as the radar composite.
 
 ### Fixed
@@ -3021,7 +3023,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.5...HEAD
+[1.54.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.4...v1.54.5
 [1.54.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.3...v1.54.4
 [1.54.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.2...v1.54.3
 [1.54.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.1...v1.54.2
