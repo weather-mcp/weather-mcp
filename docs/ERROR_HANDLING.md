@@ -232,8 +232,9 @@ below are what you see when that fallback does not apply or does not help:
   for `Open-Meteo response too large` and `Open-Meteo returned status 3xx`
   (see [Response Too Large](#response-too-large)): neither is retried, and
   neither falls back to MET Norway. The one exception is a failure that arrives
-  after MET Norway has already started at the 8-second point: then MET Norway's
-  answer is served if it has one, whatever the failure was.
+  in the last 8 seconds of the tool's time budget: MET Norway starts then if it
+  has not already, and its answer is served if it has one, whatever the failure
+  was.
 - **MET Norway also failed.** The **original Open-Meteo error** is what
   propagates — MET Norway's own message never surfaces.
 - **You asked for the 15-minute nowcast (`granularity: "minutely"`).** MET

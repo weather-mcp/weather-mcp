@@ -45,7 +45,7 @@ import type {
   PointsResponse,
 } from '../../src/types/noaa.js';
 import type { MetnoDailyAggregate, MetnoDailyForecast } from '../../src/utils/metnoParse.js';
-import { DataNotFoundError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -1025,6 +1025,199 @@ describe('handoff outcome — include_discussion', () => {
     expectNoteUnderHeading(text, NOAA_SLOW_METNO_FALLBACK_NOTE);
     expect(text).toContain('## Forecast discussion (NWS)');
     expect(text).toContain(DISCUSSION_OFFICE_UNAVAILABLE_LINE);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Case 15: a primary failure at or under the reserve waits on met.no (diff-review codex-DR-1)
+// ---------------------------------------------------------------------------
+
+describe('handoff outcome — a primary failure at or under the reserve (diff-review codex-DR-1)', () => {
+  /** A permanent (non-retryable) Open-Meteo error: the early path never answers it. */
+  function openMeteoPermanent(): InvalidLocationError {
+    return new InvalidLocationError('OpenMeteo', 'Open-Meteo rejected the request');
+  }
+
+  /** NOAA `/points` answers at once and the forecast request rejects at once, with no timer. */
+  function noaaRejectsAtOnce(h: Harness, error: Error): void {
+    h.noaa.getPointData.mockImplementation(async () => {
+      h.seen.noaaPoints.push(remainingToolBudgetMs());
+      return seattlePoints();
+    });
+    h.noaa.getForecast.mockImplementation(async () => {
+      h.seen.noaaForecast.push(remainingToolBudgetMs());
+      throw error;
+    });
+  }
+
+  /** Open-Meteo rejects at once, with no timer. */
+  function openMeteoRejectsAtOnce(h: Harness, error: Error): void {
+    h.openMeteo.getForecast.mockImplementation(async () => {
+      h.seen.openMeteo.push(remainingToolBudgetMs());
+      throw error;
+    });
+  }
+
+  /**
+   * The call with the budget clock frozen at `left` ms remaining (the review's
+   * probe shape). The budget measures from its own start, so the clock reads 0
+   * when the run opens, then jumps and holds. The primary's rejection is a
+   * microtask, so it lands before any timer callback, 0 ms included.
+   */
+  function forecastWithLeft(
+    h: Harness,
+    left: number,
+    args: Record<string, unknown>
+  ): Promise<Settled<ForecastResultShape>> {
+    let t = 0;
+    return drive(h, () =>
+      runWithToolBudget(
+        BUDGET,
+        () => {
+          t = BUDGET - left;
+          return callForecast(h, args);
+        },
+        { now: () => t }
+      )
+    );
+  }
+
+  it('case 15a: an immediate NOAA 503 with 6 s left → met.no serves under the slow-NOAA note; one handoff warn', async () => {
+    const h = buildHarness();
+    noaaRejectsAtOnce(h, noaa503());
+    const warnSpy = vi.spyOn(logger, 'warn');
+
+    const text = textOf(await forecastWithLeft(h, 6_000, { ...SEATTLE }));
+
+    expect(h.seen.metno).toEqual([6_000]);
+    expectNoteUnderHeading(text, NOAA_SLOW_METNO_FALLBACK_NOTE);
+    expect(text).toContain(METNO_ATTRIBUTION);
+    const slow = warnsWith(warnSpy, NOAA_SLOW_WARN);
+    expect(slow).toHaveLength(1);
+    expect(slow[0]?.[1]).toEqual({ lat: 47.61, lon: -122.33, fallback: true, handoff: true });
+    expect(warnsWith(warnSpy, 'fell back to MET Norway')).toHaveLength(1);
+  });
+
+  it('case 15b: an immediate NOAA 503 with 6 s left and met.no failing → the NOAA error propagates', async () => {
+    const h = buildHarness();
+    const noaaError = noaa503();
+    noaaRejectsAtOnce(h, noaaError);
+    metnoFailsAfter(h, 100);
+
+    const settled = await forecastWithLeft(h, 6_000, { ...SEATTLE });
+
+    expect(settled.error).toBe(noaaError);
+    expect(h.metno.getForecast).toHaveBeenCalledTimes(1);
+  });
+
+  it('case 15c: an immediate permanent Open-Meteo error with 6 s left → met.no serves under the Open-Meteo note; one handoff warn', async () => {
+    const h = buildHarness();
+    openMeteoRejectsAtOnce(h, openMeteoPermanent());
+    const warnSpy = vi.spyOn(logger, 'warn');
+
+    const text = textOf(await forecastWithLeft(h, 6_000, { ...PARIS }));
+
+    expect(h.seen.metno).toEqual([6_000]);
+    expectNoteUnderHeading(text, METNO_FALLBACK_NOTE);
+    expect(text).toContain(METNO_ATTRIBUTION);
+    const slow = warnsWith(warnSpy, OPENMETEO_SLOW_WARN);
+    expect(slow).toHaveLength(1);
+    expect(slow[0]?.[1]).toEqual({ lat: 48.86, lon: 2.35, fallback: true, handoff: true });
+    expect(warnsWith(warnSpy, 'fell back to MET Norway')).toHaveLength(1);
+  });
+
+  it('case 15d: an immediate permanent Open-Meteo error with 6 s left and met.no failing → the Open-Meteo error propagates', async () => {
+    const h = buildHarness();
+    const omError = openMeteoPermanent();
+    openMeteoRejectsAtOnce(h, omError);
+    metnoFailsAfter(h, 100);
+
+    const settled = await forecastWithLeft(h, 6_000, { ...PARIS });
+
+    expect(settled.error).toBe(omError);
+    expect(h.metno.getForecast).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['NOAA 503', SEATTLE, (h: Harness, e: Error) => noaaRejectsAtOnce(h, e), noaa503],
+    ['permanent Open-Meteo error', PARIS, (h: Harness, e: Error) => openMeteoRejectsAtOnce(h, e), openMeteoPermanent],
+  ] as const)('case 15e: control — an immediate %s with 8,001 ms left propagates; met.no never called', async (_label, point, arrange, makeError) => {
+    const h = buildHarness();
+    const error = makeError();
+    arrange(h, error);
+
+    const settled = await forecastWithLeft(h, 8_001, { ...point });
+
+    expect(settled.error).toBe(error);
+    expect(h.metno.getForecast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [8_002, false],
+    [8_001, false],
+    [8_000, true],
+    [7_999, true],
+    [7_998, true],
+  ] as const)('case 15f: frozen clock, %i ms left, immediate NOAA 503 → handed off: %s', async (left, handedOff) => {
+    const h = buildHarness();
+    const noaaError = noaa503();
+    noaaRejectsAtOnce(h, noaaError);
+
+    const settled = await forecastWithLeft(h, left, { ...SEATTLE });
+
+    if (handedOff) {
+      expect(h.seen.metno).toEqual([left]);
+      expectNoteUnderHeading(textOf(settled), NOAA_SLOW_METNO_FALLBACK_NOTE);
+    } else {
+      expect(settled.error).toBe(noaaError);
+      expect(h.metno.getForecast).not.toHaveBeenCalled();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Case 16: Open-Meteo's core forecast commits the race too (diff-review codex-DR-2)
+// ---------------------------------------------------------------------------
+
+describe('handoff outcome — the Open-Meteo core forecast commits the race (diff-review codex-DR-2)', () => {
+  /** Open-Meteo's climate normals (the `include_normals` garnish) answer (reject) after `ms`. */
+  function openMeteoNormalsAfter(h: Harness, ms: number): AsyncMock {
+    const normals = asyncMock(async () => {
+      await sleep(ms);
+      throw new Error('normals not configured for this fixture');
+    });
+    (h.openMeteo as unknown as { getClimateNormals: AsyncMock }).getClimateNormals = normals;
+    return normals;
+  }
+
+  it('case 16: Paris — Open-Meteo core at 46 s, normals pending until 52 s → the Open-Meteo forecast is served and met.no is never called', async () => {
+    const h = buildHarness();
+    openMeteoAnswersAfter(h, 46_000);
+    const normals = openMeteoNormalsAfter(h, 6_000);
+
+    const settled = await forecast(h, { ...PARIS, include_normals: true });
+    const text = textOf(settled);
+
+    expect(normals).toHaveBeenCalledTimes(1);
+    expect(settled.at).toBe(52_000);
+    expect(text).toContain('**Timezone:** Europe/Paris');
+    expect(text).toContain('*Data source: Open-Meteo');
+    expect(text).not.toContain('MET Norway');
+    expect(h.metno.getForecast).not.toHaveBeenCalled();
+  });
+
+  it('case 16 variant: Open-Meteo core at 47.5 s, met.no started at 47 s answers at 47.6 s → Open-Meteo is still served', async () => {
+    const h = buildHarness();
+    openMeteoAnswersAfter(h, 47_500);
+    openMeteoNormalsAfter(h, 4_500);
+
+    const settled = await forecast(h, { ...PARIS, include_normals: true });
+    const text = textOf(settled);
+
+    expect(h.seen.metno).toEqual([RESERVE]);
+    expect(settled.at).toBe(52_000);
+    expect(text).toContain('**Timezone:** Europe/Paris');
+    expect(text).not.toContain('MET Norway');
   });
 });
 

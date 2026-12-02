@@ -1460,7 +1460,9 @@ const HANDOFF_STAGE_NOTES: Record<HandoffStage, string> = {
  * 1. The chain resolves first: it is served; a pending met.no is ignored.
  * 2. A timer-started met.no answers while the core is pending: met.no is served.
  * 3. The chain rejects: a timer-started met.no is awaited; it serves, or the
- *    **chain's** error propagates. Without a timer start the chain's error
+ *    **chain's** error propagates. A rejection that lands at or past the
+ *    handoff instant before the timer callback has run starts met.no itself,
+ *    as the timer would have. Before that instant the chain's error
  *    propagates at once (the contract before the handoff point).
  * 4. A timer-started met.no fails: the chain's outcome is final.
  * 5. The core resolved before met.no answered: the chain is served.
@@ -1545,6 +1547,20 @@ async function runWithMetnoHandoff(
         },
         (error: unknown) => {
           if (settled) return;
+          // Past the handoff instant, but ahead of a due (or 0 ms) timer
+          // callback: the rejection is a microtask and can land first. The
+          // monotonic remainder, not the timer, says which side of the handoff
+          // point this is (diff-review codex-DR-1). The flag write and the
+          // start are one synchronous run with the timer's (G20).
+          if (!startedByTimer && !metnoPromise) {
+            const remaining = remainingToolBudgetMs();
+            if (remaining !== undefined && remaining <= METNO_BUDGET_RESERVE_MS) {
+              clearTimer();
+              startedByTimer = true;
+              // Rule 3 below awaits it; `start()` carries its own rejection handler.
+              void handoff.start();
+            }
+          }
           if (!startedByTimer) {
             settled = true;
             reject(error);
