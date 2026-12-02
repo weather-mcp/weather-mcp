@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A converted value could render as `Infinity` when an upstream sent a corrupt number near the top of the numeric range, in several weather lines and the climate-normals section. Each of those places now leaves out the value it cannot show and keeps the rest. Real data renders exactly as before. This release also stops one log line from recording NCEI's own error text.
+
 ### Fixed
 
 - **A huge but finite upstream value no longer prints `Infinity` after a unit conversion.** Some conversions multiply, so a corrupt value near the top of the number range could render as `Infinity` or `-Infinity` once shown in your units. Each affected place now leaves that one value out and keeps the rest. These are the frostbite and heat-stress lines in current conditions and the forecast; the station `Temperature:`, `Feels Like`, dew-point and 24-hour range values in current conditions (NOAA and METAR), where an unshowable temperature reads `N/A`; the SNOTEL snowpack values; the climate-normal lines and the US temperature records line under `include_normals`. A keyed NCEI normals station whose values cannot be rounded is skipped for the next station, or for the Open-Meteo normals. Real data renders exactly as before.
