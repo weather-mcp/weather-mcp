@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A forecast that NOAA or Open-Meteo answers only in the last seconds of the tool's time budget is no longer cut.** On `get_forecast` with `source: "auto"` (and the forecast section of `get_weather_summary`), MET Norway now starts beside the slow forecast 8 seconds before the budget ends, and the first forecast wins, so a late NOAA or Open-Meteo forecast is served again when MET Norway is down. A NOAA or Open-Meteo failure in those last seconds now waits on MET Norway rather than returning an error at once. (`src/handlers/forecastHandler.ts`, `src/utils/toolBudget.ts`)
+
 ## [1.54.12] - 2026-12-02
 
 When NOAA recognised a US location but its list of nearby weather stations then failed, current conditions and recent history told you NOAA does not cover the location, which was false. They still answer from Open-Meteo, and the note now says NOAA could not provide its observations.

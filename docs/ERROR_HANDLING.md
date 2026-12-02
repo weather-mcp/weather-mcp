@@ -48,9 +48,9 @@ statement that no snow or ice is forecast.
 All the requests of one tool call share one budget of `max(API_TIMEOUT_MS, 55 s)`,
 counted from the moment the tool is called. This is 55 seconds at the default,
 under the 60 seconds an MCP client usually waits. A request gets the smaller of
-its own timeout and what is left. `get_forecast` on `auto` is the one exception:
-its NOAA and Open-Meteo attempts end 8 seconds early, so MET Norway can still
-answer in the time that remains (see
+its own timeout and what is left. `get_forecast` on `auto` adds one step: if
+its NOAA or Open-Meteo forecast has not arrived 8 seconds before the budget
+ends, MET Norway starts then and runs beside it, and the first forecast wins (see
 [Open-Meteo API Errors](#open-meteo-api-errors)). Once the budget is spent, each further request
 fails at once with that service's timed-out message, the same text as a request
 that timed out on its own, because at the tool's level it did. For example, behind
@@ -148,13 +148,14 @@ For more information:
 You see this message for every failure to connect: an unreachable host or
 network, a refused or dropped connection, or a temporary DNS failure. It comes
 after the retries described at the top of this section. A request that reaches
-its deadline shows the same message without a retry. For `get_forecast` on `auto`, a NOAA
-forecast that is still loading when the last 8 seconds of the tool's time budget start is
-answered by MET Norway instead, with the note `NOAA did not answer in time; showing MET Norway
-model data instead.` A NOAA timeout earlier in the call, or a MET Norway failure after it,
-shows this message. Possible causes are a problem with your own
-internet connection or DNS, or an outage at NOAA. Check your connection, then
-the planned-outages page: https://weather-gov.github.io/api/planned-outages
+its deadline shows the same message without a retry. For `get_forecast` on `auto`, if a NOAA
+forecast is still loading when the last 8 seconds of the tool's time budget start, MET Norway
+starts beside it. NOAA is not cut: the first forecast wins, and a MET Norway answer carries the
+note `NOAA did not answer in time; showing MET Norway model data instead.` A NOAA failure after
+that point waits on MET Norway rather than showing this message at once. A NOAA timeout earlier
+in the call still shows this message, and so does a NOAA failure when MET Norway fails too.
+Possible causes are a problem with your own internet connection or DNS, or an outage at
+NOAA. Check your connection, then the planned-outages page: https://weather-gov.github.io/api/planned-outages
 
 `include_fire_weather` on `get_current_conditions` is an optional section. If its
 gridpoint fetch fails, the section reads `Fire weather data could not be retrieved
@@ -214,11 +215,11 @@ logged once to stderr with the error class only.
 Open-Meteo failure — a 5xx, a rate limit, a timeout, or a network failure, after
 its own retries are spent — is answered by MET Norway instead, and you get a
 forecast rather than an error. A request that reaches its deadline is not retried, and a
-connection that times out while it opens is retried first. On `auto`, the Open-Meteo attempt
-ends 8 seconds before the tool's time budget does, so MET Norway still has the last part of it
-when time remains for the forecast section: usually those 8 seconds, and at least about 4 seconds
-when a retry pause runs past the cut. In `get_weather_summary`, an earlier section can
-spend the budget first; the reserve does not share time out across sections. The messages
+connection that times out while it opens is retried first. On `auto`, if Open-Meteo has not
+produced its forecast 8 seconds before the tool's time budget ends, MET Norway starts beside it
+and the first forecast wins; Open-Meteo is not cut, so a late Open-Meteo forecast is still served
+when MET Norway fails. In `get_weather_summary`, an earlier section can
+spend the budget first; the handoff does not share time out across sections. The messages
 below are what you see when that fallback does not apply or does not help:
 
 - **Another tool asked.** Only `get_forecast` (and the forecast section of
@@ -227,10 +228,12 @@ below are what you see when that fallback does not apply or does not help:
 - **You forced `source: "openmeteo"`.** Naming the authority means the error
   propagates; the server does not substitute a different one behind your back.
 - **The failure is permanent, not transient.** A 400 on a bad coordinate is
-  ours to fix, not an outage, so it is never retried elsewhere. The same holds
+  ours to fix, not an outage, so it is not retried elsewhere. The same holds
   for `Open-Meteo response too large` and `Open-Meteo returned status 3xx`
   (see [Response Too Large](#response-too-large)): neither is retried, and
-  neither falls back to MET Norway.
+  neither falls back to MET Norway. The one exception is a failure that arrives
+  after MET Norway has already started at the 8-second point: then MET Norway's
+  answer is served if it has one, whatever the failure was.
 - **MET Norway also failed.** The **original Open-Meteo error** is what
   propagates — MET Norway's own message never surfaces.
 - **You asked for the 15-minute nowcast (`granularity: "minutely"`).** MET

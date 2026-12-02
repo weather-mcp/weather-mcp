@@ -606,7 +606,7 @@ export async function handleGetForecast(
 
   // Use NOAA for US locations or if explicitly requested
   let result: { content: Array<{ type: string; text: string }> };
-  // True when MET Norway, handed the forecast at the reserve point, answered first.
+  // True when MET Norway, handed the forecast at the handoff point, answered first.
   let metnoHandoffWon = false;
   try {
     if (granularity === 'seasonal') {
@@ -658,7 +658,7 @@ export async function handleGetForecast(
       );
     } else if (useNOAA) {
       // On `auto` with met.no wired, MET Norway is handed the forecast at the
-      // reserve point while this chain keeps running; the first core forecast
+      // handoff point while this chain keeps running; the first core forecast
       // wins (design §2, `runWithMetnoHandoff`). Before that point every guard
       // below keeps its contract.
       const outcome = await runAutoForecastChain({
@@ -763,7 +763,7 @@ export async function handleGetForecast(
       metnoHandoffWon = outcome.metnoStage !== undefined;
     } else {
       // Use Open-Meteo for international locations. MET Norway is handed the
-      // forecast at the reserve point as on the NOAA arm (design §2).
+      // forecast at the handoff point as on the NOAA arm (design §2).
       const outcome = await runAutoForecastChain({
         requestedSource,
         metnoService,
@@ -1446,7 +1446,7 @@ const HANDOFF_STAGE_NOTES: Record<HandoffStage, string> = {
 
 /**
  * Run the primary chain of an `auto` forecast with MET Norway handed the
- * forecast at the reserve point (design §1-§2,
+ * forecast at the handoff point (design §1-§2,
  * `.devdocs/plan-forecast-metno-hedged-handoff.md`).
  *
  * One ref'd timer (G114) is armed here, before the chain's first await, for

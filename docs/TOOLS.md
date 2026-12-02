@@ -86,18 +86,22 @@ propagating it. The first two answer **opposite** questions:
 | branch | fires when | answered by |
 |---|---|---|
 | NOAA -> Open-Meteo | NOAA says it does not cover this point (a 404 or other 4xx) — a permanent rejection, and the US routing box overruns the border, so Toronto and Vancouver land here; or the point resolved at NOAA and the NOAA forecast request (daily or hourly) then fails with a 404 or other 4xx | Open-Meteo, with a note saying so. After a coverage rejection the note says NOAA does not cover this location; after a forecast-request failure it says `NOAA could not provide its forecast for this location; showing Open-Meteo model data instead.` and makes no coverage claim |
-| Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a request that reaches its deadline is not retried, and a connection that times out while it opens is retried first). On `auto`, Open-Meteo's attempt, and NOAA's ahead of it, ends 8 seconds before the tool's time budget, so MET Norway gets the last part of it when time remains for the forecast section: usually those 8 seconds, and at least about 4 seconds when a retry pause runs past the cut. A NOAA or Open-Meteo answer that would only have arrived in that last part is cut, so if MET Norway then fails too, the call returns an error where it previously answered late. It also applies after a NOAA rejection, so a border city such as Toronto is covered | MET Norway Locationforecast, with a note saying so; after a NOAA rejection, one note names both steps (after a NOAA forecast-request failure, that note says NOAA could not provide its forecast, not that it does not cover the point) |
-| NOAA -> MET Norway | On `auto`, a NOAA forecast is still loading when those last 8 seconds start, for example a slow first lookup of the point followed by a slow forecast request. A NOAA timeout earlier in the call still returns the NOAA error | MET Norway Locationforecast, with the note `NOAA did not answer in time; showing MET Norway model data instead.` If MET Norway also fails, you see the NOAA error |
+| Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a request that reaches its deadline is not retried, and a connection that times out while it opens is retried first). Also, on `auto`, Open-Meteo has not produced its forecast 8 seconds before the tool's time budget ends: MET Norway then starts beside it and the first forecast wins. Open-Meteo is not cut, so if MET Norway fails, a late Open-Meteo forecast is still served. Once MET Norway has started this way, any Open-Meteo failure waits on it. It also applies after a NOAA rejection, so a border city such as Toronto is covered | MET Norway Locationforecast, with a note saying so; after a NOAA rejection, one note names both steps (after a NOAA forecast-request failure, that note says NOAA could not provide its forecast, not that it does not cover the point) |
+| NOAA -> MET Norway | On `auto`, a NOAA forecast is still loading when the last 8 seconds of the tool's time budget start, for example a slow first lookup of the point followed by a slow forecast request; or NOAA fails after that point. MET Norway starts beside NOAA, and NOAA is not cut. A NOAA timeout or failure earlier in the call still returns the NOAA error | MET Norway Locationforecast, with the note `NOAA did not answer in time; showing MET Norway model data instead.`, if it answers first. If MET Norway fails, you get NOAA's forecast when it arrives, or the NOAA error |
 
 The second branch is new in v1.30.0 and has three properties worth stating
 plainly:
 
-- **It fires only on a transient failure, and only on `auto`.** An Open-Meteo
-  400 means a bad coordinate or a bug on our side, and falling back there would
-  hide that defect permanently, so a 400 still propagates. So do an answer over
-  the server's size limit (`Open-Meteo response too large`) and a redirect
-  (`Open-Meteo returned status 3xx`): neither is transient. A forced
-  `source: "openmeteo"` also still propagates, because you named that authority.
+- **It fires only on `auto`, and before the last 8 seconds only on a transient
+  failure.** An Open-Meteo 400 means a bad coordinate or a bug on our side, and
+  falling back there would hide that defect permanently, so a 400 still
+  propagates. So do an answer over the server's size limit (`Open-Meteo response
+  too large`) and a redirect (`Open-Meteo returned status 3xx`): neither is
+  transient. The exception is a failure that arrives after MET Norway has
+  started at the 8-second point: whatever its kind, MET Norway's answer is
+  served if it has one, and the original error shows only when MET Norway fails
+  too. A forced `source: "openmeteo"` still propagates, because you named that
+  authority.
 - **MET Norway's horizon is shorter.** It publishes about nine days against
   Open-Meteo's sixteen, so a `days: 14` request answered by the fallback renders
   nine days **and a line saying it served nine of the fourteen requested**. It
@@ -110,7 +114,7 @@ plainly:
 If MET Norway also fails, the **original Open-Meteo error** is what you see. No
 forecast is fabricated and no empty-but-cheerful response is returned. The same
 fallback applies to the `forecast` section of `get_weather_summary`, which routes
-through this handler. The 8-second reserve does not share time out across the
+through this handler. The 8-second handoff does not share time out across the
 summary's sections: an earlier section can spend the budget before the forecast
 section starts.
 
