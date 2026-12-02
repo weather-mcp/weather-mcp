@@ -58,17 +58,43 @@ jobs:
         run: npm test
 
       # The shipped tree only (--omit=dev), at the project's stated bar (high).
-      # It runs here, while everything is still reversible, and prepublishOnly
-      # runs it again inside `npm publish` below for the workstation path, so CI
-      # audits twice by design. There is no bypass: a blocked publish is a
+      # It runs here, while everything is still reversible. The job publishes a
+      # packed tarball, which runs no lifecycle script, so this step is the
+      # publish path's only audit; prepublishOnly still audits a workstation
+      # directory publish. There is no bypass: a blocked publish is a
       # decision to make in the open (CHANGELOG ### Security), not a flag.
       - name: Audit shipped dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      # Install the packed tarball into an empty project and check both entries start.
-      # After Build, before publish: a tarball that cannot start never reaches npm.
+      # This is the one `npm pack` in the job. The smoke checks this file and the
+      # publish uploads it, so the bytes npm signs are the bytes that were smoked.
+      # shell: bash gives `-eo pipefail`, so a failed openssl cannot export a bare `sha512-`.
+      - name: Pack
+        id: pack
+        shell: bash
+        run: |
+          DEST="$RUNNER_TEMP/package"
+          mkdir -p "$DEST"
+          npm pack --pack-destination "$DEST" --silent >/dev/null
+          shopt -s nullglob
+          TARBALLS=("$DEST"/*.tgz)
+          shopt -u nullglob
+          if [ "${#TARBALLS[@]}" -ne 1 ]; then
+            echo "::error::Pack: expected exactly one tarball, found ${#TARBALLS[@]}"
+            exit 1
+          fi
+          INTEGRITY="sha512-$(openssl dgst -sha512 -binary "${TARBALLS[0]}" | base64 -w0)"
+          echo "Packed ${TARBALLS[0]} (${INTEGRITY})"
+          echo "tarball=${TARBALLS[0]}" >> "$GITHUB_OUTPUT"
+          echo "integrity=${INTEGRITY}" >> "$GITHUB_OUTPUT"
+
+      # Install the Pack output into an empty project and check both entries start.
+      # It smokes the file that Publish uploads, so a tarball that cannot start
+      # never reaches npm, by construction.
       - name: Tarball smoke
-        run: ./scripts/smoke-tarball.sh
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: ./scripts/smoke-tarball.sh "$TARBALL"
 
       - name: Skip if version already published
         id: check
@@ -84,12 +110,19 @@ jobs:
       # Auth via npm Trusted Publishing (OIDC) — no token/secret needed.
       # Configured at npmjs.com package settings: repo weather-mcp/weather-mcp,
       # workflow publish.yml. Provenance is generated automatically.
+      # A tarball publish runs no lifecycle script (npm@11.21.3 lib/commands/publish.js:100),
+      # so nothing is rebuilt after the smoke; OIDC and provenance take the same path (:147).
       - name: Publish to npm
         if: steps.check.outputs.already_published == 'false'
-        run: npm publish --access public
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: npm publish "$TARBALL" --access public
 
       - name: Verify publication
         if: steps.check.outputs.already_published == 'false'
+        shell: bash
+        env:
+          EXPECTED_INTEGRITY: ${{ steps.pack.outputs.integrity }}
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
           # npm accepts the tarball before the registry serves it. Measured across
@@ -97,11 +130,23 @@ jobs:
           # 40 x 15s puts the last probe at ~600s, 2.4x the worst observed lag.
           ATTEMPTS="${NPM_VERIFY_ATTEMPTS:-40}"
           INTERVAL="${NPM_VERIFY_INTERVAL_S:-15}"
+          SEEN_VERSION=0
           for i in $(seq 1 "$ATTEMPTS"); do
             PUBLISHED=$(npm view "@dangahagan/weather-mcp@${PKG_VERSION}" version 2>/dev/null || true)
             if [ "$PUBLISHED" = "$PKG_VERSION" ]; then
-              echo "npm now serves: ${PUBLISHED}"
-              exit 0
+              # Ask for dist.integrity alone: two fields print `key = 'value'` lines.
+              # An empty answer is "not visible yet". A mismatch is not "npm is slow";
+              # it is the defect this step exists to catch.
+              SERVED=$(npm view "@dangahagan/weather-mcp@${PKG_VERSION}" dist.integrity 2>/dev/null || true)
+              if [ -n "$SERVED" ]; then
+                if [ "$SERVED" = "$EXPECTED_INTEGRITY" ]; then
+                  echo "npm now serves: ${PUBLISHED}, integrity ${SERVED} (matches Pack)"
+                  exit 0
+                fi
+                echo "::error::npm serves v${PKG_VERSION} with integrity ${SERVED}, but the smoked tarball is ${EXPECTED_INTEGRITY}"
+                exit 1
+              fi
+              SEEN_VERSION=1
             fi
             echo "Attempt $i/$ATTEMPTS: not visible yet"
             if [ "$i" -lt "$ATTEMPTS" ]; then
@@ -110,6 +155,13 @@ jobs:
           done
           # Exhaustion is not evidence of failure: the poller cannot tell "npm is
           # slow" from "npm dropped it". Publish succeeded, so warn and exit 0.
+          if [ "$SEEN_VERSION" = 1 ]; then
+            # The version was visible but its integrity never read: say that, and give the exact check.
+            MSG="v${PKG_VERSION} is visible on npm, but its dist.integrity could not be read after ${ATTEMPTS} probes over $((ATTEMPTS * INTERVAL))s, so the published bytes are unconfirmed. Check with: npm view @dangahagan/weather-mcp@${PKG_VERSION} dist.integrity - it should be ${EXPECTED_INTEGRITY}. Do not re-run this workflow and do not npm publish by hand."
+            echo "::warning::${MSG}"
+            echo "⚠️ ${MSG}" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           JQ_FILTER='.["dist-tags"].latest'
           MSG="v${PKG_VERSION} was accepted by npm but is not retrievable yet after ${ATTEMPTS} probes over $((ATTEMPTS * INTERVAL))s. The publish step succeeded, so the tarball is signed and propagating. Confirm with: curl -s https://registry.npmjs.org/@dangahagan/weather-mcp | jq -r '${JQ_FILTER}' - do not re-run this workflow and do not npm publish by hand."
           echo "::warning::${MSG}"
