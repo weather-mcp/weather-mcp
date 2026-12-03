@@ -228,18 +228,19 @@ describe('handleGetHistoricalWeather — same-day NOAA window (N3)', () => {
     expect(end.getTime()).toBeGreaterThan(start.getTime());
   });
 
-  it('leaves an explicit datetime end untouched', async () => {
+  it('refuses a datetime end_date before any request', async () => {
     const fakes = buildFakes();
     const day = recentDate(1);
-    const explicitEnd = `${day}T12:00:00Z`;
 
-    await callHistorical(
-      { ...SEATTLE, start_date: `${day}T00:00:00Z`, end_date: explicitEnd },
-      fakes
-    );
+    await expect(
+      callHistorical(
+        { ...SEATTLE, start_date: day, end_date: `${day}T12:00:00Z` },
+        fakes
+      )
+    ).rejects.toThrow(/use YYYY-MM-DD/);
 
-    const { end } = noaaWindow(fakes);
-    expect(end.getTime()).toBe(new Date(explicitEnd).getTime());
+    expect(fakes.noaa.getHistoricalObservations).not.toHaveBeenCalled();
+    expect(fakes.openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
   });
 });
 
@@ -267,7 +268,7 @@ describe('handleGetHistoricalWeather — early-end note on NOAA recent path (F2)
     });
 
     const result = await callHistorical(
-      { ...SEATTLE, start_date: '2026-08-10T00:00:00Z', end_date: '2026-08-13T12:00:00Z' },
+      { ...SEATTLE, start_date: '2026-08-10', end_date: '2026-08-13' },
       fakes
     );
     const text = textOf(result);
@@ -296,7 +297,7 @@ describe('handleGetHistoricalWeather — early-end note on NOAA recent path (F2)
     });
 
     const result = await callHistorical(
-      { ...SEATTLE, start_date: '2026-08-09T00:00:00Z', end_date: '2026-08-13T12:00:00Z' },
+      { ...SEATTLE, start_date: '2026-08-09', end_date: '2026-08-13' },
       fakes
     );
     const text = textOf(result);
@@ -322,7 +323,7 @@ describe('handleGetHistoricalWeather — early-end note on NOAA recent path (F2)
     });
 
     const result = await callHistorical(
-      { ...SEATTLE, start_date: '2026-08-13T00:00:00Z', end_date: '2026-08-13T12:00:00Z' },
+      { ...SEATTLE, start_date: '2026-08-13', end_date: '2026-08-13' },
       fakes
     );
     const text = textOf(result);

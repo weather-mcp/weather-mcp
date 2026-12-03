@@ -1376,6 +1376,42 @@ and no message or stack (unless `LOG_PII=true`):
 
 Before this, Node printed the raw error and stack and exited immediately in both cases.
 
+### Input Validation Errors
+
+The server refuses an input it cannot read exactly, before any request to a weather or geocoding
+service. It never answers a different question in its place. Each message is plain text with
+`isError: true`.
+
+**Unknown `source`.** `get_forecast`, `get_current_conditions`, `get_weather_summary`,
+`get_river_conditions` and `get_wildfire_info` accept a fixed list of values. A typo, a wrong case,
+an empty string or `null` is refused:
+
+```
+Invalid source "nooa". Valid sources for get_forecast: auto, noaa, openmeteo.
+```
+
+Send one of the listed values, or leave `source` out for `auto`.
+
+**Date not `YYYY-MM-DD`.** `get_historical_weather` takes a calendar date only. A datetime, any
+other form, and an impossible date such as `2024-02-30` are refused:
+
+```
+Invalid start_date: "2024-02-30" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).
+```
+
+Send `YYYY-MM-DD`. Drop the time part of a datetime. The same message names `end_date` when that
+is the field at fault.
+
+**Partial or non-numeric coordinates.** `latitude` and `longitude` must both be JSON numbers. One
+without the other, or a quoted number, is refused. The server does not fall back to `location_name`,
+`city_name` or `WEATHER_DEFAULT_LOCATION`:
+
+```
+Invalid coordinates: latitude and longitude must both be numbers (received latitude: string, longitude: string).
+```
+
+Send both as numbers (`47.6062`, not `"47.6062"`), or send neither and use a name.
+
 ### Location Lookup Errors
 
 A place name has to be looked up before any weather service is called. This applies to

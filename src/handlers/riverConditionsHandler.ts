@@ -8,7 +8,7 @@ import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import { NominatimService } from '../services/nominatim.js';
-import { validateDetail, validatePositiveInteger } from '../utils/validation.js';
+import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES } from '../utils/validation.js';
 import { formatInTimezone, formatObservationAge, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { calculateDistance } from '../utils/distance.js';
 import { displayValue } from '../utils/displayBanding.js';
@@ -244,6 +244,14 @@ export async function handleGetRiverConditions(
   nominatimService?: NominatimService,
   eaService?: EnvironmentAgencyService
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
+  // An unknown `source` is refused first, before the location lookup and before
+  // any request.
+  const validatedSource = validateSource(
+    (args as RiverConditionsArgs | undefined)?.source,
+    RIVER_SOURCES,
+    'get_river_conditions'
+  );
+
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as RiverConditionsArgs, locationStore, geocodingService);
   const { latitude, longitude } = resolved;
@@ -251,15 +259,9 @@ export async function handleGetRiverConditions(
   // Output verbosity: 'full' lifts the gauge/crest display caps to 25 (not unbounded).
   const detail = validateDetail((args as RiverConditionsArgs)?.detail);
 
-  const requestedSource = (args as RiverConditionsArgs)?.source || 'auto';
+  const requestedSource = validatedSource ?? 'auto';
 
-  // A three-way decision resolved before any request is made. An *unrecognized*
-  // source string must still land on Open-Meteo exactly as it did before this
-  // arm existed: the pre-existing `|| 'auto'` above catches only falsy values,
-  // so an unknown string fell through `=== 'noaa'` being false. The final
-  // `else` preserves that byte-for-byte. Deliberately not the coerce-to-`auto`
-  // shape used in `wildfireHandler.ts` — that would change existing behaviour
-  // on a path this change may not touch.
+  // A three-way decision resolved before any request is made.
   let route: 'noaa' | 'ea' | 'openmeteo';
   if (requestedSource === 'noaa') {
     route = 'noaa';
@@ -284,6 +286,7 @@ export async function handleGetRiverConditions(
       route = 'openmeteo';
     }
   } else {
+    // Only 'openmeteo' reaches here: validateSource admits nothing else.
     route = 'openmeteo';
   }
 

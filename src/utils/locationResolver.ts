@@ -174,6 +174,50 @@ export class SavedLocationCoordinateError extends Error {
 }
 
 /**
+ * The kind of a coordinate argument as the refusal names it: `missing` for an
+ * absent one (`undefined` or `null`), else its `typeof`. Never the value.
+ */
+function coordinateKind(value: unknown): string {
+  return value === undefined || value === null ? 'missing' : typeof value;
+}
+
+/**
+ * Present coordinates must be a pair of valid numbers. "Present" means neither
+ * `undefined` nor `null` (a client's "unset"). When neither coordinate is
+ * present this returns and resolution goes on to the other inputs. When either
+ * is present, a pair that is not two numbers is refused by type name, never by
+ * value, and never falls through to `location_name`, `city_name` or the server
+ * default: the caller asked about a place, so another one must not answer.
+ * Numeric strings are refused, not coerced. Two numbers then go through the
+ * range validators, which refuse NaN and out-of-range values.
+ *
+ * @returns the validated pair, or undefined when neither coordinate is present
+ */
+function assertCoordinateInput(
+  args: LocationInput
+): { latitude: number; longitude: number } | undefined {
+  const latitude: unknown = args.latitude;
+  const longitude: unknown = args.longitude;
+  const latitudePresent = latitude !== undefined && latitude !== null;
+  const longitudePresent = longitude !== undefined && longitude !== null;
+
+  if (!latitudePresent && !longitudePresent) {
+    return undefined;
+  }
+
+  if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+    throw new Error(
+      'Invalid coordinates: latitude and longitude must both be numbers ' +
+      `(received latitude: ${coordinateKind(latitude)}, longitude: ${coordinateKind(longitude)}).`
+    );
+  }
+
+  validateLatitude(latitude);
+  validateLongitude(longitude);
+  return { latitude, longitude };
+}
+
+/**
  * Resolve location coordinates from either direct coordinates or a saved location name
  *
  * @param args - Arguments containing either (latitude + longitude) OR location_name
@@ -274,14 +318,13 @@ export function resolveLocation(
     };
   }
 
-  // Check if direct coordinates are provided
-  if (typeof args.latitude === 'number' && typeof args.longitude === 'number') {
-    validateLatitude(args.latitude);
-    validateLongitude(args.longitude);
-
+  // Check if direct coordinates are provided. A present but malformed pair is
+  // refused by assertCoordinateInput rather than reaching the generic message.
+  const coordinates = assertCoordinateInput(args);
+  if (coordinates !== undefined) {
     return {
-      latitude: args.latitude,
-      longitude: args.longitude,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
       source: 'coordinates'
     };
   }
@@ -317,14 +360,14 @@ export async function resolveLocationAsync(
   locationStore: LocationStore,
   geocodingService: GeocodingService
 ): Promise<ResolvedLocation> {
-  // 1. Explicit coordinates take precedence
-  if (typeof args.latitude === 'number' && typeof args.longitude === 'number') {
-    validateLatitude(args.latitude);
-    validateLongitude(args.longitude);
-
+  // 1. Explicit coordinates take precedence. A present but malformed pair throws
+  // here, before any store read or geocode: it never falls through to
+  // location_name, city_name or the server default.
+  const coordinates = assertCoordinateInput(args);
+  if (coordinates !== undefined) {
     return {
-      latitude: args.latitude,
-      longitude: args.longitude,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
       source: 'coordinates'
     };
   }

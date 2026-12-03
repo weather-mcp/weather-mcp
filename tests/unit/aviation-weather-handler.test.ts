@@ -1915,11 +1915,13 @@ describe('get_aviation_weather — no station and no location', () => {
     expect(reads.count).toBe(0);
   });
 
-  it('leaves the shared message alone for a partial input', async () => {
+  it('gives the coordinate refusal, not the station message, for a partial pair', async () => {
     vi.stubEnv('WEATHER_DEFAULT_LOCATION', '');
     const { error } = await refuse({ latitude: 40 });
     const message = (error as Error).message;
-    expect(message.startsWith('Provide one of: coordinates (latitude + longitude)')).toBe(true);
+    expect(message).toBe(
+      'Invalid coordinates: latitude and longitude must both be numbers (received latitude: number, longitude: missing).'
+    );
     expect(message).not.toContain('station');
   });
 

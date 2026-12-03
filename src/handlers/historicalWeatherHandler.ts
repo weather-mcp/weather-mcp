@@ -7,7 +7,7 @@ import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
-import { validateHistoricalWeatherParams } from '../utils/validation.js';
+import { validateDateString, validateHistoricalWeatherParams } from '../utils/validation.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import {
   temperatureLabel,
@@ -87,8 +87,15 @@ export async function handleGetHistoricalWeather(
   // every other caller gets no storm-report section by construction (G93).
   spcService?: SpcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
-  // Resolve location first (coordinates, saved name, or geocoded city), then
-  // validate the date range. Coordinates from resolution are re-validated by
+  // A refused date costs no lookup and a geocoder failure cannot hide it: check
+  // the raw dates before resolving the location. The range check and the
+  // re-validation of the resolved coordinates stay in validateHistoricalWeatherParams.
+  const rawDates = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>;
+  validateDateString(rawDates.start_date, 'start_date');
+  validateDateString(rawDates.end_date, 'end_date');
+
+  // Resolve location (coordinates, saved name, or geocoded city), then validate
+  // the date range. Coordinates from resolution are re-validated by
   // validateHistoricalWeatherParams alongside the dates.
   const resolved = await resolveLocationAsync(args as { latitude?: number; longitude?: number; location_name?: string; city_name?: string }, locationStore, geocodingService);
   const { latitude, longitude, start_date, end_date, limit = FormatConstants.defaultHistoricalLimit } = validateHistoricalWeatherParams({
@@ -129,14 +136,12 @@ export async function handleGetHistoricalWeather(
     : Promise.resolve('');
 
   const main = async (): Promise<{ content: Array<{ type: string; text: string }> }> => {
-    // A date-only end_date parses to midnight UTC, which would make a same-day
-    // range (start_date === end_date) a zero-width observation window on the
-    // NOAA path. Extend date-only ends to cover the whole calendar day, clamped
-    // to now (NOAA rejects future end times). Open-Meteo receives the calendar
-    // dates directly and already treats them inclusively.
-    const noaaEndTime = end_date.includes('T')
-      ? endTime
-      : new Date(Math.min(endTime.getTime() + (24 * 60 * 60 * 1000 - 1), now.getTime()));
+    // end_date is a calendar date (YYYY-MM-DD), which parses to midnight UTC and
+    // would make a same-day range (start_date === end_date) a zero-width
+    // observation window on the NOAA path. Extend the end to cover the whole
+    // calendar day, clamped to now (NOAA rejects future end times). Open-Meteo
+    // receives the calendar dates directly and already treats them inclusively.
+    const noaaEndTime = new Date(Math.min(endTime.getTime() + (24 * 60 * 60 * 1000 - 1), now.getTime()));
 
     // Determine which API to use based on date range
     // If start date is older than threshold, use archival API

@@ -89,6 +89,13 @@ import {
 } from '../handlers/savedLocationsHandler.js';
 import { withAnalytics } from '../analytics/index.js';
 import { VERSION } from '../utils/version.js';
+import {
+  FORECAST_SOURCES,
+  CURRENT_CONDITIONS_SOURCES,
+  SUMMARY_SOURCES,
+  RIVER_SOURCES,
+  WILDFIRE_SOURCES
+} from '../utils/validation.js';
 
 /**
  * Server information
@@ -406,7 +413,7 @@ export const TOOL_DEFINITIONS = {
         source: {
           type: 'string' as const,
           description: 'Data source: "auto" (default, selects NOAA for US or Open-Meteo for international), "noaa" (US only), or "openmeteo" (global)',
-          enum: ['auto', 'noaa', 'openmeteo'],
+          enum: [...FORECAST_SOURCES],
           default: 'auto'
         },
         compare_models: {
@@ -447,7 +454,7 @@ export const TOOL_DEFINITIONS = {
         source: {
           type: 'string' as const,
           description: 'Data source: "auto" (default, selects NOAA for US or Open-Meteo for international), "noaa" (US only), "openmeteo" (global), or "metar" (global airport station observations). Choose "metar" when the user wants an ACTUAL or REAL observation rather than a model estimate — "what is the station actually reporting?", "measured", "observed conditions", "METAR", "airport weather", "flight category", "raw observation". It is the only source that returns real instrument readings outside the US. It reports from the nearest airport, which may be tens of kilometers from the requested point, and always states the station, its distance, and the age of the observation.',
-          enum: ['auto', 'noaa', 'openmeteo', 'metar'],
+          enum: [...CURRENT_CONDITIONS_SOURCES],
           default: 'auto'
         },
         ...UNIT_SCHEMA_PROPERTIES
@@ -485,11 +492,11 @@ export const TOOL_DEFINITIONS = {
         ...LOCATION_SCHEMA_PROPERTIES,
         start_date: {
           type: 'string' as const,
-          description: 'Start date in ISO format (YYYY-MM-DD or ISO 8601 datetime)',
+          description: 'Start date (YYYY-MM-DD)',
         },
         end_date: {
           type: 'string' as const,
-          description: 'End date in ISO format (YYYY-MM-DD or ISO 8601 datetime)',
+          description: 'End date (YYYY-MM-DD)',
         },
         limit: {
           type: 'number' as const,
@@ -530,7 +537,7 @@ export const TOOL_DEFINITIONS = {
         source: {
           type: 'string' as const,
           description: 'Source for the current and forecast sections: "auto" (default: NOAA in the US, Open-Meteo elsewhere), "noaa" or "openmeteo".',
-          enum: ['auto', 'noaa', 'openmeteo'],
+          enum: [...SUMMARY_SOURCES],
           default: 'auto'
         },
         ...DETAIL_SCHEMA_PROPERTY,
@@ -700,7 +707,7 @@ export const TOOL_DEFINITIONS = {
         source: {
           type: 'string' as const,
           description: 'Data source: "auto" (default, selects NOAA for the US, the Environment Agency gauge network in Great Britain, or Open-Meteo elsewhere), "noaa" (US only), "ea" (Environment Agency river gauges, Great Britain), or "openmeteo" (global)',
-          enum: ['auto', 'noaa', 'openmeteo', 'ea'],
+          enum: [...RIVER_SOURCES],
           default: 'auto'
         },
         forecast_days: {
@@ -734,7 +741,7 @@ export const TOOL_DEFINITIONS = {
         source: {
           type: 'string' as const,
           description: 'Data source: "auto" (default, routes by country — NIFC named incidents for the US, NASA FIRMS satellite detections elsewhere), "nifc" (US incidents only; finds nothing outside the US), or "firms" (satellite detections, works anywhere including the US — useful for fires not yet catalogued as incidents)',
-          enum: ['auto', 'nifc', 'firms'],
+          enum: [...WILDFIRE_SOURCES],
           default: 'auto'
         },
         day_range: {

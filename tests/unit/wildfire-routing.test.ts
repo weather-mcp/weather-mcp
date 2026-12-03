@@ -364,22 +364,22 @@ describe('handleGetWildfireInfo — country routing (D1)', () => {
     expect(result.content[0].text).toContain('No active wildfires found');
   });
 
-  it('treats an unrecognized source value as auto', async () => {
+  it('refuses an unrecognized source value before any request', async () => {
     const nifc = makeNifcFake({ features: [] });
     const firms = makeFirmsFake();
     const nominatim = makeNominatimFake(async () => 'us');
 
-    await handleGetWildfireInfo(
+    await expect(handleGetWildfireInfo(
       { latitude: SACRAMENTO.latitude, longitude: SACRAMENTO.longitude, source: 'bogus' },
       nifc.service,
       emptyStore,
       emptyGeocoding,
       firms.service,
       nominatim.service
-    );
+    )).rejects.toThrow(/Invalid source "bogus"\. Valid sources for get_wildfire_info: auto, nifc, firms\./);
 
-    expect(nominatim.reverseCountry).toHaveBeenCalledWith(SACRAMENTO.latitude, SACRAMENTO.longitude);
-    expect(nifc.queryFirePerimeters).toHaveBeenCalledTimes(1);
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(nifc.queryFirePerimeters).not.toHaveBeenCalled();
     expect(firms.getDetectionsByBbox).not.toHaveBeenCalled();
     expect(firms.getDetectionsByRegion).not.toHaveBeenCalled();
   });

@@ -17,6 +17,8 @@ import {
   validateGranularity,
   validateOptionalBoolean,
   validateDetail,
+  validateSource,
+  FORECAST_SOURCES,
   DetailLevel,
 } from '../utils/validation.js';
 import { resolveLocationAsync, formatLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
@@ -407,6 +409,10 @@ export async function handleGetForecast(
   // summary never fetches the CPC page. Without it the seasonal section has no ENSO line.
   cpcService?: CpcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
+  // An unknown `source` is refused first, before the seasonal guards and before any
+  // request, the location lookup included.
+  const validatedSource = validateSource((args as ForecastArgs | undefined)?.source, FORECAST_SOURCES, 'get_forecast');
+
   // Seasonal refusals throw before any request, the location lookup included.
   assertSeasonalRequestValid(args);
 
@@ -473,7 +479,7 @@ export async function handleGetForecast(
   const prefs = resolveUnitPreferences(args as ForecastArgs);
 
   // Get source preference or auto-detect
-  const requestedSource = (args as ForecastArgs)?.source || 'auto';
+  const requestedSource = validatedSource ?? 'auto';
 
   // Comparison interactions, thrown before any service call (D1). Silently
   // returning a plain forecast to someone who asked "do the models agree?"
