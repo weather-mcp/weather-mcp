@@ -32,7 +32,7 @@ vi.mock('axios', () => ({
   }
 }));
 
-import { AviationWeatherService } from '../../src/services/aviationWeather.js';
+import { AviationWeatherService, EMPTY_FEED_RESPONSE } from '../../src/services/aviationWeather.js';
 import { ApiError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
@@ -583,9 +583,6 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
 
     // A world feed with no body has said nothing; it is not an honest empty.
     const SHAPES: Array<[string, unknown, number]> = [
-      ["'' with 204", '', 204],
-      ["'' with 200", '', 200],
-      ["'  \\n' with 200", '  \n', 200],
       ['{} with 200', {}, 200],
       ['an error object with 200', { error: 'maintenance' }, 200],
       ['a short non-JSON string with 200', 'Service maintenance', 200],
@@ -595,7 +592,30 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
       ['an array holding null', [null], 200]
     ];
 
+    // An empty body (G111: `''`, never `null`) has its own fixed message; same class, one request.
+    const EMPTY_BODIES: Array<[string, unknown, number]> = [
+      ["'' with 204", '', 204],
+      ["'' with 200", '', 200],
+      ["'  \\n' with 200", '  \n', 200]
+    ];
+
     for (const name of FEED_NAMES) {
+      it.each(EMPTY_BODIES)(`${name}: %s throws the empty-response message`, async (_label, data, status) => {
+        mockGet.mockImplementation(() => ok(data, status));
+        const service = new AviationWeatherService();
+
+        const error = await FEEDS[name].call(service).then(
+          () => undefined,
+          (e: unknown) => e
+        );
+
+        expect(error).toBeInstanceOf(ApiError);
+        expect(error).not.toBeInstanceOf(ServiceUnavailableError);
+        expect((error as ApiError).message).toBe(EMPTY_FEED_RESPONSE);
+        expect((error as ApiError).userMessage).toBe(EMPTY_FEED_RESPONSE);
+        expect(mockGet).toHaveBeenCalledTimes(1);
+      });
+
       it.each(SHAPES)(`${name}: %s throws the fixed message`, async (_label, data, status) => {
         mockGet.mockImplementation(() => ok(data, status));
         const service = new AviationWeatherService();
@@ -621,8 +641,21 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
       });
       const service = new AviationWeatherService();
 
-      await expect(service.getSigmets()).rejects.toThrow(UNEXPECTED);
+      await expect(service.getSigmets()).rejects.toThrow(EMPTY_FEED_RESPONSE);
       expect(await service.getSigmets()).toEqual([SIGMET_ROW]);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('an empty G-AIRMET answer is not cached: the next call requests again', async () => {
+      let call = 0;
+      mockGet.mockImplementation(() => {
+        call += 1;
+        return call === 1 ? ok('', 204) : ok([]);
+      });
+      const service = new AviationWeatherService();
+
+      await expect(service.getGAirmets(0)).rejects.toThrow(EMPTY_FEED_RESPONSE);
+      expect(await service.getGAirmets(0)).toEqual([]);
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
   });

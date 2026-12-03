@@ -19,7 +19,9 @@
  * `[]` only for an empty body (the API's 204) or an empty array, and throws
  * on any other shape (G4). The two world feeds read through the stricter
  * `parseFeed`: their body must be a JSON array, because a world feed with no
- * body is not an honest empty. Shapes read live 2026-11-28
+ * body is not an honest empty: an empty body throws its own fixed message
+ * (`EMPTY_FEED_RESPONSE`), any other unusable body the unexpected-response
+ * message. Shapes read live 2026-11-28
  * (`.devdocs/plan-aviation-weather-tool-impl.md`, GD1, GD2, GD4 and GD7).
  *
  * Three METAR behaviours were verified live (2026-08-13, see the "Verified
@@ -195,6 +197,9 @@ const STATION_ID_PATTERN = /^[A-Z0-9]{4}$/;
 /** The fixed message of a 200 whose body is neither empty nor a JSON array of objects. */
 const UNEXPECTED_RESPONSE = 'AviationWeather API returned an unexpected response';
 
+/** The fixed message of a world feed that answered with no body (a 204, delivered by axios as `''`, G111). */
+export const EMPTY_FEED_RESPONSE = 'AviationWeather API returned an empty response';
+
 /** A cached lookup that may legitimately be `null`, so a cached `null` is never read as a miss. */
 interface CachedLookup<T> {
   value: T | null;
@@ -233,14 +238,18 @@ function parseRows<T>(data: unknown): T[] {
 
 /**
  * Read a world feed's body (`/sigmet`, `/gairmet`; G4, G111). Stricter than `parseRows`: the body
- * must be a JSON array of plain objects. An empty string (a 204, which axios delivers as `''`), an
- * object and a non-JSON string all throw the fixed unexpected-response error, because a world feed
- * that answers with no body has said nothing, not "no hazards". An empty array is returned as
- * `[]`; what an empty feed means is the pure layer's decision.
+ * must be a JSON array of plain objects. An empty or whitespace-only string (a 204, which axios
+ * delivers as `''`) throws `EMPTY_FEED_RESPONSE`; an object and a non-JSON string throw the fixed
+ * unexpected-response error. Both throw, never `[]`: a world feed that answers with no body has
+ * said nothing, not "no hazards". An empty array is returned as `[]`; what an empty feed means is
+ * the pure layer's decision.
  */
 function parseFeed<T>(data: unknown): T[] {
   if (Array.isArray(data) && data.every(isPlainObject)) {
     return data as T[];
+  }
+  if (typeof data === 'string' && data.trim().length === 0) {
+    throw new ApiError(EMPTY_FEED_RESPONSE, 502, 'AviationWeather', EMPTY_FEED_RESPONSE, [], false);
   }
   throw new ApiError(UNEXPECTED_RESPONSE, 502, 'AviationWeather', UNEXPECTED_RESPONSE, [], false);
 }
