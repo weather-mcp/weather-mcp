@@ -8667,6 +8667,16 @@ escapes).
 
 ---
 
+## G204 — Formatting a rejected value can throw on a JSON object, so the refusal never names the allowed values
+
+**Found:** 2026-12-03, input-contracts-source-date T1 (plan-review codex-R1). **Trigger:** an error message that interpolates a caller-supplied value with `String(value)` or a template literal, where the value arrived as JSON and may be an object.
+
+`String(value)` runs `ToPrimitive`, which calls the object's own `toString` and `valueOf`. A JSON object can shadow both with non-functions, for example `{"toString": null}` (`valueOf` then returns the object itself), and `String()` throws `TypeError: Cannot convert object to primitive value`. The throw happens inside the validator, so the input is still refused and no request is made, but the caller gets a runtime error instead of the message that lists the valid values. Remotely, `errorTextForCaller` turns that `TypeError` into its fixed sentence, which says even less.
+
+**Rule:** render a rejected value by its kind before interpolating it. A string, number or boolean renders as itself, `null` as `null`, anything else as `[<typeof>]`. `validateSource` (`src/utils/validation.ts`) does this. Test the refusal with `{ toString: null }` and with an object whose `toString` throws. Related: [G59] (an input that is the right shape in TypeScript but not at runtime).
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
