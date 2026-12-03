@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **One G-AIRMET forecast hour that the Aviation Weather Center fails to send no longer hides the other two.** The hours that answered are still checked against your point, and the failed hour gets its own *not an all-clear* line. The G-AIRMET part fails as a whole only when all three hours fail. A hazard feed that answers with no body now reads `AviationWeather API returned an empty response` rather than "an unexpected response". (`src/services/aviationWeather.ts`, `src/utils/aviationHazards.ts`, `src/handlers/aviationWeatherHandler.ts`)
+- **One G-AIRMET forecast hour that the Aviation Weather Center fails to send no longer hides the other two.** The hours that answered are still checked against your point, and the failed hour gets its own *not an all-clear* line, also when the missing hour is the current one (the feed is not then called out of date). The G-AIRMET part fails as a whole only when all three hours fail. A hazard feed that answers with no body now reads `AviationWeather API returned an empty response` rather than "an unexpected response". (`src/services/aviationWeather.ts`, `src/utils/aviationHazards.ts`, `src/handlers/aviationWeatherHandler.ts`)
 
 ## [1.54.14] - 2026-12-02
 
