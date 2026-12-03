@@ -1,7 +1,7 @@
 /**
  * Pure XML parsing utilities for the national CAP 1.2 alert feeds — SACHET
- * (India, NDMA), PAGASA (Philippines), BMKG (Indonesia), and SMN-CONAGUA
- * (Mexico).
+ * (India, NDMA), PAGASA (Philippines), BMKG (Indonesia), SMN-CONAGUA
+ * (Mexico), IDEAM (Colombia), NCM (Saudi Arabia) and MetService (New Zealand).
  *
  * Zero I/O, zero logging: XML strings in, typed records (or a thrown, fixed,
  * sanitized message) out. The service layer owns fetching, caching, and
@@ -239,15 +239,30 @@ function isoDatePartRoundTrips(text: string): boolean {
  * returning `[]`: a silent empty list on safety data is a fabricated
  * all-clear. A recognised envelope with no `item`/`entry` array is an
  * honest empty and returns normally.
+ *
+ * `strict` (opt-in, per feed) applies the checked-member rules of a windowed
+ * Atom index (`parseCheckedMembers`) to an unwindowed Atom index and to RSS:
+ * an envelope-level `error` element throws, an envelope with no member list
+ * must carry the full quiet envelope or throw, and a present non-object member is
+ * kept as an empty entry so `normalizeIndexEntries` counts it unavailable.
+ * The full quiet envelope is what the live strict feeds carry: an RSS channel
+ * with a non-blank `title` and a `link` that is `https:` on a host in
+ * `quietLinkHosts`; an Atom feed with non-blank `id`, `updated` and `title`.
+ * A maintenance body that keeps the feed's title is therefore refused (G4).
+ * `quietLinkHosts` is read only under `strict`; absent or empty, no RSS link
+ * qualifies and every member-less RSS index throws. It is independent of the
+ * age window. Without it, and without a window, the parse is unchanged; a
+ * windowed (Mexico) Atom index that is not strict keeps its any-one-field rule.
  */
 export function parseCapIndex(
   xml: string,
   kind: 'rss' | 'atom',
-  options: { notBeforeMs?: number; maxBytes?: number } = {}
+  options: { notBeforeMs?: number; maxBytes?: number; strict?: boolean; quietLinkHosts?: readonly string[] } = {}
 ): { entries: CapIndexEntry[]; trimmed: boolean } {
   const parsed = parseXml(xml, options.maxBytes);
   const notBeforeMs = options.notBeforeMs;
   const windowed = typeof notBeforeMs === 'number' && Number.isFinite(notBeforeMs);
+  const strict = options.strict === true;
   /**
    * The age window drops an index item only when its stamp parses to a finite
    * instant strictly before `notBeforeMs`. A missing, non-string or unreadable
@@ -285,16 +300,25 @@ export function parseCapIndex(
     if (!isPlainObject(rss.channel)) {
       throw new Error('Alert feed index has an unexpected shape');
     }
+    if (strict) {
+      // A channel-level (or rss-level) error element is a status body, not a quiet feed (G4).
+      if ('error' in rss || 'error' in rss.channel) {
+        throw new Error('Alert feed index has an unexpected shape');
+      }
+      const quietLinkHosts = options.quietLinkHosts ?? [];
+      return parseCheckedMembers(
+        rss.channel,
+        'item',
+        channel => isQuietRssChannel(channel, quietLinkHosts),
+        rssIndexEntry,
+        inWindow
+      );
+    }
     const rawItems = Array.isArray(rss.channel.item)
       ? rss.channel.item.filter(isPlainObject).filter(item => inWindow(item.pubDate))
       : [];
     const { items, trimmed } = capIndexItems(rawItems);
-    const entries: CapIndexEntry[] = items.map(item => ({
-      identifier: textValue(item.guid),
-      documentUrl: firstLinkText(item.link),
-      published: asString(item.pubDate),
-      author: asString(item.author)
-    }));
+    const entries: CapIndexEntry[] = items.map(rssIndexEntry);
     return { entries, trimmed };
   }
 
@@ -302,23 +326,44 @@ export function parseCapIndex(
     throw new Error('Alert feed index has an unexpected shape');
   }
   const feed = parsed.feed;
-  // A windowed feed (Mexico) must not read a feed-level error element as an
+  // A windowed (Mexico) or strict feed must not read a feed-level error element as an
   // empty list: a maintenance envelope would render an all-clear (G4).
-  if (windowed && 'error' in feed) {
+  if ((windowed || strict) && 'error' in feed) {
     throw new Error('Alert feed index has an unexpected shape');
   }
-  if (windowed) {
-    return parseWindowedAtomEntries(feed, inWindow);
+  if (windowed || strict) {
+    return parseCheckedMembers(
+      feed,
+      'entry',
+      strict ? isQuietAtomFeed : hasAtomFeedMetadata,
+      atomIndexEntry,
+      inWindow
+    );
   }
   const rawEntries = Array.isArray(feed.entry) ? feed.entry.filter(isPlainObject) : [];
   const { items, trimmed } = capIndexItems(rawEntries);
-  const entries: CapIndexEntry[] = items.map(entry => ({
+  const entries: CapIndexEntry[] = items.map(atomIndexEntry);
+  return { entries, trimmed };
+}
+
+/** One RSS `item` as an index entry, by field name. */
+function rssIndexEntry(item: RawRecord): CapIndexEntry {
+  return {
+    identifier: textValue(item.guid),
+    documentUrl: firstLinkText(item.link),
+    published: asString(item.pubDate),
+    author: asString(item.author)
+  };
+}
+
+/** One Atom `entry` as an index entry, by field name. */
+function atomIndexEntry(entry: RawRecord): CapIndexEntry {
+  return {
     identifier: textValue(entry.id),
     documentUrl: preferredAtomLink(entry.link),
     published: asString(entry.updated),
     author: atomAuthor(entry.author)
-  }));
-  return { entries, trimmed };
+  };
 }
 
 /** Whether a feed-level Atom element carries non-empty text. */
@@ -328,38 +373,80 @@ function hasFeedText(value: unknown): boolean {
 }
 
 /**
- * The windowed (Mexico) Atom entry list. Two shapes that would otherwise read as an honest empty
- * are refused or counted, so neither renders an all-clear (G4):
- * - An envelope with no `entry` member is a quiet feed only when it carries Atom feed metadata
- *   (`id`, `updated` or `title` text; the live SMN feed carries `updated`). A bare envelope, such
- *   as a maintenance status, throws.
- * - A present `entry` member that is not an element object (`<entry/>`, text) becomes an empty
- *   index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops it and
- *   counts it unavailable.
+ * Windowed (Mexico) Atom feed metadata: `id`, `updated` or `title` text, any one (the live SMN feed
+ * carries `updated`). Not used by a strict feed, which needs `isQuietAtomFeed`.
  */
-function parseWindowedAtomEntries(
-  feed: RawRecord,
+function hasAtomFeedMetadata(feed: RawRecord): boolean {
+  return hasFeedText(feed.id) || hasFeedText(feed.updated) || hasFeedText(feed.title);
+}
+
+/**
+ * Strict Atom quiet envelope: non-blank `id`, `updated` **and** `title`, as the live IDEAM feed
+ * carries. A status body that keeps only the feed's title, or drops its `updated`, is refused (G4).
+ */
+function isQuietAtomFeed(feed: RawRecord): boolean {
+  return hasFeedText(feed.id) && hasFeedText(feed.updated) && hasFeedText(feed.title);
+}
+
+/**
+ * Strict RSS quiet envelope: a non-blank channel `title` **and** a channel `link` that is `https:`,
+ * with no userinfo or port, on a host in `quietLinkHosts` (the live NCM channel links to its own
+ * index host; MetService's to `www.metservice.com`). A maintenance body that keeps only the title,
+ * or links off the list or over `http:`, is refused (G4). Never throws.
+ */
+function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]): boolean {
+  if (!hasFeedText(channel.title)) {
+    return false;
+  }
+  const link = firstLinkText(channel.link)?.trim();
+  if (!link) {
+    return false;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(link);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.protocol === 'https:' &&
+    parsed.username === '' &&
+    parsed.password === '' &&
+    parsed.port === '' &&
+    quietLinkHosts.includes(parsed.hostname)
+  );
+}
+
+/**
+ * The checked member list of a windowed (Mexico) or strict index, Atom `entry` or RSS `item`.
+ * Two shapes that would otherwise read as an honest empty are refused or counted, so neither
+ * renders an all-clear (G4):
+ * - An envelope with no member element is a quiet feed only when `isQuiet` accepts it: the full
+ *   quiet envelope for a strict feed, any one metadata field for a windowed Atom feed. Anything
+ *   less, such as a maintenance status, throws.
+ * - A present member that is not an element object (`<entry/>`, `<item/>`, text) becomes an
+ *   empty index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops
+ *   it and counts it unavailable.
+ */
+function parseCheckedMembers(
+  envelope: RawRecord,
+  memberKey: 'entry' | 'item',
+  isQuiet: (envelope: RawRecord) => boolean,
+  toEntry: (member: RawRecord) => CapIndexEntry,
   inWindow: (stamp: unknown) => boolean
 ): { entries: CapIndexEntry[]; trimmed: boolean } {
-  if (!('entry' in feed)) {
-    if (!hasFeedText(feed.id) && !hasFeedText(feed.updated) && !hasFeedText(feed.title)) {
+  if (!(memberKey in envelope)) {
+    if (!isQuiet(envelope)) {
       throw new Error('Alert feed index has an unexpected shape');
     }
     return { entries: [], trimmed: false };
   }
-  const members: unknown[] = Array.isArray(feed.entry) ? feed.entry : [feed.entry];
-  const rawEntries = members.filter(entry => !isPlainObject(entry) || inWindow(entry.updated));
+  const stampKey = memberKey === 'entry' ? 'updated' : 'pubDate';
+  const value = envelope[memberKey];
+  const members: unknown[] = Array.isArray(value) ? value : [value];
+  const rawEntries = members.filter(member => !isPlainObject(member) || inWindow(member[stampKey]));
   const { items, trimmed } = capIndexItems(rawEntries);
-  const entries: CapIndexEntry[] = items.map(entry =>
-    isPlainObject(entry)
-      ? {
-          identifier: textValue(entry.id),
-          documentUrl: preferredAtomLink(entry.link),
-          published: asString(entry.updated),
-          author: atomAuthor(entry.author)
-        }
-      : {}
-  );
+  const entries: CapIndexEntry[] = items.map(member => (isPlainObject(member) ? toEntry(member) : {}));
   return { entries, trimmed };
 }
 

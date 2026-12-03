@@ -1,7 +1,7 @@
 /**
  * Live integration smoke for the national CAP 1.2 alert feeds (T8,
  * NDMA SACHET / India, PAGASA / Philippines, BMKG / Indonesia, SMN-CONAGUA /
- * Mexico — see
+ * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
@@ -60,8 +60,8 @@ import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/natio
 import { isAllowedFeedUrl } from '../../src/utils/capParse.js';
 import type { NationalCapResult, NormalizedCapIndexEntry } from '../../src/types/cap.js';
 
-/** The four national CAP feeds this file smoke-tests. */
-const FEED_CODES = ['in', 'ph', 'id', 'mx'] as const;
+/** The seven national CAP feeds this file smoke-tests. */
+const FEED_CODES = ['in', 'ph', 'id', 'mx', 'co', 'sa', 'nz'] as const;
 
 /**
  * BMKG's document/polygon path (`getWarnings('id')`) is only exercised when
@@ -81,6 +81,16 @@ const BMKG_SMOKE_MAX_ENTRIES = 5;
  * and the `live` project's 120 s timeout.
  */
 const MX_SMOKE_MAX_ENTRIES = 40;
+
+/**
+ * Per-feed gate for the document path (`getWarnings`) of the three unwindowed feeds added with
+ * Colombia, Saudi Arabia and New Zealand. Their indexes list only current alerts (13, 42 and 7
+ * entries on 2026-12-03). Colombia's documents reach 1.8 MB behind a fan-out of 2, so its gate is
+ * low; Saudi Arabia's are small behind the default 6-way fan-out, so 42 entries must pass. The
+ * service's own 40 s refresh deadline bounds every case inside the 120 s live timeout; a gate that
+ * trips logs a skip and leaves the uncapped run to a scratch driver.
+ */
+const CAP_SMOKE_MAX_ENTRIES = { co: 20, sa: 60, nz: 20 } as const;
 
 interface IndexSmokeResult {
   entries: NormalizedCapIndexEntry[];
@@ -425,4 +435,146 @@ describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-o
       expect(typeof result.indexTrimmed).toBe('boolean');
     }
   });
+});
+
+describe('National CAP alerts — IDEAM, NCM and MetService freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+  for (const cc of ['co', 'sa', 'nz'] as const) {
+    const gate = CAP_SMOKE_MAX_ENTRIES[cc];
+    it(`${cc}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async () => {
+      const service = new NationalCapService();
+
+      let indexResult: IndexSmokeResult | undefined;
+      const indexStart = Date.now();
+      try {
+        indexResult = await service.getIndex(cc);
+      } catch (err) {
+        if (isTransportFailure(err)) {
+          console.warn(
+            `National CAP document smoke (${cc}) skipped — index fetch network error:`,
+            err instanceof Error ? err.message : String(err)
+          );
+          indexResult = undefined;
+        } else {
+          throw err;
+        }
+      }
+      console.log(
+        `National CAP index (${cc}, pre-check for document smoke): ` +
+          `${indexResult ? indexResult.entries.length : 'n/a'} entries, ` +
+          `dropped=${indexResult ? indexResult.dropped : 'n/a'}, ${Date.now() - indexStart}ms`
+      );
+
+      if (!indexResult) {
+        return;
+      }
+
+      // G72 freshness: the newest entry stamp that parses to a finite value, its age and the
+      // count of unknown stamps. Logged, never asserted (R8): a quiet feed and a frozen one look
+      // the same, and an index with no parseable date proves nothing either way.
+      let newestMs: number | undefined;
+      let unknownStamps = 0;
+      for (const entry of indexResult.entries) {
+        const ms = entry.published === undefined ? Number.NaN : Date.parse(entry.published);
+        if (Number.isFinite(ms)) {
+          newestMs = newestMs === undefined ? ms : Math.max(newestMs, ms);
+        } else {
+          unknownStamps += 1;
+        }
+      }
+      if (indexResult.entries.length === 0) {
+        console.log(
+          `National CAP index (${cc}): freshness unconfirmed — no usable entries ` +
+            `(dropped=${indexResult.dropped}); quiet feed or stale source.`
+        );
+      } else if (newestMs === undefined) {
+        console.log(
+          `National CAP index (${cc}): freshness unconfirmed — no entry stamp parses ` +
+            `(${indexResult.entries.length} entries, ${unknownStamps} unknown, dropped=${indexResult.dropped}).`
+        );
+      } else {
+        const ageHours = (Date.now() - newestMs) / 3_600_000;
+        console.log(
+          `National CAP index (${cc}): newest entry published ${new Date(newestMs).toISOString()} ` +
+            `(${ageHours.toFixed(1)} h ago), ${unknownStamps} unknown stamp(s) of ` +
+            `${indexResult.entries.length} entries, dropped=${indexResult.dropped}.`
+        );
+      }
+
+      if (indexResult.entries.length > gate) {
+        console.log(
+          `National CAP document smoke (${cc}) skipped — index has ${indexResult.entries.length} ` +
+            `entries, exceeding the fan-out guard of ${gate}; ` +
+            'the uncapped live document path belongs to a scratch driver.'
+        );
+        return;
+      }
+
+      let result: NationalCapResult | undefined;
+      const start = Date.now();
+      try {
+        result = await service.getWarnings(cc);
+      } catch (err) {
+        if (isTransportFailure(err)) {
+          console.warn(
+            `National CAP document smoke (${cc}) skipped — network error:`,
+            err instanceof Error ? err.message : String(err)
+          );
+          result = undefined;
+        } else {
+          throw err;
+        }
+      }
+      const elapsed = Date.now() - start;
+
+      if (result) {
+        let ringCount = 0;
+        for (const warning of result.warnings) {
+          ringCount += warning.polygons.length;
+        }
+        console.log(
+          `National CAP warnings (${cc}): getWarnings ran, ${result.warnings.length} warning(s), ` +
+            `unavailableCount=${result.unavailableCount}, ` +
+            `polygonUnavailableCount=${result.polygonUnavailableCount}, ` +
+            `rings=${ringCount}, indexTrimmed=${result.indexTrimmed}, ${elapsed}ms`
+        );
+
+        expect(Array.isArray(result.warnings)).toBe(true);
+
+        if (result.warnings.length === 0) {
+          console.log(`National CAP warnings (${cc}) list is empty right now.`);
+        } else {
+          for (const warning of result.warnings) {
+            expect(typeof warning.identifier).toBe('string');
+            expect(warning.identifier.length).toBeGreaterThan(0);
+            expect(warning.countryCode).toBe(cc);
+            if (cc === 'co' && warning.language !== undefined) {
+              expect(warning.language.toLowerCase().startsWith('en')).toBe(true);
+            }
+
+            for (const ring of warning.polygons) {
+              expect(ring.length).toBeGreaterThan(0);
+              const first = ring[0];
+              const last = ring[ring.length - 1];
+              expect(first[0]).toBe(last[0]);
+              expect(first[1]).toBe(last[1]);
+              for (const [lat, lon] of ring) {
+                expect(Number.isFinite(lat)).toBe(true);
+                expect(Number.isFinite(lon)).toBe(true);
+              }
+            }
+          }
+        }
+
+        expect(typeof result.unavailableCount).toBe('number');
+        expect(Number.isInteger(result.unavailableCount)).toBe(true);
+        expect(result.unavailableCount).toBeGreaterThanOrEqual(0);
+
+        expect(typeof result.polygonUnavailableCount).toBe('number');
+        expect(Number.isInteger(result.polygonUnavailableCount)).toBe(true);
+        expect(result.polygonUnavailableCount).toBeGreaterThanOrEqual(0);
+
+        expect(typeof result.indexTrimmed).toBe('boolean');
+      }
+    });
+  }
 });

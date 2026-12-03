@@ -55,6 +55,19 @@
  * expired by its own stamp, not unread, so it is never counted unavailable.
  * A feed may also set `maxPointsPerRing` and `maxDocumentBytes`; with neither
  * set (IN, PH, ID) the parse and the request config are exactly the defaults.
+ * A feed may set `strictIndexShape: true`, independent of the window: the index
+ * parse then refuses an envelope-level `error` element and a member-less
+ * envelope without the full quiet envelope the live feed carries (RSS
+ * channel title and an https link on a listed host; Atom id, updated and
+ * title), and counts a non-element member
+ * (`<entry/>`, `<item/>`) unavailable rather than dropping it (G4).
+ *
+ * **Per-feed fan-out.** A feed may set `documentFetchConcurrency`, the number
+ * of document and linked-polygon fetches one refresh runs at once (default 6).
+ * It pairs with `maxDocumentBytes`: the raw text in flight is about fan-out ×
+ * byte cap, so a feed that raises the cap to 16 MB runs at 2 (about 32 MB),
+ * against 6 × 2 MB = 12 MB for the defaults. A value that is not a positive
+ * safe integer falls back to 6, never to 0 runners.
  *
  * All parsing lives in `src/utils/capParse.ts`; this module does fetching,
  * caching, bounding, and error mapping only. Errors are plain sanitized
@@ -94,13 +107,16 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * per-country *code* is the SACHET polygon hop (`polygonSource:
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
  *
- * Optional per-feed fields, all absent on the entries below so their output
- * is unchanged: `indexMaxAgeDays` (drop index entries provably older than the
+ * Optional per-feed fields, each set only on the entries that name it (`in`, `ph` and `id` set
+ * none, so their output is the default): `indexMaxAgeDays` (drop index entries provably older than the
  * window, before the item cap; a missing stamp is kept), `maxPointsPerRing`
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value.
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa` and `nz` (`mx` keeps its windowed rule); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz`. `documentFetchConcurrency` (default
+ * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
+ * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
+ * cap (the raw text one refresh holds in flight) stays bounded.
  *
  * `allowedHosts`/`allowedPathPrefixes` are required by the type, so a feed
  * cannot be added without an allowlist. The path prefixes are deliberately
@@ -164,6 +180,59 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     maxPointsPerRing: 50_000,
     // Largest document measured 477 KB (probe 2026-12-03); 4 MB is 8.4x that.
     maxDocumentBytes: 4_000_000
+  },
+  co: {
+    name: 'Colombia',
+    indexUrl: 'https://alertascap.ideam.gov.co/ospa/xml',
+    indexKind: 'atom',
+    polygonSource: 'inline',
+    preferLanguage: 'en',
+    publisher: 'IDEAM',
+    attribution:
+      'IDEAM (Instituto de Hidrología, Meteorología y Estudios Ambientales), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['alertascap.ideam.gov.co'],
+    allowedPathPrefixes: ['/ospa/xml/'],
+    // IDEAM states no request rate, so there is no requestsPerMinute. The index lists only current
+    // alerts (13 entries, probe 2026-12-03), so there is no indexMaxAgeDays.
+    // Largest document measured 1,828,326 B (probe 2026-12-03); 16 MB is 8.75x that.
+    maxDocumentBytes: 16_000_000,
+    // 2 x 16 MB in flight, against 6 x 2 MB for the other feeds (design section 2).
+    documentFetchConcurrency: 2,
+    strictIndexShape: true
+  },
+  sa: {
+    name: 'Saudi Arabia',
+    indexUrl: 'https://www.ncm.gov.sa/en/cap-alerts',
+    indexKind: 'rss',
+    polygonSource: 'inline',
+    preferLanguage: 'en',
+    publisher: 'NCM',
+    attribution: 'NCM (National Center for Meteorology, Saudi Arabia), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['www.ncm.gov.sa'],
+    allowedPathPrefixes: ['/en/cap-alerts', '/cap/en/alerts/'],
+    // NCM states no request rate, so there is no requestsPerMinute. The index lists only current
+    // alerts (42 entries, probe 2026-12-03), so there is no indexMaxAgeDays.
+    strictIndexShape: true
+  },
+  nz: {
+    name: 'New Zealand',
+    indexUrl: 'https://alerts.metservice.com/cap/rss',
+    indexKind: 'rss',
+    polygonSource: 'inline',
+    preferLanguage: 'en',
+    publisher: 'MetService',
+    attribution: 'MetService (Meteorological Service of New Zealand), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['alerts.metservice.com'],
+    // The document URLs carry the id in the query string (/cap/alert?id=...), which the allowlist does
+    // not test; only the path prefix is checked.
+    allowedPathPrefixes: ['/cap/'],
+    // MetService states no request rate, so there is no requestsPerMinute. Its <info> has no
+    // <language>, so the first info renders. The index lists only current alerts (7 entries, probe
+    // 2026-12-03), so there is no indexMaxAgeDays.
+    strictIndexShape: true,
+    // The live channel <link> names the host www.metservice.com (2026-12-03), off allowedHosts. It is
+    // listed here for the quiet-envelope check only, so it never authorises a document fetch.
+    quietIndexLinkHosts: ['www.metservice.com']
   }
 };
 
@@ -181,8 +250,19 @@ export function hasIndexWindow(feed: NationalCapFeed | undefined): boolean {
   return typeof days === 'number' && Number.isFinite(days) && days > 0;
 }
 
-/** Concurrent in-flight document/polygon fetches per refresh. */
+/** Concurrent in-flight document/polygon fetches per refresh, for a feed that sets no fan-out. */
 const DOCUMENT_FETCH_CONCURRENCY = 6;
+/**
+ * A feed's document and linked-polygon fan-out: its `documentFetchConcurrency` when that is a
+ * positive safe integer, else `DOCUMENT_FETCH_CONCURRENCY`. A bad value (0, negative, fractional,
+ * NaN) never means 0 runners, which would end the refresh with every entry unsettled.
+ */
+function fetchConcurrency(feed: NationalCapFeed): number {
+  const value = feed.documentFetchConcurrency;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : DOCUMENT_FETCH_CONCURRENCY;
+}
 /** Whole-refresh budget, measured from refresh start. */
 const REFRESH_DEADLINE_MS = 40_000;
 /** Per-document/polygon request timeout ceiling (the index gets the full API timeout). */
@@ -372,15 +452,31 @@ export class NationalCapService {
 
   /**
    * The parse options for a feed's index: the lower bound of its age window, read from the injected
-   * clock, and its size bound. A feed with no positive finite `indexMaxAgeDays` has no window, and
-   * one with no `maxDocumentBytes` gets the parser's default, so IN/PH/ID parse exactly as before.
+   * clock, its size bound, and whether its index shape is strict. A feed with no positive finite
+   * `indexMaxAgeDays` has no window, one with no `maxDocumentBytes` gets the parser's default, and
+   * one without `strictIndexShape: true` is not strict, so IN/PH/ID/MX parse exactly as before.
+   * A strict feed also gets `quietLinkHosts`, the hosts its member-less RSS channel `link` may name
+   * (`allowedHosts` plus `quietIndexLinkHosts`); a feed that is not strict gets none.
    * Synchronous: callers compute it after the index `await` and pass it straight to `parseCapIndex`.
    */
-  private indexOptions(feed: NationalCapFeed): { notBeforeMs?: number; maxBytes?: number } {
+  private indexOptions(feed: NationalCapFeed): {
+    notBeforeMs?: number;
+    maxBytes?: number;
+    strict?: boolean;
+    quietLinkHosts?: string[];
+  } {
     const notBeforeMs = hasIndexWindow(feed)
       ? this.now().getTime() - (feed.indexMaxAgeDays as number) * DAY_MS
       : undefined;
-    return { notBeforeMs, maxBytes: feed.maxDocumentBytes };
+    if (feed.strictIndexShape !== true) {
+      return { notBeforeMs, maxBytes: feed.maxDocumentBytes, strict: false };
+    }
+    return {
+      notBeforeMs,
+      maxBytes: feed.maxDocumentBytes,
+      strict: true,
+      quietLinkHosts: [...feed.allowedHosts, ...(feed.quietIndexLinkHosts ?? [])]
+    };
   }
 
   /**
@@ -672,6 +768,8 @@ export class NationalCapService {
       // carried here, keeping document and polygon keys on the same
       // injective (identifier, stamp) pair.
       const versionByWarning = new Map<NationalCapWarning, string>();
+      // Read from the feed synchronously; the same fan-out bounds the polygon stage below.
+      const fanOut = fetchConcurrency(feed);
 
       await this.runBounded(
         entries,
@@ -692,7 +790,8 @@ export class NationalCapService {
           }
         },
         deadline,
-        () => deadlinePassed
+        () => deadlinePassed,
+        fanOut
       );
 
       const all = [...assembled.values()];
@@ -724,7 +823,8 @@ export class NationalCapService {
             );
           },
           deadline,
-          () => deadlinePassed
+          () => deadlinePassed,
+          fanOut
         );
 
         // A linked warning still without geometry after the polygon stage —
@@ -768,16 +868,18 @@ export class NationalCapService {
   /**
    * Run `worker` over `items` with a bounded fan-out, stopping early when the
    * deadline fires: no new work starts, and the caller treats anything not
-   * settled as unavailable.
+   * settled as unavailable. `concurrency` is the feed's fan-out
+   * (`fetchConcurrency`), always a positive integer.
    */
   private async runBounded<T>(
     items: T[],
     worker: (item: T, index: number) => Promise<void>,
     deadline: Promise<void>,
-    isDeadlinePassed: () => boolean
+    isDeadlinePassed: () => boolean,
+    concurrency: number
   ): Promise<void> {
     let cursor = 0;
-    const runnerCount = Math.min(DOCUMENT_FETCH_CONCURRENCY, items.length);
+    const runnerCount = Math.min(concurrency, items.length);
     const runners: Array<Promise<void>> = [];
 
     for (let i = 0; i < runnerCount; i++) {

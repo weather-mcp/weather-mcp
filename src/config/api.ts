@@ -104,7 +104,8 @@ export function isGooglePollenKeyAvailable(): boolean {
  *   Brazil, and others) via the Google Weather API
  *
  * If not provided:
- * - US, Canadian, European, Indian, Philippine, Indonesian, Mexican and Japanese
+ * - US, Canadian, European, Indian, Philippine, Indonesian, Mexican, Colombian,
+ *   Saudi Arabian, New Zealand and Japanese
  *   alerts continue to work keyless
  * - Alerts outside these regions are unavailable
  * - No setup required

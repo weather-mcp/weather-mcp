@@ -6,8 +6,9 @@
  *     and American Samoa → NOAA (the original path, byte-identical output),
  *   Canada → MSC GeoMet (Environment and Climate Change Canada),
  *   MeteoAlarm member countries → the country's MeteoAlarm feed,
- *   Philippines / Indonesia / Mexico → their national CAP feeds (PAGASA, BMKG,
- *     SMN-CONAGUA), matched to the requested point by the alert's own polygon;
+ *   Philippines / Indonesia / Mexico / Colombia / Saudi Arabia / New Zealand →
+ *     their national CAP feeds (PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM,
+ *     MetService), matched to the requested point by the alert's own polygon;
  *     India → NDMA SACHET,
  *     listed at country level, because SACHET serves geometry from a separate
  *     endpoint that returns 403 to server-side clients
@@ -52,7 +53,7 @@ import {
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
 import type { NationalCapWarning } from '../types/cap.js';
-import { pointInAnyRing } from '../utils/pointInPolygon.js';
+import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
 import {
@@ -215,8 +216,9 @@ export async function handleGetAlerts(
     return handleNoaaAlerts(resolved, noaaService, active_only, detail);
   }
 
-  // 3b. National CAP feeds (India, the Philippines, Indonesia, Mexico): keyless
-  //     jurisdictional authorities, so they sit ahead of Google exactly as
+  // 3b. National CAP feeds (India, the Philippines, Indonesia, Mexico, Colombia,
+  //     Saudi Arabia, New Zealand): keyless jurisdictional authorities, so
+  //     they sit ahead of Google exactly as
   //     NOAA/ECCC/MeteoAlarm do. Unlike Europe these carry polygon geometry,
   //     so warnings are matched to the requested point.
   if (countryCode && isNationalCapCountry(countryCode) && nationalCapService) {
@@ -607,7 +609,8 @@ async function handleMeteoAlarmAlerts(
 }
 
 /**
- * National CAP renderer (India, the Philippines, Indonesia, Mexico) — the fifth
+ * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
+ * Saudi Arabia, New Zealand) — the fifth
  * CAP-shaped renderer, built from the same helpers as the MeteoAlarm and
  * Google ones rather than forking them.
  *
@@ -657,7 +660,7 @@ async function handleNationalCapAlerts(
   for (const warning of warnings) {
     if (
       warning.polygons.length > 0 &&
-      pointInAnyRing(resolved.latitude, resolved.longitude, warning.polygons)
+      pointInAnyRingAcrossAntimeridian(resolved.latitude, resolved.longitude, warning.polygons)
     ) {
       matched.push(warning);
     } else if (warning.polygonUnavailable || warning.polygons.length === 0) {
@@ -1731,7 +1734,7 @@ function notCoveredResult(
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;
-  output += `Mexico (SMN-CONAGUA), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and `;
+  output += `Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and `;
   output += `India (NDMA SACHET), matched at country level; and Japan (JMA), `;
   output += `matched to your point by warning area.\n`;
 

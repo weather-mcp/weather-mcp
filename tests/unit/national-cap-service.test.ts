@@ -291,12 +291,15 @@ describe('NationalCapService', () => {
   // Feed map
   // ------------------------------------------------------------------
   describe('feed map', () => {
-    it('has exactly four entries, routed by isNationalCapCountry', () => {
-      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['id', 'in', 'mx', 'ph']);
+    it('has exactly seven entries, routed by isNationalCapCountry', () => {
+      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['co', 'id', 'in', 'mx', 'nz', 'ph', 'sa']);
       expect(isNationalCapCountry('in')).toBe(true);
       expect(isNationalCapCountry('ph')).toBe(true);
       expect(isNationalCapCountry('id')).toBe(true);
       expect(isNationalCapCountry('mx')).toBe(true);
+      expect(isNationalCapCountry('co')).toBe(true);
+      expect(isNationalCapCountry('sa')).toBe(true);
+      expect(isNationalCapCountry('nz')).toBe(true);
       expect(isNationalCapCountry('au')).toBe(false);
     });
 
@@ -312,6 +315,15 @@ describe('NationalCapService', () => {
       );
       expect(NATIONAL_CAP_FEEDS.mx.attribution).toBe(
         'SMN (Servicio Meteorológico Nacional, CONAGUA), via its public CAP feed (CC BY 4.0)'
+      );
+      expect(NATIONAL_CAP_FEEDS.co.attribution).toBe(
+        'IDEAM (Instituto de Hidrología, Meteorología y Estudios Ambientales), via its public CAP feed (CC BY 4.0)'
+      );
+      expect(NATIONAL_CAP_FEEDS.sa.attribution).toBe(
+        'NCM (National Center for Meteorology, Saudi Arabia), via its public CAP feed (CC BY 4.0)'
+      );
+      expect(NATIONAL_CAP_FEEDS.nz.attribution).toBe(
+        'MetService (Meteorological Service of New Zealand), via its public CAP feed (CC BY 4.0)'
       );
     });
 

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-03
+
+Official weather warnings for Colombia, Saudi Arabia and New Zealand were not available without a key: a point in one of these countries answered "not yet available", or, with a Google key, came from Google. Each country's national weather service publishes its warnings as an open CAP feed, and this release reads those feeds directly. It also fixes a matching error for alert polygons that cross the 180th meridian.
+
+### Added
+
+- **`get_alerts` covers Colombia (IDEAM), Saudi Arabia (NCM) and New Zealand (MetService) from their public CAP feeds (CC BY 4.0), with no key**, and so does the alerts section of `get_weather_summary`. A warning is shown only when the alert's own polygon contains the point. Colombian alerts show IDEAM's English text. A keyed install no longer sends points in these countries to Google. IDEAM's alert documents are large, so each feed now bounds its own document size and how many documents it loads at once, and each of these three feeds refuses an index whose shape is not the one its publisher uses. (`src/services/nationalCap.ts`, `src/utils/capParse.ts`)
+
+### Fixed
+
+- **A CAP alert polygon that crosses 180 degrees longitude was matched wrongly**: a point outside the alert could match, and a point inside it could miss. It is now matched correctly for every national CAP feed. (`src/utils/pointInPolygon.ts`)
+
 ## [1.56.0] - 2026-12-03
 
 Mexico's official weather warnings were not available without a key: a point in Mexico answered "not yet available", or, with a Google key, came from Google. Mexico's national weather service (SMN, part of CONAGUA) publishes its warnings as an open CAP feed, and this release reads it directly, so 130 million people gain keyless official alerts matched to the exact warning area.
@@ -3162,7 +3174,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.56.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.57.0...HEAD
+[1.57.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.56.0...v1.57.0
 [1.56.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.55.0...v1.56.0
 [1.55.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.18...v1.55.0
 [1.54.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...v1.54.18

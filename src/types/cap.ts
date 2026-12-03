@@ -223,6 +223,27 @@ export interface NationalCapFeed {
    * Default: `MAX_DOCUMENT_BYTES`.
    */
   maxDocumentBytes?: number;
+  /**
+   * Concurrent document and linked-polygon fetches per refresh. Default: 6. Set lower beside a
+   * raised `maxDocumentBytes`, so raw text in flight stays bounded.
+   */
+  documentFetchConcurrency?: number;
+  /**
+   * Opt-in strict index shape, independent of `indexMaxAgeDays`. When `true`, an envelope-level
+   * `error` element throws; an index with no `entry`/`item` element must carry the full quiet
+   * envelope (Atom feed `id`, `updated` and `title`; RSS channel `title` and an `https:` `link` on
+   * `allowedHosts` or `quietIndexLinkHosts`) or throw; and a present member that is not an element
+   * (`<entry/>`, `<item/>`, text) is counted unavailable rather than dropped. Default: off, so an
+   * existing feed parses exactly as before.
+   */
+  strictIndexShape?: boolean;
+  /**
+   * Extra hosts a strict RSS index's channel `link` may name for a member-less index to read as
+   * quiet, beside `allowedHosts`. Only the quiet-envelope check reads it: it authorises no fetch,
+   * so a publisher's home-page host never joins the document allowlist. Ignored unless
+   * `strictIndexShape` is `true`.
+   */
+  quietIndexLinkHosts?: string[];
 }
 
 /** Result of fetching and parsing a national CAP feed. */

@@ -8684,6 +8684,29 @@ escapes).
 
 ---
 
+## G205 — A ring that crosses ±180 is a sign flip, and a point on ±180 has two spellings
+
+**Found:** 2026-12-03, national-cap-co-sa-nz T2 (`8d6a673`; plan-review codex R6). **Trigger:** a point-in-polygon
+test over third-party polygons that may sit near the date line (New Zealand's Chathams, Fiji, Kiribati, the
+Aleutians, Russia's far east).
+
+A CAP (or GeoJSON) ring that crosses the antimeridian is written with its longitudes flipping sign (179.5, -179.5).
+`pointInRing` reads that ring as a band almost the whole way round the globe, so the test fails both ways: a point
+outside the alert matches, and a point inside can miss. Separately, a longitude of exactly 180 and of -180 is the same
+meridian; `validateLongitude` accepts both, so a ring closing on +180 rejects the same point spelled -180 unless the
+test tries the other spelling.
+
+**Rule:** a ring whose longitude span exceeds 180° is unwrapped into [0, 360) on a copy (never the stored ring) and
+the point probed at `lon` and `lon + 360`; a point exactly on ±180 also tries `-lon`. `pointInAnyRingAcrossAntimeridian`
+(`src/utils/pointInPolygon.ts`) does this for the national CAP match; `aviationHazards.ts` (GD3) has the same rule for
+SIGMETs. Prove a non-crossing ring is unchanged with a seeded differential test against `pointInRing`, and put both
+spellings of a boundary point in the tests. Related: [G13] (a uniform fixture cannot test the edge), [G8].
+
+**Verify:** `grep -n "pointInAnyRingAcrossAntimeridian" src/handlers/alertsHandler.ts` names the national CAP match
+site. **Status:** active.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
