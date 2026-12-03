@@ -90,11 +90,12 @@ const STANDARD_DISPLAY_CAP = 10;
 const FULL_DISPLAY_CAP = 25;
 
 /**
- * A multi-line upstream prose field worth rendering: a string with a non-whitespace character.
- * A whitespace-only body would otherwise render an empty fence.
+ * A multi-line upstream prose field worth rendering: a string with something left once controls,
+ * zero-width and bidi characters and whitespace are set aside. A blank or controls-only body would
+ * otherwise render a fence that looks empty. The fenced text itself is still the raw value.
  */
 function hasText(value: unknown): value is string {
-  return typeof value === 'string' && /\S/.test(value);
+  return singleLineText(value) !== undefined;
 }
 
 /**
