@@ -10,11 +10,15 @@
  * regression is never read as a network flake (G9). Every `expect` sits after the try/catch and
  * is guarded on the result being defined.
  *
+ * A G-AIRMET forecast hour that answers with an empty body is an upstream gap for that hour and is
+ * skipped with a log line; the SIGMET feed is not, and still fails on an empty answer.
+ *
  * Read the result with `--reporter=verbose --silent=false` (G175); a plain run hides the logged
  * skip and empty-upstream lines.
  */
 import { describe, it, expect } from 'vitest';
-import { AviationWeatherService } from '../../src/services/aviationWeather.js';
+import { ApiError } from '../../src/errors/ApiError.js';
+import { AviationWeatherService, EMPTY_FEED_RESPONSE } from '../../src/services/aviationWeather.js';
 import { isAviationWeatherTransportFailure } from '../helpers/liveServiceTransport.js';
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
@@ -27,6 +31,31 @@ async function attempt<T>(label: string, call: () => Promise<T>): Promise<T | un
     if (isAviationWeatherTransportFailure(error)) {
       const detail = (error as { userMessage?: unknown }).userMessage;
       console.log(`Live aviation ${label}: skipped, upstream unavailable (${String(detail ?? (error as Error).message)})`);
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Like `attempt`, for one G-AIRMET forecast hour: also skips (and logs) when the upstream answered
+ * that hour with an empty body. Everything else is rethrown.
+ */
+async function attemptHour<T>(hour: number, call: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await call();
+  } catch (error) {
+    if (isAviationWeatherTransportFailure(error)) {
+      const detail = (error as { userMessage?: unknown }).userMessage;
+      console.log(
+        `Live aviation gairmet fore=${hour}: skipped, upstream unavailable (${String(detail ?? (error as Error).message)})`
+      );
+      return undefined;
+    }
+    if (error instanceof ApiError && error.message === EMPTY_FEED_RESPONSE) {
+      console.log(
+        `Live aviation gairmet fore=${hour}: skipped, upstream returned an empty response (an upstream gap for this hour)`
+      );
       return undefined;
     }
     throw error;
@@ -113,7 +142,7 @@ describe('Live aviation weather (aviationweather.gov)', () => {
 
   for (const hour of [0, 3, 6] as const) {
     it(`gairmet: forecast hour ${hour} parses to an instant carrying Z`, async () => {
-      const rows = await attempt(`gairmet fore=${hour}`, () => service.getGAirmets(hour));
+      const rows = await attemptHour(hour, () => service.getGAirmets(hour));
       if (rows !== undefined) {
         expect(Array.isArray(rows)).toBe(true);
         if (rows.length === 0) {
