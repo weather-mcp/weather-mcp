@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.18] - 2026-12-03
+
 `get_aviation_weather` reports each G-AIRMET forecast hour that fails to arrive, but it named that hour only as an offset (`forecast hour +3`) from a forecast cycle the reply never shows. The line now also names that hour's snapshot time in the forecast cycle the other hours answered, in the same form as a matched advisory's snapshot time.
 
 ### Changed
@@ -3142,7 +3144,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.18...HEAD
+[1.54.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...v1.54.18
 [1.54.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.16...v1.54.17
 [1.54.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.15...v1.54.16
 [1.54.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.14...v1.54.15
