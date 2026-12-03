@@ -1356,7 +1356,7 @@ describe('get_aviation_weather — G-AIRMETs', () => {
       expect(gairmetPart).toBe(
         [
           ...snapshots.map(matchBlock),
-          `G-AIRMET forecast hour +${failing} could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`
+          `G-AIRMET snapshot valid 2026-11-28 ${{ 0: '15:00Z', 3: '18:00Z', 6: '21:00Z' }[failing]} (forecast hour +${failing}) could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`
         ].join('\n\n')
       );
       expect(gairmetPart).not.toContain(GAIRMET_CATEGORICAL);
@@ -1373,10 +1373,43 @@ describe('get_aviation_weather — G-AIRMETs', () => {
 // ---------------------------------------------------------------------------
 
 describe('get_aviation_weather — a failed G-AIRMET forecast hour', () => {
-  const failedLine = (hour: 0 | 3 | 6) => gairmetFailedHourLine(hour, unavailable());
+  const failedLine = (hour: 0 | 3 | 6, at?: string) =>
+    gairmetFailedHourLine(hour, unavailable(), at === undefined ? undefined : Date.parse(at));
 
   it('pins the failed-hour copy', () => {
     expect(failedLine(3)).toBe(`G-AIRMET forecast hour +3 could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`);
+  });
+
+  it('pins the failed-hour copy with a placed snapshot time', () => {
+    expect(gairmetFailedHourLine(3, unavailable(), Date.parse('2026-11-28T18:00:00Z'))).toBe(
+      `G-AIRMET snapshot valid 2026-11-28 18:00Z (forecast hour +3) could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`
+    );
+  });
+
+  it('falls back to the offset-only copy when the snapshot time is not a readable instant', () => {
+    const line = gairmetFailedHourLine(3, unavailable(), Number.NaN);
+    expect(line).toBe(`G-AIRMET forecast hour +3 could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`);
+    expect(line).not.toContain('Invalid Date');
+    expect(line).not.toContain('undefined');
+  });
+
+  it('names no snapshot time when the answered hours name two cycles', async () => {
+    const NEXT_CYCLE = '2026-11-28T18:00:00Z';
+    const { text } = await render(
+      { station: 'KJFK' },
+      kjfk({ gairmets: { 0: unavailable(), 3: [gairmet(3, {})], 6: [gairmet(6, {}, NEXT_CYCLE)] } }).service
+    );
+    const gairmets = part(text, '### G-AIRMETs');
+    expect(gairmets).toContain(failedLine(0));
+    expect(gairmets).not.toContain('snapshot valid');
+  });
+
+  it('names the failed hour in the same time form as the Snapshot valid line beside it', async () => {
+    const over = (fore: 0 | 3 | 6) => [gairmet(fore, { coords: stringSquare(40.6, -73.8, 1) })];
+    const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets: { 0: unavailable(), 3: over(3), 6: over(6) } }).service);
+    const gairmets = part(text, '### G-AIRMETs');
+    expect(gairmets).toContain('**Snapshot valid:** 2026-11-28 18:00Z');
+    expect(gairmets).toContain('G-AIRMET snapshot valid 2026-11-28 15:00Z (forecast hour +0) could not be retrieved');
   });
 
   it('leaves isError absent when TAF, SIGMET and PIREPs failed and one G-AIRMET hour failed', async () => {
@@ -1390,7 +1423,7 @@ describe('get_aviation_weather — a failed G-AIRMET forecast hour', () => {
       }).service
     );
     expect('isError' in result).toBe(false);
-    expect(part(text, '### G-AIRMETs')).toBe([failedLine(3), DOMAIN].join('\n\n'));
+    expect(part(text, '### G-AIRMETs')).toBe([failedLine(3, '2026-11-28T18:00:00Z'), DOMAIN].join('\n\n'));
   });
 
   it('gives two failed hours two lines in hour order, then the coverage sentence', async () => {
@@ -1399,7 +1432,7 @@ describe('get_aviation_weather — a failed G-AIRMET forecast hour', () => {
       kjfk({ gairmets: { 0: [gairmet(0, {})], 3: unavailable(), 6: unavailable() } }).service
     );
     const gairmets = part(text, '### G-AIRMETs');
-    expect(gairmets).toBe([failedLine(3), failedLine(6), DOMAIN].join('\n\n'));
+    expect(gairmets).toBe([failedLine(3, '2026-11-28T18:00:00Z'), failedLine(6, '2026-11-28T21:00:00Z'), DOMAIN].join('\n\n'));
     expect(gairmets).not.toContain(GAIRMET_CATEGORICAL);
     expect('isError' in result).toBe(false);
   });
@@ -1429,7 +1462,7 @@ describe('get_aviation_weather — a failed G-AIRMET forecast hour', () => {
     expect(part(text, '### G-AIRMETs')).toBe(
       [
         'The G-AIRMET feed is not current: its latest snapshot is valid 2026-11-28 09:00Z. This is not an all-clear.',
-        failedLine(6),
+        failedLine(6, '2026-11-28T12:00:00Z'),
         DOMAIN
       ].join('\n\n')
     );
@@ -1456,7 +1489,7 @@ describe('get_aviation_weather — a failed G-AIRMET forecast hour', () => {
     const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets: { ...QUIET_GAIRMETS, 6: empty } }).service);
     expect(part(text, '### G-AIRMETs')).toBe(
       [
-        'G-AIRMET forecast hour +6 could not be retrieved (AviationWeather API returned an empty response). This is not an all-clear.',
+        'G-AIRMET snapshot valid 2026-11-28 21:00Z (forecast hour +6) could not be retrieved (AviationWeather API returned an empty response). This is not an all-clear.',
         DOMAIN
       ].join('\n\n')
     );
@@ -1467,7 +1500,7 @@ describe('get_aviation_weather — a failed G-AIRMET forecast hour', () => {
       { latitude: 21.3069, longitude: -157.8583 },
       atPoint({ gairmets: { ...QUIET_GAIRMETS, 3: unavailable() } }).service
     );
-    expect(part(text, '### G-AIRMETs')).toBe([failedLine(3), OUTSIDE].join('\n\n'));
+    expect(part(text, '### G-AIRMETs')).toBe([failedLine(3, '2026-11-28T18:00:00Z'), OUTSIDE].join('\n\n'));
   });
 });
 
@@ -1722,7 +1755,10 @@ describe('get_aviation_weather — diff-review gate rows (claude-MAJOR-5)', () =
     const gairmets = part(text, '### G-AIRMETs');
     expect(text).not.toContain('/srv/weather/x');
     expect(gairmets).toBe(
-      [`G-AIRMET forecast hour +3 could not be retrieved (${REMOTE_INTERNAL_ERROR_MESSAGE}). This is not an all-clear.`, DOMAIN].join('\n\n')
+      [
+        `G-AIRMET snapshot valid 2026-11-28 18:00Z (forecast hour +3) could not be retrieved (${REMOTE_INTERNAL_ERROR_MESSAGE}). This is not an all-clear.`,
+        DOMAIN
+      ].join('\n\n')
     );
   });
 
@@ -1917,7 +1953,7 @@ describe('get_aviation_weather — a failed G-AIRMET hour that held the current 
           '**Snapshot valid:** 2026-11-28 21:00Z',
           '**Due to:** CIG BLW 010/VIS BLW 3SM BR'
         ].join('\n'),
-        `G-AIRMET forecast hour +3 could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`
+        `G-AIRMET snapshot valid 2026-11-28 18:00Z (forecast hour +3) could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`
       ].join('\n\n')
     );
     expect(gairmets).not.toContain('not current');

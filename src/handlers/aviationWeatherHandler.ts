@@ -777,14 +777,24 @@ function snapshotText(ms: number | undefined): string {
   return (ms !== undefined ? formatZulu(ms) : undefined) ?? 'at an unreadable time';
 }
 
-/** One failed G-AIRMET forecast hour: never read as "none" (G4). */
-export function gairmetFailedHourLine(hour: number, error: unknown): string {
-  return `G-AIRMET forecast hour +${hour} could not be retrieved (${errorTextForCaller(error)}). This is not an all-clear.`;
+/**
+ * One failed G-AIRMET forecast hour: never read as "none" (G4). With `snapshotMs` (the instant
+ * `evaluateGAirmets` placed for it) the line names that snapshot time and keeps the offset, the
+ * handle into the `fore` pull; without one, or when it is not a readable time, the offset alone.
+ */
+export function gairmetFailedHourLine(hour: number, error: unknown, snapshotMs?: number): string {
+  const reason = errorTextForCaller(error);
+  const zulu = snapshotMs !== undefined ? formatZulu(snapshotMs) : undefined;
+  if (zulu !== undefined) {
+    return `G-AIRMET snapshot valid ${zulu} (forecast hour +${hour}) could not be retrieved (${reason}). This is not an all-clear.`;
+  }
+  return `G-AIRMET forecast hour +${hour} could not be retrieved (${reason}). This is not an all-clear.`;
 }
 
 /**
  * The G-AIRMET part's body (contract). It fails as a whole only when all three pulls fail; a
- * failed hour otherwise gets its own line, and the hours that answered are still evaluated.
+ * failed hour otherwise gets its own line, and the hours that answered are still evaluated. A
+ * failed hour's line names its snapshot time when the answered hours fix the cycle.
  */
 export function renderGAirmetPart(
   pulls: ReadonlyArray<FeedOutcome<GAirmetAdvisory>>,
@@ -802,12 +812,20 @@ export function renderGAirmetPart(
   const gairmetPulls: GAirmetPull[] = pulls.map((pull, index) =>
     pull.kind === 'ok' ? pull.rows : { failed: true, forecastHour: GAIRMET_FORECAST_HOURS[index] }
   );
-  const failedHourLines = pulls.flatMap((pull, index) =>
-    pull.kind === 'failed' ? [gairmetFailedHourLine(GAIRMET_FORECAST_HOURS[index], pull.error)] : []
-  );
   const outside = isOutsideGAirmetDomain(latitude, longitude);
   const coverage = outside ? GAIRMET_OUTSIDE_SENTENCE : GAIRMET_DOMAIN_SENTENCE;
   const evaluation = evaluateGAirmets(gairmetPulls, latitude, longitude, now);
+  // The k-th failed pull reads the k-th placed instant: failedSnapshotMs is parallel to
+  // failedHours, which is in pull order. The cycle is never derived here (G111).
+  let failedIndex = 0;
+  const failedHourLines = pulls.flatMap((pull, index) => {
+    if (pull.kind !== 'failed') {
+      return [];
+    }
+    const snapshotMs = evaluation.failedSnapshotMs?.[failedIndex];
+    failedIndex += 1;
+    return [gairmetFailedHourLine(GAIRMET_FORECAST_HOURS[index], pull.error, snapshotMs)];
+  });
 
   switch (evaluation.status) {
     case 'empty-feed':
