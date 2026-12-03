@@ -1,11 +1,11 @@
 /**
  * Live integration smoke for the national CAP 1.2 alert feeds (T8,
  * NDMA SACHET / India, PAGASA / Philippines, BMKG / Indonesia, SMN-CONAGUA /
- * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand — see
+ * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand, INMET / Brazil — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
- * HTTP requests to four government feeds with no mocking, so it can flake
+ * HTTP requests to government feeds with no mocking, so it can flake
  * independently of any diff in this repo (see the "Flaky live-network tests"
  * memory) — re-run before blaming a diff if only this file goes red.
  *
@@ -28,6 +28,11 @@
  * week holds about 40 documents behind a 6-way fan-out (inside the 40 s
  * refresh and the 120 s live timeout), and an uncapped run belongs to a scratch
  * driver.
+ *
+ * **INMET (Brazil).** Its index is windowed to 7 days by the service, so the document-path gate
+ * (`CAP_SMOKE_MAX_ENTRIES.br`) is on the windowed count `getIndex` returns: 45 items measured, a busy
+ * week holds about 60 documents behind the default 6-way fan-out (about 10 s by the probe's 7.0 s for
+ * 45). A gate that trips logs a skip and leaves the uncapped run to a scratch driver.
  *
  * **Freshness (G72).** The Atom index's top-level stamp is generated per
  * request and proves nothing. The Mexico test reads the newest entry
@@ -60,8 +65,8 @@ import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/natio
 import { isAllowedFeedUrl } from '../../src/utils/capParse.js';
 import type { NationalCapResult, NormalizedCapIndexEntry } from '../../src/types/cap.js';
 
-/** The seven national CAP feeds this file smoke-tests. */
-const FEED_CODES = ['in', 'ph', 'id', 'mx', 'co', 'sa', 'nz'] as const;
+/** The eight national CAP feeds this file smoke-tests. */
+const FEED_CODES = ['in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br'] as const;
 
 /**
  * BMKG's document/polygon path (`getWarnings('id')`) is only exercised when
@@ -90,7 +95,9 @@ const MX_SMOKE_MAX_ENTRIES = 40;
  * service's own 40 s refresh deadline bounds every case inside the 120 s live timeout; a gate that
  * trips logs a skip and leaves the uncapped run to a scratch driver.
  */
-const CAP_SMOKE_MAX_ENTRIES = { co: 20, sa: 60, nz: 20 } as const;
+const CAP_SMOKE_MAX_ENTRIES = { co: 20, sa: 60, nz: 20, br: 60 } as const;
+// br is windowed (7 days): its gate counts windowed entries. About 60 documents at fan-out 6,
+// about 10 s by the probe's 7.0 s for 45.
 
 interface IndexSmokeResult {
   entries: NormalizedCapIndexEntry[];
@@ -437,8 +444,8 @@ describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-o
   });
 });
 
-describe('National CAP alerts — IDEAM, NCM and MetService freshness and document path (fan-out guarded, tolerant of network flake)', () => {
-  for (const cc of ['co', 'sa', 'nz'] as const) {
+describe('National CAP alerts — IDEAM, NCM, MetService and INMET freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+  for (const cc of ['co', 'sa', 'nz', 'br'] as const) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
     it(`${cc}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async () => {
       const service = new NationalCapService();
@@ -493,11 +500,24 @@ describe('National CAP alerts — IDEAM, NCM and MetService freshness and docume
         );
       } else {
         const ageHours = (Date.now() - newestMs) / 3_600_000;
+        // D11: an onset stamp ahead of the clock counts as fresh; never log a negative "h ago".
+        const ageText =
+          ageHours < 0
+            ? `ahead of the clock by ${(-ageHours).toFixed(1)} h (an onset stamp; counts as fresh, D11)`
+            : `${ageHours.toFixed(1)} h ago`;
         console.log(
-          `National CAP index (${cc}): newest entry published ${new Date(newestMs).toISOString()} ` +
-            `(${ageHours.toFixed(1)} h ago), ${unknownStamps} unknown stamp(s) of ` +
+          `National CAP index (${cc}): newest parseable entry stamp ${new Date(newestMs).toISOString()} ` +
+            `(${ageText}), ${unknownStamps} unknown stamp(s) of ` +
             `${indexResult.entries.length} entries, dropped=${indexResult.dropped}.`
         );
+        if (cc === 'br') {
+          // R3: logged, never asserted. The windowed index is non-empty, so the newest stamp is
+          // within 7 days or ahead of the clock; that is not proof the feed is live.
+          console.log(
+            'National CAP index (br): non-empty windowed index, newest stamp within 7 days or ahead ' +
+              'of the clock (D11); freshness is not asserted.'
+          );
+        }
       }
 
       if (indexResult.entries.length > gate) {
@@ -549,6 +569,9 @@ describe('National CAP alerts — IDEAM, NCM and MetService freshness and docume
             expect(warning.countryCode).toBe(cc);
             if (cc === 'co' && warning.language !== undefined) {
               expect(warning.language.toLowerCase().startsWith('en')).toBe(true);
+            }
+            if (cc === 'br' && warning.language !== undefined) {
+              expect(warning.language.toLowerCase().startsWith('pt')).toBe(true);
             }
 
             for (const ring of warning.polygons) {
