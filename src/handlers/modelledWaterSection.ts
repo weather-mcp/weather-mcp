@@ -132,5 +132,8 @@ export async function appendModelledSection(
     });
     return report;
   }
-  return section === '' ? report : `${report}\n${section}`;
+  if (section === '') return report;
+  // One blank line before the heading. The observed section ends without a newline; a bare report
+  // ends with one.
+  return report.endsWith('\n') ? `${report}\n${section}` : `${report}\n\n${section}`;
 }

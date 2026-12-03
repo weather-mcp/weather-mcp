@@ -170,9 +170,14 @@ function sectionOf(text: string): string {
   return section;
 }
 
-/** The report above the section, with the joining newline removed. */
+/**
+ * The report above the section, with the separator removed. Both wiring cases carry an observed
+ * section, which ends without a newline, so the join is a blank line: two newlines.
+ */
 function reportAbove(text: string): string {
-  return text.slice(0, text.indexOf(MODELLED_SECTION_HEADING) - 1);
+  const above = text.slice(0, text.indexOf(MODELLED_SECTION_HEADING));
+  expect(above.endsWith('\n\n')).toBe(true);
+  return above.slice(0, -2);
 }
 
 function sstLines(section: string): string[] {
@@ -322,6 +327,8 @@ describe('parts (GD5 composition)', () => {
   it('both: the SST line, a blank line, then the tide part', async () => {
     const text = await appendWith(seaLevelBody({ sst: 25.7 }), undefined);
     expect(text.startsWith(`${REPORT}\n${MODELLED_SECTION_HEADING}`)).toBe(true);
+    // REPORT ends with a newline, so one more makes the blank line before the heading.
+    expect(text.slice(0, text.indexOf(MODELLED_SECTION_HEADING)).endsWith('body\n\n')).toBe(true);
     const lines = sectionOf(text).split('\n');
     expect(lines[3]).toMatch(SST_LINE);
     expect(lines[4]).toBe('');
