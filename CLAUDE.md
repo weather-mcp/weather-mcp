@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.59.0 (Production Ready)
+- **Version:** 1.60.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -41,6 +41,8 @@ src/
 │   ├── marineConditionsHandler.ts
 │   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level and buoy: three parts fetched
 │   │                                #   concurrently, never rejects; per-part failure line; coverage line only when all three read their lists and found nothing
+│   ├── modelledWaterSection.ts      # get_marine_conditions modelled SST and high/low tide windows (Open-Meteo Marine), below the observed section on both
+│   │                                #   paths; garnish, never rejects, one warn per failure; tide list omitted when the CO-OPS list renders
 │   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor + outlines,
 │   │                                #   no-coverage note off the GOES disks; outlines best-effort on radar and satellite)
 │   ├── lightningHandler.ts
@@ -73,7 +75,7 @@ src/
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers)
-│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, flood, model comparison, ensemble, seasonal)
+│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal)
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings
@@ -147,7 +149,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, drought line, snowpack section, space weather sections) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, drought line, snowpack section, space weather sections, the modelled marine section) to skip their own warn (pure)
 │   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast, station-list or observations failure after the point resolved; read only by the get_forecast, get_current_conditions and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
@@ -176,6 +178,7 @@ src/
 │   ├── airQuality.ts / marine.ts / snow.ts / distance.ts / geohash.ts
 │   ├── tides.ts             # CO-OPS index parse, nearest station within 25 km, datum (MLLW / LWD), body classification,
 │   │                        #   observed-section copy and tide / water-level lines (3 h staleness) (pure)
+│   ├── modelledTide.ts      # Open-Meteo Marine sea level + SST: parse by field name (120-sample cap refuses, G8), UTC stamps via Date.UTC, high/low extrema (plateau = one, both neighbours finite) with 0.08 m display-value persistence pruning, 0.20 m small-range line, 48 h window, section copy (pure)
 │   ├── buoyObs.ts           # NDBC latest_obs parse by header name, nearest fresh buoy within 50 km / 3 h, buoy lines (pure)
 │   ├── kmz.ts               # Bounded KMZ reader: first .kml entry, stored or Deflate, 1 MiB in / 4 MiB out, 16 entries (pure; unwired)
 │   ├── tropicalCyclones.ts  # NHC feed and cone-KML parse, cone URL allowlist, containment across 180°, 1,000 km / 24 h
@@ -235,7 +238,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 6. **check_service_status** - Reachability check for NOAA and Open-Meteo — each probe reads its own HTTP status, so a rate limit, an error answer, an empty answer and no answer render apart, and a no-answer on both points at the local network first; names the upstreams it does not probe; cache performance metrics
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
 8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`
-9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions and water level (25 km), the nearest NDBC buoy (50 km), each part stating its own failure
+9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions and water level (25 km), the nearest NDBC buoy (50 km), each part stating its own failure; worldwide, an automatic modelled section below it — sea surface temperature and the next 48 hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation; tide list omitted where the CO-OPS list renders; garnish, silent omit)
 10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan with coastlines (Americas and eastern Pacific; a no-coverage note elsewhere), as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
 12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, ECCC hydrometric station readings in Canada (level and discharge, unbanded: ECCC publishes no flood thresholds), Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback
@@ -869,15 +872,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.59.0 — Production Ready ✅
-- **Test Coverage:** 10,418 tests, 100% pass rate
+- **Version:** 1.60.0 — Production Ready ✅
+- **Test Coverage:** 10,519 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.60.0:** Modelled tide windows and sea temperature, worldwide
 - **New in v1.59.0:** Canada river gauges from ECCC, keyless
 - **New in v1.58.0:** Brazil alerts from INMET, keyless
-- **New in v1.57.0:** Colombia, Saudi Arabia and New Zealand alerts, keyless
 
 ## Useful References
 
@@ -900,7 +903,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-03 (v1.59.0)
+**Last Updated:** 2026-12-03 (v1.60.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

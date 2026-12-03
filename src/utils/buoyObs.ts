@@ -255,7 +255,7 @@ function noNegativeZero(s: string): string {
 }
 
 /** `51.3°F (10.7°C)`. */
-function formatTemperature(celsius: number): string {
+export function formatTemperature(celsius: number): string {
   const f = noNegativeZero(((celsius * 9) / 5 + 32).toFixed(1));
   const c = noNegativeZero(celsius.toFixed(1));
   return `${f}°F (${c}°C)`;

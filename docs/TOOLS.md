@@ -22,7 +22,7 @@ Complete reference for all 19 MCP tools provided by the Weather MCP Server.
 **Environment & Safety**
 
 8. [get_air_quality](#8-get_air_quality) — AQI + pollutants, global
-9. [get_marine_conditions](#9-get_marine_conditions) — Waves/swell/currents, global
+9. [get_marine_conditions](#9-get_marine_conditions) — Waves/swell/currents, modelled tide windows and sea temperature, global
 10. [get_weather_imagery](#10-get_weather_imagery) — Radar, precipitation, and satellite imagery
 11. [get_lightning_activity](#11-get_lightning_activity) — Strike detection, global
 12. [get_river_conditions](#12-get_river_conditions) — River levels/flooding, global
@@ -897,6 +897,7 @@ Provides comprehensive marine weather data with intelligent dual-source support:
 - **Ocean Coverage**: Uses Open-Meteo Marine API for global ocean coverage, including significant wave height categorised on WMO Code Table 3700 (the Douglas sea scale), using the code table's own terms, wind waves vs swell separation, wave period/direction, ocean currents, and safety assessment for maritime activities.
 - **Automatic Selection**: Intelligent geographic detection automatically selects the best data source with zero configuration required.
 - **Observed tides, water levels and buoys**: Near US coasts and the Great Lakes, the report ends with an observed-water section from NOAA CO-OPS (Tides & Currents) and the NOAA National Data Buoy Center (NDBC). See below.
+- **Modelled tide and sea temperature**: Worldwide, the report then ends with a modelled section from Open-Meteo Marine: the sea surface temperature and the next 48 hours of high and low tide as hour windows. See below.
 
 **Important:** Data has limited accuracy in coastal areas and is NOT suitable for coastal navigation — always consult official marine forecasts.
 
@@ -919,7 +920,30 @@ The section is US-centred. What each state renders:
 
 No coordinate is sent to NOAA for this section. The server reads the national CO-OPS station indexes and the national NDBC latest-observations file, and picks the station locally. The CO-OPS data requests name only the station id. The station indexes are cached for 24 hours, tide predictions for 6 hours, the water level for 6 minutes and the buoy file for 10 minutes.
 
-The section never replaces the modelled sea state above it, and the model never fills in a missing observation: there is no fallback between observed and modelled data. There is no station selector. `get_weather_summary` does not show the section.
+The section never replaces the modelled sea state above it, and the model never fills in a missing observation: no observed water level or buoy reading is ever replaced by a modelled value. The modelled section below is a separate section with its own heading and its own labels. There is no station selector. `get_weather_summary` does not show the section.
+
+**Modelled tide and sea temperature (automatic):**
+
+There is no parameter. The section comes after the observed section (or after the marine report, where there is no observed section), on both source paths, under the heading `## 🌊 Modelled Tide and Sea Temperature`. Its first line is the source and the attribution: `*Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*` It has up to two parts. Each part shows only when it has a value.
+
+- **Sea surface temperature.** One line, in the same form as the buoy part's water temperature: `**Sea surface temperature (modelled):** 77.9°F (25.7°C)`. It shows whenever the model has a value, even beside an NDBC buoy reading. The buoy can be up to 50 km away, and the two lines are labelled observed and modelled. Against 54 fresh NDBC buoys the model read 0.38 °C low on average, with a median error of 0.40 °C. The largest errors were in shallow bays (up to 4.3 °C in Florida Bay) and at the Gulf Stream edge.
+- **`### Modelled high and low tide`.** The highs and lows of the modelled sea level over the next 48 hours, in the point's local time, for example `- High: Thu Dec 3, between 2:00 PM and 3:00 PM HST, +0.45 m (+1.5 ft)`. Across a daylight-saving change each end carries its own zone (`between 1:00 AM EDT and 1:00 AM EST`), and a window that runs past midnight names its end date.
+
+**Hour windows, not clock times.** Open-Meteo publishes hourly sea-level values. Measured against NOAA CO-OPS predictions at seven open-ocean stations, the series runs 30 to 42 minutes early: a value stamped 2:00 PM describes the water at about 2:36 PM. So each high or low is shown as the hour that starts at its stamp. On open coasts the official time usually falls inside that hour. In a live check at Honolulu, seven of eight official highs and lows fell inside their window and one fell 14 minutes after it. At the open-ocean stations measured, the official time was inside the window or within about 15 minutes of it. When equal hourly values make the high or low, the window spans all of them, so two equal values give a two-hour window. The server does not add 30 minutes to the stamp: the cause of the offset is not documented, and a correction would print a precision the model does not have.
+
+**Heights are against global mean sea level, not chart datum.** Each height is in metres and feet, with a sign. Local mean sea level can differ from the model's zero by about half a metre: from −0.5 m to +0.7 m at the CO-OPS stations measured. Use the heights to compare one tide with the next, not to read a depth.
+
+**Times can be wrong by hours in enclosed water.** In straits, sounds, estuaries and behind islands, the modelled times were wrong by 1.5 to 4 hours (Long Island Sound, Delaware Bay, the Salish Sea). At some stations there (Friday Harbor, Cherry Point, Kings Point) most modelled highs and lows matched no official one within 4 hours. Nothing in the response marks these places, so the part always ends with: `*In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*`
+
+**Small highs and lows are dropped.** A high and the low beside it are listed only when their displayed heights differ by at least 0.08 m. Without this floor, a small, noisy tide lists many false highs and lows: in one 48-hour window Baltimore gave 19, against 7 in the official table. The cost is at mixed tides with a weak second high and low. There, a minor high and low under 8 cm apart is skipped, and the list shows the main high and low only. In the sweep, Galveston listed 3 of its 7 official highs and lows and St Petersburg 6 of 8. A gap in the list is not a missing tide.
+
+**A small tidal range gets one line and no list.** When the whole modelled range over the next 48 hours is under 0.20 m, and the model has a value for every hour of that window, the tide part is one line with no heading: `The modelled tidal range here over the next 48 hours is small, 0.13 m (0.4 ft), so highs and lows are not listed.` Expect this in the Baltic and the Black Sea. A Mediterranean point measured 0.14 m.
+
+**Official predictions win.** When the observed section's `### Tide predictions` part lists at least one CO-OPS prediction in its 48-hour window, the modelled tide part is left out: no list and no small-range line. Two tables a few lines apart, on different datums and up to hours apart in time, would invite the wrong one. The sea surface temperature still shows. In every other case the modelled tide part renders: no CO-OPS station within 25 km, a failed lookup, a station that published no prediction in the window, or a station that refuses the datum.
+
+**What a missing section or part means.** It means the model has no value here. It is never a statement about the tide. The model has no sea-level or sea-temperature cell on the Great Lakes, the Caspian, inland, at up-river ports (London, Hamburg, Shanghai, Philadelphia, Washington) and in parts of Puget Sound and the Inside Passage (Seattle, Tacoma, Juneau). This is independent of the wave model: a point with no wave cell (far north or south) can still get the section, and a Great Lakes point with waves gets none. The tide part is also left out when the hourly series does not cover the current time, or when no high or low passes the floor. It never says "no tide". A failed request also renders no section: see [Marine Modelled Tide and Sea Temperature](ERROR_HANDLING.md#marine-modelled-tide-and-sea-temperature).
+
+The section is one extra request to Open-Meteo Marine, with the same coordinate as the wave report and no retry. The answer is cached for 1 hour. It never changes the marine report or the observed section above it. `get_weather_summary` does not show the section.
 
 **Examples:**
 ```
@@ -947,6 +971,7 @@ The section never replaces the modelled sea state above it, and the model never 
 - Wave period for planning and safety
 - Optional daily forecast up to 16 days (`forecast_days`, default 5; days past the marine model's ~10-day horizon are trimmed with a note)
 - Near US coasts and the Great Lakes: high and low tide predictions for the next 48 hours, the current observed water level and the nearest buoy observation (NOAA CO-OPS and NDBC; see *Observed tides, water levels and buoys* above). Elsewhere, usually one line saying that no station is in range
+- Worldwide, where the model has a sea cell: the modelled sea surface temperature and the next 48 hours of modelled high and low tide as hour windows (Open-Meteo Marine; heights against global mean sea level; not for navigation; the tide list is left out where CO-OPS predictions render; see *Modelled tide and sea temperature* above)
 
 ### 10. get_weather_imagery
 Get weather radar, precipitation, and satellite imagery for visual weather analysis.

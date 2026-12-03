@@ -617,7 +617,7 @@ export const TOOL_DEFINITIONS = {
   get_marine_conditions: {
     name: 'get_marine_conditions' as const,
     ...TOOL_METADATA.get_marine_conditions,
-    description: 'Get marine conditions including wave height, swell, ocean currents and sea state for any ocean or coastal point worldwide. Use this when asked about "ocean conditions", "wave height", "surf conditions", "safe to boat", "marine forecast", "swell", or "sea state". Shows a safety assessment for maritime activities. Near US coasts and the Great Lakes it also shows observed tide times, the current water level and the nearest buoy reading (NOAA). NOTE: Data has limited accuracy in coastal areas and is NOT suitable for coastal navigation - always consult official marine forecasts.',
+    description: 'Get marine conditions including wave height, swell, ocean currents and sea state for any ocean or coastal point worldwide. Use this when asked about "ocean conditions", "wave height", "surf conditions", "safe to boat", "marine forecast", "swell", or "sea state". Shows a safety assessment for maritime activities. Near US coasts and the Great Lakes it also shows observed tide times, the current water level and the nearest buoy reading (NOAA). Worldwide it also shows modelled tide times and sea surface temperature (Open-Meteo Marine). NOTE: Data has limited accuracy in coastal areas and is NOT suitable for coastal navigation - always consult official marine forecasts.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -1056,7 +1056,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_marine_conditions':
             return await withAnalytics('get_marine_conditions', async () =>
-              handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService)
+              handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService, openMeteoService)
             );
 
           case 'get_weather_imagery':

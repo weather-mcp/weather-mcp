@@ -915,6 +915,44 @@ the HTTP status and error code.
 returns its error as before, and no observed section is shown: the section is never a fallback for
 the modelled report.
 
+### Marine Modelled Tide and Sea Temperature
+
+`get_marine_conditions` ends with a modelled section from Open-Meteo Marine: the sea surface
+temperature and the modelled high and low tide windows (see
+[`get_marine_conditions`](TOOLS.md#9-get_marine_conditions)). The section is extra to the marine
+report, so it **never fails the tool**. Unlike the observed section above it, it **fails
+silently**: on any failure no section renders and the report reads as if the section did not
+exist.
+
+Silence is safe here because the section's absence asserts nothing. The report above it already
+says whether the marine model has a cell at the point. No copy anywhere says the tool checks tides,
+so a missing tide list is never an implied "no tide".
+
+What renders no section:
+
+- The request times out, cannot connect, answers with an error status, a redirect or an oversize
+  body, or answers with a body that is not a JSON object.
+- The section's render throws.
+
+These log **one** stderr warning with the error class and code only: no coordinate, no URL and no
+message. When the Open-Meteo client already logged that failure (a rate limit or a rejected
+request), the section adds no warning of its own.
+
+What renders part of the section, or none of it, with **no** warning:
+
+- An answer that is a JSON object but whose hourly sea-level series cannot be used: a missing
+  array, arrays of different lengths, a time stamp in an unexpected form, or a gap between hours.
+  The tide part is left out. The sea surface temperature still shows if the answer has one.
+- A series of nulls, or no sea surface temperature. This is "not covered", and it is cached like
+  any other answer.
+
+A series longer than 120 hours is never used: the tide part is left out, and one `securityEvent`
+warning is logged. The sea surface temperature still shows.
+
+There is **no retry**: the section is one request, so a slow or dead upstream adds no repeated
+latency, and a failed request is not cached. A failure here never changes the marine report or
+the observed section.
+
 ### Radar Imagery Errors
 
 **Malformed radar metadata.** `get_weather_imagery` for radar or precipitation reads RainViewer's
