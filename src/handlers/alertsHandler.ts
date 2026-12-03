@@ -70,6 +70,7 @@ import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { MAX_INDEX_ITEMS } from '../utils/capParse.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
+import { fenceRawText } from '../utils/upstreamText.js';
 
 interface AlertsArgs {
   latitude?: number;
@@ -87,6 +88,14 @@ type HandlerResult = { content: Array<{ type: string; text: string }> };
 /** Display caps for the international renderers (country feeds routinely carry 50+ warnings). */
 const STANDARD_DISPLAY_CAP = 10;
 const FULL_DISPLAY_CAP = 25;
+
+/**
+ * A multi-line upstream prose field worth rendering: a string with a non-whitespace character.
+ * A whitespace-only body would otherwise render an empty fence.
+ */
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && /\S/.test(value);
+}
 
 export async function handleGetAlerts(
   args: unknown,
@@ -304,13 +313,13 @@ async function handleNoaaAlerts(
       }
 
       // Full NWS description text is verbose; include it only at detail=full.
-      if (detail === 'full' && props.description) {
-        output += `\n**Description:**\n${props.description}\n`;
+      if (detail === 'full' && hasText(props.description)) {
+        output += `\n**Description:**\n${fenceRawText(props.description)}\n`;
       }
 
       // Actionable instructions are surfaced at standard and full (not summary).
-      if (detail !== 'summary' && props.instruction) {
-        output += `\n**Instructions:**\n${props.instruction}\n`;
+      if (detail !== 'summary' && hasText(props.instruction)) {
+        output += `\n**Instructions:**\n${fenceRawText(props.instruction)}\n`;
       }
 
       output += `\n**Recommended Response:** ${props.response}\n`;
@@ -510,11 +519,11 @@ async function handleMeteoAlarmAlerts(
 
         // CAP text renders verbatim (licence term): description at full only,
         // instruction at standard+full — the NOAA detail contract.
-        if (detail === 'full' && warning.description) {
-          output += `\n**Description:**\n${warning.description}\n`;
+        if (detail === 'full' && hasText(warning.description)) {
+          output += `\n**Description:**\n${fenceRawText(warning.description)}\n`;
         }
-        if (warning.instruction) {
-          output += `\n**Instructions:**\n${warning.instruction}\n`;
+        if (hasText(warning.instruction)) {
+          output += `\n**Instructions:**\n${fenceRawText(warning.instruction)}\n`;
         }
         if (warning.senderName) {
           output += `\n**Sender:** ${warning.senderName}\n`;
@@ -1114,11 +1123,11 @@ function renderNationalCapWarning(warning: NationalCapWarning, detail: Detail): 
 
   // CAP text renders verbatim: description at full only, instruction at
   // standard and full — the NOAA detail contract.
-  if (detail === 'full' && warning.description) {
-    output += `\n**Description:**\n${warning.description}\n`;
+  if (detail === 'full' && hasText(warning.description)) {
+    output += `\n**Description:**\n${fenceRawText(warning.description)}\n`;
   }
-  if (warning.instruction) {
-    output += `\n**Instructions:**\n${warning.instruction}\n`;
+  if (hasText(warning.instruction)) {
+    output += `\n**Instructions:**\n${fenceRawText(warning.instruction)}\n`;
   }
   if (detail === 'full' && warning.web) {
     output += `\n**More info:** ${warning.web}\n`;
@@ -1244,8 +1253,8 @@ async function handleGeoMetAlerts(
 
         // The alert body renders verbatim at standard and full (ECCC terms:
         // content unaltered).
-        if (props.alert_text_en) {
-          output += `\n${props.alert_text_en}\n`;
+        if (hasText(props.alert_text_en)) {
+          output += `\n${fenceRawText(props.alert_text_en)}\n`;
         }
         output += `\n`;
       }
@@ -1541,11 +1550,16 @@ async function handleGoogleAlerts(
         // Source text renders verbatim, in the publisher's language: the full
         // description at full only, instructions at standard+full, safety
         // recommendations at full — the NOAA detail contract.
-        if (detail === 'full' && alert.description) {
-          output += `\n**Description:**\n${alert.description}\n`;
+        if (detail === 'full' && hasText(alert.description)) {
+          output += `\n**Description:**\n${fenceRawText(alert.description)}\n`;
         }
-        if (alert.instruction && alert.instruction.length > 0) {
-          output += `\n**Instructions:**\n${alert.instruction.map(line => `- ${line}`).join('\n')}\n`;
+        // One fence holds the string elements, one per line, with no list prefix:
+        // the fenced text is the upstream text (contract 2).
+        const instructionText = Array.isArray(alert.instruction)
+          ? alert.instruction.filter((line): line is string => typeof line === 'string').join('\n')
+          : undefined;
+        if (hasText(instructionText)) {
+          output += `\n**Instructions:**\n${fenceRawText(instructionText)}\n`;
         }
         // Live-verified as objects (`{ directive, subtext }`), not strings.
         // The subtext is the publisher's own expansion of the directive, so it
