@@ -12,6 +12,7 @@ import { getDefaultLocation } from '../config/defaultLocation.js';
 import { NominatimService } from '../services/nominatim.js';
 import { logger, describeErrorForLogging } from './logger.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
+import { singleLineText } from './upstreamText.js';
 
 export interface LocationInput {
   latitude?: number;
@@ -48,19 +49,21 @@ export interface ResolvedLocation {
  */
 export function formatLocationLine(resolved: ResolvedLocation): string {
   const coords = `${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}`;
+  // The name is upstream text (geocoder or saved file) rendered outside a fence: one line only.
+  const name = singleLineText(resolved.location_name);
 
   // A server-default location is always disclosed — the caller supplied no
   // location at all, so the reader must be able to see what was assumed.
   if (resolved.source === 'default') {
-    const label = resolved.location_name ? `${resolved.location_name} (${coords})` : coords;
+    const label = name ? `${name} (${coords})` : coords;
     return `**Location:** ${label} — server default\n\n`;
   }
 
-  if (resolved.source === 'coordinates' || !resolved.location_name) {
+  if (resolved.source === 'coordinates' || !name) {
     return '';
   }
 
-  return `**Location:** ${resolved.location_name} (${coords})\n\n`;
+  return `**Location:** ${name} (${coords})\n\n`;
 }
 
 /**
