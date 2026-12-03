@@ -384,9 +384,12 @@ export const PRESETS = TOOL_PRESETS;
  * keeps 566 under 36,000. Re-measured 2026-11-30 on the built dist with get_space_weather
  * (plan-space-weather), whose definition is 1,219 bytes: basic 14,549 and standard 23,370
  * unchanged (neither preset carries the tool), full 36,654 (`all` the same). `full` raised
- * from 36,000 to 37,000 on purpose, leaving 346 bytes of headroom.
+ * from 36,000 to 37,000 on purpose, leaving 346 bytes of headroom. Re-measured 2026-12-03 on
+ * the built dist with get_river_conditions' Canada hydrometric path (plan-canada-river-gauges): basic 14,634
+ * and standard 23,385 unchanged (neither preset carries the tool), full 37,025 (`all` the same).
+ * `full` raised from 37,000 to 38,000 on purpose, leaving 975 bytes of headroom.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
-  full: 37000,
+  full: 38000,
 };
