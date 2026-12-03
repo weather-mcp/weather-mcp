@@ -139,7 +139,12 @@ export function validateBoolean(value: unknown, name: string): boolean {
 }
 
 /**
- * Validate a date string in ISO format
+ * Validate a calendar date written as YYYY-MM-DD
+ *
+ * The form is checked by pattern and then by a UTC round-trip, so a day the month
+ * does not have (2024-02-30) is refused and never rolled into the next month.
+ * Years below 1000 are refused: Date.UTC maps a two-digit year onto 19xx, and no
+ * source answers a date that early. The string is returned as given: no coercion.
  * @param value - Value to validate
  * @param name - Parameter name for error messages
  * @returns Validated date string
@@ -150,13 +155,25 @@ export function validateDateString(value: unknown, name: string): string {
     throw new Error(`Invalid ${name}: must be a string, received ${typeof value}`);
   }
 
-  // Check if it's a valid date format (YYYY-MM-DD or ISO 8601)
-  const date = new Date(value);
-  if (isNaN(date.getTime())) {
-    throw new Error(`Invalid ${name}: "${value}" is not a valid date format`);
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (parts) {
+    const year = Number(parts[1]);
+    const month = Number(parts[2]);
+    const day = Number(parts[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (
+      year >= 1000 &&
+      date.getUTCFullYear() === year &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day
+    ) {
+      return value;
+    }
   }
 
-  return value;
+  throw new Error(
+    `Invalid ${name}: "${value}" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).`
+  );
 }
 
 /**

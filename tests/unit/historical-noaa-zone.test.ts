@@ -71,7 +71,7 @@ async function run(
 
 const NEWEST = '2025-11-08T03:00:00Z'; // 7 PM Nov 7 in Los Angeles
 const OLDER = '2025-11-07T20:00:00Z';
-const SEATTLE_RANGE = { start_date: '2025-11-07T00:00:00Z', end_date: '2025-11-09T12:00:00Z' };
+const SEATTLE_RANGE = { start_date: '2025-11-07', end_date: '2025-11-09' };
 const CLOCK = '2025-11-09T12:00:00Z';
 
 function noteLine(text: string): string {

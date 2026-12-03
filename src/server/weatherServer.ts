@@ -492,11 +492,11 @@ export const TOOL_DEFINITIONS = {
         ...LOCATION_SCHEMA_PROPERTIES,
         start_date: {
           type: 'string' as const,
-          description: 'Start date in ISO format (YYYY-MM-DD or ISO 8601 datetime)',
+          description: 'Start date (YYYY-MM-DD)',
         },
         end_date: {
           type: 'string' as const,
-          description: 'End date in ISO format (YYYY-MM-DD or ISO 8601 datetime)',
+          description: 'End date (YYYY-MM-DD)',
         },
         limit: {
           type: 'number' as const,

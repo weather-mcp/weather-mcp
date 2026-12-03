@@ -172,9 +172,9 @@ describe('Validation Utilities', () => {
       expect(validateDateString('2024-12-31', 'test')).toBe('2024-12-31');
     });
 
-    it('should accept ISO 8601 datetime strings', () => {
-      expect(validateDateString('2024-01-15T12:00:00Z', 'test')).toBe('2024-01-15T12:00:00Z');
-      expect(validateDateString('2024-01-15T12:00:00.000Z', 'test')).toBe('2024-01-15T12:00:00.000Z');
+    it('should refuse ISO 8601 datetime strings', () => {
+      expect(() => validateDateString('2024-01-15T12:00:00Z', 'test')).toThrow(/use YYYY-MM-DD/);
+      expect(() => validateDateString('2024-01-15T12:00:00.000Z', 'test')).toThrow(/use YYYY-MM-DD/);
     });
 
     it('should reject invalid date strings', () => {
