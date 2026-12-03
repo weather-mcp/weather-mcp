@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.17] - 2026-12-03
+
 `get_alerts` shows each agency's warning text exactly as issued. Until now that text was rendered as live Markdown, so a feed whose text held a heading or a line rule could make structure that looked like the server's own. A warning could then appear to end in a server "✅ All clear" line. Agency text now stays inside the alert it belongs to, in every alert source, in the alert section of `get_weather_summary`, and in the location headers of every tool.
 
 ### Security
@@ -3134,7 +3136,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.16...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...HEAD
+[1.54.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.16...v1.54.17
 [1.54.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.15...v1.54.16
 [1.54.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.14...v1.54.15
 [1.54.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.13...v1.54.14
