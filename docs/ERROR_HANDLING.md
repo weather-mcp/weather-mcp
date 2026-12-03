@@ -1104,8 +1104,9 @@ usable ones is left out, and the other gauges render.
 A single gauge whose detail or trend request fails is **not** a failure. That gauge renders without
 its trend or flood-stage section, and the result is a normal report.
 
-The Environment Agency path (Great Britain) and the Open-Meteo path (elsewhere) return an error
-response on failure, as they did before.
+The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) and the Open-Meteo
+path (elsewhere) also return an error response on failure. A failed ECCC station or reading request
+is never rendered as "no station found".
 
 ### Climate Normals: NCEI Token Rejected
 

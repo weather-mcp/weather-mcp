@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-10%2C250%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-10%2C418%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 19 tools, zero API keys, zero signup, zero cost.**
@@ -58,7 +58,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 10,250 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 10,418 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 19 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -80,7 +80,7 @@ All 19 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 | `get_marine_conditions` | Wave height, swell, ocean currents, sea state on WMO Code Table 3700 (Douglas sea scale) with a severity marker and legend — includes Great Lakes and major US bays; forecast up to 16 days. Near US coasts and the Great Lakes, also the observed picture: tide predictions for the next 48 hours, the current water level and the nearest buoy observation (NOAA CO-OPS and NDBC; observed and preliminary, not for navigation) | 🌍 Global (observed tides, water levels and buoys: US coasts and Great Lakes) |
 | `get_weather_imagery` | Precipitation radar (static or 2-hour animated loops) + GOES satellite imagery; `composite: true` returns a finished radar or satellite map as an image | 🌍 Global |
 | `get_lightning_activity` | Real-time strike detection with 4-level proximity safety assessment | 🌍 Global |
-| `get_river_conditions` | US: NWPS gauge levels, flood stages, streamflow, rise/fall trends, forecast series. Great Britain: Environment Agency observed river levels against each gauge's published typical range. Elsewhere: GloFAS modeled discharge snapped to the nearest river channel, with ensemble forecast | 🌍 Global |
+| `get_river_conditions` | US: NWPS gauge levels, flood stages, streamflow, rise/fall trends, forecast series. Great Britain: Environment Agency observed river levels against each gauge's published typical range. Canada: ECCC hydrometric station levels and discharge, observed and unbanded. Elsewhere: GloFAS modeled discharge snapped to the nearest river channel, with ensemble forecast | 🌍 Global |
 | `get_wildfire_info` | US: named incidents with containment, size, and safety guidance from the nearest *uncontained* fire. Elsewhere: NASA FIRMS satellite heat detections (VIIRS, near real-time), clustered with distance, bearing, and intensity | 🌍 Global |
 | `get_aviation_weather` | For an airport (ICAO `station`, e.g. `KJFK`) or a point: SIGMETs and G-AIRMETs whose area contains the point, the TAF (the airport's own, or the nearest TAF airport's) raw and decoded, that airport's raw METAR, and pilot reports within 100 nm from the last 3 hours. Always aviation units and UTC; an empty or failed hazard feed is never shown as an all-clear. Not an official flight briefing | 🌍 Global (G-AIRMETs: contiguous US) |
 | `get_space_weather` | The current planetary Kp index and NOAA geomagnetic storm scale, a Kp outlook by UTC day, and NOAA's OVATION probability of aurora overhead at the point, with whether it is dark there now; a section that could not be retrieved says so and is never shown as quiet; cloud cover is not included | 🌍 Global |
@@ -143,6 +143,7 @@ All free, all public, no authentication required:
 | [NOAA CO-OPS Tides & Currents](https://tidesandcurrents.noaa.gov/) | High and low tide predictions and the current observed water level (the `get_marine_conditions` observed section) | US coasts and Great Lakes |
 | [NOAA NDBC](https://www.ndbc.noaa.gov/) | Latest buoy and coastal-station observations: waves, wind, water and air temperature, pressure (the `get_marine_conditions` observed section) | Mainly US waters |
 | [Environment Agency](https://environment.data.gov.uk/flood-monitoring/doc/reference) | Observed river levels from the real-time gauge network, with published typical ranges — Open Government Licence v3 | Great Britain |
+| [ECCC real-time hydrometric data](https://api.weather.gc.ca/collections/hydrometric-realtime) | Observed water level and discharge at ECCC hydrometric stations (river, lake and coastal; readings only, no flood thresholds) — ECCC Data Server End-use Licence | Canada |
 | [RCC ACIS](https://www.rcc-acis.org/) | Daily record high/low temperatures | US |
 | [US Drought Monitor](https://droughtmonitor.unl.edu/) (NDMC–UNL, USDA, NOAA) | Weekly county drought categories (the `include_fire_weather` drought line) | US counties and county-equivalents |
 | [USDA NRCS SNOTEL](https://www.nrcs.usda.gov/wps/portal/wcc/home/) | Measured snow water equivalent, snow depth and the site's median at the nearest automated mountain site (the get_current_conditions snowpack section) | Western US and Alaska |
@@ -262,7 +263,7 @@ Control which tools are exposed to reduce context overhead:
 **Context cost.** Every MCP client puts the `tools/list` result into model context on
 every turn, so the preset you choose is a standing cost on every request. Measured on
 the built server: `basic` **14,634 bytes** (~3.7k tokens), `standard` **23,385** (~5.8k),
-`full`/`all` **36,669** (~9.2k). It scales with the number of **tools**, not the number of
+`full`/`all` **37,025** (~9.3k). It scales with the number of **tools**, not the number of
 data sources — adding Japan and India as alert authorities added zero tools and zero bytes.
 
 Each tool also carries a display title ("Weather Forecast") and MCP behaviour hints: 17 tools
@@ -297,7 +298,7 @@ Or per call — the AI can honor "in Celsius" on the fly:
 { "latitude": 47.6, "longitude": -122.3, "wind_speed_unit": "kn", "pressure_unit": "hPa" }
 ```
 
-Supported on `get_forecast`, `get_current_conditions`, and `get_historical_weather`. Wind accepts `mph`/`kmh`/`ms`/`kn`; pressure `inHg`/`hPa`. Domain-specialized readings (fire-weather heights, NWPS river gauge stage, and the marine tool's dual-unit wave output) keep their conventional units — NWPS stage is always feet. The Environment Agency river level is the exception: it is published in metres and follows the distance preference, so it renders in metres under `km` and feet under `mi`.
+Supported on `get_forecast`, `get_current_conditions`, and `get_historical_weather`. Wind accepts `mph`/`kmh`/`ms`/`kn`; pressure `inHg`/`hPa`. Domain-specialized readings (fire-weather heights, NWPS river gauge stage, and the marine tool's dual-unit wave output) keep their conventional units — NWPS stage is always feet. The Environment Agency river level in Great Britain and the ECCC station level in Canada are the exceptions: both are published in metres and follow the distance preference, so they render in metres under `km` and feet under `mi`.
 
 ### Other settings
 
@@ -404,7 +405,7 @@ Being honest about what free public data can and can't do:
 | Air quality, marine, radar, lightning | ✅ | — |
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`) | Station observations via NOAA (richer detail) |
 | Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Colombia, Saudi Arabia, New Zealand, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe and India country-level; Philippines, Indonesia, Mexico, Brazil, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
-| River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain) | Gauge observations + official flood stages via NWPS |
+| River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded) | Gauge observations + official flood stages via NWPS |
 | Wildfires | ✅ (FIRMS satellite detections) | Named incidents with acreage + containment via NIFC |
 | Fire weather | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor category on every source |
 | Aviation weather (TAF, METAR, SIGMETs, pilot reports) | ✅ (international SIGMETs as received by the Aviation Weather Center) | G-AIRMETs (contiguous US only) |
@@ -421,7 +422,8 @@ Being honest about what free public data can and can't do:
 - Non-US fire weather is a **Fosberg Fire Weather Index computed by this server** from current model values — or, with `source="metar"`, from the station's reported values — not an agency-published rating — US locations get NOAA's own Haines/grassland/red-flag indices instead. The output says which it is and defers to national fire authorities; its category bands are a project heuristic.
 - The US Drought Monitor line in the fire-weather section is **county level**: its percentages are shares of the county's (or county-equivalent's) area on the latest weekly map, not a reading at the point. It appears only where Census.gov returns a county and USDM publishes a statistic for it, and it is left out silently when either lookup fails, so its absence does not mean there is no drought.
 - The mountain snowpack section on current conditions is **measured at the SNOTEL site, not at the requested point**, and snowpack changes sharply with elevation and exposure; the section names the site's elevation and its distance and direction from the point, and says so on every answer. It appears only within 25 km of an active SNOTEL site (western US and Alaska) and is left out silently when NRCS cannot be reached, so its absence does not mean there is no snow. `get_weather_summary` does not include it.
-- Non-US river discharge is **modeled**, not observed, and has no official flood-stage thresholds — levels are shown relative to recent history and the forecast ensemble. The ~5km model grid means the reported channel may be a few km from the requested point; the output says so when it is.
+- Canadian river readings come from ECCC hydrometric stations and are **observed but unbanded**: ECCC publishes no flood thresholds, so the output shows no flood category and points to the provincial river forecast centre. Each level is a height above the station's own datum, not a water depth, and the output says so.
+- Outside the US, Great Britain and Canada, river discharge is **modeled**, not observed, and has no official flood-stage thresholds — levels are shown relative to recent history and the forecast ensemble. The ~5km model grid means the reported channel may be a few km from the requested point; the output says so when it is.
 - Pollen is **Europe-only without a key**: it rides the CAMS European model on the air-quality endpoint, which returns real grains/m³ in Europe and nothing anywhere else. An optional [`GOOGLE_POLLEN_API_KEY`](#optional-api-keys) fills the gap for 65+ countries including the US, as a grass/tree/weed Universal Pollen Index (0–5) rather than per-species counts. Europe keeps the richer keyless data and never contacts Google.
 - Marine data has limited coastal accuracy and is **not suitable for navigation**.
 - Lightning coverage varies by region (community-operated detector network).
@@ -435,7 +437,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 10,250 tests
+npm test && npm run test:live   # Run all 10,418 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```

@@ -858,7 +858,7 @@ describe('handleGetRiverConditions — country lookup reached while isInUS is tr
     const fakes = buildFakes([]);
     fakes.nominatim = makeNominatimFake(async () => 'ca');
 
-    const result = await callRiverConditions({ ...TORONTO }, fakes);
+    const result = await callRiverConditions({ ...TORONTO, source: 'noaa' }, fakes);
     const text = textOf(result);
 
     expect(text).toContain('United States and Puerto Rico only');

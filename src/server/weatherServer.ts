@@ -55,6 +55,7 @@ import { SnotelService } from '../services/snotel.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
+import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import { GeocodingService } from '../services/geocoding.js';
 import type { LocationStore } from '../services/locationStore.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
@@ -138,6 +139,12 @@ const nominatimService = new NominatimService({ spacer: nominatimSpacer });
  * No API key required - Open Government Licence v3, keyless
  */
 const environmentAgencyService = new EnvironmentAgencyService();
+
+/**
+ * Initialize the ECCC hydrometric service for Canada river gauges
+ * No API key required - Data Server End-use Licence, keyless
+ */
+const ecccHydrometricService = new EcccHydrometricService();
 
 /**
  * Initialize the NCEI service for climate normals (optional)
@@ -693,21 +700,21 @@ export const TOOL_DEFINITIONS = {
   get_river_conditions: {
     name: 'get_river_conditions' as const,
     ...TOOL_METADATA.get_river_conditions,
-    description: 'Monitor river levels and flood status for a location, worldwide. Use this when asked about "river flooding", "river level", "flood stage", "streamflow", "safe to kayak", or "river conditions". Three data modes: US locations return NOAA NWPS gauge observations within the search radius, with official flood categories and forecasts. Great Britain returns Environment Agency gauge observations, with no forecast and no flood categories. Everywhere else returns Open-Meteo Flood (GloFAS v4) modeled river discharge in m³/s, snapped to the nearest modeled river channel; no official flood-stage thresholds exist for model data. SAFETY-CRITICAL tool for flood-prone areas and water recreation.',
+    description: 'Monitor river levels and flood status for a location, worldwide. Use this when asked about "river flooding", "river level", "flood stage", "streamflow", "safe to kayak", or "river conditions". Four data modes: US locations return NOAA NWPS gauge observations within the search radius, with official flood categories and forecasts. Great Britain returns Environment Agency gauge observations, with no forecast and no flood categories. Canada returns Environment and Climate Change Canada hydrometric station observations (level and discharge), with no forecast and no flood categories. Everywhere else returns Open-Meteo Flood (GloFAS v4) modeled river discharge in m³/s, snapped to the nearest modeled river channel; no official flood-stage thresholds exist for model data. SAFETY-CRITICAL tool for flood-prone areas and water recreation.',
     inputSchema: {
       type: 'object' as const,
       properties: {
         ...LOCATION_SCHEMA_PROPERTIES,
         radius: {
           type: 'number' as const,
-          description: 'Gauge search radius in kilometers (1-500); used by the US gauge path (default: 50) and the Great Britain gauge path (default: 25); ignored for the global model path',
+          description: 'Gauge search radius in kilometers (1-500); used by the US gauge path (default: 50) the Great Britain gauge path (default: 25) and the Canada hydrometric station path (default: 25); ignored for the global model path',
           minimum: 1,
           maximum: 500,
           default: 50
         },
         source: {
           type: 'string' as const,
-          description: 'Data source: "auto" (default, selects NOAA for the US, the Environment Agency gauge network in Great Britain, or Open-Meteo elsewhere), "noaa" (US only), "ea" (Environment Agency river gauges, Great Britain), or "openmeteo" (global)',
+          description: 'Data source: "auto" (default, selects NOAA for the US, the Environment Agency gauge network in Great Britain, Environment and Climate Change Canada hydrometric stations in Canada, or Open-Meteo elsewhere), "noaa" (US only), "ea" (Environment Agency river gauges, Great Britain), "eccc" (Environment and Climate Change Canada hydrometric stations, Canada), or "openmeteo" (global)',
           enum: [...RIVER_SOURCES],
           default: 'auto'
         },
@@ -1064,7 +1071,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_river_conditions':
             return await withAnalytics('get_river_conditions', async () =>
-              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService)
+              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService)
             );
 
           case 'get_wildfire_info':

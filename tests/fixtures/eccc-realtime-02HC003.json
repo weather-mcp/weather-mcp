@@ -1,0 +1,33 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.52039,
+     43.69894
+    ]
+   },
+   "properties": {
+    "IDENTIFIER": "02HC003.2026-12-03T15:55:00Z",
+    "STATION_NUMBER": "02HC003",
+    "STATION_NAME": "HUMBER RIVER AT WESTON",
+    "PROV_TERR_STATE_LOC": "ON",
+    "DATETIME": "2026-12-03T15:55:00Z",
+    "DATETIME_LST": "2026-12-03T10:55:00-05:00",
+    "LEVEL": 2.263,
+    "DISCHARGE": 3.77,
+    "LEVEL_SYMBOL_EN": null,
+    "LEVEL_SYMBOL_FR": null,
+    "DISCHARGE_SYMBOL_EN": null,
+    "DISCHARGE_SYMBOL_FR": null
+   },
+   "id": "02HC003.2026-12-03T15:55:00Z"
+  }
+ ],
+ "numberMatched": 7004,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-03T16:21:50.886293Z"
+}

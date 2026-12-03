@@ -1,0 +1,528 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "EAST SIXTEEN MILE CREEK NEAR OMAGH",
+    "IDENTIFIER": "02HB004",
+    "STATION_NUMBER": "02HB004",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "WATER SURVEY OF CANADA (DOE) (CANADA)",
+    "CONTRIBUTOR_FR": "RELEVES HYDROLOGIQUES DU CANADA (MDE) (CANADA)",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 195.1000061035156,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.77677917480469,
+     43.499168395996094
+    ]
+   },
+   "id": "02HB004"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "CREDIT RIVER AT STREETSVILLE",
+    "IDENTIFIER": "02HB029",
+    "STATION_NUMBER": "02HB029",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "WATER SURVEY OF CANADA (DOE) (CANADA)",
+    "CONTRIBUTOR_FR": "RELEVES HYDROLOGIQUES DU CANADA (MDE) (CANADA)",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 774.5999755859375,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.70874786376953,
+     43.582279205322266
+    ]
+   },
+   "id": "02HB029"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "COOKSVILLE CREEK NEAR COOKSVILLE",
+    "IDENTIFIER": "02HB030",
+    "STATION_NUMBER": "02HB030",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 19.670000076293945,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.62389373779297,
+     43.59233093261719
+    ]
+   },
+   "id": "02HB030"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "HUMBER RIVER AT WESTON",
+    "IDENTIFIER": "02HC003",
+    "STATION_NUMBER": "02HC003",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "WATER SURVEY OF CANADA (DOE) (CANADA)",
+    "CONTRIBUTOR_FR": "RELEVES HYDROLOGIQUES DU CANADA (MDE) (CANADA)",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 804.2000122070312,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.52039337158203,
+     43.69894027709961
+    ]
+   },
+   "id": "02HC003"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "DON RIVER WEST BRANCH AT YORK MILLS",
+    "IDENTIFIER": "02HC005",
+    "STATION_NUMBER": "02HC005",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 93.25,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.40313720703125,
+     43.74024963378906
+    ]
+   },
+   "id": "02HC005"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "EAST HUMBER RIVER NEAR PINE GROVE",
+    "IDENTIFIER": "02HC009",
+    "STATION_NUMBER": "02HC009",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 196.1999969482422,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.58441925048828,
+     43.79008102416992
+    ]
+   },
+   "id": "02HC009"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "ETOBICOKE CREEK AT BRAMPTON",
+    "IDENTIFIER": "02HC017",
+    "STATION_NUMBER": "02HC017",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 69.52999877929688,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.75939178466797,
+     43.69158172607422
+    ]
+   },
+   "id": "02HC017"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "ROUGE RIVER NEAR MARKHAM",
+    "IDENTIFIER": "02HC022",
+    "STATION_NUMBER": "02HC022",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "WATER SURVEY OF CANADA (DOE) (CANADA)",
+    "CONTRIBUTOR_FR": "RELEVES HYDROLOGIQUES DU CANADA (MDE) (CANADA)",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 182.6000061035156,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.23355865478516,
+     43.858360290527344
+    ]
+   },
+   "id": "02HC022"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "COLD CREEK NEAR BOLTON",
+    "IDENTIFIER": "02HC023",
+    "STATION_NUMBER": "02HC023",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 63.650001525878906,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.717529296875,
+     43.88800048828125
+    ]
+   },
+   "id": "02HC023"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "DON RIVER AT TODMORDEN",
+    "IDENTIFIER": "02HC024",
+    "STATION_NUMBER": "02HC024",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "WATER SURVEY OF CANADA (DOE) (CANADA)",
+    "CONTRIBUTOR_FR": "RELEVES HYDROLOGIQUES DU CANADA (MDE) (CANADA)",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 320.5,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.36150360107422,
+     43.68585968017578
+    ]
+   },
+   "id": "02HC024"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "HUMBER RIVER AT ELDER MILLS",
+    "IDENTIFIER": "02HC025",
+    "STATION_NUMBER": "02HC025",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 295.79998779296875,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.62757873535156,
+     43.811309814453125
+    ]
+   },
+   "id": "02HC025"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "BLACK CREEK NEAR WESTON",
+    "IDENTIFIER": "02HC027",
+    "STATION_NUMBER": "02HC027",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "WATER SURVEY OF CANADA (DOE) (CANADA)",
+    "CONTRIBUTOR_FR": "RELEVES HYDROLOGIQUES DU CANADA (MDE) (CANADA)",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 69.01000213623047,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.50435638427734,
+     43.67425155639648
+    ]
+   },
+   "id": "02HC027"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "LITTLE ROUGE CREEK NEAR LOCUST HILL",
+    "IDENTIFIER": "02HC028",
+    "STATION_NUMBER": "02HC028",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "WATER SURVEY OF CANADA (DOE) (CANADA)",
+    "CONTRIBUTOR_FR": "RELEVES HYDROLOGIQUES DU CANADA (MDE) (CANADA)",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 82.16999816894531,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.21627807617188,
+     43.90789031982422
+    ]
+   },
+   "id": "02HC028"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "ETOBICOKE CREEK BELOW QUEEN ELIZABETH HIGHWAY",
+    "IDENTIFIER": "02HC030",
+    "STATION_NUMBER": "02HC030",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "WATER SURVEY OF CANADA (DOE) (CANADA)",
+    "CONTRIBUTOR_FR": "RELEVES HYDROLOGIQUES DU CANADA (MDE) (CANADA)",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 208.0,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.55632781982422,
+     43.601749420166016
+    ]
+   },
+   "id": "02HC030"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "WEST HUMBER RIVER AT HIGHWAY NO. 7",
+    "IDENTIFIER": "02HC031",
+    "STATION_NUMBER": "02HC031",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 142.0,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.67893981933594,
+     43.75836181640625
+    ]
+   },
+   "id": "02HC031"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "EAST HUMBER RIVER AT KING CREEK",
+    "IDENTIFIER": "02HC032",
+    "STATION_NUMBER": "02HC032",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 95.02999877929688,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.61277770996094,
+     43.90277862548828
+    ]
+   },
+   "id": "02HC032"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "MIMICO CREEK AT ISLINGTON",
+    "IDENTIFIER": "02HC033",
+    "STATION_NUMBER": "02HC033",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "WATER SURVEY OF CANADA (DOE) (CANADA)",
+    "CONTRIBUTOR_FR": "RELEVES HYDROLOGIQUES DU CANADA (MDE) (CANADA)",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 68.31999969482422,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.51969146728516,
+     43.64736175537109
+    ]
+   },
+   "id": "02HC033"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "LITTLE ROUGE CREEK NEAR DICKSONS HILL",
+    "IDENTIFIER": "02HC053",
+    "STATION_NUMBER": "02HC053",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 58.130001068115234,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.28218841552734,
+     43.925689697265625
+    ]
+   },
+   "id": "02HC053"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "DON RIVER EAST BRANCH NEAR THORNHILL",
+    "IDENTIFIER": "02HC056",
+    "STATION_NUMBER": "02HC056",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 37.52999877929688,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.43807983398438,
+     43.82661056518555
+    ]
+   },
+   "id": "02HC056"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "STATION_NAME": "WEST HIGHLAND CREEK NEAR SCARBOROUGH VILLAGE",
+    "IDENTIFIER": "02HC058",
+    "STATION_NUMBER": "02HC058",
+    "PROV_TERR_STATE_LOC": "ON",
+    "STATUS_EN": "Active",
+    "STATUS_FR": "En service",
+    "CONTRIBUTOR_EN": "ONTARIO MINISTRY OF NATURAL RESOURCES",
+    "CONTRIBUTOR_FR": "MINISTERE DES RICHESSES NATURELLES DE L'ONTARIO",
+    "VERTICAL_DATUM": "ASSUMED DATUM",
+    "REAL_TIME": 1,
+    "RHBN": 0,
+    "DRAINAGE_AREA_GROSS": 38.86000061035156,
+    "DRAINAGE_AREA_EFFECT": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.23367309570312,
+     43.75321960449219
+    ]
+   },
+   "id": "02HC058"
+  }
+ ],
+ "numberMatched": 20,
+ "numberReturned": 20,
+ "timeStamp": "2026-12-03T16:21:13.593767Z"
+}
