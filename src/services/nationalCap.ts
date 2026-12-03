@@ -352,17 +352,27 @@ export class NationalCapService {
    * A backoff the tool budget cannot fit is not taken, and neither is one whose sleep would reach
    * the refresh's own deadline (`refreshRemainingMs`, the refresh's 40 s clock): the ladder then
    * ends with the mapped error it holds. A shorter backoff is taken, and a retry that then hangs
-   * ends at the refresh deadline with the timeout error.
+   * ends at the refresh deadline with the timeout error. The refresh clock is read again when the
+   * backoff wakes: after an event-loop stall the wake can run before the already-due deadline
+   * callback, and no retry request may start after the deadline.
+   *
+   * `onRetryRead` is called when an attempt after the first returns the index, so the refresh can
+   * tell a retry-read index from a first-attempt one.
    */
   private async fetchIndex(
     countryCode: string,
     feed: NationalCapFeed,
     signal?: AbortSignal,
     retries = 0,
-    refreshRemainingMs?: () => number
+    refreshRemainingMs?: () => number,
+    onRetryRead?: () => void
   ): Promise<string> {
     try {
-      return await this.fetchText(feed.indexUrl, countryCode, feed, { signal });
+      const xml = await this.fetchText(feed.indexUrl, countryCode, feed, { signal });
+      if (retries > 0) {
+        onRetryRead?.();
+      }
+      return xml;
     } catch (error) {
       const mapped = error as Error;
       if (retries < this.maxIndexRetries && this.isRetryable(mapped) && !signal?.aborted) {
@@ -378,10 +388,18 @@ export class NationalCapService {
           throw mapped;
         }
         await new Promise<void>(resolve => setTimeout(resolve, delay));
-        if (signal?.aborted) {
+        // Synchronous with the wake: the deadline callback may still be queued behind this timer.
+        if (signal?.aborted || (refreshRemainingMs && refreshRemainingMs() <= 0)) {
           throw mapped;
         }
-        return this.fetchIndex(countryCode, feed, signal, retries + 1, refreshRemainingMs);
+        return this.fetchIndex(
+          countryCode,
+          feed,
+          signal,
+          retries + 1,
+          refreshRemainingMs,
+          onRetryRead
+        );
       }
       throw mapped;
     }
@@ -523,7 +541,8 @@ export class NationalCapService {
       settled: new Set(),
       entryCount: 0,
       unavailableCount: 0,
-      indexTrimmed: false
+      indexTrimmed: false,
+      indexReadOnRetry: false
     };
     this.progress.set(countryCode, progress);
 
@@ -547,7 +566,9 @@ export class NationalCapService {
       // The index is the contract: its failure propagates, and a 200 HTML
       // error page is a parse failure, not zero alerts.
       const indexXml = await Promise.race([
-        this.fetchIndex(countryCode, feed, controller.signal, 0, refreshRemainingMs),
+        this.fetchIndex(countryCode, feed, controller.signal, 0, refreshRemainingMs, () => {
+          progress.indexReadOnRetry = true;
+        }),
         deadline.then(() => {
           throw new Error(`${feed.publisher} alert feed request timed out`);
         })
@@ -649,7 +670,14 @@ export class NationalCapService {
       // Cached even when some documents failed or the 40 s deadline cut the refresh short: a
       // partial refresh is the honest answer for the next five minutes, disclosed by the count.
       // No caller's budget cuts a refresh short any more (`sharedPull.ts`).
-      if (CacheConfig.enabled) {
+      // One exception: an index read on a retry, with entries the deadline left unsettled. A late
+      // retry leaves the documents almost no time (BMKG's limiter spaces requests 1 s apart), so
+      // that partial says more about this refresh's clock than about the feed. Cached, it would
+      // hide a recovered feed for the alerts TTL; before late retries were taken the same refresh
+      // ended in an uncached error and the next call read the feed again. It is not cached.
+      const cutAfterRetryRead =
+        progress.indexReadOnRetry && deadlinePassed && progress.settled.size < progress.entryCount;
+      if (CacheConfig.enabled && !cutAfterRetryRead) {
         this.cache.set(listKeyFor(countryCode), list, CacheConfig.ttl.alerts);
       }
       return this.readView(list);
@@ -913,6 +941,8 @@ interface RefreshProgress {
   /** Entries dropped at normalisation plus documents that failed. */
   unavailableCount: number;
   indexTrimmed: boolean;
+  /** Whether the index was read by a retry rather than the first attempt (decides list caching). */
+  indexReadOnRetry: boolean;
 }
 
 /**

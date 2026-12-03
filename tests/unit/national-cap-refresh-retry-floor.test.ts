@@ -249,3 +249,175 @@ describe('National CAP refresh: a retry that fits before the refresh deadline is
     expect((outcome.error as Error).message).toBe(TIMED_OUT);
   });
 });
+
+/**
+ * Diff review codex-DR-1 and DR-2. A BMKG-shaped feed (60 requests/minute, so request starts are
+ * 1 s apart) carries one RSS item. A late retry reads the index with no time left for the
+ * document: that partial is disclosed but not cached, so the next call reads the feed again. A
+ * first-attempt index whose document is slow still caches its partial, as before.
+ */
+const BMKG_FEED: NationalCapFeed = {
+  name: 'Indonesia',
+  indexUrl: 'https://www.bmkg.go.id/alerts/nowcast/en',
+  indexKind: 'rss',
+  polygonSource: 'inline',
+  preferLanguage: 'en',
+  publisher: 'BMKG',
+  attribution: 'BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)',
+  allowedHosts: ['www.bmkg.go.id'],
+  allowedPathPrefixes: ['/alerts/'],
+  requestsPerMinute: 60
+};
+
+const BMKG_DOC_URL = 'https://www.bmkg.go.id/alerts/nowcast/doc/late-retry.xml';
+const BMKG_HEADLINE = 'Late-retry BMKG thunderstorm warning';
+
+const BMKG_INDEX = `<?xml version="1.0"?><rss version="2.0"><channel><title>BMKG</title><item><guid isPermaLink="false">bmkg-late-retry</guid><link>${BMKG_DOC_URL}</link></item></channel></rss>`;
+
+const BMKG_DOC = `<?xml version="1.0" ?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>BMKG-late-retry</identifier>
+  <sender>cuaca.ekstrem@bmkg.go.id</sender>
+  <sent>2026-08-23T00:00:00+07:00</sent>
+  <status>Actual</status>
+  <msgType>Alert</msgType>
+  <scope>Public</scope>
+  <info>
+    <language>en</language>
+    <event>Thunderstorm</event>
+    <urgency>Immediate</urgency>
+    <severity>Moderate</severity>
+    <certainty>Observed</certainty>
+    <expires>2099-01-01T00:00:00+00:00</expires>
+    <headline>${BMKG_HEADLINE}</headline>
+    <area>
+      <areaDesc>Test Area</areaDesc>
+      <polygon>10,10 10,20 20,20 10,10</polygon>
+    </area>
+  </info>
+</alert>`;
+
+function bmkgIndexCalls(): GetCall[] {
+  return (mockGet.mock.calls as unknown as GetCall[]).filter(c => c[0] === BMKG_FEED.indexUrl);
+}
+
+function bmkgDocCalls(): GetCall[] {
+  return (mockGet.mock.calls as unknown as GetCall[]).filter(c => c[0] === BMKG_DOC_URL);
+}
+
+/**
+ * Route the BMKG index through `attempts` (healthy once they run out) and the document through
+ * `doc`. A request whose signal is already aborted is refused, as axios refuses it before the
+ * adapter.
+ */
+function routeBmkg(attempts: Array<() => Promise<unknown>>, doc: () => Promise<unknown>): void {
+  let n = 0;
+  mockGet.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
+    if (config?.signal?.aborted) return Promise.reject({ code: 'ERR_CANCELED', message: 'canceled' });
+    if (url === BMKG_FEED.indexUrl) {
+      const attempt = attempts[n];
+      n += 1;
+      return attempt ? attempt() : ok(BMKG_INDEX);
+    }
+    if (url === BMKG_DOC_URL) return doc();
+    return Promise.reject(new Error(`unexpected url: ${url}`));
+  });
+}
+
+function makeBmkgService(): NationalCapService {
+  return new NationalCapService({ feeds: { id: BMKG_FEED }, now: () => new Date(), backoffJitter: () => 0 });
+}
+
+describe('National CAP refresh: a partial list behind a late index retry (codex-DR-1, DR-2)', () => {
+  beforeEach(() => {
+    mockGet.mockReset();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-23T00:00:00Z'));
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('(4) a retry-read index cut at the deadline is disclosed, not cached: the next call renders the warning', async () => {
+    // The reviewer's Jakarta sequence. Attempt 1: 503 at 20 s (500 ms backoff). Attempt 2 starts
+    // at 20.5 s, 503 at 38.899 s: 1 101 ms left, the 1 000 ms backoff is taken. Attempt 3 starts
+    // at 39.899 s and reads the index; the limiter holds the document to 40.899 s, past the
+    // deadline.
+    routeBmkg([() => late503(20_000), () => late503(18_399)], () => ok(BMKG_DOC));
+    const service = makeBmkgService();
+
+    const first = track(inToolCall(() => service.getWarnings('id')));
+    await vi.advanceTimersByTimeAsync(40_000);
+    await first.settled;
+
+    expect(first.outcome.error).toBeUndefined();
+    expect(bmkgIndexCalls()).toHaveLength(3);
+    expect(first.outcome.value?.warnings).toEqual([]);
+    expect(first.outcome.value?.unavailableCount).toBe(1);
+
+    // The feed is healthy now. The second call reads the index and the document again.
+    const second = track(inToolCall(() => service.getWarnings('id')));
+    await vi.advanceTimersByTimeAsync(5_000);
+    await second.settled;
+
+    expect(second.outcome.error).toBeUndefined();
+    expect(bmkgIndexCalls()).toHaveLength(4);
+    expect(second.outcome.value?.warnings.map(w => w.headline)).toEqual([BMKG_HEADLINE]);
+    expect(second.outcome.value?.unavailableCount).toBe(0);
+  });
+
+  it('(5) control: a first-attempt index whose document outlasts the deadline still caches its partial', async () => {
+    routeBmkg([], () => new Promise<never>(() => undefined));
+    const service = makeBmkgService();
+
+    const first = track(inToolCall(() => service.getWarnings('id')));
+    await vi.advanceTimersByTimeAsync(40_000);
+    await first.settled;
+
+    expect(first.outcome.error).toBeUndefined();
+    expect(bmkgIndexCalls()).toHaveLength(1);
+    expect(bmkgDocCalls()).toHaveLength(1);
+    expect(first.outcome.value?.warnings).toEqual([]);
+    expect(first.outcome.value?.unavailableCount).toBe(1);
+
+    // A cache hit: no new request of any kind, the same disclosed partial.
+    const callsAfterFirst = mockGet.mock.calls.length;
+    const second = await inToolCall(() => service.getWarnings('id'));
+    expect(mockGet.mock.calls.length).toBe(callsAfterFirst);
+    expect(second.unavailableCount).toBe(1);
+  });
+
+  it('(6) a backoff that wakes after the deadline (an event-loop stall) starts no retry and throws the mapped error', async () => {
+    // Attempt 2 fails at 38.899 s: 1 101 ms left, the 1 000 ms backoff is taken. While it
+    // sleeps, the monotonic clock jumps 2 s ahead of the timers, as it does across a stall: the
+    // backoff wakes with the deadline passed but its callback not yet run, so the signal is live.
+    routeIndex([() => late503(20_000), () => late503(18_399), () => ok(EMPTY_ATOM)]);
+    const fakeNow = performance.now.bind(performance);
+    let stall = 0;
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => fakeNow() + stall);
+    try {
+      const service = makeService();
+      const { outcome, settled } = track(inToolCall(() => service.getWarnings('ph')));
+
+      await vi.advanceTimersByTimeAsync(39_000);
+      expect(indexCalls()).toHaveLength(2);
+      expect(outcome).toEqual({});
+      stall = 2_000;
+
+      await vi.advanceTimersByTimeAsync(899);
+      await settled;
+
+      expect(indexCalls()).toHaveLength(2);
+      expect(outcome.value).toBeUndefined();
+      expect((outcome.error as Error).message).toBe(MAPPED_503);
+    } finally {
+      // Restore before the fake clock is uninstalled, so the faked function is not put back.
+      nowSpy.mockRestore();
+    }
+  });
+});
