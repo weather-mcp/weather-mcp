@@ -503,10 +503,20 @@ G-AIRMETs could not be retrieved (<reason>). This is not an all-clear.
 ```
 
 `<reason>` is the error's message, for example `AviationWeather API is currently unavailable` after
-an outage or `AviationWeather API returned an unexpected response` (below). The server asks for
-three G-AIRMET snapshots; if any one fails, the whole G-AIRMET part fails, because a partial set
-could select the wrong snapshot. Beyond a failure, the categorical "No SIGMET contains this point."
-or "No G-AIRMET contains this point …" sentence is also withheld when:
+an outage, `AviationWeather API returned an empty response` when a feed answered with no body, or
+`AviationWeather API returned an unexpected response` (below). The server asks for three G-AIRMET
+snapshots (forecast hours 0, 3 and 6). When one or two of them fail, the point is still tested
+against the hours that answered, any match is listed with its snapshot time, and each failed hour
+gets its own line:
+
+```
+G-AIRMET forecast hour +<N> could not be retrieved (<reason>). This is not an all-clear.
+```
+
+The part never says "none" while an hour is missing. The whole G-AIRMET part fails, with the
+`G-AIRMETs could not be retrieved` line above, only when all three requests fail. Beyond a failure,
+the categorical "No SIGMET contains this point." or "No G-AIRMET contains this point …" sentence is
+also withheld when:
 
 - the feed returned no advisories at all, or nothing valid now — *Treat this as unconfirmed, not as
   an all-clear.*;
@@ -516,7 +526,7 @@ or "No G-AIRMET contains this point …" sentence is also withheld when:
 - the feed held more than 2,000 advisories — none is evaluated, and the part says so;
 - the G-AIRMET feed is changing forecast cycles — matches in the current and the next snapshot are
   listed, and the part says the snapshot is incomplete and to ask again in a few minutes;
-- one of the three G-AIRMET requests came back empty while the others did not, or an advisory
+- one of the three G-AIRMET requests returned an empty array while the others did not, or an advisory
   carries no forecast hour — the point is tested as for a cycle change, and the part says the
   snapshot may be incomplete;
 - the G-AIRMET feed has no current snapshot — the part says the data is not current and names the
@@ -546,14 +556,16 @@ so: *None reported within 100 nm in the last 3 hours. A PIREP is one aircraft's 
 reported says nothing about conditions.*
 
 **An unexpected answer.** An HTTP 200 whose body is not a JSON array of records (an error object,
-an HTML page, an empty body from a hazard feed) fails with
-`AviationWeather API returned an unexpected response`. It is not retried and not cached, so the
-next call asks again. In the TAF or a hazard part it appears as the `<reason>` above; for the
-METAR or pilot reports it is the one-line note. An empty body from the station, TAF, METAR or
+an HTML page) fails with `AviationWeather API returned an unexpected response`. An empty body from
+a hazard feed (the SIGMET or G-AIRMET feed answering 204, or 200 with nothing in it) fails with
+`AviationWeather API returned an empty response`: the feed said nothing, which is not "no hazards".
+Neither is retried or cached, so the next call asks again. In the TAF or a hazard part the message
+appears as the `<reason>` above; for the METAR or pilot reports it is the one-line note. An empty body from the station, TAF, METAR or
 pilot-report endpoints is the API's own "nothing here" answer and reads as none.
 
-**When the reply is an error result.** `isError: true` is set only when the TAF, the SIGMETs, the
-G-AIRMETs and the pilot reports all failed, because the reply is then nothing but failure lines.
+**When the reply is an error result.** `isError: true` is set only when the TAF, the SIGMETs, all
+three G-AIRMET requests and the pilot reports all failed, because the reply is then nothing but
+failure lines. One or two failed G-AIRMET hours do not count as a failed G-AIRMET part.
 Otherwise the flag is absent. By default the stderr log line for a failure carries the error's class
 and code, never the station identifier or a coordinate.
 

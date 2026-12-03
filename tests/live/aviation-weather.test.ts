@@ -10,11 +10,17 @@
  * regression is never read as a network flake (G9). Every `expect` sits after the try/catch and
  * is guarded on the result being defined.
  *
+ * A G-AIRMET forecast hour that answers with an empty body is an upstream gap for that hour and is
+ * skipped with a log line; the SIGMET feed is not, and still fails on an empty answer. A G-AIRMET
+ * feed that answers all three hours with an empty body is not a gap but a dead feed: the test after
+ * the hour loop fails then, because the SIGMET clock checks read a different endpoint.
+ *
  * Read the result with `--reporter=verbose --silent=false` (G175); a plain run hides the logged
  * skip and empty-upstream lines.
  */
 import { describe, it, expect } from 'vitest';
-import { AviationWeatherService } from '../../src/services/aviationWeather.js';
+import { ApiError } from '../../src/errors/ApiError.js';
+import { AviationWeatherService, EMPTY_FEED_RESPONSE } from '../../src/services/aviationWeather.js';
 import { isAviationWeatherTransportFailure } from '../helpers/liveServiceTransport.js';
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
@@ -27,6 +33,42 @@ async function attempt<T>(label: string, call: () => Promise<T>): Promise<T | un
     if (isAviationWeatherTransportFailure(error)) {
       const detail = (error as { userMessage?: unknown }).userMessage;
       console.log(`Live aviation ${label}: skipped, upstream unavailable (${String(detail ?? (error as Error).message)})`);
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/** How one G-AIRMET forecast hour ended in the live run. */
+type GAirmetHourOutcome = 'ok' | 'empty-body' | 'transport';
+
+/**
+ * Like `attempt`, for one G-AIRMET forecast hour: also skips (and logs) when the upstream answered
+ * that hour with an empty body. Everything else is rethrown. Each outcome is recorded in `outcomes`.
+ */
+async function attemptHour<T>(
+  hour: number,
+  outcomes: Map<number, GAirmetHourOutcome>,
+  call: () => Promise<T>
+): Promise<T | undefined> {
+  try {
+    const result = await call();
+    outcomes.set(hour, 'ok');
+    return result;
+  } catch (error) {
+    if (isAviationWeatherTransportFailure(error)) {
+      outcomes.set(hour, 'transport');
+      const detail = (error as { userMessage?: unknown }).userMessage;
+      console.log(
+        `Live aviation gairmet fore=${hour}: skipped, upstream unavailable (${String(detail ?? (error as Error).message)})`
+      );
+      return undefined;
+    }
+    if (error instanceof ApiError && error.message === EMPTY_FEED_RESPONSE) {
+      outcomes.set(hour, 'empty-body');
+      console.log(
+        `Live aviation gairmet fore=${hour}: skipped, upstream returned an empty response (an upstream gap for this hour)`
+      );
       return undefined;
     }
     throw error;
@@ -111,9 +153,12 @@ describe('Live aviation weather (aviationweather.gov)', () => {
     }
   });
 
-  for (const hour of [0, 3, 6] as const) {
+  const GAIRMET_HOURS = [0, 3, 6] as const;
+  const gairmetOutcomes = new Map<number, GAirmetHourOutcome>();
+
+  for (const hour of GAIRMET_HOURS) {
     it(`gairmet: forecast hour ${hour} parses to an instant carrying Z`, async () => {
-      const rows = await attempt(`gairmet fore=${hour}`, () => service.getGAirmets(hour));
+      const rows = await attemptHour(hour, gairmetOutcomes, () => service.getGAirmets(hour));
       if (rows !== undefined) {
         expect(Array.isArray(rows)).toBe(true);
         if (rows.length === 0) {
@@ -133,6 +178,14 @@ describe('Live aviation weather (aviationweather.gov)', () => {
       }
     });
   }
+
+  it('gairmet: not every forecast hour answered with an empty body', () => {
+    // One empty hour is an upstream gap; all three is a dead feed, and nothing else here would
+    // catch it (the SIGMET clock checks read /sigmet, not /gairmet).
+    const outcomes = GAIRMET_HOURS.map(hour => gairmetOutcomes.get(hour));
+    console.log(`Live aviation gairmet outcomes: ${outcomes.map(o => o ?? 'not run').join(', ')}`);
+    expect(outcomes.every(outcome => outcome === 'empty-body')).toBe(false);
+  });
 
   it('pirep: a busy north-east box over 3 h returns an array', async () => {
     const reports = await attempt('pirep', () =>

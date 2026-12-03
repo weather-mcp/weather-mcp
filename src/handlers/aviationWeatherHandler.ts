@@ -10,7 +10,10 @@
  * "could not be retrieved" line and is never read as "none" (G115). A feed that is empty, over its
  * cap, stale, changing cycles, or holding advisories that cannot be tested never renders the
  * categorical "No ... contains this point" sentence. The METAR and the PIREPs are garnish: one
- * note on failure. `isError` is set only when TAF, SIGMET, G-AIRMET and PIREPs all failed.
+ * note on failure. The G-AIRMET part reads three forecast-hour pulls: a failed hour gets its own
+ * "could not be retrieved" line beside the hours that answered, and the part fails as a whole
+ * only when all three pulls fail. `isError` is set only when TAF, SIGMET, all three G-AIRMET
+ * pulls and PIREPs all failed.
  *
  * Every time is Zulu (`formatZulu`, `getUTC*` only, G162) and every quantity is in aviation
  * units whatever the server's unit setting: this handler never reads the unit preferences.
@@ -53,6 +56,7 @@ import {
   hazardGloss,
   isOutsideGAirmetDomain,
   type GAirmetMatch,
+  type GAirmetPull,
   type UntestableGAirmet,
   type UntestableReason,
   type UntestableSigmet
@@ -805,7 +809,15 @@ function snapshotText(ms: number | undefined): string {
   return (ms !== undefined ? formatZulu(ms) : undefined) ?? 'at an unreadable time';
 }
 
-/** The G-AIRMET part's body (contract). Any one of the three pulls failing fails the part. */
+/** One failed G-AIRMET forecast hour: never read as "none" (G4). */
+export function gairmetFailedHourLine(hour: number, error: unknown): string {
+  return `G-AIRMET forecast hour +${hour} could not be retrieved (${errorTextForCaller(error)}). This is not an all-clear.`;
+}
+
+/**
+ * The G-AIRMET part's body (contract). It fails as a whole only when all three pulls fail; a
+ * failed hour otherwise gets its own line, and the hours that answered are still evaluated.
+ */
 export function renderGAirmetPart(
   pulls: ReadonlyArray<FeedOutcome<GAirmetAdvisory>>,
   latitude: number,
@@ -813,31 +825,38 @@ export function renderGAirmetPart(
   now: Date
 ): string {
   const failed = pulls.find(pull => pull.kind === 'failed');
-  if (failed !== undefined && failed.kind === 'failed') {
+  if (failed !== undefined && failed.kind === 'failed' && pulls.every(pull => pull.kind === 'failed')) {
     return `G-AIRMETs could not be retrieved (${errorTextForCaller(failed.error)}). This is not an all-clear.`;
   }
 
   // Unflattened: the pull boundaries are evidence of a cycle change or a lost snapshot (claude-MAJOR-4).
-  const pullRows = pulls.map(pull => (pull.kind === 'ok' ? pull.rows : []));
+  // A failed pull is marked, never read as an empty one (G4).
+  const gairmetPulls: GAirmetPull[] = pulls.map((pull, index) =>
+    pull.kind === 'ok' ? pull.rows : { failed: true, forecastHour: GAIRMET_FORECAST_HOURS[index] }
+  );
+  const failedHourLines = pulls.flatMap((pull, index) =>
+    pull.kind === 'failed' ? [gairmetFailedHourLine(GAIRMET_FORECAST_HOURS[index], pull.error)] : []
+  );
   const outside = isOutsideGAirmetDomain(latitude, longitude);
   const coverage = outside ? GAIRMET_OUTSIDE_SENTENCE : GAIRMET_DOMAIN_SENTENCE;
-  const evaluation = evaluateGAirmets(pullRows, latitude, longitude, now);
+  const evaluation = evaluateGAirmets(gairmetPulls, latitude, longitude, now);
 
   switch (evaluation.status) {
     case 'empty-feed':
       return [GAIRMET_EMPTY_FEED_SENTENCE, coverage].join('\n\n');
     case 'overflow':
       logger.warn('G-AIRMET feed exceeds the evaluation cap; none evaluated', {
-        items: pullRows.reduce((sum, rows) => sum + rows.length, 0),
+        items: pulls.reduce((sum, pull) => sum + (pull.kind === 'ok' ? pull.rows.length : 0), 0),
         maxItems: MAX_HAZARD_ITEMS,
         securityEvent: true
       });
-      return [GAIRMET_OVERFLOW_SENTENCE, coverage].join('\n\n');
+      return [GAIRMET_OVERFLOW_SENTENCE, ...failedHourLines, coverage].join('\n\n');
     case 'stale':
       return [
         evaluation.snapshotMs !== undefined
           ? `The G-AIRMET feed is not current: its latest snapshot is valid ${snapshotText(evaluation.snapshotMs)}. This is not an all-clear.`
           : 'The G-AIRMET feed is not current: no snapshot has a usable valid time. This is not an all-clear.',
+        ...failedHourLines,
         coverage
       ].join('\n\n');
     default:
@@ -859,13 +878,16 @@ export function renderGAirmetPart(
     if (untestable.length > 0) {
       blocks.push(...untestableLines(untestable));
     }
-    blocks.push(
-      evaluation.status === 'cycle-change'
-        ? GAIRMET_CYCLE_CHANGE_SENTENCE
-        : evaluation.incompleteReason === 'empty-pull'
-          ? GAIRMET_EMPTY_PULL_SENTENCE
-          : GAIRMET_NO_FORECAST_HOUR_SENTENCE
-    );
+    if (evaluation.status === 'cycle-change') {
+      blocks.push(GAIRMET_CYCLE_CHANGE_SENTENCE, ...failedHourLines);
+    } else if (evaluation.incompleteReason === 'failed-pull') {
+      // The failed-hour lines stand in place of the reason sentence.
+      blocks.push(...failedHourLines);
+    } else {
+      blocks.push(
+        evaluation.incompleteReason === 'empty-pull' ? GAIRMET_EMPTY_PULL_SENTENCE : GAIRMET_NO_FORECAST_HOUR_SENTENCE
+      );
+    }
     if (evaluation.matches.length === 0) {
       blocks.push(coverage);
     }
@@ -1085,10 +1107,12 @@ export async function handleGetAviationWeather(
   const result: AviationHandlerResult = { content: [{ type: 'text', text: sections.join('\n\n') }] };
 
   // GD4: the reply is nothing but error lines only when every contract source and the PIREPs failed.
+  // The G-AIRMET part counts as failed only when all three pulls failed: one or two failed hours
+  // still leave the others evaluated.
   if (
     tafOutcome.kind === 'failed' &&
     sigmets.kind === 'failed' &&
-    gairmets.some(pull => pull.kind === 'failed') &&
+    gairmets.every(pull => pull.kind === 'failed') &&
     pirepOutcome.kind === 'failed'
   ) {
     result.isError = true;
