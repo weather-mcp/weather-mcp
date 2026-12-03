@@ -21,7 +21,7 @@ import { isNwsOfficeCandidate } from '../utils/nwsJurisdiction.js';
 import { formatInTimezoneWithZone, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
-import { fenceRawText } from './aviationWeatherHandler.js';
+import { fenceRawText } from '../utils/upstreamText.js';
 
 type ProductType = 'AFD' | 'HWO';
 

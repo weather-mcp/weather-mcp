@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } fr
 
 import {
   handleGetAviationWeather,
-  fenceRawText,
   AVIATION_BRIEFING_DISCLAIMER,
   AVIATION_SOURCE_LINE,
   AVIATION_UNITS_LINE,
@@ -757,25 +756,6 @@ describe('get_aviation_weather — failures', () => {
 // ---------------------------------------------------------------------------
 
 describe('fenceRawText', () => {
-  it('uses a three-backtick fence on its own lines for text with no backtick', () => {
-    expect(fenceRawText('TAF KJFK 281720Z\n  FM290000 VRB05KT')).toBe('```\nTAF KJFK 281720Z\n  FM290000 VRB05KT\n```');
-  });
-
-  it('uses a fence one longer than the longest backtick run', () => {
-    expect(fenceRawText('a ``` b')).toBe('````\na ``` b\n````');
-    expect(fenceRawText('x `y` ````z')).toBe('`````\nx `y` ````z\n`````');
-  });
-
-  it('keeps a single backtick run at the three-backtick floor', () => {
-    expect(fenceRawText('a ` b')).toBe('```\na ` b\n```');
-  });
-
-  it('adds no blank line when the text already ends in a newline (codex-MAJOR-1)', () => {
-    expect(fenceRawText('RAW')).toBe('```\nRAW\n```');
-    expect(fenceRawText('RAW\n')).toBe('```\nRAW\n```');
-    expect(fenceRawText('RAW\n\n')).toBe('```\nRAW\n\n```');
-  });
-
   it('renders a raw TAF holding three backticks inside a four-backtick fence, byte for byte', async () => {
     const raw = 'TAF KJFK 281720Z 2818/2924 27018KT P6SM\n RMK ```odd``` *_[x]_* -RA +TSRA 1.5';
     const { service } = fakeService({ ...QUIET_HAZARDS,

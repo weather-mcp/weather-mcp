@@ -213,6 +213,10 @@ Every tool works with no API key, token or account. Four optional keys (NCEI, NA
 - **Lightning feed**: When you ask for lightning, through `get_lightning_activity` or a `get_weather_summary` request that includes its lightning section, the server subscribes to the Blitzortung MQTT broker for coarse geohash cells around that point. When `get_lightning_activity` is enabled and `WEATHER_LIGHTNING_PREWARM` is on (the default), it also subscribes around each saved location, before you ask. The cells cover an area, not a point, but they show the broker roughly where you are asking about and where your saved places are. The default broker connection is **unencrypted** (`mqtt://`, port 1883), and the server logs a security warning when it connects that way. Set `BLITZORTUNG_MQTT_URL` to an `mqtts://` or `wss://` broker for TLS. Every message from the broker is checked for size, shape, coordinate type and range, and time before it is used, and a strike dated more than 5 minutes ahead is dropped. A party that can write to the link can still inject well-formed false strikes
 - **Analytics**: Off by default, with no default destination. Nothing is sent unless you set `ANALYTICS_ENABLED=true` **and** `ANALYTICS_ENDPOINT`, which must be an `https://` URL on a domain name. Each event holds the server version, the tool name, success or error, the time rounded down to the hour and the analytics level; an error event adds an error category. `ANALYTICS_LEVEL=standard` adds the response time. `detailed` adds a one-way session hash and the event's sequence number in that session. No coordinates, place names, arguments or results are sent. The payload holds no IP address, but the endpoint sees the IP address of your connection, as any HTTPS server does
 
+### Upstream text in tool output
+
+The server shows text from weather agencies and geocoders verbatim, contained so that it cannot pose as the server's own output, and attributed to its source. A client should treat tool output as data, not as instructions.
+
 ### Network Security
 
 - **Inbound:** the stdio server opens no port. The remote entry

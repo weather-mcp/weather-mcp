@@ -17,8 +17,8 @@
  *
  * Every time is Zulu (`formatZulu`, `getUTC*` only, G162) and every quantity is in aviation
  * units whatever the server's unit setting: this handler never reads the unit preferences.
- * Upstream raw text renders verbatim inside a fence from `fenceRawText` (GD8), never through
- * `escapeMarkdown` (G116).
+ * Upstream raw text renders verbatim inside a fence from `fenceRawText` (`src/utils/upstreamText.ts`,
+ * GD8), never through `escapeMarkdown` (G116).
  */
 
 import type { AviationWeatherService } from '../services/aviationWeather.js';
@@ -35,6 +35,7 @@ import type {
 import { InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { resolveLocationAsync, prependLocationLine, type LocationInput } from '../utils/locationResolver.js';
 import { validateStationId } from '../utils/validation.js';
+import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { getDefaultLocation } from '../config/defaultLocation.js';
 import { SEARCH_TIERS, FAR_MAX_KM, NEAR_MAX_KM } from '../utils/metarStation.js';
 import {
@@ -114,39 +115,6 @@ const LOCATION_FIELDS = ['latitude', 'longitude', 'location_name', 'city_name'] 
 // ---------------------------------------------------------------------------
 // Shared render helpers (T9 reuses these; there is no second fence rule)
 // ---------------------------------------------------------------------------
-
-/**
- * Upstream raw text inside a fenced code block, verbatim (GD8, review R6).
- *
- * The fence is `max(3, longest backtick run + 1)` backticks, so no run inside the text can close
- * it and a text with no backtick still gets a real three-backtick fence rather than an inline
- * span. Nothing inside is escaped or trimmed: CommonMark does not process escapes in code (G116).
- */
-export function fenceRawText(text: string): string {
-  let longestRun = 0;
-  for (const run of text.match(/`+/g) ?? []) {
-    longestRun = Math.max(longestRun, run.length);
-  }
-  const fence = '`'.repeat(Math.max(3, longestRun + 1));
-  // The closing fence needs its own line; a text that already ends in a newline has one (review
-  // codex-MAJOR-1), so adding another would put a blank line inside the fence.
-  const separator = text.endsWith('\n') ? '' : '\n';
-  return `${fence}\n${text}${separator}${fence}`;
-}
-
-/**
- * An upstream single-line field (a site name, FIR, qualifier, series, aircraft type, weather
- * string) with every whitespace run, newlines included, collapsed to one space; `undefined` when
- * it is not a string or is blank. It renders outside a fence, where a newline could start a
- * heading of its own (review claude-MINOR-3).
- */
-export function singleLineText(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined;
-  }
-  const text = value.replace(/\s+/g, ' ').trim();
-  return text.length > 0 ? text : undefined;
-}
 
 /** Kilometres as whole nautical miles, e.g. `64 nm`. */
 export function formatNauticalMiles(km: number): string {

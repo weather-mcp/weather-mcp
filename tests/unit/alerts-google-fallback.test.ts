@@ -473,8 +473,8 @@ describe('get_alerts — Google Weather renderer (D5)', () => {
       { detail: 'full' }
     );
 
-    expect(text).toContain('- Turn on your TV/radio. Listen for the latest updates.');
-    expect(text).toContain('- Stay indoors.');
+    expect(text).toContain('- **Recommendation:** Turn on your TV/radio. Listen for the latest updates.');
+    expect(text).toContain('- **Recommendation:** Stay indoors.');
   });
 
   it('drops safety recommendation entries carrying neither directive nor subtext', async () => {
@@ -483,7 +483,7 @@ describe('get_alerts — Google Weather renderer (D5)', () => {
       { detail: 'full' }
     );
 
-    expect(text).toContain('- Stay indoors.');
+    expect(text).toContain('- **Recommendation:** Stay indoors.');
     expect(text).not.toContain('- undefined');
   });
 
