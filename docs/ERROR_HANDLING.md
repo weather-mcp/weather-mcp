@@ -74,7 +74,7 @@ same length, counted from when it starts, so it never takes on the deadline of
 whichever call started it. Each call still answers within its own budget: a call
 whose budget runs out first gets that service's timed-out message, while the
 request goes on for the other calls and fills the cache. The alert feeds of
-India, the Philippines, Indonesia and Mexico are the one exception to "timed-out
+India, the Philippines, Indonesia, Mexico, Colombia, Saudi Arabia and New Zealand are the one exception to "timed-out
 message": a call whose budget ends while a feed is loading gets the alerts
 loaded so far, with the rest counted as could-not-be-loaded and the note that
 this is not an all-clear.
