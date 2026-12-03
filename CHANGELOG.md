@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+When a weather service failed late in a call, the server still waited out a retry it no longer had time to make, then reported a timeout. You waited for the full time limit and read "timed out" when the service had actually answered with an error. The server now skips a retry the remaining time cannot fit and answers at once.
+
 ### Fixed
 
-- **Near the end of a slow tool call, a failed request now reports the service's error at once.** It no longer waits for a retry it had no time to make and then reports a timeout. This covers NOAA, Open-Meteo (climate normals included), the GeoMet, MeteoAlarm and national alert feeds, and aviation weather. On `get_forecast` with `source: "auto"`, a skipped NOAA or Open-Meteo retry still hands off to MET Norway. A place-name lookup queued behind the rate limit past the call's time limit now fails at once, frees its place in the queue, and moves on to the next lookup service. (`src/utils/toolBudget.ts`, `src/utils/requestSpacer.ts`, `src/services/noaa.ts`, `src/services/openmeteo.ts`, `src/services/geomet.ts`, `src/services/meteoalarm.ts`, `src/services/nationalCap.ts`, `src/services/aviationWeather.ts`, `src/services/nominatim.ts`, `src/handlers/forecastHandler.ts`)
+- **Near the end of a slow tool call, a failed request now reports the service's error at once.** It no longer waits for a retry it had no time to make and then reports a timeout. NOAA's message is the same for both causes, so there you get the same answer, sooner. Earlier in a call, retries happen exactly as before. This covers NOAA, Open-Meteo (climate normals included), the GeoMet, MeteoAlarm and national alert feeds, and aviation weather. On `get_forecast` with `source: "auto"`, a skipped NOAA or Open-Meteo retry still hands off to MET Norway. A place-name lookup queued behind the rate limit past the call's time limit now fails at once, frees its place in the queue, and moves on to the next lookup service. (`src/utils/toolBudget.ts`, `src/utils/requestSpacer.ts`, `src/services/noaa.ts`, `src/services/openmeteo.ts`, `src/services/geomet.ts`, `src/services/meteoalarm.ts`, `src/services/nationalCap.ts`, `src/services/aviationWeather.ts`, `src/services/nominatim.ts`, `src/handlers/forecastHandler.ts`)
 
 ## [1.54.13] - 2026-12-02
 
