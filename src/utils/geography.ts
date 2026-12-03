@@ -397,6 +397,34 @@ export function isInGreatBritain(latitude: number, longitude: number): boolean {
 }
 
 /**
+ * Determine if coordinates fall inside the box that makes a Canadian hydrometric
+ * lookup worth attempting. This is a **routing-only superset pre-gate**, not a
+ * coverage claim.
+ *
+ * It answers one question cheaply: "is a Nominatim reverse-geocode call worth
+ * making for this point?" The box spans 41.6-83.2 N and 141.1-52.6 W, from Pelee
+ * Island to Alert and from the Yukon-Alaska border to Cape Spear, so it contains
+ * most of the northern United States (Seattle, Boise, Detroit, Buffalo, Boston)
+ * by design. A false positive there costs one cached country lookup; a false
+ * negative would silently drop the feature for a real Canadian point.
+ *
+ * It never decides alone. The caller requires a positively resolved `'ca'` country
+ * code, and the code is not a fast path past this box (G99): the lookup happens
+ * only inside the box, and a saved `country_code` of `CA` outside it never
+ * reaches it.
+ *
+ * This function NEVER renders, and no sentence in any tool output may be derived
+ * from it (G53). A point inside it is not "in Canada".
+ *
+ * @param latitude Latitude coordinate
+ * @param longitude Longitude coordinate
+ * @returns True if coordinates fall within the generous Canada routing box
+ */
+export function isInCanadaGaugeBox(latitude: number, longitude: number): boolean {
+  return latitude >= 41.6 && latitude <= 83.2 && longitude >= -141.1 && longitude <= -52.6;
+}
+
+/**
  * Determine if coordinates fall within one of the NWS-served US territories that
  * `isInUS` deliberately leaves out — Guam, the Northern Mariana Islands (southern
  * arc only), the US Virgin Islands and American Samoa.

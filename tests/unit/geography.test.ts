@@ -12,7 +12,8 @@ import {
   getMajorCoastalBayRegions,
   isInUS,
   isInNwsTerritory,
-  isInGreatBritain
+  isInGreatBritain,
+  isInCanadaGaugeBox
 } from '../../src/utils/geography.js';
 
 /**
@@ -356,6 +357,58 @@ describe('Geography Utilities', () => {
 
     it('should return false for a mid-Atlantic point', () => {
       expect(isInGreatBritain(40.0, -40.0)).toBe(false);
+    });
+  });
+
+  describe('isInCanadaGaugeBox', () => {
+    // Routing-only superset pre-gate (GOTCHAS G53, G99): it decides whether a
+    // country lookup is worth making, never what a tool renders.
+    it.each([
+      ['Toronto', 43.65, -79.38],
+      ['Vancouver', 49.28, -123.12],
+      ['Windsor', 42.31, -83.04],
+      ['Pelee Island', 41.75, -82.68],
+      ['Montreal', 45.5, -73.57],
+      ['Calgary', 51.05, -114.07],
+      ['Winnipeg', 49.9, -97.14],
+      ["St. John's", 47.56, -52.71],
+      ['Dawson City', 64.06, -139.43],
+      ['Alert', 82.5, -62.3]
+    ])('is true at %s', (_name, lat, lon) => {
+      expect(isInCanadaGaugeBox(lat, lon)).toBe(true);
+    });
+
+    // The superset is deliberate: the box contains most of the northern US, and
+    // the resolved country code, not this box, decides.
+    it.each([
+      ['Detroit', 42.33, -83.05],
+      ['Seattle', 47.61, -122.33],
+      ['Buffalo', 42.89, -78.88]
+    ])('is true at %s (deliberate superset)', (_name, lat, lon) => {
+      expect(isInCanadaGaugeBox(lat, lon)).toBe(true);
+    });
+
+    it.each([
+      ['Chicago-south', 41.5, -87.6],
+      ['New York', 40.71, -74.0],
+      ['Anchorage', 61.2, -149.9],
+      ['London', 51.51, -0.13],
+      ['Paris', 48.85, 2.35],
+      ['Mexico City', 19.43, -99.13],
+      ['(0, 0)', 0, 0]
+    ])('is false at %s', (_name, lat, lon) => {
+      expect(isInCanadaGaugeBox(lat, lon)).toBe(false);
+    });
+
+    it('pins each of the four edges', () => {
+      expect(isInCanadaGaugeBox(41.6, -80)).toBe(true);
+      expect(isInCanadaGaugeBox(41.59, -80)).toBe(false);
+      expect(isInCanadaGaugeBox(83.2, -80)).toBe(true);
+      expect(isInCanadaGaugeBox(83.21, -80)).toBe(false);
+      expect(isInCanadaGaugeBox(50, -141.1)).toBe(true);
+      expect(isInCanadaGaugeBox(50, -141.11)).toBe(false);
+      expect(isInCanadaGaugeBox(50, -52.6)).toBe(true);
+      expect(isInCanadaGaugeBox(50, -52.59)).toBe(false);
     });
   });
 
