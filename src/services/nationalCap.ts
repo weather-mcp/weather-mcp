@@ -105,13 +105,13 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * per-country *code* is the SACHET polygon hop (`polygonSource:
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
  *
- * Optional per-feed fields, all absent on the entries below so their output
- * is unchanged: `indexMaxAgeDays` (drop index entries provably older than the
+ * Optional per-feed fields, each set only on the entries that name it (`in`, `ph` and `id` set
+ * none, so their output is the default): `indexMaxAgeDays` (drop index entries provably older than the
  * window, before the item cap; a missing stamp is kept), `maxPointsPerRing`
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or with no provider metadata, count a non-element member unavailable) is set on `co`, `sa` and `nz` (`mx` keeps its windowed rule). `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -178,6 +178,56 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     maxPointsPerRing: 50_000,
     // Largest document measured 477 KB (probe 2026-12-03); 4 MB is 8.4x that.
     maxDocumentBytes: 4_000_000
+  },
+  co: {
+    name: 'Colombia',
+    indexUrl: 'https://alertascap.ideam.gov.co/ospa/xml',
+    indexKind: 'atom',
+    polygonSource: 'inline',
+    preferLanguage: 'en',
+    publisher: 'IDEAM',
+    attribution:
+      'IDEAM (Instituto de Hidrología, Meteorología y Estudios Ambientales), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['alertascap.ideam.gov.co'],
+    allowedPathPrefixes: ['/ospa/xml/'],
+    // IDEAM states no request rate, so there is no requestsPerMinute. The index lists only current
+    // alerts (13 entries, probe 2026-12-03), so there is no indexMaxAgeDays.
+    // Largest document measured 1,828,326 B (probe 2026-12-03); 16 MB is 8.75x that.
+    maxDocumentBytes: 16_000_000,
+    // 2 x 16 MB in flight, against 6 x 2 MB for the other feeds (design section 2).
+    documentFetchConcurrency: 2,
+    strictIndexShape: true
+  },
+  sa: {
+    name: 'Saudi Arabia',
+    indexUrl: 'https://www.ncm.gov.sa/en/cap-alerts',
+    indexKind: 'rss',
+    polygonSource: 'inline',
+    preferLanguage: 'en',
+    publisher: 'NCM',
+    attribution: 'NCM (National Center for Meteorology, Saudi Arabia), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['www.ncm.gov.sa'],
+    allowedPathPrefixes: ['/en/cap-alerts', '/cap/en/alerts/'],
+    // NCM states no request rate, so there is no requestsPerMinute. The index lists only current
+    // alerts (42 entries, probe 2026-12-03), so there is no indexMaxAgeDays.
+    strictIndexShape: true
+  },
+  nz: {
+    name: 'New Zealand',
+    indexUrl: 'https://alerts.metservice.com/cap/rss',
+    indexKind: 'rss',
+    polygonSource: 'inline',
+    preferLanguage: 'en',
+    publisher: 'MetService',
+    attribution: 'MetService (Meteorological Service of New Zealand), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['alerts.metservice.com'],
+    // The document URLs carry the id in the query string (/cap/alert?id=...), which the allowlist does
+    // not test; only the path prefix is checked.
+    allowedPathPrefixes: ['/cap/'],
+    // MetService states no request rate, so there is no requestsPerMinute. Its <info> has no
+    // <language>, so the first info renders. The index lists only current alerts (7 entries, probe
+    // 2026-12-03), so there is no indexMaxAgeDays.
+    strictIndexShape: true
   }
 };
 
