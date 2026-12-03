@@ -427,6 +427,8 @@ function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]
  * - A present member that is not an element object (`<entry/>`, `<item/>`, text) becomes an
  *   empty index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops
  *   it and counts it unavailable.
+ * - Members whose every one aged out of the window leave the same empty list, so `isQuiet` must
+ *   accept the envelope there too, or the parse throws. A window that keeps one entry is unchanged.
  */
 function parseCheckedMembers(
   envelope: RawRecord,
@@ -445,6 +447,12 @@ function parseCheckedMembers(
   const value = envelope[memberKey];
   const members: unknown[] = Array.isArray(value) ? value : [value];
   const rawEntries = members.filter(member => !isPlainObject(member) || inWindow(member[stampKey]));
+  // The window emptied the list: every member was an element and aged out. That is the same empty
+  // answer as a member-less envelope, so it needs the same quiet envelope; one stale item must not
+  // let a maintenance or foreign channel past the check (G4).
+  if (rawEntries.length === 0 && !isQuiet(envelope)) {
+    throw new Error('Alert feed index has an unexpected shape');
+  }
   const { items, trimmed } = capIndexItems(rawEntries);
   const entries: CapIndexEntry[] = items.map(member => (isPlainObject(member) ? toEntry(member) : {}));
   return { entries, trimmed };

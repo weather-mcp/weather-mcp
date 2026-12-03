@@ -31,7 +31,15 @@ vi.mock('axios', () => ({
 import { NationalCapService, NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
 import { isAllowedFeedUrl } from '../../src/utils/capParse.js';
 import { logger } from '../../src/utils/logger.js';
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
+import type { GeoMetService } from '../../src/services/geomet.js';
+import type { NominatimService } from '../../src/services/nominatim.js';
+import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 
 /**
  * The clock every fixture is anchored to (G67): 2026-12-03T14:22:00Z, the probe instant. The
@@ -325,6 +333,56 @@ describe('Brazil national CAP feed (the shipped INMET map entry)', () => {
       expect(result.warnings).toEqual([]);
       expect(result.unavailableCount).toBe(0);
       expect(requested()).toEqual([INDEX_URL]);
+    });
+
+    describe('every item aged out (codex-B2)', () => {
+      const OLD = item({ id: ID_OLD, title: 'Aviso stale', pubDate: 'Tue, 24 Nov 2026 12:00:00 +0000' });
+      const MAINTENANCE_HEAD = CHANNEL_HEAD.replace('<title>Avisos</title>', '<title>Maintenance</title>').replace(
+        'https://avisos.inmet.gov.br',
+        'https://example.invalid'
+      );
+
+      async function alertsAtBrasilia(service: NationalCapService): Promise<string> {
+        const out = await handleGetAlerts(
+          { latitude: -15.7939, longitude: -47.8828 },
+          { getAlerts: vi.fn() } as unknown as NOAAService,
+          { get: vi.fn(() => undefined) } as unknown as LocationStore,
+          { search: vi.fn(async () => []) } as unknown as GeocodingService,
+          { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
+          { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+          { reverseCountry: vi.fn(async () => 'br') } as unknown as NominatimService,
+          { isKeyAvailable: vi.fn(() => true), getPublicAlerts: vi.fn() } as unknown as GoogleWeatherService,
+          service
+        );
+        return out.content[0].text;
+      }
+
+      it('a foreign maintenance channel with one 9-day-old item throws; no document is requested', async () => {
+        route(index(OLD, MAINTENANCE_HEAD));
+        await expect(serviceFor().getWarnings('br')).rejects.toThrow('Alert feed index has an unexpected shape');
+        expect(requested()).toEqual([INDEX_URL]);
+      });
+
+      it('the same body through get_alerts is refused, never a ✅ all-clear', async () => {
+        route(index(OLD, MAINTENANCE_HEAD));
+        let text: string | undefined;
+        let failure: unknown;
+        try {
+          text = await alertsAtBrasilia(serviceFor());
+        } catch (error) {
+          failure = error;
+        }
+        expect(text).toBeUndefined();
+        expect(failure).toBeInstanceOf(Error);
+        expect((failure as Error).message).toBe('Alert feed index has an unexpected shape');
+      });
+
+      it('control: the real Avisos channel with one 9-day-old item is an honest empty through get_alerts', async () => {
+        route(index(OLD));
+        const text = await alertsAtBrasilia(serviceFor());
+        expect(text).toContain('✅ **No active weather alerts for your location in Brazil.**');
+        expect(requested()).toEqual([INDEX_URL]);
+      });
     });
 
     it('an <item/> member is counted unavailable, never dropped (G4)', async () => {
