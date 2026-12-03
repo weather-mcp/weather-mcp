@@ -1,9 +1,10 @@
 /**
  * The G-AIRMET cycle clock for the live aviation smoke (G72): a frozen feed still answers 200 with
  * well-shaped rows, so only the clock shows it. A row's cycle is `validTime - forecastHour` hours.
- * Pure; imports only the row type.
+ * Pure; imports the row type and the runtime's own `validTime` reader, so the smoke fails on the field the code trusts.
  */
 import type { GAirmetAdvisory } from '../../src/types/aviationWeather.js';
+import { readValidTime } from '../../src/utils/aviationHazards.js';
 
 /** Oldest acceptable newest-cycle age: 9 hours (cycles are 6-hourly, plus publication lag). */
 export const GAIRMET_CYCLE_MAX_AGE_MS = 9 * 3_600_000;
@@ -21,8 +22,8 @@ export function newestGAirmetCycleMs(rows: readonly GAirmetAdvisory[]): GAirmetC
   if (rows.length === 0) return { ok: false, reason: 'no rows' };
   let newest = -Infinity;
   for (const row of rows) {
-    const validMs = typeof row.validTime === 'string' ? Date.parse(row.validTime) : NaN;
-    if (!Number.isFinite(validMs)) {
+    const validMs = readValidTime(row.validTime);
+    if (validMs === undefined) {
       return { ok: false, reason: 'a row has no parseable validTime' };
     }
     const hour = row.forecastHour;

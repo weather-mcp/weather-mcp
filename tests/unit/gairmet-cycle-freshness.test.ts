@@ -45,6 +45,14 @@ describe('newestGAirmetCycleMs', () => {
     }
   });
 
+  it.each([
+    ['a space-separated instant', '2026-12-03 09:00:00.000Z'],
+    ['an offset-less instant', '2026-12-03T09:00:00'],
+  ])('fails on %s, which the runtime reader rejects', (_label, bad) => {
+    const result = newestGAirmetCycleMs([row('2026-12-03T03:00:00Z', 0), row(bad, 6)]);
+    expect(result).toEqual({ ok: false, reason: 'a row has no parseable validTime' });
+  });
+
   it('fails on an empty array', () => {
     expect(newestGAirmetCycleMs([])).toEqual({ ok: false, reason: 'no rows' });
   });

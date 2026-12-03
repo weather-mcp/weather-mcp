@@ -449,7 +449,7 @@ function isPullFailure(pull: GAirmetPull): pull is GAirmetPullFailure {
 }
 
 /** A `validTime` string as epoch ms, only when it names an instant (G162). */
-function readValidTime(value: unknown): number | undefined {
+export function readValidTime(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ZONED_ISO_INSTANT.test(value)) return undefined;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
