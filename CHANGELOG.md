@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.55.0] - 2026-12-03
+
 Three inputs used to be read loosely, and each answered a different question than the one asked, with no error. A mistyped `source` fell through to another source (and in `get_river_conditions` and `get_wildfire_info`, to another authority). A `get_historical_weather` date was read by whatever the JavaScript date parser made of it, so `2024-02-30` rolled over to March 1. A single coordinate, or a coordinate sent as a string, was skipped, and the call answered for `location_name`, `city_name` or the server's default location. Each is now refused, before any request, with a message that says what to send.
 
 ### Changed
@@ -3152,7 +3154,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.18...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.55.0...HEAD
+[1.55.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.18...v1.55.0
 [1.54.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...v1.54.18
 [1.54.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.16...v1.54.17
 [1.54.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.15...v1.54.16
