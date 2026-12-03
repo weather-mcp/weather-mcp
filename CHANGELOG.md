@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An India, Philippines or Indonesia alert feed (NDMA SACHET, PAGASA-DOST, BMKG) that fails late in a refresh now gets its next retry when that retry can still start before the feed's 40-second limit.** Before, a retry was skipped whenever less than 5 seconds would be left, so a feed that would have answered on the next try came back as an error. A retry that loads the feed late may leave some alerts unread, and those are disclosed. A feed that still does not load is an error, never "no alerts". (`src/services/nationalCap.ts`)
+
 ## [1.54.15] - 2026-12-02
 
 `get_aviation_weather` reads G-AIRMETs from three forecast hours, and when one of them failed to arrive, the whole G-AIRMET part said it could not be retrieved, even though the other two hours had answered. Now the hours that answered are still checked against your point, and only the missing hour is reported.
