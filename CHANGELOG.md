@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+River conditions in Canada came from a source that could not answer. Toronto, Vancouver and the rest of the southern border belt went to NOAA's US gauge network, which answered that it does not gauge there; the rest of Canada got modeled discharge only. Environment and Climate Change Canada (ECCC) publishes observed water levels and discharge from its hydrometric stations every five minutes, with no key, and this change reads them directly.
+
+### Added
+
+- **`get_river_conditions` reads ECCC hydrometric stations in Canada, with no key.** For each of the nearest stations (5, or 25 with `detail: "full"`), the report shows the latest observed water level and discharge, how old the reading is, and ECCC's qualifier (for example ice) when it publishes one. A reading older than 3 hours is labelled stale. A value the station does not publish reads "not reported", never 0. Each level is labelled as a height above the station's own datum, not a water depth, because at some stations it is an elevation above sea level. The default search radius is 25 km. Every response carries the attribution ECCC's Data Server End-use Licence requires. If ECCC cannot be reached, the tool returns an error, never an empty station list. (`src/services/ecccHydrometric.ts`, `src/utils/ecccGauges.ts`, `src/handlers/riverConditionsHandler.ts`)
+- **`source: "eccc"`** asks for ECCC stations anywhere. Where no station is within the radius, the report says so and says that this is not an all-clear, and it names `source: "openmeteo"` for modeled discharge.
+
+What this does not do, on purpose:
+
+- **No flood bands.** ECCC publishes readings but no flood thresholds, so the report shows no flood category, says so in one line, and points you to your provincial river forecast centre for flood status.
+- **No forecast.** These are observed readings only. Use `source: "openmeteo"` for a modeled forecast.
+- **No cross-fallback when you force a source.** `source: "noaa"` in Toronto still returns NOAA's "not covered here" disclosure and never answers from ECCC; `source: "eccc"` never answers from another network.
+
+### Changed
+
+- **A point in Canada now routes to ECCC on `source: "auto"`.** The point must be inside a Canada routing box and its country must resolve to Canada, from a saved location's country code or a reverse-geocode lookup. Detroit, Buffalo and Seattle keep NOAA. A point whose country cannot be resolved keeps the path it had before. A point in the northern US now makes one reverse-geocode request (cached) to confirm its country on this tool.
+
 ## [1.58.0] - 2026-12-03
 
 Official weather warnings for Brazil were not available without a key: a point in Brazil answered "not yet available", or, with a Google key, came from Google. Brazil's national weather institute, INMET, publishes its warnings as an open CAP feed, and this release reads that feed directly.

@@ -44,7 +44,7 @@ src/
 │   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor + outlines,
 │   │                                #   no-coverage note off the GOES disks; outlines best-effort on radar and satellite)
 │   ├── lightningHandler.ts
-│   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / Open-Meteo Flood (elsewhere)
+│   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / ECCC hydrometric (CA; box + country 'ca', ahead of the US box) / Open-Meteo Flood (elsewhere)
 │   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere)
 │   ├── aviationWeatherHandler.ts    # get_aviation_weather — station or point; hazards first (SIGMET / G-AIRMET at the
 │   │                                #   point, every not-an-all-clear state), TAF (own or nearest, tiered search), TAF
@@ -238,7 +238,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions and water level (25 km), the nearest NDBC buoy (50 km), each part stating its own failure
 10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan with coastlines (Americas and eastern Pacific; a no-coverage note elsewhere), as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
-12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback
+12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, ECCC hydrometric station readings in Canada (level and discharge, unbanded: ECCC publishes no flood thresholds), Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback
 13. **get_wildfire_info** - NIFC named incidents in the US, NASA FIRMS satellite heat detections elsewhere; `source` override, no cross-fallback
 14. **save_location** / 15. **list_saved_locations** / 16. **get_saved_location** / 17. **remove_saved_location** - Saved-location management
 18. **get_aviation_weather** - Aviation weather for an ICAO `station` or a location (never both): SIGMETs and G-AIRMETs whose area contains the point, the TAF (own or nearest, raw + decoded by field name), the TAF airport's raw METAR, PIREPs within 100 nm / 3 h; aviation units and Zulu times whatever the unit settings; hazards are contract (a failed, empty, oversize, cycle-changing or untestable feed is never "none"), METAR and PIREPs garnish; G-AIRMETs contiguous US only; `full`/`all` presets; not reached by `get_weather_summary`
@@ -591,6 +591,8 @@ via `src/utils/unitFormat.ts`.
 - **NWPS gauge status (list + stage/flow series):** 30 minutes (per-refresh readings; observations are roughly hourly)
 - **EA bulk latest readings:** 15 minutes (every EA gauge measure publishes on a 15-minute period)
 - **EA station detail (typical-range thresholds):** 24 hours (gauge metadata; the threshold projection only — never a reading, see GOTCHAS G7)
+- **ECCC hydrometric station list (`ecccStations`):** 24 hours (active real-time stations by bounding box; station metadata only, never a reading, G7)
+- **ECCC latest reading per station (`ecccReading`):** 15 minutes (published at 5-minute steps but transmitted in batches)
 - **GOES GeoColor tiles and satellite composites (`satelliteTiles`):** 10 minutes (the latest scan, republished about every 10 minutes; the tiles carry no freshness header)
 - **Census county lookup (`countyLookup`):** 30 days (a coordinate to a county FIPS, or the not-covered null; county lines change rarely)
 - **US Drought Monitor county rows (`droughtMonitor`):** 6 hours (weekly map; the key carries the UTC date)

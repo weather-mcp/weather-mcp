@@ -1,6 +1,6 @@
-# River levels, two ways — Memphis and Manaus
+# River levels, four ways — Memphis, Manaus, York and Toronto
 
-The same tool answers both questions, but from different kinds of data — official US gauge observations vs. modeled discharge for the rest of the world. It never silently swaps one for the other.
+The same tool answers every one of these questions, but from different kinds of data — official gauge observations (NOAA in the US, the Environment Agency in Great Britain, ECCC in Canada) vs. modeled discharge for the rest of the world. It never silently swaps one for the other.
 
 > **You:** How's the Mississippi looking at Memphis? Any flood risk?
 
@@ -1030,7 +1030,90 @@ get_river_conditions({
 
 ---
 
-**Features shown:** US path — NWPS gauge observations, official flood categories where NOAA publishes one, observed trend, forecast series (`detail: "full"`) · Great Britain path — Environment Agency observed river levels against each gauge's published typical range, with the measurement basis stated per gauge and no forecast or flood categories · global path — GloFAS v4 modeled discharge snapped to the river channel, framed against its own 31-day history and forecast ensemble, `forecast_days` up to 210.
+> **You:** And Toronto? How are the rivers running there?
+
+**Claude Code answered** (same tool — Environment and Climate Change Canada hydrometric stations):
+
+<!-- answer-4 -->
+Canada gets a fourth source: Environment and Climate Change Canada's real-time hydrometric network. These are **observed** readings, published every five minutes, not modeled discharge.
+
+There are 11 ECCC hydrometric stations within 25 km of downtown Toronto. The nearest is the Don River at Todmorden, 4.3 km away, discharging about **2.0 m³/s**; the Humber River at Weston, 12.5 km out, is moving about **3.7 m³/s**. Every reading was 32 to 37 minutes old.
+
+Don't read the levels as depths. The Don at Todmorden shows 39.81 ft and Black Creek shows 1.07 ft because each figure is a height above that station's own reference datum, and the server says so on every line.
+
+There is no flood status here. ECCC publishes readings but no flood thresholds, so the server does not band them, and it points you to the provincial river forecast centre instead. There is no forecast either.
+<!-- /answer-4 -->
+
+<!-- capture:toronto-eccc-gauges -->
+<details>
+<summary>🔍 Tool call & raw server output — <code>get_river_conditions</code></summary>
+
+**Call:**
+
+```js
+get_river_conditions({
+  latitude: 43.65,
+  longitude: -79.38
+})
+```
+
+**The server returned** (verbatim — this is exactly what the MCP client receives):
+
+````markdown
+# River Conditions Report
+
+**Location:** 43.6500, -79.3800
+**Search Radius:** 25 km (15.5 miles)
+**Source:** Environment and Climate Change Canada real-time hydrometric data (observed, 5-minute)
+
+📊 **Found 11 ECCC hydrometric stations**
+
+### DON RIVER AT TODMORDEN (02HC024) — ON
+- **Distance:** 4.3 km (2.6 mi)
+- **Level:** 39.81 ft above the station datum
+- **Discharge:** 2.0 m³/s (69.2 ft³/s)
+- **Observed:** 37 minutes ago
+
+### DON RIVER WEST BRANCH AT YORK MILLS (02HC005) — ON
+- **Distance:** 10.2 km (6.3 mi)
+- **Level:** 1.90 ft above the station datum
+- **Discharge:** 0.44 m³/s (15.5 ft³/s)
+- **Observed:** 32 minutes ago
+
+### BLACK CREEK NEAR WESTON (02HC027) — ON
+- **Distance:** 10.4 km (6.4 mi)
+- **Level:** 1.07 ft above the station datum
+- **Discharge:** 0.16 m³/s (5.8 ft³/s)
+- **Observed:** 37 minutes ago
+
+### MIMICO CREEK AT ISLINGTON (02HC033) — ON
+- **Distance:** 11.2 km (7.0 mi)
+- **Level:** 18.34 ft above the station datum
+- **Discharge:** 0.16 m³/s (5.7 ft³/s)
+- **Observed:** 37 minutes ago
+
+### HUMBER RIVER AT WESTON (02HC003) — ON
+- **Distance:** 12.5 km (7.8 mi)
+- **Level:** 7.42 ft above the station datum
+- **Discharge:** 3.7 m³/s (131 ft³/s)
+- **Observed:** 32 minutes ago
+
+*ECCC publishes readings, not flood thresholds: these levels are not banded. Each level is a height above that station's own reference datum (at some stations an elevation above sea level), not a water depth. Check your provincial river forecast centre for flood status.*
+*Note: 6 additional stations found within radius (showing nearest 5 only — use detail="full" for more)*
+
+---
+*Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.*
+*This search uses the ECCC hydrometric network: river, lake and coastal stations in Canada, plus a few near its border. These are observed readings, not a forecast. Always consult official flood warnings for critical decisions.*
+````
+
+</details>
+<!-- /capture:toronto-eccc-gauges -->
+
+*The Toronto capture was taken 2026-12-03; the stamp below dates the Memphis, Manaus and York captures.*
+
+---
+
+**Features shown:** US path — NWPS gauge observations, official flood categories where NOAA publishes one, observed trend, forecast series (`detail: "full"`) · Great Britain path — Environment Agency observed river levels against each gauge's published typical range, with the measurement basis stated per gauge and no forecast or flood categories · Canada path — ECCC real-time hydrometric stations: observed level and discharge with the reading's age, each level labelled as a height above the station's own datum, and no flood bands because ECCC publishes no thresholds · global path — GloFAS v4 modeled discharge snapped to the river channel, framed against its own 31-day history and forecast ensemble, `forecast_days` up to 210.
 
 <!-- capture-stamp -->
 *Captured 2026-11-11 — raw output is live data and will differ when regenerated (`npm run examples`).*

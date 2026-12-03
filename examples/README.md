@@ -12,7 +12,7 @@ Each file in this folder is a realistic session: a user prompt, the answer **Cla
 | [A hazardous-weather day](./severe-weather-day.md) | Oklahoma City | One-call weather summary, full alert text (`detail: "full"`), animated radar |
 | [A day on the water](./boating-and-marine.md) | Sydney | Marine forecast (waves, swell, currents), real-time lightning detection, metric units |
 | [Traveling abroad](./international-travel.md) | Paris | Real airport station observations anywhere on earth (`source: "metar"`), European pollen levels |
-| [River levels, three ways](./river-and-flood.md) | Memphis + Manaus + York | US flood-stage gauges vs. Environment Agency observed levels in Great Britain vs. global modeled discharge — same tool, honest about the difference |
+| [River levels, four ways](./river-and-flood.md) | Memphis + Manaus + York + Toronto | US flood-stage gauges vs. Environment Agency observed levels in Great Britain vs. ECCC hydrometric stations in Canada (readings, no flood bands) vs. global modeled discharge — same tool, honest about the difference |
 | [Wildfire season check-in](./wildfire-awareness.md) | Denver + Athens | US named incidents (containment, distance) vs. global satellite hotspots — plus NOAA's published fire indices vs. a server-computed Fosberg index, each labeled for what it is |
 | [Aviation briefing](./aviation-briefing.md) | JFK + Denver | TAF and METAR for an airport or the nearest one, SIGMETs and G-AIRMETs over the point with honest not-an-all-clear lines, nearby pilot reports, aviation units and UTC times |
 | [Can I see the aurora?](./space-weather.md) | Fairbanks + Hobart | Planetary Kp and NOAA's storm scale, a 3-day Kp outlook, the aurora chance overhead in either hemisphere, and whether it is dark there now |
@@ -36,7 +36,7 @@ All 19 tools appear across these examples:
 | `get_marine_conditions` | [boating](./boating-and-marine.md) |
 | `get_weather_imagery` | [trip planning](./weekend-trip-planning.md) (with snapshot), [severe weather](./severe-weather-day.md) |
 | `get_lightning_activity` | [boating](./boating-and-marine.md) |
-| `get_river_conditions` | [rivers & flood](./river-and-flood.md) (US, Great Britain and global paths) |
+| `get_river_conditions` | [rivers & flood](./river-and-flood.md) (US, Great Britain, Canada and global paths) |
 | `get_wildfire_info` | [wildfire](./wildfire-awareness.md) (both the NIFC and FIRMS paths) |
 | `get_aviation_weather` | [aviation briefing](./aviation-briefing.md) (station and point paths) |
 | `get_space_weather` | [space weather](./space-weather.md) (northern and southern hemispheres) |
