@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-03
+
 Official weather warnings for Brazil were not available without a key: a point in Brazil answered "not yet available", or, with a Google key, came from Google. Brazil's national weather institute, INMET, publishes its warnings as an open CAP feed, and this release reads that feed directly.
 
 ### Added
 
 - **`get_alerts` covers Brazil (INMET) from its public CAP feed, with no key**, and so does the alerts section of `get_weather_summary`. A warning is shown only when the alert's own polygon contains the point. Alert text is Portuguese, shown as INMET published it, with no translation, and every response names the source once, as INMET's terms ask (reproduction permitted with the source cited). INMET's index keeps about ten days of history, so entries older than 7 days are not fetched. A keyed install no longer sends points in Brazil to Google. (`src/services/nationalCap.ts`)
+
+### Fixed
+
+- **A Mexico alert index whose entries had all aged out was read as "no warnings" even when it carried no feed metadata**, so a maintenance page that kept one stale entry could show a nationwide all-clear. It now reports the feed as unavailable. A normal quiet Mexico feed is unchanged. (`src/utils/capParse.ts`)
 
 ## [1.57.0] - 2026-12-03
 
@@ -3180,7 +3186,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.57.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.58.0...HEAD
+[1.58.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.57.0...v1.58.0
 [1.57.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.56.0...v1.57.0
 [1.56.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.55.0...v1.56.0
 [1.55.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.18...v1.55.0
