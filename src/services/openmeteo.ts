@@ -15,6 +15,7 @@ import type {
   OpenMeteoForecastResponse,
   OpenMeteoAirQualityResponse,
   OpenMeteoMarineResponse,
+  OpenMeteoSeaLevelResponse,
   OpenMeteoFloodResponse,
   OpenMeteoModelComparisonResponse,
   OpenMeteoEnsembleResponse,
@@ -34,6 +35,7 @@ import { getUserAgent } from '../utils/version.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { UnitPreferences, IMPERIAL_PREFERENCES } from '../config/units.js';
 import { openMeteoUnitParams } from '../utils/unitFormat.js';
+import { SEA_LEVEL_PAST_HOURS, SEA_LEVEL_FORECAST_HOURS } from '../utils/modelledTide.js';
 import { COMPARISON_MODELS } from '../utils/modelComparison.js';
 import { ENSEMBLE_MODEL } from '../utils/ensembleSpread.js';
 import {
@@ -1877,6 +1879,59 @@ export class OpenMeteoService {
     const response = await this.makeRequestToMarine<OpenMeteoMarineResponse>('/marine', params);
     this.validateMarineResponse(response, forecast);
     return response;
+  }
+
+  /**
+   * Modelled sea level (MSL) and sea surface temperature for the marine tide section.
+   *
+   * Garnish: one request, no retry, so a failure adds no latency. Own cache key
+   * and the marine TTL; the whole response is cached, never a sliced window.
+   * A body that is not a plain object throws before any cache write; an all-null
+   * 200 is a valid "not covered" answer and is cached.
+   *
+   * @param latitude - Latitude coordinate (-90 to 90)
+   * @param longitude - Longitude coordinate (-180 to 180)
+   */
+  async getSeaLevelAndTemperature(
+    latitude: number,
+    longitude: number
+  ): Promise<OpenMeteoSeaLevelResponse> {
+    validateLatitude(latitude);
+    validateLongitude(longitude);
+
+    const params = {
+      latitude,
+      longitude,
+      current: 'sea_surface_temperature',
+      hourly: 'sea_level_height_msl',
+      timezone: 'GMT',
+      past_hours: SEA_LEVEL_PAST_HOURS,
+      forecast_hours: SEA_LEVEL_FORECAST_HOURS
+    };
+
+    const fetchSeaLevel = async (): Promise<OpenMeteoSeaLevelResponse> => {
+      const response: unknown = await this.withRetry(
+        () => this.marineClient.get<unknown>('/marine', { params }).then(r => r.data),
+        0
+      );
+      if (response === null || typeof response !== 'object' || Array.isArray(response)) {
+        throw new DataNotFoundError('OpenMeteo', 'No sea level data available for the specified location');
+      }
+      return response as OpenMeteoSeaLevelResponse;
+    };
+
+    if (CacheConfig.enabled) {
+      const cacheKey = Cache.generateKey('openmeteo-marine-sea-level', latitude, longitude);
+      const cached = this.cache.get(cacheKey);
+      if (cached) {
+        return cached as OpenMeteoSeaLevelResponse;
+      }
+      const response = await fetchSeaLevel();
+      this.cache.set(cacheKey, response, CacheConfig.ttl.marine);
+      return response;
+    }
+
+    return fetchSeaLevel();
   }
 
   /**
