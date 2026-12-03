@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Official weather warnings for Brazil were not available without a key: a point in Brazil answered "not yet available", or, with a Google key, came from Google. Brazil's national weather institute, INMET, publishes its warnings as an open CAP feed, and this release reads that feed directly.
+
+### Added
+
+- **`get_alerts` covers Brazil (INMET) from its public CAP feed, with no key**, and so does the alerts section of `get_weather_summary`. A warning is shown only when the alert's own polygon contains the point. Alert text is Portuguese, shown as INMET published it, with no translation, and every response names the source once, as INMET's terms ask (reproduction permitted with the source cited). INMET's index keeps about ten days of history, so entries older than 7 days are not fetched. A keyed install no longer sends points in Brazil to Google. (`src/services/nationalCap.ts`)
+
 ## [1.57.0] - 2026-12-03
 
 Official weather warnings for Colombia, Saudi Arabia and New Zealand were not available without a key: a point in one of these countries answered "not yet available", or, with a Google key, came from Google. Each country's national weather service publishes its warnings as an open CAP feed, and this release reads those feeds directly. It also fixes a matching error for alert polygons that cross the 180th meridian.
