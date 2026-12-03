@@ -110,3 +110,51 @@ describe('get_historical_weather: a bad calendar date reaches no service', () =>
     expect(openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
   });
 });
+
+describe('get_historical_weather: a bad date is refused before any location lookup', () => {
+  const makeSpies = () => {
+    const noaa = { getHistoricalObservations: vi.fn() };
+    const openMeteo = { getHistoricalWeather: vi.fn() };
+    const store = { get: vi.fn(), has: vi.fn(), load: vi.fn() };
+    return { noaa, openMeteo, store };
+  };
+  const run = (
+    spies: ReturnType<typeof makeSpies>,
+    geocode: ReturnType<typeof vi.fn>,
+    args: Record<string, unknown>
+  ) =>
+    handleGetHistoricalWeather(
+      args,
+      spies.noaa as unknown as NOAAService,
+      spies.openMeteo as unknown as OpenMeteoService,
+      spies.store as unknown as LocationStore,
+      { geocode } as unknown as GeocodingService
+    );
+
+  for (const field of ['start_date', 'end_date'] as const) {
+    it(`city_name with a bad ${field} never geocodes`, async () => {
+      const spies = makeSpies();
+      const geocode = vi.fn(async () => [
+        { name: 'Paris', latitude: 48.8566, longitude: 2.3522, country_code: 'FR' },
+      ]);
+      const args = { city_name: 'Paris', start_date: '2024-03-01', end_date: '2024-03-05', [field]: '2024-02-30' };
+      await expect(run(spies, geocode, args)).rejects.toThrow(
+        `Invalid ${field}: "2024-02-30" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).`
+      );
+      expect(geocode).not.toHaveBeenCalled();
+      expect(spies.noaa.getHistoricalObservations).not.toHaveBeenCalled();
+      expect(spies.openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
+    });
+  }
+
+  it('a geocoder that would throw does not hide the date refusal', async () => {
+    const spies = makeSpies();
+    const geocode = vi.fn(async () => {
+      throw new Error('geocoder offline');
+    });
+    await expect(
+      run(spies, geocode, { city_name: 'Paris', start_date: '2024-02-30', end_date: '2024-03-05' })
+    ).rejects.toThrow(/Invalid start_date: "2024-02-30" is not a valid date format/);
+    expect(geocode).not.toHaveBeenCalled();
+  });
+});

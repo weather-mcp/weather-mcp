@@ -7,7 +7,7 @@ import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
-import { validateHistoricalWeatherParams } from '../utils/validation.js';
+import { validateDateString, validateHistoricalWeatherParams } from '../utils/validation.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import {
   temperatureLabel,
@@ -87,8 +87,15 @@ export async function handleGetHistoricalWeather(
   // every other caller gets no storm-report section by construction (G93).
   spcService?: SpcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
-  // Resolve location first (coordinates, saved name, or geocoded city), then
-  // validate the date range. Coordinates from resolution are re-validated by
+  // A refused date costs no lookup and a geocoder failure cannot hide it: check
+  // the raw dates before resolving the location. The range check and the
+  // re-validation of the resolved coordinates stay in validateHistoricalWeatherParams.
+  const rawDates = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>;
+  validateDateString(rawDates.start_date, 'start_date');
+  validateDateString(rawDates.end_date, 'end_date');
+
+  // Resolve location (coordinates, saved name, or geocoded city), then validate
+  // the date range. Coordinates from resolution are re-validated by
   // validateHistoricalWeatherParams alongside the dates.
   const resolved = await resolveLocationAsync(args as { latitude?: number; longitude?: number; location_name?: string; city_name?: string }, locationStore, geocodingService);
   const { latitude, longitude, start_date, end_date, limit = FormatConstants.defaultHistoricalLimit } = validateHistoricalWeatherParams({
