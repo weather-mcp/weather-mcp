@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Mexico's official weather warnings were not available without a key: a point in Mexico answered "not yet available", or, with a Google key, came from Google. Mexico's national weather service (SMN, part of CONAGUA) publishes its warnings as an open CAP feed, and this release reads it directly, so 130 million people gain keyless official alerts matched to the exact warning area.
+
 ### Added
 
 - **`get_alerts` covers Mexico from SMN-CONAGUA's public CAP feed (CC BY 4.0), with no key**, and so does the alerts section of `get_weather_summary`. A warning is shown only when the alert's own polygon contains the point, and its text appears in Spanish exactly as SMN-CONAGUA published it. A keyed install no longer sends Mexican points to Google, and a saved location marked Mexico is answered from SMN-CONAGUA even when its reverse lookup fails. The national CAP layer gains a per-feed age window: an index entry older than 7 days is dropped before the 200-entry cap, because SMN's index keeps every entry since July out of date order, and that feed's notice says "first 200 entries within the index window". (`src/services/nationalCap.ts`, `src/utils/capParse.ts`)
