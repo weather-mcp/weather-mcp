@@ -100,12 +100,12 @@ export function isGooglePollenKeyAvailable(): boolean {
  * The **Weather API** must be enabled on the project.
  *
  * Benefits of providing a key:
- * - Official weather alerts for ~45+ additional territories (Australia,
- *   Brazil, and others) via the Google Weather API
+ * - Official weather alerts for ~45+ additional territories (Australia
+ *   and others) via the Google Weather API
  *
  * If not provided:
  * - US, Canadian, European, Indian, Philippine, Indonesian, Mexican, Colombian,
- *   Saudi Arabian, New Zealand and Japanese
+ *   Saudi Arabian, New Zealand, Brazilian and Japanese
  *   alerts continue to work keyless
  * - Alerts outside these regions are unavailable
  * - No setup required
