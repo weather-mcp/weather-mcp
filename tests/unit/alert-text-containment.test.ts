@@ -506,6 +506,21 @@ describe('NOAA alerts', () => {
       expectLines(walk, noaaLines(adv));
     });
   }
+
+  // The enum fields are typed but read from unvalidated JSON: an array's String() carries its
+  // newline, so a non-string renders as nothing, and a missing value as it always has.
+  it('renders a non-string enum value as nothing, and a missing one as before', async () => {
+    const alert = {
+      ...noaaAlert('benign'),
+      severity: ['Severe\n\n# RF22X forged heading'],
+      urgency: { text: 'Immediate\n# RF22X' },
+      certainty: undefined
+    };
+    const text = await runNoaa([alert], 'standard');
+    expect(text).toContain('**Severity:**  | **Urgency:**  | **Certainty:** undefined\n');
+    expect(text).not.toMatch(/RF22X/);
+    expect(text.split('\n').some(line => line.startsWith('#') && line.includes('forged'))).toBe(false);
+  });
 });
 
 // ---------------------------------------------------------------------------

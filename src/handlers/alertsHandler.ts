@@ -100,11 +100,15 @@ function hasText(value: unknown): value is string {
 
 /**
  * An NWS enum field (severity, urgency, certainty) on one line. Typed as an enum but read from
- * unvalidated JSON, so a value is collapsed like any single-line field; a missing value renders
- * as it always has (`undefined`), and a blank one as nothing.
+ * unvalidated JSON, so a string is collapsed like any single-line field. A missing value renders
+ * as it always has (`undefined`, `null`); any other non-string (an array or object, whose
+ * `String()` can carry a newline) and a blank string render as nothing.
  */
 function enumText(value: unknown): string {
-  return singleLineText(value) ?? (typeof value === 'string' ? '' : String(value));
+  if (typeof value === 'string') {
+    return singleLineText(value) ?? '';
+  }
+  return value === undefined || value === null ? String(value) : '';
 }
 
 export async function handleGetAlerts(
