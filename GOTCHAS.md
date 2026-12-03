@@ -179,6 +179,11 @@ usable. Both guards run outside the request `catch`, in the Google shape. **Veri
 **Status:** active. Sharper instance of CLAUDE.md's "never trust the HTTP 200
 alone" and "distinguish empty from not-covered".
 
+
+**Extension, 2026-12-03 (national-cap-brazil, diff review codex B2):** an age window can manufacture the empty
+answer too. A windowed index whose items have all aged out returns the same empty list as an index with no items,
+so it needs the same envelope check; checking only "member key absent" let a maintenance channel carrying one stale
+item render a nationwide all-clear. `parseCheckedMembers` (`src/utils/capParse.ts`) runs `isQuiet` in both places.
 ---
 
 ## G5 — `Cache.generateKey` joins with an unescaped `:`
