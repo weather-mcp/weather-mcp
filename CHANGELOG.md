@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`get_marine_conditions` shows modelled tide windows and sea surface temperature worldwide, with no key.** A new section below the report, `## 🌊 Modelled Tide and Sea Temperature`, comes from Open-Meteo Marine (Copernicus Marine Service ocean models, about 8 km) and is labelled modelled and not for navigation. It shows the modelled sea surface temperature and the next 48 hours of high and low tide. Each high or low is an hour window, not a clock time, because the hourly series runs 30 to 42 minutes early against NOAA predictions on open coasts. Heights are against global mean sea level, not chart datum, and the section says that local mean sea level can differ by about half a metre. It also says that in straits, sounds and estuaries the times can be wrong by several hours (1.5 to 4 hours measured). Where the modelled range is under 0.20 m, one line says so and lists nothing. Where NOAA CO-OPS predictions render in the observed section, the modelled tide list is left out and only the sea temperature shows. The section is one extra request with no retry; if it fails, no section renders and the report is unchanged. (`src/utils/modelledTide.ts`, `src/handlers/modelledWaterSection.ts`, `src/services/openmeteo.ts`)
+
 ## [1.59.0] - 2026-12-03
 
 River conditions in Canada came from a source that could not answer. Toronto, Vancouver and the rest of the southern border belt went to NOAA's US gauge network, which answered that it does not gauge there; the rest of Canada got modeled discharge only. Environment and Climate Change Canada (ECCC) publishes observed water levels and discharge from its hydrometric stations every five minutes, with no key, and this change reads them directly.

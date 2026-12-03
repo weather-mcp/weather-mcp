@@ -5,13 +5,15 @@
 **Claude Code answered** (using `get_marine_conditions`):
 
 <!-- answer -->
-Conditions off the Heads are rated 🟡 **Moderate** on the WMO sea-state scale, and the report's safety line reads *Safe for experienced boaters*:
+Conditions off the Heads are rated 🟢 **Slight** on the WMO sea-state scale, and the report's safety line reads *Good conditions for most activities*:
 
-- **Significant wave height 1.4 m**, dominated by swell: 1.2 m of southerly swell against essentially no local wind wave (0.0 m). With a 9.7 s period, that reads as long, rolling seas rather than chop.
-- **Currents** are gentle — 0.78 knots setting SSW.
-- Looking ahead: waves peak at **1.8 m Friday**, ease to **1.3 m Saturday**, and drop back into the "Slight" band at **1.2 m Sunday**.
+- **Significant wave height 1.0 m**, mostly swell: 0.9 m of east-north-easterly swell, with a small 0.2 m wind wave from the north-west. The 6.8 s period means a short, lumpy swell rather than long rollers.
+- **Currents** are noticeable — 2.33 knots setting SW.
+- Looking ahead: waves build into the "Moderate" band at **1.3 m Friday and Saturday** and **1.4 m Sunday**, with the swell swinging round to the south-south-east over the weekend.
+- **Water temperature** is about **21 °C (70 °F)**, modelled.
+- **Tides (modelled):** for tomorrow, Saturday, a high between 6 and 7 AM, a low between noon and 2 PM, and another high between 6 and 7 PM. These are hour windows from an ocean model, not the official tide tables.
 
-Workable for a well-found boat with an experienced crew, but not a flat day — and remember this is model data, not suitable for navigation; check the official coastal waters forecast before you cast off.
+A pleasant day for most boats, building a little by Sunday. All of this is model data and not for navigation — check the official coastal waters forecast and the published tide tables before you cast off.
 <!-- /answer -->
 
 <!-- capture:marine -->
@@ -39,35 +41,35 @@ get_marine_conditions({
 
 ⚠️ **DISCLAIMER:** This data is modeled and may have limited accuracy in coastal areas. **NOT suitable for coastal navigation.** Always consult official marine forecasts for safety-critical decisions.
 
-**Observation Time:** Sep 18, 2026, 1:00 PM
+**Observation Time:** Dec 4, 2026, 9:15 AM
 
-## 🟡 Current Conditions: Moderate
+## 🟢 Current Conditions: Slight
 
-**Sea state:** Moderate. Conditions dominated by swell from distant systems.
-**Safety:** Safe for experienced boaters
+**Sea state:** Slight. Conditions dominated by swell from distant systems.
+**Safety:** Good conditions for most activities
 
 ## 🌊 Wave Conditions
 
-**Significant Wave Height:** 1.4m (4.5ft) (Moderate)
-**Wave Direction:** SSE (156°)
-**Wave Period:** 9.7s
+**Significant Wave Height:** 1.0m (3.3ft) (Slight)
+**Wave Direction:** ENE (68°)
+**Wave Period:** 6.8s
 
 ### Wind Waves
 
-**Height:** 0.0m (0.1ft)
-**Direction:** ENE (70°)
-**Period:** 1.8s
+**Height:** 0.2m (0.7ft)
+**Direction:** NW (319°)
+**Period:** 2.0s
 
 ### Swell
 
-**Height:** 1.2m (3.8ft)
-**Direction:** S (172°)
-**Period:** 9.1s
+**Height:** 0.9m (3.1ft)
+**Direction:** ENE (62°)
+**Period:** 5.3s
 
 ## 🌀 Ocean Currents
 
-**Velocity:** 0.40 m/s (0.78 knots)
-**Direction:** SSW (207°)
+**Velocity:** 1.20 m/s (2.33 knots)
+**Direction:** SW (231°)
 
 ---
 
@@ -75,25 +77,25 @@ get_marine_conditions({
 
 **Next 3 days:**
 
-**Fri, Sep 18:**
-  • Max Wave Height: 1.8m (5.8ft) (Moderate)
-  • Wave Direction: SSE (155°)
-  • Max Wave Period: 10.4s
-  • Swell Height: 1.4m (4.7ft)
-  • Swell Direction: S (170°)
-
-**Sat, Sep 19:**
+**Fri, Dec 4:**
   • Max Wave Height: 1.3m (4.3ft) (Moderate)
-  • Wave Direction: SSE (158°)
-  • Max Wave Period: 11.1s
-  • Swell Height: 1.1m (3.7ft)
-  • Swell Direction: S (170°)
+  • Wave Direction: ENE (69°)
+  • Max Wave Period: 7.5s
+  • Swell Height: 1.1m (3.5ft)
+  • Swell Direction: ENE (61°)
 
-**Sun, Sep 20:**
-  • Max Wave Height: 1.2m (3.8ft) (Slight)
-  • Wave Direction: SSE (164°)
-  • Max Wave Period: 12.4s
-  • Swell Height: 1.1m (3.6ft)
+**Sat, Dec 5:**
+  • Max Wave Height: 1.3m (4.4ft) (Moderate)
+  • Wave Direction: SE (141°)
+  • Max Wave Period: 8.7s
+  • Swell Height: 1.0m (3.3ft)
+  • Swell Direction: SSE (148°)
+
+**Sun, Dec 6:**
+  • Max Wave Height: 1.4m (4.5ft) (Moderate)
+  • Wave Direction: SE (134°)
+  • Max Wave Period: 11.2s
+  • Swell Height: 1.0m (3.3ft)
   • Swell Direction: SSE (166°)
 
 ---
@@ -117,6 +119,23 @@ get_marine_conditions({
 *Observed and preliminary data from NOAA CO-OPS and NDBC — not for navigation.*
 
 No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km. Observed water levels and buoys are US-centred (NOAA CO-OPS, NDBC).
+
+## 🌊 Modelled Tide and Sea Temperature
+*Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*
+
+**Sea surface temperature (modelled):** 70.2°F (21.2°C)
+
+### Modelled high and low tide
+Hour windows over the next 48 hours. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.
+- Low: Fri Dec 4, between 11:00 AM and 12:00 PM GMT+11, -0.16 m (-0.5 ft)
+- High: Fri Dec 4, between 5:00 PM and 6:00 PM GMT+11, +0.54 m (+1.8 ft)
+- Low: Fri Dec 4, between 11:00 PM and 12:00 AM GMT+11, -0.31 m (-1.0 ft)
+- High: Sat Dec 5, between 6:00 AM and 7:00 AM GMT+11, +0.81 m (+2.7 ft)
+- Low: Sat Dec 5, between 12:00 PM and 2:00 PM GMT+11, -0.24 m (-0.8 ft)
+- High: Sat Dec 5, between 6:00 PM and 7:00 PM GMT+11, +0.44 m (+1.4 ft)
+- Low: Sun Dec 6, between 12:00 AM and 1:00 AM GMT+11, -0.36 m (-1.2 ft)
+- High: Sun Dec 6, between 7:00 AM and 8:00 AM GMT+11, +0.82 m (+2.7 ft)
+*In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*
 ````
 
 </details>
@@ -150,13 +169,13 @@ get_lightning_activity({
 
 **Location:** -33.8688, 151.2093
 **Search Radius:** 250 km
-**Time Window:** 60 minutes (2026-09-18T02:04:14.514Z to 2026-09-18T03:04:14.514Z)
+**Time Window:** 60 minutes (2026-12-03T21:26:26.298Z to 2026-12-03T22:26:26.298Z)
 
 ## 🟢 Safety Status: SAFE (LIMITED DATA)
 
 No lightning strikes observed during the limited monitoring period. This does NOT confirm the absence of lightning activity.
 
-⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 1.1 of the requested 60 minutes (since 2026-09-18T03:03:09.294Z). An absence of strikes in this report does not confirm an absence of lightning. Re-check in a few minutes or consult official weather services before making safety decisions.
+⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 1.1 of the requested 60 minutes (since 2026-12-03T22:25:21.128Z). An absence of strikes in this report does not confirm an absence of lightning. Re-check in a few minutes or consult official weather services before making safety decisions.
 
 *Why: lightning is monitored via a live feed that only begins buffering strikes once an area is first queried, so a location’s first lookup starts near zero coverage and builds over the following minutes. Saved locations are pre-warmed at startup. Historical strikes cannot be backfilled.*
 
@@ -178,7 +197,7 @@ No lightning strikes detected in the search area during the time window.
 ⚠️ **DISCLAIMER:** Lightning data from Blitzortung.org community network. Data may have 5-15 minute delay. For life-safety decisions, consult official weather services and local emergency management. When thunder roars, go indoors!
 
 ---
-*Generated: 2026-09-18T03:04:14.514Z*
+*Generated: 2026-12-03T22:26:26.298Z*
 *Data source: Blitzortung.org*
 ````
 
@@ -187,8 +206,8 @@ No lightning strikes detected in the search area during the time window.
 
 ---
 
-**Features shown:** `get_marine_conditions` with `forecast_days` (waves, swell, period, currents, safety assessment) · `get_lightning_activity` real-time strike detection with `radius`/`timeWindow` and a 4-level safety assessment · metric units for an Australian location.
+**Features shown:** `get_marine_conditions` with `forecast_days` (waves, swell, period, currents, safety assessment, modelled tide windows and sea surface temperature) · `get_lightning_activity` real-time strike detection with `radius`/`timeWindow` and a 4-level safety assessment · metric units for an Australian location.
 
 <!-- capture-stamp -->
-*Captured 2026-09-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-03 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->
