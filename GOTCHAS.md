@@ -8719,6 +8719,40 @@ site. **Status:** active.
 
 ---
 
+## G206 — A probe that records a field's type in prose can be wrong, and a parser built from it passes every test
+
+**Found:** 2026-12-03, canada-river-gauges T4 (`6f28606`). **Trigger:** writing a parser from a probe report or
+a plan's field table instead of from a captured response body.
+
+The row 179 probe recorded ECCC's `REAL_TIME` as the string `"0"`/`"1"`. The live feed sends the JSON numbers `0`
+and `1`. T3 wrote `REAL_TIME === '1'` from the probe, its fixtures were hand-built from the same probe, and 47 tests
+and 14 mutations passed. In production the filter would have dropped every station, and the handler would have
+rendered "no station found" for all of Canada: a fabricated empty, on the path [G4] exists to prevent. Only T4's
+live sweep, which saved real bodies as fixtures, caught it.
+
+**Rule:** a parser's first fixture is a captured live body, saved byte-for-byte, not one typed from a report.
+Where the probe is all there is, accept both spellings of a flag (`=== 1 || === '1'`) and pin each with a test.
+A probe report states types only when it quotes the raw JSON. Related: [G48] (a fixture value the live source
+never produces), [G72] (verify documented shapes live), [G4].
+
+---
+
+## G207 — OSM at country zoom gives an overseas collectivity its parent state's code
+
+**Found:** 2026-12-03, canada-river-gauges T7 (`def76f5`). **Trigger:** a routing table or test row keyed on an
+ISO 3166-1 code for a dependent territory, resolved through Nominatim `reverse` at `zoom=3`.
+
+Saint-Pierre and Miquelon has its own ISO code, `pm`, but Nominatim at country zoom returns `fr` for it (checked
+at three points). Greenland returns `gl`; US territories return `us` ([G53]). Which collectivities keep their own
+code is OSM's choice, not ISO's, so it cannot be predicted from the code list. A test row that injects `pm` passes,
+but production never sends that code ([G48]).
+
+**Rule:** take a territory's code from a live `reverse` call at the zoom the service uses, and record the call
+beside the test row. A routing decision that needs one country (`=== 'ca'`) is safe whatever a neighbour
+resolves to. A decision that lists neighbours' codes is not. Related: [G53], [G48].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
