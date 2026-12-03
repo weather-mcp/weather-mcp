@@ -89,7 +89,10 @@ function parseStamp(s: unknown): number | undefined {
   const m = STAMP_RE.exec(s);
   if (m === null) return undefined;
   const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
-  return Number.isFinite(ms) ? ms : undefined;
+  if (!Number.isFinite(ms)) return undefined;
+  // Date.UTC normalises impossible fields (25:00, Feb 30) into a believable instant: refuse any
+  // stamp that does not round-trip.
+  return new Date(ms).toISOString().slice(0, 16) === s ? ms : undefined;
 }
 
 /** Parse the response body by field name. Never throws; an unusable slot is simply absent. */
@@ -239,13 +242,30 @@ function clock(dt: DateTime): string {
   return dt.toLocaleString(DateTime.TIME_SIMPLE).replace(/[\u202F\u00A0]/g, ' ');
 }
 
+function zoneLabel(dt: DateTime): string {
+  return dt.offsetNameShort ?? 'UTC';
+}
+
+/**
+ * `- High: Thu Dec 3, between 2:00 PM and 3:00 PM HST, +0.45 m (+1.5 ft)`. Each end carries its
+ * own facts: across a clock change both ends are labelled with their own zone, and a window that
+ * ends on a later date after midnight names the end's date. A window that ends exactly at
+ * midnight reads "and 12:00 AM" with no second date.
+ */
 function extremumLine(e: TideExtremum, timezone: string): string {
   const start = zoned(e.startMs, timezone);
   const end = zoned(e.endMs + HOUR_MS, timezone);
   const kind = e.kind === 'high' ? 'High' : 'Low';
+  const startDate = start.toFormat('ccc LLL d');
+  const endDate = end.toFormat('ccc LLL d');
+  const endsAtMidnight = end.hour === 0 && end.minute === 0;
+  const endDatePrefix = endDate !== startDate && !endsAtMidnight ? `${endDate}, ` : '';
+  const startZone = zoneLabel(start);
+  const endZone = zoneLabel(end);
+  const startPart = startZone === endZone ? clock(start) : `${clock(start)} ${startZone}`;
   return (
-    `- ${kind}: ${start.toFormat('ccc LLL d')}, between ${clock(start)} and ${clock(end)} ` +
-    `${start.offsetNameShort ?? 'UTC'}, ${formatTideHeight(e.height)}`
+    `- ${kind}: ${startDate}, between ${startPart} and ${endDatePrefix}${clock(end)} ` +
+    `${endZone}, ${formatTideHeight(e.height)}`
   );
 }
 
@@ -257,15 +277,21 @@ function tidePart(series: SeaLevelSeries, nowMs: number, timezone: string): stri
 
   const horizonMs = nowMs + TIDE_WINDOW_HOURS * HOUR_MS;
   const inWindow: number[] = [];
+  let windowComplete = last >= horizonMs - HOUR_MS;
   stamps.forEach((s, i) => {
+    if (s + HOUR_MS <= nowMs || s > horizonMs) return;
     const h = heights[i];
-    if (h !== null && h !== undefined && s + HOUR_MS > nowMs && s <= horizonMs) {
-      inWindow.push(displayValue(h, 2));
+    if (h === null || h === undefined) {
+      windowComplete = false;
+      return;
     }
+    inWindow.push(displayValue(h, 2));
   });
   if (inWindow.length === 0) return undefined;
   const range = displayValue(Math.max(...inWindow) - Math.min(...inWindow), 2);
-  if (range < SMALL_TIDE_RANGE_M) {
+  // The small-range line claims the whole window's range, so it needs every sample in the window:
+  // a null or a short tail falls through to the list (G8).
+  if (windowComplete && range < SMALL_TIDE_RANGE_M) {
     return (
       `The modelled tidal range here over the next 48 hours is small, ` +
       `${range.toFixed(2)} m (${(range * M_TO_FT).toFixed(1)} ft), so highs and lows are not listed.`

@@ -89,6 +89,14 @@ describe('parseSeaLevelResponse', () => {
     expect(parseSeaLevelResponse(body('x', [1])).series).toBeUndefined();
   });
 
+  it('refuses a stamp with impossible clock or calendar fields, keeping SST (codex-M4)', () => {
+    for (const bad of ['2026-12-03T25:00', '2026-02-30T00:00', '2026-12-03T12:60', '2026-13-01T00:00']) {
+      const r = parseSeaLevelResponse(body([bad], [0.1], 25.7));
+      expect(r.series).toBeUndefined();
+      expect(r.sstC).toBe(25.7);
+    }
+  });
+
   it('refuses a length mismatch', () => {
     expect(parseSeaLevelResponse(body(stampsFor(3), [1, 2])).series).toBeUndefined();
   });
@@ -246,7 +254,7 @@ describe('formatModelledSection window and small range', () => {
     [0.196, false],
     [0.204, false],
   ])('small range seam: range %s small=%s', (range, small) => {
-    const text = tideText([0, 0, range, 0, 0, 0], T0 + HOUR);
+    const text = tideText([0, 0, range, ...new Array<number>(49).fill(0)], T0 + HOUR);
     if (small) {
       expect(text).toContain('is small, 0.19 m (0.6 ft), so highs and lows are not listed.');
       expect(lines(text, '- ')).toHaveLength(0);
@@ -256,8 +264,24 @@ describe('formatModelledSection window and small range', () => {
     }
   });
 
+  it('a window with a null sample makes no range claim and lists what it can (codex-B2)', () => {
+    // One finite sample, the rest null: the old rule printed "small, 0.00 m".
+    const sparse: (number | null)[] = new Array<number | null>(52).fill(null);
+    sparse[1] = 0.3;
+    expect(tideText(sparse, T0 + HOUR)).not.toContain('is small');
+    // A small range with one null inside the window: no claim either.
+    const gapped: (number | null)[] = [0, 0, 0.13, ...new Array<number | null>(49).fill(0)];
+    gapped[30] = null;
+    expect(tideText(gapped, T0 + HOUR)).not.toContain('is small');
+  });
+
+  it('a series that ends before the window does makes no range claim (codex-B2)', () => {
+    // 20 hours of flat water: the window runs 48 h, so its whole range is unknown.
+    expect(tideText([0, 0, 0.13, ...new Array<number>(17).fill(0)], T0 + HOUR)).not.toContain('is small');
+  });
+
   it('renders the small-range copy exactly', () => {
-    const text = tideText([0, 0, 0.13, 0, 0, 0], T0 + HOUR);
+    const text = tideText([0, 0, 0.13, ...new Array<number>(49).fill(0)], T0 + HOUR);
     expect(text).toContain(
       'The modelled tidal range here over the next 48 hours is small, 0.13 m (0.4 ft), so highs and lows are not listed.'
     );
@@ -364,6 +388,52 @@ describe('formatModelledSection copy and zones', () => {
       'Not/AZone'
     );
     expect(lines(text, '- High')).toHaveLength(1);
+  });
+});
+
+describe('window ends carry their own zone and date (codex-B1)', () => {
+  function line(startMs: number, runHours: number, tz: string): string {
+    // 60 samples: a 1.0 m plateau of `runHours` samples starting at `startMs`, zero elsewhere.
+    const first = startMs - 10 * HOUR;
+    const heights: (number | null)[] = Array.from({ length: 60 }, (_, i) => {
+      const s = first + i * HOUR;
+      return s >= startMs && s < startMs + runHours * HOUR ? 1 : 0;
+    });
+    const stamps = heights.map((_, i) => first + i * HOUR);
+    const text = formatModelledSection({ tide: { stamps, heights }, suppressTideList: false }, startMs - HOUR, tz);
+    const found = lines(text, '- High');
+    expect(found).toHaveLength(1);
+    return found[0] ?? '';
+  }
+
+  it('fall back: 05:00Z Nov 1 2026 is 1:00 AM EDT; the window ends at 1:00 AM EST', () => {
+    expect(line(Date.UTC(2026, 10, 1, 5), 1, 'America/New_York')).toBe(
+      '- High: Sun Nov 1, between 1:00 AM EDT and 1:00 AM EST, +1.00 m (+3.3 ft)'
+    );
+  });
+
+  it('spring forward: 06:00Z Mar 8 2026 is 1:00 AM EST; the window ends at 3:00 AM EDT', () => {
+    expect(line(Date.UTC(2026, 2, 8, 6), 1, 'America/New_York')).toBe(
+      '- High: Sun Mar 8, between 1:00 AM EST and 3:00 AM EDT, +1.00 m (+3.3 ft)'
+    );
+  });
+
+  it('a window ending at midnight names no second date', () => {
+    expect(line(Date.UTC(2026, 11, 4, 23), 1, 'UTC')).toBe(
+      '- High: Fri Dec 4, between 11:00 PM and 12:00 AM UTC, +1.00 m (+3.3 ft)'
+    );
+  });
+
+  it('a plateau across midnight names the end date', () => {
+    expect(line(Date.UTC(2026, 11, 4, 23), 2, 'UTC')).toBe(
+      '- High: Fri Dec 4, between 11:00 PM and Sat Dec 5, 1:00 AM UTC, +1.00 m (+3.3 ft)'
+    );
+  });
+
+  it('an ordinary window keeps one zone label', () => {
+    expect(line(Date.UTC(2026, 11, 4, 19), 1, 'America/New_York')).toBe(
+      '- High: Fri Dec 4, between 2:00 PM and 3:00 PM EST, +1.00 m (+3.3 ft)'
+    );
   });
 });
 
