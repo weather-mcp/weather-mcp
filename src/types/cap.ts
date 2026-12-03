@@ -1,6 +1,7 @@
 /**
  * Types for CAP 1.2 alert feeds shared by the NDMA SACHET (India),
- * PAGASA (Philippines), and BMKG (Indonesia) national alert services.
+ * PAGASA (Philippines), BMKG (Indonesia), and SMN-CONAGUA (Mexico) national
+ * alert services.
  *
  * CAP (Common Alerting Protocol) is an international XML standard for
  * emergency alerts. These types model the XML structure as parsed by
@@ -210,6 +211,18 @@ export interface NationalCapFeed {
   allowedPathPrefixes: string[];
   /** Optional rate limit (requests per minute) for the feed. */
   requestsPerMinute?: number;
+  /**
+   * Drop index entries whose stamp is provably older than this many days, before
+   * the 200-item cap. A missing or unreadable stamp is kept.
+   */
+  indexMaxAgeDays?: number;
+  /** Maximum coordinate pairs kept for one polygon ring. Default: `MAX_POINTS_PER_RING`. */
+  maxPointsPerRing?: number;
+  /**
+   * Maximum byte size of the index, a CAP document and a linked polygon document.
+   * Default: `MAX_DOCUMENT_BYTES`.
+   */
+  maxDocumentBytes?: number;
 }
 
 /** Result of fetching and parsing a national CAP feed. */

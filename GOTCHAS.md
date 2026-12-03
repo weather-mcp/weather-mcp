@@ -4358,6 +4358,13 @@ its control is a count and this one's is a clock), [G4] (never trust the HTTP
 about an upstream — re-probe it). Partly lintable: a sweep helper that refuses
 to report unless a named sibling control is current would close it mechanically.
 
+**Extension (2026-12-03, national-cap-mexico, `ae5c61c`; plan-review codex R3):** an index read through a
+*fail-open* age window (entries with a missing or unreadable stamp are kept) cannot prove freshness by being
+non-empty: one undated entry passes, and a quiet week empties a live feed. Freshness is the newest entry stamp that
+*parses*, with its age and the count of unknown stamps beside it; a gap is "freshness unconfirmed", never a
+failure. A per-request top-level Atom `<updated>` (SMN-CONAGUA) and an absent `Last-Modified` carry no signal.
+`tests/live/national-cap-alerts.test.ts` logs it this way.
+
 ---
 
 ## G73 — The docs task runs before the diff-review fixes land, so the shipped docs describe the pre-fix behaviour and no gate reads prose

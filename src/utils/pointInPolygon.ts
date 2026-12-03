@@ -9,7 +9,7 @@
  *
  * **Precondition — no antimeridian handling.** Rings are assumed not to
  * cross +/-180 degrees longitude. This holds for the feeds this module was
- * built for (India, the Philippines, Indonesia), none of which have alert
+ * built for (India, the Philippines, Indonesia, Mexico), none of which have alert
  * polygons that straddle the antimeridian.
  *
  * **Revisit trigger:** adding a feed for a country whose alert polygons can

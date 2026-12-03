@@ -1,6 +1,7 @@
 /**
  * Service for the keyless national CAP 1.2 alert feeds — NDMA SACHET
- * (India), PAGASA (Philippines), and BMKG (Indonesia).
+ * (India), PAGASA (Philippines), and BMKG (Indonesia), with per-feed index
+ * windows and bounds that a feed such as SMN-CONAGUA (Mexico) needs.
  *
  * **Routing position.** `get_alerts` routes by country: US → NOAA, Canada →
  * GeoMet, MeteoAlarm members → MeteoAlarm, then *this* service, and only
@@ -45,6 +46,16 @@
  * as after reading. Each feed has a request-start limiter consulted before
  * *every* request, and a whole refresh is bounded by a deadline.
  *
+ * **Per-feed index window and bounds.** A feed may set `indexMaxAgeDays`:
+ * index entries whose stamp is provably older than that, measured from the
+ * injected clock, are dropped by `parseCapIndex` *before* the 200-item cap and
+ * before any document fetch, so an index that keeps months of history (SMN
+ * publishes 471 entries, newest past position 200) cannot crowd its live
+ * entries out. An entry with no readable stamp is kept. A dropped entry is
+ * expired by its own stamp, not unread, so it is never counted unavailable.
+ * A feed may also set `maxPointsPerRing` and `maxDocumentBytes`; with neither
+ * set (IN, PH, ID) the parse and the request config are exactly the defaults.
+ *
  * All parsing lives in `src/utils/capParse.ts`; this module does fetching,
  * caching, bounding, and error mapping only. Errors are plain sanitized
  * `Error`s (the MeteoAlarm/ACIS/NIFC precedent — `ApiServiceName` is a closed
@@ -79,9 +90,17 @@ import { sharedPull } from '../utils/sharedPull.js';
 import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudget.js';
 
 /**
- * The three national CAP feeds, as data rather than code. The only
+ * The national CAP feeds, as data rather than code. The only
  * per-country *code* is the SACHET polygon hop (`polygonSource:
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
+ *
+ * Optional per-feed fields, all absent on the entries below so their output
+ * is unchanged: `indexMaxAgeDays` (drop index entries provably older than the
+ * window, before the item cap; a missing stamp is kept), `maxPointsPerRing`
+ * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
+ * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
+ * index and to every document). Each is set at a measured multiple of the
+ * feed's largest observed value.
  *
  * `allowedHosts`/`allowedPathPrefixes` are required by the type, so a feed
  * cannot be added without an allowlist. The path prefixes are deliberately
@@ -126,6 +145,25 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     allowedPathPrefixes: ['/alerts/'],
     // BMKG documents 60 requests/minute/IP; the limiter below enforces it.
     requestsPerMinute: 60
+  },
+  mx: {
+    name: 'Mexico',
+    indexUrl: 'https://smn.conagua.gob.mx/tools/PHP/feedsmn/cap.php',
+    indexKind: 'atom',
+    polygonSource: 'inline',
+    preferLanguage: 'es',
+    publisher: 'SMN-CONAGUA',
+    attribution: 'SMN (Servicio Meteorológico Nacional, CONAGUA), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['smn.conagua.gob.mx'],
+    allowedPathPrefixes: ['/tools/PHP/feedsmn/'],
+    // SMN states no request rate, so there is no requestsPerMinute.
+    // Longest validity measured about 3 days, with 3-hourly cyclone re-issue (probe 2026-12-03);
+    // 7 days is the index window.
+    indexMaxAgeDays: 7,
+    // Largest ring measured 23,411 points (probe 2026-12-03); 50,000 is 2.1x that.
+    maxPointsPerRing: 50_000,
+    // Largest document measured 477 KB (probe 2026-12-03); 4 MB is 8.4x that.
+    maxDocumentBytes: 4_000_000
   }
 };
 
@@ -134,12 +172,23 @@ export function isNationalCapCountry(countryCode: string): boolean {
   return Object.prototype.hasOwnProperty.call(NATIONAL_CAP_FEEDS, countryCode);
 }
 
+/**
+ * Whether a feed has an index age window: a positive finite `indexMaxAgeDays`. The one definition,
+ * read by the service's parse options and by the renderer's trim copy, so the two cannot disagree.
+ */
+export function hasIndexWindow(feed: NationalCapFeed | undefined): boolean {
+  const days = feed?.indexMaxAgeDays;
+  return typeof days === 'number' && Number.isFinite(days) && days > 0;
+}
+
 /** Concurrent in-flight document/polygon fetches per refresh. */
 const DOCUMENT_FETCH_CONCURRENCY = 6;
 /** Whole-refresh budget, measured from refresh start. */
 const REFRESH_DEADLINE_MS = 40_000;
 /** Per-document/polygon request timeout ceiling (the index gets the full API timeout). */
 const DOCUMENT_TIMEOUT_CEILING_MS = 10_000;
+/** One day, for a feed's `indexMaxAgeDays` window. */
+const DAY_MS = 86_400_000;
 
 export interface NationalCapServiceConfig {
   timeout?: number;
@@ -321,7 +370,24 @@ export class NationalCapService {
     return message.includes('rate limit') || message.includes('server error');
   }
 
-  /** One limited GET returning the response body as text. */
+  /**
+   * The parse options for a feed's index: the lower bound of its age window, read from the injected
+   * clock, and its size bound. A feed with no positive finite `indexMaxAgeDays` has no window, and
+   * one with no `maxDocumentBytes` gets the parser's default, so IN/PH/ID parse exactly as before.
+   * Synchronous: callers compute it after the index `await` and pass it straight to `parseCapIndex`.
+   */
+  private indexOptions(feed: NationalCapFeed): { notBeforeMs?: number; maxBytes?: number } {
+    const notBeforeMs = hasIndexWindow(feed)
+      ? this.now().getTime() - (feed.indexMaxAgeDays as number) * DAY_MS
+      : undefined;
+    return { notBeforeMs, maxBytes: feed.maxDocumentBytes };
+  }
+
+  /**
+   * One limited GET returning the response body as text. A feed with `maxDocumentBytes` raises the
+   * client's transport bound for its own requests; with none, the request config carries only the
+   * timeout and the signal, so the client's default bound applies.
+   */
   private async fetchText(
     url: string,
     countryCode: string,
@@ -332,7 +398,10 @@ export class NationalCapService {
     try {
       const response = await this.client.get<string>(url, {
         timeout: options.timeout,
-        signal: options.signal
+        signal: options.signal,
+        ...(feed.maxDocumentBytes !== undefined
+          ? { maxContentLength: feed.maxDocumentBytes, maxBodyLength: feed.maxDocumentBytes }
+          : {})
       });
       return typeof response.data === 'string' ? response.data : String(response.data);
     } catch (error) {
@@ -453,7 +522,8 @@ export class NationalCapService {
       throw new Error(`No national CAP feed for country code "${countryCode}"`);
     }
     const xml = await this.fetchIndex(countryCode, feed);
-    const { entries, trimmed } = parseCapIndex(xml, feed.indexKind);
+    // The same window `refresh` applies, so the live smoke sees what a refresh reads.
+    const { entries, trimmed } = parseCapIndex(xml, feed.indexKind, this.indexOptions(feed));
     const normalized = normalizeIndexEntries(entries);
     return { entries: normalized.entries, trimmed, dropped: normalized.dropped };
   }
@@ -574,9 +644,13 @@ export class NationalCapService {
         })
       ]);
 
+      // The window is read from the clock now, after the index arrived. Entries it drops never
+      // reach `normalizeIndexEntries`, so they are never counted unavailable; the cap (and its
+      // warn) applies to what the window leaves.
       const { entries: rawEntries, trimmed: indexTrimmed } = parseCapIndex(
         indexXml,
-        feed.indexKind
+        feed.indexKind,
+        this.indexOptions(feed)
       );
       if (indexTrimmed) {
         logger.warn('National CAP index trimmed to the item cap', {
@@ -759,7 +833,7 @@ export class NationalCapService {
     let record: NationalCapWarning | undefined;
     try {
       const xml = await this.fetchDocument(entry.documentUrl, countryCode, feed, signal);
-      record = flattenCapAlert(parseCapDocument(xml), feed, countryCode);
+      record = flattenCapAlert(parseCapDocument(xml, feed.maxDocumentBytes), feed, countryCode);
     } catch (error) {
       logger.warn('National CAP document unavailable', {
         country: countryCode,
@@ -844,7 +918,7 @@ export class NationalCapService {
     let parsed: PolygonCacheEntry;
     try {
       const xml = await this.fetchDocument(url, countryCode, feed, signal);
-      parsed = parsePolygonDocument(xml);
+      parsed = parsePolygonDocument(xml, feed.maxPointsPerRing, feed.maxDocumentBytes);
     } catch (error) {
       // Nothing is cached on failure, so the next refresh retries it.
       logger.warn('National CAP polygon document unavailable', {

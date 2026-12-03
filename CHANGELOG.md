@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-03
+
+Mexico's official weather warnings were not available without a key: a point in Mexico answered "not yet available", or, with a Google key, came from Google. Mexico's national weather service (SMN, part of CONAGUA) publishes its warnings as an open CAP feed, and this release reads it directly, so 130 million people gain keyless official alerts matched to the exact warning area.
+
+### Added
+
+- **`get_alerts` covers Mexico from SMN-CONAGUA's public CAP feed (CC BY 4.0), with no key**, and so does the alerts section of `get_weather_summary`. A warning is shown only when the alert's own polygon contains the point, and its text appears in Spanish exactly as SMN-CONAGUA published it. A keyed install no longer sends Mexican points to Google, and a saved location marked Mexico is answered from SMN-CONAGUA even when its reverse lookup fails. The national CAP layer gains a per-feed age window: an index entry older than 7 days is dropped before the 200-entry cap, because SMN's index keeps every entry since July out of date order, and that feed's notice says "first 200 entries within the index window". (`src/services/nationalCap.ts`, `src/utils/capParse.ts`)
+
 ## [1.55.0] - 2026-12-03
 
 Three inputs used to be read loosely, and each answered a different question than the one asked, with no error. A mistyped `source` fell through to another source (and in `get_river_conditions` and `get_wildfire_info`, to another authority). A `get_historical_weather` date was read by whatever the JavaScript date parser made of it, so `2024-02-30` rolled over to March 1. A single coordinate, or a coordinate sent as a string, was skipped, and the call answered for `location_name`, `city_name` or the server's default location. Each is now refused, before any request, with a message that says what to send.
@@ -3154,7 +3162,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.55.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.56.0...HEAD
+[1.56.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.55.0...v1.56.0
 [1.55.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.18...v1.55.0
 [1.54.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...v1.54.18
 [1.54.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.16...v1.54.17

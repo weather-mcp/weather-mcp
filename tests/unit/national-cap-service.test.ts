@@ -291,11 +291,12 @@ describe('NationalCapService', () => {
   // Feed map
   // ------------------------------------------------------------------
   describe('feed map', () => {
-    it('has exactly three entries, routed by isNationalCapCountry', () => {
-      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['id', 'in', 'ph']);
+    it('has exactly four entries, routed by isNationalCapCountry', () => {
+      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['id', 'in', 'mx', 'ph']);
       expect(isNationalCapCountry('in')).toBe(true);
       expect(isNationalCapCountry('ph')).toBe(true);
       expect(isNationalCapCountry('id')).toBe(true);
+      expect(isNationalCapCountry('mx')).toBe(true);
       expect(isNationalCapCountry('au')).toBe(false);
     });
 
@@ -308,6 +309,9 @@ describe('NationalCapService', () => {
       );
       expect(NATIONAL_CAP_FEEDS.id.attribution).toBe(
         'BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)'
+      );
+      expect(NATIONAL_CAP_FEEDS.mx.attribution).toBe(
+        'SMN (Servicio Meteorológico Nacional, CONAGUA), via its public CAP feed (CC BY 4.0)'
       );
     });
 

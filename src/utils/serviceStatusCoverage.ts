@@ -47,9 +47,9 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('MSC GeoMet', ['geomet.ts'], ['api.weather.gc.ca']),
   entry('JMA', ['jma.ts'], ['www.data.jma.go.jp']),
   entry(
-    'NDMA SACHET, PAGASA and BMKG',
+    'NDMA SACHET, PAGASA, BMKG and SMN-CONAGUA',
     ['nationalCap.ts'],
-    ['sachet.ndma.gov.in', 'publicalert.pagasa.dost.gov.ph', 'www.bmkg.go.id']
+    ['sachet.ndma.gov.in', 'publicalert.pagasa.dost.gov.ph', 'www.bmkg.go.id', 'smn.conagua.gob.mx']
   ),
   entry('Google Weather', ['googleWeather.ts'], ['weather.googleapis.com']),
   entry('Google Pollen', ['googlePollen.ts'], ['pollen.googleapis.com']),

@@ -1,10 +1,11 @@
 /**
  * Live integration smoke for the national CAP 1.2 alert feeds (T8,
- * NDMA SACHET / India, PAGASA / Philippines, BMKG / Indonesia — see
+ * NDMA SACHET / India, PAGASA / Philippines, BMKG / Indonesia, SMN-CONAGUA /
+ * Mexico — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
- * HTTP requests to three government feeds with no mocking, so it can flake
+ * HTTP requests to four government feeds with no mocking, so it can flake
  * independently of any diff in this repo (see the "Flaky live-network tests"
  * memory) — re-run before blaming a diff if only this file goes red.
  *
@@ -20,9 +21,19 @@
  * demand), not something every live run should pay for. This
  * file therefore calls only the cheap, unbounded-request-free `getIndex`
  * for `in` and `ph`, and reserves the (cheap, rate-limited) `getWarnings`
- * document path for BMKG only, and only when its index is small enough that
- * paying for it stays well inside the test timeout (see
- * `BMKG_SMOKE_MAX_ENTRIES` below).
+ * document path for BMKG and SMN-CONAGUA only, and only when the windowed index is small
+ * enough that paying for it stays well inside the test timeout (see
+ * `BMKG_SMOKE_MAX_ENTRIES` and `MX_SMOKE_MAX_ENTRIES` below). SMN's index is
+ * windowed to 7 days by the service; its document path is gated because a busy
+ * week holds about 40 documents behind a 6-way fan-out (inside the 40 s
+ * refresh and the 120 s live timeout), and an uncapped run belongs to a scratch
+ * driver.
+ *
+ * **Freshness (G72).** The Atom index's top-level stamp is generated per
+ * request and proves nothing. The Mexico test reads the newest entry
+ * `published` stamp instead and logs it with its age. A feed with no recent
+ * dated entry logs "freshness unconfirmed" — a quiet feed and a stale source
+ * look the same here — and that is not a failure.
  *
  * **Tolerant-but-not-silent** (GOTCHAS G9). Every `expect` in this file sits
  * *after* its catch block, gated on the result being defined, so a shape
@@ -49,8 +60,8 @@ import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/natio
 import { isAllowedFeedUrl } from '../../src/utils/capParse.js';
 import type { NationalCapResult, NormalizedCapIndexEntry } from '../../src/types/cap.js';
 
-/** The three national CAP feeds this file smoke-tests. */
-const FEED_CODES = ['in', 'ph', 'id'] as const;
+/** The four national CAP feeds this file smoke-tests. */
+const FEED_CODES = ['in', 'ph', 'id', 'mx'] as const;
 
 /**
  * BMKG's document/polygon path (`getWarnings('id')`) is only exercised when
@@ -62,6 +73,14 @@ const FEED_CODES = ['in', 'ph', 'id'] as const;
  * bound the live feed is expected to respect going forward.
  */
 const BMKG_SMOKE_MAX_ENTRIES = 5;
+
+/**
+ * SMN-CONAGUA's document/polygon path (`getWarnings('mx')`) runs only when the
+ * 7-day windowed index holds this many entries or fewer. Design arithmetic:
+ * about 40 documents in a busy week, a 6-way fan-out, inside the 40 s refresh
+ * and the `live` project's 120 s timeout.
+ */
+const MX_SMOKE_MAX_ENTRIES = 40;
 
 interface IndexSmokeResult {
   entries: NormalizedCapIndexEntry[];
@@ -253,6 +272,138 @@ describe('National CAP alerts — BMKG document path (fan-out guarded, tolerant 
             const last = ring[ring.length - 1];
             // Every published ring must already be closed — `parseCapPolygon`
             // never auto-closes one.
+            expect(first[0]).toBe(last[0]);
+            expect(first[1]).toBe(last[1]);
+            for (const [lat, lon] of ring) {
+              expect(Number.isFinite(lat)).toBe(true);
+              expect(Number.isFinite(lon)).toBe(true);
+            }
+          }
+        }
+      }
+
+      expect(typeof result.unavailableCount).toBe('number');
+      expect(Number.isInteger(result.unavailableCount)).toBe(true);
+      expect(result.unavailableCount).toBeGreaterThanOrEqual(0);
+
+      expect(typeof result.polygonUnavailableCount).toBe('number');
+      expect(Number.isInteger(result.polygonUnavailableCount)).toBe(true);
+      expect(result.polygonUnavailableCount).toBeGreaterThanOrEqual(0);
+
+      expect(typeof result.indexTrimmed).toBe('boolean');
+    }
+  });
+});
+
+describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+  it('mx: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the windowed index is small enough', async () => {
+    const service = new NationalCapService();
+
+    let indexResult: IndexSmokeResult | undefined;
+    const indexStart = Date.now();
+    try {
+      indexResult = await service.getIndex('mx');
+    } catch (err) {
+      if (isTransportFailure(err)) {
+        console.warn(
+          'National CAP SMN document smoke skipped — index fetch network error:',
+          err instanceof Error ? err.message : String(err)
+        );
+        indexResult = undefined;
+      } else {
+        throw err;
+      }
+    }
+    console.log(
+      `National CAP index (mx, pre-check for document smoke): ` +
+        `${indexResult ? indexResult.entries.length : 'n/a'} windowed entries, ${Date.now() - indexStart}ms`
+    );
+
+    if (!indexResult) {
+      return;
+    }
+
+    // G72 freshness: the newest entry `published` that parses to a finite
+    // stamp. Logged, never asserted — a quiet feed and a frozen one both have
+    // no recent dated entry, and the top-level Atom stamp is not a signal.
+    let newestMs: number | undefined;
+    let unknownStamps = 0;
+    for (const entry of indexResult.entries) {
+      const ms = entry.published === undefined ? Number.NaN : Date.parse(entry.published);
+      if (Number.isFinite(ms)) {
+        newestMs = newestMs === undefined ? ms : Math.max(newestMs, ms);
+      } else {
+        unknownStamps += 1;
+      }
+    }
+    if (newestMs === undefined) {
+      console.log(
+        `National CAP index (mx): freshness unconfirmed — quiet feed or stale source ` +
+          `(${indexResult.entries.length} windowed entries, ${unknownStamps} with an unknown stamp).`
+      );
+    } else {
+      const ageHours = (Date.now() - newestMs) / 3_600_000;
+      console.log(
+        `National CAP index (mx): newest entry published ${new Date(newestMs).toISOString()} ` +
+          `(${ageHours.toFixed(1)} h ago), ${unknownStamps} unknown stamp(s) of ` +
+          `${indexResult.entries.length} windowed entries.`
+      );
+    }
+
+    if (indexResult.entries.length > MX_SMOKE_MAX_ENTRIES) {
+      console.log(
+        `National CAP SMN document smoke skipped — index has ${indexResult.entries.length} ` +
+          `windowed entries, exceeding the fan-out guard of ${MX_SMOKE_MAX_ENTRIES}; ` +
+          'the uncapped live document path belongs to a scratch driver.'
+      );
+      return;
+    }
+
+    let result: NationalCapResult | undefined;
+    const start = Date.now();
+    try {
+      result = await service.getWarnings('mx');
+    } catch (err) {
+      if (isTransportFailure(err)) {
+        console.warn(
+          'National CAP SMN document smoke skipped — network error:',
+          err instanceof Error ? err.message : String(err)
+        );
+        result = undefined;
+      } else {
+        throw err;
+      }
+    }
+    const elapsed = Date.now() - start;
+
+    if (result) {
+      let ringCount = 0;
+      for (const warning of result.warnings) {
+        ringCount += warning.polygons.length;
+      }
+      console.log(
+        `National CAP SMN warnings (mx): ${result.warnings.length} warning(s), ` +
+          `unavailableCount=${result.unavailableCount}, ` +
+          `polygonUnavailableCount=${result.polygonUnavailableCount}, ` +
+          `rings=${ringCount}, indexTrimmed=${result.indexTrimmed}, ${elapsed}ms`
+      );
+
+      expect(Array.isArray(result.warnings)).toBe(true);
+
+      if (result.warnings.length === 0) {
+        console.log('National CAP SMN warnings (mx) list is empty right now.');
+      } else {
+        for (const warning of result.warnings) {
+          expect(typeof warning.identifier).toBe('string');
+          expect(warning.identifier.length).toBeGreaterThan(0);
+          expect(warning.countryCode).toBe('mx');
+          expect(typeof warning.language).toBe('string');
+          expect((warning.language ?? '').toLowerCase().startsWith('es')).toBe(true);
+
+          for (const ring of warning.polygons) {
+            expect(ring.length).toBeGreaterThan(0);
+            const first = ring[0];
+            const last = ring[ring.length - 1];
             expect(first[0]).toBe(last[0]);
             expect(first[1]).toBe(last[1]);
             for (const [lat, lon] of ring) {

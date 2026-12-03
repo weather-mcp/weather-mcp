@@ -1,6 +1,7 @@
 /**
  * Pure XML parsing utilities for the national CAP 1.2 alert feeds — SACHET
- * (India, NDMA), PAGASA (Philippines), and BMKG (Indonesia).
+ * (India, NDMA), PAGASA (Philippines), BMKG (Indonesia), and SMN-CONAGUA
+ * (Mexico).
  *
  * Zero I/O, zero logging: XML strings in, typed records (or a thrown, fixed,
  * sanitized message) out. The service layer owns fetching, caching, and
@@ -113,9 +114,11 @@ function textValue(value: unknown): string | undefined {
  * pre-parse guard in a fixed order and throwing a fixed, sanitized message —
  * never the input text, never a raw parser error — for any failure.
  */
-export function parseXml(xml: string): unknown {
-  // 1. Size guard — before anything else touches the string.
-  if (Buffer.byteLength(xml) > MAX_DOCUMENT_BYTES) {
+export function parseXml(xml: string, maxBytes: number = MAX_DOCUMENT_BYTES): unknown {
+  // 1. Size guard — before anything else touches the string. The bound is
+  //    per feed (`NationalCapFeed.maxDocumentBytes`); the default is the
+  //    module constant.
+  if (Buffer.byteLength(xml) > maxBytes) {
     throw new Error('CAP document too large');
   }
 
@@ -210,6 +213,25 @@ function atomAuthor(value: unknown): string | undefined {
 }
 
 /**
+ * Whether an ISO-like stamp's leading `YYYY-MM-DD` names a real calendar date. The digits are
+ * rebuilt as a UTC midnight and read back, so the stamp's own offset never enters the check.
+ * A stamp with no ISO date prefix (RFC 822) is not this check's concern and passes.
+ */
+function isoDatePartRoundTrips(text: string): boolean {
+  const match = /^\s*(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (!match) {
+    return true;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const rebuilt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    rebuilt.getUTCFullYear() === year && rebuilt.getUTCMonth() === month - 1 && rebuilt.getUTCDate() === day
+  );
+}
+
+/**
  * Parse a CAP feed index (RSS or Atom) into flat entries, by field name
  * only. Root/envelope checks require an **exact** root↔kind pairing and a
  * non-null envelope object — an rss-configured feed that returns Atom (or
@@ -220,9 +242,37 @@ function atomAuthor(value: unknown): string | undefined {
  */
 export function parseCapIndex(
   xml: string,
-  kind: 'rss' | 'atom'
+  kind: 'rss' | 'atom',
+  options: { notBeforeMs?: number; maxBytes?: number } = {}
 ): { entries: CapIndexEntry[]; trimmed: boolean } {
-  const parsed = parseXml(xml);
+  const parsed = parseXml(xml, options.maxBytes);
+  const notBeforeMs = options.notBeforeMs;
+  const windowed = typeof notBeforeMs === 'number' && Number.isFinite(notBeforeMs);
+  /**
+   * The age window drops an index item only when its stamp parses to a finite
+   * instant strictly before `notBeforeMs`. A missing, non-string or unreadable
+   * stamp is kept: the window may only remove what it can prove old, and
+   * `capActiveFilter.ts` stays the authority on what is live. An offset-free
+   * stamp is read in the server's zone (G162), which moves the edge by hours on
+   * a multi-day window; that tolerance is accepted. It runs on the raw array,
+   * before the item cap, so old entries never crowd out recent ones.
+   */
+  const inWindow = (stamp: unknown): boolean => {
+    if (!windowed) {
+      return true;
+    }
+    const text = asString(stamp);
+    if (text === undefined) {
+      return true;
+    }
+    // `Date.parse` repairs an impossible calendar date (`2026-09-31` reads as October 1), so an
+    // ISO-like stamp whose date part does not round-trip is unreadable, and kept.
+    if (!isoDatePartRoundTrips(text)) {
+      return true;
+    }
+    const ms = Date.parse(text);
+    return !(Number.isFinite(ms) && ms < notBeforeMs);
+  };
   if (!isPlainObject(parsed)) {
     throw new Error('Alert feed index has an unexpected shape');
   }
@@ -235,7 +285,9 @@ export function parseCapIndex(
     if (!isPlainObject(rss.channel)) {
       throw new Error('Alert feed index has an unexpected shape');
     }
-    const rawItems = Array.isArray(rss.channel.item) ? rss.channel.item.filter(isPlainObject) : [];
+    const rawItems = Array.isArray(rss.channel.item)
+      ? rss.channel.item.filter(isPlainObject).filter(item => inWindow(item.pubDate))
+      : [];
     const { items, trimmed } = capIndexItems(rawItems);
     const entries: CapIndexEntry[] = items.map(item => ({
       identifier: textValue(item.guid),
@@ -250,6 +302,14 @@ export function parseCapIndex(
     throw new Error('Alert feed index has an unexpected shape');
   }
   const feed = parsed.feed;
+  // A windowed feed (Mexico) must not read a feed-level error element as an
+  // empty list: a maintenance envelope would render an all-clear (G4).
+  if (windowed && 'error' in feed) {
+    throw new Error('Alert feed index has an unexpected shape');
+  }
+  if (windowed) {
+    return parseWindowedAtomEntries(feed, inWindow);
+  }
   const rawEntries = Array.isArray(feed.entry) ? feed.entry.filter(isPlainObject) : [];
   const { items, trimmed } = capIndexItems(rawEntries);
   const entries: CapIndexEntry[] = items.map(entry => ({
@@ -258,6 +318,48 @@ export function parseCapIndex(
     published: asString(entry.updated),
     author: atomAuthor(entry.author)
   }));
+  return { entries, trimmed };
+}
+
+/** Whether a feed-level Atom element carries non-empty text. */
+function hasFeedText(value: unknown): boolean {
+  const text = textValue(value);
+  return text !== undefined && text.trim() !== '';
+}
+
+/**
+ * The windowed (Mexico) Atom entry list. Two shapes that would otherwise read as an honest empty
+ * are refused or counted, so neither renders an all-clear (G4):
+ * - An envelope with no `entry` member is a quiet feed only when it carries Atom feed metadata
+ *   (`id`, `updated` or `title` text; the live SMN feed carries `updated`). A bare envelope, such
+ *   as a maintenance status, throws.
+ * - A present `entry` member that is not an element object (`<entry/>`, text) becomes an empty
+ *   index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops it and
+ *   counts it unavailable.
+ */
+function parseWindowedAtomEntries(
+  feed: RawRecord,
+  inWindow: (stamp: unknown) => boolean
+): { entries: CapIndexEntry[]; trimmed: boolean } {
+  if (!('entry' in feed)) {
+    if (!hasFeedText(feed.id) && !hasFeedText(feed.updated) && !hasFeedText(feed.title)) {
+      throw new Error('Alert feed index has an unexpected shape');
+    }
+    return { entries: [], trimmed: false };
+  }
+  const members: unknown[] = Array.isArray(feed.entry) ? feed.entry : [feed.entry];
+  const rawEntries = members.filter(entry => !isPlainObject(entry) || inWindow(entry.updated));
+  const { items, trimmed } = capIndexItems(rawEntries);
+  const entries: CapIndexEntry[] = items.map(entry =>
+    isPlainObject(entry)
+      ? {
+          identifier: textValue(entry.id),
+          documentUrl: preferredAtomLink(entry.link),
+          published: asString(entry.updated),
+          author: atomAuthor(entry.author)
+        }
+      : {}
+  );
   return { entries, trimmed };
 }
 
@@ -394,8 +496,8 @@ function parseInfoArray(value: unknown): CapAlertInfo[] {
  * `polygon[]` are always arrays, never `undefined`, whether the source XML
  * had zero, one, or many.
  */
-export function parseCapDocument(xml: string): CapAlertDocument {
-  const parsed = parseXml(xml);
+export function parseCapDocument(xml: string, maxBytes?: number): CapAlertDocument {
+  const parsed = parseXml(xml, maxBytes);
   if (!isPlainObject(parsed) || !isPlainObject(parsed.alert)) {
     throw new Error('CAP document has an unexpected shape');
   }
@@ -424,12 +526,13 @@ export function parseCapDocument(xml: string): CapAlertDocument {
  * malformed `<polygon>` sibling rather than a 257th valid one.
  */
 function buildRings(
-  polygonTexts: string[]
+  polygonTexts: string[],
+  maxPoints: number = MAX_POINTS_PER_RING
 ): { rings: Array<Array<[number, number]>>; trimmed: boolean; failed: number } {
   const rings: Array<Array<[number, number]>> = [];
   let failed = 0;
   for (const text of polygonTexts) {
-    const ring = parseCapPolygon(text);
+    const ring = parseCapPolygon(text, maxPoints);
     if (ring) {
       rings.push(ring);
     } else {
@@ -454,24 +557,29 @@ function buildRings(
  * keeps none and reports `trimmed: true`.
  */
 export function parsePolygonDocument(
-  xml: string
+  xml: string,
+  maxPointsPerRing?: number,
+  maxBytes?: number
 ): { rings: Array<Array<[number, number]>>; trimmed: boolean; failed: number } {
-  const parsed = parseXml(xml);
+  const parsed = parseXml(xml, maxBytes);
   if (!isPlainObject(parsed) || !isPlainObject(parsed.alert)) {
     throw new Error('CAP document has an unexpected shape');
   }
-  return buildRings(parseStringArray(parsed.alert.polygon));
+  return buildRings(parseStringArray(parsed.alert.polygon), maxPointsPerRing);
 }
 
 /**
  * Parse one CAP polygon string: whitespace-separated `"lat,lon"` pairs.
  * Never throws — returns `null` for fewer than 4 points, a non-finite
  * number, an out-of-range lat/lon, an **unclosed** ring (first point ≠ last
- * point — never auto-closed), or more than `MAX_POINTS_PER_RING` points.
+ * point — never auto-closed), or more than `maxPoints` points (default `MAX_POINTS_PER_RING`).
  */
-export function parseCapPolygon(text: string): Array<[number, number]> | null {
+export function parseCapPolygon(
+  text: string,
+  maxPoints: number = MAX_POINTS_PER_RING
+): Array<[number, number]> | null {
   const tokens = text.trim().split(/\s+/).filter(token => token.length > 0);
-  if (tokens.length === 0 || tokens.length > MAX_POINTS_PER_RING || tokens.length < 4) {
+  if (tokens.length === 0 || tokens.length > maxPoints || tokens.length < 4) {
     return null;
   }
 
@@ -611,7 +719,7 @@ function lifecycleOnlyCancel(
  */
 export function flattenCapAlert(
   doc: CapAlertDocument,
-  feed: Pick<NationalCapFeed, 'preferLanguage' | 'polygonSource'>,
+  feed: Pick<NationalCapFeed, 'preferLanguage' | 'polygonSource' | 'maxPointsPerRing'>,
   countryCode: string
 ): NationalCapWarning | undefined {
   if (!doc.identifier) {
@@ -659,7 +767,7 @@ export function flattenCapAlert(
   }
 
   const polygonTexts = (info.area ?? []).flatMap(area => area.polygon ?? []);
-  const { rings, trimmed, failed } = buildRings(polygonTexts);
+  const { rings, trimmed, failed } = buildRings(polygonTexts, feed.maxPointsPerRing);
 
   // Three cases, all of which mean "do not exclude on this geometry":
   // nothing parsed, the cap discarded the set, or *some* rings parsed and
