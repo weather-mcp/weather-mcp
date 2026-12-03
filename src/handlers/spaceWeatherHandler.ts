@@ -22,6 +22,7 @@ import { errorTextForCaller } from '../errors/ApiError.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { sunAltitudeDegrees } from '../utils/astronomy.js';
+import { singleLineText } from '../utils/upstreamText.js';
 import {
   SPACE_WEATHER_TITLE,
   SPACE_WEATHER_SOURCE_LINE,
@@ -92,7 +93,9 @@ export async function handleGetSpaceWeather(
   const kpNow: Part<KpRow | undefined> = mapPart(kpRows, (rows) => currentKp(rows, nowMs));
   const outlook: Part<OutlookDay[]> = mapPart(kpRows, (rows) => kpOutlookDays(rows, nowMs));
 
-  const placeLabel = resolved.location_name ?? `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`;
+  // The name is upstream text (geocoder or saved file) in a heading: one line only (G203). A name
+  // with nothing left after cleaning falls back to the coordinates, as an absent one does.
+  const placeLabel = singleLineText(resolved.location_name) ?? `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`;
   // Local computation; a failure drops the darkness line rather than the answer.
   let sunAltitudeDeg: number | undefined;
   try {
