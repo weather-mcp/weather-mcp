@@ -16,7 +16,10 @@
  * - a feed with no items is `empty-feed`, not "none" (G47);
  * - a G-AIRMET feed that is changing forecast cycles is `cycle-change`, one
  *   whose pulls cannot be confirmed complete is `incomplete`, and one with no
- *   current snapshot is `stale`.
+ *   current snapshot is `stale`;
+ * - a G-AIRMET pull that failed is marked (`GAirmetPullFailure`), never read
+ *   as an empty pull: it is `incomplete` / `failed-pull`, never `ok` and never
+ *   `empty-feed`.
  *
  * **Validity is decided before geometry** (review codex-R1): an advisory that
  * is provably not valid now is ignored whatever its geometry, so it is never
@@ -153,9 +156,23 @@ export type GAirmetStatus =
  * - `empty-pull` — one pull answered with no items while another did not, so
  *   a snapshot may be missing;
  * - `forecast-hour` — a dated item carries no numeric `forecastHour`, so its
- *   cycle cannot be read and a cycle change cannot be ruled out.
+ *   cycle cannot be read and a cycle change cannot be ruled out;
+ * - `failed-pull` — one or two pulls failed, so a snapshot is missing. It
+ *   outranks `empty-pull` and `forecast-hour` as the reason shown.
  */
-export type GAirmetIncompleteReason = 'empty-pull' | 'forecast-hour';
+export type GAirmetIncompleteReason = 'failed-pull' | 'empty-pull' | 'forecast-hour';
+
+/**
+ * A G-AIRMET pull that failed. It carries no error: the reason text is the
+ * handler's, so this module stays I/O-free and string-free.
+ */
+export interface GAirmetPullFailure {
+  readonly failed: true;
+  readonly forecastHour: number;
+}
+
+/** One `fore` pull: the advisories it answered with, or its failure. */
+export type GAirmetPull = readonly GAirmetAdvisory[] | GAirmetPullFailure;
 
 export interface GAirmetEvaluation {
   status: GAirmetStatus;
@@ -174,6 +191,11 @@ export interface GAirmetEvaluation {
   /** `AREA` items in the tested snapshot(s), whatever their geometry — the positive control. */
   areaCount: number;
   untestable: UntestableGAirmet[];
+  /**
+   * The `forecastHour` of each failed pull, in pull order. Set only when a
+   * pull failed, on any status; absent (not `[]`) otherwise.
+   */
+  failedHours?: number[];
 }
 
 /** A plain object (not an array, not null). */
@@ -398,6 +420,14 @@ export function evaluateSigmets(
 
 const ZONED_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
 
+/**
+ * A failed pull. `Array.isArray` alone does not narrow a readonly array out
+ * of the union, so the test is named once here.
+ */
+function isPullFailure(pull: GAirmetPull): pull is GAirmetPullFailure {
+  return !Array.isArray(pull);
+}
+
 /** A `validTime` string as epoch ms, only when it names an instant (G162). */
 function readValidTime(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ZONED_ISO_INSTANT.test(value)) return undefined;
@@ -424,6 +454,12 @@ function readValidTime(value: unknown): number | undefined {
  *    when an empty pull sits beside a non-empty one, or when a dated item has
  *    no numeric `forecastHour` (its cycle, and so rule 0, cannot be read). It
  *    is tested like `cycle-change` and never reads as "none".
+ * 6. A failed pull (`GAirmetPullFailure`) is never empty. Rules 0-5 run over
+ *    the pulls that answered. A failure makes an `ok` or `next-snapshot`
+ *    result `incomplete` / `failed-pull` (that reason outranks `empty-pull`
+ *    and `forecast-hour`), and an all-empty answer beside a failure is
+ *    `incomplete` / `failed-pull`, not `empty-feed`. Every status carries
+ *    `failedHours` when a pull failed.
  *
  * `LINE` items (freezing-level contours) are skipped and never untestable. An
  * item whose `validTime` is unreadable (or carries no zone) cannot be placed
@@ -433,17 +469,39 @@ function readValidTime(value: unknown): number | undefined {
  * There is no filtering by `issueTime`.
  */
 export function evaluateGAirmets(
-  pulls: ReadonlyArray<readonly GAirmetAdvisory[]>,
+  pulls: ReadonlyArray<GAirmetPull>,
   latitude: number,
   longitude: number,
   now: Date
 ): GAirmetEvaluation {
-  const items = pulls.flat();
+  const answered: Array<readonly GAirmetAdvisory[]> = [];
+  const failedHours: number[] = [];
+  for (const pull of pulls) {
+    if (isPullFailure(pull)) failedHours.push(pull.forecastHour);
+    else answered.push(pull);
+  }
+  const failed = failedHours.length > 0;
+  /** Rule 6: `failedHours` on every status, only when a pull failed. */
+  const withFailures = (result: GAirmetEvaluation): GAirmetEvaluation => {
+    if (failed) result.failedHours = failedHours;
+    return result;
+  };
+
+  const items = answered.flat();
   if (items.length === 0) {
+    if (failed) {
+      return withFailures({
+        status: 'incomplete',
+        incompleteReason: 'failed-pull',
+        matches: [],
+        areaCount: 0,
+        untestable: []
+      });
+    }
     return { status: 'empty-feed', matches: [], areaCount: 0, untestable: [] };
   }
   if (items.length > MAX_HAZARD_ITEMS) {
-    return { status: 'overflow', matches: [], areaCount: 0, untestable: [] };
+    return withFailures({ status: 'overflow', matches: [], areaCount: 0, untestable: [] });
   }
 
   const nowMs = now.getTime();
@@ -452,12 +510,12 @@ export function evaluateGAirmets(
   const cycles = new Set<number>();
   let pullHoldsTwoTimes = false;
   let missingForecastHour = false;
-  const emptyPull = pulls.some((pull) => pull.length === 0);
+  const emptyPull = answered.some((pull) => pull.length === 0);
   let latestMs: number | undefined;
   let currentMs: number | undefined;
   let nextMs: number | undefined;
 
-  for (const pull of pulls) {
+  for (const pull of answered) {
     const pullTimes = new Set<number>();
     for (const item of pull) {
       if (!isRecord(item)) {
@@ -517,9 +575,9 @@ export function evaluateGAirmets(
     snapshotMs = latestMs;
   }
 
-  if ((status === 'ok' || status === 'next-snapshot') && (emptyPull || missingForecastHour)) {
+  if ((status === 'ok' || status === 'next-snapshot') && (failed || emptyPull || missingForecastHour)) {
     status = 'incomplete';
-    incompleteReason = emptyPull ? 'empty-pull' : 'forecast-hour';
+    incompleteReason = failed ? 'failed-pull' : emptyPull ? 'empty-pull' : 'forecast-hour';
     testBoth();
   }
 
@@ -552,7 +610,7 @@ export function evaluateGAirmets(
   if (snapshotMs !== undefined) result.snapshotMs = snapshotMs;
   if (nextSnapshotMs !== undefined) result.nextSnapshotMs = nextSnapshotMs;
   if (incompleteReason !== undefined) result.incompleteReason = incompleteReason;
-  return result;
+  return withFailures(result);
 }
 
 // ---------------------------------------------------------------------------
