@@ -172,6 +172,15 @@ export function isNationalCapCountry(countryCode: string): boolean {
   return Object.prototype.hasOwnProperty.call(NATIONAL_CAP_FEEDS, countryCode);
 }
 
+/**
+ * Whether a feed has an index age window: a positive finite `indexMaxAgeDays`. The one definition,
+ * read by the service's parse options and by the renderer's trim copy, so the two cannot disagree.
+ */
+export function hasIndexWindow(feed: NationalCapFeed | undefined): boolean {
+  const days = feed?.indexMaxAgeDays;
+  return typeof days === 'number' && Number.isFinite(days) && days > 0;
+}
+
 /** Concurrent in-flight document/polygon fetches per refresh. */
 const DOCUMENT_FETCH_CONCURRENCY = 6;
 /** Whole-refresh budget, measured from refresh start. */
@@ -368,11 +377,9 @@ export class NationalCapService {
    * Synchronous: callers compute it after the index `await` and pass it straight to `parseCapIndex`.
    */
   private indexOptions(feed: NationalCapFeed): { notBeforeMs?: number; maxBytes?: number } {
-    const days = feed.indexMaxAgeDays;
-    const notBeforeMs =
-      typeof days === 'number' && Number.isFinite(days) && days > 0
-        ? this.now().getTime() - days * DAY_MS
-        : undefined;
+    const notBeforeMs = hasIndexWindow(feed)
+      ? this.now().getTime() - (feed.indexMaxAgeDays as number) * DAY_MS
+      : undefined;
     return { notBeforeMs, maxBytes: feed.maxDocumentBytes };
   }
 

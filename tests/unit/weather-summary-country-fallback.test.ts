@@ -24,6 +24,8 @@ import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 
 const JAKARTA = { latitude: -6.2088, longitude: 106.8456 };
 const SAN_JUAN = { latitude: 18.4655, longitude: -66.1057 };
+/** Inside the `isInUS` box: a failed lookup keeps MX only when the national CAP service is wired. */
+const MONTERREY = { latitude: 25.6866, longitude: -100.3161 };
 
 function storeWith(record: Record<string, unknown>): LocationStore {
   return {
@@ -128,5 +130,21 @@ describe('handleGetWeatherSummary — saved country survives a failed reverse lo
 
     expect(getAlerts).toHaveBeenCalled();
     expect(national.getWarnings).not.toHaveBeenCalled();
+  });
+
+  it('routes a saved Monterrey (MX, inside the US box) to SMN-CONAGUA after a failed lookup, never NOAA', async () => {
+    const getAlerts = vi.fn(async () => ({ features: [] }));
+    const getStations = vi.fn(async () => ({ features: [] }));
+    const noaa = { getAlerts, getStations } as unknown as NOAAService;
+    const national = nationalFake();
+    const savedMonterrey = storeWith({ name: 'Monterrey', ...MONTERREY, country_code: 'MX' });
+
+    const text = await summaryAlerts({ location_name: 'place' }, savedMonterrey, failingNominatim(), national, noaa);
+
+    expect(national.getWarnings).toHaveBeenCalledWith('mx');
+    expect(text).toContain('Weather Alerts — Mexico');
+    expect(text).toContain("Checked against SMN-CONAGUA's public CAP feed");
+    expect(getAlerts).not.toHaveBeenCalled();
+    expect(getStations).not.toHaveBeenCalled();
   });
 });

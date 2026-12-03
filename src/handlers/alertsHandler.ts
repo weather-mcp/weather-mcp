@@ -6,8 +6,9 @@
  *     and American Samoa → NOAA (the original path, byte-identical output),
  *   Canada → MSC GeoMet (Environment and Climate Change Canada),
  *   MeteoAlarm member countries → the country's MeteoAlarm feed,
- *   Philippines / Indonesia → their national CAP feeds (PAGASA, BMKG), matched
- *     to the requested point by the alert's own polygon; India → NDMA SACHET,
+ *   Philippines / Indonesia / Mexico → their national CAP feeds (PAGASA, BMKG,
+ *     SMN-CONAGUA), matched to the requested point by the alert's own polygon;
+ *     India → NDMA SACHET,
  *     listed at country level, because SACHET serves geometry from a separate
  *     endpoint that returns 403 to server-side clients
  *     (see .devdocs/archive/completed/plan-national-cap-alerts.md D1),
@@ -46,6 +47,7 @@ import { GoogleWeatherService } from '../services/googleWeather.js';
 import {
   NationalCapService,
   NATIONAL_CAP_FEEDS,
+  hasIndexWindow,
   isNationalCapCountry
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
@@ -127,8 +129,8 @@ export async function handleGetAlerts(
   // A country the caller already resolved but could not pass in `args`:
   // `get_weather_summary` forwards bare coordinates, so a saved location's
   // `country_code` would otherwise be lost. Read only after the reverse lookup
-  // has *failed*, and only outside the `isInUS` box, so a successful lookup and
-  // every US-box point keep the old routing. Without it, a failed lookup at a
+  // has *failed*, and only outside the `isInUS` box (Mexico excepted, see 2b), so
+  // a successful lookup and every other US-box point keep the old routing. Without it, a failed lookup at a
   // covered country (Jakarta) rendered the not-covered sentence. Not a tool
   // input: the parameter is positional, so no caller can supply it in `args`.
   fallbackCountryCode?: string
@@ -169,8 +171,18 @@ export async function handleGetAlerts(
 
   // 2b. The lookup failed: fall back to the caller's known country, except
   //     inside the US box, whose coordinate routing to NOAA stays as it was.
-  if (!countryCode && reverseLookupFailed && fallbackCountryCode && !isInUS(latitude, longitude)) {
-    countryCode = fallbackCountryCode.toLowerCase();
+  //     One exception inside the box: Mexico, when its national CAP service is
+  //     wired. The US box reaches into northern Mexico (Monterrey), and NOAA
+  //     does not answer for a Mexican point, so a saved `MX` keeps SMN-CONAGUA.
+  //     Every other code keeps the US-box fallback.
+  const fallbackCountry = fallbackCountryCode ? fallbackCountryCode.toLowerCase() : null;
+  if (
+    !countryCode &&
+    reverseLookupFailed &&
+    fallbackCountry &&
+    (!isInUS(latitude, longitude) || (fallbackCountry === 'mx' && nationalCapService))
+  ) {
+    countryCode = fallbackCountry;
   }
 
   // 3. Route. The reverse answer wins over isInUS; "no country" (open
@@ -193,7 +205,7 @@ export async function handleGetAlerts(
     return handleNoaaAlerts(resolved, noaaService, active_only, detail);
   }
 
-  // 3b. National CAP feeds (India, the Philippines, Indonesia): keyless
+  // 3b. National CAP feeds (India, the Philippines, Indonesia, Mexico): keyless
   //     jurisdictional authorities, so they sit ahead of Google exactly as
   //     NOAA/ECCC/MeteoAlarm do. Unlike Europe these carry polygon geometry,
   //     so warnings are matched to the requested point.
@@ -585,7 +597,7 @@ async function handleMeteoAlarmAlerts(
 }
 
 /**
- * National CAP renderer (India, the Philippines, Indonesia) — the fifth
+ * National CAP renderer (India, the Philippines, Indonesia, Mexico) — the fifth
  * CAP-shaped renderer, built from the same helpers as the MeteoAlarm and
  * Google ones rather than forking them.
  *
@@ -612,6 +624,10 @@ async function handleNationalCapAlerts(
   // Prose needs the article ("in the Philippines"); the header does not.
   const countryPhrase = withArticle(countryName);
   const publisher = feed?.publisher ?? countryName;
+  // A windowed feed (SMN) drops provably old index entries before the item cap,
+  // so a trim cut the first 200 entries *within the window*, not of the feed as
+  // published. An unwindowed feed (IN, PH, ID) keeps its original copy.
+  const windowed = hasIndexWindow(feed);
 
   const { warnings, unavailableCount, indexTrimmed } =
     await nationalCapService.getWarnings(countryCode);
@@ -659,7 +675,9 @@ async function handleNationalCapAlerts(
   }
 
   if (indexTrimmed) {
-    output += `*Note: the ${publisher} feed listed more than 200 alerts; only the first 200 were checked.*\n\n`;
+    output += windowed
+      ? `*Note: the ${publisher} feed listed more than 200 alerts within the index window; only the first 200 entries within the index window were checked.*\n\n`
+      : `*Note: the ${publisher} feed listed more than 200 alerts; only the first 200 were checked.*\n\n`;
   }
   if (unavailableCount > 0) {
     output += `⚠️ *${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} in the ${publisher} feed `;
@@ -680,7 +698,7 @@ async function handleNationalCapAlerts(
     // One closing sentence carries both reasons when the index was also
     // trimmed, rather than two lines that restate each other.
     output += indexTrimmed
-      ? `The ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read and alerts beyond the first ${MAX_INDEX_ITEMS} in the feed were not checked, so this is not a full all-clear.*\n\n`
+      ? `The ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read and alerts beyond the first ${MAX_INDEX_ITEMS} ${windowed ? 'entries within the index window' : 'in the feed'} were not checked, so this is not a full all-clear.*\n\n`
       : `The ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read, so this is not a full all-clear.*\n\n`;
   } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
     // A trimmed index with nothing covering this point. The alerts past the
@@ -690,8 +708,10 @@ async function handleNationalCapAlerts(
     // Its own sentence: the unavailable one above would print a zero count.
     output += `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
     output += warnings.length > 0
-      ? `*Checked against ${publisher}'s public CAP feed — ${warnings.length} active warning${warnings.length > 1 ? 's' : ''} elsewhere in ${countryPhrase}; alerts beyond the first ${MAX_INDEX_ITEMS} in the feed were not checked.*\n\n`
-      : `*Checked against ${publisher}'s public CAP feed — no active warnings among the first ${MAX_INDEX_ITEMS} alerts; the rest of the feed was not checked.*\n\n`;
+      ? `*Checked against ${publisher}'s public CAP feed — ${warnings.length} active warning${warnings.length > 1 ? 's' : ''} elsewhere in ${countryPhrase}; alerts beyond the first ${MAX_INDEX_ITEMS} ${windowed ? 'entries within the index window' : 'in the feed'} were not checked.*\n\n`
+      : windowed
+        ? `*Checked against ${publisher}'s public CAP feed — no active warnings among the first ${MAX_INDEX_ITEMS} entries within the index window; the rest of the window was not checked.*\n\n`
+        : `*Checked against ${publisher}'s public CAP feed — no active warnings among the first ${MAX_INDEX_ITEMS} alerts; the rest of the feed was not checked.*\n\n`;
   } else if (matched.length === 0 && countryLevel.length === 0) {
     // Honest empty: the whole feed was read (untrimmed, nothing unavailable),
     // nothing covers this point. The
@@ -1701,7 +1721,7 @@ function notCoveredResult(
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;
-  output += `the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and `;
+  output += `Mexico (SMN-CONAGUA), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and `;
   output += `India (NDMA SACHET), matched at country level; and Japan (JMA), `;
   output += `matched to your point by warning area.\n`;
 
