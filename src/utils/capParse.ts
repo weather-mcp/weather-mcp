@@ -239,15 +239,24 @@ function isoDatePartRoundTrips(text: string): boolean {
  * returning `[]`: a silent empty list on safety data is a fabricated
  * all-clear. A recognised envelope with no `item`/`entry` array is an
  * honest empty and returns normally.
+ *
+ * `strict` (opt-in, per feed) applies the checked-member rules of a windowed
+ * Atom index (`parseCheckedMembers`) to an unwindowed Atom index and to RSS:
+ * an envelope-level `error` element throws, an envelope with no member list
+ * must carry provider metadata or throw, and a present non-object member is
+ * kept as an empty entry so `normalizeIndexEntries` counts it unavailable.
+ * It is independent of the age window. Without it, and without a window, the
+ * parse is unchanged.
  */
 export function parseCapIndex(
   xml: string,
   kind: 'rss' | 'atom',
-  options: { notBeforeMs?: number; maxBytes?: number } = {}
+  options: { notBeforeMs?: number; maxBytes?: number; strict?: boolean } = {}
 ): { entries: CapIndexEntry[]; trimmed: boolean } {
   const parsed = parseXml(xml, options.maxBytes);
   const notBeforeMs = options.notBeforeMs;
   const windowed = typeof notBeforeMs === 'number' && Number.isFinite(notBeforeMs);
+  const strict = options.strict === true;
   /**
    * The age window drops an index item only when its stamp parses to a finite
    * instant strictly before `notBeforeMs`. A missing, non-string or unreadable
@@ -285,16 +294,18 @@ export function parseCapIndex(
     if (!isPlainObject(rss.channel)) {
       throw new Error('Alert feed index has an unexpected shape');
     }
+    if (strict) {
+      // A channel-level (or rss-level) error element is a status body, not a quiet feed (G4).
+      if ('error' in rss || 'error' in rss.channel) {
+        throw new Error('Alert feed index has an unexpected shape');
+      }
+      return parseCheckedMembers(rss.channel, 'item', hasRssChannelMetadata, rssIndexEntry, inWindow);
+    }
     const rawItems = Array.isArray(rss.channel.item)
       ? rss.channel.item.filter(isPlainObject).filter(item => inWindow(item.pubDate))
       : [];
     const { items, trimmed } = capIndexItems(rawItems);
-    const entries: CapIndexEntry[] = items.map(item => ({
-      identifier: textValue(item.guid),
-      documentUrl: firstLinkText(item.link),
-      published: asString(item.pubDate),
-      author: asString(item.author)
-    }));
+    const entries: CapIndexEntry[] = items.map(rssIndexEntry);
     return { entries, trimmed };
   }
 
@@ -302,23 +313,38 @@ export function parseCapIndex(
     throw new Error('Alert feed index has an unexpected shape');
   }
   const feed = parsed.feed;
-  // A windowed feed (Mexico) must not read a feed-level error element as an
+  // A windowed (Mexico) or strict feed must not read a feed-level error element as an
   // empty list: a maintenance envelope would render an all-clear (G4).
-  if (windowed && 'error' in feed) {
+  if ((windowed || strict) && 'error' in feed) {
     throw new Error('Alert feed index has an unexpected shape');
   }
-  if (windowed) {
-    return parseWindowedAtomEntries(feed, inWindow);
+  if (windowed || strict) {
+    return parseCheckedMembers(feed, 'entry', hasAtomFeedMetadata, atomIndexEntry, inWindow);
   }
   const rawEntries = Array.isArray(feed.entry) ? feed.entry.filter(isPlainObject) : [];
   const { items, trimmed } = capIndexItems(rawEntries);
-  const entries: CapIndexEntry[] = items.map(entry => ({
+  const entries: CapIndexEntry[] = items.map(atomIndexEntry);
+  return { entries, trimmed };
+}
+
+/** One RSS `item` as an index entry, by field name. */
+function rssIndexEntry(item: RawRecord): CapIndexEntry {
+  return {
+    identifier: textValue(item.guid),
+    documentUrl: firstLinkText(item.link),
+    published: asString(item.pubDate),
+    author: asString(item.author)
+  };
+}
+
+/** One Atom `entry` as an index entry, by field name. */
+function atomIndexEntry(entry: RawRecord): CapIndexEntry {
+  return {
     identifier: textValue(entry.id),
     documentUrl: preferredAtomLink(entry.link),
     published: asString(entry.updated),
     author: atomAuthor(entry.author)
-  }));
-  return { entries, trimmed };
+  };
 }
 
 /** Whether a feed-level Atom element carries non-empty text. */
@@ -327,39 +353,45 @@ function hasFeedText(value: unknown): boolean {
   return text !== undefined && text.trim() !== '';
 }
 
+/** Atom feed metadata: `id`, `updated` or `title` text (the live SMN feed carries `updated`; IDEAM all three). */
+function hasAtomFeedMetadata(feed: RawRecord): boolean {
+  return hasFeedText(feed.id) || hasFeedText(feed.updated) || hasFeedText(feed.title);
+}
+
+/** RSS channel metadata: `title` or `link` text (the live NCM and MetService channels carry both). */
+function hasRssChannelMetadata(channel: RawRecord): boolean {
+  return hasFeedText(channel.title) || hasFeedText(firstLinkText(channel.link));
+}
+
 /**
- * The windowed (Mexico) Atom entry list. Two shapes that would otherwise read as an honest empty
- * are refused or counted, so neither renders an all-clear (G4):
- * - An envelope with no `entry` member is a quiet feed only when it carries Atom feed metadata
- *   (`id`, `updated` or `title` text; the live SMN feed carries `updated`). A bare envelope, such
- *   as a maintenance status, throws.
- * - A present `entry` member that is not an element object (`<entry/>`, text) becomes an empty
- *   index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops it and
- *   counts it unavailable.
+ * The checked member list of a windowed (Mexico) or strict index, Atom `entry` or RSS `item`.
+ * Two shapes that would otherwise read as an honest empty are refused or counted, so neither
+ * renders an all-clear (G4):
+ * - An envelope with no member element is a quiet feed only when it carries provider metadata
+ *   (`hasMetadata`). A bare envelope, such as a maintenance status, throws.
+ * - A present member that is not an element object (`<entry/>`, `<item/>`, text) becomes an
+ *   empty index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops
+ *   it and counts it unavailable.
  */
-function parseWindowedAtomEntries(
-  feed: RawRecord,
+function parseCheckedMembers(
+  envelope: RawRecord,
+  memberKey: 'entry' | 'item',
+  hasMetadata: (envelope: RawRecord) => boolean,
+  toEntry: (member: RawRecord) => CapIndexEntry,
   inWindow: (stamp: unknown) => boolean
 ): { entries: CapIndexEntry[]; trimmed: boolean } {
-  if (!('entry' in feed)) {
-    if (!hasFeedText(feed.id) && !hasFeedText(feed.updated) && !hasFeedText(feed.title)) {
+  if (!(memberKey in envelope)) {
+    if (!hasMetadata(envelope)) {
       throw new Error('Alert feed index has an unexpected shape');
     }
     return { entries: [], trimmed: false };
   }
-  const members: unknown[] = Array.isArray(feed.entry) ? feed.entry : [feed.entry];
-  const rawEntries = members.filter(entry => !isPlainObject(entry) || inWindow(entry.updated));
+  const stampKey = memberKey === 'entry' ? 'updated' : 'pubDate';
+  const value = envelope[memberKey];
+  const members: unknown[] = Array.isArray(value) ? value : [value];
+  const rawEntries = members.filter(member => !isPlainObject(member) || inWindow(member[stampKey]));
   const { items, trimmed } = capIndexItems(rawEntries);
-  const entries: CapIndexEntry[] = items.map(entry =>
-    isPlainObject(entry)
-      ? {
-          identifier: textValue(entry.id),
-          documentUrl: preferredAtomLink(entry.link),
-          published: asString(entry.updated),
-          author: atomAuthor(entry.author)
-        }
-      : {}
-  );
+  const entries: CapIndexEntry[] = items.map(member => (isPlainObject(member) ? toEntry(member) : {}));
   return { entries, trimmed };
 }
 

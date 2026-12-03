@@ -228,6 +228,14 @@ export interface NationalCapFeed {
    * raised `maxDocumentBytes`, so raw text in flight stays bounded.
    */
   documentFetchConcurrency?: number;
+  /**
+   * Opt-in strict index shape, independent of `indexMaxAgeDays`. When `true`, an envelope-level
+   * `error` element throws; an index with no `entry`/`item` element must carry provider metadata
+   * (Atom feed `id`/`updated`/`title`, RSS channel `title`/`link`) or throw; and a present member
+   * that is not an element (`<entry/>`, `<item/>`, text) is counted unavailable rather than
+   * dropped. Default: off, so an existing feed parses exactly as before.
+   */
+  strictIndexShape?: boolean;
 }
 
 /** Result of fetching and parsing a national CAP feed. */

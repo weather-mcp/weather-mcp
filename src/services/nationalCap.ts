@@ -55,6 +55,10 @@
  * expired by its own stamp, not unread, so it is never counted unavailable.
  * A feed may also set `maxPointsPerRing` and `maxDocumentBytes`; with neither
  * set (IN, PH, ID) the parse and the request config are exactly the defaults.
+ * A feed may set `strictIndexShape: true`, independent of the window: the index
+ * parse then refuses an envelope-level `error` element and a member-less
+ * envelope with no provider metadata, and counts a non-element member
+ * (`<entry/>`, `<item/>`) unavailable rather than dropping it (G4).
  *
  * **Per-feed fan-out.** A feed may set `documentFetchConcurrency`, the number
  * of document and linked-polygon fetches one refresh runs at once (default 6).
@@ -393,15 +397,16 @@ export class NationalCapService {
 
   /**
    * The parse options for a feed's index: the lower bound of its age window, read from the injected
-   * clock, and its size bound. A feed with no positive finite `indexMaxAgeDays` has no window, and
-   * one with no `maxDocumentBytes` gets the parser's default, so IN/PH/ID parse exactly as before.
+   * clock, its size bound, and whether its index shape is strict. A feed with no positive finite
+   * `indexMaxAgeDays` has no window, one with no `maxDocumentBytes` gets the parser's default, and
+   * one without `strictIndexShape: true` is not strict, so IN/PH/ID/MX parse exactly as before.
    * Synchronous: callers compute it after the index `await` and pass it straight to `parseCapIndex`.
    */
-  private indexOptions(feed: NationalCapFeed): { notBeforeMs?: number; maxBytes?: number } {
+  private indexOptions(feed: NationalCapFeed): { notBeforeMs?: number; maxBytes?: number; strict?: boolean } {
     const notBeforeMs = hasIndexWindow(feed)
       ? this.now().getTime() - (feed.indexMaxAgeDays as number) * DAY_MS
       : undefined;
-    return { notBeforeMs, maxBytes: feed.maxDocumentBytes };
+    return { notBeforeMs, maxBytes: feed.maxDocumentBytes, strict: feed.strictIndexShape === true };
   }
 
   /**
