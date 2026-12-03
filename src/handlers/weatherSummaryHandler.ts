@@ -19,7 +19,13 @@ import { NominatimService } from '../services/nominatim.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
 import { resolveLocationAsync, formatLocationLine } from '../utils/locationResolver.js';
-import { validateDetail, validateForecastDays, DetailLevel } from '../utils/validation.js';
+import {
+  validateDetail,
+  validateForecastDays,
+  validateSource,
+  SUMMARY_SOURCES,
+  DetailLevel
+} from '../utils/validation.js';
 import { UnitArgs } from '../utils/unitPreferences.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
@@ -40,15 +46,6 @@ export type SummarySection = 'current' | 'forecast' | 'alerts' | 'air_quality' |
 
 const VALID_SECTIONS: SummarySection[] = ['current', 'forecast', 'alerts', 'air_quality', 'lightning'];
 const DEFAULT_SECTIONS: SummarySection[] = ['current', 'forecast', 'alerts'];
-
-/**
- * Sources the summary accepts for its current and forecast sections. `metar`
- * is deliberately absent: the forecast handler has no METAR arm, so a METAR
- * current section would silently pair with an Open-Meteo forecast.
- */
-type SummarySource = 'auto' | 'noaa' | 'openmeteo';
-
-const VALID_SOURCES: SummarySource[] = ['auto', 'noaa', 'openmeteo'];
 
 /**
  * The unit keys the summary declares and forwards. They mirror
@@ -105,26 +102,6 @@ function validateInclude(value: unknown): SummarySection[] {
 
   // Empty array falls back to the default set rather than producing an empty report
   return sections.length > 0 ? sections : DEFAULT_SECTIONS;
-}
-
-/**
- * Validate the optional `source`. Absent stays absent (not `'auto'`): both
- * sub-handlers apply their own `|| 'auto'`, so forwarding nothing keeps the
- * default path identical by construction. `metar` and any other value are
- * refused before any upstream call.
- */
-function validateSummarySource(value: unknown): SummarySource | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-
-  if (typeof value === 'string' && VALID_SOURCES.includes(value as SummarySource)) {
-    return value as SummarySource;
-  }
-
-  throw new Error(
-    `Invalid source "${String(value)}". Valid sources for get_weather_summary: ${VALID_SOURCES.join(', ')}.`
-  );
 }
 
 /**
@@ -185,8 +162,10 @@ export async function handleGetWeatherSummary(
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;
 
   // First, before resolveLocationAsync: a `city_name` is geocoded there, which
-  // is itself an upstream call, and a refused source must cost none.
-  const source = validateSummarySource(typedArgs.source);
+  // is itself an upstream call, and a refused source must cost none. Absent
+  // stays absent: both sub-handlers apply their own default. `metar` is
+  // deliberately not allowed (the forecast has no METAR arm).
+  const source = validateSource(typedArgs.source, SUMMARY_SOURCES, 'get_weather_summary');
 
   // Resolve location once; sub-handlers receive the resolved coordinates so they
   // never re-geocode (coordinates take precedence in resolveLocationAsync).

@@ -6,6 +6,51 @@
 import { FormatConstants } from '../config/displayThresholds.js';
 
 /**
+ * Allowed `source` values, one tuple per tool. Each tuple is read by the
+ * handler's validateSource call and by the tool's schema `enum`, so the two
+ * cannot drift. Order is the schema's order (tools-list-budget pins it).
+ * They live here, not beside the schema, because the handlers import them and
+ * the server module imports every handler.
+ */
+export const FORECAST_SOURCES = ['auto', 'noaa', 'openmeteo'] as const;
+export const CURRENT_CONDITIONS_SOURCES = ['auto', 'noaa', 'openmeteo', 'metar'] as const;
+export const SUMMARY_SOURCES = ['auto', 'noaa', 'openmeteo'] as const;
+export const RIVER_SOURCES = ['auto', 'noaa', 'openmeteo', 'ea'] as const;
+export const WILDFIRE_SOURCES = ['auto', 'nifc', 'firms'] as const;
+
+/**
+ * Validate the optional `source` against a tool's allowed values.
+ * Absent stays absent (the handler applies its own default). Anything else not
+ * in the list, `""` and `null` included, is refused. Exact match: no case
+ * folding, no trim. The error never stringifies an object.
+ * @throws {Error} If the value is not undefined and not an allowed string
+ */
+export function validateSource<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  tool: string
+): T | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    const match = allowed.find(candidate => candidate === value);
+    if (match !== undefined) {
+      return match;
+    }
+  }
+
+  const shown =
+    value === null
+      ? 'null'
+      : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+        ? String(value)
+        : `[${typeof value}]`;
+  throw new Error(`Invalid source "${shown}". Valid sources for ${tool}: ${allowed.join(', ')}.`);
+}
+
+/**
  * Validate that latitude is a valid number within range
  * @param lat - Latitude value to validate
  * @throws {Error} If latitude is invalid
