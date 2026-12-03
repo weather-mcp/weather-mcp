@@ -213,6 +213,25 @@ function atomAuthor(value: unknown): string | undefined {
 }
 
 /**
+ * Whether an ISO-like stamp's leading `YYYY-MM-DD` names a real calendar date. The digits are
+ * rebuilt as a UTC midnight and read back, so the stamp's own offset never enters the check.
+ * A stamp with no ISO date prefix (RFC 822) is not this check's concern and passes.
+ */
+function isoDatePartRoundTrips(text: string): boolean {
+  const match = /^\s*(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (!match) {
+    return true;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const rebuilt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    rebuilt.getUTCFullYear() === year && rebuilt.getUTCMonth() === month - 1 && rebuilt.getUTCDate() === day
+  );
+}
+
+/**
  * Parse a CAP feed index (RSS or Atom) into flat entries, by field name
  * only. Root/envelope checks require an **exact** root↔kind pairing and a
  * non-null envelope object — an rss-configured feed that returns Atom (or
@@ -244,6 +263,11 @@ export function parseCapIndex(
     }
     const text = asString(stamp);
     if (text === undefined) {
+      return true;
+    }
+    // `Date.parse` repairs an impossible calendar date (`2026-09-31` reads as October 1), so an
+    // ISO-like stamp whose date part does not round-trip is unreadable, and kept.
+    if (!isoDatePartRoundTrips(text)) {
       return true;
     }
     const ms = Date.parse(text);
@@ -283,9 +307,10 @@ export function parseCapIndex(
   if (windowed && 'error' in feed) {
     throw new Error('Alert feed index has an unexpected shape');
   }
-  const rawEntries = Array.isArray(feed.entry)
-    ? feed.entry.filter(isPlainObject).filter(entry => inWindow(entry.updated))
-    : [];
+  if (windowed) {
+    return parseWindowedAtomEntries(feed, inWindow);
+  }
+  const rawEntries = Array.isArray(feed.entry) ? feed.entry.filter(isPlainObject) : [];
   const { items, trimmed } = capIndexItems(rawEntries);
   const entries: CapIndexEntry[] = items.map(entry => ({
     identifier: textValue(entry.id),
@@ -293,6 +318,48 @@ export function parseCapIndex(
     published: asString(entry.updated),
     author: atomAuthor(entry.author)
   }));
+  return { entries, trimmed };
+}
+
+/** Whether a feed-level Atom element carries non-empty text. */
+function hasFeedText(value: unknown): boolean {
+  const text = textValue(value);
+  return text !== undefined && text.trim() !== '';
+}
+
+/**
+ * The windowed (Mexico) Atom entry list. Two shapes that would otherwise read as an honest empty
+ * are refused or counted, so neither renders an all-clear (G4):
+ * - An envelope with no `entry` member is a quiet feed only when it carries Atom feed metadata
+ *   (`id`, `updated` or `title` text; the live SMN feed carries `updated`). A bare envelope, such
+ *   as a maintenance status, throws.
+ * - A present `entry` member that is not an element object (`<entry/>`, text) becomes an empty
+ *   index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops it and
+ *   counts it unavailable.
+ */
+function parseWindowedAtomEntries(
+  feed: RawRecord,
+  inWindow: (stamp: unknown) => boolean
+): { entries: CapIndexEntry[]; trimmed: boolean } {
+  if (!('entry' in feed)) {
+    if (!hasFeedText(feed.id) && !hasFeedText(feed.updated) && !hasFeedText(feed.title)) {
+      throw new Error('Alert feed index has an unexpected shape');
+    }
+    return { entries: [], trimmed: false };
+  }
+  const members: unknown[] = Array.isArray(feed.entry) ? feed.entry : [feed.entry];
+  const rawEntries = members.filter(entry => !isPlainObject(entry) || inWindow(entry.updated));
+  const { items, trimmed } = capIndexItems(rawEntries);
+  const entries: CapIndexEntry[] = items.map(entry =>
+    isPlainObject(entry)
+      ? {
+          identifier: textValue(entry.id),
+          documentUrl: preferredAtomLink(entry.link),
+          published: asString(entry.updated),
+          author: atomAuthor(entry.author)
+        }
+      : {}
+  );
   return { entries, trimmed };
 }
 

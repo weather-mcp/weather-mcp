@@ -3,6 +3,7 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_POINTS_PER_RING,
   flattenCapAlert,
+  normalizeIndexEntries,
   parseCapDocument,
   parseCapIndex,
   parseCapPolygon,
@@ -237,5 +238,97 @@ describe('per-feed size bound', () => {
     const xml = `<?xml version="1.0"?><alert><note>${pad}</note><polygon>${ringText(5)}</polygon></alert>`;
     expect(parsePolygonDocument(xml, undefined, 4_000_000).rings).toHaveLength(1);
     expect(() => parsePolygonDocument(xml)).toThrow('CAP document too large');
+  });
+});
+
+describe('windowed Atom envelope and entry acceptance (diff review D1)', () => {
+  const ATOM_OPEN = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">';
+
+  it('throws on an entry-less windowed envelope with no feed metadata', () => {
+    const xml = `${ATOM_OPEN}<status>maintenance</status></feed>`;
+    expect(() => parseCapIndex(xml, 'atom', { notBeforeMs: NOT_BEFORE })).toThrow(
+      'Alert feed index has an unexpected shape'
+    );
+    const blank = `${ATOM_OPEN}<id> </id><updated></updated><status>maintenance</status></feed>`;
+    expect(() => parseCapIndex(blank, 'atom', { notBeforeMs: NOT_BEFORE })).toThrow(
+      'Alert feed index has an unexpected shape'
+    );
+  });
+
+  it('returns an honest empty for a quiet feed with the live SMN metadata', () => {
+    const quiet = `${ATOM_OPEN}<id>smn</id><updated>2026-12-03T05:00:00-06:00</updated></feed>`;
+    expect(parseCapIndex(quiet, 'atom', { notBeforeMs: NOT_BEFORE })).toEqual({ entries: [], trimmed: false });
+    const updatedOnly = `${ATOM_OPEN}<updated>2026-12-03T05:00:00-06:00</updated></feed>`;
+    expect(parseCapIndex(updatedOnly, 'atom', { notBeforeMs: NOT_BEFORE })).toEqual({
+      entries: [],
+      trimmed: false
+    });
+  });
+
+  it('returns an honest empty for a feed whose entries are all old', () => {
+    const xml = `${ATOM_OPEN}<id>smn</id><updated>2026-12-03T05:00:00-06:00</updated>${atomEntry(
+      1,
+      '2020-01-01T00:00:00Z'
+    )}</feed>`;
+    expect(parseCapIndex(xml, 'atom', { notBeforeMs: NOT_BEFORE })).toEqual({ entries: [], trimmed: false });
+  });
+
+  it('counts an empty or text entry member unavailable rather than letting it vanish', () => {
+    const xml =
+      `${ATOM_OPEN}<id>smn</id><updated>2026-12-03T05:00:00-06:00</updated>` +
+      `<entry/><entry>text</entry>${atomEntry(3, atomStamp(NOW - 3_600_000))}${atomEntry(4, '2020-01-01T00:00:00Z')}</feed>`;
+    const result = parseCapIndex(xml, 'atom', { notBeforeMs: NOT_BEFORE });
+    expect(result.entries).toHaveLength(3);
+    const normalized = normalizeIndexEntries(result.entries);
+    expect(normalized.dropped).toBe(2);
+    expect(normalized.entries.map(e => e.identifier)).toEqual(['https://example.test/cap/3.xml']);
+  });
+
+  it('counts a lone empty entry unavailable', () => {
+    const xml = `${ATOM_OPEN}<title>SMN</title><id>smn</id><updated>2026-12-03T05:00:00-06:00</updated><entry/></feed>`;
+    const result = parseCapIndex(xml, 'atom', { notBeforeMs: NOT_BEFORE });
+    expect(normalizeIndexEntries(result.entries)).toEqual({ entries: [], dropped: 1 });
+  });
+
+  it('leaves the unwindowed Atom envelope and entry paths unchanged', () => {
+    expect(parseCapIndex(`${ATOM_OPEN}<status>maintenance</status></feed>`, 'atom')).toEqual({
+      entries: [],
+      trimmed: false
+    });
+    expect(parseCapIndex(`${ATOM_OPEN}<id>x</id><entry/><entry>text</entry></feed>`, 'atom')).toEqual({
+      entries: [],
+      trimmed: false
+    });
+  });
+});
+
+describe('windowed stamp calendar check (diff review D2)', () => {
+  it('keeps an impossible calendar date even when the repaired instant would be old', () => {
+    expect(Number.isFinite(Date.parse('2026-09-31T00:00:00-06:00'))).toBe(true);
+    const xml = atomIndex([
+      atomEntry(1, '2026-09-31T00:00:00-06:00'),
+      atomEntry(2, '2026-02-29T23:00:00-06:00'),
+      atomEntry(3, '2026-09-30T00:00:00-06:00')
+    ]);
+    const result = parseCapIndex(xml, 'atom', { notBeforeMs: NOT_BEFORE });
+    expect(result.entries.map(e => e.identifier)).toEqual([
+      'https://example.test/cap/1.xml',
+      'https://example.test/cap/2.xml'
+    ]);
+  });
+
+  it('still drops a valid old date whose offset carries it into the next UTC day', () => {
+    // 2026-09-30T23:00-06:00 is 2026-10-01T05:00Z: a real date, so the offset must not make it unreadable.
+    const xml = atomIndex([atomEntry(1, '2026-09-30T23:00:00-06:00'), atomEntry(2, '2024-02-29T12:00:00Z')]);
+    expect(parseCapIndex(xml, 'atom', { notBeforeMs: NOT_BEFORE }).entries).toEqual([]);
+  });
+
+  it('keeps windowing RFC 822 stamps', () => {
+    const xml =
+      '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>' +
+      '<item><guid>old</guid><link>https://example.test/1.xml</link><pubDate>Wed, 30 Sep 2026 12:00:00 GMT</pubDate></item>' +
+      '<item><guid>new</guid><link>https://example.test/2.xml</link><pubDate>Wed, 02 Dec 2026 12:00:00 -0600</pubDate></item>' +
+      '</channel></rss>';
+    expect(parseCapIndex(xml, 'rss', { notBeforeMs: NOT_BEFORE }).entries.map(e => e.identifier)).toEqual(['new']);
   });
 });
