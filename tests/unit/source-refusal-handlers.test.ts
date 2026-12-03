@@ -151,13 +151,14 @@ describe('get_forecast refuses an unknown source before any request', () => {
     expect(calls).toEqual([]);
   });
 
-  it('lets an allowed source through to its route (source "noaa" reaches NOAA)', async () => {
-    const outcome = await forecastCall({ source: 'noaa', latitude: 47.6, longitude: -122.3 }).catch(
+  it('lets an allowed source through to the route auto would not pick at Seattle (source "openmeteo" reaches openMeteo)', async () => {
+    const outcome = await forecastCall({ source: 'openmeteo', latitude: 47.6, longitude: -122.3 }).catch(
       (error: unknown) => error
     );
     expect(String(outcome)).not.toContain('Invalid source');
-    expect(calls.some(call => call.startsWith('noaa.'))).toBe(true);
-    expect(calls.some(call => call.startsWith('openMeteo.'))).toBe(false);
+    expect(calls.some(call => call.startsWith('openMeteo.'))).toBe(true);
+    // noaa.getAlerts is the critical-alert banner, gated on the location and not the source.
+    expect(calls.some(call => call.startsWith('noaa.') && call !== 'noaa.getAlerts')).toBe(false);
     expect(geocode).not.toHaveBeenCalled();
   });
 });
@@ -173,13 +174,14 @@ describe('get_current_conditions refuses an unknown source before any request', 
     expect(calls).toEqual([]);
   });
 
-  it('lets an allowed source through to its route (source "noaa" reaches NOAA)', async () => {
-    const outcome = await currentCall({ source: 'noaa', latitude: 47.6, longitude: -122.3 }).catch(
+  it('lets an allowed source through to the route auto would not pick at Seattle (source "openmeteo" reaches openMeteo)', async () => {
+    const outcome = await currentCall({ source: 'openmeteo', latitude: 47.6, longitude: -122.3 }).catch(
       (error: unknown) => error
     );
     expect(String(outcome)).not.toContain('Invalid source');
-    expect(calls.some(call => call.startsWith('noaa.'))).toBe(true);
-    expect(calls.some(call => call.startsWith('openMeteo.'))).toBe(false);
+    expect(calls.some(call => call.startsWith('openMeteo.'))).toBe(true);
+    // noaa.getAlerts is the critical-alert banner, gated on the location and not the source.
+    expect(calls.some(call => call.startsWith('noaa.') && call !== 'noaa.getAlerts')).toBe(false);
     expect(geocode).not.toHaveBeenCalled();
   });
 });
@@ -193,13 +195,13 @@ describe('get_river_conditions refuses an unknown source before any request', ()
     expect(calls).toEqual([]);
   });
 
-  it('lets an allowed source through to its route (source "noaa" reaches NOAA)', async () => {
-    const outcome = await riverCall({ source: 'noaa', latitude: 47.6, longitude: -122.3 }).catch(
+  it('lets an allowed source through to the route auto would not pick at Seattle (source "openmeteo" reaches openMeteo)', async () => {
+    const outcome = await riverCall({ source: 'openmeteo', latitude: 47.6, longitude: -122.3 }).catch(
       (error: unknown) => error
     );
     expect(String(outcome)).not.toContain('Invalid source');
-    expect(calls.some(call => call.startsWith('noaa.'))).toBe(true);
-    expect(calls.some(call => call.startsWith('openMeteo.'))).toBe(false);
+    expect(calls.some(call => call.startsWith('openMeteo.'))).toBe(true);
+    expect(calls.some(call => call.startsWith('noaa.'))).toBe(false);
     expect(geocode).not.toHaveBeenCalled();
   });
 });
@@ -213,13 +215,13 @@ describe('get_wildfire_info refuses an unknown source before any request', () =>
     expect(calls).toEqual([]);
   });
 
-  it('lets an allowed source through to its route (source "nifc" reaches NIFC)', async () => {
-    const outcome = await wildfireCall({ source: 'nifc', latitude: 47.6, longitude: -122.3 }).catch(
+  it('lets an allowed source through to the route auto would not pick at Seattle (source "firms" reaches firms)', async () => {
+    const outcome = await wildfireCall({ source: 'firms', latitude: 47.6, longitude: -122.3 }).catch(
       (error: unknown) => error
     );
     expect(String(outcome)).not.toContain('Invalid source');
-    expect(calls.some(call => call.startsWith('nifc.'))).toBe(true);
-    expect(calls.some(call => call.startsWith('firms.'))).toBe(false);
+    expect(calls.some(call => call.startsWith('firms.'))).toBe(true);
+    expect(calls.some(call => call.startsWith('nifc.'))).toBe(false);
     expect(geocode).not.toHaveBeenCalled();
   });
 });
