@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-03
+
 Mexico's official weather warnings were not available without a key: a point in Mexico answered "not yet available", or, with a Google key, came from Google. Mexico's national weather service (SMN, part of CONAGUA) publishes its warnings as an open CAP feed, and this release reads it directly, so 130 million people gain keyless official alerts matched to the exact warning area.
 
 ### Added
@@ -3160,7 +3162,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.55.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.56.0...HEAD
+[1.56.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.55.0...v1.56.0
 [1.55.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.18...v1.55.0
 [1.54.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...v1.54.18
 [1.54.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.16...v1.54.17
