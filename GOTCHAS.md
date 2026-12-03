@@ -8753,6 +8753,27 @@ resolves to. A decision that lists neighbours' codes is not. Related: [G53], [G4
 
 ---
 
+## G208 — A bounding-box query with a page limit returns the upstream's first N rows, not the nearest N
+
+**Found:** 2026-12-03, canada-river-gauges test drive (fixed `71ebea6`). **Trigger:** a "nearest stations" feature
+that asks an OGC API / ArcGIS / similar endpoint for a box around the point with `limit=N` and no distance order.
+
+The ECCC station request asked for the box around a 25-500 km circle with `limit=100`. When the box held more than
+100 stations, GeoMet returned its own first 100, in its own order. The handler then sorted those by distance and
+named the nearest of them. Toronto at 150 km read "Found 87" of 209 matches, and its first station was 47 km
+away while the true nearest was 4 km. The count even fell as the radius grew. Every unit test passed, because each
+fixture held fewer rows than the limit. [G8] (count before the cap) did not catch it, because the cap was upstream.
+
+**Rule:** a nearest-N selection must see every candidate. Fetch the whole list and cache it whole when it is small
+enough (ECCC: 2,627 stations, 654 KB with `properties=`, one request per 24 h; the SNOTEL pattern), or page until
+`numberMatched` is reached. If the list is still incomplete, name no station and give no count. Pin it with a
+fixture whose true nearest sits past row N in upstream order. Two related lessons from the same diff review:
+the request's own filter (`STATION_NUMBER=`) does not prove which station a returned row belongs to, so check
+the row's id against the one requested; and the paging axis must be tested at the radius the schema allows, not
+only at the default. Related: [G8], [G6], [G206].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
