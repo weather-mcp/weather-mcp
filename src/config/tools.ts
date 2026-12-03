@@ -387,7 +387,11 @@ export const PRESETS = TOOL_PRESETS;
  * from 36,000 to 37,000 on purpose, leaving 346 bytes of headroom. Re-measured 2026-12-03 on
  * the built dist with get_river_conditions' Canada hydrometric path (plan-canada-river-gauges): basic 14,634
  * and standard 23,385 unchanged (neither preset carries the tool), full 37,025 (`all` the same).
- * `full` raised from 37,000 to 38,000 on purpose, leaving 975 bytes of headroom.
+ * `full` raised from 37,000 to 38,000 on purpose, leaving 975 bytes of headroom. Re-measured 2026-12-03 on the built dist with
+ * get_marine_conditions' modelled tide and sea surface temperature clause
+ * (plan-marine-modelled-tide-sst): basic 14,634 and standard 23,385 unchanged (neither
+ * preset carries the tool), full 37,118 (`all` the same). Budgets unchanged: `full` keeps
+ * 882 bytes of headroom under 38,000.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
