@@ -459,7 +459,11 @@ function readValidTime(value: unknown): number | undefined {
  *    result `incomplete` / `failed-pull` (that reason outranks `empty-pull`
  *    and `forecast-hour`), and an all-empty answer beside a failure is
  *    `incomplete` / `failed-pull`, not `empty-feed`. Every status carries
- *    `failedHours` when a pull failed.
+ *    `failedHours` when a pull failed. When the answered items name exactly
+ *    one cycle, a failed hour's snapshot is placed at cycle + `forecastHour`
+ *    hours and takes part in choosing `T_cur` and `T_next` (never the latest
+ *    snapshot), so a failed pull that held the current snapshot gives
+ *    `incomplete`, not `stale`.
  *
  * `LINE` items (freezing-level contours) are skipped and never untestable. An
  * item whose `validTime` is unreadable (or carries no zone) cannot be placed
@@ -542,6 +546,20 @@ export function evaluateGAirmets(
       }
     }
     if (pullTimes.size > 1) pullHoldsTwoTimes = true;
+  }
+
+  // Rule 6: a failed hour's snapshot is placed from the one cycle the answered
+  // items name, so a failure that held the current snapshot never reads as stale.
+  if (failed && cycles.size === 1) {
+    const [cycleMs] = cycles;
+    for (const hour of failedHours) {
+      const failedMs = cycleMs + hour * 3_600_000;
+      if (failedMs <= nowMs) {
+        if (currentMs === undefined || failedMs > currentMs) currentMs = failedMs;
+      } else if (nextMs === undefined || failedMs < nextMs) {
+        nextMs = failedMs;
+      }
+    }
   }
 
   let status: GAirmetStatus;

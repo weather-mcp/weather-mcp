@@ -1371,7 +1371,7 @@ describe('get_aviation_weather — G-AIRMETs', () => {
         ].join('\n');
       // Fore 0 → 15:00Z, 3 → 18:00Z (current), 6 → 21:00Z. The current and the next snapshot are
       // read; with the current one lost, fore 0's 15:00Z is the latest valid snapshot.
-      const snapshots = { 0: ['18:00Z', '21:00Z'], 3: ['15:00Z', '21:00Z'], 6: ['18:00Z'] }[failing];
+      const snapshots = { 0: ['18:00Z', '21:00Z'], 3: ['21:00Z'], 6: ['18:00Z'] }[failing];
       const gairmetPart = part(text, '### G-AIRMETs');
       expect(gairmetPart).toBe(
         [
@@ -1441,14 +1441,14 @@ describe('get_aviation_weather — a failed G-AIRMET forecast hour', () => {
   });
 
   it('puts the failed-hour line after the stale sentence', async () => {
-    const OLD = '2026-11-28T09:00:00Z';
+    const OLD = '2026-11-28T06:00:00Z';
     const { text } = await render(
       { station: 'KJFK' },
       kjfk({ gairmets: { 0: [gairmet(0, {}, OLD)], 3: [gairmet(3, {}, OLD)], 6: unavailable() } }).service
     );
     expect(part(text, '### G-AIRMETs')).toBe(
       [
-        'The G-AIRMET feed is not current: its latest snapshot is valid 2026-11-28 12:00Z. This is not an all-clear.',
+        'The G-AIRMET feed is not current: its latest snapshot is valid 2026-11-28 09:00Z. This is not an all-clear.',
         failedLine(6),
         DOMAIN
       ].join('\n\n')
@@ -1906,4 +1906,42 @@ describe('get_aviation_weather — no station and no location', () => {
       expect(text).toContain('— server default');
     }
   );
+});
+
+// ---------------------------------------------------------------------------
+// The live cycle shape (QA gairmet-hour-failure Observation 1): fore 0/3/6 hold C, C+3h and C+6h
+// of one cycle, and in the second half of the cycle the current snapshot is fore 3's. With that
+// pull failed the answered C+6h match is listed and the part does not call the feed stale.
+// ---------------------------------------------------------------------------
+
+describe('get_aviation_weather — a failed G-AIRMET hour that held the current snapshot', () => {
+  it('fore 3 failed at C+4h30: lists the C+6h match, then the +3 line, never "not current"', async () => {
+    const over = (fore: 0 | 3 | 6) => [gairmet(fore, { coords: stringSquare(40.6, -73.8, 1) })];
+    const service = kjfk({ gairmets: { 0: over(0), 3: unavailable(), 6: over(6) } }).service;
+    const { store } = countingStore();
+    const at = () => new Date(Date.parse(BASE_CYCLE) + 4.5 * 3_600_000);
+    const result = await handleGetAviationWeather(
+      { station: 'KJFK' },
+      service,
+      store,
+      fakeGeocoder({ latitude: 0, longitude: 0, display_name: 'unused' }).geocoder,
+      at
+    );
+    const text = result.content[0].text;
+    const gairmets = part(text, '### G-AIRMETs');
+    expect(gairmets).toBe(
+      [
+        [
+          '**IFR (ceiling below 1,000 ft or visibility below 3 SM)** — G-AIRMET SIERRA',
+          '**Altitude:** surface–12,000 ft',
+          '**Snapshot valid:** 2026-11-28 21:00Z',
+          '**Due to:** CIG BLW 010/VIS BLW 3SM BR'
+        ].join('\n'),
+        `G-AIRMET forecast hour +3 could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`
+      ].join('\n\n')
+    );
+    expect(gairmets).not.toContain('not current');
+    expect(gairmets).not.toContain(GAIRMET_CATEGORICAL);
+    expect('isError' in result).toBe(false);
+  });
 });

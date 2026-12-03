@@ -147,8 +147,8 @@ describe('evaluateGAirmets — a failed pull (rule 6)', () => {
     expect(result).toEqual({ status: 'overflow', matches: [], areaCount: 0, untestable: [], failedHours: [0] });
   });
 
-  it('failed + old snapshots: stale, nothing listed, with failedHours', () => {
-    const result = evaluateGAirmets([[A15()], failed(3)], 31, -99, new Date('2026-11-28T18:16:00Z'));
+  it('failed + old snapshots (the failed hour snapshot old too): stale, nothing listed, with failedHours', () => {
+    const result = evaluateGAirmets([[A15()], failed(3)], 31, -99, new Date('2026-11-28T21:16:00Z'));
     expect(result).toEqual({
       status: 'stale',
       snapshotMs: Date.parse(T15),
@@ -191,5 +191,58 @@ describe('evaluateGAirmets — no failure carries no failedHours', () => {
     const result = evaluateGAirmets([[], [], []], 39, -99, NOW);
     expect(result.status).toBe('empty-feed');
     expect('failedHours' in result).toBe(false);
+  });
+});
+
+/**
+ * The live feed's shape (QA gairmet-hour-failure E6): the three pulls are one 6-hourly cycle C,
+ * `fore` 0 → C, 3 → C+3h, 6 → C+6h, with `forecastHour` 0/3/6, and C holds until the next issue.
+ * Which pull holds the current snapshot depends on where now falls in the cycle. A failed hour's
+ * snapshot is placed at C + forecastHour hours (rule 6), so a failed current snapshot never reads
+ * as stale. Every answered pull holds one area over the point.
+ */
+describe('evaluateGAirmets — a failed pull in the live cycle shape (rule 6)', () => {
+  const C = Date.parse('2026-12-02T21:00:00Z');
+  const H = 3_600_000;
+  const at = (hour: 0 | 3 | 6): GAirmetAdvisory =>
+    gairmet(new Date(C + hour * H).toISOString(), hour, rectStrings(40, 41, -74, -73), { tag: `F${hour}` });
+  const pulls = (failing: 0 | 3 | 6) =>
+    ([0, 3, 6] as const).map((hour) => (hour === failing ? failed(hour) : [at(hour)]));
+  const FIRST_HALF = new Date(C + 1.5 * H);
+  const SECOND_HALF = new Date(C + 4.5 * H);
+
+  const cases: Array<{ now: Date; failing: 0 | 3 | 6; snapshot: number; next: number; matched: Array<[string, number]> }> = [
+    { now: FIRST_HALF, failing: 0, snapshot: C, next: C + 3 * H, matched: [['F3', C + 3 * H]] },
+    { now: FIRST_HALF, failing: 3, snapshot: C, next: C + 3 * H, matched: [['F0', C]] },
+    { now: FIRST_HALF, failing: 6, snapshot: C, next: C + 3 * H, matched: [['F0', C], ['F3', C + 3 * H]] },
+    { now: SECOND_HALF, failing: 0, snapshot: C + 3 * H, next: C + 6 * H, matched: [['F3', C + 3 * H], ['F6', C + 6 * H]] },
+    { now: SECOND_HALF, failing: 3, snapshot: C + 3 * H, next: C + 6 * H, matched: [['F6', C + 6 * H]] },
+    { now: SECOND_HALF, failing: 6, snapshot: C + 3 * H, next: C + 6 * H, matched: [['F3', C + 3 * H]] }
+  ];
+
+  for (const { now, failing, snapshot, next, matched } of cases) {
+    it(`fore=${failing} failed at ${now.toISOString()}: incomplete / failed-pull, never stale`, () => {
+      const result = evaluateGAirmets(pulls(failing), 40.64, -73.76, now);
+      expect(result.status).toBe('incomplete');
+      expect(result.incompleteReason).toBe('failed-pull');
+      expect(result.failedHours).toEqual([failing]);
+      expect(result.snapshotMs).toBe(snapshot);
+      expect(result.nextSnapshotMs).toBe(next);
+      expect(result.matches.map((m) => [m.advisory.tag, m.snapshotMs])).toEqual(matched);
+    });
+  }
+
+  it('the same pulls with nothing failed at C+4h30 are ok at C+3h (control)', () => {
+    const result = evaluateGAirmets([[at(0)], [at(3)], [at(6)]], 40.64, -73.76, SECOND_HALF);
+    expect(result.status).toBe('ok');
+    expect(result.snapshotMs).toBe(C + 3 * H);
+    expect(result.matches.map((m) => [m.advisory.tag, m.snapshotMs])).toEqual([['F3', C + 3 * H]]);
+  });
+
+  it('with no cycle known nothing is inferred: fore=3 failed beside items without forecastHour stays stale', () => {
+    const noHour = (hour: 0 | 6): GAirmetAdvisory => ({ ...at(hour), forecastHour: null });
+    const result = evaluateGAirmets([[noHour(0)], failed(3), []], 40.64, -73.76, new Date(C + 4.5 * H));
+    expect(result.status).toBe('stale');
+    expect(result.failedHours).toEqual([3]);
   });
 });
