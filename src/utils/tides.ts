@@ -354,6 +354,21 @@ function formatInstant(ms: number, timezone: string): string {
 }
 
 /**
+ * The predictions the tide part lists: `now <= t < now + 48 h`, oldest first. The one window
+ * predicate, shared by `formatTideLines` and the modelled section's suppression rule, so the two
+ * never disagree about whether the official list renders.
+ */
+export function tidePredictionsInWindow(
+  predictions: readonly TidePrediction[],
+  nowMs: number
+): TidePrediction[] {
+  const endMs = nowMs + TIDE_WINDOW_HOURS * 3600 * 1000;
+  return predictions
+    .filter((p) => p.timeMs >= nowMs && p.timeMs < endMs)
+    .sort((a, b) => a.timeMs - b.timeMs);
+}
+
+/**
  * The tide-prediction part: high and low tides with `now <= t < now + 48 h`, in the point's zone.
  * No prediction in the window gives the no-recent-reading line.
  */
@@ -363,10 +378,7 @@ export function formatTideLines(
   nowMs: number,
   timezone: string
 ): string {
-  const endMs = nowMs + TIDE_WINDOW_HOURS * 3600 * 1000;
-  const inWindow = predictions
-    .filter((p) => p.timeMs >= nowMs && p.timeMs < endMs)
-    .sort((a, b) => a.timeMs - b.timeMs);
+  const inWindow = tidePredictionsInWindow(predictions, nowMs);
   if (inWindow.length === 0) return formatNoRecentReadingBlock('tide', near.station);
 
   const lines = [

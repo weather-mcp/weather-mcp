@@ -1056,7 +1056,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_marine_conditions':
             return await withAnalytics('get_marine_conditions', async () =>
-              handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService)
+              handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService, openMeteoService)
             );
 
           case 'get_weather_imagery':

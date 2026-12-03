@@ -11,6 +11,7 @@ import { GeocodingService } from '../services/geocoding.js';
 import type { CoopsService } from '../services/coops.js';
 import type { NdbcService } from '../services/ndbc.js';
 import { appendObservedSection, fetchObservedWaterData } from './observedWaterSection.js';
+import { appendModelledSection, fetchModelledWaterData, type ModelledWaterSource } from './modelledWaterSection.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import type { ResolvedLocation } from '../utils/locationResolver.js';
 import { validateOptionalBoolean, validatePositiveInteger } from '../utils/validation.js';
@@ -56,7 +57,8 @@ export async function handleGetMarineConditions(
   locationStore: LocationStore,
   geocodingService: GeocodingService,
   coopsService?: CoopsService,
-  ndbcService?: NdbcService
+  ndbcService?: NdbcService,
+  seaLevelSource?: ModelledWaterSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as MarineConditionsArgs, locationStore, geocodingService);
@@ -76,6 +78,13 @@ export async function handleGetMarineConditions(
   // No section at all unless both services are supplied (every pre-existing caller passes neither).
   const observedPromise = coopsService !== undefined && ndbcService !== undefined
     ? fetchObservedWaterData(latitude, longitude, coopsService, ndbcService, Date.now())
+    : undefined;
+
+  // Modelled sea level and sea surface temperature (garnish), started beside the report with no
+  // await. The promise never rejects. No request and no section unless the source is supplied
+  // (only the dispatch supplies it).
+  const modelledPromise = seaLevelSource !== undefined
+    ? fetchModelledWaterData(latitude, longitude, seaLevelSource, Date.now())
     : undefined;
 
   // Get timezone for proper time formatting
@@ -130,7 +139,12 @@ export async function handleGetMarineConditions(
           content: [
             {
               type: 'text',
-              text: await appendObservedSection(output, observedPromise, timezone)
+              text: await appendModelledSection(
+                await appendObservedSection(output, observedPromise, timezone),
+                modelledPromise,
+                observedPromise,
+                timezone
+              )
             }
           ]
         }, resolved);
@@ -173,7 +187,12 @@ export async function handleGetMarineConditions(
     content: [
       {
         type: 'text',
-        text: await appendObservedSection(output, observedPromise, timezone)
+        text: await appendModelledSection(
+          await appendObservedSection(output, observedPromise, timezone),
+          modelledPromise,
+          observedPromise,
+          timezone
+        )
       }
     ]
   }, resolved);
