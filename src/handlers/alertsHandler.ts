@@ -70,7 +70,7 @@ import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { MAX_INDEX_ITEMS } from '../utils/capParse.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { fenceRawText } from '../utils/upstreamText.js';
+import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 
 interface AlertsArgs {
   latitude?: number;
@@ -95,6 +95,15 @@ const FULL_DISPLAY_CAP = 25;
  */
 function hasText(value: unknown): value is string {
   return typeof value === 'string' && /\S/.test(value);
+}
+
+/**
+ * An NWS enum field (severity, urgency, certainty) on one line. Typed as an enum but read from
+ * unvalidated JSON, so a value is collapsed like any single-line field; a missing value renders
+ * as it always has (`undefined`), and a blank one as nothing.
+ */
+function enumText(value: unknown): string {
+  return singleLineText(value) ?? (typeof value === 'string' ? '' : String(value));
 }
 
 export async function handleGetAlerts(
@@ -292,15 +301,16 @@ async function handleNoaaAlerts(
                             props.severity === 'Moderate' ? '🟡' :
                             props.severity === 'Minor' ? '🔵' : '⚪';
 
-      output += `${severityEmoji} **${props.event}**\n`;
+      output += `${severityEmoji} **${singleLineText(props.event) ?? ''}**\n`;
       output += `---\n`;
 
-      if (props.headline) {
-        output += `**${props.headline}**\n\n`;
+      const headline = singleLineText(props.headline);
+      if (headline) {
+        output += `**${headline}**\n\n`;
       }
 
-      output += `**Severity:** ${props.severity} | **Urgency:** ${props.urgency} | **Certainty:** ${props.certainty}\n`;
-      output += `**Area:** ${props.areaDesc}\n`;
+      output += `**Severity:** ${enumText(props.severity)} | **Urgency:** ${enumText(props.urgency)} | **Certainty:** ${enumText(props.certainty)}\n`;
+      output += `**Area:** ${singleLineText(props.areaDesc) ?? ''}\n`;
       output += `**Effective:** ${formatInTimezoneWithZone(props.effective, timezone)}\n`;
       output += `**Expires:** ${formatInTimezoneWithZone(props.expires, timezone)}\n`;
 
@@ -322,8 +332,8 @@ async function handleNoaaAlerts(
         output += `\n**Instructions:**\n${fenceRawText(props.instruction)}\n`;
       }
 
-      output += `\n**Recommended Response:** ${props.response}\n`;
-      output += `**Sender:** ${props.senderName}\n\n`;
+      output += `\n**Recommended Response:** ${singleLineText(props.response) ?? ''}\n`;
+      output += `**Sender:** ${singleLineText(props.senderName) ?? ''}\n\n`;
     }
 
     if (detail !== 'full') {
@@ -357,7 +367,7 @@ function formatPublishedTime(iso: string | undefined): string | undefined {
   }
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(iso);
   if (!match) {
-    return iso;
+    return singleLineText(iso);
   }
   const [, date, time, offset] = match;
   const zone = !offset || offset === 'Z' ? 'UTC' : offset;
@@ -368,9 +378,9 @@ function formatPublishedTime(iso: string | undefined): string | undefined {
 function regionDisplayName(countryCode: string): string {
   try {
     const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(countryCode.toUpperCase());
-    return name ?? countryCode.toUpperCase();
+    return singleLineText(name ?? countryCode.toUpperCase()) ?? '';
   } catch {
-    return countryCode.toUpperCase();
+    return singleLineText(countryCode.toUpperCase()) ?? '';
   }
 }
 
@@ -394,6 +404,18 @@ function capSeverityEmoji(severity: string | undefined): string {
          severity === 'Minor' ? '🔵' : '⚪';
 }
 
+/** Each element collapsed to one line, blanks dropped (the area lists render joined by `; `). */
+function singleLineList(values: readonly unknown[] | undefined): string[] {
+  const out: string[] = [];
+  for (const value of values ?? []) {
+    const line = singleLineText(value);
+    if (line !== undefined) {
+      out.push(line);
+    }
+  }
+  return out;
+}
+
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
@@ -412,7 +434,7 @@ function remainderNote(
 ): string {
   const counts = new Map<string, number>();
   for (const warning of remainder) {
-    const severity = warning.severity ?? 'Unknown';
+    const severity = singleLineText(warning.severity) ?? 'Unknown';
     counts.set(severity, (counts.get(severity) ?? 0) + 1);
   }
   let top = 'Unknown';
@@ -447,7 +469,7 @@ async function handleMeteoAlarmAlerts(
 
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n`;
-  output += `**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. Warnings below may not affect ${resolved.location_name ?? 'your exact location'}.\n\n`;
+  output += `**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. Warnings below may not affect ${singleLineText(resolved.location_name) ?? 'your exact location'}.\n\n`;
 
   if (!active_only) {
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
@@ -474,10 +496,11 @@ async function handleMeteoAlarmAlerts(
       const bySeverity = new Map<string, number>();
       const byColour = new Map<string, number>();
       for (const warning of sorted) {
-        const severity = warning.severity ?? 'Unknown';
+        const severity = singleLineText(warning.severity) ?? 'Unknown';
         bySeverity.set(severity, (bySeverity.get(severity) ?? 0) + 1);
-        if (warning.colour) {
-          byColour.set(warning.colour, (byColour.get(warning.colour) ?? 0) + 1);
+        const colour = singleLineText(warning.colour);
+        if (colour) {
+          byColour.set(colour, (byColour.get(colour) ?? 0) + 1);
         }
       }
       output += `**By severity:** ${[...bySeverity.entries()]
@@ -495,26 +518,32 @@ async function handleMeteoAlarmAlerts(
       const remainder = sorted.slice(cap);
 
       for (const warning of shown) {
-        const colourSuffix = warning.colour
-          ? ` — ${capitalize(warning.colour)}${warning.severity ? ` (${warning.severity})` : ''}`
+        const colour = singleLineText(warning.colour);
+        const severity = singleLineText(warning.severity);
+        const colourSuffix = colour
+          ? ` — ${capitalize(colour)}${severity ? ` (${severity})` : ''}`
           : '';
-        output += `${capSeverityEmoji(warning.severity)} **${warning.event ?? 'Weather warning'}**${colourSuffix}\n`;
+        output += `${capSeverityEmoji(warning.severity)} **${singleLineText(warning.event) ?? 'Weather warning'}**${colourSuffix}\n`;
         output += `---\n`;
 
-        if (warning.headline) {
-          output += `**Headline:** ${warning.headline}\n`;
+        const headline = singleLineText(warning.headline);
+        if (headline) {
+          output += `**Headline:** ${headline}\n`;
         }
-        output += `**Severity:** ${warning.severity ?? 'Unknown'} | **Urgency:** ${warning.urgency ?? 'Unknown'} | **Certainty:** ${warning.certainty ?? 'Unknown'}\n`;
-        if (warning.areaDesc.length > 0) {
-          output += `**Area:** ${warning.areaDesc.join('; ')}\n`;
+        output += `**Severity:** ${severity ?? 'Unknown'} | **Urgency:** ${singleLineText(warning.urgency) ?? 'Unknown'} | **Certainty:** ${singleLineText(warning.certainty) ?? 'Unknown'}\n`;
+        const areas = singleLineList(warning.areaDesc);
+        if (areas.length > 0) {
+          output += `**Area:** ${areas.join('; ')}\n`;
         }
         // The issue time is always shown — a MeteoAlarm licence term.
         output += `**Issued:** ${formatPublishedTime(warning.sent) ?? 'not stated'}\n`;
-        if (warning.onset) {
-          output += `**Onset:** ${formatPublishedTime(warning.onset)}\n`;
+        const onset = formatPublishedTime(warning.onset);
+        if (onset) {
+          output += `**Onset:** ${onset}\n`;
         }
-        if (warning.expires) {
-          output += `**Expires:** ${formatPublishedTime(warning.expires)}\n`;
+        const expires = formatPublishedTime(warning.expires);
+        if (expires) {
+          output += `**Expires:** ${expires}\n`;
         }
 
         // CAP text renders verbatim (licence term): description at full only,
@@ -525,8 +554,9 @@ async function handleMeteoAlarmAlerts(
         if (hasText(warning.instruction)) {
           output += `\n**Instructions:**\n${fenceRawText(warning.instruction)}\n`;
         }
-        if (warning.senderName) {
-          output += `\n**Sender:** ${warning.senderName}\n`;
+        const senderName = singleLineText(warning.senderName);
+        if (senderName) {
+          output += `\n**Sender:** ${senderName}\n`;
         }
         output += `\n`;
       }
@@ -827,26 +857,29 @@ function byJmaTier(a: JmaRenderableKind, b: JmaRenderableKind): number {
  * "active".
  */
 function renderJmaKind(kind: JmaWarningKind, detail: Detail): string {
-  const name = kind.name ?? '(unnamed warning)';
+  const name = singleLineText(kind.name) ?? '(unnamed warning)';
   const gloss = kind.name ? glossJmaWarningName(kind.name) : undefined;
   let output = gloss ? `### ${name} — ${gloss}\n` : `### ${name}\n`;
 
-  if (kind.condition) {
-    const conditionGloss = glossJmaCondition(kind.condition);
+  const condition = singleLineText(kind.condition);
+  if (condition) {
+    const conditionGloss = kind.condition ? glossJmaCondition(kind.condition) : undefined;
     output += conditionGloss
-      ? `- **For:** ${kind.condition} (${conditionGloss})\n`
-      : `- **For:** ${kind.condition}\n`;
+      ? `- **For:** ${condition} (${conditionGloss})\n`
+      : `- **For:** ${condition}\n`;
   }
   // At `full`, every status shows. At `standard`, only a status that is *not*
   // one of the two plain in-force values does — so a downgrade, or a status
   // this server does not recognise, is visible rather than flattened into
   // "active", while an ordinary 継続 does not add a line to every warning.
   const plainlyActive = kind.status !== undefined && JMA_PLAIN_ACTIVE_STATUSES.has(kind.status);
-  if (kind.status && (detail === 'full' || !plainlyActive)) {
-    output += `- **Status:** ${kind.status}\n`;
+  const status = singleLineText(kind.status);
+  if (status && (detail === 'full' || !plainlyActive)) {
+    output += `- **Status:** ${status}\n`;
   }
-  if (detail === 'full' && kind.code) {
-    output += `- **JMA code:** ${kind.code}\n`;
+  const code = singleLineText(kind.code);
+  if (detail === 'full' && code) {
+    output += `- **JMA code:** ${code}\n`;
   }
   return output + '\n';
 }
@@ -861,7 +894,9 @@ function renderJmaKind(kind: JmaWarningKind, detail: Detail): string {
  * own, so this never returns a bare name.
  */
 function jmaAreaLabel(area: { name: string; enName: string }): string {
-  return area.name === area.enName ? area.name : `${area.name} (${area.enName})`;
+  const name = singleLineText(area.name) ?? '';
+  const enName = singleLineText(area.enName) ?? '';
+  return name === enName ? name : `${name} (${enName})`;
 }
 
 /** The licence-mandated attribution, reproduced exactly, plus its English gloss and the source URL. */
@@ -976,7 +1011,7 @@ async function handleJmaAlerts(
     return prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
   }
 
-  const office = result.document.publishingOffice ?? 'the Japan Meteorological Agency';
+  const office = singleLineText(result.document.publishingOffice) ?? 'the Japan Meteorological Agency';
   const matchedArea: JmaWarningArea | undefined = result.document.areas.find(
     documentArea => documentArea.code === area.code
   );
@@ -1005,7 +1040,7 @@ async function handleJmaAlerts(
     .filter(documentArea => documentArea.code !== area.code)
     .reduce((total, documentArea) => total + documentArea.kinds.filter(isJmaKindActive).length, 0);
 
-  const issued = result.document.reportDateTime;
+  const issued = singleLineText(result.document.reportDateTime);
   // Times render as published, like every other international branch — JMA's
   // licence terms require its content to be reproduced unmodified.
   const issuedPhrase = issued ? ` at ${issued}` : '';
@@ -1086,7 +1121,7 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
   }
   const bySeverity = new Map<string, number>();
   for (const warning of warnings) {
-    const severity = warning.severity ?? 'Unknown';
+    const severity = singleLineText(warning.severity) ?? 'Unknown';
     bySeverity.set(severity, (bySeverity.get(severity) ?? 0) + 1);
   }
   return `**${label}:** ${[...bySeverity.entries()]
@@ -1096,29 +1131,38 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
 
 /** One national-CAP warning block, shared by the matched and country-level lists. */
 function renderNationalCapWarning(warning: NationalCapWarning, detail: Detail): string {
-  let output = `${capSeverityEmoji(warning.severity)} **${warning.event ?? warning.headline ?? 'Weather warning'}**\n`;
+  const event = singleLineText(warning.event);
+  const headline = singleLineText(warning.headline);
+  const severity = singleLineText(warning.severity);
+  const urgency = singleLineText(warning.urgency);
+  const certainty = singleLineText(warning.certainty);
+  let output = `${capSeverityEmoji(warning.severity)} **${event ?? headline ?? 'Weather warning'}**\n`;
   output += `---\n`;
 
-  if (warning.headline && warning.headline !== warning.event) {
-    output += `**Headline:** ${warning.headline}\n`;
+  if (headline && headline !== event) {
+    output += `**Headline:** ${headline}\n`;
   }
   // Publishers that omit all three CAP fields would otherwise render
   // "Unknown | Unknown | Unknown", which is noise (the Google precedent).
-  if (warning.severity || warning.urgency || warning.certainty) {
-    output += `**Severity:** ${warning.severity ?? 'Unknown'} | **Urgency:** ${warning.urgency ?? 'Unknown'} | **Certainty:** ${warning.certainty ?? 'Unknown'}\n`;
+  if (severity || urgency || certainty) {
+    output += `**Severity:** ${severity ?? 'Unknown'} | **Urgency:** ${urgency ?? 'Unknown'} | **Certainty:** ${certainty ?? 'Unknown'}\n`;
   }
-  if (warning.areaDesc.length > 0) {
-    output += `**Area:** ${warning.areaDesc.join('; ')}\n`;
+  const areas = singleLineList(warning.areaDesc);
+  if (areas.length > 0) {
+    output += `**Area:** ${areas.join('; ')}\n`;
   }
   output += `**Issued:** ${formatPublishedTime(warning.sent) ?? 'not stated'}\n`;
-  if (warning.onset) {
-    output += `**Onset:** ${formatPublishedTime(warning.onset)}\n`;
+  const onset = formatPublishedTime(warning.onset);
+  if (onset) {
+    output += `**Onset:** ${onset}\n`;
   }
-  if (warning.effective && warning.effective !== warning.onset) {
-    output += `**Effective:** ${formatPublishedTime(warning.effective)}\n`;
+  const effective = formatPublishedTime(warning.effective);
+  if (effective && warning.effective !== warning.onset) {
+    output += `**Effective:** ${effective}\n`;
   }
-  if (warning.expires) {
-    output += `**Expires:** ${formatPublishedTime(warning.expires)}\n`;
+  const expires = formatPublishedTime(warning.expires);
+  if (expires) {
+    output += `**Expires:** ${expires}\n`;
   }
 
   // CAP text renders verbatim: description at full only, instruction at
@@ -1129,11 +1173,13 @@ function renderNationalCapWarning(warning: NationalCapWarning, detail: Detail): 
   if (hasText(warning.instruction)) {
     output += `\n**Instructions:**\n${fenceRawText(warning.instruction)}\n`;
   }
-  if (detail === 'full' && warning.web) {
-    output += `\n**More info:** ${warning.web}\n`;
+  const web = singleLineText(warning.web);
+  if (detail === 'full' && web) {
+    output += `\n**More info:** ${web}\n`;
   }
-  if (warning.senderName) {
-    output += `\n**Sender:** ${warning.senderName}\n`;
+  const senderName = singleLineText(warning.senderName);
+  if (senderName) {
+    output += `\n**Sender:** ${senderName}\n`;
   }
   return output + `\n`;
 }
@@ -1206,7 +1252,7 @@ async function handleGeoMetAlerts(
     if (detail === 'summary') {
       const byType = new Map<string, number>();
       for (const alert of sorted) {
-        const alertType = (alert.properties.alert_type ?? 'other').toLowerCase();
+        const alertType = (singleLineText(alert.properties.alert_type) ?? 'other').toLowerCase();
         byType.set(alertType, (byType.get(alertType) ?? 0) + 1);
       }
       output += `**By type:** ${[...byType.entries()]
@@ -1220,20 +1266,28 @@ async function handleGeoMetAlerts(
 
       for (const alert of shown) {
         const props = alert.properties;
-        const name = props.alert_name_en ?? props.alert_short_name_en ?? 'Weather alert';
-        const typeSuffix = props.alert_type ? ` (${props.alert_type})` : '';
+        const name =
+          singleLineText(props.alert_name_en) ??
+          singleLineText(props.alert_short_name_en) ??
+          'Weather alert';
+        const alertTypeText = singleLineText(props.alert_type);
+        const typeSuffix = alertTypeText ? ` (${alertTypeText})` : '';
         output += `${geoMetTypeEmoji(props.alert_type)} **${name}**${typeSuffix}\n`;
         output += `---\n`;
 
-        if (props.feature_name_en) {
-          output += `**Area:** ${props.feature_name_en}${props.province ? `, ${props.province}` : ''}\n`;
+        const featureName = singleLineText(props.feature_name_en);
+        const province = singleLineText(props.province);
+        if (featureName) {
+          output += `**Area:** ${featureName}${province ? `, ${province}` : ''}\n`;
         }
         const riskParts: string[] = [];
-        if (props.risk_colour_en) {
-          riskParts.push(`**Risk:** ${props.risk_colour_en}`);
+        const riskColour = singleLineText(props.risk_colour_en);
+        if (riskColour) {
+          riskParts.push(`**Risk:** ${riskColour}`);
         }
-        if (props.confidence_en) {
-          riskParts.push(`**Confidence:** ${props.confidence_en}`);
+        const confidence = singleLineText(props.confidence_en);
+        if (confidence) {
+          riskParts.push(`**Confidence:** ${confidence}`);
         }
         if (riskParts.length > 0) {
           output += `${riskParts.join(' | ')}\n`;
@@ -1316,11 +1370,13 @@ const GOOGLE_FOOTER =
  */
 function googleAlertTitle(alert: GoogleWeatherAlert): string {
   const title = alert.alertTitle;
-  if (typeof title === 'string' && title.trim().length > 0) {
-    return title;
+  const plain = singleLineText(title);
+  if (plain) {
+    return plain;
   }
-  if (title && typeof title === 'object' && typeof title.text === 'string' && title.text.trim().length > 0) {
-    return title.text;
+  const objectTitle = title && typeof title === 'object' ? singleLineText(title.text) : undefined;
+  if (objectTitle) {
+    return objectTitle;
   }
   return humanizeEventType(alert.eventType) ?? 'Weather alert';
 }
@@ -1335,19 +1391,21 @@ function googleAlertTitle(alert: GoogleWeatherAlert): string {
  * and mark every one ⚪.
  */
 function capEnumValue(value: string | undefined): string | undefined {
-  if (!value || value.trim().length === 0) {
+  const collapsed = singleLineText(value);
+  if (collapsed === undefined) {
     return undefined;
   }
-  const cleaned = value.trim().toLowerCase().replace(/_/g, ' ');
+  const cleaned = collapsed.toLowerCase().replace(/_/g, ' ');
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
 /** `FLASH_FLOOD` → `Flash Flood`. Returns undefined for an absent/blank enum value. */
 function humanizeEventType(eventType: string | undefined): string | undefined {
-  if (!eventType || eventType.trim().length === 0) {
+  const collapsed = singleLineText(eventType);
+  if (collapsed === undefined) {
     return undefined;
   }
-  return eventType
+  return collapsed
     .toLowerCase()
     .split(/[_\s]+/)
     .filter(part => part.length > 0)
@@ -1532,8 +1590,9 @@ async function handleGoogleAlerts(
         if (severity || urgency || certainty) {
           output += `**Severity:** ${severity ?? 'Unknown'} | **Urgency:** ${urgency ?? 'Unknown'} | **Certainty:** ${certainty ?? 'Unknown'}\n`;
         }
-        if (alert.areaName) {
-          output += `**Area:** ${alert.areaName}\n`;
+        const areaName = singleLineText(alert.areaName);
+        if (areaName) {
+          output += `**Area:** ${areaName}\n`;
         }
 
         // Times render in the alert's own offset; a null expirationTime
@@ -1567,15 +1626,12 @@ async function handleGoogleAlerts(
         if (detail === 'full' && alert.safetyRecommendations && alert.safetyRecommendations.length > 0) {
           const recommendations = alert.safetyRecommendations
             .map(item => {
-              const directive = item?.directive?.trim();
-              const subtext = item?.subtext?.trim();
-              if (!directive && !subtext) {
-                return undefined;
-              }
-              if (directive && subtext) {
-                return `- ${directive} ${subtext}`;
-              }
-              return `- ${directive ?? subtext}`;
+              // Text after a bare `- ` parses as blocks, so each item carries a fixed
+              // label and the collapsed text follows it (codex-R1).
+              const directive = singleLineText(item?.directive);
+              const subtext = singleLineText(item?.subtext);
+              const text = [directive, subtext].filter((part): part is string => part !== undefined).join(' ');
+              return text.length > 0 ? `- **Recommendation:** ${text}` : undefined;
             })
             .filter((line): line is string => line !== undefined);
           if (recommendations.length > 0) {
@@ -1588,9 +1644,11 @@ async function handleGoogleAlerts(
         // Live-verified shape: `{ publisher, name, authorityUri }` — there is no
         // `fullName`. `name` is the human-readable short form ("PAGASA");
         // `publisher` is the enum form, used only as a fallback.
-        const publisher = alert.dataSource?.name ?? alert.dataSource?.publisher;
+        const publisher =
+          singleLineText(alert.dataSource?.name) ?? singleLineText(alert.dataSource?.publisher);
         if (publisher) {
-          const uri = alert.dataSource?.authorityUri ? ` (${alert.dataSource.authorityUri})` : '';
+          const authorityUri = singleLineText(alert.dataSource?.authorityUri);
+          const uri = authorityUri ? ` (${authorityUri})` : '';
           output += `\n**Source:** ${publisher}${uri}\n`;
         }
         output += `\n`;
