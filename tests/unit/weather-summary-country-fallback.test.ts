@@ -18,7 +18,7 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
+import { NominatimService } from '../../src/services/nominatim.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult } from '../../src/types/cap.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
@@ -145,6 +145,31 @@ describe('handleGetWeatherSummary — saved country survives a failed reverse lo
     expect(national.getWarnings).toHaveBeenCalledWith('mx');
     expect(text).toContain('Weather Alerts — Mexico');
     expect(text).toContain("Checked against SMN-CONAGUA's public CAP feed");
+    expect(getAlerts).not.toHaveBeenCalled();
+    expect(getStations).not.toHaveBeenCalled();
+  });
+});
+
+describe('handleGetWeatherSummary — saved MX inside the US box survives a no-country reverse answer (diff review D3)', () => {
+  it('routes a saved Monterrey to SMN-CONAGUA when the real Nominatim reads a 200 error body, never NOAA', async () => {
+    const nominatim = new NominatimService();
+    // The seam reverseCountry calls is the axios instance's `get` (G70). Nominatim answers an
+    // ungeocodable point with HTTP 200 and an error body; reverseCountry returns null for it.
+    const get = vi
+      .spyOn((nominatim as unknown as { client: { get: (...args: unknown[]) => Promise<unknown> } }).client, 'get')
+      .mockResolvedValue({ status: 200, data: { error: 'Unable to geocode' } });
+    const getAlerts = vi.fn(async () => ({ features: [] }));
+    const getStations = vi.fn(async () => ({ features: [] }));
+    const noaa = { getAlerts, getStations } as unknown as NOAAService;
+    const national = nationalFake();
+    const savedMonterrey = storeWith({ name: 'Monterrey', ...MONTERREY, country_code: 'MX' });
+
+    const text = await summaryAlerts({ location_name: 'place' }, savedMonterrey, nominatim, national, noaa);
+
+    expect(get).toHaveBeenCalledOnce();
+    expect(get.mock.calls[0][0]).toBe('/reverse');
+    expect(national.getWarnings).toHaveBeenCalledWith('mx');
+    expect(text).toContain('Weather Alerts — Mexico');
     expect(getAlerts).not.toHaveBeenCalled();
     expect(getStations).not.toHaveBeenCalled();
   });

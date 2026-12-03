@@ -157,9 +157,13 @@ export async function handleGetAlerts(
   //    service (test harnesses) skips this silently; only a *failed* lookup
   //    earns the one-line fallback note.
   let reverseLookupFailed = false;
+  // The lookup ran and answered no country. Nominatim also answers HTTP 200 with an error body
+  // this way, without throwing, and that null is cached.
+  let reverseLookupNoCountry = false;
   if (!countryCode && nominatimService) {
     try {
       countryCode = await nominatimService.reverseCountry(latitude, longitude);
+      reverseLookupNoCountry = countryCode === null;
     } catch (error) {
       reverseLookupFailed = true;
       logger.warn(
@@ -174,13 +178,19 @@ export async function handleGetAlerts(
   //     One exception inside the box: Mexico, when its national CAP service is
   //     wired. The US box reaches into northern Mexico (Monterrey), and NOAA
   //     does not answer for a Mexican point, so a saved `MX` keeps SMN-CONAGUA.
-  //     Every other code keeps the US-box fallback.
+  //     That exception also holds when the lookup answered no country, because
+  //     inside the box the alternative is NOAA. Every other code keeps the
+  //     US-box fallback, and outside the box a no-country answer still wins.
   const fallbackCountry = fallbackCountryCode ? fallbackCountryCode.toLowerCase() : null;
+  const inUsBox = isInUS(latitude, longitude);
   if (
     !countryCode &&
-    reverseLookupFailed &&
     fallbackCountry &&
-    (!isInUS(latitude, longitude) || (fallbackCountry === 'mx' && nationalCapService))
+    ((reverseLookupFailed && !inUsBox) ||
+      ((reverseLookupFailed || reverseLookupNoCountry) &&
+        inUsBox &&
+        fallbackCountry === 'mx' &&
+        nationalCapService))
   ) {
     countryCode = fallbackCountry;
   }
