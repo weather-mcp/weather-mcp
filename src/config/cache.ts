@@ -294,8 +294,8 @@ export const CacheConfig = {
     // only the threshold projection is cached at this TTL.
     eaStationDetail: 24 * HOUR,
 
-    // ECCC hydrometric station list (GeoMet hydrometric-stations, active
-    // real-time stations by bounding box). Stations are commissioned and
+    // ECCC hydrometric station list (GeoMet hydrometric-stations, every active
+    // real-time station nationally, cached whole). Stations are commissioned and
     // retired on the order of months. This entry carries station metadata
     // only (number, name, province, position) and never a reading (G7): the
     // latest reading is fetched per station and cached at ecccReading.

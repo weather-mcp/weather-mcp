@@ -77,7 +77,8 @@ const UNBANDED =
   "Each level is a height above that station's own reference datum (at some stations an elevation " +
   'above sea level), not a water depth. Check your provincial river forecast centre for flood status.';
 const EMPTY_HEADLINE = '**No ECCC real-time hydrometric station was found within';
-const PARTIAL_EMPTY_HEADLINE = '**ECCC returned a partial station list. None of the stations returned were within';
+const PARTIAL_HEADLINE =
+  '**ECCC returned a partial station list, so this report cannot name the nearest stations or count them.**';
 
 // ---------------------------------------------------------------------------
 // Coordinates
@@ -107,6 +108,16 @@ function loadFixture(name: string): unknown {
 }
 
 const TORONTO_STATIONS: EcccStation[] = parseEcccStations(loadFixture('eccc-stations-toronto.json')).stations;
+/**
+ * The live national list (2026-12-03), trimmed to 400 of 2,627 rows in upstream
+ * order: rows 0-119, every station within 150 km of Toronto, and every 25th row.
+ */
+const NATIONAL_FIXTURE = loadFixture('eccc-stations-national.json') as {
+  features: Array<{ properties: { STATION_NUMBER: string } }>;
+};
+const NATIONAL_STATIONS: EcccStation[] = parseEcccStations(NATIONAL_FIXTURE).stations;
+/** The E3 Toronto point. */
+const TORONTO_E3 = { latitude: 43.6535, longitude: -79.3839 };
 const HUMBER_READING = parseEcccLatestReading(loadFixture('eccc-realtime-02HC003.json'), '02HC003') as EcccReading;
 
 function reading(overrides: Partial<EcccReading> = {}): EcccReading {
@@ -161,7 +172,7 @@ function buildEcccFake(
   truncated = false
 ) {
   return {
-    getStationsNear: vi.fn().mockResolvedValue({ stations, truncated }),
+    getStations: vi.fn().mockResolvedValue({ stations, truncated }),
     getLatestReadings: vi.fn(async (numbers: readonly string[]) =>
       new Map(numbers.map(n => [n, readings[n] ?? null] as [string, EcccReading | null]))
     )
@@ -250,7 +261,7 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
     const text = textOf(await callRiverConditions({ ...point }, fakes));
 
     expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
-    expect(fakes.eccc?.getStationsNear).toHaveBeenCalledTimes(1);
+    expect(fakes.eccc?.getStations).toHaveBeenCalledTimes(1);
     expect(fakes.noaa.getNWPSGaugesInBoundingBox).not.toHaveBeenCalled();
     expect(fakes.ea.getStationsNear).not.toHaveBeenCalled();
     expect(fakes.openMeteo.getRiverDischarge).not.toHaveBeenCalled();
@@ -268,7 +279,7 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
     const text = textOf(await callRiverConditions({ ...point }, fakes));
 
     expect(fakes.noaa.getNWPSGaugesInBoundingBox).toHaveBeenCalledTimes(1);
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
     expect(text).toContain('ℹ️ **No river gauges found within 50 km**');
   });
 
@@ -286,7 +297,7 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
 
     expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
     expect(fakes.openMeteo.getRiverDischarge).toHaveBeenCalled();
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
     expect(fakes.noaa.getNWPSGaugesInBoundingBox).not.toHaveBeenCalled();
   });
 
@@ -297,7 +308,7 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
     await callRiverConditions({ ...LONDON }, fakes);
 
     expect(fakes.ea.getStationsNear).toHaveBeenCalledTimes(1);
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
   });
 
   it('keeps Toronto with no Nominatim service on NWPS (no country signal is today\'s path)', async () => {
@@ -306,7 +317,7 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
     const text = textOf(await callRiverConditions({ ...TORONTO }, fakes));
 
     expect(fakes.noaa.getNWPSGaugesInBoundingBox).toHaveBeenCalledTimes(1);
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
     expect(text).toContain('ℹ️ **No river gauges found within 50 km**');
   });
 
@@ -319,7 +330,7 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
     await callRiverConditions({ ...TORONTO }, fakes);
 
     expect(fakes.noaa.getNWPSGaugesInBoundingBox).toHaveBeenCalledTimes(1);
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
   });
 
   it('routes a saved location with country_code CA at Toronto to ECCC with zero reverse lookups', async () => {
@@ -339,7 +350,7 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
     await callRiverConditions({ location_name: 'home' }, fakes);
 
     expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
-    expect(fakes.eccc?.getStationsNear).toHaveBeenCalledTimes(1);
+    expect(fakes.eccc?.getStations).toHaveBeenCalledTimes(1);
     expect(fakes.noaa.getNWPSGaugesInBoundingBox).not.toHaveBeenCalled();
   });
 
@@ -350,7 +361,7 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
     await callRiverConditions({ ...ROTTERDAM }, fakes);
 
     expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
   });
 
   it('looks the country up once at Memphis (outside the Canada box; the NWPS empty branch only)', async () => {
@@ -360,7 +371,7 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
     await callRiverConditions({ ...MEMPHIS }, fakes);
 
     expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
   });
 
   it('S1: Detroit with us and an empty NWPS list looks the country up exactly once', async () => {
@@ -429,7 +440,7 @@ describe('handleGetRiverConditions — the Canada-arm lookup deadline (codex-B1)
 
     expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
     expect(fakes.noaa.getNWPSGaugesInBoundingBox).toHaveBeenCalledTimes(1);
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
     expect(text).toContain('📊 **Found 1 river gauge**');
     expect(text).toContain('Detroit River at Detroit');
     expect(result.isError).toBeUndefined();
@@ -456,7 +467,7 @@ describe('handleGetRiverConditions — the Canada-arm lookup deadline (codex-B1)
     const result = await pending;
 
     expect(fakes.noaa.getNWPSGaugesInBoundingBox).toHaveBeenCalledTimes(1);
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
     expect(result.isError).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -467,7 +478,7 @@ describe('handleGetRiverConditions — the Canada-arm lookup deadline (codex-B1)
 
     const result = await callRiverConditions({ ...TORONTO }, fakes);
 
-    expect(fakes.eccc?.getStationsNear).toHaveBeenCalledTimes(1);
+    expect(fakes.eccc?.getStations).toHaveBeenCalledTimes(1);
     expect(fakes.noaa.getNWPSGaugesInBoundingBox).not.toHaveBeenCalled();
     expect(result.isError).toBeUndefined();
     // Cleared when the lookup won, so no ref'd timer outlives the call (G114).
@@ -484,7 +495,7 @@ describe('handleGetRiverConditions — forced sources and the ECCC arm', () => {
     const text = textOf(result);
 
     expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
-    expect(fakes.eccc?.getStationsNear).toHaveBeenCalledWith(PARIS.latitude, PARIS.longitude, 25);
+    expect(fakes.eccc?.getStations).toHaveBeenCalledTimes(1);
     expect(fakes.eccc?.getLatestReadings).not.toHaveBeenCalled();
     expect(text).toContain(`${EMPTY_HEADLINE} 25 km.**`);
     expect(text).toContain(
@@ -504,7 +515,7 @@ describe('handleGetRiverConditions — forced sources and the ECCC arm', () => {
     const text = textOf(await callRiverConditions({ ...TORONTO, source: 'noaa' }, fakes));
 
     expect(text).toContain('United States and Puerto Rico only');
-    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(fakes.eccc?.getStations).not.toHaveBeenCalled();
   });
 
   it('a missing ECCC service is a contract failure, never "no station"', async () => {
@@ -652,31 +663,34 @@ describe('formatECCCRiverConditions — caps and partial lists', () => {
     expect(text).toContain('*Note: 5 additional stations found within radius (showing nearest 25)*');
   });
 
-  it('a trimmed station page with stations in radius carries the partial-list note', async () => {
+  it('G8: an incomplete list with stations in radius names no station and gives no count', async () => {
     const fakes = buildFakes();
+    // A defensive input: the parser returns no stations for an incomplete list.
     fakes.eccc = buildEcccFake(stationsNear(WESTON, 2), {}, true);
 
     const text = textOf(await callRiverConditions({ ...WESTON, source: 'eccc' }, fakes));
 
-    expect(text).toContain('📊 **Found 2 ECCC hydrometric stations**');
+    expect(text).toContain(PARTIAL_HEADLINE);
     expect(text).toContain(
-      '*Note: ECCC returned a partial station list, so the count and the nearest stations above apply to the stations returned; more may be present.*'
+      'Stations may be present within 25 km. That is not an all-clear: rivers here may be in flood. ' +
+      'Consult your provincial river forecast centre, or use `source: "openmeteo"` for Open-Meteo Flood (GloFAS) ' +
+      'modeled river discharge, which is global.'
     );
+    expect(text).toContain(ATTRIBUTION);
+    expect(text).not.toContain('📊 **Found');
+    expect(headingCount(text)).toBe(0);
+    expect(text).not.toContain(EMPTY_HEADLINE);
+    expect(fakes.eccc?.getLatestReadings).not.toHaveBeenCalled();
   });
 
-  it('R2: a trimmed page with zero stations in radius renders the partial text, never the definitive empty text', async () => {
+  it('G8: an incomplete empty list renders the partial text, never the definitive empty text', async () => {
     const fakes = buildFakes();
-    // Returned, but 50 km north: outside a 25 km radius.
-    const far = stationsNear({ latitude: WESTON.latitude + 50 / 111.2, longitude: WESTON.longitude }, 1);
-    fakes.eccc = buildEcccFake(far, {}, true);
+    fakes.eccc = buildEcccFake([], {}, true);
 
-    const text = textOf(await callRiverConditions({ ...WESTON, source: 'eccc' }, fakes));
+    const text = textOf(await callRiverConditions({ ...WESTON, source: 'eccc', radius: 150 }, fakes));
 
-    expect(text).toContain(`${PARTIAL_EMPTY_HEADLINE} 25 km.**`);
-    expect(text).toContain(
-      'Additional stations may be present. That is not an all-clear: rivers here may be in flood. ' +
-      'Try a smaller `radius`, or consult your provincial river forecast centre.'
-    );
+    expect(text).toContain(PARTIAL_HEADLINE);
+    expect(text).toContain('Stations may be present within 150 km.');
     expect(text).not.toContain(EMPTY_HEADLINE);
     expect(fakes.eccc?.getLatestReadings).not.toHaveBeenCalled();
   });
@@ -689,16 +703,56 @@ describe('formatECCCRiverConditions — caps and partial lists', () => {
     const text = textOf(await callRiverConditions({ ...WESTON, source: 'eccc' }, fakes));
 
     expect(text).toContain(`${EMPTY_HEADLINE} 25 km.**`);
-    expect(text).not.toContain(PARTIAL_EMPTY_HEADLINE);
+    expect(text).not.toContain(PARTIAL_HEADLINE);
+  });
+
+  it('at the maximum radius the empty text drops the larger-radius advice and keeps the openmeteo pointer', async () => {
+    const fakes = buildFakes();
+    fakes.eccc = buildEcccFake([], {}, false);
+
+    const atMax = textOf(await callRiverConditions({ ...PARIS, source: 'eccc', radius: 500 }, fakes));
+    const clamped = textOf(await callRiverConditions({ ...PARIS, source: 'eccc', radius: 9000 }, fakes));
+    const below = textOf(await callRiverConditions({ ...PARIS, source: 'eccc', radius: 499 }, fakes));
+
+    for (const text of [atMax, clamped]) {
+      expect(text).toContain(`${EMPTY_HEADLINE} 500 km.**`);
+      expect(text).toContain(
+        'Finding no station is an absence of gauging, not an all-clear: rivers here may be in flood. ' +
+        'Use `source: "openmeteo"` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.'
+      );
+      expect(text).not.toContain('larger `radius`');
+    }
+    expect(below).toContain(
+      'Try a larger `radius`, or use `source: "openmeteo"` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.'
+    );
+  });
+
+  it('Toronto 150 km over the national list: the nearest station first, though it sits past row 100 upstream, with the full count', async () => {
+    const order = NATIONAL_FIXTURE.features.map(f => f.properties.STATION_NUMBER);
+    expect(order.indexOf('02HC024')).toBeGreaterThan(100);
+    expect(NATIONAL_STATIONS.length).toBeGreaterThan(100);
+
+    const fakes = buildFakes();
+    fakes.eccc = buildEcccFake(NATIONAL_STATIONS, {});
+
+    const text = textOf(await callRiverConditions({ ...TORONTO_E3, source: 'eccc', radius: 150 }, fakes));
+    const headings = text.split('\n').filter(line => line.startsWith('### '));
+
+    expect(text).toContain('📊 **Found 186 ECCC hydrometric stations**');
+    expect(headings[0]).toBe('### DON RIVER AT TODMORDEN (02HC024) — ON');
+    expect(text).toContain('- **Distance:** 4.0 km');
+    expect(text).not.toContain('partial station list');
+    expect(fakes.eccc?.getLatestReadings.mock.calls[0]?.[0]?.[0]).toBe('02HC024');
   });
 
   it('honours radius, clamped 1-500', async () => {
     const fakes = buildFakes();
 
-    await callRiverConditions({ ...WESTON, source: 'eccc', radius: 9000 }, fakes);
-    await callRiverConditions({ ...WESTON, source: 'eccc', radius: 0 }, fakes);
+    const high = textOf(await callRiverConditions({ ...WESTON, source: 'eccc', radius: 9000 }, fakes));
+    const low = textOf(await callRiverConditions({ ...WESTON, source: 'eccc', radius: 0 }, fakes));
 
-    expect(fakes.eccc?.getStationsNear.mock.calls.map(call => call[2])).toEqual([500, 1]);
+    expect(high).toContain('**Search Radius:** 500 km (');
+    expect(low).toContain('**Search Radius:** 1 km (');
   });
 });
 
@@ -710,7 +764,7 @@ describe('formatECCCRiverConditions — failures propagate', () => {
   it('a rejected station list rejects the handler with its fixed text, never "no station"', async () => {
     const fakes = buildFakes();
     fakes.eccc = buildEcccFake();
-    fakes.eccc.getStationsNear.mockRejectedValue(new Error('ECCC hydrometric server error (status 503)'));
+    fakes.eccc.getStations.mockRejectedValue(new Error('ECCC hydrometric server error (status 503)'));
 
     await expect(callRiverConditions({ ...WESTON, source: 'eccc' }, fakes)).rejects.toThrow(
       'ECCC hydrometric server error (status 503)'
@@ -753,7 +807,7 @@ describe('ECCC through the MCP dispatch', () => {
   });
 
   it('a failed station list on auto at Winnipeg arrives with isError true and the fixed text', async () => {
-    const spy = vi.spyOn(EcccHydrometricService.prototype, 'getStationsNear')
+    const spy = vi.spyOn(EcccHydrometricService.prototype, 'getStations')
       .mockRejectedValue(new Error('ECCC hydrometric server error (status 503)'));
 
     const result = await client.callTool({ name: 'get_river_conditions', arguments: WINNIPEG });

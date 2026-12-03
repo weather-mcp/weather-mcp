@@ -4,7 +4,7 @@
  * Every field is optional — third-party response shapes are never trusted.
  *
  * Collections modelled here:
- *   1. hydrometric-stations  — station list (bbox query)
+ *   1. hydrometric-stations  — the national station list, one request (`properties=` cut)
  *   2. hydrometric-realtime  — readings per station (newest first by DATETIME)
  *
  * Neither collection carries a flood stage or typical range.

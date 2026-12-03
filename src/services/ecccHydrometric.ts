@@ -1,7 +1,7 @@
 /**
  * Service for the keyless ECCC (Environment and Climate Change Canada) MSC
- * GeoMet OGC API hydrometric collections: the station list and the latest
- * real-time reading per station. It is the Canadian arm of
+ * GeoMet OGC API hydrometric collections: the national station list and the
+ * latest real-time reading per station. It is the Canadian arm of
  * `get_river_conditions`: `auto` selects it for a point whose country resolves
  * to `ca`, and `source: "eccc"` forces it anywhere. There is no cross-fallback.
  *
@@ -16,14 +16,13 @@
  * (unusable envelope, malformed page, unparsable stamp) happens inside the
  * fetcher, before anything is cached.
  *
- * **G6 and G7.** The station table is cached per query box, parsed and
- * unfiltered; the radius filter and the count run at read time. A reading never
- * enters the station cache, and each reading has its own entry on the reading
- * clock.
- *
- * **Query boxes (R1).** A radius that crosses the antimeridian gives two box
- * slices. Each slice is its own request and its own cache entry; the results
- * merge by station number and the trim flags are ORed.
+ * **G6, G7 and G8.** The national list of active real-time stations is fetched
+ * in one request and cached whole, parsed and unfiltered, under one key (the
+ * SNOTEL pattern). The radius filter, the nearest selection and the count run
+ * at read time over every station, so no box, page order or trim can hide the
+ * nearest station. A list the upstream reports as incomplete carries no
+ * stations, and the handler names none. A reading never enters the station
+ * cache, and each reading has its own entry on the reading clock.
  *
  * **No retries, no spacer.** The API publishes no rate limit and a retry would
  * add latency to a failure. Errors are plain fixed-message `Error`s, never
@@ -42,25 +41,27 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import {
   ECCC_READING_FAN_OUT,
-  ECCC_STATION_PAGE_LIMIT,
-  ecccBoundingBoxes,
+  ECCC_STATION_LIST_LIMIT,
+  ECCC_STATION_PROPERTIES,
   parseEcccLatestReading,
   parseEcccStations,
   type EcccReading,
-  type EcccStation,
-  type EcccStationPage
+  type EcccStationList
 } from '../utils/ecccGauges.js';
 
 /** Base URL for both collections this service reads. */
 const ECCC_BASE_URL = 'https://api.weather.gc.ca';
 
 /**
- * Transport-level body bound. Measured live 2026-12-03: the largest page is a
- * full 100-station page, 215,000 to 222,000 bytes across the national paging
- * (a 500 km radius at Ottawa: 220,164 bytes); a latest-reading page is about
- * 1.6 KB. 8 x 220,164 = 1,761,312, rounded up to the next 256 KiB.
+ * Transport-level body bound (decoded bytes). Measured live 2026-12-03: the
+ * largest answer is the national station list with `properties=` cut to the
+ * four parsed fields, 2,627 stations in 653,962 bytes (about 104 KB gzipped on
+ * the wire); a latest-reading page is about 1.6 KB. 8 x 653,962 = 5,231,696,
+ * rounded up to the next 256 KiB: 5,242,880 (5 MiB). A full
+ * `ECCC_STATION_LIST_LIMIT` list at the measured 249 bytes a row would be about
+ * 2.5 MB, inside the bound.
  */
-export const ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES = 7 * 256 * 1024;
+export const ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES = 20 * 256 * 1024;
 
 /** Minimal structural shape of an axios-style error, checked without `any`. */
 interface AxiosLikeError {
@@ -75,13 +76,6 @@ interface AxiosLikeError {
  */
 function isAxiosLikeError(error: unknown): error is AxiosLikeError {
   return typeof error === 'object' && error !== null;
-}
-
-/** The station page, merged across query-box slices. */
-export interface EcccStationsResult {
-  stations: EcccStation[];
-  /** True when any slice was trimmed; the caller must disclose a partial list. */
-  truncated: boolean;
 }
 
 export interface EcccHydrometricServiceConfig {
@@ -201,9 +195,14 @@ export class EcccHydrometricService {
     );
   }
 
-  /** One station page for one box slice, parsed and unfiltered (G6). */
-  private getStationPage(bbox: string): Promise<EcccStationPage> {
-    const cacheKey = Cache.generateKey('eccc', 'stations', bbox);
+  /**
+   * Every active real-time station in the network, in one request, parsed,
+   * **unfiltered by distance** and cached whole (G6). The radius filter, the
+   * nearest selection and the count run at read time (`selectNearestStations`).
+   * An incomplete list is flagged, carries no stations (G8) and is logged.
+   */
+  getStations(): Promise<EcccStationList> {
+    const cacheKey = Cache.generateKey('eccc', 'stations');
 
     return this.pull(cacheKey, CacheConfig.ttl.ecccStations, async () => {
       let response;
@@ -211,67 +210,39 @@ export class EcccHydrometricService {
         response = await this.client.get<unknown>(`${this.baseUrl}/collections/hydrometric-stations/items`, {
           params: {
             f: 'json',
-            bbox,
             STATUS_EN: 'Active',
             REAL_TIME: 1,
-            limit: ECCC_STATION_PAGE_LIMIT
+            properties: ECCC_STATION_PROPERTIES.join(','),
+            limit: ECCC_STATION_LIST_LIMIT
           }
         });
       } catch (error) {
-        this.failRequest('getStationsNear', error);
+        this.failRequest('getStations', error);
       }
 
-      let page: EcccStationPage;
+      let list: EcccStationList;
       try {
         // An empty body arrives as '' (G111) and is an unusable envelope here (G4).
-        page = parseEcccStations(response.data);
+        list = parseEcccStations(response.data);
       } catch (error) {
         logger.error('ECCC hydrometric request failed', undefined, {
           service: 'EcccHydrometric',
-          operation: 'getStationsNear',
+          operation: 'getStations',
           status: response.status,
           code: 'UNUSABLE_BODY'
         });
         throw error;
       }
 
-      if (page.truncated) {
-        logger.warn('ECCC hydrometric station page exceeds the page limit', {
+      if (list.truncated) {
+        logger.warn('ECCC hydrometric station list is incomplete', {
           service: 'EcccHydrometric',
-          count: page.stations.length,
-          limit: ECCC_STATION_PAGE_LIMIT,
+          limit: ECCC_STATION_LIST_LIMIT,
           securityEvent: true
         });
       }
-      return page;
-    }, 'getStationsNear');
-  }
-
-  /**
-   * Every active real-time station in the query box(es) for a radius,
-   * **unfiltered by distance**. The radius filter and the count run at read
-   * time (`selectNearestStations`). Slices merge by station number and the trim
-   * flags are ORed (R1).
-   */
-  async getStationsNear(
-    latitude: number,
-    longitude: number,
-    radiusKm: number
-  ): Promise<EcccStationsResult> {
-    const boxes = ecccBoundingBoxes(latitude, longitude, radiusKm);
-    const pages = await Promise.all(boxes.map((bbox) => this.getStationPage(bbox)));
-
-    const merged = new Map<string, EcccStation>();
-    let truncated = false;
-    for (const page of pages) {
-      truncated = truncated || page.truncated;
-      for (const station of page.stations) {
-        if (!merged.has(station.stationNumber)) {
-          merged.set(station.stationNumber, station);
-        }
-      }
-    }
-    return { stations: [...merged.values()], truncated };
+      return list;
+    }, 'getStations');
   }
 
   /** The latest reading for one station, or `null` when it has none (cached). */

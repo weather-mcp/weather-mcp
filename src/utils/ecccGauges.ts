@@ -1,8 +1,9 @@
 /**
  * ECCC hydrometric stations and readings: pure, zero-I/O middle layer.
  *
- * Three-layer split: `EcccHydrometricService` fetches (station pages by box,
- * the latest reading per station), this module parses, selects and ages, and
+ * Three-layer split: `EcccHydrometricService` fetches (the national station
+ * list, whole, and the latest reading per station), this module parses,
+ * selects and ages, and
  * the handler renders. This module owns the constants below; the service
  * imports them from here, never the reverse. It makes no network call and
  * imports no service.
@@ -13,10 +14,12 @@
  * - A non-empty page with zero usable rows throws too, and so does a reading
  *   whose `DATETIME` does not parse. Both throw before the service caches
  *   anything, so a broken page is never cached as a quiet answer.
- * - The parsed station list is cached whole; the radius filter and the count
- *   run at read time (`selectNearestStations`).
- * - A trimmed station page is reported through `truncated`; the service logs
- *   it, because a pure module cannot.
+ * - The parsed national station list is cached whole; the radius filter, the
+ *   nearest selection and the count run at read time over every station
+ *   (`selectNearestStations`).
+ * - An incomplete station list is reported through `truncated` and carries no
+ *   stations (G8): a partial list can name neither the nearest stations nor
+ *   their count. The service logs it, because a pure module cannot.
  * - Rows are read by field name, never by position. `LEVEL` and `DISCHARGE`
  *   are real numbers only; JSON null, a string, NaN and a missing key all
  *   become null, and 0 is kept because 0 is a real stage or flow reading.
@@ -26,11 +29,9 @@ import type {
   EcccRealtimeCollection,
   EcccStationCollection
 } from '../types/ecccHydrometric.js';
-import type { BoundingBox } from './geohash.js';
 import { calculateDistance } from './distance.js';
 import { finiteOrNull } from './finiteSample.js';
 import { STRIKE_FUTURE_SKEW_MS } from './strikeBuffer.js';
-import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -38,8 +39,22 @@ import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
 
 /** Default search radius in kilometres. */
 export const ECCC_DEFAULT_RADIUS_KM = 25;
-/** Most station features read from one station page; the service asks for this many. */
-export const ECCC_STATION_PAGE_LIMIT = 100;
+/** Largest search radius in kilometres; a larger request is clamped to it. */
+export const ECCC_MAX_RADIUS_KM = 500;
+/**
+ * Most station features read from the national station list; the service asks
+ * for this many in one request. Measured live 2026-12-03: 2,627 active
+ * real-time stations nationally, all returned by one request at this limit.
+ * A list the upstream says is longer, or one with more rows than this, is
+ * incomplete and yields no stations (G8).
+ */
+export const ECCC_STATION_LIST_LIMIT = 10_000;
+/**
+ * The only station properties the service asks for: the ones
+ * `parseEcccStations` reads. Coordinates come from the geometry, which the
+ * request keeps (the collection has no coordinate property).
+ */
+export const ECCC_STATION_PROPERTIES = ['STATION_NUMBER', 'STATION_NAME', 'PROV_TERR_STATE_LOC', 'REAL_TIME'] as const;
 /** Most latest-reading requests in flight at once. */
 export const ECCC_READING_FAN_OUT = 4;
 /** A reading older than this many minutes is stale (exactly 180 is not; 180 min 1 ms is). */
@@ -53,27 +68,6 @@ export const ECCC_STATIONS_UNUSABLE_MESSAGE = 'ECCC hydrometric station list was
 export const ECCC_READING_UNUSABLE_MESSAGE = 'ECCC hydrometric reading was in an unexpected format';
 
 // ---------------------------------------------------------------------------
-// Query boxes
-// ---------------------------------------------------------------------------
-
-/**
- * The query boxes for a radius, as `west,south,east,north` strings at 4 dp.
- * One box, or two slices that meet at +-180 when the circle crosses the
- * antimeridian. Built from the spherical cap, so the box holds the whole
- * circle at any latitude.
- */
-export function ecccBoundingBoxes(latitude: number, longitude: number, radiusKm: number): string[] {
-  const boxes: BoundingBox[] = sphericalCapBoxes(latitude, longitude, radiusKm / KM_PER_ARC_DEGREE);
-  return boxes.map((box) => {
-    const west = Math.max(-180, box.minLon);
-    const south = Math.max(-90, box.minLat);
-    const east = Math.min(180, box.maxLon);
-    const north = Math.min(90, box.maxLat);
-    return `${west.toFixed(4)},${south.toFixed(4)},${east.toFixed(4)},${north.toFixed(4)}`;
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Stations
 // ---------------------------------------------------------------------------
 
@@ -85,9 +79,10 @@ export interface EcccStation {
   longitude: number;
 }
 
-export interface EcccStationPage {
+export interface EcccStationList {
+  /** Every active real-time station, unfiltered by distance; empty when `truncated` (G8). */
   stations: EcccStation[];
-  /** True when the upstream matched more stations than this page holds, or the page was cut to the limit. */
+  /** True when the upstream matched more stations than the body holds, or the body exceeded the limit. */
   truncated: boolean;
 }
 
@@ -102,7 +97,7 @@ function nonEmptyText(value: unknown): string | undefined {
 }
 
 /**
- * Parse one station page by field name. Keeps a feature only with finite
+ * Parse the national station list by field name. Keeps a feature only with finite
  * in-range coordinates, a non-empty `STATION_NUMBER` and `REAL_TIME` 1 (a JSON number on the live feed, 2026-12-03; the string '1' is accepted too, G56).
  * A row is well-formed only when `REAL_TIME` is one of 1, 0, '1' or '0'; a
  * missing or unrecognised flag (`true`, say) is feed drift, not "not real-time" (G206, G4).
@@ -110,8 +105,13 @@ function nonEmptyText(value: unknown): string | undefined {
  * non-empty page with zero well-formed rows (a malformed page). A well-formed
  * row with `REAL_TIME` 0 or '0' is valid and filtered out, so a page of
  * only those returns an empty list without throwing.
+ *
+ * An incomplete list (more matched than returned, or more rows than
+ * `ECCC_STATION_LIST_LIMIT`) is flagged and returns no stations, after the
+ * well-formedness check has run over the rows read (G8): a partial set is never
+ * kept, because its nearest stations and count would be wrong.
  */
-export function parseEcccStations(body: unknown): EcccStationPage {
+export function parseEcccStations(body: unknown): EcccStationList {
   if (!isRecord(body) || !Array.isArray(body.features)) {
     throw new Error(ECCC_STATIONS_UNUSABLE_MESSAGE);
   }
@@ -121,8 +121,8 @@ export function parseEcccStations(body: unknown): EcccStationPage {
   const collection = body as EcccStationCollection;
   const features = collection.features ?? [];
 
-  const overLimit = features.length > ECCC_STATION_PAGE_LIMIT;
-  const window = overLimit ? features.slice(0, ECCC_STATION_PAGE_LIMIT) : features;
+  const overLimit = features.length > ECCC_STATION_LIST_LIMIT;
+  const window = overLimit ? features.slice(0, ECCC_STATION_LIST_LIMIT) : features;
   const matched = collection.numberMatched;
   const matchedMore = typeof matched === 'number' && Number.isFinite(matched) && matched > features.length;
 
@@ -161,7 +161,8 @@ export function parseEcccStations(body: unknown): EcccStationPage {
     throw new Error(ECCC_STATIONS_UNUSABLE_MESSAGE);
   }
 
-  return { stations, truncated: overLimit || matchedMore };
+  const truncated = overLimit || matchedMore;
+  return { stations: truncated ? [] : stations, truncated };
 }
 
 export interface EcccStationWithDistance extends EcccStation {

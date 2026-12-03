@@ -189,7 +189,7 @@ describe('upstream response bounds on the real transport', () => {
   it('(g) ECCC hydrometric rejects a body one byte over its cap, once', async () => {
     mode = 'eccc-oversize';
     const service = new EcccHydrometricService({ baseUrl: origin.url });
-    const error = await rejection(service.getStationsNear(43.7, -79.5, 25));
+    const error = await rejection(service.getStations());
     expect(error.message).toBe('ECCC hydrometric response too large');
     expect(origin.hits).toBe(1);
     expectCleanRender(error, 'ECCC hydrometric response too large');
@@ -198,7 +198,7 @@ describe('upstream response bounds on the real transport', () => {
   it('(h) ECCC hydrometric does not follow a 301 and ends in the fixed status text', async () => {
     mode = 'redirect';
     const service = new EcccHydrometricService({ baseUrl: origin.url });
-    const error = await rejection(service.getStationsNear(43.7, -79.5, 25));
+    const error = await rejection(service.getStations());
     expect(error.message).toBe('ECCC hydrometric returned status 301');
     expect(origin.hits).toBe(1);
     expect(target.hits).toBe(0);

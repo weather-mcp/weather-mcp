@@ -82,7 +82,7 @@ src/
 │   ├── googleWeather.ts     # Google Weather publicAlerts — optional keyed global alerts fallback
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
 │   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (keyless, OGL v3)
-│   ├── ecccHydrometric.ts   # ECCC hydrometric (GeoMet OGC API) — Canadian station pages per query-box slice and the latest reading per station; contract, no retry; station table cached per box (never a reading), readings on their own clock, fan-out 4; keyless
+│   ├── ecccHydrometric.ts   # ECCC hydrometric (GeoMet OGC API) — the national active real-time station list in one request (`properties=` cut to the parsed fields) and the latest reading per station; contract, no retry; station list cached whole under one key (never a reading), readings on their own clock, fan-out 4; keyless
 │   ├── jma.ts               # JMA disaster-prevention XML — Japanese warnings; conditional index revalidation
 │   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files and daily storm-report CSVs (whole file cached; no
 │   │                        #   coordinate sent — containment is tested locally); never retried
@@ -164,7 +164,7 @@ src/
 │   ├── firmsProducts.ts     # FIRMS product table (NOAA-20/21), freshness by clock, satellite names (pure)
 │   ├── firePerimeter.ts     # NIFC perimeter distance: zero inside, nearest edge outside, even-odd over all rings (pure)
 │   ├── eaGauges.ts          # EA station filter, measure selection, level banding (pure)
-│   ├── ecccGauges.ts        # ECCC hydrometric: spherical-cap query boxes, station page and latest-reading parse by field name (unusable envelope, zero-usable page and unparsable DATETIME throw), nearest-station select with full-set count, reading age and staleness (pure)
+│   ├── ecccGauges.ts        # ECCC hydrometric: national station list and latest-reading parse by field name (unusable envelope, zero-usable page and unparsable DATETIME throw; an incomplete list keeps no stations, G8), nearest-station select over the whole list with full-set count, reading age and staleness (pure)
 │   ├── capParse.ts / pointInPolygon.ts  # CAP 1.2 XML → records, active filter, per-feed window and bounds, strict index shape, feed-URL allowlist; ray-casting point-in-ring with an antimeridian (sign-flip ring) matcher (pure)
 │   ├── capActiveFilter.ts   # CAP lifecycle filter shared by MeteoAlarm and national CAP: status, Cancel, expiry, Update supersession (pure)
 │   ├── jmaParse.ts          # JMA index + warning-document parsers; class10 level selection (pure)
@@ -591,7 +591,7 @@ via `src/utils/unitFormat.ts`.
 - **NWPS gauge status (list + stage/flow series):** 30 minutes (per-refresh readings; observations are roughly hourly)
 - **EA bulk latest readings:** 15 minutes (every EA gauge measure publishes on a 15-minute period)
 - **EA station detail (typical-range thresholds):** 24 hours (gauge metadata; the threshold projection only — never a reading, see GOTCHAS G7)
-- **ECCC hydrometric station list (`ecccStations`):** 24 hours (active real-time stations by bounding box; station metadata only, never a reading, G7)
+- **ECCC hydrometric station list (`ecccStations`):** 24 hours (the national active real-time list, cached whole under one key; station metadata only, never a reading, G7)
 - **ECCC latest reading per station (`ecccReading`):** 15 minutes (published at 5-minute steps but transmitted in batches)
 - **GOES GeoColor tiles and satellite composites (`satelliteTiles`):** 10 minutes (the latest scan, republished about every 10 minutes; the tiles carry no freshness header)
 - **Census county lookup (`countyLookup`):** 30 days (a coordinate to a county FIPS, or the not-covered null; county lines change rarely)

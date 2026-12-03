@@ -1,10 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ECCC_DEFAULT_RADIUS_KM,
+  ECCC_MAX_RADIUS_KM,
   ECCC_READING_FAN_OUT,
   ECCC_STALE_MINUTES,
-  ECCC_STATION_PAGE_LIMIT,
-  ecccBoundingBoxes,
+  ECCC_STATION_LIST_LIMIT,
+  ECCC_STATION_PROPERTIES,
   isStaleReading,
   parseEcccLatestReading,
   parseEcccStations,
@@ -24,34 +26,11 @@ function stationFeature(n: string, lon: number, lat: number, extra: Record<strin
 describe('constants', () => {
   it('holds the planned values', () => {
     expect(ECCC_DEFAULT_RADIUS_KM).toBe(25);
-    expect(ECCC_STATION_PAGE_LIMIT).toBe(100);
+    expect(ECCC_MAX_RADIUS_KM).toBe(500);
+    expect(ECCC_STATION_LIST_LIMIT).toBe(10_000);
+    expect([...ECCC_STATION_PROPERTIES]).toEqual(['STATION_NUMBER', 'STATION_NAME', 'PROV_TERR_STATE_LOC', 'REAL_TIME']);
     expect(ECCC_READING_FAN_OUT).toBe(4);
     expect(ECCC_STALE_MINUTES).toBe(180);
-  });
-});
-
-describe('ecccBoundingBoxes', () => {
-  it('returns one west,south,east,north box at 4 dp that holds the circle', () => {
-    const boxes = ecccBoundingBoxes(51.05, -114.07, 25);
-    expect(boxes).toHaveLength(1);
-    const [w, s, e, n] = boxes[0]!.split(',').map(Number) as [number, number, number, number];
-    expect(w).toBeLessThan(-114.07 - 0.3);
-    expect(e).toBeGreaterThan(-114.07 + 0.3);
-    expect(s).toBeLessThan(51.05 - 0.2);
-    expect(n).toBeGreaterThan(51.05 + 0.2);
-    expect(boxes[0]).toMatch(/^-?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4}$/);
-  });
-  it('returns two slices across the antimeridian', () => {
-    const boxes = ecccBoundingBoxes(65, 179.9, 50);
-    expect(boxes).toHaveLength(2);
-    expect(boxes[0]!.split(',')[2]).toBe('180.0000');
-    expect(boxes[1]!.split(',')[0]).toBe('-180.0000');
-  });
-  it('clamps at a pole', () => {
-    const boxes = ecccBoundingBoxes(89.9, 0, 50);
-    expect(boxes).toHaveLength(1);
-    const [w, , e, n] = boxes[0]!.split(',').map(Number) as [number, number, number, number];
-    expect([w, e, n]).toEqual([-180, 180, 90]);
   });
 });
 
@@ -87,15 +66,23 @@ describe('parseEcccStations', () => {
     };
     expect(parseEcccStations(body).stations.map((s) => s.stationNumber)).toEqual(['A', 'C']);
   });
-  it('flags a page the upstream says is larger', () => {
+  it('flags a list the upstream says is larger and keeps none of it (G8)', () => {
     const body = { numberMatched: 130, features: [stationFeature('A', -114, 51)] };
-    expect(parseEcccStations(body).truncated).toBe(true);
+    expect(parseEcccStations(body)).toEqual({ stations: [], truncated: true });
   });
-  it('cuts an over-limit page to the limit and flags it', () => {
-    const features = Array.from({ length: 150 }, (_, i) => stationFeature(`S${i}`, -114, 51));
-    const page = parseEcccStations({ numberMatched: 150, features });
-    expect(page.stations).toHaveLength(ECCC_STATION_PAGE_LIMIT);
-    expect(page.truncated).toBe(true);
+  it('flags an over-limit list and keeps none of it (G8)', () => {
+    const features = Array.from({ length: ECCC_STATION_LIST_LIMIT + 1 }, (_, i) => stationFeature(`S${i}`, -114, 51));
+    expect(parseEcccStations({ numberMatched: features.length, features })).toEqual({ stations: [], truncated: true });
+  });
+  it('still throws on an incomplete list with zero well-formed rows (G8: the structure is checked first)', () => {
+    expect(() => parseEcccStations({ numberMatched: 130, features: [null, 5] })).toThrow('unexpected format');
+  });
+  it('parses the live national capture (trimmed, numeric REAL_TIME) as complete (positive control, G47, G206)', () => {
+    const body = JSON.parse(readFileSync(new URL('../fixtures/eccc-stations-national.json', import.meta.url), 'utf8')) as unknown;
+    const list = parseEcccStations(body);
+    expect(list.truncated).toBe(false);
+    expect(list.stations).toHaveLength(400);
+    expect(list.stations.find((s) => s.stationNumber === '02HC024')?.name).toBe('DON RIVER AT TODMORDEN');
   });
   it('accepts an empty features array as an empty list', () => {
     expect(parseEcccStations({ numberMatched: 0, features: [] })).toEqual({ stations: [], truncated: false });

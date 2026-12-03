@@ -1157,7 +1157,8 @@ and neither is an all-clear.
 - ECCC's level and discharge qualifiers (for example ice or an estimated value), when ECCC publishes one
 - **Readings only, unbanded.** ECCC publishes no flood thresholds, so no flood category is shown, and the report says so in one line that points to the provincial river forecast centre for flood status
 - **No forecast.** Use `source: "openmeteo"` for a modeled forecast
-- When no station is within the radius: *"No ECCC real-time hydrometric station was found within N km"*, stated as an absence of gauging, not an all-clear, with a pointer to `source: "openmeteo"`. If ECCC returned a partial station list, the report says the list was partial instead, and never claims there is no station
+- The search reads ECCC's whole list of active real-time stations (one request, cached for 24 hours), so the nearest stations and the count cover every station in the radius, at any radius up to 500 km
+- When no station is within the radius: *"No ECCC real-time hydrometric station was found within N km"*, stated as an absence of gauging, not an all-clear, with a pointer to `source: "openmeteo"`; below the 500 km maximum it also suggests a larger `radius`. If ECCC returned a partial station list, the report says so, names no station and gives no count, and never claims there is no station
 
 Coverage is the **ECCC hydrometric network**: *"river, lake and coastal stations in Canada, plus a few near its border"*, as the report states. A failed ECCC request is an error result (`isError: true`), never an empty station list.
 

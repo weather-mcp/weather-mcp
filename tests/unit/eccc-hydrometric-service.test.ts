@@ -28,18 +28,18 @@ import {
 import { Cache } from '../../src/utils/cache.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
-import { ecccBoundingBoxes, readingAgeMinutes } from '../../src/utils/ecccGauges.js';
+import { ECCC_STATION_LIST_LIMIT, readingAgeMinutes } from '../../src/utils/ecccGauges.js';
 
 function loadFixture(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
 }
 
 const TORONTO = loadFixture('eccc-stations-toronto.json') as { features: unknown[] };
+/** The live national list (2026-12-03), trimmed to 400 of 2,627 rows in upstream order. */
+const NATIONAL = loadFixture('eccc-stations-national.json');
 const READING_02HC003 = loadFixture('eccc-realtime-02HC003.json');
 
-// Humber River at Weston is at 43.699 N, 79.520 W.
-const LAT = 43.7;
-const LON = -79.5;
+const STATIONS_KEY = Cache.generateKey('eccc', 'stations');
 
 function ok<T>(data: T) {
   return Promise.resolve({ data, status: 200 });
@@ -96,87 +96,63 @@ describe('EcccHydrometricService', () => {
     (CacheConfig as { enabled: boolean }).enabled = savedEnabled;
   });
 
-  describe('getStationsNear', () => {
-    it('sends the documented request: box at 4 dp, Active, REAL_TIME 1, limit 100', async () => {
-      mockGet.mockImplementation(() => ok(TORONTO));
-      await new EcccHydrometricService().getStationsNear(LAT, LON, 25);
+  describe('getStations', () => {
+    it('sends the documented request: no box, Active, REAL_TIME 1, the four parsed properties, limit 10,000', async () => {
+      mockGet.mockImplementation(() => ok(NATIONAL));
+      await new EcccHydrometricService().getStations();
 
       expect(mockGet).toHaveBeenCalledTimes(1);
       const [url, config] = mockGet.mock.calls[0] as [string, { params: Record<string, unknown> }];
       expect(url).toBe('https://api.weather.gc.ca/collections/hydrometric-stations/items');
       expect(config.params).toEqual({
         f: 'json',
-        bbox: ecccBoundingBoxes(LAT, LON, 25)[0],
         STATUS_EN: 'Active',
         REAL_TIME: 1,
-        limit: 100
+        properties: 'STATION_NUMBER,STATION_NAME,PROV_TERR_STATE_LOC,REAL_TIME',
+        limit: ECCC_STATION_LIST_LIMIT
       });
-      expect(String(config.params.bbox)).toMatch(/^-?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4}$/);
     });
 
-    it('parses the live Toronto capture (numeric REAL_TIME) and finds the Humber River gauge (positive control, G47)', async () => {
-      mockGet.mockImplementation(() => ok(TORONTO));
-      const result = await new EcccHydrometricService().getStationsNear(LAT, LON, 25);
-      expect(result.stations).toHaveLength(20);
+    it('parses the live national capture and finds the Don River gauge (positive control, G47)', async () => {
+      mockGet.mockImplementation(() => ok(NATIONAL));
+      const result = await new EcccHydrometricService().getStations();
+      expect(result.stations).toHaveLength(400);
       expect(result.truncated).toBe(false);
-      const humber = result.stations.find((s) => s.stationNumber === '02HC003');
-      expect(humber?.name).toBe('HUMBER RIVER AT WESTON');
-      expect(humber?.latitude).toBeCloseTo(43.699, 2);
+      const don = result.stations.find((s) => s.stationNumber === '02HC024');
+      expect(don?.name).toBe('DON RIVER AT TODMORDEN');
+      expect(don?.latitude).toBeCloseTo(43.686, 2);
+      expect(warnSpy).not.toHaveBeenCalled();
     });
 
-    it('caches the unfiltered page under the box key and serves the second call from it (G6)', async () => {
-      mockGet.mockImplementation(() => ok(TORONTO));
+    it('caches the whole list under one key and serves every later call from it (G6)', async () => {
+      mockGet.mockImplementation(() => ok(NATIONAL));
       const service = new EcccHydrometricService();
-      await service.getStationsNear(LAT, LON, 25);
-      const key = Cache.generateKey('eccc', 'stations', ecccBoundingBoxes(LAT, LON, 25)[0]!);
-      const entry = cacheOf(service).get(key) as { stations: unknown[] };
-      expect(entry.stations).toHaveLength(20);
+      await service.getStations();
+      const entry = cacheOf(service).get(STATIONS_KEY) as { stations: unknown[] };
+      expect(entry.stations).toHaveLength(400);
 
-      // A smaller radius in the same box is a different key; the same radius is a hit.
+      // Any point and any radius reads the same list: no second request.
       mockGet.mockClear();
-      await service.getStationsNear(LAT, LON, 25);
+      const second = await service.getStations();
       expect(mockGet).not.toHaveBeenCalled();
+      expect(second.stations).toHaveLength(400);
     });
 
-    it('warns with securityEvent when a page is trimmed, and reports truncated', async () => {
-      mockGet.mockImplementation(() => ok(stationPage(['02AA001'], { numberMatched: 130 })));
-      const result = await new EcccHydrometricService().getStationsNear(LAT, LON, 25);
-      expect(result.truncated).toBe(true);
+    it('warns with securityEvent when the list is incomplete, and returns no stations (G8)', async () => {
+      mockGet.mockImplementation(() => ok(stationPage(['02AA001'], { numberMatched: 3000 })));
+      const result = await new EcccHydrometricService().getStations();
+      expect(result).toEqual({ stations: [], truncated: true });
       expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0]![0]).toBe('ECCC hydrometric station list is incomplete');
       const meta = warnSpy.mock.calls[0]![1] as Record<string, unknown>;
-      expect(meta).toMatchObject({ service: 'EcccHydrometric', count: 1, limit: 100, securityEvent: true });
-    });
-
-    it('queries each slice across the antimeridian, merges by station number and ORs the trim flags (R1)', async () => {
-      const boxes = ecccBoundingBoxes(65, 179.9, 50);
-      expect(boxes).toHaveLength(2);
-      mockGet.mockImplementation((_url: string, config: { params: { bbox: string } }) =>
-        config.params.bbox === boxes[0]
-          ? ok(stationPage(['10AA001', '10AA002']))
-          : ok(stationPage(['10AA002', '10AA003'], { numberMatched: 500 }))
-      );
-      const result = await new EcccHydrometricService().getStationsNear(65, 179.9, 50);
-      expect(mockGet).toHaveBeenCalledTimes(2);
-      expect(result.stations.map((s) => s.stationNumber).sort()).toEqual(['10AA001', '10AA002', '10AA003']);
-      expect(result.truncated).toBe(true);
-    });
-
-    it('reports truncated when only the first slice is trimmed (R1)', async () => {
-      const boxes = ecccBoundingBoxes(65, 179.9, 50);
-      mockGet.mockImplementation((_url: string, config: { params: { bbox: string } }) =>
-        config.params.bbox === boxes[0]
-          ? ok(stationPage(['10AA001'], { numberMatched: 500 }))
-          : ok(stationPage(['10AA003']))
-      );
-      const result = await new EcccHydrometricService().getStationsNear(65, 179.9, 50);
-      expect(result.truncated).toBe(true);
+      expect(meta).toEqual({ service: 'EcccHydrometric', limit: ECCC_STATION_LIST_LIMIT, securityEvent: true });
     });
 
     it('writes the station page on the ecccStations TTL and a reading on the ecccReading TTL', async () => {
       const setSpy = vi.spyOn(Cache.prototype, 'set');
       mockGet.mockImplementation((url: string) => ok(url.includes('stations') ? TORONTO : READING_02HC003));
       const service = new EcccHydrometricService();
-      await service.getStationsNear(LAT, LON, 25);
+      await service.getStations();
       await service.getLatestReadings(['02HC003']);
       const ttls = setSpy.mock.calls.map((call) => [String(call[0]).split(':')[1], call[2]]);
       expect(ttls).toEqual([
@@ -194,7 +170,7 @@ describe('EcccHydrometricService', () => {
       ['features is not an array', { features: {} }]
     ])('throws on %s and never returns an empty list (G4)', async (_label, body) => {
       mockGet.mockImplementation(() => ok(body));
-      await expect(new EcccHydrometricService().getStationsNear(LAT, LON, 25)).rejects.toThrow(
+      await expect(new EcccHydrometricService().getStations()).rejects.toThrow(
         'ECCC hydrometric station list was in an unexpected format'
       );
     });
@@ -203,8 +179,8 @@ describe('EcccHydrometricService', () => {
       mockGet.mockImplementationOnce(() => ok({ error: 'x' }));
       mockGet.mockImplementationOnce(() => ok(TORONTO));
       const service = new EcccHydrometricService();
-      await expect(service.getStationsNear(LAT, LON, 25)).rejects.toThrow();
-      const result = await service.getStationsNear(LAT, LON, 25);
+      await expect(service.getStations()).rejects.toThrow();
+      const result = await service.getStations();
       expect(result.stations).toHaveLength(20);
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
@@ -212,7 +188,7 @@ describe('EcccHydrometricService', () => {
     it('makes one request for two concurrent cold calls (G185)', async () => {
       mockGet.mockImplementation(() => ok(TORONTO));
       const service = new EcccHydrometricService();
-      await Promise.all([service.getStationsNear(LAT, LON, 25), service.getStationsNear(LAT, LON, 25)]);
+      await Promise.all([service.getStations(), service.getStations()]);
       expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
@@ -220,11 +196,10 @@ describe('EcccHydrometricService', () => {
       (CacheConfig as { enabled: boolean }).enabled = false;
       mockGet.mockImplementation(() => ok(TORONTO));
       const service = new EcccHydrometricService();
-      await service.getStationsNear(LAT, LON, 25);
-      await service.getStationsNear(LAT, LON, 25);
+      await service.getStations();
+      await service.getStations();
       expect(mockGet).toHaveBeenCalledTimes(2);
-      const key = Cache.generateKey('eccc', 'stations', ecccBoundingBoxes(LAT, LON, 25)[0]!);
-      expect(cacheOf(service).get(key)).toBeUndefined();
+      expect(cacheOf(service).get(STATIONS_KEY)).toBeUndefined();
     });
   });
 
@@ -353,7 +328,7 @@ describe('EcccHydrometricService', () => {
 
   describe('error mapping', () => {
     const cases: Array<[string, Record<string, unknown>, string]> = [
-      ['oversize', { code: 'ERR_BAD_RESPONSE', message: 'maxContentLength size of 1835008 exceeded' }, 'ECCC hydrometric response too large'],
+      ['oversize', { code: 'ERR_BAD_RESPONSE', message: 'maxContentLength size of 5242880 exceeded' }, 'ECCC hydrometric response too large'],
       ['429', { response: { status: 429 } }, 'ECCC hydrometric rate limit exceeded'],
       ['503', { response: { status: 503 } }, 'ECCC hydrometric server error (status 503)'],
       ['500', { response: { status: 500 } }, 'ECCC hydrometric server error (status 500)'],
@@ -372,11 +347,11 @@ describe('EcccHydrometricService', () => {
     ];
 
     it.each(cases)('maps %s to its fixed text, once, with no URL or coordinate anywhere', async (_label, shape, text) => {
-      const secretUrl = 'https://api.weather.gc.ca/collections/hydrometric-stations/items?bbox=-79.5000,43.7000';
+      const secretUrl = 'https://api.weather.gc.ca/collections/hydrometric-stations/items?STATION_NUMBER=02HC003&near=-79.5000,43.7000';
       mockGet.mockImplementation(() =>
         Promise.reject(Object.assign(new Error(`${secretUrl} ${String(shape.message ?? '')}`), shape))
       );
-      const error = await new EcccHydrometricService().getStationsNear(LAT, LON, 25).then(
+      const error = await new EcccHydrometricService().getStations().then(
         () => null,
         (e: Error) => e
       );
@@ -384,7 +359,7 @@ describe('EcccHydrometricService', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
 
       const logged = JSON.stringify([...errorSpy.mock.calls, ...warnSpy.mock.calls]);
-      for (const needle of ['api.weather.gc.ca', 'bbox', '43.7', '-79.5', 'Weston']) {
+      for (const needle of ['api.weather.gc.ca', 'near=', '43.7', '-79.5', 'Weston']) {
         expect(error?.message).not.toContain(needle);
         expect(logged).not.toContain(needle);
       }
@@ -401,9 +376,10 @@ describe('EcccHydrometricService', () => {
     });
   });
 
-  it('exports a byte bound of at least 8x the largest measured page, on a 256 KiB step', () => {
-    expect(ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES).toBeGreaterThanOrEqual(8 * 220164);
+  it('exports a byte bound of at least 8x the measured national list, on a 256 KiB step', () => {
+    // 2,627 stations with the four parsed properties: 653,962 bytes (live, 2026-12-03).
+    expect(ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES).toBeGreaterThanOrEqual(8 * 653962);
     expect(ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES % (256 * 1024)).toBe(0);
-    expect(ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES).toBeLessThan(8 * 220164 + 256 * 1024);
+    expect(ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES).toBeLessThan(8 * 653962 + 256 * 1024);
   });
 });

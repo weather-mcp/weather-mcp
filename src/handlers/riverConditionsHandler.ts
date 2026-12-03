@@ -40,6 +40,7 @@ import {
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import {
   ECCC_DEFAULT_RADIUS_KM,
+  ECCC_MAX_RADIUS_KM,
   isStaleReading,
   readingAgeMinutes,
   selectNearestStations
@@ -956,9 +957,10 @@ const ECCC_UNBANDED_SENTENCE =
  *
  * **The empty text is decided by the data, never by a box (G53).** Zero
  * stations in radius from a complete list is one sentence, true both inside
- * Canada and for a forced `eccc` anywhere else. Zero stations in radius from a
- * trimmed list is a different sentence: the list was partial, so it cannot say
- * there is none (G8).
+ * Canada and for a forced `eccc` anywhere else. An incomplete national list is
+ * a different answer, whatever the radius: it names no station and gives no
+ * count, because a partial list cannot say which stations are nearest, how
+ * many there are, or that there is none (G8).
  */
 async function formatECCCRiverConditions(
   ecccService: EcccHydrometricService | undefined,
@@ -975,7 +977,7 @@ async function formatECCCRiverConditions(
   if (typeof radius !== 'number' || isNaN(radius) || !isFinite(radius)) {
     radius = ECCC_DEFAULT_RADIUS_KM;
   }
-  radius = Math.max(1, Math.min(radius, 500));
+  radius = Math.max(1, Math.min(radius, ECCC_MAX_RADIUS_KM));
 
   const prefs = resolveUnitPreferences(args as UnitArgs);
 
@@ -985,13 +987,26 @@ async function formatECCCRiverConditions(
   output += `${ECCC_SOURCE_LINE}\n\n`;
 
   // Propagates on failure — see the contract note above.
-  const stationsResult = await ecccService.getStationsNear(latitude, longitude, radius);
+  const stationList = await ecccService.getStations();
+
+  if (stationList.truncated) {
+    // G8 — an incomplete list names no station and gives no count.
+    output += `**ECCC returned a partial station list, so this report cannot name the nearest `;
+    output += `stations or count them.**\n\n`;
+    output += `Stations may be present within ${radius} km. That is not an all-clear: rivers here may `;
+    output += `be in flood. Consult your provincial river forecast centre, or use \`source: "openmeteo"\` `;
+    output += `for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.\n`;
+    output += `\n---\n`;
+    output += `*${ECCC_ATTRIBUTION}*\n`;
+    return output;
+  }
 
   const maxGaugesToShow = detail === 'full' ? 25 : 5;
-  // G6 — the list is cached unfiltered; the radius filter runs here. G8 — the
-  // count comes from the full in-radius set, never from the display slice.
+  // G6 — the national list is cached unfiltered; the radius filter and the
+  // nearest selection run here over every station. G8 — the count comes from
+  // the full in-radius set, never from the display slice.
   const { stations: stationsToShow, inRadiusCount } = selectNearestStations(
-    stationsResult.stations,
+    stationList.stations,
     latitude,
     longitude,
     radius,
@@ -999,20 +1014,14 @@ async function formatECCCRiverConditions(
   );
 
   if (inRadiusCount === 0) {
-    if (stationsResult.truncated) {
-      // R2 — a trimmed page with nothing in radius cannot say "none".
-      output += `**ECCC returned a partial station list. None of the stations returned were `;
-      output += `within ${radius} km.**\n\n`;
-      output += `Additional stations may be present. That is not an all-clear: rivers here may `;
-      output += `be in flood. Try a smaller \`radius\`, or consult your provincial river `;
-      output += `forecast centre.\n`;
-    } else {
-      output += `**No ECCC real-time hydrometric station was found within ${radius} km.**\n\n`;
-      output += `${ECCC_NETWORK_SENTENCE} Finding no station is an absence of gauging, not an `;
-      output += `all-clear: rivers here may be in flood. Try a larger \`radius\`, or use `;
-      output += `\`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) modeled river discharge, `;
-      output += `which is global.\n`;
-    }
+    output += `**No ECCC real-time hydrometric station was found within ${radius} km.**\n\n`;
+    output += `${ECCC_NETWORK_SENTENCE} Finding no station is an absence of gauging, not an `;
+    // At the clamp a larger radius cannot be asked for, so the advice is left out.
+    output += radius < ECCC_MAX_RADIUS_KM
+      ? `all-clear: rivers here may be in flood. Try a larger \`radius\`, or use `
+      : `all-clear: rivers here may be in flood. Use `;
+    output += `\`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) modeled river discharge, `;
+    output += `which is global.\n`;
     output += `\n---\n`;
     output += `*${ECCC_ATTRIBUTION}*\n`;
     return output;
@@ -1071,11 +1080,6 @@ async function formatECCCRiverConditions(
     } else {
       output += `*Note: ${remaining} additional station${plural} found within radius (showing nearest ${maxGaugesToShow} only — use detail="full" for more)*\n`;
     }
-  }
-
-  if (stationsResult.truncated) {
-    output += `\n*Note: ECCC returned a partial station list, so the count and the nearest `;
-    output += `stations above apply to the stations returned; more may be present.*\n`;
   }
 
   output += `\n---\n`;
