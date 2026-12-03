@@ -272,4 +272,69 @@ describe('parseCapIndex strict index shape', () => {
       expect(parseCapIndex(body, 'rss', { strict: false }).entries).toEqual([]);
     });
   });
+
+  describe('a window that ages out every member needs the same quiet envelope (codex-B2)', () => {
+    // Live INMET channel shape (probe 2026-12-03); the hosts are the ones the service passes for br.
+    const INMET_META = '<title>Avisos</title><link>https://avisos.inmet.gov.br</link>';
+    const INMET_HOSTS = ['apiprevmet3.inmet.gov.br', 'avisos.inmet.gov.br'];
+    const notBeforeMs = Date.parse('2026-11-26T00:00:00Z');
+    const WINDOWED = { strict: true, quietLinkHosts: INMET_HOSTS, notBeforeMs };
+    const oldItem = (id: string): string =>
+      `<item><guid>${id}</guid><link>https://apiprevmet3.inmet.gov.br/avisos/rss/${id}</link>` +
+      '<pubDate>Tue, 24 Nov 2026 12:00:00 +0000</pubDate></item>';
+    const freshItem =
+      '<item><guid>fresh</guid><link>https://apiprevmet3.inmet.gov.br/avisos/rss/fresh</link>' +
+      '<pubDate>Thu, 03 Dec 2026 00:00:00 +0000</pubDate></item>';
+
+    it('the live quiet channel with only old items is an honest empty', () => {
+      const body = rss(`${INMET_META}${oldItem('a')}${oldItem('b')}`);
+      expect(parseCapIndex(body, 'rss', WINDOWED)).toEqual({ entries: [], trimmed: false });
+    });
+
+    const refused: Array<{ name: string; meta: string }> = [
+      { name: 'foreign link', meta: '<title>Maintenance</title><link>https://example.invalid</link>' },
+      { name: 'title only', meta: '<title>Avisos</title>' },
+      { name: 'http link on the quiet host', meta: '<title>Avisos</title><link>http://avisos.inmet.gov.br</link>' }
+    ];
+
+    it.each(refused)('$name with only old items throws; unwindowed, the same body keeps its item', ({ meta }) => {
+      const body = rss(`${meta}${oldItem('a')}`);
+      expect(() => parseCapIndex(body, 'rss', WINDOWED)).toThrow(SHAPE_ERROR);
+      // Control: no window, so no member ages out and the envelope is not consulted (unchanged).
+      const unwindowed = parseCapIndex(body, 'rss', { strict: true, quietLinkHosts: INMET_HOSTS });
+      expect(unwindowed.entries.map(e => e.identifier)).toEqual(['a']);
+    });
+
+    it('a window that keeps one item is unchanged, even under a foreign channel', () => {
+      const body = rss(`<title>Maintenance</title><link>https://example.invalid</link>${oldItem('a')}${freshItem}`);
+      expect(parseCapIndex(body, 'rss', WINDOWED).entries.map(e => e.identifier)).toEqual(['fresh']);
+    });
+
+    it('a non-element member beside old items is still kept and counted unavailable', () => {
+      const body = rss(`<title>Maintenance</title><link>https://example.invalid</link>${oldItem('a')}<item/>`);
+      const result = parseCapIndex(body, 'rss', WINDOWED);
+      expect(result.entries).toEqual([{}]);
+      expect(normalizeIndexEntries(result.entries)).toEqual({ entries: [], dropped: 1 });
+    });
+
+    describe('windowed, not strict (Mexico-shaped Atom): the any-one-field rule applies in the same place', () => {
+      const OPEN = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">';
+      const oldEntry =
+        '<entry><id>mx-old</id><updated>2026-11-20T05:00:00-06:00</updated>' +
+        '<link rel="alternate" type="application/cap+xml" href="https://example.test/cap/mx-old.xml"/></entry>';
+      const MX = { notBeforeMs };
+
+      it('every entry old, live SMN metadata (updated only): honest empty', () => {
+        const body = `${OPEN}<updated>2026-12-03T05:00:00-06:00</updated>${oldEntry}</feed>`;
+        expect(parseCapIndex(body, 'atom', MX)).toEqual({ entries: [], trimmed: false });
+      });
+
+      it('every entry old, no feed metadata: throws (pinned decision)', () => {
+        const body = `${OPEN}<status>maintenance</status>${oldEntry}</feed>`;
+        expect(() => parseCapIndex(body, 'atom', MX)).toThrow(SHAPE_ERROR);
+        // Control: unwindowed, the same body reads its entry.
+        expect(parseCapIndex(body, 'atom').entries.map(e => e.identifier)).toEqual(['mx-old']);
+      });
+    });
+  });
 });

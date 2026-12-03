@@ -235,10 +235,10 @@ async function callAlerts(
 }
 
 const POLYGON_GROUP =
-  '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and India (NDMA SACHET), matched at country level; and Japan (JMA), matched to your point by warning area.';
+  '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and India (NDMA SACHET), matched at country level; and Japan (JMA), matched to your point by warning area.';
 
 const DESCRIPTION_CAP_CLAUSE =
-  'the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM) and New Zealand (MetService).';
+  'the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService) and Brazil (INMET).';
 
 // ---------------------------------------------------------------------------
 // Routing (verification 6)
@@ -330,11 +330,11 @@ describe('Colombia, Saudi Arabia and New Zealand — not an all-clear', () => {
 describe('Colombia, Saudi Arabia and New Zealand in the coverage sentence and the description', () => {
   it('the not-covered sentence puts all three in the polygon-matched CAP group and never names Google', async () => {
     const text = await callAlerts(
-      { latitude: -15.79, longitude: -47.88 }, // Brasília
-      { nominatim: nominatimAnswering('br'), google: makeGoogleFake(false) }
+      { latitude: -25.7479, longitude: 28.2293 }, // Pretoria
+      { nominatim: nominatimAnswering('za'), google: makeGoogleFake(false) }
     );
 
-    expect(text).toContain('Weather alerts are not yet available for Brazil.');
+    expect(text).toContain('Weather alerts are not yet available for South Africa.');
     expect(text).toContain(POLYGON_GROUP);
     for (const name of ['Colombia', 'Saudi Arabia', 'New Zealand']) {
       expect(text.split(name).length - 1).toBe(1);
@@ -347,7 +347,7 @@ describe('Colombia, Saudi Arabia and New Zealand in the coverage sentence and th
 
     expect(description).toContain(DESCRIPTION_CAP_CLAUSE);
     const googleParen = /\(([^()]*and others)\)/.exec(description);
-    expect(googleParen?.[1]).toBe('Australia, Brazil, and others');
+    expect(googleParen?.[1]).toBe('Australia and others');
     for (const name of ['Colombia (IDEAM)', 'Saudi Arabia (NCM)', 'New Zealand (MetService)']) {
       expect(description.split(name.split(' (')[0]).length - 1).toBe(1);
       expect(description).toContain(name);

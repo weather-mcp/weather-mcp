@@ -179,6 +179,11 @@ usable. Both guards run outside the request `catch`, in the Google shape. **Veri
 **Status:** active. Sharper instance of CLAUDE.md's "never trust the HTTP 200
 alone" and "distinguish empty from not-covered".
 
+
+**Extension, 2026-12-03 (national-cap-brazil, diff review codex B2):** an age window can manufacture the empty
+answer too. A windowed index whose items have all aged out returns the same empty list as an index with no items,
+so it needs the same envelope check; checking only "member key absent" let a maintenance channel carrying one stale
+item render a nationwide all-clear. `parseCheckedMembers` (`src/utils/capParse.ts`) runs `isQuiet` in both places.
 ---
 
 ## G5 — `Cache.generateKey` joins with an unescaped `:`
@@ -4365,6 +4370,13 @@ non-empty: one undated entry passes, and a quiet week empties a live feed. Fresh
 failure. A per-request top-level Atom `<updated>` (SMN-CONAGUA) and an absent `Last-Modified` carry no signal.
 `tests/live/national-cap-alerts.test.ts` logs it this way.
 
+
+**Extension, 2026-12-03 (national-cap-brazil, plan review codex R3):** a non-empty *windowed* index is not
+evidence of freshness either. The age window keeps an item whose stamp is missing or unreadable (fail-open, so a
+missing stamp never hides a warning), so a window can hold only undated items while the feed is frozen. And a stamp
+can be ahead of the clock: INMET's item `pubDate` is the CAP onset, so the newest stamp is often a future one. A
+freshness check reads the newest *parseable* stamp, counts the unknown ones, treats a future onset as fresh, and
+logs "freshness unconfirmed" when none parses — it never asserts (`tests/live/national-cap-alerts.test.ts`).
 ---
 
 ## G73 — The docs task runs before the diff-review fixes land, so the shipped docs describe the pre-fix behaviour and no gate reads prose

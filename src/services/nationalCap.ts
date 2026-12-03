@@ -113,7 +113,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa` and `nz` (`mx` keeps its windowed rule); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz` and `br` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -233,6 +233,32 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // The live channel <link> names the host www.metservice.com (2026-12-03), off allowedHosts. It is
     // listed here for the quiet-envelope check only, so it never authorises a document fetch.
     quietIndexLinkHosts: ['www.metservice.com']
+  },
+  br: {
+    name: 'Brazil',
+    indexUrl: 'https://apiprevmet3.inmet.gov.br/avisos/rss',
+    indexKind: 'rss',
+    polygonSource: 'inline',
+    preferLanguage: 'pt',
+    publisher: 'INMET',
+    attribution:
+      'INMET (Instituto Nacional de Meteorologia, Brazil), via its public CAP feed (reproduction permitted with the source cited)',
+    allowedHosts: ['apiprevmet3.inmet.gov.br'],
+    allowedPathPrefixes: ['/avisos/rss/'],
+    // Licence (RSS channel comment): reproduction permitted with the source cited; the attribution
+    // line renders in every Brazil response footer (D7).
+    // INMET states no request rate, so there is no requestsPerMinute (D5).
+    // No bound overrides: largest document 109,835 B (18x under the 2 MB default), largest ring 359
+    // points (28x under 10,000), 68 items (under 200); the defaults meet the 8x convention.
+    // The index keeps about 10 days of history (68 items, 5 live). Item pubDate is the CAP onset wall
+    // clock labelled +0000, so it reads 3 h early and can be in the future; the longest validity
+    // measured is 4.5 days, so 7 days keeps 2.5 days of margin. A future stamp is kept (probe
+    // 2026-12-03).
+    indexMaxAgeDays: 7,
+    strictIndexShape: true,
+    // The channel <link> names the host avisos.inmet.gov.br, which serves no CAP. It is listed for
+    // the quiet-envelope check only, so it never authorises a document fetch.
+    quietIndexLinkHosts: ['avisos.inmet.gov.br']
   }
 };
 
