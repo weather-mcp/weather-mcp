@@ -12,7 +12,15 @@
  * blocked past two deadlines, Node delivers both overdue timers in one turn,
  * so each waiter re-checks the last actual start on every wake and sleeps the
  * remainder (G122).
+ *
+ * Inside a tool call the spacer also reads the remaining tool budget
+ * (`toolBudget.ts`): a wait the budget cannot cover is refused with the seam's
+ * spent-budget error (`budgetTimeoutError`, `sharedPull.ts`) instead of being
+ * slept. Neither module imports this one, so there is no cycle.
  */
+
+import { remainingToolBudgetMs } from './toolBudget.js';
+import { budgetTimeoutError } from './sharedPull.js';
 
 export interface RequestSpacerDeps {
   /**
@@ -38,6 +46,10 @@ export interface RequestSpacerDeps {
  * overdue timers delivered in one turn cannot dispatch together. A sleep that
  * resolves without moving the clock is an injection error and rejects, rather
  * than spinning.
+ *
+ * Inside a tool call, a wait the remaining budget cannot cover reserves no
+ * slot and rejects at once with the seam's spent-budget error; outside one,
+ * the spacer is unchanged.
  */
 export class RequestSpacer {
   private nextSlot = Number.NEGATIVE_INFINITY;
@@ -67,14 +79,25 @@ export class RequestSpacer {
    * `onWait` runs synchronously, once, with the wait in ms, only when the
    * wait is greater than zero.
    *
-   * Not `async`: the read of the clock and the write of `nextSlot` must be
-   * one synchronous run, with no `await` above the write.
+   * Inside a tool call, a wait of at least the remaining budget rejects with
+   * `budgetTimeoutError()` and writes nothing: `nextSlot` and `lastStart` stay
+   * as they were and `onWait` is not called, so the refused caller pushes no
+   * later caller back. The tie rejects (the request would start at a spent
+   * budget). A zero wait is never refused here; the seam answers a spent budget.
+   *
+   * Not `async`: the read of the clock, the read of the budget, the decision
+   * and the write of `nextSlot` must be one synchronous run, with no `await`
+   * above the write (G20).
    */
   reserve(onWait?: (waitMs: number) => void): Promise<void> {
     const now = this.now();
     const slot = Math.max(now, this.nextSlot);
-    this.nextSlot = slot + this.minIntervalMs;
     const wait = slot - now;
+    const remaining = remainingToolBudgetMs();
+    if (wait > 0 && remaining !== undefined && wait >= remaining) {
+      return Promise.reject(budgetTimeoutError());
+    }
+    this.nextSlot = slot + this.minIntervalMs;
     if (wait <= 0) {
       this.release(now);
       return Promise.resolve();
@@ -88,6 +111,12 @@ export class RequestSpacer {
    * start, else sleep the remainder and look again. The read, the compare and
    * the record are one synchronous run, so a sibling woken in the same turn
    * sees the start just recorded. `onWait` is not called for these sleeps.
+   *
+   * Runs in a `.then` continuation, which keeps the reserving caller's async
+   * context, so the budget read here is that caller's. A remainder the
+   * re-check sleep would reach rejects with `budgetTimeoutError()`. The
+   * waiter's nominal slot is not returned: later reservations already sit
+   * behind it, and moving `nextSlot` back could hand two callers one slot.
    */
   private recheck(before: number): Promise<void> {
     const now = this.now();
@@ -97,8 +126,19 @@ export class RequestSpacer {
       );
     }
     const due = this.lastStart + this.minIntervalMs;
+    const remaining = remainingToolBudgetMs();
     if (now < due) {
+      if (remaining !== undefined && due - now >= remaining) {
+        return Promise.reject(budgetTimeoutError());
+      }
       return this.sleep(due - now).then(() => this.recheck(now));
+    }
+    // The interval is clear, but a spent budget means the seam refuses this request before it is
+    // sent. Recording it as a start would space the next caller behind a request that never went
+    // out, so reject instead, and leave `nextSlot` as it is (as the rejection above does). The
+    // read, the decision and `release` stay one synchronous run (G20).
+    if (remaining !== undefined && remaining <= 0) {
+      return Promise.reject(budgetTimeoutError());
     }
     this.release(now);
     return Promise.resolve();

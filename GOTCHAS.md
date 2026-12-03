@@ -7370,7 +7370,7 @@ go red.
 **Evidence:** 2026-10-21, tool-time-budget. Codex plan review R1 found it, the plan was amended, and
 it landed in `dd53ef3`/`e521b4b`.
 
-**Status:** active. Related: [G19] (the summary's second path), [G132] (a seam change reaches
+**Status:** active. Retry-backoff and request-spacer sleeps read the budget (`backoffFitsToolBudget`, `RequestSpacer.reserve`), so no bounded-exception note is owed for them (2026-12-02, `.devdocs/plan-retry-sleep-tool-budget.md`). Related: [G19] (the summary's second path), [G132] (a seam change reaches
 callers nobody listed; this is the converse: a seam misses callers on another transport), [G195] (the same rule for a shared request).
 
 ---
@@ -7402,6 +7402,8 @@ tick, and the collection sleep measured from a `t` that had already moved.
 `afterEach`. (b), (d) and (e) fail when run after (a). (b) passes alone (`-t "NOAA"`). Verified 2026-10-21.
 
 **Evidence:** 2026-10-21, tool-time-budget T2 (`dd53ef3`) and T3 (`e521b4b`); tracker NOTEs.
+
+**Second trap (2026-12-02, retry-sleep-tool-budget T1–T4, `f353e8a`…`51afd03`; forecast-metno-hedged-handoff DR-1):** `runWithToolBudget` reads the injected `now` **once, at start**, to set `deadlineAt`. A clock that is constant, or offset from the start (`now: () => BUDGET - left`), always reports the full budget. To fake "N ms left", start the clock at 0 and move it forward **inside** the run. Three subagents and one test drive hit this in one day.
 
 **Status:** active. Related: [G133] (fake timers before a service is constructed).
 
@@ -8585,6 +8587,34 @@ acis-fixed-errors diff review (2026-11-30).
 **Evidence:** forecast-metno-hedged-handoff T1, `44fe470`, 2026-12-02; tracker NOTE.
 
 **Status:** active. Related: [G171], [G155].
+
+---
+
+## G202 — Ending a wait early moves a rejection ahead of a timer that was meant to see it
+
+**Trigger:** a change that makes something fail *sooner* (skip a backoff, reject a spacer wait, cut a
+ladder) inside a call whose caller hedges on time — a timer that starts a fallback at a fixed point
+before the budget ends (`runWithMetnoHandoff`, `src/handlers/forecastHandler.ts`).
+
+**Rule:** before shortening a failure, find every caller that decides by *when* the failure lands, not
+only by *what* it is. A rejection that used to arrive after the hedge instant (because the ladder slept
+into it) now arrives before it, takes the "too early to hand off" branch, and clears the timer. Carry
+the skipped wait on the error (`markSkippedBackoff` / `skippedBackoffMs`, `src/utils/toolBudget.ts`) and
+let the hedge count it as waited.
+
+**Why:** the early end is honest locally — same error, less latency — so every per-service test stays
+green. The regression is only visible at the hedging caller, where `main` served MET Norway and the
+branch returned the NOAA error. The design had asserted the hedge "no longer depends on" the sleeps.
+
+**Verify:** in the rejection branch of `runWithMetnoHandoff`, replace `remaining - skipped` with
+`remaining`: `tests/unit/forecast-backoff-handoff.test.ts` NOAA served and MET-Norway-failure cases go red.
+
+**Evidence:** 2026-12-02, plan-retry-sleep-tool-budget review codex-R1 (blocker), fixed in T2 `7bf4958`.
+An early-ended Open-Meteo ladder is not affected: its error is transient, and the cascade's early
+fallback already answers it.
+
+**Status:** active. Related: [G200] (moving a deadline earlier), [G132] (shortening failure latency at
+the seam), [G195].
 
 ---
 

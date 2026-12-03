@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.14] - 2026-12-02
+
+When a weather service failed late in a call, the server still waited out a retry it no longer had time to make, then reported a timeout. You waited for the full time limit and read "timed out" when the service had actually answered with an error. The server now skips a retry the remaining time cannot fit and answers at once.
+
+### Fixed
+
+- **Near the end of a slow tool call, a failed request now reports the service's error at once.** It no longer waits for a retry it had no time to make and then reports a timeout. NOAA's message is the same for both causes, so there you get the same answer, sooner. Earlier in a call, retries happen exactly as before. This covers NOAA, Open-Meteo (climate normals included), the GeoMet, MeteoAlarm and national alert feeds, and aviation weather. On `get_forecast` with `source: "auto"`, a skipped NOAA or Open-Meteo retry still hands off to MET Norway. A place-name lookup queued behind the rate limit past the call's time limit now fails at once, frees its place in the queue, and moves on to the next lookup service. (`src/utils/toolBudget.ts`, `src/utils/requestSpacer.ts`, `src/services/noaa.ts`, `src/services/openmeteo.ts`, `src/services/geomet.ts`, `src/services/meteoalarm.ts`, `src/services/nationalCap.ts`, `src/services/aviationWeather.ts`, `src/services/nominatim.ts`, `src/handlers/forecastHandler.ts`)
+
 ## [1.54.13] - 2026-12-02
 
 When NOAA or Open-Meteo was slow, the forecast stopped waiting for it 8 seconds before the tool's time limit and asked MET Norway instead. A forecast that would have arrived in those last seconds was thrown away. If MET Norway was also down, you got an error although a good forecast was on its way. Now MET Norway starts beside the slow source at that point, and whichever forecast arrives first is shown.
@@ -3096,7 +3104,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.13...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.14...HEAD
+[1.54.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.13...v1.54.14
 [1.54.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.12...v1.54.13
 [1.54.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.11...v1.54.12
 [1.54.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...v1.54.11

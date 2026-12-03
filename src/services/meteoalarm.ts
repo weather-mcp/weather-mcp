@@ -46,6 +46,7 @@ import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { CacheConfig } from '../config/cache.js';
 import { filterCapLifecycle } from '../utils/capActiveFilter.js';
+import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 
 export interface MeteoAlarmServiceConfig {
   baseURL?: string;
@@ -293,7 +294,7 @@ export class MeteoAlarmService {
    * retried up to `maxRetries` times with exponential backoff and jitter; a
    * timeout and any other status are not. The decision is
    * `MeteoAlarmRequestError.transient`, set once in `handleError` — the
-   * thrown message is never read.
+   * thrown message is never read. A backoff the tool budget cannot fit is not taken: the ladder ends with the error it holds.
    * @private
    */
   private async makeRequest<T>(url: string, retries = 0): Promise<T> {
@@ -304,6 +305,7 @@ export class MeteoAlarmService {
       if (retries < this.maxRetries && error instanceof MeteoAlarmRequestError && error.transient) {
         const baseDelay = Math.pow(2, retries) * 1000;
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
+        if (!backoffFitsToolBudget(delay)) throw error;
         await new Promise(resolve => setTimeout(resolve, delay));
         return this.makeRequest<T>(url, retries + 1);
       }

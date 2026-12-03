@@ -55,6 +55,7 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { roundBoxOutward } from '../utils/tafForecast.js';
+import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 import { ApiError, ServiceUnavailableError } from '../errors/ApiError.js';
 
 export interface AviationWeatherServiceConfig {
@@ -586,6 +587,7 @@ export class AviationWeatherService {
    *
    * `retry: false` rethrows the first failure at once. Garnish callers (the station METAR, the
    * PIREP box) pass it, so an outage costs them one attempt, never the ladder (G132).
+   * A backoff the tool budget cannot fit is not taken: the ladder ends with the error it holds.
    * @private
    */
   private async makeRequest(
@@ -608,6 +610,7 @@ export class AviationWeatherService {
       if (retries < this.maxRetries && transient) {
         const baseDelay = Math.pow(2, retries) * 1000;
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
+        if (!backoffFitsToolBudget(delay)) throw error;
         await new Promise(resolve => setTimeout(resolve, delay));
         return this.makeRequest(path, params, retry, retries + 1);
       }

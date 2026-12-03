@@ -29,6 +29,10 @@
  * pull starts (`sharedPull.ts`), so a pull does not inherit the deadline of
  * whichever tool call happened to start it.
  *
+ * A retry backoff asks `backoffFitsToolBudget` before it sleeps: it is taken
+ * only when a retry can still run after it, so the ladder never sleeps into a
+ * spent budget. Outside a run the answer is always yes.
+ *
  * Pure and I/O-free apart from the injected clock.
  */
 
@@ -109,4 +113,61 @@ export function remainingToolBudgetMs(): number | undefined {
   const store = storage.getStore();
   if (store === undefined) return undefined;
   return Math.max(0, store.deadlineAt - store.now());
+}
+
+/**
+ * The least budget a retry attempt needs to be worth starting: 5 s.
+ *
+ * Evidence. A direct request's connect phase is cut at `CONNECT_TIMEOUT_MS`
+ * (5 000 ms, `httpDeadline.ts`); an attempt with less cannot reach its own
+ * connect cut, so its failure would be the budget's, not the upstream's. A
+ * healthy upstream answers far inside that: measured live on 2026-12-02 (three
+ * requests each), NOAA `/points` and the Seattle grid forecast took 70-145 ms,
+ * and an Open-Meteo 7-day forecast for Paris 86-125 ms. A literal, because importing `httpDeadline.ts` here would be a
+ * cycle; `tests/unit/tool-budget-backoff.test.ts` asserts it stays at or above
+ * `CONNECT_TIMEOUT_MS`.
+ */
+export const MIN_RETRY_ATTEMPT_MS = 5_000;
+
+/**
+ * True when sleeping `delayMs` still leaves more than `MIN_RETRY_ATTEMPT_MS`
+ * of the tool budget, or outside a run. Strict: at equality it is false. A
+ * negative or non-finite delay is false inside a run.
+ */
+export function backoffFitsToolBudget(delayMs: number): boolean {
+  const remaining = remainingToolBudgetMs();
+  if (remaining === undefined) return true;
+  return (
+    Number.isFinite(delayMs) &&
+    delayMs >= 0 &&
+    remaining > delayMs + MIN_RETRY_ATTEMPT_MS
+  );
+}
+
+/**
+ * Skipped backoffs, by the error the ladder ended with. A ladder that ends
+ * early (`backoffFitsToolBudget` false) records the wait it did not take, so a
+ * caller that would have acted at a later instant (the forecast handoff to MET
+ * Norway, `runWithMetnoHandoff`) can tell that the ladder's error arrived early.
+ * Weak keys: an error that is dropped takes its mark with it.
+ */
+const skippedBackoffs = new WeakMap<object, number>();
+
+/**
+ * Record that the ladder ending with `error` skipped a backoff of `delayMs`.
+ * A non-object error, or a negative or non-finite delay, records nothing.
+ */
+export function markSkippedBackoff(error: unknown, delayMs: number): void {
+  if (typeof error !== 'object' || error === null) return;
+  if (!Number.isFinite(delayMs) || delayMs < 0) return;
+  skippedBackoffs.set(error, delayMs);
+}
+
+/**
+ * The backoff the ladder skipped before it ended with `error`, or `undefined`
+ * when it took every backoff (or never reached one).
+ */
+export function skippedBackoffMs(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  return skippedBackoffs.get(error);
 }

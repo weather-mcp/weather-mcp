@@ -76,6 +76,7 @@ import { logger } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull } from '../utils/sharedPull.js';
+import { backoffFitsToolBudget, MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
 
 /**
  * The three national CAP feeds, as data rather than code. The only
@@ -347,12 +348,17 @@ export class NationalCapService {
    * nothing keeps fetching after the caller has its answer — even when
    * API_TIMEOUT_MS is longer than the 40 s refresh deadline. `getIndex`, the
    * diagnostic path, has no refresh deadline and passes none.
+   *
+   * A backoff the tool budget cannot fit is not taken, and neither is one the refresh's own
+   * remainder (`refreshRemainingMs`, the refresh's 40 s deadline) cannot fit: the ladder ends with
+   * the mapped error it holds.
    */
   private async fetchIndex(
     countryCode: string,
     feed: NationalCapFeed,
     signal?: AbortSignal,
-    retries = 0
+    retries = 0,
+    refreshRemainingMs?: () => number
   ): Promise<string> {
     try {
       return await this.fetchText(feed.indexUrl, countryCode, feed, { signal });
@@ -361,11 +367,20 @@ export class NationalCapService {
       if (retries < this.maxIndexRetries && this.isRetryable(mapped) && !signal?.aborted) {
         const baseDelay = Math.pow(2, retries) * 1000;
         const delay = baseDelay * (0.5 + this.backoffJitter() * 0.5);
+        if (!backoffFitsToolBudget(delay)) throw mapped;
+        // Inside a tool call only: outside one, today's ladder (and its refresh timeout) is unchanged.
+        if (
+          refreshRemainingMs &&
+          remainingToolBudgetMs() !== undefined &&
+          refreshRemainingMs() <= delay + MIN_RETRY_ATTEMPT_MS
+        ) {
+          throw mapped;
+        }
         await new Promise<void>(resolve => setTimeout(resolve, delay));
         if (signal?.aborted) {
           throw mapped;
         }
-        return this.fetchIndex(countryCode, feed, signal, retries + 1);
+        return this.fetchIndex(countryCode, feed, signal, retries + 1, refreshRemainingMs);
       }
       throw mapped;
     }
@@ -515,6 +530,8 @@ export class NationalCapService {
     // A caller with less time left is answered by `capBudgetSpent`, and the refresh keeps going.
     // `runBounded` races this deadline, so it bounds the limiter's sleeps too.
     const deadlineMs = REFRESH_DEADLINE_MS;
+    const refreshStartedAt = performance.now();
+    const refreshRemainingMs = (): number => deadlineMs - (performance.now() - refreshStartedAt);
 
     const deadline = new Promise<void>(resolve => {
       timer = setTimeout(() => {
@@ -529,7 +546,7 @@ export class NationalCapService {
       // The index is the contract: its failure propagates, and a 200 HTML
       // error page is a parse failure, not zero alerts.
       const indexXml = await Promise.race([
-        this.fetchIndex(countryCode, feed, controller.signal),
+        this.fetchIndex(countryCode, feed, controller.signal, 0, refreshRemainingMs),
         deadline.then(() => {
           throw new Error(`${feed.publisher} alert feed request timed out`);
         })
