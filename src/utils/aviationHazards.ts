@@ -196,6 +196,12 @@ export interface GAirmetEvaluation {
    * pull failed, on any status; absent (not `[]`) otherwise.
    */
   failedHours?: number[];
+  /**
+   * The instant rule 6 placed for each failed hour (cycle + `forecastHour` h),
+   * parallel to `failedHours`. Set only when the answered items name exactly
+   * one cycle; absent otherwise, and then no time is claimed.
+   */
+  failedSnapshotMs?: number[];
 }
 
 /** A plain object (not an array, not null). */
@@ -463,7 +469,9 @@ function readValidTime(value: unknown): number | undefined {
  *    one cycle, a failed hour's snapshot is placed at cycle + `forecastHour`
  *    hours and takes part in choosing `T_cur` and `T_next` (never the latest
  *    snapshot), so a failed pull that held the current snapshot gives
- *    `incomplete`, not `stale`.
+ *    `incomplete`, not `stale`. The placed instants are returned as
+ *    `failedSnapshotMs`, so the render can name them; when no instant was
+ *    placed the field is absent and nothing is claimed.
  *
  * `LINE` items (freezing-level contours) are skipped and never untestable. An
  * item whose `validTime` is unreadable (or carries no zone) cannot be placed
@@ -550,10 +558,12 @@ export function evaluateGAirmets(
 
   // Rule 6: a failed hour's snapshot is placed from the one cycle the answered
   // items name, so a failure that held the current snapshot never reads as stale.
+  const placed: number[] = [];
   if (failed && cycles.size === 1) {
     const [cycleMs] = cycles;
     for (const hour of failedHours) {
       const failedMs = cycleMs + hour * 3_600_000;
+      placed.push(failedMs);
       if (failedMs <= nowMs) {
         if (currentMs === undefined || failedMs > currentMs) currentMs = failedMs;
       } else if (nextMs === undefined || failedMs < nextMs) {
@@ -628,6 +638,7 @@ export function evaluateGAirmets(
   if (snapshotMs !== undefined) result.snapshotMs = snapshotMs;
   if (nextSnapshotMs !== undefined) result.nextSnapshotMs = nextSnapshotMs;
   if (incompleteReason !== undefined) result.incompleteReason = incompleteReason;
+  if (placed.length > 0) result.failedSnapshotMs = placed;
   return withFailures(result);
 }
 

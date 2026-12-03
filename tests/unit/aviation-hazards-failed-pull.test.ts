@@ -155,7 +155,8 @@ describe('evaluateGAirmets — a failed pull (rule 6)', () => {
       matches: [],
       areaCount: 0,
       untestable: [],
-      failedHours: [3]
+      failedHours: [3],
+      failedSnapshotMs: [Date.parse('2026-11-28T18:00:00.000Z')]
     });
   });
 
@@ -244,5 +245,82 @@ describe('evaluateGAirmets — a failed pull in the live cycle shape (rule 6)', 
     const result = evaluateGAirmets([[noHour(0)], failed(3), []], 40.64, -73.76, new Date(C + 4.5 * H));
     expect(result.status).toBe('stale');
     expect(result.failedHours).toEqual([3]);
+  });
+
+  const placedAt: Record<0 | 3 | 6, string> = {
+    0: '2026-12-02T21:00:00.000Z',
+    3: '2026-12-03T00:00:00.000Z',
+    6: '2026-12-03T03:00:00.000Z'
+  };
+  for (const failing of [0, 3, 6] as const) {
+    it(`fore=${failing} failed at C+4h30: failedSnapshotMs is the placed instant ${placedAt[failing]}`, () => {
+      const result = evaluateGAirmets(pulls(failing), 40.64, -73.76, SECOND_HALF);
+      expect(result.failedSnapshotMs).toEqual([Date.parse(placedAt[failing])]);
+    });
+  }
+});
+
+describe('evaluateGAirmets — failedSnapshotMs (rule 6 placement)', () => {
+  it('one failed hour beside one answered cycle: the instant cycle + forecastHour', () => {
+    const result = evaluateGAirmets([failed(0), [B18()], [C21()]], IN_18[0], IN_18[1], NOW);
+    expect(result.failedHours).toEqual([0]);
+    expect(result.failedSnapshotMs).toEqual([Date.parse('2026-11-28T15:00:00.000Z')]);
+  });
+
+  it('two failed hours: one instant each, in the order of failedHours', () => {
+    const result = evaluateGAirmets([failed(0), [B18()], failed(6)], IN_18[0], IN_18[1], NOW);
+    expect(result.failedHours).toEqual([0, 6]);
+    expect(result.failedSnapshotMs).toEqual([
+      Date.parse('2026-11-28T15:00:00.000Z'),
+      Date.parse('2026-11-28T21:00:00.000Z')
+    ]);
+  });
+
+  it('cycle-change by one pull holding two valid times of one cycle: still placed', () => {
+    const result = evaluateGAirmets([failed(0), [B18(), C21()]], IN_18[0], IN_18[1], NOW);
+    expect(result.status).toBe('cycle-change');
+    expect(result.failedHours).toEqual([0]);
+    expect(result.failedSnapshotMs).toEqual([Date.parse('2026-11-28T15:00:00.000Z')]);
+  });
+
+  it('failed + [] + []: no items, no cycle, the field is absent', () => {
+    const result = evaluateGAirmets([failed(0), [], []], 39, -99, NOW);
+    expect(result.failedHours).toEqual([0]);
+    expect('failedSnapshotMs' in result).toBe(false);
+  });
+
+  it('all three failed: the field is absent', () => {
+    const result = evaluateGAirmets([failed(0), failed(3), failed(6)], 39, -99, NOW);
+    expect(result.failedHours).toEqual([0, 3, 6]);
+    expect('failedSnapshotMs' in result).toBe(false);
+  });
+
+  it('overflow returns before placement: the field is absent', () => {
+    const many = (n: number): GAirmetAdvisory[] => Array.from({ length: n }, () => B18());
+    const result = evaluateGAirmets([failed(0), many(1001), many(1000)], IN_18[0], IN_18[1], NOW);
+    expect(result.status).toBe('overflow');
+    expect(result.failedHours).toEqual([0]);
+    expect('failedSnapshotMs' in result).toBe(false);
+  });
+
+  it('answered items of two cycles (15:00Z and 18:00Z): the field is absent', () => {
+    const cycle18 = gairmet(T21, 3, rectStrings(38, 40, -100, -98), { tag: 'C21-CYCLE18' });
+    const result = evaluateGAirmets([failed(0), [B18()], [cycle18]], IN_18[0], IN_18[1], NOW);
+    expect(result.status).toBe('cycle-change');
+    expect(result.failedHours).toEqual([0]);
+    expect('failedSnapshotMs' in result).toBe(false);
+  });
+
+  it('answered items with no forecastHour only: no cycle, the field is absent', () => {
+    const noHour = (item: GAirmetAdvisory): GAirmetAdvisory => ({ ...item, forecastHour: null });
+    const result = evaluateGAirmets([[noHour(A15())], failed(3), []], 31, -99, NOW);
+    expect(result.failedHours).toEqual([3]);
+    expect('failedSnapshotMs' in result).toBe(false);
+  });
+
+  it('no failed pull: an ok result has no failedSnapshotMs key', () => {
+    const result = evaluateGAirmets([[A15()], [B18()], [C21()]], IN_18[0], IN_18[1], NOW);
+    expect(result.status).toBe('ok');
+    expect('failedSnapshotMs' in result).toBe(false);
   });
 });
