@@ -626,6 +626,8 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 
 Alerts from all sources are sorted most-critical-first; European, Canadian, and national-CAP lists cap at 10 (`standard`) / 25 (`full`) with a disclosed remainder, and `summary` returns counts only.
 
+**Alert text is contained.** The description and instruction text of an alert (the GeoMet alert text, Google's instructions) renders verbatim inside a code block, so it cannot form headings, rules or lists in the response. Other agency fields render on one line. Google safety recommendations carry a `Recommendation:` label.
+
 **Licence attributions (rendered in the output, per source terms):** US: *NOAA National Weather Service*. Canada: *Environment and Climate Change Canada (MSC GeoMet)* — alert content shown unaltered. Europe: *EUMETNET – MeteoAlarm (national warnings: <service>)* — alerts shown unmodified as issued, times as published. India: *NDMA SACHET (National Disaster Management Authority, Government of India) — public domain*. Philippines: *PAGASA-DOST, via its public CAP feed (CC BY 4.0)*. Indonesia: *BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)* — each followed by *alerts shown unmodified as issued, times as published*. Japan: the exact string required by the Government Standard Terms of Use, *出典：気象庁ホームページ*, with its English gloss and the source URL. Elsewhere (keyed): *Data source: official national weather services, aggregated by the Google Weather API* ending in the exact required string *Source: Includes weather data from Google*, plus a **per-alert** `**Source:**` line naming the original publisher and its authority URI — Google's terms require both layers.
 
 **Examples:**
