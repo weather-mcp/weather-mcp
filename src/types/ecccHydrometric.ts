@@ -30,7 +30,7 @@ export interface EcccStationProperties {
   STATION_NAME?: string;
   PROV_TERR_STATE_LOC?: string;
   STATUS_EN?: string; // "Active" | "Discontinued"
-  REAL_TIME?: string; // A string on the wire: "0" | "1"
+  REAL_TIME?: number | string; // A JSON number live (0 | 1, 2026-12-03); the string form is tolerated
 }
 
 export interface EcccStationFeature {

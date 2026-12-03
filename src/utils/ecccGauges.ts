@@ -100,10 +100,10 @@ function nonEmptyText(value: unknown): string | undefined {
 
 /**
  * Parse one station page by field name. Keeps a feature only with finite
- * in-range coordinates, a non-empty `STATION_NUMBER` and `REAL_TIME === '1'`.
+ * in-range coordinates, a non-empty `STATION_NUMBER` and `REAL_TIME` 1 (a JSON number on the live feed, 2026-12-03; the string '1' is accepted too, G56).
  * Throws a fixed error on a body without a `features` array, and on a
  * non-empty page with zero well-formed rows (a malformed page). A well-formed
- * row with `REAL_TIME` other than '1' is valid and filtered out, so a page of
+ * row with `REAL_TIME` other than 1 or '1' is valid and filtered out, so a page of
  * only those returns an empty list without throwing.
  */
 export function parseEcccStations(body: unknown): EcccStationPage {
@@ -136,7 +136,7 @@ export function parseEcccStations(body: unknown): EcccStationPage {
     if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) continue;
     wellFormed += 1;
     // A well-formed row that is not real-time is valid and filtered out; it is not malformed.
-    if (properties.REAL_TIME !== '1') continue;
+    if (properties.REAL_TIME !== 1 && properties.REAL_TIME !== '1') continue;
     stations.push({
       stationNumber,
       name: nonEmptyText(properties.STATION_NAME),

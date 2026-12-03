@@ -77,6 +77,7 @@ describe('parseEcccStations', () => {
         stationFeature('A', -114, 51),
         stationFeature('B', -114, 51, { REAL_TIME: '0' }),
         stationFeature('C', -114, 51, { REAL_TIME: 1 }),
+        stationFeature('G', -114, 51, { REAL_TIME: 0 }),
         stationFeature('  ', -114, 51),
         stationFeature('D', Number.NaN, 51),
         stationFeature('E', -114, 95),
@@ -84,7 +85,7 @@ describe('parseEcccStations', () => {
         null
       ]
     };
-    expect(parseEcccStations(body).stations.map((s) => s.stationNumber)).toEqual(['A']);
+    expect(parseEcccStations(body).stations.map((s) => s.stationNumber)).toEqual(['A', 'C']);
   });
   it('flags a page the upstream says is larger', () => {
     const body = { numberMatched: 130, features: [stationFeature('A', -114, 51)] };

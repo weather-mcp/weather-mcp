@@ -82,6 +82,7 @@ src/
 │   ├── googleWeather.ts     # Google Weather publicAlerts — optional keyed global alerts fallback
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
 │   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (keyless, OGL v3)
+│   ├── ecccHydrometric.ts   # ECCC hydrometric (GeoMet OGC API) — Canadian station pages per query-box slice and the latest reading per station; contract, no retry; station table cached per box (never a reading), readings on their own clock, fan-out 4; keyless
 │   ├── jma.ts               # JMA disaster-prevention XML — Japanese warnings; conditional index revalidation
 │   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files and daily storm-report CSVs (whole file cached; no
 │   │                        #   coordinate sent — containment is tested locally); never retried
