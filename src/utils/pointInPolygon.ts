@@ -7,15 +7,14 @@
  * Coordinate order: ring points are `[lat, lon]` pairs, matching CAP's
  * `<polygon>` coordinate order. Do not swap to lon/lat.
  *
- * **Precondition — no antimeridian handling.** Rings are assumed not to
- * cross +/-180 degrees longitude. This holds for the feeds this module was
- * built for (India, the Philippines, Indonesia, Mexico), none of which have alert
- * polygons that straddle the antimeridian.
+ * **Antimeridian.** A ring may cross +/-180 degrees longitude in the
+ * sign-flip form (one ring holding both 179 and -179), as a New Zealand or
+ * Pacific alert polygon can. `pointInAnyRingAcrossAntimeridian` handles it;
+ * `pointInRing` and `pointInAnyRing` do not, and their other callers (JMA,
+ * SPC, NHC, fire perimeters) keep them unchanged.
  *
- * **Revisit trigger:** adding a feed for a country whose alert polygons can
- * cross 180 degrees longitude (e.g. Fiji, New Zealand) — this module would
- * need antimeridian-aware longitude normalization before it could be reused
- * for that feed.
+ * **Revisit trigger:** a ring that encloses a pole. No function here handles
+ * one.
  */
 
 /**
@@ -151,6 +150,67 @@ export function pointInAnyRing(lat: number, lon: number, rings: readonly Ring[])
   }
   for (const ring of rings) {
     if (pointInRing(lat, lon, ring)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * `pointInAnyRing`, made safe for rings that cross the antimeridian — the
+ * national CAP match (`alertsHandler.ts`).
+ *
+ * The rule is copied from `aviationHazards.ts` (plan GD3), not imported, so
+ * the CAP path does not depend on an aviation module. For each ring:
+ *
+ * - Longitude span <= 180 degrees: `pointInRing` at `lon`, exactly as
+ *   `pointInAnyRing` does. At exactly +/-180 the same point has two
+ *   spellings, so the opposite sign is also tried against the same ring: a
+ *   ring closing on +180 contains the point the caller spelled -180, and the
+ *   reverse. No other longitude gets a second probe.
+ * - Span > 180 degrees: the sign-flip form. An unwrapped copy adds 360 to
+ *   each negative longitude, and the point is tested at `lon` and
+ *   `lon + 360`. The stored ring is never written: the document cache holds
+ *   it, and the next refresh must see it as published.
+ *
+ * Rings come from `parseCapPolygon`, which refuses a longitude outside
+ * +/-180, so an unwrapped ring lies inside [0, 360) and `lon - 360` (at most
+ * -180) can never fall inside it. Unlike the aviation rule, no `lon - 360`
+ * probe is made.
+ *
+ * `rings` empty returns `false`. Never throws.
+ */
+export function pointInAnyRingAcrossAntimeridian(
+  lat: number,
+  lon: number,
+  rings: readonly Ring[]
+): boolean {
+  if (!rings || rings.length === 0) {
+    return false;
+  }
+  for (const ring of rings) {
+    if (!ring || ring.length === 0) {
+      continue;
+    }
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    for (const [, pointLon] of ring) {
+      if (pointLon < minLon) minLon = pointLon;
+      if (pointLon > maxLon) maxLon = pointLon;
+    }
+    if (maxLon - minLon <= 180) {
+      if (pointInRing(lat, lon, ring)) {
+        return true;
+      }
+      if ((lon === 180 || lon === -180) && pointInRing(lat, -lon, ring)) {
+        return true;
+      }
+      continue;
+    }
+    const unwrapped: Ring = ring.map(
+      ([pointLat, pointLon]) => [pointLat, pointLon < 0 ? pointLon + 360 : pointLon] as const
+    );
+    if (pointInRing(lat, lon, unwrapped) || pointInRing(lat, lon + 360, unwrapped)) {
       return true;
     }
   }

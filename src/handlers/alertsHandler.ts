@@ -52,7 +52,7 @@ import {
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
 import type { NationalCapWarning } from '../types/cap.js';
-import { pointInAnyRing } from '../utils/pointInPolygon.js';
+import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
 import {
@@ -657,7 +657,7 @@ async function handleNationalCapAlerts(
   for (const warning of warnings) {
     if (
       warning.polygons.length > 0 &&
-      pointInAnyRing(resolved.latitude, resolved.longitude, warning.polygons)
+      pointInAnyRingAcrossAntimeridian(resolved.latitude, resolved.longitude, warning.polygons)
     ) {
       matched.push(warning);
     } else if (warning.polygonUnavailable || warning.polygons.length === 0) {
