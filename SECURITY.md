@@ -6,6 +6,7 @@ We release patches for security vulnerabilities for the following versions:
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 1.60.x   | :white_check_mark: |
 | 1.59.x   | :white_check_mark: |
 | 1.58.x   | :white_check_mark: |
 | 1.57.x   | :white_check_mark: |
