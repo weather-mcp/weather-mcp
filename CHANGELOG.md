@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`get_alerts` covers Mexico from SMN-CONAGUA's public CAP feed (CC BY 4.0), with no key**, and so does the alerts section of `get_weather_summary`. A warning is shown only when the alert's own polygon contains the point, and its text appears in Spanish exactly as SMN-CONAGUA published it. A keyed install no longer sends Mexican points to Google, and a saved location marked Mexico is answered from SMN-CONAGUA even when its reverse lookup fails. The national CAP layer gains a per-feed age window: an index entry older than 7 days is dropped before the 200-entry cap, because SMN's index keeps every entry since July out of date order, and that feed's notice says "first 200 entries within the index window". (`src/services/nationalCap.ts`, `src/utils/capParse.ts`)
+
 ## [1.55.0] - 2026-12-03
 
 Three inputs used to be read loosely, and each answered a different question than the one asked, with no error. A mistyped `source` fell through to another source (and in `get_river_conditions` and `get_wildfire_info`, to another authority). A `get_historical_weather` date was read by whatever the JavaScript date parser made of it, so `2024-02-30` rolled over to March 1. A single coordinate, or a coordinate sent as a string, was skipped, and the call answered for `location_name`, `city_name` or the server's default location. Each is now refused, before any request, with a message that says what to send.

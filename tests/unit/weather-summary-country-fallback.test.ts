@@ -6,7 +6,8 @@
  * lookup fails at once, so a slow network reaches this path.
  *
  * `handleGetAlerts` now reads the summary's known country only after the lookup
- * has failed, and only outside the `isInUS` box. These rows pin the fix and both
+ * has failed, and only outside the `isInUS` box, except that `mx` is also accepted
+ * inside it when the national CAP service is wired (the Sonora border strip). These rows pin the fix and both
  * guards. Drives the real summary and alerts handlers; only services are faked.
  */
 
