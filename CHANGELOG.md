@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Three inputs used to be read loosely, and each answered a different question than the one asked, with no error. A mistyped `source` fell through to another source (and in `get_river_conditions` and `get_wildfire_info`, to another authority). A `get_historical_weather` date was read by whatever the JavaScript date parser made of it, so `2024-02-30` rolled over to March 1. A single coordinate, or a coordinate sent as a string, was skipped, and the call answered for `location_name`, `city_name` or the server's default location. Each is now refused, before any request, with a message that says what to send.
+
+### Changed
+
+- **An unknown `source` is refused, and the error lists the valid values**, on `get_forecast`, `get_current_conditions`, `get_river_conditions` and `get_wildfire_info`, as `get_weather_summary` already did. For example `Invalid source "nooa". Valid sources for get_forecast: auto, noaa, openmeteo.` The match is exact: a wrong-case value is refused. An empty string or `null` is refused too, and `source: ""` used to mean `auto`. Valid input, including no `source` at all, answers byte for byte as before.
+- **`get_historical_weather` accepts `start_date` and `end_date` as `YYYY-MM-DD` only, and only a real calendar date.** An ISO 8601 datetime such as `2024-07-04T00:00:00Z`, any other form, and an impossible date such as `2024-02-30` are refused with `Invalid start_date: "2024-02-30" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).` A client that sent a datetime must send the date part alone. The tool schema's two date descriptions now say this.
+- **A partial or non-numeric coordinate pair is refused instead of answering for another place.** `latitude` and `longitude` must both be numbers. One alone, or a quoted number such as `"47.6"`, now returns `Invalid coordinates: latitude and longitude must both be numbers (received latitude: string, longitude: string).` It no longer falls back to `location_name`, `city_name` or `WEATHER_DEFAULT_LOCATION`. A client that sent a string coordinate must send a number. A call with neither coordinate resolves as before. (`src/utils/validation.ts`, `src/utils/locationResolver.ts`, `src/handlers/`)
+
 ## [1.54.18] - 2026-12-03
 
 `get_aviation_weather` reports each G-AIRMET forecast hour that fails to arrive, but it named that hour only as an offset (`forecast hour +3`) from a forecast cycle the reply never shows. The line now also names that hour's snapshot time in the forecast cycle the other hours answered, in the same form as a matched advisory's snapshot time.
