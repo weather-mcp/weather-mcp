@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.16] - 2026-12-02
+
 `get_alerts` reads the official warning feeds of India, the Philippines and Indonesia, and gives each refresh 40 seconds. When a feed failed late in that time, the server stopped retrying even when there was still time for another try, so you got an error where the alerts would have arrived. It now retries whenever the retry can still start in time.
 
 ### Fixed
@@ -3118,7 +3120,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.15...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.16...HEAD
+[1.54.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.15...v1.54.16
 [1.54.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.14...v1.54.15
 [1.54.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.13...v1.54.14
 [1.54.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.12...v1.54.13
