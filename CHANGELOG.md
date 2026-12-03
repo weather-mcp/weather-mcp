@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.14] - 2026-12-02
+
 When a weather service failed late in a call, the server still waited out a retry it no longer had time to make, then reported a timeout. You waited for the full time limit and read "timed out" when the service had actually answered with an error. The server now skips a retry the remaining time cannot fit and answers at once.
 
 ### Fixed
@@ -3102,7 +3104,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.13...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.14...HEAD
+[1.54.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.13...v1.54.14
 [1.54.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.12...v1.54.13
 [1.54.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.11...v1.54.12
 [1.54.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.10...v1.54.11
