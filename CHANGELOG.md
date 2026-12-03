@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_alerts` reads the official warning feeds of India, the Philippines and Indonesia, and gives each refresh 40 seconds. When a feed failed late in that time, the server stopped retrying even when there was still time for another try, so you got an error where the alerts would have arrived. It now retries whenever the retry can still start in time.
+
 ### Fixed
 
 - **An India, Philippines or Indonesia alert feed (NDMA SACHET, PAGASA-DOST, BMKG) that fails late in a refresh now gets its next retry when that retry can still start before the feed's 40-second limit.** Before, a retry was skipped whenever less than 5 seconds would be left, so a feed that would have answered on the next try came back as an error. A retry that loads the feed late may leave some alerts unread, and those are disclosed; a partial list read on such a late retry is not kept, so the next request reads the feed again. A feed that still does not load is an error, never "no alerts". (`src/services/nationalCap.ts`)
