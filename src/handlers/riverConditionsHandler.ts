@@ -869,14 +869,22 @@ const ECCC_ATTRIBUTION =
 /**
  * What the network holds (R3). ECCC's real-time hydrometric stations include
  * lake and coastal stations, and a few sit outside Canada, so the copy names
- * the network rather than claiming "river gauges in Canada only".
+ * the network rather than claiming "river gauges in Canada only". It still
+ * states where the network is, so a forced `eccc` search outside Canada reads
+ * as out of coverage (T7). A fixed sentence, never derived from a box (G53).
  */
 const ECCC_NETWORK_SENTENCE =
-  'This search uses the ECCC hydrometric network, which includes river, lake and coastal stations.';
+  'This search uses the ECCC hydrometric network: river, lake and coastal stations in Canada, plus a few near its border.';
 
-/** The design's sentence: readings only, no flood bands (design § 4). */
+/**
+ * The design's sentence: readings only, no flood bands (design § 4). The datum
+ * clause keeps a geodetic-datum level (e.g. 730 ft on the Red River) from
+ * reading as a depth (T7).
+ */
 const ECCC_UNBANDED_SENTENCE =
   'ECCC publishes readings, not flood thresholds: these levels are not banded. ' +
+  'Each level is a height above that station\'s own reference datum (at some stations an elevation ' +
+  'above sea level), not a water depth. ' +
   'Check your provincial river forecast centre for flood status.';
 
 /**

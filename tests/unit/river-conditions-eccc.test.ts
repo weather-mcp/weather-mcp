@@ -69,7 +69,9 @@ const FROZEN_NOW = new Date('2026-12-03T16:00:00Z');
 const ATTRIBUTION =
   'Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.';
 const UNBANDED =
-  'ECCC publishes readings, not flood thresholds: these levels are not banded. Check your provincial river forecast centre for flood status.';
+  'ECCC publishes readings, not flood thresholds: these levels are not banded. ' +
+  "Each level is a height above that station's own reference datum (at some stations an elevation " +
+  'above sea level), not a water depth. Check your provincial river forecast centre for flood status.';
 const EMPTY_HEADLINE = '**No ECCC real-time hydrometric station was found within';
 const PARTIAL_EMPTY_HEADLINE = '**ECCC returned a partial station list. None of the stations returned were within';
 
@@ -269,7 +271,8 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
   // Inside the Canada box but neither Canada nor the US: only a positive 'ca'
   // routes, so a negative test (`!== 'us'`) would send these to ECCC.
   it.each([
-    ['Saint-Pierre (pm)', { latitude: 46.78, longitude: -56.18 }, 'pm'],
+    // OSM resolves Saint-Pierre to 'fr' at country zoom, verified live 2026-12-03 (G48).
+    ['Saint-Pierre (fr)', { latitude: 46.78, longitude: -56.18 }, 'fr'],
     ['Qaanaaq, Greenland (gl)', { latitude: 77.47, longitude: -69.23 }, 'gl']
   ])('keeps %s on GloFAS, and never touches ECCC', async (_name, point, code) => {
     const fakes = buildFakes(buildAllNullGrid(point.latitude, point.longitude));
@@ -380,7 +383,7 @@ describe('handleGetRiverConditions — forced sources and the ECCC arm', () => {
     expect(fakes.eccc?.getLatestReadings).not.toHaveBeenCalled();
     expect(text).toContain(`${EMPTY_HEADLINE} 25 km.**`);
     expect(text).toContain(
-      'This search uses the ECCC hydrometric network, which includes river, lake and coastal stations. ' +
+      'This search uses the ECCC hydrometric network: river, lake and coastal stations in Canada, plus a few near its border. ' +
       'Finding no station is an absence of gauging, not an all-clear: rivers here may be in flood. ' +
       'Try a larger `radius`, or use `source: "openmeteo"` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.'
     );
