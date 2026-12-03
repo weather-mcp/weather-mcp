@@ -14,7 +14,7 @@ import { resolveLocationAsync, prependLocationLine, prependCriticalAlertBanner }
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveDroughtLine } from './droughtMonitorLine.js';
 import { fetchSnowpackSection, type SnowpackSource } from './snowpackSection.js';
-import { validateOptionalBoolean } from '../utils/validation.js';
+import { validateOptionalBoolean, validateSource, CURRENT_CONDITIONS_SOURCES } from '../utils/validation.js';
 import { convertToFahrenheit } from '../utils/temperatureConversion.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import {
@@ -166,6 +166,14 @@ export async function handleGetCurrentConditions(
   usdmService?: UsdmService,
   snotelService?: SnowpackSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
+  // An unknown `source` is refused first, before the location lookup and before
+  // the drought promise, so a refused request makes no request at all.
+  const validatedSource = validateSource(
+    (args as CurrentConditionsArgs | undefined)?.source,
+    CURRENT_CONDITIONS_SOURCES,
+    'get_current_conditions'
+  );
+
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as CurrentConditionsArgs, locationStore, geocodingService);
   const { latitude, longitude } = resolved;
@@ -192,7 +200,7 @@ export async function handleGetCurrentConditions(
 
   // Get source preference or auto-detect (US = NOAA station observations,
   // elsewhere = Open-Meteo model data)
-  const requestedSource = (args as CurrentConditionsArgs)?.source || 'auto';
+  const requestedSource = validatedSource ?? 'auto';
   const useNOAA = requestedSource === 'auto'
     ? isInUS(latitude, longitude)
     : requestedSource === 'noaa';

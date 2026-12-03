@@ -24,7 +24,7 @@ import { NominatimService } from '../services/nominatim.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
-import { validateDetail } from '../utils/validation.js';
+import { validateDetail, validateSource, WILDFIRE_SOURCES } from '../utils/validation.js';
 import { guessTimezoneFromCoords, formatObservationAge } from '../utils/timezone.js';
 import { calculateDistance, kmToMiles } from '../utils/distance.js';
 import { distanceToPerimeterKm } from '../utils/firePerimeter.js';
@@ -225,6 +225,10 @@ export async function handleGetWildfireInfo(
   firmsService?: FIRMSService,
   nominatimService?: NominatimService
 ): Promise<HandlerResult> {
+  // An unknown `source` is refused first, before the location lookup and before
+  // any request.
+  const source = validateSource((args as WildfireArgs | undefined)?.source, WILDFIRE_SOURCES, 'get_wildfire_info') ?? 'auto';
+
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as WildfireArgs, locationStore, geocodingService);
   const { latitude, longitude } = resolved;
@@ -247,10 +251,6 @@ export async function handleGetWildfireInfo(
     dayRange = 1;
   }
   dayRange = Math.max(1, Math.min(Math.round(dayRange), 5));
-
-  // Validate source (rivers contract: anything unrecognized → 'auto')
-  const rawSource = (args as WildfireArgs)?.source;
-  const source = rawSource === 'nifc' || rawSource === 'firms' ? rawSource : 'auto';
 
   // --- Country routing (D1/D2) ---
   let reverseLookupFailed = false;
