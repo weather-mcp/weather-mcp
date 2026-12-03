@@ -21,6 +21,7 @@
 
 import { DisplayThresholds } from '../config/displayThresholds.js';
 import { formatInTimezone } from './timezone.js';
+import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
 
 /**
  * The subset of NOAA `AlertProperties` this module reads.
@@ -85,8 +86,7 @@ const MAX_FIELD_LENGTH = 120;
  * are stripped on the same principle — invisible input has no legitimate place
  * in a CAP event name, sender name, or response value.
  */
-const UNSAFE_FIELD_CHARS =
-  /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF`]/g;
+const UNSAFE_FIELD_CHARS = new RegExp(`[${UNSAFE_TEXT_CHAR_CLASS}\`]`, 'g');
 
 /**
  * Reduce one upstream field to something safe to interpolate, or `undefined`

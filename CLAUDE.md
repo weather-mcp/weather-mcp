@@ -48,7 +48,7 @@ src/
 │   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere)
 │   ├── aviationWeatherHandler.ts    # get_aviation_weather — station or point; hazards first (SIGMET / G-AIRMET at the
 │   │                                #   point, every not-an-all-clear state), TAF (own or nearest, tiered search), TAF
-│   │                                #   airport METAR, PIREPs; Zulu times, aviation units, the one raw-text fence (fenceRawText)
+│   │                                #   airport METAR, PIREPs; Zulu times, aviation units, the one raw-text fence (fenceRawText, in utils/upstreamText.ts)
 │   ├── criticalAlertBanner.ts       # Life-threatening NWS alert banner — NWS-jurisdiction pre-filter, one
 │   │                                #   getAlerts call, silent-omit failure posture in one place
 │   ├── forecastDiscussion.ts        # get_forecast include_discussion: the NWS office's latest AFD + HWO, fenced verbatim;
@@ -117,6 +117,7 @@ src/
 │   ├── cache.ts             # LRU cache with TTL
 │   ├── validation.ts        # Input validation (all user inputs go through here)
 │   ├── units.ts / unitPreferences.ts / unitFormat.ts / temperatureConversion.ts
+│   ├── upstreamText.ts      # Upstream text in Markdown: fenceRawText (verbatim fence, longest backtick run + 1), singleLineText (control/bidi class → space, whitespace collapsed, backticks kept), the shared control/bidi class (pure)
 │   ├── criticalAlert.ts     # Life-threatening-alert gate, selection, banner copy (pure)
 │   ├── nwsJurisdiction.ts   # NWS alert-authority country codes: code-alone and code-plus-territory-box sets; isNwsOfficeCandidate,
 │   │                        #   the deliberately wide pre-filter behind the discussion's "outside the area" sentence (pure)
@@ -354,7 +355,7 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 - **Env vars are permanent and per-feature** — a new Google-backed feature gets its own var (key restrictions make a shared var break silently).
 - **A general-purpose boolean env var reads through `parseEnvBoolean`** (`src/utils/envBoolean.ts`): `true`/`false`/`1`/`0`, trimmed, any case. The caller owns its warning channel and its default, so an unrecognized value warns and never silently means "on". Fail-closed privacy flags (`LOG_PII`, `ANALYTICS_ENABLED`) compare `=== 'true'` on purpose and do not move onto it without a separate decision.
 - **Standing key policy:** no tool ever *requires* a key; a keyed feature needs a usable free tier; say plainly when a "free tier" still needs a billing account.
-- **Attribution strings that a licence mandates are exact** (`Source: Includes weather data from Google`, `Source: Includes pollen data from Google`) — do not reword. Licensed alert text renders verbatim with issue times as published. Upstream raw text rendered in a code block (TAF, METAR, SIGMET, PIREP) goes through the one fence rule, `fenceRawText` (`src/handlers/aviationWeatherHandler.ts`): a fence of `max(3, longest backtick run + 1)` backticks, nothing escaped or trimmed inside (G116).
+- **Attribution strings that a licence mandates are exact** (`Source: Includes weather data from Google`, `Source: Includes pollen data from Google`) — do not reword. Licensed alert text renders verbatim with issue times as published. Upstream raw text rendered in a code block (TAF, METAR, SIGMET, PIREP) goes through the one fence rule, `fenceRawText` (`src/utils/upstreamText.ts`): a fence of `max(3, longest backtick run + 1)` backticks, nothing escaped or trimmed inside (G116).
 - Persist nothing from Google APIs beyond the in-memory cache (ToS).
 - **Vendored third-party code lives in `src/vendor/`**, carries its upstream licence and provenance (package, version, upstream commit) in the file header, and is proven equivalent by a differential test against the upstream package, which stays a devDependency for that test alone (`ngeohash` → `tests/unit/vendor-ngeohash.test.ts`). The small zero-dependency leaf packages (`tz-lookup`, `astronomy-engine`) are pinned **exactly** in `package.json`: the lockfile does not ship, so a range is what a consumer resolves.
 
