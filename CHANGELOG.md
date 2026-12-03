@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.15] - 2026-12-02
+
 `get_aviation_weather` reads G-AIRMETs from three forecast hours, and when one of them failed to arrive, the whole G-AIRMET part said it could not be retrieved, even though the other two hours had answered. Now the hours that answered are still checked against your point, and only the missing hour is reported.
 
 ### Fixed
@@ -3110,7 +3112,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.14...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.15...HEAD
+[1.54.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.14...v1.54.15
 [1.54.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.13...v1.54.14
 [1.54.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.12...v1.54.13
 [1.54.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.11...v1.54.12
