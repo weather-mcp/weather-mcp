@@ -27,6 +27,7 @@ import {
   type TideExtremum,
 } from '../../src/utils/modelledTide.js';
 import { isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
+import { isConnectionFailureCode } from '../../src/utils/connectionFailure.js';
 
 const STATION = '1612340';
 const LAT = 21.3067;
@@ -42,10 +43,22 @@ function yyyymmdd(ms: number): string {
   return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}`;
 }
 
-/** CO-OPS transport failure: no answer, timeout, 403 throttle (G187), 429 or 5xx. */
+/**
+ * CO-OPS transport failure: a known connection or timeout code with no answer, a 403 throttle
+ * (G187), 429 or 5xx. An axios error with no response and any other code (a bad option value, a
+ * malformed URL) is a test fault, not a skip (G9).
+ */
 function isCoopsTransportFailure(err: unknown): boolean {
   if (!axios.isAxiosError(err)) return false;
-  if (err.response === undefined) return true;
+  if (err.response === undefined) {
+    const code = err.code;
+    return (
+      isConnectionFailureCode(code) ||
+      code === 'ECONNABORTED' ||
+      code === 'ETIMEDOUT' ||
+      code === 'ERR_NETWORK'
+    );
+  }
   const s = err.response.status;
   return s === 403 || s === 429 || s >= 500;
 }
