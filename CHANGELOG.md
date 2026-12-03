@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-03
+
 Official weather warnings for Colombia, Saudi Arabia and New Zealand were not available without a key: a point in one of these countries answered "not yet available", or, with a Google key, came from Google. Each country's national weather service publishes its warnings as an open CAP feed, and this release reads those feeds directly. It also fixes a matching error for alert polygons that cross the 180th meridian.
 
 ### Added
@@ -3172,7 +3174,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.56.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.57.0...HEAD
+[1.57.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.56.0...v1.57.0
 [1.56.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.55.0...v1.56.0
 [1.55.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.18...v1.55.0
 [1.54.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...v1.54.18
