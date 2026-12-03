@@ -8423,6 +8423,12 @@ moved) as well as the target Berlin 1945 block. First recorded under the retired
 
 **Verify:** `grep -n 'spliceStamp' scripts/capture-examples.mjs` still shows the unconditional call.
 
+**Exception — a new block inside an old capture.** When the change *adds* dated lines to a block
+(a forecast list, tide windows), keeping only the new lines puts this week's dates inside a capture
+whose other lines and stamp are months old. Re-capture the whole file instead, keep the new stamp,
+and rewrite every answer above a capture so its numbers match. Evidence: 2026-12-03,
+marine-modelled-tide-sst T6 (`28a7a76`): Dec 4-6 tide windows inside a Sep 18 capture.
+
 **Status:** active.
 
 ---
@@ -8771,6 +8777,57 @@ fixture whose true nearest sits past row N in upstream order. Two related lesson
 the request's own filter (`STATION_NUMBER=`) does not prove which station a returned row belongs to, so check
 the row's id against the one requested; and the paging axis must be tested at the radius the schema allows, not
 only at the default. Related: [G8], [G6], [G206].
+
+---
+
+## G209 — Open-Meteo Marine's hourly sea level runs about 36 minutes early, and nothing in the response says so
+
+**Found:** 2026-12-03, marine-modelled-tide-sst design probe. **Trigger:** rendering a time from
+Open-Meteo Marine `sea_level_height_msl` (or any hourly variable treated as an instant), or
+comparing it to an official tide table.
+
+**Rule:** do not print the hourly stamp as the time of a high or low. Against NOAA CO-OPS 6-minute
+predictions, the series fits best shifted +30 to +42 minutes at seven open-ocean stations (Honolulu,
+Guam, Pago Pago, Midway, Bermuda, La Jolla, Wrightsville Beach), with 1-4 cm residual. The section
+renders the hour that starts at the stamp. Do not add a fixed correction either: the cause (an
+hourly mean stamped at the start of its hour) is inferred, and Open-Meteo documents the variable as
+"Instant". In straits, sounds and estuaries the model is 1.5-4 hours off regardless, and the
+response carries no signal of it. The datum is global mean sea level, which sat −0.5 to +0.7 m from
+CO-OPS MSL.
+
+**Why:** a stamp printed as a clock time is consistently early on the best-behaved coasts, and a
+built-in offset would turn silently wrong the day the upstream changes its stamping.
+
+**Verify:** `npx vitest run --project live tests/live/marine-modelled-tide.test.ts --reporter=verbose
+--silent=false` (the drift guard: each official Honolulu high and low lands inside, or within 30
+minutes of, its rendered hour window). On 2026-12-03, 7 of 8 were inside and one was 14 minutes past.
+
+**Evidence:** `.devdocs/archive/completed/plan-marine-modelled-tide-sst.md` (Measurements);
+`tests/live/marine-modelled-tide.test.ts` (`268c935`). Related: [G72], [G206].
+
+**Status:** active.
+
+---
+
+## G210 — A cached series read late needs a sample beyond the window for anything computed from neighbours
+
+**Found:** 2026-12-03, marine-modelled-tide-sst plan review (codex-R2). **Trigger:** a cached
+upstream series that a reader cuts to a window at read time ([G6]/[G7]) and then scans for
+something that needs neighbours (a local extremum, a slope, a crossing).
+
+**Rule:** size the request for the latest read, not the fetch: window end + TTL + one sample per
+neighbour the computation needs. A series fetched at H:59 and read at H+1:58 has a 48 h window ending
+at H+49:58; the sample at H+49 is only an extremum with H+50 beside it. `forecast_hours=50` ended the
+series at H+49 and silently dropped the last high or low on late cache hits; 54 fixed it. Pin it
+with a near-expiry fixture built from literals ([G160]).
+
+**Why:** the window and the request are each correct alone; the TTL sits between them, and every
+unit test reads at the fetch instant.
+
+**Evidence:** `src/utils/modelledTide.ts` `SEA_LEVEL_FORECAST_HOURS`, the near-expiry case in
+`tests/unit/modelled-tide.test.ts` (`75db5c8`).
+
+**Status:** active.
 
 ---
 
