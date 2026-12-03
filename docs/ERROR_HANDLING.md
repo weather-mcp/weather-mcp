@@ -506,8 +506,18 @@ G-AIRMETs could not be retrieved (<reason>). This is not an all-clear.
 an outage, `AviationWeather API returned an empty response` when a feed answered with no body, or
 `AviationWeather API returned an unexpected response` (below). The server asks for three G-AIRMET
 snapshots (forecast hours 0, 3 and 6). When one or two of them fail, the point is still tested
-against the hours that answered, any match is listed with its snapshot time, and each failed hour
-gets its own line:
+against the hours that answered (unless the feed holds more than 2,000 advisories, below), any match
+is listed with its snapshot time, and each failed hour gets its own line:
+
+```
+G-AIRMET snapshot valid <YYYY-MM-DD HH:MMZ> (forecast hour +<N>) could not be retrieved (<reason>). This is not an all-clear.
+```
+
+The time is the snapshot the failed request would have returned. It has the same form as the
+`**Snapshot valid:**` line of a matched G-AIRMET, so you can see which part of a flight window is
+unverified. When the server cannot place the failed snapshot time (including a feed over the
+evaluation limit), for example because the hours that answered do not fix one forecast cycle, the
+line gives only the forecast hour:
 
 ```
 G-AIRMET forecast hour +<N> could not be retrieved (<reason>). This is not an all-clear.
