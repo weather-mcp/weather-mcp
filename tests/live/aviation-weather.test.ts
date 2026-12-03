@@ -13,7 +13,9 @@
  * A G-AIRMET forecast hour that answers with an empty body is an upstream gap for that hour and is
  * skipped with a log line; the SIGMET feed is not, and still fails on an empty answer. A G-AIRMET
  * feed that answers all three hours with an empty body is not a gap but a dead feed: the test after
- * the hour loop fails then, because the SIGMET clock checks read a different endpoint.
+ * the hour loop fails then, because the SIGMET clock checks read a different endpoint. Each G-AIRMET
+ * hour that answers with rows must name a cycle (`validTime - forecastHour`) no older than 9 h and no
+ * more than 1 h ahead (G72: a frozen feed passes every shape check).
  *
  * Read the result with `--reporter=verbose --silent=false` (G175); a plain run hides the logged
  * skip and empty-upstream lines.
@@ -21,6 +23,7 @@
 import { describe, it, expect } from 'vitest';
 import { ApiError } from '../../src/errors/ApiError.js';
 import { AviationWeatherService, EMPTY_FEED_RESPONSE } from '../../src/services/aviationWeather.js';
+import { gairmetCycleIsCurrent, newestGAirmetCycleMs } from '../helpers/gairmetCycle.js';
 import { isAviationWeatherTransportFailure } from '../helpers/liveServiceTransport.js';
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
@@ -171,10 +174,20 @@ describe('Live aviation weather (aviationweather.gov)', () => {
           expect(Number.isFinite(Date.parse(row.validTime ?? ''))).toBe(true);
           times.add(row.validTime ?? '');
         }
-        console.log(
+        const base = (): string =>
           `Live aviation gairmet fore=${hour}: ${rows.length} item(s), validTime ` +
-            `${[...times].join(', ') || 'none'} against now ${new Date().toISOString()}`
-        );
+          `${[...times].join(', ') || 'none'} against now ${new Date().toISOString()}`;
+        if (rows.length === 0) {
+          console.log(base());
+        } else {
+          const result = newestGAirmetCycleMs(rows);
+          // A row with no numeric forecastHour fails: the runtime cannot read its cycle either.
+          expect(result.ok).toBe(true);
+          if (!result.ok) throw new Error(result.reason);
+          const nowMs = Date.now();
+          console.log(`${base()}, newest cycle ${new Date(result.cycleMs).toISOString()} against now ${new Date(nowMs).toISOString()}`);
+          expect(gairmetCycleIsCurrent(result.cycleMs, nowMs)).toBe(true);
+        }
       }
     });
   }

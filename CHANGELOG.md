@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.54.18] - 2026-12-03
+
+`get_aviation_weather` reports each G-AIRMET forecast hour that fails to arrive, but it named that hour only as an offset (`forecast hour +3`) from a forecast cycle the reply never shows. The line now also names that hour's snapshot time in the forecast cycle the other hours answered, in the same form as a matched advisory's snapshot time.
+
+### Changed
+
+- **A G-AIRMET forecast hour that could not be retrieved now names its snapshot time in the forecast cycle the other hours answered**, for example `G-AIRMET snapshot valid 2026-12-03 06:00Z (forecast hour +3) could not be retrieved …`, so you can see which part of a flight window is unverified. The forecast hour stays in the line. The line gives the forecast hour alone, as before, when the hours that answered do not fix one forecast cycle, when that cycle may already have been replaced (it is 5 h 30 min old or more, so the failed request may have been for the next cycle), or when the feed is over the evaluation limit. The line still ends "This is not an all-clear." (`src/utils/aviationHazards.ts`, `src/handlers/aviationWeatherHandler.ts`)
+
 ## [1.54.17] - 2026-12-03
 
 `get_alerts` shows each agency's warning text exactly as issued. Until now that text was rendered as live Markdown, so a feed whose text held a heading or a line rule could make structure that looked like the server's own. A warning could then appear to end in a server "✅ All clear" line. Agency text now stays inside the alert it belongs to, in every alert source, in the alert section of `get_weather_summary`, and in the location headers of every tool.
@@ -3136,7 +3144,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.18...HEAD
+[1.54.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.17...v1.54.18
 [1.54.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.16...v1.54.17
 [1.54.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.15...v1.54.16
 [1.54.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.54.14...v1.54.15

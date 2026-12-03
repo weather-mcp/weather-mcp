@@ -61,6 +61,18 @@ export const GAIRMET_MAX_SNAPSHOT_AGE_MS = 11_700_000;
 export const GAIRMET_MAX_SNAPSHOT_LEAD_MS = 10_800_000;
 
 /**
+ * A failed G-AIRMET hour's placed snapshot time is returned only while the
+ * answered cycle is younger than 5 h 30 min (rule 6). The service sends a bare
+ * `fore` with no cycle selector and caches each hour for 5 min, so after the
+ * next issue the answered hours can all come from the old cycle while the
+ * failed request was for the new one. The next cycle is issued about 5 h 45 min
+ * after a cycle start (measured: about 15 min before its own start); less the
+ * 5-minute per-hour cache TTL that is 5 h 40 min, rounded down to 5 h 30 min.
+ * Before this age the answered cycle cannot yet have been replaced.
+ */
+export const GAIRMET_PLACEMENT_MAX_AGE_MS = 19_800_000;
+
+/**
  * A superset of the G-AIRMET domain (plan GD5, review R9). "Outside this box"
  * is certain to be outside the area G-AIRMETs are drawn over; "inside" claims
  * nothing.
@@ -196,6 +208,14 @@ export interface GAirmetEvaluation {
    * pull failed, on any status; absent (not `[]`) otherwise.
    */
   failedHours?: number[];
+  /**
+   * The instant rule 6 placed for each failed hour (cycle + `forecastHour` h),
+   * parallel to `failedHours`. Set only when the answered items name exactly
+   * one cycle and that cycle is younger than `GAIRMET_PLACEMENT_MAX_AGE_MS`,
+   * so it cannot yet have been replaced; absent otherwise, and then no time is
+   * claimed.
+   */
+  failedSnapshotMs?: number[];
 }
 
 /** A plain object (not an array, not null). */
@@ -429,7 +449,7 @@ function isPullFailure(pull: GAirmetPull): pull is GAirmetPullFailure {
 }
 
 /** A `validTime` string as epoch ms, only when it names an instant (G162). */
-function readValidTime(value: unknown): number | undefined {
+export function readValidTime(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ZONED_ISO_INSTANT.test(value)) return undefined;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
@@ -463,7 +483,14 @@ function readValidTime(value: unknown): number | undefined {
  *    one cycle, a failed hour's snapshot is placed at cycle + `forecastHour`
  *    hours and takes part in choosing `T_cur` and `T_next` (never the latest
  *    snapshot), so a failed pull that held the current snapshot gives
- *    `incomplete`, not `stale`.
+ *    `incomplete`, not `stale`. The placed instants are returned as
+ *    `failedSnapshotMs`, so the render can name them, but only while the
+ *    answered cycle is younger than 5 h 30 min
+ *    (`GAIRMET_PLACEMENT_MAX_AGE_MS`): after that the answered hours may be
+ *    cached copies of a cycle the feed has already replaced, and the failed
+ *    request may have been for the new one. The placement still decides the
+ *    status. When no instant was placed, or the cycle is that old, the field
+ *    is absent and nothing is claimed.
  *
  * `LINE` items (freezing-level contours) are skipped and never untestable. An
  * item whose `validTime` is unreadable (or carries no zone) cannot be placed
@@ -550,10 +577,14 @@ export function evaluateGAirmets(
 
   // Rule 6: a failed hour's snapshot is placed from the one cycle the answered
   // items name, so a failure that held the current snapshot never reads as stale.
+  const placed: number[] = [];
+  let placedCycleMs: number | undefined;
   if (failed && cycles.size === 1) {
     const [cycleMs] = cycles;
+    placedCycleMs = cycleMs;
     for (const hour of failedHours) {
       const failedMs = cycleMs + hour * 3_600_000;
+      placed.push(failedMs);
       if (failedMs <= nowMs) {
         if (currentMs === undefined || failedMs > currentMs) currentMs = failedMs;
       } else if (nextMs === undefined || failedMs < nextMs) {
@@ -628,6 +659,15 @@ export function evaluateGAirmets(
   if (snapshotMs !== undefined) result.snapshotMs = snapshotMs;
   if (nextSnapshotMs !== undefined) result.nextSnapshotMs = nextSnapshotMs;
   if (incompleteReason !== undefined) result.incompleteReason = incompleteReason;
+  // The placed instants decided the status above; they are named only while
+  // the answered cycle cannot yet have been superseded.
+  if (
+    placed.length > 0 &&
+    placedCycleMs !== undefined &&
+    nowMs - placedCycleMs < GAIRMET_PLACEMENT_MAX_AGE_MS
+  ) {
+    result.failedSnapshotMs = placed;
+  }
   return withFailures(result);
 }
 

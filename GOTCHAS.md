@@ -5944,6 +5944,8 @@ build), [G70] (a cast that hands the wrong seam a plausible fake), [G45] and
 [G32] (mutation is the check that does work here), [G79] (the other way a test
 can be green locally and not be what it claims).
 
+**Extension (2026-12-03, gairmet-failed-hour-time T3; plan-review codex-R2):** an equality matcher does not narrow. After `expect(result.ok).toBe(true)`, a read of `result.cycleMs` on a `{ ok: true; cycleMs } | { ok: false; reason }` union is still a type error under `npm run typecheck`, because `toBe` returns `void` to the compiler. Follow the assertion with `if (!result.ok) throw new Error(result.reason);`, which narrows and also names the reason when it fails.
+
 ---
 
 ## G104 — In a Claude Code shell `grep` is a ugrep wrapper, so a plan's `grep -v '^./…'` exclusions silently match nothing
