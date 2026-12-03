@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-03
+
 River conditions in Canada came from a source that could not answer. Toronto, Vancouver and the rest of the southern border belt went to NOAA's US gauge network, which answered that it does not gauge there; the rest of Canada got modeled discharge only. Environment and Climate Change Canada (ECCC) publishes observed water levels and discharge from its hydrometric stations every five minutes, with no key, and this change reads them directly.
 
 ### Added
@@ -22,7 +24,7 @@ What this does not do, on purpose:
 
 ### Changed
 
-- **A point in Canada now routes to ECCC on `source: "auto"`.** The point must be inside a Canada routing box and its country must resolve to Canada, from a saved location's country code or a reverse-geocode lookup. Detroit, Buffalo and Seattle keep NOAA. A point whose country cannot be resolved keeps the path it had before. A point in the northern US now makes one reverse-geocode request (cached) to confirm its country on this tool.
+- **A point in Canada now routes to ECCC on `source: "auto"`.** The point must be inside a Canada routing box and its country must resolve to Canada, from a saved location's country code or a reverse-geocode lookup. Detroit, Buffalo and Seattle keep NOAA. A point whose country cannot be resolved keeps the path it had before. A point in the northern US now makes one reverse-geocode request (cached) to confirm its country on this tool; if that request takes longer than 3 seconds, the point keeps the path it had before, so a slow lookup never delays a US gauge answer.
 
 ## [1.58.0] - 2026-12-03
 
@@ -3203,7 +3205,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.58.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.59.0...HEAD
+[1.59.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.58.0...v1.59.0
 [1.58.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.57.0...v1.58.0
 [1.57.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.56.0...v1.57.0
 [1.56.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.55.0...v1.56.0
