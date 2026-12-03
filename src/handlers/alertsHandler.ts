@@ -6,9 +6,9 @@
  *     and American Samoa → NOAA (the original path, byte-identical output),
  *   Canada → MSC GeoMet (Environment and Climate Change Canada),
  *   MeteoAlarm member countries → the country's MeteoAlarm feed,
- *   Philippines / Indonesia / Mexico / Colombia / Saudi Arabia / New Zealand →
- *     their national CAP feeds (PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM,
- *     MetService), matched to the requested point by the alert's own polygon;
+ *   Philippines / Indonesia / Mexico / Colombia / Saudi Arabia / New Zealand /
+ *     Brazil → their national CAP feeds (PAGASA, BMKG, SMN-CONAGUA, IDEAM,
+ *     NCM, MetService, INMET), matched to the requested point by the alert's own polygon;
  *     India → NDMA SACHET,
  *     listed at country level, because SACHET serves geometry from a separate
  *     endpoint that returns 403 to server-side clients
@@ -217,7 +217,7 @@ export async function handleGetAlerts(
   }
 
   // 3b. National CAP feeds (India, the Philippines, Indonesia, Mexico, Colombia,
-  //     Saudi Arabia, New Zealand): keyless jurisdictional authorities, so
+  //     Saudi Arabia, New Zealand, Brazil): keyless jurisdictional authorities, so
   //     they sit ahead of Google exactly as
   //     NOAA/ECCC/MeteoAlarm do. Unlike Europe these carry polygon geometry,
   //     so warnings are matched to the requested point.
@@ -610,7 +610,7 @@ async function handleMeteoAlarmAlerts(
 
 /**
  * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
- * Saudi Arabia, New Zealand) — the fifth
+ * Saudi Arabia, New Zealand, Brazil) — the fifth
  * CAP-shaped renderer, built from the same helpers as the MeteoAlarm and
  * Google ones rather than forking them.
  *
@@ -1734,7 +1734,7 @@ function notCoveredResult(
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;
-  output += `Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and `;
+  output += `Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and `;
   output += `India (NDMA SACHET), matched at country level; and Japan (JMA), `;
   output += `matched to your point by warning area.\n`;
 
