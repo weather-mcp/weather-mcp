@@ -55,6 +55,7 @@ import { SnotelService } from '../services/snotel.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
+import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import { GeocodingService } from '../services/geocoding.js';
 import type { LocationStore } from '../services/locationStore.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
@@ -138,6 +139,12 @@ const nominatimService = new NominatimService({ spacer: nominatimSpacer });
  * No API key required - Open Government Licence v3, keyless
  */
 const environmentAgencyService = new EnvironmentAgencyService();
+
+/**
+ * Initialize the ECCC hydrometric service for Canada river gauges
+ * No API key required - Data Server End-use Licence, keyless
+ */
+const ecccHydrometricService = new EcccHydrometricService();
 
 /**
  * Initialize the NCEI service for climate normals (optional)
@@ -1064,7 +1071,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_river_conditions':
             return await withAnalytics('get_river_conditions', async () =>
-              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService)
+              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService)
             );
 
           case 'get_wildfire_info':

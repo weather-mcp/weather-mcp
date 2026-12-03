@@ -396,7 +396,7 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
     required: [],
     enums: {
       detail: ['full', 'standard', 'summary'],
-      source: ['auto', 'ea', 'noaa', 'openmeteo'],
+      source: ['auto', 'ea', 'eccc', 'noaa', 'openmeteo'],
     },
     defaults: {
       forecast_days: 7,

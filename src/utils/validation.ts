@@ -15,7 +15,7 @@ import { FormatConstants } from '../config/displayThresholds.js';
 export const FORECAST_SOURCES = ['auto', 'noaa', 'openmeteo'] as const;
 export const CURRENT_CONDITIONS_SOURCES = ['auto', 'noaa', 'openmeteo', 'metar'] as const;
 export const SUMMARY_SOURCES = ['auto', 'noaa', 'openmeteo'] as const;
-export const RIVER_SOURCES = ['auto', 'noaa', 'openmeteo', 'ea'] as const;
+export const RIVER_SOURCES = ['auto', 'noaa', 'openmeteo', 'ea', 'eccc'] as const;
 export const WILDFIRE_SOURCES = ['auto', 'nifc', 'firms'] as const;
 
 /**

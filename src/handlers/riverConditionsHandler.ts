@@ -12,7 +12,7 @@ import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES 
 import { formatInTimezone, formatObservationAge, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { calculateDistance } from '../utils/distance.js';
 import { displayValue } from '../utils/displayBanding.js';
-import { isInUS, isInGreatBritain } from '../utils/geography.js';
+import { isInUS, isInGreatBritain, isInCanadaGaugeBox } from '../utils/geography.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { cubicMetersPerSecondToCubicFeetPerSecond } from '../utils/units.js';
 import { UnitPreferences } from '../config/units.js';
@@ -37,6 +37,14 @@ import {
   formatStageLevel,
   bandRiverLevel
 } from '../utils/eaGauges.js';
+import { EcccHydrometricService } from '../services/ecccHydrometric.js';
+import {
+  ECCC_DEFAULT_RADIUS_KM,
+  isStaleReading,
+  readingAgeMinutes,
+  selectNearestStations
+} from '../utils/ecccGauges.js';
+import { singleLineText } from '../utils/upstreamText.js';
 import { RateLimitError, errorTextForCaller } from '../errors/ApiError.js';
 import type { NWPSGauge, GaugeStatus, NWPSStageFlowResponse, StageFlowDataPoint, FloodCategories } from '../types/noaa.js';
 import type { OpenMeteoFloodResponse } from '../types/openmeteo.js';
@@ -198,9 +206,9 @@ interface RiverConditionsArgs extends UnitArgs {
   longitude?: number;
   location_name?: string;
   city_name?: string;
-  radius?: number; // search radius in km (default: 50) — NOAA path only
+  radius?: number; // search radius in km (default: 50 NOAA; 25 EA and ECCC)
   detail?: 'summary' | 'standard' | 'full';
-  source?: 'auto' | 'noaa' | 'openmeteo' | 'ea';
+  source?: 'auto' | 'noaa' | 'openmeteo' | 'ea' | 'eccc';
   forecast_days?: number; // 1-210, default 7 — Open-Meteo path only
 }
 
@@ -234,6 +242,22 @@ type RenderOutcome = { text: string; failed: boolean };
  * accident: 19 existing tests in `tests/unit/river-conditions-global.test.ts`
  * pass London on `auto` with no Nominatim fake wired and assert the Open-Meteo
  * path, and this condition is the single thing keeping all of them green.
+ *
+ * **The Canada arm (ECCC) runs before the US box, on the same two signals.**
+ * `auto` inside `isInCanadaGaugeBox` asks `resolveCountryCode`, and only a
+ * positively resolved `'ca'` routes to Environment and Climate Change Canada's
+ * real-time hydrometric stations. It must precede the US box because Toronto
+ * and Vancouver are inside `isInUS`, so a US-box-first order would send them
+ * to NWPS, which does not gauge there. The Canada box holds most of the
+ * northern US by design (Detroit, Buffalo, Seattle): it is a pre-gate for the
+ * lookup and never decides alone, and it never renders (G53). A code other
+ * than `'ca'` (e.g. `'us'` at Detroit) falls through to the chain below and is
+ * handed to the NWPS path, so its empty branch does not look the country up a
+ * second time. A null code (no saved `country_code`, no Nominatim service, or
+ * a failed lookup) also falls through, with nothing handed down: a point with
+ * no country signal behaves exactly as it did before this arm existed. A
+ * forced `noaa` never reaches this arm, so a Toronto request forced to NWPS
+ * keeps its disclosure and never answers from ECCC (no cross-fallback).
  */
 export async function handleGetRiverConditions(
   args: unknown,
@@ -242,7 +266,8 @@ export async function handleGetRiverConditions(
   geocodingService: GeocodingService,
   openMeteoService?: OpenMeteoService,
   nominatimService?: NominatimService,
-  eaService?: EnvironmentAgencyService
+  eaService?: EnvironmentAgencyService,
+  ecccService?: EcccHydrometricService
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
   // An unknown `source` is refused first, before the location lookup and before
   // any request.
@@ -261,15 +286,32 @@ export async function handleGetRiverConditions(
 
   const requestedSource = validatedSource ?? 'auto';
 
-  // A three-way decision resolved before any request is made.
-  let route: 'noaa' | 'ea' | 'openmeteo';
+  // A four-way decision resolved before any request is made.
+  let route: 'noaa' | 'ea' | 'eccc' | 'openmeteo';
+  // The country code the Canada arm resolved, handed to the NWPS path (S1).
+  let canadaArmCountryCode: string | null = null;
   if (requestedSource === 'noaa') {
     route = 'noaa';
   } else if (requestedSource === 'ea') {
     // Honoured anywhere, with a coverage disclosure when it returns nothing.
     route = 'ea';
+  } else if (requestedSource === 'eccc') {
+    // Honoured anywhere, with the not-found text when it returns nothing.
+    route = 'eccc';
   } else if (requestedSource === 'auto') {
-    if (isInUS(latitude, longitude)) {
+    if (isInCanadaGaugeBox(latitude, longitude)) {
+      // Only inside the box, and only on `auto`, is the lookup worth making.
+      // A saved `country_code` short-circuits it.
+      ({ countryCode: canadaArmCountryCode } = await resolveCountryCode(
+        resolved.country_code,
+        latitude,
+        longitude,
+        nominatimService
+      ));
+    }
+    if (canadaArmCountryCode === 'ca') {
+      route = 'eccc';
+    } else if (isInUS(latitude, longitude)) {
       route = 'noaa';
     } else if (isInGreatBritain(latitude, longitude)) {
       // Only inside the box, and only on `auto`, is the lookup worth making.
@@ -286,16 +328,22 @@ export async function handleGetRiverConditions(
       route = 'openmeteo';
     }
   } else {
-    // Only 'openmeteo' reaches here: validateSource admits nothing else.
+    // Only 'openmeteo' reaches here: validateSource admits every other
+    // allowed value ('auto', 'noaa', 'ea', 'eccc') to a branch above.
     route = 'openmeteo';
   }
 
   let output: string;
   let failed = false;
   if (route === 'noaa') {
-    ({ text: output, failed } = await formatNOAARiverConditions(noaaService, latitude, longitude, args, detail, resolved.country_code, nominatimService));
+    // S1: a code the Canada arm already resolved ('us' at Detroit) spares the
+    // empty-gauge branch a second lookup. Null hands down what it always did.
+    const noaaCountryCode = canadaArmCountryCode ?? resolved.country_code;
+    ({ text: output, failed } = await formatNOAARiverConditions(noaaService, latitude, longitude, args, detail, noaaCountryCode, nominatimService));
   } else if (route === 'ea') {
     output = await formatEARiverConditions(eaService, latitude, longitude, args, detail);
+  } else if (route === 'eccc') {
+    output = await formatECCCRiverConditions(ecccService, latitude, longitude, args, detail);
   } else {
     output = await formatOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail);
   }
@@ -803,6 +851,170 @@ async function formatEARiverConditions(
   output += `no flood-stage categories on this API, so the typical range is a normal-conditions `;
   output += `reference and not a flood threshold. Always consult official flood warnings for `;
   output += `critical decisions.*\n`;
+
+  return output;
+}
+
+/** Header line naming the authority behind the Canada path (S9). */
+const ECCC_SOURCE_LINE =
+  '**Source:** Environment and Climate Change Canada real-time hydrometric data (observed, 5-minute)';
+
+/**
+ * The attribution the ECCC Data Server End-use Licence requires, quoted
+ * exactly. A licence-mandated string is not ours to reword; copy it.
+ */
+const ECCC_ATTRIBUTION =
+  'Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.';
+
+/**
+ * What the network holds (R3). ECCC's real-time hydrometric stations include
+ * lake and coastal stations, and a few sit outside Canada, so the copy names
+ * the network rather than claiming "river gauges in Canada only".
+ */
+const ECCC_NETWORK_SENTENCE =
+  'This search uses the ECCC hydrometric network, which includes river, lake and coastal stations.';
+
+/** The design's sentence: readings only, no flood bands (design § 4). */
+const ECCC_UNBANDED_SENTENCE =
+  'ECCC publishes readings, not flood thresholds: these levels are not banded. ' +
+  'Check your provincial river forecast centre for flood status.';
+
+/**
+ * The Canada path: ECCC real-time hydrometric observations (level and
+ * discharge), unbanded.
+ *
+ * **Contract, not garnish.** Both service calls propagate on failure, and a
+ * missing service throws, so a failed fetch is never rendered as "no station"
+ * (G4). The dispatch catch sets `isError: true`.
+ *
+ * **The empty text is decided by the data, never by a box (G53).** Zero
+ * stations in radius from a complete list is one sentence, true both inside
+ * Canada and for a forced `eccc` anywhere else. Zero stations in radius from a
+ * trimmed list is a different sentence: the list was partial, so it cannot say
+ * there is none (G8).
+ */
+async function formatECCCRiverConditions(
+  ecccService: EcccHydrometricService | undefined,
+  latitude: number,
+  longitude: number,
+  args: unknown,
+  detail: DetailLevel
+): Promise<string> {
+  if (!ecccService) {
+    throw new Error('ECCC river gauge data is unavailable: the service is not configured');
+  }
+
+  let radius = (args as RiverConditionsArgs)?.radius ?? ECCC_DEFAULT_RADIUS_KM;
+  if (typeof radius !== 'number' || isNaN(radius) || !isFinite(radius)) {
+    radius = ECCC_DEFAULT_RADIUS_KM;
+  }
+  radius = Math.max(1, Math.min(radius, 500));
+
+  const prefs = resolveUnitPreferences(args as UnitArgs);
+
+  let output = `# River Conditions Report\n\n`;
+  output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
+  output += `**Search Radius:** ${radius} km (${(radius * 0.621371).toFixed(1)} miles)\n`;
+  output += `${ECCC_SOURCE_LINE}\n\n`;
+
+  // Propagates on failure — see the contract note above.
+  const stationsResult = await ecccService.getStationsNear(latitude, longitude, radius);
+
+  const maxGaugesToShow = detail === 'full' ? 25 : 5;
+  // G6 — the list is cached unfiltered; the radius filter runs here. G8 — the
+  // count comes from the full in-radius set, never from the display slice.
+  const { stations: stationsToShow, inRadiusCount } = selectNearestStations(
+    stationsResult.stations,
+    latitude,
+    longitude,
+    radius,
+    maxGaugesToShow
+  );
+
+  if (inRadiusCount === 0) {
+    if (stationsResult.truncated) {
+      // R2 — a trimmed page with nothing in radius cannot say "none".
+      output += `**ECCC returned a partial station list. None of the stations returned were `;
+      output += `within ${radius} km.**\n\n`;
+      output += `Additional stations may be present. That is not an all-clear: rivers here may `;
+      output += `be in flood. Try a smaller \`radius\`, or consult your provincial river `;
+      output += `forecast centre.\n`;
+    } else {
+      output += `**No ECCC real-time hydrometric station was found within ${radius} km.**\n\n`;
+      output += `${ECCC_NETWORK_SENTENCE} Finding no station is an absence of gauging, not an `;
+      output += `all-clear: rivers here may be in flood. Try a larger \`radius\`, or use `;
+      output += `\`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) modeled river discharge, `;
+      output += `which is global.\n`;
+    }
+    output += `\n---\n`;
+    output += `*${ECCC_ATTRIBUTION}*\n`;
+    return output;
+  }
+
+  // Nearest first, fanned out in the service; any rejection propagates.
+  const readings = await ecccService.getLatestReadings(stationsToShow.map(station => station.stationNumber));
+  const now = new Date();
+
+  output += `📊 **Found ${inRadiusCount} ECCC hydrometric station${inRadiusCount > 1 ? 's' : ''}**\n\n`;
+
+  for (const station of stationsToShow) {
+    // Upstream text never renders as Markdown structure (R6, S9).
+    const stationNumber = singleLineText(station.stationNumber) ?? 'unnumbered';
+    const name = singleLineText(station.name);
+    const province = singleLineText(station.province);
+    const title = name ? `${name} (${stationNumber})` : stationNumber;
+    output += `### ${title}${province ? ` — ${province}` : ''}\n`;
+    output += `- **Distance:** ${station.distanceKm.toFixed(1)} km (${(station.distanceKm * 0.621371).toFixed(1)} mi)\n`;
+
+    const reading = readings.get(station.stationNumber) ?? null;
+    if (!reading) {
+      // Listed and counted, never a value (a null reading is common in winter).
+      output += `- **Level:** not currently reported by this station\n`;
+      output += `\n`;
+      continue;
+    }
+
+    const level = reading.level != null ? `${formatStageLevel(reading.level, prefs).formatted} above the station datum` : 'not reported';
+    const discharge = reading.discharge != null ? formatDischarge(reading.discharge, prefs) : 'not reported';
+    output += `- **Level:** ${level}\n`;
+    output += `- **Discharge:** ${discharge}\n`;
+
+    const ageMinutes = readingAgeMinutes(reading.observedAt, now);
+    const stale = isStaleReading(ageMinutes) ? ' — stale (older than 3 hours)' : '';
+    output += `- **Observed:** ${formatObservationAge(ageMinutes)}${stale}\n`;
+
+    const levelQualifier = singleLineText(reading.levelQualifier);
+    if (levelQualifier) {
+      output += `- **Level qualifier:** ${levelQualifier}\n`;
+    }
+    const dischargeQualifier = singleLineText(reading.dischargeQualifier);
+    if (dischargeQualifier) {
+      output += `- **Discharge qualifier:** ${dischargeQualifier}\n`;
+    }
+    output += `\n`;
+  }
+
+  output += `*${ECCC_UNBANDED_SENTENCE}*\n`;
+
+  if (inRadiusCount > maxGaugesToShow) {
+    const remaining = inRadiusCount - maxGaugesToShow;
+    const plural = remaining > 1 ? 's' : '';
+    if (detail === 'full') {
+      output += `*Note: ${remaining} additional station${plural} found within radius (showing nearest ${maxGaugesToShow})*\n`;
+    } else {
+      output += `*Note: ${remaining} additional station${plural} found within radius (showing nearest ${maxGaugesToShow} only — use detail="full" for more)*\n`;
+    }
+  }
+
+  if (stationsResult.truncated) {
+    output += `\n*Note: ECCC returned a partial station list, so the count and the nearest `;
+    output += `stations above apply to the stations returned; more may be present.*\n`;
+  }
+
+  output += `\n---\n`;
+  output += `*${ECCC_ATTRIBUTION}*\n`;
+  output += `*${ECCC_NETWORK_SENTENCE} These are observed readings, not a forecast. Always `;
+  output += `consult official flood warnings for critical decisions.*\n`;
 
   return output;
 }

@@ -189,7 +189,7 @@ describe('get_current_conditions refuses an unknown source before any request', 
 describe('get_river_conditions refuses an unknown source before any request', () => {
   it.each(REFUSED)('refuses source %j', async (value, shown) => {
     await expect(riverCall({ city_name: 'Seattle', source: value })).rejects.toThrow(
-      `Invalid source "${shown}". Valid sources for get_river_conditions: auto, noaa, openmeteo, ea.`
+      `Invalid source "${shown}". Valid sources for get_river_conditions: auto, noaa, openmeteo, ea, eccc.`
     );
     expect(geocode).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
