@@ -56,6 +56,13 @@
  * A feed may also set `maxPointsPerRing` and `maxDocumentBytes`; with neither
  * set (IN, PH, ID) the parse and the request config are exactly the defaults.
  *
+ * **Per-feed fan-out.** A feed may set `documentFetchConcurrency`, the number
+ * of document and linked-polygon fetches one refresh runs at once (default 6).
+ * It pairs with `maxDocumentBytes`: the raw text in flight is about fan-out ×
+ * byte cap, so a feed that raises the cap to 16 MB runs at 2 (about 32 MB),
+ * against 6 × 2 MB = 12 MB for the defaults. A value that is not a positive
+ * safe integer falls back to 6, never to 0 runners.
+ *
  * All parsing lives in `src/utils/capParse.ts`; this module does fetching,
  * caching, bounding, and error mapping only. Errors are plain sanitized
  * `Error`s (the MeteoAlarm/ACIS/NIFC precedent — `ApiServiceName` is a closed
@@ -100,7 +107,10 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value.
+ * feed's largest observed value. `documentFetchConcurrency` (default
+ * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
+ * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
+ * cap (the raw text one refresh holds in flight) stays bounded.
  *
  * `allowedHosts`/`allowedPathPrefixes` are required by the type, so a feed
  * cannot be added without an allowlist. The path prefixes are deliberately
@@ -181,8 +191,19 @@ export function hasIndexWindow(feed: NationalCapFeed | undefined): boolean {
   return typeof days === 'number' && Number.isFinite(days) && days > 0;
 }
 
-/** Concurrent in-flight document/polygon fetches per refresh. */
+/** Concurrent in-flight document/polygon fetches per refresh, for a feed that sets no fan-out. */
 const DOCUMENT_FETCH_CONCURRENCY = 6;
+/**
+ * A feed's document and linked-polygon fan-out: its `documentFetchConcurrency` when that is a
+ * positive safe integer, else `DOCUMENT_FETCH_CONCURRENCY`. A bad value (0, negative, fractional,
+ * NaN) never means 0 runners, which would end the refresh with every entry unsettled.
+ */
+function fetchConcurrency(feed: NationalCapFeed): number {
+  const value = feed.documentFetchConcurrency;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : DOCUMENT_FETCH_CONCURRENCY;
+}
 /** Whole-refresh budget, measured from refresh start. */
 const REFRESH_DEADLINE_MS = 40_000;
 /** Per-document/polygon request timeout ceiling (the index gets the full API timeout). */
@@ -672,6 +693,8 @@ export class NationalCapService {
       // carried here, keeping document and polygon keys on the same
       // injective (identifier, stamp) pair.
       const versionByWarning = new Map<NationalCapWarning, string>();
+      // Read from the feed synchronously; the same fan-out bounds the polygon stage below.
+      const fanOut = fetchConcurrency(feed);
 
       await this.runBounded(
         entries,
@@ -692,7 +715,8 @@ export class NationalCapService {
           }
         },
         deadline,
-        () => deadlinePassed
+        () => deadlinePassed,
+        fanOut
       );
 
       const all = [...assembled.values()];
@@ -724,7 +748,8 @@ export class NationalCapService {
             );
           },
           deadline,
-          () => deadlinePassed
+          () => deadlinePassed,
+          fanOut
         );
 
         // A linked warning still without geometry after the polygon stage —
@@ -768,16 +793,18 @@ export class NationalCapService {
   /**
    * Run `worker` over `items` with a bounded fan-out, stopping early when the
    * deadline fires: no new work starts, and the caller treats anything not
-   * settled as unavailable.
+   * settled as unavailable. `concurrency` is the feed's fan-out
+   * (`fetchConcurrency`), always a positive integer.
    */
   private async runBounded<T>(
     items: T[],
     worker: (item: T, index: number) => Promise<void>,
     deadline: Promise<void>,
-    isDeadlinePassed: () => boolean
+    isDeadlinePassed: () => boolean,
+    concurrency: number
   ): Promise<void> {
     let cursor = 0;
-    const runnerCount = Math.min(DOCUMENT_FETCH_CONCURRENCY, items.length);
+    const runnerCount = Math.min(concurrency, items.length);
     const runners: Array<Promise<void>> = [];
 
     for (let i = 0; i < runnerCount; i++) {

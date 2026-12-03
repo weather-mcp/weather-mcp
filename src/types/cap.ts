@@ -223,6 +223,11 @@ export interface NationalCapFeed {
    * Default: `MAX_DOCUMENT_BYTES`.
    */
   maxDocumentBytes?: number;
+  /**
+   * Concurrent document and linked-polygon fetches per refresh. Default: 6. Set lower beside a
+   * raised `maxDocumentBytes`, so raw text in flight stays bounded.
+   */
+  documentFetchConcurrency?: number;
 }
 
 /** Result of fetching and parsing a national CAP feed. */
