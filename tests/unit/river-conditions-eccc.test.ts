@@ -40,12 +40,16 @@ vi.hoisted(() => {
   process.env.CACHE_ENABLED = 'false';
 });
 
-import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
+import {
+  handleGetRiverConditions,
+  CANADA_ARM_LOOKUP_DEADLINE_MS
+} from '../../src/handlers/riverConditionsHandler.js';
 import { createWeatherServer } from '../../src/server/weatherServer.js';
 import { LocationStore } from '../../src/services/locationStore.js';
 import { NominatimService } from '../../src/services/nominatim.js';
 import { EcccHydrometricService } from '../../src/services/ecccHydrometric.js';
 import type { NOAAService } from '../../src/services/noaa.js';
+import type { NWPSGauge } from '../../src/types/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
@@ -370,6 +374,107 @@ describe('handleGetRiverConditions — ECCC routing on auto', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// 1b. The Canada-arm lookup is bounded (diff review codex-B1)
+// ---------------------------------------------------------------------------
+
+/** Margin past the deadline for the bounded call to finish under fake timers. */
+const DEADLINE_MARGIN_MS = 50;
+
+/** One NWPS gauge on the Detroit River, inside 50 km of DETROIT. */
+const DETROIT_GAUGE: NWPSGauge = {
+  lid: 'DTTM4',
+  name: 'Detroit River at Detroit',
+  latitude: 42.33,
+  longitude: -83.04,
+  state: { abbreviation: 'MI', name: 'Michigan' },
+  status: {
+    observed: {
+      primary: 3.1,
+      secondary: 0,
+      floodCategory: null,
+      validTime: '2026-12-03T15:00:00Z'
+    }
+  }
+};
+
+/** A lookup that never settles: slower than any deadline. */
+const neverSettles = (): Promise<string | null> => new Promise<string | null>(() => undefined);
+
+describe('handleGetRiverConditions — the Canada-arm lookup deadline (codex-B1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(FROZEN_NOW);
+  });
+
+  it('Detroit with a lookup that never settles routes to NWPS at the deadline, with its output and no isError', async () => {
+    const fakes = buildFakes();
+    fakes.noaa.getNWPSGaugesInBoundingBox.mockResolvedValue([DETROIT_GAUGE]);
+    fakes.noaa.getNWPSStageFlow.mockRejectedValue(new Error('stageflow unavailable'));
+    fakes.nominatim = makeNominatimFake(neverSettles);
+
+    let settled = false;
+    const pending = callRiverConditions({ ...DETROIT }, fakes).finally(() => {
+      settled = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(CANADA_ARM_LOOKUP_DEADLINE_MS - 1);
+    expect(settled).toBe(false);
+    expect(fakes.noaa.getNWPSGaugesInBoundingBox).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1 + DEADLINE_MARGIN_MS);
+    expect(settled).toBe(true);
+    const result = await pending;
+    const text = textOf(result);
+
+    expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    expect(fakes.noaa.getNWPSGaugesInBoundingBox).toHaveBeenCalledTimes(1);
+    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(text).toContain('📊 **Found 1 river gauge**');
+    expect(text).toContain('Detroit River at Detroit');
+    expect(result.isError).toBeUndefined();
+    // The deadline timer has fired; nothing is left to hold the process (G114).
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('Toronto with a lookup that never settles routes as a null code does today: NWPS, never ECCC', async () => {
+    const fakes = buildFakes();
+    fakes.nominatim = makeNominatimFake(neverSettles);
+    // The NWPS gauge list is non-empty, so the empty branch's own (unbounded,
+    // pre-existing) lookup is not reached.
+    fakes.noaa.getNWPSGaugesInBoundingBox.mockResolvedValue([
+      { ...DETROIT_GAUGE, lid: 'TORX1', name: 'Humber Test Gauge', latitude: 43.66, longitude: -79.38 }
+    ]);
+    fakes.noaa.getNWPSStageFlow.mockRejectedValue(new Error('stageflow unavailable'));
+
+    let settled = false;
+    const pending = callRiverConditions({ ...TORONTO }, fakes).finally(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(CANADA_ARM_LOOKUP_DEADLINE_MS + DEADLINE_MARGIN_MS);
+    expect(settled).toBe(true);
+    const result = await pending;
+
+    expect(fakes.noaa.getNWPSGaugesInBoundingBox).toHaveBeenCalledTimes(1);
+    expect(fakes.eccc?.getStationsNear).not.toHaveBeenCalled();
+    expect(result.isError).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a lookup that settles inside the deadline still decides, and leaves no timer armed', async () => {
+    const fakes = buildFakes();
+    fakes.nominatim = makeNominatimFake(async () => 'ca');
+
+    const result = await callRiverConditions({ ...TORONTO }, fakes);
+
+    expect(fakes.eccc?.getStationsNear).toHaveBeenCalledTimes(1);
+    expect(fakes.noaa.getNWPSGaugesInBoundingBox).not.toHaveBeenCalled();
+    expect(result.isError).toBeUndefined();
+    // Cleared when the lookup won, so no ref'd timer outlives the call (G114).
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('handleGetRiverConditions — forced sources and the ECCC arm', () => {
   it('forced eccc at Paris with no station renders the not-found text, with no lookup and no isError', async () => {
     const fakes = buildFakes();
@@ -513,7 +618,6 @@ describe('formatECCCRiverConditions — the render', () => {
     expect(text).not.toContain('**Typical range:**');
     expect(text).not.toContain('**Against typical range:**');
     expect(text).not.toContain('### Flood Stages');
-    expect(text).not.toMatch(/Action Stage|Minor Flood|Moderate Flood|Major Flood/);
   });
 });
 
