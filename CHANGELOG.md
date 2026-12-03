@@ -7,9 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_alerts` shows each agency's warning text exactly as issued. Until now that text was rendered as live Markdown, so a feed whose text held a heading or a line rule could make structure that looked like the server's own. A warning could then appear to end in a server "✅ All clear" line. Agency text now stays inside the alert it belongs to, in every alert source, in the alert section of `get_weather_summary`, and in the location headers of every tool.
+
 ### Security
 
-- **Alert text from an upstream feed can no longer render as a heading or as an all-clear line that looks like the server's own.** Descriptions and instructions now appear in a code block. Other alert fields and the `**Location:**` header stay on one line. Google safety recommendations carry a `Recommendation:` label. NOAA alert headlines now carry a `Headline:` label, as other sources' do. (`src/utils/upstreamText.ts`, `src/handlers/alertsHandler.ts`, `src/utils/locationResolver.ts`)
+- **Alert text from an upstream feed can no longer render as a heading or as an all-clear line that looks like the server's own.** An alert's description and instructions appear verbatim inside a code block, so nothing in them can close the block or start a heading. Every other agency field (event, headline, area, sender, severity, links, issue times) stays on one line, with control and invisible direction-changing characters removed. This applies to NOAA, MeteoAlarm, Environment Canada, the India, Philippines and Indonesia feeds, JMA and the Google Weather fallback. (`src/utils/upstreamText.ts`, `src/handlers/alertsHandler.ts`)
+- **A place name can no longer break out of the `**Location:**` header or the `get_space_weather` "Aurora at" heading.** A name holding a line break renders on one line. (`src/utils/locationResolver.ts`, `src/handlers/spaceWeatherHandler.ts`)
+
+### Changed
+
+- **Alert descriptions and instructions are now shown in a code block.** The text inside is unchanged, character for character; only the block around it is new. Some chat clients do not wrap code blocks, so a long single-line description may scroll sideways. Google Weather instructions, which were a bulleted list, are now one block with one instruction per line.
+- **NOAA alert headlines carry a `Headline:` label**, as the other sources' already did, and **Google safety recommendations carry a `Recommendation:` label.** Text that follows a bare bullet can still form a heading or a rule, so the label is what keeps it on its line.
+- **An alert field that is blank, or holds only invisible characters, now omits its line** instead of printing an empty block or `undefined`.
+- **Not changed:** the server does not filter or flag alert text that reads like an instruction to an AI ("ignore previous instructions…"). It is agency text, shown verbatim inside its block and attributed to its source, and a client should treat tool output as data. Emphasis markers inside a one-line field (a stray `**`) can still make the rest of that line bold; removing them would change the agency's text.
 
 ## [1.54.16] - 2026-12-02
 
