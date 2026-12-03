@@ -311,7 +311,7 @@ async function handleNoaaAlerts(
 
       const headline = singleLineText(props.headline);
       if (headline) {
-        output += `**${headline}**\n\n`;
+        output += `**Headline:** ${headline}\n\n`;
       }
 
       output += `**Severity:** ${enumText(props.severity)} | **Urgency:** ${enumText(props.urgency)} | **Certainty:** ${enumText(props.certainty)}\n`;

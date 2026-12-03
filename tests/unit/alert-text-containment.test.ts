@@ -258,12 +258,14 @@ function hasPrefix(line: string, prefix: Prefix): boolean {
 /** The severity-emoji + ` **` event line every CAP-shaped renderer opens an alert with. */
 const EMOJI_EVENT = /^(🔴|🟠|🟡|🔵|⚪|🔶) \*\*/u;
 
-/** A line outside a fence that starts a block construct (CommonMark allows 3 spaces of indent). */
-const STRUCTURAL = /^ {0,3}(#|---|===|<|>|`)/;
-
-function exactLine(line: string): RegExp {
-  return new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
-}
+/**
+ * A line outside a fence that starts a block construct (CommonMark allows 3 spaces of indent):
+ * a heading, a `-`/`=` rule or setext underline, HTML, a quote, a backtick or tilde fence, a
+ * `*` or `_` thematic break (each of one character, spaces allowed), or a bullet or ordered list
+ * marker followed by a space or the line end (gemini-MAJOR-1).
+ */
+const STRUCTURAL =
+  /^ {0,3}(#|---|===|<|>|`|~~~|(\*[ \t]*){3,}$|(_[ \t]*){3,}$|[-*+]([ \t]|$)|\d{1,9}[.)]([ \t]|$))/;
 
 function count(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
@@ -472,7 +474,7 @@ function noaaLines(alert: Record<string, unknown>): string[] {
   const s = (key: string): string => oneLine(alert[key] as string);
   return [
     `⚪ **${s('event')}**`,
-    `**${s('headline')}**`,
+    `**Headline:** ${s('headline')}`,
     `**Severity:** ${s('severity')} | **Urgency:** ${s('urgency')} | **Certainty:** ${s('certainty')}`,
     `**Area:** ${s('areaDesc')}`,
     `**Recommended Response:** ${s('response')}`,
@@ -482,7 +484,7 @@ function noaaLines(alert: Record<string, unknown>): string[] {
 
 const NOAA_ALLOW: readonly Prefix[] = [
   EMOJI_EVENT,
-  exactLine(`**${oneLine(PROBE_HEADLINE)}**`),
+  '**Headline:** ',
   '**Severity:** ',
   '**Area:** ',
   '**Recommended Response:** ',
@@ -1244,7 +1246,6 @@ describe("get_weather_summary's alert section", () => {
       const walk = assertContained(adv, ctl, {
         allow: [
           ...NOAA_ALLOW,
-          exactLine(`**${oneLine(advBanner.headline as string)}**`),
           '🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT: ',
           'Issued by '
         ],
@@ -1254,10 +1255,127 @@ describe("get_weather_summary's alert section", () => {
       expectLines(walk, [
         ...noaaLines(advNoaa),
         `🔴 **${oneLine(advBanner.event as string)}**`,
-        `**${oneLine(advBanner.headline as string)}**`,
+        `**Headline:** ${oneLine(advBanner.headline as string)}`,
         `**Area:** ${oneLine(advBanner.areaDesc as string)}`,
         `**Sender:** ${oneLine(advBanner.senderName as string)}`
       ]);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Punctuation-only single-line values (gemini-MAJOR-1)
+// ---------------------------------------------------------------------------
+
+/**
+ * Values made only of block-marker punctuation. They carry no sentinel, so the sentinel
+ * allowlist cannot see them; the widened `STRUCTURAL` check against the control is what
+ * does. Bold delimiters are not a text prefix: `**${'*'}**` is `*****`, a thematic break.
+ */
+const PUNCTUATION: readonly string[] = ['*', '* * *', '___', '~~~', '- x', '1. x'];
+
+/**
+ * No line outside a fence starts a block construct that the control render lacks. A line that
+ * opens with one of the path's server prefixes is the server's own block (`- **Recommendation:** `
+ * is a list item by design); the value after its label is inline text.
+ */
+function expectNoNewStructure(render: string, control: string, allow: readonly Prefix[]): Walk {
+  const a = walkMarkdown(render);
+  const c = walkMarkdown(control);
+  expect(a.unclosed, 'a fence ran to the end of the render').toBe(false);
+  const controlLines = new Set(c.outside);
+  const structural = a.outside.filter(
+    line => STRUCTURAL.test(line) && !controlLines.has(line) && !allow.some(prefix => hasPrefix(line, prefix))
+  );
+  expect(structural, 'a block construct the server template does not have').toEqual([]);
+  return a;
+}
+
+function noaaPunctuation(value: string): Record<string, unknown> {
+  return {
+    ...noaaAlert('benign'),
+    event: value,
+    severity: value,
+    urgency: value,
+    certainty: value,
+    headline: value,
+    areaDesc: value,
+    response: value,
+    senderName: value
+  };
+}
+
+function meteoAlarmPunctuation(value: string): MeteoAlarmWarning {
+  return {
+    ...meteoAlarmWarning('benign', 'w-1'),
+    event: value,
+    severity: value,
+    colour: value,
+    urgency: value,
+    certainty: value,
+    sent: value,
+    onset: value,
+    expires: value,
+    headline: value,
+    senderName: value,
+    areaDesc: [value, value]
+  };
+}
+
+function googlePunctuation(value: string): GoogleWeatherAlert[] {
+  return [
+    {
+      ...googleAlertMain('benign'),
+      alertTitle: value,
+      eventType: value,
+      areaName: value,
+      severity: value,
+      urgency: value,
+      certainty: value,
+      safetyRecommendations: [{ directive: value, subtext: value }, { directive: value }],
+      startTime: value,
+      expirationTime: value,
+      dataSource: { name: value, publisher: value, authorityUri: value }
+    },
+    { alertTitle: { text: value }, eventType: value, dataSource: { publisher: value } },
+    { eventType: value }
+  ];
+}
+
+describe.each(PUNCTUATION)('a punctuation-only single-line value (%j) starts no block', (value) => {
+  for (const detail of DETAILS) {
+    it(`on the NOAA path at detail "${detail}"`, async () => {
+      const walk = expectNoNewStructure(
+        await runNoaa([noaaPunctuation(value)], detail),
+        await runNoaa([noaaAlert('benign')], detail),
+        NOAA_ALLOW
+      );
+      expectLines(walk, [`**Headline:** ${value}`, `**Area:** ${value}`]);
+    });
+
+    it(`on the MeteoAlarm path at detail "${detail}"`, async () => {
+      const walk = expectNoNewStructure(
+        await runMeteoAlarm({ ...BERLIN, detail }, [meteoAlarmPunctuation(value)]),
+        await runMeteoAlarm({ ...BERLIN, detail }, [meteoAlarmWarning('benign', 'w-1')]),
+        METEOALARM_ALLOW
+      );
+      if (detail !== 'summary') {
+        expectLines(walk, [`**Headline:** ${value}`, `**Area:** ${value}; ${value}`]);
+      }
+    });
+
+    it(`on the Google path at detail "${detail}"`, async () => {
+      const walk = expectNoNewStructure(
+        await runGoogle(googlePunctuation(value), detail),
+        await runGoogle(googleAlerts('benign'), detail),
+        GOOGLE_ALLOW
+      );
+      if (detail !== 'summary') {
+        expectLines(walk, [`**Area:** ${value}`]);
+      }
+      if (detail === 'full') {
+        expectLines(walk, [`- **Recommendation:** ${value} ${value}`, `- **Recommendation:** ${value}`]);
+      }
     });
   }
 });
@@ -1493,6 +1611,15 @@ describe('the containment harness', () => {
   it('writes the expected one-line form exactly as singleLineText renders it', () => {
     for (const value of [advLine('x'), advProse('x'), PROBE_HEADLINE, INVISIBLES]) {
       expect(oneLine(value)).toBe(singleLineText(value));
+    }
+  });
+
+  it('reads every block marker as structure, and a labelled value as none', () => {
+    for (const line of ['*****', '*** * ***', '___', '_ _ _', '~~~', '- x', '* x', '+ x', '1. x', '2) x', '-', '# h', '> q']) {
+      expect(STRUCTURAL.test(line), JSON.stringify(line)).toBe(true);
+    }
+    for (const line of ['**Headline:** *', '**Headline:** * * *', '**Area:** - x', '⚪ **1. x**', '**___**']) {
+      expect(STRUCTURAL.test(line), JSON.stringify(line)).toBe(false);
     }
   });
 

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **Alert text from an upstream feed can no longer render as a heading or as an all-clear line that looks like the server's own.** Descriptions and instructions now appear in a code block. Other alert fields and the `**Location:**` header stay on one line. Google safety recommendations carry a `Recommendation:` label. (`src/utils/upstreamText.ts`, `src/handlers/alertsHandler.ts`, `src/utils/locationResolver.ts`)
+- **Alert text from an upstream feed can no longer render as a heading or as an all-clear line that looks like the server's own.** Descriptions and instructions now appear in a code block. Other alert fields and the `**Location:**` header stay on one line. Google safety recommendations carry a `Recommendation:` label. NOAA alert headlines now carry a `Headline:` label, as other sources' do. (`src/utils/upstreamText.ts`, `src/handlers/alertsHandler.ts`, `src/utils/locationResolver.ts`)
 
 ## [1.54.16] - 2026-12-02
 
