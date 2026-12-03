@@ -26,6 +26,9 @@ import type {
 import { InvalidLocationError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { clearCityGeocodeCache } from '../../src/utils/locationResolver.js';
 import { logger } from '../../src/utils/logger.js';
+import { gairmetFailedHourLine } from '../../src/handlers/aviationWeatherHandler.js';
+import { ApiError, REMOTE_INTERNAL_ERROR_MESSAGE } from '../../src/errors/ApiError.js';
+import { EMPTY_FEED_RESPONSE } from '../../src/services/aviationWeather.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -1353,17 +1356,139 @@ describe('get_aviation_weather — G-AIRMETs', () => {
   });
 
   for (const failing of [0, 3, 6] as const) {
-    it(`fails the whole part when only the fore ${failing} pull fails, while SIGMETs render`, async () => {
-      // The surviving pulls hold an area over the station: a partial set must not list it.
+    it(`renders the other hours and one line for fore ${failing} when only that pull fails`, async () => {
+      // The surviving pulls hold an area over the station: each is listed with its snapshot time.
       const over = (fore: 0 | 3 | 6) => [gairmet(fore, { coords: stringSquare(40.6, -73.8, 1) })];
       const gairmets: GAirmetAnswers = { 0: over(0), 3: over(3), 6: over(6) };
       gairmets[failing] = unavailable();
       const { result, text } = await render({ station: 'KJFK' }, kjfk({ gairmets }).service);
-      expect(part(text, '### G-AIRMETs')).toBe(`G-AIRMETs could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`);
+      const matchBlock = (snapshot: string) =>
+        [
+          '**IFR (ceiling below 1,000 ft or visibility below 3 SM)** — G-AIRMET SIERRA',
+          '**Altitude:** surface–12,000 ft',
+          `**Snapshot valid:** 2026-11-28 ${snapshot}`,
+          '**Due to:** CIG BLW 010/VIS BLW 3SM BR'
+        ].join('\n');
+      // Fore 0 → 15:00Z, 3 → 18:00Z (current), 6 → 21:00Z. The current and the next snapshot are
+      // read; with the current one lost, fore 0's 15:00Z is the latest valid snapshot.
+      const snapshots = { 0: ['18:00Z', '21:00Z'], 3: ['15:00Z', '21:00Z'], 6: ['18:00Z'] }[failing];
+      const gairmetPart = part(text, '### G-AIRMETs');
+      expect(gairmetPart).toBe(
+        [
+          ...snapshots.map(matchBlock),
+          `G-AIRMET forecast hour +${failing} could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`
+        ].join('\n\n')
+      );
+      expect(gairmetPart).not.toContain(GAIRMET_CATEGORICAL);
       expect(part(text, '### SIGMETs')).toBe(`No SIGMET contains this point. 1 SIGMET is current in the feed. ${SIGMET_SOURCE}`);
       expect('isError' in result).toBe(false);
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// One or two failed G-AIRMET forecast hours (plan-gairmet-hour-failure T3). Driven through the
+// handler's fakes (G45): the hours that answered are evaluated, each failed hour gets its own line,
+// and the part fails as a whole only when all three pulls fail.
+// ---------------------------------------------------------------------------
+
+describe('get_aviation_weather — a failed G-AIRMET forecast hour', () => {
+  const failedLine = (hour: 0 | 3 | 6) => gairmetFailedHourLine(hour, unavailable());
+
+  it('pins the failed-hour copy', () => {
+    expect(failedLine(3)).toBe(`G-AIRMET forecast hour +3 could not be retrieved (${UNAVAILABLE_LINE}). This is not an all-clear.`);
+  });
+
+  it('leaves isError absent when TAF, SIGMET and PIREPs failed and one G-AIRMET hour failed', async () => {
+    const { result, text } = await render(
+      { station: 'KJFK' },
+      kjfk({
+        tafByStation: unavailable(),
+        sigmets: unavailable(),
+        pirepWorld: unavailable(),
+        gairmets: { ...QUIET_GAIRMETS, 3: unavailable() }
+      }).service
+    );
+    expect('isError' in result).toBe(false);
+    expect(part(text, '### G-AIRMETs')).toBe([failedLine(3), DOMAIN].join('\n\n'));
+  });
+
+  it('gives two failed hours two lines in hour order, then the coverage sentence', async () => {
+    const { result, text } = await render(
+      { station: 'KJFK' },
+      kjfk({ gairmets: { 0: [gairmet(0, {})], 3: unavailable(), 6: unavailable() } }).service
+    );
+    const gairmets = part(text, '### G-AIRMETs');
+    expect(gairmets).toBe([failedLine(3), failedLine(6), DOMAIN].join('\n\n'));
+    expect(gairmets).not.toContain(GAIRMET_CATEGORICAL);
+    expect('isError' in result).toBe(false);
+  });
+
+  it('never reads a failed hour beside two empty pulls as an empty feed', async () => {
+    const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets: { 0: unavailable(), 3: [], 6: [] } }).service);
+    const gairmets = part(text, '### G-AIRMETs');
+    expect(gairmets).toBe([failedLine(0), DOMAIN].join('\n\n'));
+    expect(gairmets).not.toContain('returned no advisories at all');
+  });
+
+  it('puts the failed-hour line after the cycle-change sentence', async () => {
+    const NEXT_CYCLE = '2026-11-28T18:00:00Z';
+    const { text } = await render(
+      { station: 'KJFK' },
+      kjfk({ gairmets: { 0: unavailable(), 3: [gairmet(3, {}), gairmet(3, {}, NEXT_CYCLE)], 6: [gairmet(6, {})] } }).service
+    );
+    expect(part(text, '### G-AIRMETs')).toBe([CYCLE_CHANGE, failedLine(0), DOMAIN].join('\n\n'));
+  });
+
+  it('puts the failed-hour line after the stale sentence', async () => {
+    const OLD = '2026-11-28T09:00:00Z';
+    const { text } = await render(
+      { station: 'KJFK' },
+      kjfk({ gairmets: { 0: [gairmet(0, {}, OLD)], 3: [gairmet(3, {}, OLD)], 6: unavailable() } }).service
+    );
+    expect(part(text, '### G-AIRMETs')).toBe(
+      [
+        'The G-AIRMET feed is not current: its latest snapshot is valid 2026-11-28 12:00Z. This is not an all-clear.',
+        failedLine(6),
+        DOMAIN
+      ].join('\n\n')
+    );
+  });
+
+  it('puts the failed-hour line after the overflow sentence, and the warn counts answered rows only', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const many = Array.from({ length: 2001 }, () => gairmet(3, { coords: stringSquare(40.6, -73.8, 1) }));
+    const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets: { 0: unavailable(), 3: many, 6: [] } }).service);
+    expect(part(text, '### G-AIRMETs')).toBe(
+      [
+        'The G-AIRMET feed returned more advisories than this server evaluates. None were evaluated. This is not an all-clear.',
+        failedLine(0),
+        DOMAIN
+      ].join('\n\n')
+    );
+    expect(warn.mock.calls.filter(call => call[0] === 'G-AIRMET feed exceeds the evaluation cap; none evaluated')).toEqual([
+      ['G-AIRMET feed exceeds the evaluation cap; none evaluated', { items: 2001, maxItems: 2000, securityEvent: true }]
+    ]);
+  });
+
+  it('names an empty-body hour with the empty-response message', async () => {
+    const empty = new ApiError(EMPTY_FEED_RESPONSE, 502, 'AviationWeather', EMPTY_FEED_RESPONSE, [], false);
+    const { text } = await render({ station: 'KJFK' }, kjfk({ gairmets: { ...QUIET_GAIRMETS, 6: empty } }).service);
+    expect(part(text, '### G-AIRMETs')).toBe(
+      [
+        'G-AIRMET forecast hour +6 could not be retrieved (AviationWeather API returned an empty response). This is not an all-clear.',
+        DOMAIN
+      ].join('\n\n')
+    );
+  });
+
+  it('ends a point outside the domain with the outside sentence', async () => {
+    const { text } = await render(
+      { latitude: 21.3069, longitude: -157.8583 },
+      atPoint({ gairmets: { ...QUIET_GAIRMETS, 3: unavailable() } }).service
+    );
+    expect(part(text, '### G-AIRMETs')).toBe([failedLine(3), OUTSIDE].join('\n\n'));
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1564,7 +1689,7 @@ describe('get_aviation_weather — the reply', () => {
   const ALL_FAILED: Partial<FakeResponses> = {
     tafByStation: unavailable(),
     sigmets: unavailable(),
-    gairmets: { 0: [gairmet(0, {})], 3: unavailable(), 6: [gairmet(6, {})] },
+    gairmets: { 0: unavailable(), 3: unavailable(), 6: unavailable() },
     pirepWorld: unavailable()
   };
 
@@ -1616,7 +1741,9 @@ describe('get_aviation_weather — diff-review gate rows (claude-MAJOR-5)', () =
     const text = await asRemote(kjfk({ gairmets: { ...QUIET_GAIRMETS, 3: leak() } }).service);
     const gairmets = part(text, '### G-AIRMETs');
     expect(text).not.toContain('/srv/weather/x');
-    expect(gairmets).toMatch(/^G-AIRMETs could not be retrieved \(.+\)\. This is not an all-clear\.$/);
+    expect(gairmets).toBe(
+      [`G-AIRMET forecast hour +3 could not be retrieved (${REMOTE_INTERNAL_ERROR_MESSAGE}). This is not an all-clear.`, DOMAIN].join('\n\n')
+    );
   });
 
   it('H13c: reads a TAF failure through errorTextForCaller, so a remote caller never sees a runtime error text', async () => {
