@@ -62,12 +62,19 @@ function stationPage(numbers: string[], extra: Record<string, unknown> = {}) {
   };
 }
 
-function readingPage(stamp: string, level: number | null, discharge: number | null) {
+function readingPage(stamp: string, level: number | null, discharge: number | null, station = 'X') {
   return {
     type: 'FeatureCollection',
     numberMatched: 1,
-    features: [{ properties: { STATION_NUMBER: 'X', DATETIME: stamp, LEVEL: level, DISCHARGE: discharge, LEVEL_SYMBOL_EN: null, DISCHARGE_SYMBOL_EN: null } }]
+    features: [{ properties: { STATION_NUMBER: station, DATETIME: stamp, LEVEL: level, DISCHARGE: discharge, LEVEL_SYMBOL_EN: null, DISCHARGE_SYMBOL_EN: null } }]
   };
+}
+
+/** The live 02HC003 capture with its rows re-addressed to the station the request names. */
+function readingFor(config: { params: { STATION_NUMBER: string } }): { data: unknown; status: number } {
+  const body = JSON.parse(JSON.stringify(READING_02HC003)) as { features: Array<{ properties: Record<string, unknown> }> };
+  for (const feature of body.features) feature.properties.STATION_NUMBER = config.params.STATION_NUMBER;
+  return { data: body, status: 200 };
 }
 
 describe('EcccHydrometricService', () => {
@@ -265,7 +272,7 @@ describe('EcccHydrometricService', () => {
     });
 
     it('keeps a live null level and a real zero discharge distinct', async () => {
-      mockGet.mockImplementation(() => ok(readingPage('2026-12-03T15:55:00Z', null, 0)));
+      mockGet.mockImplementation(() => ok(readingPage('2026-12-03T15:55:00Z', null, 0, 'A')));
       const reading = (await new EcccHydrometricService().getLatestReadings(['A']))!.get('A');
       expect(reading?.level).toBeNull();
       expect(reading?.discharge).toBe(0);
@@ -283,11 +290,19 @@ describe('EcccHydrometricService', () => {
       expect(cacheOf(service).get(Cache.generateKey('eccc', 'reading', 'A'))).toBeUndefined();
     });
 
+    it('throws on a 200 that answers for another station and caches nothing (B2)', async () => {
+      mockGet.mockImplementation(() => ok(readingPage('2026-12-03T15:55:00Z', 1, 1, 'B')));
+      const service = new EcccHydrometricService();
+      await expect(service.getLatestReadings(['A'])).rejects.toThrow('unexpected format');
+      expect(cacheOf(service).get(Cache.generateKey('eccc', 'reading', 'A'))).toBeUndefined();
+      expect(cacheOf(service).get(Cache.generateKey('eccc', 'reading', 'B'))).toBeUndefined();
+    });
+
     it('rejects the whole request when one reading call rejects', async () => {
       mockGet.mockImplementation((_url: string, config: { params: { STATION_NUMBER: string } }) =>
         config.params.STATION_NUMBER === 'B'
           ? Promise.reject(Object.assign(new Error('x'), { response: { status: 503 } }))
-          : ok(READING_02HC003)
+          : readingFor(config)
       );
       await expect(new EcccHydrometricService().getLatestReadings(['A', 'B', 'C'])).rejects.toThrow(
         'ECCC hydrometric server error (status 503)'
@@ -297,12 +312,12 @@ describe('EcccHydrometricService', () => {
     it('never has more than 4 requests in flight, and covers every station', async () => {
       let inFlight = 0;
       let peak = 0;
-      mockGet.mockImplementation(async () => {
+      mockGet.mockImplementation(async (_url: string, config: { params: { STATION_NUMBER: string } }) => {
         inFlight += 1;
         peak = Math.max(peak, inFlight);
         await new Promise((resolve) => setTimeout(resolve, 5));
         inFlight -= 1;
-        return { data: READING_02HC003, status: 200 };
+        return readingFor(config);
       });
       const numbers = Array.from({ length: 10 }, (_, i) => `02HC00${i}`);
       const result = await new EcccHydrometricService().getLatestReadings(numbers);
@@ -329,7 +344,7 @@ describe('EcccHydrometricService', () => {
     });
 
     it('keys distinct stations apart even when the number carries a colon (G5)', async () => {
-      mockGet.mockImplementation(() => ok(READING_02HC003));
+      mockGet.mockImplementation((_url: string, config: { params: { STATION_NUMBER: string } }) => readingFor(config));
       const service = new EcccHydrometricService();
       await service.getLatestReadings(['a:b', 'a']);
       expect(mockGet).toHaveBeenCalledTimes(2);

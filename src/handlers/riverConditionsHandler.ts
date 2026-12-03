@@ -1047,7 +1047,7 @@ async function formatECCCRiverConditions(
     output += `- **Discharge:** ${discharge}\n`;
 
     const ageMinutes = readingAgeMinutes(reading.observedAt, now);
-    const stale = isStaleReading(ageMinutes) ? ' — stale (older than 3 hours)' : '';
+    const stale = isStaleReading(reading.observedAt, now) ? ' — stale (older than 3 hours)' : '';
     output += `- **Observed:** ${formatObservationAge(ageMinutes)}${stale}\n`;
 
     const levelQualifier = singleLineText(reading.levelQualifier);

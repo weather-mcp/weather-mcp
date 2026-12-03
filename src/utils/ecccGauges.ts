@@ -29,6 +29,7 @@ import type {
 import type { BoundingBox } from './geohash.js';
 import { calculateDistance } from './distance.js';
 import { finiteOrNull } from './finiteSample.js';
+import { STRIKE_FUTURE_SKEW_MS } from './strikeBuffer.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
 
 // ---------------------------------------------------------------------------
@@ -41,8 +42,10 @@ export const ECCC_DEFAULT_RADIUS_KM = 25;
 export const ECCC_STATION_PAGE_LIMIT = 100;
 /** Most latest-reading requests in flight at once. */
 export const ECCC_READING_FAN_OUT = 4;
-/** A reading older than this many minutes is stale (180 is not, 181 is). */
+/** A reading older than this many minutes is stale (exactly 180 is not; 180 min 1 ms is). */
 export const ECCC_STALE_MINUTES = 180;
+/** A reading stamped further ahead of the clock than this is refused (the strike buffer's skew). */
+export const ECCC_FUTURE_SKEW_MS = STRIKE_FUTURE_SKEW_MS;
 
 /** Fixed message: the station envelope was unusable. */
 export const ECCC_STATIONS_UNUSABLE_MESSAGE = 'ECCC hydrometric station list was in an unexpected format';
@@ -101,13 +104,18 @@ function nonEmptyText(value: unknown): string | undefined {
 /**
  * Parse one station page by field name. Keeps a feature only with finite
  * in-range coordinates, a non-empty `STATION_NUMBER` and `REAL_TIME` 1 (a JSON number on the live feed, 2026-12-03; the string '1' is accepted too, G56).
+ * A row is well-formed only when `REAL_TIME` is one of 1, 0, '1' or '0'; a
+ * missing or unrecognised flag (`true`, say) is feed drift, not "not real-time" (G206, G4).
  * Throws a fixed error on a body without a `features` array, and on a
  * non-empty page with zero well-formed rows (a malformed page). A well-formed
- * row with `REAL_TIME` other than 1 or '1' is valid and filtered out, so a page of
+ * row with `REAL_TIME` 0 or '0' is valid and filtered out, so a page of
  * only those returns an empty list without throwing.
  */
 export function parseEcccStations(body: unknown): EcccStationPage {
   if (!isRecord(body) || !Array.isArray(body.features)) {
+    throw new Error(ECCC_STATIONS_UNUSABLE_MESSAGE);
+  }
+  if (isEmptyButContradicted(body, body.features.length)) {
     throw new Error(ECCC_STATIONS_UNUSABLE_MESSAGE);
   }
   const collection = body as EcccStationCollection;
@@ -134,9 +142,12 @@ export function parseEcccStations(body: unknown): EcccStationPage {
     if (typeof longitude !== 'number' || typeof latitude !== 'number') continue;
     if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) continue;
     if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) continue;
+    const flag = properties.REAL_TIME;
+    // An unrecognised or missing flag is not a "not real-time" row: it is a drifted encoding.
+    if (flag !== 1 && flag !== 0 && flag !== '1' && flag !== '0') continue;
     wellFormed += 1;
     // A well-formed row that is not real-time is valid and filtered out; it is not malformed.
-    if (properties.REAL_TIME !== 1 && properties.REAL_TIME !== '1') continue;
+    if (flag !== 1 && flag !== '1') continue;
     stations.push({
       stationNumber,
       name: nonEmptyText(properties.STATION_NAME),
@@ -215,13 +226,37 @@ function qualifierOrUndefined(value: unknown): string | undefined {
 }
 
 /**
- * Parse one latest-reading page. Returns `null` only for a valid envelope with
- * zero features. Picks the newest row with a parseable `DATETIME`. Throws a
- * fixed error on an unusable envelope and on a non-empty page with no row
- * whose `DATETIME` parses.
+ * An error document shaped like a page (`type: "Error"`), or an empty page whose
+ * `numberMatched` says rows exist, is not an honest empty (G4).
  */
-export function parseEcccLatestReading(body: unknown): EcccReading | null {
+function isEmptyButContradicted(body: Record<string, unknown>, featureCount: number): boolean {
+  if (body.type === 'Error') return true;
+  const matched = body.numberMatched;
+  return featureCount === 0 && typeof matched === 'number' && Number.isFinite(matched) && matched > 0;
+}
+
+/** An ISO-8601 stamp with a date part and a time (`2026-12-03T15:55:00Z`). Bare numbers such as "0" parse in V8 and are not stamps. */
+const ISO_STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+function isoStampMs(value: unknown): number | undefined {
+  if (typeof value !== 'string' || !ISO_STAMP.test(value)) return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+/**
+ * Parse one latest-reading page for `stationNumber`. Returns `null` only for a
+ * valid envelope with zero features. A row whose `STATION_NUMBER` is not the
+ * requested one is skipped (a request filter does not establish a returned
+ * row's identity). Picks the newest matching row with an ISO `DATETIME`.
+ * Throws a fixed error on an unusable envelope and on a non-empty page with no
+ * matching row whose `DATETIME` parses.
+ */
+export function parseEcccLatestReading(body: unknown, stationNumber: string): EcccReading | null {
   if (!isRecord(body) || !Array.isArray(body.features)) {
+    throw new Error(ECCC_READING_UNUSABLE_MESSAGE);
+  }
+  if (isEmptyButContradicted(body, body.features.length)) {
     throw new Error(ECCC_READING_UNUSABLE_MESSAGE);
   }
   const features = (body as EcccRealtimeCollection).features ?? [];
@@ -230,10 +265,9 @@ export function parseEcccLatestReading(body: unknown): EcccReading | null {
   let best: { ms: number; properties: Record<string, unknown> } | undefined;
   for (const feature of features) {
     if (!isRecord(feature) || !isRecord(feature.properties)) continue;
-    const stamp = feature.properties.DATETIME;
-    if (typeof stamp !== 'string') continue;
-    const ms = Date.parse(stamp);
-    if (!Number.isFinite(ms)) continue;
+    if (feature.properties.STATION_NUMBER !== stationNumber) continue;
+    const ms = isoStampMs(feature.properties.DATETIME);
+    if (ms === undefined) continue;
     if (best === undefined || ms > best.ms) best = { ms, properties: feature.properties };
   }
   if (best === undefined) {
@@ -255,20 +289,26 @@ export function parseEcccLatestReading(body: unknown): EcccReading | null {
 // ---------------------------------------------------------------------------
 
 /**
- * Whole minutes from `observedAt` to `now`, never negative (a stamp ahead of
- * the clock reads as 0). Throws on an unparseable stamp: no caller may print
- * "NaN minutes ago".
+ * Whole minutes from `observedAt` to `now`. A stamp up to `ECCC_FUTURE_SKEW_MS`
+ * ahead of the clock reads as 0; one further ahead throws, as does an
+ * unparseable or non-ISO stamp: no caller may print "NaN minutes ago" or
+ * present a future reading as current.
  */
 export function readingAgeMinutes(observedAt: string, now: Date): number {
-  const observedMs = Date.parse(observedAt);
+  const observedMs = isoStampMs(observedAt);
   const nowMs = now.getTime();
-  if (!Number.isFinite(observedMs) || !Number.isFinite(nowMs)) {
+  if (observedMs === undefined || !Number.isFinite(nowMs) || observedMs - nowMs > ECCC_FUTURE_SKEW_MS) {
     throw new Error(ECCC_READING_UNUSABLE_MESSAGE);
   }
   return Math.max(0, Math.floor((nowMs - observedMs) / 60000));
 }
 
-/** Stale when strictly older than `ECCC_STALE_MINUTES`. */
-export function isStaleReading(ageMinutes: number): boolean {
-  return ageMinutes > ECCC_STALE_MINUTES;
+/**
+ * Stale when elapsed milliseconds exceed `ECCC_STALE_MINUTES`; compared on
+ * milliseconds, not floored minutes, so 180 min 1 s is stale. Throws like
+ * `readingAgeMinutes` on a bad or far-future stamp.
+ */
+export function isStaleReading(observedAt: string, now: Date): boolean {
+  readingAgeMinutes(observedAt, now);
+  return now.getTime() - (isoStampMs(observedAt) as number) > ECCC_STALE_MINUTES * 60000;
 }

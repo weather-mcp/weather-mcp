@@ -119,6 +119,28 @@ describe('parseEcccStations', () => {
       'unexpected format'
     );
   });
+  it.each([
+    ['true', true],
+    ['missing', undefined],
+    ['"yes"', 'yes'],
+    ['null', null]
+  ])('throws on a page whose rows carry REAL_TIME %s (feed drift, G206)', (_l, flag) => {
+    const props = flag === undefined ? { REAL_TIME: undefined } : { REAL_TIME: flag };
+    const body = { features: [stationFeature('A', -114, 51, props), stationFeature('B', -114, 51, props)] };
+    expect(() => parseEcccStations(body)).toThrow('unexpected format');
+  });
+  it('returns an empty list, no throw, for a mix of REAL_TIME 0 rows and drifted rows', () => {
+    const body = { features: [stationFeature('A', -114, 51, { REAL_TIME: 0 }), stationFeature('B', -114, 51, { REAL_TIME: true })] };
+    expect(parseEcccStations(body).stations).toEqual([]);
+  });
+  it('returns an empty list, no throw, for an all-0 page (numbers and strings)', () => {
+    const body = { features: [stationFeature('A', -114, 51, { REAL_TIME: 0 }), stationFeature('B', -114, 51, { REAL_TIME: '0' })] };
+    expect(parseEcccStations(body)).toEqual({ stations: [], truncated: false });
+  });
+  it('throws on an error document or an empty page whose numberMatched says rows exist', () => {
+    expect(() => parseEcccStations({ type: 'Error', features: [] })).toThrow('unexpected format');
+    expect(() => parseEcccStations({ numberMatched: 5, features: [] })).toThrow('unexpected format');
+  });
   it('returns an empty list, no throw, for a mix of REAL_TIME 0 and malformed rows', () => {
     const body = { features: [stationFeature('A', -114, 51, { REAL_TIME: '0' }), null, stationFeature('  ', -114, 51)] };
     expect(parseEcccStations(body).stations).toEqual([]);
@@ -153,7 +175,7 @@ describe('parseEcccLatestReading', () => {
   const row = (p: Record<string, unknown>): unknown => ({ properties: { STATION_NUMBER: 'X', ...p } });
 
   it('returns null for a valid envelope with no features', () => {
-    expect(parseEcccLatestReading({ features: [], numberMatched: 0 })).toBeNull();
+    expect(parseEcccLatestReading({ features: [], numberMatched: 0 }, 'X')).toBeNull();
   });
   it('reads values by name and drops "None" qualifiers', () => {
     const r = parseEcccLatestReading({
@@ -166,7 +188,7 @@ describe('parseEcccLatestReading', () => {
           DATETIME: '2026-12-03T03:05:00Z'
         })
       ]
-    });
+    }, 'X');
     expect(r).toEqual({
       observedAt: '2026-12-03T03:05:00Z',
       level: 0.887,
@@ -185,12 +207,12 @@ describe('parseEcccLatestReading', () => {
   ])('maps %s to null, never 0', (_l, value) => {
     const r = parseEcccLatestReading({
       features: [row({ DATETIME: '2026-12-03T03:05:00Z', LEVEL: value, DISCHARGE: value })]
-    });
+    }, 'X');
     expect(r?.level).toBeNull();
     expect(r?.discharge).toBeNull();
   });
   it('keeps a real zero', () => {
-    const r = parseEcccLatestReading({ features: [row({ DATETIME: '2026-12-03T03:05:00Z', LEVEL: 0, DISCHARGE: 0 })] });
+    const r = parseEcccLatestReading({ features: [row({ DATETIME: '2026-12-03T03:05:00Z', LEVEL: 0, DISCHARGE: 0 })] }, 'X');
     expect(r?.level).toBe(0);
     expect(r?.discharge).toBe(0);
   });
@@ -199,7 +221,7 @@ describe('parseEcccLatestReading', () => {
     (_l, q) => {
       const r = parseEcccLatestReading({
         features: [row({ DATETIME: '2026-12-03T03:05:00Z', LEVEL: 1, LEVEL_SYMBOL_EN: q })]
-      });
+      }, 'X');
       expect(r?.levelQualifier).toBeUndefined();
     }
   );
@@ -210,7 +232,7 @@ describe('parseEcccLatestReading', () => {
         row({ DATETIME: 'garbage', LEVEL: 9 }),
         row({ DATETIME: '2026-12-03T03:00:00Z', LEVEL: 2 })
       ]
-    });
+    }, 'X');
     expect(r?.level).toBe(2);
   });
   it.each([
@@ -218,17 +240,42 @@ describe('parseEcccLatestReading', () => {
     ['features missing', {}],
     ['null', null]
   ])('throws on an unusable envelope: %s', (_l, body) => {
-    expect(() => parseEcccLatestReading(body)).toThrow('unexpected format');
+    expect(() => parseEcccLatestReading(body, 'X')).toThrow('unexpected format');
   });
   it.each([
     ['unparsable DATETIME', { DATETIME: 'not a date', LEVEL: 1 }],
     ['missing DATETIME', { LEVEL: 1 }],
     ['non-string DATETIME', { DATETIME: 12345, LEVEL: 1 }]
   ])('throws on a non-empty page with no usable row: %s', (_l, p) => {
-    expect(() => parseEcccLatestReading({ features: [row(p)] })).toThrow('unexpected format');
+    expect(() => parseEcccLatestReading({ features: [row(p)] }, 'X')).toThrow('unexpected format');
+  });
+  it('skips a row for another station and throws when no row matches the requested one', () => {
+    const r = parseEcccLatestReading(
+      {
+        features: [
+          { properties: { STATION_NUMBER: 'OTHER', DATETIME: '2026-12-03T04:00:00Z', LEVEL: 9 } },
+          row({ DATETIME: '2026-12-03T03:00:00Z', LEVEL: 2 })
+        ]
+      },
+      'X'
+    );
+    expect(r?.level).toBe(2);
+    expect(() =>
+      parseEcccLatestReading({ features: [{ properties: { STATION_NUMBER: 'OTHER', DATETIME: '2026-12-03T04:00:00Z', LEVEL: 9 } }] }, 'X')
+    ).toThrow('unexpected format');
+  });
+  it.each([['"0"', '0'], ['a bare year', '2026'], ['a date with no time', '2026-12-03']])(
+    'does not accept DATETIME %s as a time',
+    (_l, stamp) => {
+      expect(() => parseEcccLatestReading({ features: [row({ DATETIME: stamp, LEVEL: 1 })] }, 'X')).toThrow('unexpected format');
+    }
+  );
+  it('throws on an error document or an empty page whose numberMatched says rows exist', () => {
+    expect(() => parseEcccLatestReading({ type: 'Error', features: [] }, 'X')).toThrow('unexpected format');
+    expect(() => parseEcccLatestReading({ numberMatched: 3, features: [] }, 'X')).toThrow('unexpected format');
   });
   it('throws when every row lacks properties', () => {
-    expect(() => parseEcccLatestReading({ features: [{}, null] })).toThrow('unexpected format');
+    expect(() => parseEcccLatestReading({ features: [{}, null] }, 'X')).toThrow('unexpected format');
   });
 });
 
@@ -245,12 +292,19 @@ describe('reading age', () => {
     expect(readingAgeMinutes('2026-12-03T03:05:00Z', new Date())).toBe(180);
     expect(readingAgeMinutes('2026-12-03T03:04:00Z', new Date())).toBe(181);
   });
-  it('is stale at 181 and not at 180', () => {
-    expect(isStaleReading(readingAgeMinutes('2026-12-03T03:05:00Z', new Date()))).toBe(false);
-    expect(isStaleReading(readingAgeMinutes('2026-12-03T03:04:00Z', new Date()))).toBe(true);
+  it('is stale at 181 and not at 180, and stale at 180 min 1 s', () => {
+    expect(isStaleReading('2026-12-03T03:05:00Z', new Date())).toBe(false);
+    expect(isStaleReading('2026-12-03T03:04:59Z', new Date())).toBe(true);
+    expect(isStaleReading('2026-12-03T03:04:00Z', new Date())).toBe(true);
   });
-  it('reads a future stamp as 0 minutes', () => {
-    expect(readingAgeMinutes('2026-12-03T09:00:00Z', new Date())).toBe(0);
+  it('reads a stamp within the 5-minute skew as 0 minutes and refuses one beyond it', () => {
+    expect(readingAgeMinutes('2026-12-03T06:10:00Z', new Date())).toBe(0);
+    expect(() => readingAgeMinutes('2026-12-03T06:10:01Z', new Date())).toThrow('unexpected format');
+    expect(() => readingAgeMinutes('2026-12-03T09:00:00Z', new Date())).toThrow('unexpected format');
+    expect(() => isStaleReading('2026-12-03T09:00:00Z', new Date())).toThrow('unexpected format');
+  });
+  it('does not read "0" as a time', () => {
+    expect(() => readingAgeMinutes('0', new Date())).toThrow('unexpected format');
   });
   it('throws on an unparsable stamp rather than returning NaN', () => {
     expect(() => readingAgeMinutes('nope', new Date())).toThrow('unexpected format');

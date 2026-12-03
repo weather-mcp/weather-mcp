@@ -107,7 +107,7 @@ function loadFixture(name: string): unknown {
 }
 
 const TORONTO_STATIONS: EcccStation[] = parseEcccStations(loadFixture('eccc-stations-toronto.json')).stations;
-const HUMBER_READING = parseEcccLatestReading(loadFixture('eccc-realtime-02HC003.json')) as EcccReading;
+const HUMBER_READING = parseEcccLatestReading(loadFixture('eccc-realtime-02HC003.json'), '02HC003') as EcccReading;
 
 function reading(overrides: Partial<EcccReading> = {}): EcccReading {
   return { ...HUMBER_READING, ...overrides };

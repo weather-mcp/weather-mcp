@@ -294,7 +294,7 @@ export class EcccHydrometricService {
       }
 
       try {
-        return parseEcccLatestReading(response.data);
+        return parseEcccLatestReading(response.data, stationNumber);
       } catch (error) {
         logger.error('ECCC hydrometric request failed', undefined, {
           service: 'EcccHydrometric',
