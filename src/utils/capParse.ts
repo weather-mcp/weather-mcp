@@ -243,15 +243,21 @@ function isoDatePartRoundTrips(text: string): boolean {
  * `strict` (opt-in, per feed) applies the checked-member rules of a windowed
  * Atom index (`parseCheckedMembers`) to an unwindowed Atom index and to RSS:
  * an envelope-level `error` element throws, an envelope with no member list
- * must carry provider metadata or throw, and a present non-object member is
+ * must carry the full quiet envelope or throw, and a present non-object member is
  * kept as an empty entry so `normalizeIndexEntries` counts it unavailable.
- * It is independent of the age window. Without it, and without a window, the
- * parse is unchanged.
+ * The full quiet envelope is what the live strict feeds carry: an RSS channel
+ * with a non-blank `title` and a `link` that is `https:` on a host in
+ * `quietLinkHosts`; an Atom feed with non-blank `id`, `updated` and `title`.
+ * A maintenance body that keeps the feed's title is therefore refused (G4).
+ * `quietLinkHosts` is read only under `strict`; absent or empty, no RSS link
+ * qualifies and every member-less RSS index throws. It is independent of the
+ * age window. Without it, and without a window, the parse is unchanged; a
+ * windowed (Mexico) Atom index that is not strict keeps its any-one-field rule.
  */
 export function parseCapIndex(
   xml: string,
   kind: 'rss' | 'atom',
-  options: { notBeforeMs?: number; maxBytes?: number; strict?: boolean } = {}
+  options: { notBeforeMs?: number; maxBytes?: number; strict?: boolean; quietLinkHosts?: readonly string[] } = {}
 ): { entries: CapIndexEntry[]; trimmed: boolean } {
   const parsed = parseXml(xml, options.maxBytes);
   const notBeforeMs = options.notBeforeMs;
@@ -299,7 +305,14 @@ export function parseCapIndex(
       if ('error' in rss || 'error' in rss.channel) {
         throw new Error('Alert feed index has an unexpected shape');
       }
-      return parseCheckedMembers(rss.channel, 'item', hasRssChannelMetadata, rssIndexEntry, inWindow);
+      const quietLinkHosts = options.quietLinkHosts ?? [];
+      return parseCheckedMembers(
+        rss.channel,
+        'item',
+        channel => isQuietRssChannel(channel, quietLinkHosts),
+        rssIndexEntry,
+        inWindow
+      );
     }
     const rawItems = Array.isArray(rss.channel.item)
       ? rss.channel.item.filter(isPlainObject).filter(item => inWindow(item.pubDate))
@@ -319,7 +332,13 @@ export function parseCapIndex(
     throw new Error('Alert feed index has an unexpected shape');
   }
   if (windowed || strict) {
-    return parseCheckedMembers(feed, 'entry', hasAtomFeedMetadata, atomIndexEntry, inWindow);
+    return parseCheckedMembers(
+      feed,
+      'entry',
+      strict ? isQuietAtomFeed : hasAtomFeedMetadata,
+      atomIndexEntry,
+      inWindow
+    );
   }
   const rawEntries = Array.isArray(feed.entry) ? feed.entry.filter(isPlainObject) : [];
   const { items, trimmed } = capIndexItems(rawEntries);
@@ -353,22 +372,58 @@ function hasFeedText(value: unknown): boolean {
   return text !== undefined && text.trim() !== '';
 }
 
-/** Atom feed metadata: `id`, `updated` or `title` text (the live SMN feed carries `updated`; IDEAM all three). */
+/**
+ * Windowed (Mexico) Atom feed metadata: `id`, `updated` or `title` text, any one (the live SMN feed
+ * carries `updated`). Not used by a strict feed, which needs `isQuietAtomFeed`.
+ */
 function hasAtomFeedMetadata(feed: RawRecord): boolean {
   return hasFeedText(feed.id) || hasFeedText(feed.updated) || hasFeedText(feed.title);
 }
 
-/** RSS channel metadata: `title` or `link` text (the live NCM and MetService channels carry both). */
-function hasRssChannelMetadata(channel: RawRecord): boolean {
-  return hasFeedText(channel.title) || hasFeedText(firstLinkText(channel.link));
+/**
+ * Strict Atom quiet envelope: non-blank `id`, `updated` **and** `title`, as the live IDEAM feed
+ * carries. A status body that keeps only the feed's title, or drops its `updated`, is refused (G4).
+ */
+function isQuietAtomFeed(feed: RawRecord): boolean {
+  return hasFeedText(feed.id) && hasFeedText(feed.updated) && hasFeedText(feed.title);
+}
+
+/**
+ * Strict RSS quiet envelope: a non-blank channel `title` **and** a channel `link` that is `https:`,
+ * with no userinfo or port, on a host in `quietLinkHosts` (the live NCM channel links to its own
+ * index host; MetService's to `www.metservice.com`). A maintenance body that keeps only the title,
+ * or links off the list or over `http:`, is refused (G4). Never throws.
+ */
+function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]): boolean {
+  if (!hasFeedText(channel.title)) {
+    return false;
+  }
+  const link = firstLinkText(channel.link)?.trim();
+  if (!link) {
+    return false;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(link);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.protocol === 'https:' &&
+    parsed.username === '' &&
+    parsed.password === '' &&
+    parsed.port === '' &&
+    quietLinkHosts.includes(parsed.hostname)
+  );
 }
 
 /**
  * The checked member list of a windowed (Mexico) or strict index, Atom `entry` or RSS `item`.
  * Two shapes that would otherwise read as an honest empty are refused or counted, so neither
  * renders an all-clear (G4):
- * - An envelope with no member element is a quiet feed only when it carries provider metadata
- *   (`hasMetadata`). A bare envelope, such as a maintenance status, throws.
+ * - An envelope with no member element is a quiet feed only when `isQuiet` accepts it: the full
+ *   quiet envelope for a strict feed, any one metadata field for a windowed Atom feed. Anything
+ *   less, such as a maintenance status, throws.
  * - A present member that is not an element object (`<entry/>`, `<item/>`, text) becomes an
  *   empty index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops
  *   it and counts it unavailable.
@@ -376,12 +431,12 @@ function hasRssChannelMetadata(channel: RawRecord): boolean {
 function parseCheckedMembers(
   envelope: RawRecord,
   memberKey: 'entry' | 'item',
-  hasMetadata: (envelope: RawRecord) => boolean,
+  isQuiet: (envelope: RawRecord) => boolean,
   toEntry: (member: RawRecord) => CapIndexEntry,
   inWindow: (stamp: unknown) => boolean
 ): { entries: CapIndexEntry[]; trimmed: boolean } {
   if (!(memberKey in envelope)) {
-    if (!hasMetadata(envelope)) {
+    if (!isQuiet(envelope)) {
       throw new Error('Alert feed index has an unexpected shape');
     }
     return { entries: [], trimmed: false };

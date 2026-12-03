@@ -57,7 +57,9 @@
  * set (IN, PH, ID) the parse and the request config are exactly the defaults.
  * A feed may set `strictIndexShape: true`, independent of the window: the index
  * parse then refuses an envelope-level `error` element and a member-less
- * envelope with no provider metadata, and counts a non-element member
+ * envelope without the full quiet envelope the live feed carries (RSS
+ * channel title and an https link on a listed host; Atom id, updated and
+ * title), and counts a non-element member
  * (`<entry/>`, `<item/>`) unavailable rather than dropping it (G4).
  *
  * **Per-feed fan-out.** A feed may set `documentFetchConcurrency`, the number
@@ -111,7 +113,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or with no provider metadata, count a non-element member unavailable) is set on `co`, `sa` and `nz` (`mx` keeps its windowed rule). `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa` and `nz` (`mx` keeps its windowed rule); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz`. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -227,7 +229,10 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // MetService states no request rate, so there is no requestsPerMinute. Its <info> has no
     // <language>, so the first info renders. The index lists only current alerts (7 entries, probe
     // 2026-12-03), so there is no indexMaxAgeDays.
-    strictIndexShape: true
+    strictIndexShape: true,
+    // The live channel <link> names the host www.metservice.com (2026-12-03), off allowedHosts. It is
+    // listed here for the quiet-envelope check only, so it never authorises a document fetch.
+    quietIndexLinkHosts: ['www.metservice.com']
   }
 };
 
@@ -450,13 +455,28 @@ export class NationalCapService {
    * clock, its size bound, and whether its index shape is strict. A feed with no positive finite
    * `indexMaxAgeDays` has no window, one with no `maxDocumentBytes` gets the parser's default, and
    * one without `strictIndexShape: true` is not strict, so IN/PH/ID/MX parse exactly as before.
+   * A strict feed also gets `quietLinkHosts`, the hosts its member-less RSS channel `link` may name
+   * (`allowedHosts` plus `quietIndexLinkHosts`); a feed that is not strict gets none.
    * Synchronous: callers compute it after the index `await` and pass it straight to `parseCapIndex`.
    */
-  private indexOptions(feed: NationalCapFeed): { notBeforeMs?: number; maxBytes?: number; strict?: boolean } {
+  private indexOptions(feed: NationalCapFeed): {
+    notBeforeMs?: number;
+    maxBytes?: number;
+    strict?: boolean;
+    quietLinkHosts?: string[];
+  } {
     const notBeforeMs = hasIndexWindow(feed)
       ? this.now().getTime() - (feed.indexMaxAgeDays as number) * DAY_MS
       : undefined;
-    return { notBeforeMs, maxBytes: feed.maxDocumentBytes, strict: feed.strictIndexShape === true };
+    if (feed.strictIndexShape !== true) {
+      return { notBeforeMs, maxBytes: feed.maxDocumentBytes, strict: false };
+    }
+    return {
+      notBeforeMs,
+      maxBytes: feed.maxDocumentBytes,
+      strict: true,
+      quietLinkHosts: [...feed.allowedHosts, ...(feed.quietIndexLinkHosts ?? [])]
+    };
   }
 
   /**

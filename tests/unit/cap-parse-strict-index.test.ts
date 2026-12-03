@@ -8,11 +8,15 @@ import { normalizeIndexEntries, parseCapIndex } from '../../src/utils/capParse.j
  * (G4). Every row has a non-strict control that pins today's result for the same body.
  *
  * Envelopes follow the live shapes seen on 2026-12-03: IDEAM's Atom feed carries `id`, `updated`
- * and `title`; NCM's and MetService's RSS channels carry `title` and `link`.
+ * and `title`; NCM's and MetService's RSS channels carry `title` and `link`. A member-less strict
+ * envelope is quiet only with that full set, and an RSS link must be https on a host in
+ * `quietLinkHosts` (codex-B1): a maintenance body that keeps the feed's title is not an all-clear.
  */
 
 const SHAPE_ERROR = 'Alert feed index has an unexpected shape';
 const STRICT = { strict: true };
+/** Strict with the hosts the service passes for the live RSS feeds (NCM's own host; MetService's home page). */
+const STRICT_RSS = { strict: true, quietLinkHosts: ['www.ncm.gov.sa', 'alerts.metservice.com', 'www.metservice.com'] };
 
 const RSS_HEAD = '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0">';
 const ATOM_HEAD = '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">';
@@ -43,14 +47,17 @@ function atom(body: string): string {
 describe('parseCapIndex strict index shape', () => {
   describe('quiet envelope with provider metadata is an honest empty', () => {
     it('RSS channel with title and link and no item', () => {
-      expect(parseCapIndex(rss(RSS_META), 'rss', STRICT)).toEqual({ entries: [], trimmed: false });
+      expect(parseCapIndex(rss(RSS_META), 'rss', STRICT_RSS)).toEqual({ entries: [], trimmed: false });
     });
 
-    it('RSS channel with only a title, and with only a link', () => {
-      expect(parseCapIndex(rss('<title>NCM</title>'), 'rss', STRICT).entries).toEqual([]);
-      expect(parseCapIndex(rss('<link>https://www.ncm.gov.sa/en/cap-alerts</link>'), 'rss', STRICT).entries).toEqual(
-        []
+    it('NCM-shaped channel (title, own-host link, image) and no item', () => {
+      const body = rss(
+        '<title>Early Warning System from National Center of Meteorology, Saudi Arabia</title>' +
+          '<link>https://www.ncm.gov.sa/en/cap-alerts</link><language>en</language>' +
+          '<image><title>NCM</title><url>https://www.ncm.gov.sa/logo.png</url>' +
+          '<link>https://www.ncm.gov.sa/en/cap-alerts</link></image>'
       );
+      expect(parseCapIndex(body, 'rss', STRICT_RSS)).toEqual({ entries: [], trimmed: false });
     });
 
     it('Atom feed with id, updated and title and no entry', () => {
@@ -58,10 +65,71 @@ describe('parseCapIndex strict index shape', () => {
     });
   });
 
+  describe('feed-shaped maintenance body without the full quiet envelope throws (codex-B1)', () => {
+    const MAINTENANCE_TITLE = '<title>Service temporarily unavailable</title>';
+    const rows: Array<{ name: string; body: string; kind: 'rss' | 'atom' }> = [
+      { name: 'RSS title only', body: rss(MAINTENANCE_TITLE), kind: 'rss' },
+      { name: 'RSS feed title only', body: rss('<title>Metservice Public CAP Alerts</title>'), kind: 'rss' },
+      { name: 'RSS link only', body: rss('<link>https://www.ncm.gov.sa/en/cap-alerts</link>'), kind: 'rss' },
+      {
+        name: 'RSS title + off-allowlist link',
+        body: rss(`${MAINTENANCE_TITLE}<link>https://status.example.net/</link>`),
+        kind: 'rss'
+      },
+      {
+        name: 'RSS title + http link on a listed host',
+        body: rss(`${MAINTENANCE_TITLE}<link>http://www.metservice.com</link>`),
+        kind: 'rss'
+      },
+      {
+        name: 'RSS title + listed host with a port',
+        body: rss(`${MAINTENANCE_TITLE}<link>https://www.metservice.com:8443/</link>`),
+        kind: 'rss'
+      },
+      {
+        name: 'RSS title + listed host with userinfo',
+        body: rss(`${MAINTENANCE_TITLE}<link>https://user@www.metservice.com/</link>`),
+        kind: 'rss'
+      },
+      { name: 'RSS title + unparseable link', body: rss(`${MAINTENANCE_TITLE}<link>not a url</link>`), kind: 'rss' },
+      { name: 'Atom title only', body: atom(MAINTENANCE_TITLE), kind: 'atom' },
+      {
+        name: 'Atom id + title without updated',
+        body: atom(`<id>https://alertascap.ideam.gov.co/ospa/2026-12-02-2</id>${MAINTENANCE_TITLE}`),
+        kind: 'atom'
+      },
+      {
+        name: 'Atom id + updated without title',
+        body: atom('<id>https://alertascap.ideam.gov.co/ospa/2026-12-02-2</id><updated>2026-12-02T20:35:03+00:00</updated>'),
+        kind: 'atom'
+      },
+      {
+        name: 'Atom updated + title without id',
+        body: atom(`<updated>2026-12-02T20:35:03+00:00</updated>${MAINTENANCE_TITLE}`),
+        kind: 'atom'
+      }
+    ];
+
+    it.each(rows)('$name: strict throws, non-strict reads an empty list', ({ body, kind }) => {
+      expect(() => parseCapIndex(body, kind, STRICT_RSS)).toThrow(SHAPE_ERROR);
+      expect(parseCapIndex(body, kind).entries).toEqual([]);
+    });
+
+    it('a quiet RSS channel throws when the parse is given no quiet link hosts', () => {
+      expect(() => parseCapIndex(rss(RSS_META), 'rss', STRICT)).toThrow(SHAPE_ERROR);
+      expect(() => parseCapIndex(rss(RSS_META), 'rss', { strict: true, quietLinkHosts: [] })).toThrow(SHAPE_ERROR);
+    });
+
+    it('quietLinkHosts is ignored without strict', () => {
+      const body = rss(MAINTENANCE_TITLE);
+      expect(parseCapIndex(body, 'rss', { quietLinkHosts: ['www.metservice.com'] }).entries).toEqual([]);
+    });
+  });
+
   describe('envelope-level error element throws', () => {
     it('RSS channel error', () => {
       const body = rss(`${RSS_META}<error>maintenance</error>`);
-      expect(() => parseCapIndex(body, 'rss', STRICT)).toThrow(SHAPE_ERROR);
+      expect(() => parseCapIndex(body, 'rss', STRICT_RSS)).toThrow(SHAPE_ERROR);
       // Control: today's non-strict parse reads it as an empty list.
       expect(parseCapIndex(body, 'rss').entries).toEqual([]);
     });
@@ -74,7 +142,7 @@ describe('parseCapIndex strict index shape', () => {
 
     it('rss-level error beside a channel', () => {
       const body = rss(RSS_META, '<error>maintenance</error>');
-      expect(() => parseCapIndex(body, 'rss', STRICT)).toThrow(SHAPE_ERROR);
+      expect(() => parseCapIndex(body, 'rss', STRICT_RSS)).toThrow(SHAPE_ERROR);
       expect(parseCapIndex(body, 'rss').entries).toEqual([]);
     });
 
@@ -94,13 +162,13 @@ describe('parseCapIndex strict index shape', () => {
   describe('member-less envelope without provider metadata throws', () => {
     it('RSS channel with only a description', () => {
       const body = rss('<description>Service temporarily unavailable</description>');
-      expect(() => parseCapIndex(body, 'rss', STRICT)).toThrow(SHAPE_ERROR);
+      expect(() => parseCapIndex(body, 'rss', STRICT_RSS)).toThrow(SHAPE_ERROR);
       expect(parseCapIndex(body, 'rss').entries).toEqual([]);
     });
 
     it('RSS channel whose title and link are blank', () => {
       const body = rss('<title>  </title><link></link><status>down</status>');
-      expect(() => parseCapIndex(body, 'rss', STRICT)).toThrow(SHAPE_ERROR);
+      expect(() => parseCapIndex(body, 'rss', STRICT_RSS)).toThrow(SHAPE_ERROR);
       expect(parseCapIndex(body, 'rss').entries).toEqual([]);
     });
 

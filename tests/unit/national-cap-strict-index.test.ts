@@ -13,9 +13,17 @@ vi.mock('axios', () => ({
   }
 }));
 
-import { NationalCapService } from '../../src/services/nationalCap.js';
+import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { logger } from '../../src/utils/logger.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
+import type { GeoMetService } from '../../src/services/geomet.js';
+import type { NominatimService } from '../../src/services/nominatim.js';
+import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 
 /**
  * `NationalCapFeed.strictIndexShape` through the service, on both index paths: `getWarnings`
@@ -41,8 +49,14 @@ const RSS_FEED: NationalCapFeed = {
   attribution: 'MetService (test)',
   allowedHosts: [NZ_HOST],
   allowedPathPrefixes: ['/cap/'],
-  strictIndexShape: true
+  strictIndexShape: true,
+  // The live channel link (https://www.metservice.com) is off allowedHosts, as on the shipped nz entry.
+  quietIndexLinkHosts: ['www.metservice.com']
 };
+
+/** The RSS feed without the quiet-link list: its live channel link is then off every listed host. */
+const RSS_NO_QUIET_HOSTS: NationalCapFeed = { ...RSS_FEED };
+delete RSS_NO_QUIET_HOSTS.quietIndexLinkHosts;
 
 /** IDEAM-shaped Atom feed (no window). */
 const ATOM_FEED: NationalCapFeed = {
@@ -71,6 +85,7 @@ const ATOM_LOOSE = loose(ATOM_FEED);
 const FEEDS: Record<string, NationalCapFeed> = {
   rs: RSS_FEED,
   rl: RSS_LOOSE,
+  rn: RSS_NO_QUIET_HOSTS,
   as: ATOM_FEED,
   al: ATOM_LOOSE
 };
@@ -176,6 +191,122 @@ describe('NationalCapService strict index shape', () => {
     it('quiet Atom feed is an honest empty under strict', async () => {
       serve(atom(ATOM_META));
       const result = await makeService().getWarnings('as');
+      expect(result.warnings).toEqual([]);
+      expect(result.unavailableCount).toBe(0);
+    });
+  });
+
+  describe('quiet-link hosts reach the parser through the feed', () => {
+    it('a link on allowedHosts is quiet without quietIndexLinkHosts', async () => {
+      serve(rss(`<title>MetService</title><link>https://${NZ_HOST}/cap/rss</link>`));
+      const result = await makeService().getWarnings('rn');
+      expect(result.warnings).toEqual([]);
+      expect(result.unavailableCount).toBe(0);
+    });
+
+    it('the live link host is quiet only through quietIndexLinkHosts', async () => {
+      serve(rss(RSS_META));
+      await expect(makeService().getWarnings('rn')).rejects.toThrow(SHAPE_ERROR);
+      // The non-strict twin keeps the list but reads it as before.
+      expect((await makeService().getWarnings('rl')).warnings).toEqual([]);
+    });
+  });
+
+  describe('feed-shaped maintenance body is not a quiet feed (codex-B1)', () => {
+    const TITLE = '<title>Service temporarily unavailable</title>';
+    const rows: Array<{ name: string; body: string; strict: string; loose: string }> = [
+      { name: 'RSS title only', body: rss(TITLE), strict: 'rs', loose: 'rl' },
+      {
+        name: 'RSS title + off-allowlist link',
+        body: rss(`${TITLE}<link>https://status.example.net/</link>`),
+        strict: 'rs',
+        loose: 'rl'
+      },
+      {
+        name: 'RSS title + http link on a listed host',
+        body: rss(`${TITLE}<link>http://www.metservice.com</link>`),
+        strict: 'rs',
+        loose: 'rl'
+      },
+      { name: 'Atom title only', body: atom(TITLE), strict: 'as', loose: 'al' },
+      {
+        name: 'Atom id + title without updated',
+        body: atom(`<id>https://${CO_HOST}/ospa/2026-12-02-2</id>${TITLE}`),
+        strict: 'as',
+        loose: 'al'
+      }
+    ];
+
+    it.each(rows)('$name: strict throws on both index paths', async ({ body, strict }) => {
+      serve(body);
+      await expect(makeService().getWarnings(strict)).rejects.toThrow(SHAPE_ERROR);
+      await expect(makeService().getIndex(strict)).rejects.toThrow(SHAPE_ERROR);
+    });
+
+    it.each(rows)('$name: non-strict control reads an empty list', async ({ body, loose }) => {
+      serve(body);
+      const result = await makeService().getWarnings(loose);
+      expect(result.warnings).toEqual([]);
+      expect(result.unavailableCount).toBe(0);
+    });
+  });
+
+  describe("codex-B1 replay: Wellington on the shipped nz feed", () => {
+    const WELLINGTON = { latitude: -41.2866, longitude: 174.7756 };
+    const ring = '-42,174 -42,176 -41,176 -41,174 -42,174';
+    const wellingtonDoc = capDoc('nz-1').replace(/<polygon>[^<]*<\/polygon>/, `<polygon>${ring}</polygon>`);
+
+    function callAlerts(service: NationalCapService) {
+      return handleGetAlerts(
+        { ...WELLINGTON },
+        {
+          getStations: vi.fn(async () => ({ features: [] })),
+          getAlerts: vi.fn(async () => ({ features: [] }))
+        } as unknown as NOAAService,
+        { get: vi.fn(() => undefined) } as unknown as LocationStore,
+        { search: vi.fn(async () => []) } as unknown as GeocodingService,
+        { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
+        { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+        { reverseCountry: vi.fn(async () => 'nz') } as unknown as NominatimService,
+        {
+          isKeyAvailable: vi.fn(() => true),
+          getPublicAlerts: vi.fn(async () => ({ alerts: [], covered: true }))
+        } as unknown as GoogleWeatherService,
+        service
+      );
+    }
+
+    it('a maintenance title is not an all-clear, and the recovered feed is fetched, not a cached ✅', async () => {
+      const nz = NATIONAL_CAP_FEEDS.nz;
+      expect(nz.strictIndexShape).toBe(true);
+      expect(nz.quietIndexLinkHosts).toEqual(['www.metservice.com']);
+      let index = '<rss version="2.0"><channel><title>Service temporarily unavailable</title></channel></rss>';
+      mockGet.mockImplementation((url: string) => {
+        if (url === nz.indexUrl) return ok(index);
+        if (url === NZ_DOC_URL) return ok(wellingtonDoc);
+        return Promise.reject(new Error(`unexpected URL in test: ${url}`));
+      });
+      const service = new NationalCapService({ now: () => new Date(NOW_ISO), backoffJitter: () => 0.5 });
+
+      // Standalone get_alerts propagates the shape error; the dispatch makes it an error result.
+      await expect(callAlerts(service)).rejects.toThrow(SHAPE_ERROR);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      index = rss(`${RSS_META}${RSS_ITEM}`);
+      const out = await callAlerts(service);
+      const text = out.content[0].text;
+      expect(text).not.toContain('✅');
+      expect(text).toContain('Strong Wind');
+      expect(mockGet.mock.calls.filter(([url]) => url === nz.indexUrl)).toHaveLength(2);
+    });
+
+    it('the live quiet channel on the shipped nz feed is an honest empty', async () => {
+      const nz = NATIONAL_CAP_FEEDS.nz;
+      mockGet.mockImplementation((url: string) =>
+        url === nz.indexUrl ? ok(rss(RSS_META)) : Promise.reject(new Error(`unexpected URL in test: ${url}`))
+      );
+      const service = new NationalCapService({ now: () => new Date(NOW_ISO), backoffJitter: () => 0.5 });
+      const result = await service.getWarnings('nz');
       expect(result.warnings).toEqual([]);
       expect(result.unavailableCount).toBe(0);
     });
