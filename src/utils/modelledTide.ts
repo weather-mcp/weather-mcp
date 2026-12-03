@@ -1,0 +1,308 @@
+/**
+ * Open-Meteo Marine modelled sea level (tide) extrema and sea surface temperature section
+ * (pure, zero I/O).
+ *
+ * Three-layer split: `OpenMeteoService.getSeaLevelAndTemperature` fetches, this module parses
+ * and renders, the handler composes. The service imports the constants below from here, never
+ * the reverse.
+ *
+ * - Every stamp is a UTC instant (the request names `timezone=GMT`), built with `Date.UTC`,
+ *   never `new Date(string)` (G162). `nowMs` is injected; nothing here reads the clock (G67).
+ * - A trimmed series is never used (G8): over the cap the parse returns no series.
+ * - A null sample is never 0. Bands and thresholds are compared on display values (G69).
+ * - The copy never says "surge", "storm surge", "predicts" or "checks".
+ */
+
+import { DateTime } from 'luxon';
+import type { OpenMeteoSeaLevelResponse } from '../types/openmeteo.js';
+import { formatTemperature } from './buoyObs.js';
+import { displayValue } from './displayBanding.js';
+import { finiteSampleAt } from './finiteSample.js';
+import { TIDE_WINDOW_HOURS } from './tides.js';
+
+// ---------------------------------------------------------------------------
+// Constants (pinned to literals in tests/unit/modelled-tide.test.ts, G160)
+// ---------------------------------------------------------------------------
+
+/** Hours before the current hour requested. */
+export const SEA_LEVEL_PAST_HOURS = 1;
+/** Hours after the current hour requested: leaves the right neighbour of a late cache read. */
+export const SEA_LEVEL_FORECAST_HOURS = 54;
+/** Hourly samples kept (52 measured). One past this trims, and a trimmed series is never used. */
+export const SEA_LEVEL_MAX_SAMPLES = 120;
+/** Adjacent extrema closer than this (display metres) are pruned as noise. */
+export const TIDE_PROMINENCE_FLOOR_M = 0.08;
+/** A display range strictly below this lists no extrema. */
+export const SMALL_TIDE_RANGE_M = 0.2;
+/** Section heading. */
+export const MODELLED_SECTION_HEADING = '## 🌊 Modelled Tide and Sea Temperature';
+
+const HOUR_MS = 3_600_000;
+const M_TO_FT = 3.28084;
+const STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+/** Hourly series: `stamps[i]` is a UTC instant, `heights[i]` metres against MSL or null. */
+export interface SeaLevelSeries {
+  stamps: number[];
+  heights: (number | null)[];
+}
+
+export interface ParsedSeaLevel {
+  /** Finite sea surface temperature in °C, else undefined (never 0). */
+  sstC?: number;
+  /** Usable hourly series, else undefined. */
+  series?: SeaLevelSeries;
+  /** True when the series exceeded the cap; the series is then never returned (G8). */
+  trimmed: boolean;
+}
+
+export interface TideExtremum {
+  kind: 'high' | 'low';
+  /** First stamp of the (plateau) run. */
+  startMs: number;
+  /** Last stamp of the run; the hour window ends one hour after this. */
+  endMs: number;
+  /** Metres against mean sea level. */
+  height: number;
+}
+
+export interface ModelledSectionInput {
+  sstC?: number;
+  tide?: SeaLevelSeries;
+  suppressTideList: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Parse
+// ---------------------------------------------------------------------------
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function parseStamp(s: unknown): number | undefined {
+  if (typeof s !== 'string') return undefined;
+  const m = STAMP_RE.exec(s);
+  if (m === null) return undefined;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+/** Parse the response body by field name. Never throws; an unusable slot is simply absent. */
+export function parseSeaLevelResponse(body: unknown): ParsedSeaLevel {
+  const out: ParsedSeaLevel = { trimmed: false };
+  if (!isRecord(body)) return out;
+  const resp = body as OpenMeteoSeaLevelResponse;
+
+  const current: unknown = resp.current;
+  if (isRecord(current)) {
+    const sst = current['sea_surface_temperature'];
+    if (typeof sst === 'number' && Number.isFinite(sst)) out.sstC = sst;
+  }
+
+  const hourly: unknown = resp.hourly;
+  if (!isRecord(hourly)) return out;
+  const time = hourly['time'];
+  const heights = hourly['sea_level_height_msl'];
+  if (!Array.isArray(time) || !Array.isArray(heights) || time.length !== heights.length) return out;
+  if (time.length === 0) return out;
+  if (time.length > SEA_LEVEL_MAX_SAMPLES) {
+    out.trimmed = true;
+    return out;
+  }
+
+  const stamps: number[] = [];
+  for (const t of time) {
+    const ms = parseStamp(t);
+    if (ms === undefined) return out;
+    stamps.push(ms);
+  }
+  // Extrema need adjacent hours: an unordered or gappy series is unusable.
+  for (let i = 1; i < stamps.length; i++) {
+    const prev = stamps[i - 1];
+    const cur = stamps[i];
+    if (prev === undefined || cur === undefined || cur - prev !== HOUR_MS) return out;
+  }
+  const samples = heights as (number | null)[];
+  out.series = {
+    stamps,
+    heights: stamps.map((_, i) => finiteSampleAt(samples, i) ?? null),
+  };
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Extrema
+// ---------------------------------------------------------------------------
+
+function rawExtrema(series: SeaLevelSeries): TideExtremum[] {
+  const { stamps, heights } = series;
+  const out: TideExtremum[] = [];
+  const n = heights.length;
+  let i = 1;
+  while (i < n - 1) {
+    const b = heights[i];
+    const a = heights[i - 1];
+    if (b === null || b === undefined || a === null || a === undefined) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j + 1 < n && heights[j + 1] === b) j++;
+    const c = j + 1 < n ? heights[j + 1] : null;
+    if (c === null || c === undefined) {
+      i = j + 1;
+      continue;
+    }
+    const start = stamps[i];
+    const end = stamps[j];
+    if (start !== undefined && end !== undefined) {
+      if (b > a && b > c) out.push({ kind: 'high', startMs: start, endMs: end, height: b });
+      else if (b < a && b < c) out.push({ kind: 'low', startMs: start, endMs: end, height: b });
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
+function pruneExtrema(raw: TideExtremum[], floor: number): TideExtremum[] {
+  const list = raw.slice();
+  while (list.length >= 2) {
+    let bestK = -1;
+    let bestDiff = Infinity;
+    for (let k = 0; k < list.length - 1; k++) {
+      const x = list[k];
+      const y = list[k + 1];
+      if (x === undefined || y === undefined) continue;
+      const diff = displayValue(Math.abs(displayValue(y.height, 2) - displayValue(x.height, 2)), 2);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestK = k;
+      }
+    }
+    if (bestK < 0 || bestDiff >= floor) break;
+    const x = list[bestK];
+    const y = list[bestK + 1];
+    if (x === undefined || y === undefined) break;
+    if (x.kind === y.kind) {
+      // Two same-kind neighbours (a null gap hid the low between them): keep the more extreme.
+      const dropFirst = x.kind === 'high' ? x.height < y.height : x.height > y.height;
+      list.splice(dropFirst ? bestK : bestK + 1, 1);
+    } else {
+      list.splice(bestK, 2);
+    }
+  }
+  return list;
+}
+
+/**
+ * Highs and lows of an hourly series. `prune: false` returns the raw extrema. A sample is an
+ * extremum only with a finite neighbour on both sides; an equal-valued run is one candidate.
+ */
+export function findTideExtrema(
+  series: SeaLevelSeries,
+  options: { prune?: boolean } = {}
+): TideExtremum[] {
+  const raw = rawExtrema(series);
+  return options.prune === false ? raw : pruneExtrema(raw, TIDE_PROMINENCE_FLOOR_M);
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+function noNegativeZero(s: string): string {
+  return /^-0(?:\.0+)?$/.test(s) ? s.slice(1) : s;
+}
+
+function signed(s: string): string {
+  const cleaned = noNegativeZero(s);
+  return Number(cleaned) > 0 ? `+${cleaned}` : cleaned;
+}
+
+/** `+0.45 m (+1.5 ft)`; metres in, feet computed. */
+function formatTideHeight(metres: number): string {
+  return `${signed(metres.toFixed(2))} m (${signed((metres * M_TO_FT).toFixed(1))} ft)`;
+}
+
+function zoned(ms: number, timezone: string): DateTime {
+  const dt = DateTime.fromMillis(ms, { zone: timezone, locale: 'en-US' });
+  return dt.isValid ? dt : DateTime.fromMillis(ms, { zone: 'UTC', locale: 'en-US' });
+}
+
+/** U+202F / U+00A0 before AM/PM vary by zone (G75): normalise to one space. */
+function clock(dt: DateTime): string {
+  return dt.toLocaleString(DateTime.TIME_SIMPLE).replace(/[\u202F\u00A0]/g, ' ');
+}
+
+function extremumLine(e: TideExtremum, timezone: string): string {
+  const start = zoned(e.startMs, timezone);
+  const end = zoned(e.endMs + HOUR_MS, timezone);
+  const kind = e.kind === 'high' ? 'High' : 'Low';
+  return (
+    `- ${kind}: ${start.toFormat('ccc LLL d')}, between ${clock(start)} and ${clock(end)} ` +
+    `${start.offsetNameShort ?? 'UTC'}, ${formatTideHeight(e.height)}`
+  );
+}
+
+function tidePart(series: SeaLevelSeries, nowMs: number, timezone: string): string | undefined {
+  const { stamps, heights } = series;
+  const first = stamps[0];
+  const last = stamps[stamps.length - 1];
+  if (first === undefined || last === undefined || nowMs < first || nowMs > last) return undefined;
+
+  const horizonMs = nowMs + TIDE_WINDOW_HOURS * HOUR_MS;
+  const inWindow: number[] = [];
+  stamps.forEach((s, i) => {
+    const h = heights[i];
+    if (h !== null && h !== undefined && s + HOUR_MS > nowMs && s <= horizonMs) {
+      inWindow.push(displayValue(h, 2));
+    }
+  });
+  if (inWindow.length === 0) return undefined;
+  const range = displayValue(Math.max(...inWindow) - Math.min(...inWindow), 2);
+  if (range < SMALL_TIDE_RANGE_M) {
+    return (
+      `The modelled tidal range here over the next 48 hours is small, ` +
+      `${range.toFixed(2)} m (${(range * M_TO_FT).toFixed(1)} ft), so highs and lows are not listed.`
+    );
+  }
+
+  const listed = findTideExtrema(series).filter(
+    (e) => e.endMs + HOUR_MS > nowMs && e.startMs <= horizonMs
+  );
+  if (listed.length === 0) return undefined;
+  return [
+    '### Modelled high and low tide',
+    'Hour windows over the next 48 hours. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.',
+    ...listed.map((e) => extremumLine(e, timezone)),
+    '*In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*',
+  ].join('\n');
+}
+
+/** The whole section, or `''` when neither part renders. */
+export function formatModelledSection(
+  input: ModelledSectionInput,
+  nowMs: number,
+  timezone: string
+): string {
+  const parts: string[] = [];
+  if (input.sstC !== undefined && Number.isFinite(input.sstC)) {
+    parts.push(`**Sea surface temperature (modelled):** ${formatTemperature(input.sstC)}`);
+  }
+  if (!input.suppressTideList && input.tide !== undefined) {
+    const tide = tidePart(input.tide, nowMs, timezone);
+    if (tide !== undefined) parts.push(tide);
+  }
+  if (parts.length === 0) return '';
+  return [
+    MODELLED_SECTION_HEADING,
+    '*Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*',
+    '',
+    parts.join('\n\n'),
+  ].join('\n');
+}

@@ -796,3 +796,18 @@ export interface OpenMeteoSeasonalResponse {
     precipitation_anomaly?: string;
   };
 }
+
+/**
+ * Open-Meteo Marine response for the modelled sea level and sea surface temperature request.
+ * Every field is optional and `unknown`: the parser narrows each slot by field name (G197).
+ */
+export interface OpenMeteoSeaLevelResponse {
+  current?: {
+    time?: unknown;
+    sea_surface_temperature?: unknown;
+  };
+  hourly?: {
+    time?: unknown;
+    sea_level_height_msl?: unknown;
+  };
+}
