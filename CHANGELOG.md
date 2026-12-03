@@ -7,9 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Outside the US, `get_marine_conditions` said nothing about the tide or the water temperature. NOAA tide tables and buoys cover US coasts only, so a boater off Sydney, Lisbon or Cape Town got waves, swell and currents, but no idea when the water would be high or low. Open-Meteo Marine publishes a modelled sea level and sea surface temperature worldwide, with no key, and this release adds them as a clearly labelled section.
+
 ### Added
 
-- **`get_marine_conditions` shows modelled tide windows and sea surface temperature worldwide, with no key.** A new section below the report, `## 🌊 Modelled Tide and Sea Temperature`, comes from Open-Meteo Marine (Copernicus Marine Service ocean models, about 8 km) and is labelled modelled and not for navigation. It shows the modelled sea surface temperature and the next 48 hours of high and low tide. Each high or low is an hour window, not a clock time, because the hourly series runs 30 to 42 minutes early against NOAA predictions on open coasts. Heights are against global mean sea level, not chart datum, and the section says that local mean sea level can differ by about half a metre. It also says that in straits, sounds and estuaries the times can be wrong by several hours (1.5 to 4 hours measured). Where the modelled range is under 0.20 m, one line says so and lists nothing. Where NOAA CO-OPS predictions render in the observed section, the modelled tide list is left out and only the sea temperature shows. The section is one extra request with no retry; if it fails, no section renders and the report is unchanged. (`src/utils/modelledTide.ts`, `src/handlers/modelledWaterSection.ts`, `src/services/openmeteo.ts`)
+- **`get_marine_conditions` shows modelled tide windows and sea surface temperature worldwide, with no key.** A new section, `## 🌊 Modelled Tide and Sea Temperature`, comes after the report on every coast the model covers. It is labelled modelled, from Copernicus Marine Service ocean models (about 8 km), and not for navigation. It shows:
+  - the modelled sea surface temperature (within about 0.4 °C of NOAA buoys in a check against 54 of them);
+  - the highs and lows of the next 48 hours, each as an **hour window** in local time, for example `High: Thu Dec 3, between 2:00 PM and 3:00 PM HST, +0.45 m (+1.5 ft)`.
+- **Where the tide is small, one line says so.** When the whole modelled range over the next 48 hours is under 0.20 m (the Baltic, much of the Mediterranean), the section gives the range and lists no highs or lows.
+
+What this does not do, on purpose:
+
+- **No clock times.** The model's hourly values run 30 to 42 minutes early against NOAA predictions on open coasts, so each high or low is shown as the hour it falls in. In a live check at Honolulu, 7 of 8 official times fell inside their window and the eighth 14 minutes after it.
+- **No depths.** Heights are against global mean sea level, not chart datum, and the section says local mean sea level can differ by about half a metre. Use them to compare one tide with the next.
+- **No trust in enclosed water.** In straits, sounds, estuaries and behind islands the modelled times were 1.5 to 4 hours off where measured, and every list ends with a line saying so.
+- **No second tide table beside NOAA's.** Where the observed section already lists official NOAA predictions, the modelled list is left out and only the sea temperature shows.
+- **No section where the model has no water.** The Great Lakes, inland points, up-river ports and parts of Puget Sound get no section; its absence says nothing about the tide.
+- **No effect on the rest of the report.** The section is one extra request with no retry. If it fails, the section is left out and everything above it is unchanged. `get_weather_summary` does not show it.
 
 ## [1.59.0] - 2026-12-03
 
