@@ -386,3 +386,59 @@ describe('NationalCapService per-feed window and bounds', () => {
     });
   });
 });
+
+/**
+ * Diff review D4: the rows above inject a copy of the Mexico feed, so the shipped
+ * `NATIONAL_CAP_FEEDS.mx` window was pinned only through that copy. These rows use the default map
+ * (no `feeds` override), with the HTTP seam stubbed and the clock frozen at NOW_ISO. The stamps are
+ * built from literals on both sides of the deployed 7-day cutoff (G160), never from the constant.
+ */
+describe('NationalCapService shipped Mexico feed window (diff review D4)', () => {
+  /** 6 days 23 hours: inside the deployed 7-day window. */
+  const INSIDE_MS = (6 * 24 + 23) * 3_600_000;
+  /** 7 days 1 hour: outside the deployed 7-day window. */
+  const OUTSIDE_MS = (7 * 24 + 1) * 3_600_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(NOW_ISO));
+    mockGet.mockReset();
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('keeps an entry 6 d 23 h old and drops one 7 d 1 h old, past position 200 of 471', async () => {
+    const ages = new Map<number, number>([
+      [250, 3_600_000],
+      [355, INSIDE_MS],
+      [470, OUTSIDE_MS]
+    ]);
+    const entries: string[] = [];
+    for (let i = 0; i < 471; i += 1) {
+      entries.push(entry(i, smnStamp(NOW - (ages.get(i) ?? (10 + (i % 131)) * DAY))));
+    }
+    const index = atomIndex(entries);
+    // Every document is active, so only the window decides which ones are read.
+    mockGet.mockImplementation((url: string) => {
+      if (url === 'https://smn.conagua.gob.mx/tools/PHP/feedsmn/cap.php') return ok(index);
+      const i = Number(/cap\/(\d+)\.xml$/.exec(url)?.[1]);
+      return ok(smnDoc(`smn-${i}`));
+    });
+
+    const service = new NationalCapService({ now: () => new Date(NOW), backoffJitter: () => 0.5 });
+    const result = await service.getWarnings('mx');
+
+    expect(calledUrls().sort()).toEqual(
+      ['https://smn.conagua.gob.mx/tools/PHP/feedsmn/cap.php', docUrl(250), docUrl(355)].sort()
+    );
+    expect(result.warnings.map(w => w.identifier).sort()).toEqual(['smn-250', 'smn-355']);
+    expect(result.unavailableCount).toBe(0);
+    expect(result.indexTrimmed).toBe(false);
+  });
+});
