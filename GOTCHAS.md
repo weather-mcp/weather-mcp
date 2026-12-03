@@ -6268,6 +6268,8 @@ status alone, so an empty 200 rendered `✅ Answered normally`. Both probes now 
 stated once; the `''` rows for both services are pinned in `tests/unit/service-status-probes.test.ts`
 (`8d9eb79`). A new probe that reads a body should call `isEmptyBody`, not restate the predicate.
 
+**Third variant (2026-12-02, gairmet-hour-failure T1 `71e915d`; plan-review codex-R4, deferred):** axios's default `transformResponse` `JSON.parse`s a non-empty string body, so a wire body of `""` (two quote characters) also arrives as `''`. A handler cannot tell it from a bodyless 204. `parseFeed` gives both `AviationWeather API returned an empty response`, and both still **throw** (G4 holds); only the reason text could be wrong, for a body AWC has not been seen to send. Telling them apart needs a wrapped `transformResponse`, not a check in the parser.
+
 ---
 
 ## G112 — A credential-hygiene test's fixtures trip the release leak scan
