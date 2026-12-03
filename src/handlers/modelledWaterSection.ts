@@ -75,7 +75,10 @@ function errorTypeOf(error: unknown): string {
 
 function logFailure(error: unknown): void {
   if (wasLogged(error)) return;
-  const code = (error as { code?: unknown } | null | undefined)?.code;
+  // A mapped ServiceUnavailableError keeps the transport code as causeCode (as the NOAA fallback
+  // warn in marineConditionsHandler.ts reads it); prefer code, then causeCode.
+  const e = error as { code?: unknown; causeCode?: unknown } | null | undefined;
+  const code = typeof e?.code === 'string' ? e.code : e?.causeCode;
   logger.warn('Modelled water section unavailable; omitting it', {
     errorType: errorTypeOf(error),
     ...(typeof code === 'string' ? { code } : {}),

@@ -31,6 +31,7 @@ import {
 import { formatSeaStateLegend } from '../../src/utils/marine.js';
 import { logger } from '../../src/utils/logger.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
+import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import type { CoopsService } from '../../src/services/coops.js';
 import type { NdbcService } from '../../src/services/ndbc.js';
 import type { OpenMeteoMarineResponse, OpenMeteoSeaLevelResponse } from '../../src/types/openmeteo.js';
@@ -436,6 +437,15 @@ describe('failure posture (GD8)', () => {
       },
       errorType: 'Error',
       code: 'ERR_BAD_RESPONSE',
+    },
+    {
+      name: 'a mapped ServiceUnavailableError keeping its transport code as causeCode (codex-M3a)',
+      source: {
+        getSeaLevelAndTemperature: () =>
+          Promise.reject(new ServiceUnavailableError('OpenMeteo', axiosLike('socket hang up', 'ECONNRESET'))),
+      },
+      errorType: 'ServiceUnavailableError',
+      code: 'ECONNRESET',
     },
     {
       name: 'a malformed (empty-string) body',
