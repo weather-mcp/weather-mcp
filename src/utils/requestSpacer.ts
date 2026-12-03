@@ -126,12 +126,19 @@ export class RequestSpacer {
       );
     }
     const due = this.lastStart + this.minIntervalMs;
+    const remaining = remainingToolBudgetMs();
     if (now < due) {
-      const remaining = remainingToolBudgetMs();
       if (remaining !== undefined && due - now >= remaining) {
         return Promise.reject(budgetTimeoutError());
       }
       return this.sleep(due - now).then(() => this.recheck(now));
+    }
+    // The interval is clear, but a spent budget means the seam refuses this request before it is
+    // sent. Recording it as a start would space the next caller behind a request that never went
+    // out, so reject instead, and leave `nextSlot` as it is (as the rejection above does). The
+    // read, the decision and `release` stay one synchronous run (G20).
+    if (remaining !== undefined && remaining <= 0) {
+      return Promise.reject(budgetTimeoutError());
     }
     this.release(now);
     return Promise.resolve();

@@ -184,6 +184,66 @@ describe('RequestSpacer and the tool budget', () => {
     expect(sleep.mock.calls.map((call) => call[0])).toEqual([1000, 2000, 1000]);
   });
 
+  it('6. a waiter whose budget ran out before a coalesced wake records no start, so the next caller is not spaced behind it', async () => {
+    // A starts at 10 000. W (budget 1 500, deadline 11 500, slot 11 000) and X (outside any run,
+    // slot 12 000) are delivered together at 12 000 after a stall. The interval is clear for W, but
+    // its budget is spent: the seam would refuse its request, so W must not record a start.
+    let t = 10_000;
+    const { sleep, wakes } = makeManualSleep();
+    const spacer = new RequestSpacer(I, { now: () => t, sleep });
+    let w: Settled | undefined;
+
+    await spacer.reserve(); // A, idle
+    await runWithToolBudget(
+      1_500,
+      () => {
+        w = track(spacer.reserve());
+        return Promise.resolve();
+      },
+      { now: () => t }
+    );
+    const x = track(spacer.reserve());
+    expect(sleep.mock.calls.map((call) => call[0])).toEqual([1000, 2000]);
+
+    t = 12_000;
+    wakes[0]();
+    wakes[1]();
+    await flush();
+
+    expect(w?.state).toBe('rejected');
+    expectBudgetError(w?.error);
+    // X starts at once: no re-check sleep behind a start that never went out.
+    expect(x.state).toBe('resolved');
+    expect(sleep).toHaveBeenCalledTimes(2);
+  });
+
+  it('6b. the same wake with budget left releases the waiter, and the next caller is spaced behind it (control)', async () => {
+    let t = 10_000;
+    const { sleep, wakes } = makeManualSleep();
+    const spacer = new RequestSpacer(I, { now: () => t, sleep });
+    let w: Settled | undefined;
+
+    await spacer.reserve();
+    await runWithToolBudget(
+      55_000,
+      () => {
+        w = track(spacer.reserve());
+        return Promise.resolve();
+      },
+      { now: () => t }
+    );
+    const x = track(spacer.reserve());
+
+    t = 12_000;
+    wakes[0]();
+    wakes[1]();
+    await flush();
+
+    expect(w?.state).toBe('resolved');
+    expect(x.state).toBe('pending');
+    expect(sleep.mock.calls.map((call) => call[0])).toEqual([1000, 2000, 1000]);
+  });
+
   it('5. a spent budget with a zero wait resolves (the seam answers it)', async () => {
     const sleep = makeNeverSleep();
     const spacer = new RequestSpacer(I, { now: () => 10_000, sleep });
