@@ -76,7 +76,7 @@ import { logger } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull } from '../utils/sharedPull.js';
-import { backoffFitsToolBudget, MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
+import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudget.js';
 
 /**
  * The three national CAP feeds, as data rather than code. The only
@@ -349,9 +349,10 @@ export class NationalCapService {
    * API_TIMEOUT_MS is longer than the 40 s refresh deadline. `getIndex`, the
    * diagnostic path, has no refresh deadline and passes none.
    *
-   * A backoff the tool budget cannot fit is not taken, and neither is one the refresh's own
-   * remainder (`refreshRemainingMs`, the refresh's 40 s deadline) cannot fit: the ladder ends with
-   * the mapped error it holds.
+   * A backoff the tool budget cannot fit is not taken, and neither is one whose sleep would reach
+   * the refresh's own deadline (`refreshRemainingMs`, the refresh's 40 s clock): the ladder then
+   * ends with the mapped error it holds. A shorter backoff is taken, and a retry that then hangs
+   * ends at the refresh deadline with the timeout error.
    */
   private async fetchIndex(
     countryCode: string,
@@ -372,7 +373,7 @@ export class NationalCapService {
         if (
           refreshRemainingMs &&
           remainingToolBudgetMs() !== undefined &&
-          refreshRemainingMs() <= delay + MIN_RETRY_ATTEMPT_MS
+          refreshRemainingMs() <= delay
         ) {
           throw mapped;
         }
