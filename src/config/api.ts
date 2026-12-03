@@ -101,11 +101,11 @@ export function isGooglePollenKeyAvailable(): boolean {
  *
  * Benefits of providing a key:
  * - Official weather alerts for ~45+ additional territories (Australia,
- *   Brazil, Mexico, and others) via the Google Weather API
+ *   Brazil, and others) via the Google Weather API
  *
  * If not provided:
- * - US, Canadian, European, Indian, Philippine, Indonesian and Japanese alerts
- *   continue to work keyless
+ * - US, Canadian, European, Indian, Philippine, Indonesian, Mexican and Japanese
+ *   alerts continue to work keyless
  * - Alerts outside these regions are unavailable
  * - No setup required
  *

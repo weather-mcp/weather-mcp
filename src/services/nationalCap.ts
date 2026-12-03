@@ -145,6 +145,25 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     allowedPathPrefixes: ['/alerts/'],
     // BMKG documents 60 requests/minute/IP; the limiter below enforces it.
     requestsPerMinute: 60
+  },
+  mx: {
+    name: 'Mexico',
+    indexUrl: 'https://smn.conagua.gob.mx/tools/PHP/feedsmn/cap.php',
+    indexKind: 'atom',
+    polygonSource: 'inline',
+    preferLanguage: 'es',
+    publisher: 'SMN-CONAGUA',
+    attribution: 'SMN (Servicio Meteorológico Nacional, CONAGUA), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['smn.conagua.gob.mx'],
+    allowedPathPrefixes: ['/tools/PHP/feedsmn/'],
+    // SMN states no request rate, so there is no requestsPerMinute.
+    // Longest validity measured about 3 days, with 3-hourly cyclone re-issue (probe 2026-12-03);
+    // 7 days is the index window.
+    indexMaxAgeDays: 7,
+    // Largest ring measured 23,411 points (probe 2026-12-03); 50,000 is 2.1x that.
+    maxPointsPerRing: 50_000,
+    // Largest document measured 477 KB (probe 2026-12-03); 4 MB is 8.4x that.
+    maxDocumentBytes: 4_000_000
   }
 };
 
