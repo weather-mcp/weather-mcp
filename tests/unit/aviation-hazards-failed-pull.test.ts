@@ -13,7 +13,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { evaluateGAirmets, type GAirmetPullFailure } from '../../src/utils/aviationHazards.js';
+import {
+  evaluateGAirmets,
+  GAIRMET_PLACEMENT_MAX_AGE_MS,
+  type GAirmetPullFailure
+} from '../../src/utils/aviationHazards.js';
 import type { AwcCoordinate, GAirmetAdvisory } from '../../src/types/aviationWeather.js';
 
 /** A closed rectangular ring with string coordinates, as `gairmet` sends them. */
@@ -155,8 +159,7 @@ describe('evaluateGAirmets — a failed pull (rule 6)', () => {
       matches: [],
       areaCount: 0,
       untestable: [],
-      failedHours: [3],
-      failedSnapshotMs: [Date.parse('2026-11-28T18:00:00.000Z')]
+      failedHours: [3]
     });
   });
 
@@ -322,5 +325,54 @@ describe('evaluateGAirmets — failedSnapshotMs (rule 6 placement)', () => {
     const result = evaluateGAirmets([[A15()], [B18()], [C21()]], IN_18[0], IN_18[1], NOW);
     expect(result.status).toBe('ok');
     expect('failedSnapshotMs' in result).toBe(false);
+  });
+});
+
+/**
+ * The placement age gate (diff review codex-B1). The service sends a bare `fore` and caches each
+ * hour for 5 min, so just after an issue the answered hours can all be cached copies of the old
+ * cycle while the failed request was for the new one. A placed time is named only while the
+ * answered cycle is younger than 5 h 30 min; the placement still decides the status. Cycle
+ * 03:00Z, `fore` 0 and 6 answered (03:00Z, 09:00Z), `fore` 3 failed, one area over KJFK.
+ * Boundary rows are built from the literal 19,800,000 ms, not the constant (G160).
+ */
+describe('evaluateGAirmets — failedSnapshotMs age gate (codex-B1)', () => {
+  const C = Date.parse('2026-12-03T03:00:00Z');
+  const H = 3_600_000;
+  const at = (hour: 0 | 6): GAirmetAdvisory =>
+    gairmet(new Date(C + hour * H).toISOString(), hour, rectStrings(40, 41, -74, -73), { tag: `F${hour}` });
+  const oldCycle = () => [[at(0)], failed(3), [at(6)]];
+
+  it('pins the constant to its literal (5 h 30 min)', () => {
+    expect(GAIRMET_PLACEMENT_MAX_AGE_MS).toBe(19_800_000);
+  });
+
+  it('primed-cache turnover: siblings all on the old cycle, failed hour at cycle + 6h02: the field is absent', () => {
+    const result = evaluateGAirmets(oldCycle(), 40.64, -73.76, new Date('2026-12-03T09:02:00Z'));
+    expect(result.status).toBe('incomplete');
+    expect(result.incompleteReason).toBe('failed-pull');
+    expect(result.failedHours).toEqual([3]);
+    expect(result.snapshotMs).toBe(Date.parse('2026-12-03T09:00:00Z'));
+    expect('nextSnapshotMs' in result).toBe(false);
+    expect(result.matches.map((m) => [m.advisory.tag, m.snapshotMs])).toEqual([['F6', Date.parse('2026-12-03T09:00:00Z')]]);
+    expect('failedSnapshotMs' in result).toBe(false);
+  });
+
+  it('cycle + 5h30m - 1 ms: placed', () => {
+    const result = evaluateGAirmets(oldCycle(), 40.64, -73.76, new Date(Date.parse('2026-12-03T03:00:00Z') + 19_799_999));
+    expect(result.failedSnapshotMs).toEqual([Date.parse('2026-12-03T06:00:00Z')]);
+  });
+
+  it('cycle + 5h30m exactly: the field is absent, and status, snapshots and matches are those of the row before', () => {
+    const before = evaluateGAirmets(oldCycle(), 40.64, -73.76, new Date(Date.parse('2026-12-03T03:00:00Z') + 19_799_999));
+    const result = evaluateGAirmets(oldCycle(), 40.64, -73.76, new Date(Date.parse('2026-12-03T03:00:00Z') + 19_800_000));
+    expect('failedSnapshotMs' in result).toBe(false);
+    expect(result.failedHours).toEqual([3]);
+    expect(result.status).toBe('incomplete');
+    expect(result.incompleteReason).toBe('failed-pull');
+    expect(result.snapshotMs).toBe(Date.parse('2026-12-03T06:00:00Z'));
+    expect(result.nextSnapshotMs).toBe(Date.parse('2026-12-03T09:00:00Z'));
+    expect(before.failedSnapshotMs).toEqual([Date.parse('2026-12-03T06:00:00Z')]);
+    expect(result).toEqual({ ...before, failedSnapshotMs: undefined });
   });
 });

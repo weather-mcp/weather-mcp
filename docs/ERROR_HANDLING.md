@@ -513,11 +513,12 @@ is listed with its snapshot time, and each failed hour gets its own line:
 G-AIRMET snapshot valid <YYYY-MM-DD HH:MMZ> (forecast hour +<N>) could not be retrieved (<reason>). This is not an all-clear.
 ```
 
-The time is the snapshot the failed request would have returned. It has the same form as the
-`**Snapshot valid:**` line of a matched G-AIRMET, so you can see which part of a flight window is
-unverified. When the server cannot place the failed snapshot time (including a feed over the
-evaluation limit), for example because the hours that answered do not fix one forecast cycle, the
-line gives only the forecast hour:
+The time is the failed hour's snapshot in the forecast cycle that the other hours answered. It has
+the same form as the `**Snapshot valid:**` line of a matched G-AIRMET, so you can see which part of a
+flight window is unverified. The line gives only the forecast hour in three cases: the hours that
+answered do not fix one forecast cycle; that cycle may already have been replaced (it is 5 h 30 min
+old or more, so the failed request may have been for the next cycle); or the feed is over the
+evaluation limit. The line is then:
 
 ```
 G-AIRMET forecast hour +<N> could not be retrieved (<reason>). This is not an all-clear.

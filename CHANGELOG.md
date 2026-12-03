@@ -7,11 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-`get_aviation_weather` reports each G-AIRMET forecast hour that fails to arrive, but it named that hour only as an offset (`forecast hour +3`) from a forecast cycle the reply never shows. The line now also names the snapshot time the missing hour would have covered, in the same form as a matched advisory's snapshot time.
+`get_aviation_weather` reports each G-AIRMET forecast hour that fails to arrive, but it named that hour only as an offset (`forecast hour +3`) from a forecast cycle the reply never shows. The line now also names that hour's snapshot time in the forecast cycle the other hours answered, in the same form as a matched advisory's snapshot time.
 
 ### Changed
 
-- **A G-AIRMET forecast hour that could not be retrieved now names the snapshot time it would have covered**, for example `G-AIRMET snapshot valid 2026-12-03 06:00Z (forecast hour +3) could not be retrieved …`, so you can see which part of a flight window is unverified. The forecast hour stays in the line. When the server cannot place the failed snapshot time (including a feed over the evaluation limit), for example because the hours that did answer do not fix the forecast cycle, the line gives the forecast hour alone, as before. The line still ends "This is not an all-clear." (`src/utils/aviationHazards.ts`, `src/handlers/aviationWeatherHandler.ts`)
+- **A G-AIRMET forecast hour that could not be retrieved now names its snapshot time in the forecast cycle the other hours answered**, for example `G-AIRMET snapshot valid 2026-12-03 06:00Z (forecast hour +3) could not be retrieved …`, so you can see which part of a flight window is unverified. The forecast hour stays in the line. The line gives the forecast hour alone, as before, when the hours that answered do not fix one forecast cycle, when that cycle may already have been replaced (it is 5 h 30 min old or more, so the failed request may have been for the next cycle), or when the feed is over the evaluation limit. The line still ends "This is not an all-clear." (`src/utils/aviationHazards.ts`, `src/handlers/aviationWeatherHandler.ts`)
 
 ## [1.54.17] - 2026-12-03
 
