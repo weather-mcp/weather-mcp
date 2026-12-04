@@ -372,7 +372,7 @@ Records: NOAA Regional Climate Centers (ACIS)
 
 ---
 
-**Features shown:** `get_historical_weather` — any date range back to 1940, anywhere (Open-Meteo archive) · `include_normals` — 30-year normal high/low with departure from normal, plus the US record high/low for the date and the year it was set (NOAA Regional Climate Centers).
+**Features shown:** `get_historical_weather` — any date from 1940-01-01, up to 366 days per call, anywhere (Open-Meteo archive) · `include_normals` — 30-year normal high/low with departure from normal, plus the US record high/low for the date and the year it was set (NOAA Regional Climate Centers).
 
 <!-- capture-stamp -->
 *Captured 2026-11-28 — raw output is live data and will differ when regenerated (`npm run examples`).*
