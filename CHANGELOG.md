@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A national CAP feed failure names the publisher.** When a national CAP alert feed (India, the Philippines, Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand, Brazil, Argentina) returned an index the server could not read, `get_alerts` said only "Alert feed index has an unexpected shape" (or an XML message about a "CAP document"), without saying which feed. It now names the publisher, for example "PAGASA-DOST alert feed index has an unexpected shape", and an oversized index reads as the same "response too large" message as an oversized download. (`src/services/nationalCap.ts`)
+- **`get_weather_summary` no longer asks NOAA for alerts at a point the country lookup places outside the US.** For coordinates inside the US bounding box but in another country, such as northern Mexico or Toronto, the summary's life-threatening-alert check asked NOAA anyway. NOAA refused, and the server logged a false security warning on every call. The summary now starts its country lookup before that check, waits for it for a moment, and skips NOAA when the lookup names another country. If the lookup is slow or fails, the check runs as before. The alerts section uses the same lookup, so the summary still makes one country lookup. `get_forecast` and `get_current_conditions` on coordinate input are unchanged. (`src/handlers/weatherSummaryHandler.ts`)
 
 ## [1.61.0] - 2026-12-04
 
