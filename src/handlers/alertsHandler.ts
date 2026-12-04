@@ -149,9 +149,17 @@ export async function handleGetAlerts(
   // --- Country routing (D1) ---
   // 1. A country the resolution path already knows (saved location /
   //    geocoded city), or the one `get_weather_summary` resolved and passed
-  //    as `knownCountryCode`. Sources vary in casing; normalize to lowercase once.
-  const known = resolved.country_code || knownCountryCode;
-  let countryCode: string | null = known ? known.toLowerCase() : null;
+  //    as `knownCountryCode`. Sources vary in casing and padding; trim and
+  //    lowercase each candidate once. A blank one (a hand-edited
+  //    `locations.json` can hold `"  "`) counts as absent, so it falls through
+  //    to the reverse lookup and the box fallback exactly as no code does
+  //    (codex-B1).
+  const usableCountry = (code: string | undefined): string | null => {
+    const trimmed = code?.trim().toLowerCase();
+    return trimmed ? trimmed : null;
+  };
+  let countryCode: string | null =
+    usableCountry(resolved.country_code) ?? usableCountry(knownCountryCode);
 
   // 2. Coordinates only: cached country-level reverse lookup. A missing
   //    service (test harnesses) skips this silently; only a *failed* lookup

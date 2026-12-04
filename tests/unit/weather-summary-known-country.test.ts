@@ -18,7 +18,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
-import type { NationalCapResult } from '../../src/types/cap.js';
+import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { JmaService, JmaWarningsResult } from '../../src/services/jma.js';
@@ -263,23 +263,40 @@ interface ParityResult {
   fakes: Fakes;
 }
 
+interface RunOptions {
+  /** What the reverse lookup answers (default `null`, the 200 error-body case). */
+  reverse?: string | null;
+  /** Replaces the empty national CAP fake. */
+  national?: NationalCapService;
+  /** Passed to both tools; absent, `get_alerts` gets `'summary'` and the summary its default. */
+  detail?: string;
+}
+
 async function runBoth(
   place: Place,
   locationArgs: Record<string, unknown>,
   googleKey: boolean,
-  geocoding?: GeocodingService
+  geocoding?: GeocodingService,
+  options: RunOptions = {}
 ): Promise<ParityResult> {
   const fakes = makeFakes(googleKey);
+  if (options.reverse !== undefined) {
+    fakes.nominatim = nominatimAnswering(options.reverse);
+  }
+  if (options.national) {
+    fakes.national = options.national;
+  }
   const store = storeWith(place);
   const geo = geocoding ?? ({ geocode: vi.fn(async () => []) } as unknown as GeocodingService);
+  const summaryDetail = options.detail === undefined ? {} : { detail: options.detail };
 
   const alerts = await handleGetAlerts(
-    { ...locationArgs, detail: 'summary' },
+    { ...locationArgs, detail: options.detail ?? 'summary' },
     fakes.noaa, store, geo, fakes.meteoalarm, fakes.geomet, fakes.nominatim,
     fakes.google, fakes.national, fakes.jma
   );
   const summary = await handleGetWeatherSummary(
-    { ...locationArgs, include: ['alerts'] },
+    { ...locationArgs, ...summaryDetail, include: ['alerts'] },
     fakes.noaa, {} as unknown as OpenMeteoService, {} as unknown as NCEIService,
     store, geo, fakes.meteoalarm, fakes.geomet, fakes.nominatim,
     fakes.google, fakes.national, fakes.jma
@@ -392,6 +409,148 @@ describe('handleGetWeatherSummary alerts, other location sources: parity with ge
     expect(standalone).toContain('Weather Alerts — Colombia');
     expect(summary).toContain('Weather Alerts — Colombia');
     expect(fakes.national.getWarnings).toHaveBeenCalledWith('co');
+    expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(summary).toBe(standalone);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// codex-B1: a blank saved country code is absent. A hand-edited
+// `locations.json` can hold `"  "`; both tools then take the reverse lookup and
+// the box fallback, as main's summary did, never the not-covered answer.
+// ---------------------------------------------------------------------------
+
+const BLANK_CODE = '  ';
+
+describe('handleGetWeatherSummary and get_alerts, saved blank country_code (codex-B1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const BLANK_ROUTES: Array<{
+    title: string;
+    place: Place;
+    reverse: string;
+    marker: string;
+    called: (f: Fakes) => unknown;
+  }> = [
+    { title: 'a US point to NOAA', place: { ...SEATTLE, country_code: BLANK_CODE }, reverse: 'us',
+      marker: '*Data source: NOAA National Weather Service*', called: f => f.noaa.getAlerts },
+    { title: 'Bogotá to Colombia', place: { ...BOGOTA_PLACE, country_code: BLANK_CODE }, reverse: 'co',
+      marker: '# Weather Alerts — Colombia', called: f => f.national.getWarnings }
+  ];
+
+  it.each(BLANK_ROUTES)('routes $title through the reverse lookup on both tools', async (route) => {
+    const { standalone, summary, fakes } = await runBoth(
+      route.place, { location_name: 'place' }, false, undefined, { reverse: route.reverse }
+    );
+
+    // Positive control (G10): the route's own text is present on both sides.
+    expect(standalone).toContain(route.marker);
+    expect(summary).toContain(route.marker);
+    expect(standalone).not.toContain('Weather alerts are not yet available');
+    expect(summary).not.toContain('Weather alerts are not yet available');
+    expect(route.called(fakes)).toHaveBeenCalledTimes(2);
+    // One reverse lookup per tool: the blank code counted as absent on both.
+    expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(2);
+    expect(fakes.nominatim.reverseCountry).toHaveBeenCalledWith(route.place.latitude, route.place.longitude);
+    expect(summary).toBe(standalone);
+  });
+
+  it('routes a padded valid code by that code, with no reverse lookup (control)', async () => {
+    const { standalone, summary, fakes } = await runBoth(
+      { ...BOGOTA_PLACE, country_code: ' co ' }, { location_name: 'place' }, false, undefined, { reverse: 'us' }
+    );
+
+    expect(standalone).toContain('# Weather Alerts — Colombia');
+    expect(summary).toContain('# Weather Alerts — Colombia');
+    expect(fakes.national.getWarnings).toHaveBeenCalledWith('co');
+    expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(summary).toBe(standalone);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// codex-M1: parity with an active warning, where `detail` changes the render.
+// Quiet fixtures render the same at every detail, so a summary that forwarded a
+// different `detail` to its alerts call would pass them (G19 extension).
+// ---------------------------------------------------------------------------
+
+/** An IDEAM warning whose ring covers Bogotá, active at the pinned clock. */
+const BOGOTA_WARNING: NationalCapWarning = {
+  identifier: 'CO-PARITY-1',
+  status: 'Actual',
+  msgType: 'Alert',
+  references: [],
+  event: 'Fixture Flood Warning',
+  severity: 'Severe',
+  urgency: 'Expected',
+  certainty: 'Likely',
+  sent: '2026-12-04T06:00:00+00:00',
+  expires: '2026-12-05T06:00:00+00:00',
+  headline: 'Fixture flood received',
+  description: 'Fixture river rising.',
+  instruction: 'Move to higher ground.',
+  senderName: 'IDEAM',
+  areaDesc: ['Bogota'],
+  polygons: [[[4.0, -75.0], [4.0, -73.5], [5.5, -73.5], [5.5, -75.0], [4.0, -75.0]]],
+  countryCode: 'co'
+};
+
+function nationalWithBogotaWarning(): NationalCapService {
+  return {
+    getWarnings: vi.fn(async () => ({
+      warnings: [BOGOTA_WARNING],
+      unavailableCount: 0,
+      polygonUnavailableCount: 0,
+      indexTrimmed: false
+    } satisfies NationalCapResult))
+  } as unknown as NationalCapService;
+}
+
+const COUNTS_ONLY = 'Counts only at detail="summary".';
+const WARNING_HEADLINE = '**Headline:** Fixture flood received';
+
+describe('handleGetWeatherSummary alerts, active warning: parity with get_alerts at each detail (codex-M1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('renders counts on both sides at the default summary detail', async () => {
+    const { standalone, summary, fakes } = await runBoth(
+      BOGOTA_PLACE, { location_name: 'place' }, false, undefined, { national: nationalWithBogotaWarning() }
+    );
+
+    expect(standalone).toContain('# Weather Alerts — Colombia');
+    expect(standalone).toContain(COUNTS_ONLY);
+    expect(summary).toContain(COUNTS_ONLY);
+    expect(standalone).not.toContain(WARNING_HEADLINE);
+    expect(summary).not.toContain(WARNING_HEADLINE);
+    expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(summary).toBe(standalone);
+  });
+
+  it('renders the warning block on both sides at standard detail', async () => {
+    const { standalone, summary, fakes } = await runBoth(
+      BOGOTA_PLACE, { location_name: 'place' }, false, undefined,
+      { national: nationalWithBogotaWarning(), detail: 'standard' }
+    );
+
+    expect(standalone).toContain('# Weather Alerts — Colombia');
+    expect(standalone).toContain(WARNING_HEADLINE);
+    expect(summary).toContain(WARNING_HEADLINE);
+    expect(standalone).not.toContain(COUNTS_ONLY);
+    expect(summary).not.toContain(COUNTS_ONLY);
     expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
     expect(summary).toBe(standalone);
   });

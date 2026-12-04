@@ -192,8 +192,9 @@ describe('Mexico — failed reverse lookup inside the US box (R2)', () => {
   it('routes a known MX at Monterrey to SMN-CONAGUA, not NOAA, when the national service is wired', async () => {
     const national = makeNationalFake(result([], 0, false));
     const noaa = makeNoaaFake();
+    const nominatim = failingNominatim();
     const text = await callAlerts(MONTERREY, {
-      nominatim: failingNominatim(),
+      nominatim,
       national,
       noaa,
       knownCountryCode: 'MX'
@@ -201,6 +202,7 @@ describe('Mexico — failed reverse lookup inside the US box (R2)', () => {
 
     expect(national.getWarnings).toHaveBeenCalledWith('mx');
     expect(noaa.getAlerts).not.toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
     expect(text).toContain('# Weather Alerts — Mexico');
   });
 
@@ -408,8 +410,9 @@ describe('Mexico — no-country reverse answer inside the US box (diff review D3
   it('routes a known MX at Monterrey to SMN-CONAGUA, not NOAA, when the lookup answers null', async () => {
     const national = makeNationalFake(result([], 0, false));
     const noaa = makeNoaaFake();
+    const nominatim = nominatimAnswering(null);
     const text = await callAlerts(MONTERREY, {
-      nominatim: nominatimAnswering(null),
+      nominatim,
       national,
       noaa,
       knownCountryCode: 'MX'
@@ -417,6 +420,7 @@ describe('Mexico — no-country reverse answer inside the US box (diff review D3
 
     expect(national.getWarnings).toHaveBeenCalledWith('mx');
     expect(noaa.getAlerts).not.toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
     expect(text).toContain('# Weather Alerts — Mexico');
   });
 

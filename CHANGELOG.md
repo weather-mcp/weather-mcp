@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`get_weather_summary` routes alerts by a saved or geocoded location's country, as `get_alerts` does.** The summary's alerts section looked up the country again from the coordinates and used the saved country only when that lookup failed. When the lookup answered "no country" without failing, a saved point in Colombia, Saudi Arabia, New Zealand, Brazil, Indonesia, Japan or Europe went to the Google fallback or the not-covered sentence instead of its national service. The summary now uses the known country first, so both tools use the same alert provider for the same location, with one lookup fewer. Coordinates-only requests are unchanged.
+- **`get_weather_summary` routes alerts by a saved or geocoded location's country, as `get_alerts` does.** The summary's alerts section looked up the country again from the coordinates and used the saved country only when that lookup failed. When the lookup answered "no country" without failing, a saved point in Colombia, Saudi Arabia, New Zealand, Brazil, Indonesia, Japan or Europe went to the Google fallback or the not-covered sentence instead of its national service. The summary now uses the known country first, so both tools use the same alert provider for the same location, with one lookup fewer. Coordinates-only requests are unchanged. A saved location whose country code is blank (a hand-edited file) is now treated as having no country in both tools, so its alerts are routed from the coordinates rather than reported as not covered.
 
 ## [1.60.4] - 2026-12-04
 
