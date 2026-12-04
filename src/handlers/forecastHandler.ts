@@ -11,7 +11,7 @@ import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
-import type { GridpointProperties, GridpointDataSeries, PointsResponse } from '../types/noaa.js';
+import type { GridpointProperties, GridpointDataSeries, GridpointResponse, PointsResponse } from '../types/noaa.js';
 import {
   validateForecastDays,
   validateGranularity,
@@ -47,9 +47,10 @@ import {
   formatTemperatureFromC,
   formatWindFromMps,
   formatPrecipFromMm,
+  precipitationDisplayValue,
 } from '../utils/unitFormat.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
-import { maxOverlapping, GRIDPOINT_MAX_ENTRIES } from '../utils/gridpointSeries.js';
+import { maxOverlapping, GRIDPOINT_MAX_ENTRIES, allocatePeriodPrecipitationMm } from '../utils/gridpointSeries.js';
 import {
   extractSnowfallForecast,
   extractIceAccumulation,
@@ -407,7 +408,10 @@ export async function handleGetForecast(
   thermalStress?: boolean,
   // Twelfth and trailing (G93): only the `get_forecast` dispatch passes it, so the
   // summary never fetches the CPC page. Without it the seasonal section has no ENSO line.
-  cpcService?: CpcService
+  cpcService?: CpcService,
+  // Thirteenth and trailing (G93): only the `get_forecast` dispatch passes `true`; the
+  // summary passes nine positionals, so the per-period amount line never reaches it.
+  periodPrecipitation?: boolean
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the seasonal guards and before any
   // request, the location lookup included.
@@ -695,7 +699,8 @@ export async function handleGetForecast(
             acisService,
             sharedPointsPromise,
             thermalStress,
-            handoff?.markCore
+            handoff?.markCore,
+            periodPrecipitation
           );
         } catch (error) {
           // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
@@ -938,6 +943,11 @@ async function formatMinutelyNowcast(
   return { content: [{ type: 'text', text: output }] };
 }
 
+/** The settled gridpoint read `formatNOAAForecast` shares across its sections. */
+type GridpointRead =
+  | { ok: true; data: GridpointResponse }
+  | { ok: false };
+
 /**
  * Format NOAA forecast data for display
  */
@@ -962,7 +972,9 @@ async function formatNOAAForecast(
   // Per-day heat-stress and frostbite lines; `get_weather_summary` never passes it.
   thermalStress?: boolean,
   // The handoff's core instant (design §2); absent, this is the old path.
-  onCore?: () => void
+  onCore?: () => void,
+  // Per-period liquid precipitation amounts on the daily path; the summary never passes it.
+  periodPrecipitation?: boolean
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const noaaUnits = noaaUnitsParam(prefs);
   // Fetch point data once. It yields both the timezone AND the grid coordinates,
@@ -1017,6 +1029,32 @@ async function formatNOAAForecast(
       )
     : new Map<string, string>();
   const thermalDatesRendered = new Set<string>();
+
+  // One gridpoint read for the period amounts, the severe section and the winter
+  // section (the same cached key the thermal resolver read above). Settled here and
+  // never rethrown: a failure must not reach the caller's catch, which would turn it
+  // into a false Open-Meteo fallback. A falsy body counts as a failure. The helper
+  // holds the only service call, so the winter section can repeat it below.
+  const readGridpoint = async (): Promise<GridpointRead> => {
+    try {
+      const data = await noaaService.getGridpointData(gridId, gridX, gridY, 0);
+      return data ? { ok: true, data } : { ok: false };
+    } catch {
+      return { ok: false };
+    }
+  };
+  const gridpointRead = await readGridpoint();
+
+  // Garnish: liquid amount per rendered daily period, mapped by index. The
+  // allocator is total; the catch is defense in depth for the outer catch above.
+  let amounts: (number | null)[] = [];
+  if (periodPrecipitation && granularity === 'daily' && gridpointRead.ok) {
+    try {
+      amounts = allocatePeriodPrecipitationMm(gridpointRead.data.properties?.quantitativePrecipitation, periods);
+    } catch {
+      amounts = [];
+    }
+  }
 
   // Format the forecast for display
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
@@ -1093,7 +1131,7 @@ async function formatNOAAForecast(
   // handles a "Tonight"-first response cleanly).
   const astronomyDatesRendered = new Set<string>();
 
-  for (const period of periods) {
+  for (const [periodIndex, period] of periods.entries()) {
     // For hourly forecasts, use the start time as the header since period names are empty
     const periodHeader = granularity === 'hourly' && !period.name
       ? formatInTimezone(period.startTime, timezone, 'short', prefs.timeFormat)
@@ -1110,6 +1148,13 @@ async function formatNOAAForecast(
     // Add precipitation probability if requested and available
     if (include_precipitation_probability && period.probabilityOfPrecipitation?.value !== null && period.probabilityOfPrecipitation?.value !== undefined) {
       output += `**Precipitation Chance:** ${period.probabilityOfPrecipitation.value}%\n`;
+    }
+
+    // NWS liquid amount (QPF) for the period. Gated on the number the reader sees, so a
+    // period that displays as zero gets no line; no line never means "no rain".
+    const periodMm = amounts[periodIndex] ?? null;
+    if (periodMm !== null && precipitationDisplayValue(periodMm, prefs) > 0) {
+      output += `**Precipitation:** ${formatPrecipFromMm(periodMm, prefs)}\n`;
     }
 
     output += `**Wind:** ${period.windSpeed} ${period.windDirection}\n`;
@@ -1165,48 +1210,54 @@ async function formatNOAAForecast(
   output += `---\n`;
   output += `*Data source: NOAA National Weather Service (US)*\n`;
 
-  // Fetch gridpoint data once for both severe weather and winter weather
-  let gridpointData: Awaited<ReturnType<typeof noaaService.getGridpointDataByCoordinates>> | null = null;
-
   // Add severe weather probabilities if requested
   if (include_severe_weather) {
-    try {
-      gridpointData = await noaaService.getGridpointData(gridId, gridX, gridY, 0);
-      const severeWeatherSection = formatSevereWeather(gridpointData.properties);
-      if (severeWeatherSection) {
-        output += `\n${severeWeatherSection}`;
+    let severeWeatherSection: string | null = null;
+    let severeFailed = !gridpointRead.ok;
+    if (gridpointRead.ok) {
+      try {
+        severeWeatherSection = formatSevereWeather(gridpointRead.data.properties);
+      } catch {
+        severeFailed = true;
       }
-    } catch {
+    }
+    if (severeFailed) {
       // If severe weather data is unavailable, just note it without failing the whole request
       output += `\n*Note: Severe weather probability data could not be retrieved right now; try again later.*\n`;
+    } else if (severeWeatherSection) {
+      output += `\n${severeWeatherSection}`;
     }
   }
 
-  // Add winter weather (snowfall/ice) if available
-  try {
-    // Fetch gridpoint data if we haven't already
-    if (!gridpointData) {
-      gridpointData = await noaaService.getGridpointData(gridId, gridX, gridY, 0);
+  // Add winter weather (snowfall/ice) if available. After a failed read with the
+  // severe section on, winter reads once more, as it did before the shared read:
+  // the service caches successes only, so the retry can recover snow or ice the
+  // severe note already gave up on (codex-R1). Severe off, a failed read stays one read.
+  const winterRead = gridpointRead.ok || !include_severe_weather
+    ? gridpointRead
+    : await readGridpoint();
+  if (winterRead.ok) {
+    const gridpointData = winterRead.data;
+    try {
+      // Calculate time range for forecast period
+      const now = new Date();
+      const endTime = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+
+      // Extract snowfall and ice accumulation
+      const snowfall = extractSnowfallForecast(gridpointData.properties, now, endTime, timezone);
+      const ice = extractIceAccumulation(gridpointData.properties, now, endTime, timezone);
+
+      const winterData = {
+        snowfallAmount: snowfall,
+        iceAccumulation: ice
+      };
+
+      if (hasWinterWeather(winterData)) {
+        output += formatSnowData(winterData, prefs);
+      }
+    } catch {
+      // Winter weather data is optional, silently skip if unavailable
     }
-
-    // Calculate time range for forecast period
-    const now = new Date();
-    const endTime = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-
-    // Extract snowfall and ice accumulation
-    const snowfall = extractSnowfallForecast(gridpointData.properties, now, endTime, timezone);
-    const ice = extractIceAccumulation(gridpointData.properties, now, endTime, timezone);
-
-    const winterData = {
-      snowfallAmount: snowfall,
-      iceAccumulation: ice
-    };
-
-    if (hasWinterWeather(winterData)) {
-      output += formatSnowData(winterData, prefs);
-    }
-  } catch {
-    // Winter weather data is optional, silently skip if unavailable
   }
 
   // Add climate normals if requested and for daily forecasts only
