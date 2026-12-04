@@ -3,7 +3,7 @@
  * Provides runtime type checking and sanitization
  */
 
-import { FormatConstants } from '../config/displayThresholds.js';
+import { ApiConstants, FormatConstants } from '../config/displayThresholds.js';
 import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
 import { CallerInputError } from '../errors/ApiError.js';
 
@@ -179,42 +179,123 @@ export function validateBoolean(value: unknown, name: string): boolean {
   return value;
 }
 
+/** Matches the YYYY-MM-DD form and captures year, month and day. */
+const DATE_STRING_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Milliseconds since the epoch of UTC midnight on a YYYY-MM-DD date, or undefined when the
+ * string is not that form or names a day the month does not have. All three parts go to
+ * setUTCFullYear, which takes the year as written: Date.UTC would map 0-99 onto 19xx.
+ * Never a parse by `new Date(string)`.
+ */
+function utcDayMs(value: string): number | undefined {
+  const parts = DATE_STRING_PATTERN.exec(value);
+  if (!parts) return undefined;
+  const year = Number(parts[1]);
+  const month = Number(parts[2]);
+  const day = Number(parts[3]);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return undefined;
+  }
+  return date.getTime();
+}
+
 /**
  * Validate a calendar date written as YYYY-MM-DD
  *
  * The form is checked by pattern and then by a UTC round-trip, so a day the month
- * does not have (2024-02-30) is refused and never rolled into the next month.
- * Years below 1000 are refused: Date.UTC maps a two-digit year onto 19xx, and no
- * source answers a date that early. The string is returned as given: no coercion.
+ * does not have (2024-02-30) is refused and never rolled into the next month. The two
+ * failures have their own messages. The year is taken as written (0000-9999), so no
+ * year floor applies here: the 1940 floor for get_historical_weather lives in
+ * validateHistoricalDateRange. The string is returned as given: no coercion.
  * @param value - Value to validate
  * @param name - Parameter name for error messages
  * @returns Validated date string
- * @throws {Error} If value is invalid
+ * @throws {Error} If value is not a string
+ * @throws {CallerInputError} If value is not the YYYY-MM-DD form or not a calendar date
  */
 export function validateDateString(value: unknown, name: string): string {
   if (typeof value !== 'string') {
     throw new Error(`Invalid ${name}: must be a string, received ${typeof value}`);
   }
 
-  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (parts) {
-    const year = Number(parts[1]);
-    const month = Number(parts[2]);
-    const day = Number(parts[3]);
-    const date = new Date(Date.UTC(year, month - 1, day));
-    if (
-      year >= 1000 &&
-      date.getUTCFullYear() === year &&
-      date.getUTCMonth() === month - 1 &&
-      date.getUTCDate() === day
-    ) {
-      return value;
-    }
+  if (!DATE_STRING_PATTERN.test(value)) {
+    throw new CallerInputError(
+      `Invalid ${name}: "${quoteCallerValue(value)}" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).`
+    );
   }
 
-  throw new CallerInputError(
-    `Invalid ${name}: "${quoteCallerValue(value)}" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).`
-  );
+  if (utcDayMs(value) === undefined) {
+    throw new CallerInputError(
+      `Invalid ${name}: "${quoteCallerValue(value)}" is not a valid YYYY-MM-DD calendar date.`
+    );
+  }
+
+  return value;
+}
+
+/**
+ * The get_historical_weather date contract. First failure wins:
+ * 1. each date is a YYYY-MM-DD calendar date (validateDateString);
+ * 2. start_date is not before ApiConstants.historicalEarliestDate;
+ * 3. start_date is not after end_date;
+ * 4. neither date is after `now` (UTC midnight of the date against the instant);
+ * 5. the range, both ends included, is at most ApiConstants.historicalMaxSpanDays.
+ * Steps 2 and 3 compare the strings: after step 1 both are NNNN-NN-NN, so lexical
+ * order is date order.
+ * @param start - Caller's start_date
+ * @param end - Caller's end_date
+ * @param now - The instant the future check reads
+ * @returns The two dates, unchanged
+ * @throws {CallerInputError} For a format, calendar, before-floor or over-span refusal
+ * @throws {Error} For a non-string date, a reversed range or a future date
+ */
+export function validateHistoricalDateRange(
+  start: unknown,
+  end: unknown,
+  now: Date
+): { start_date: string; end_date: string } {
+  const start_date = validateDateString(start, 'start_date');
+  const end_date = validateDateString(end, 'end_date');
+
+  const earliest = ApiConstants.historicalEarliestDate;
+  if (start_date < earliest) {
+    throw new CallerInputError(
+      `Invalid start_date: "${quoteCallerValue(start_date)}" is before ${earliest}, the earliest date get_historical_weather covers.`
+    );
+  }
+
+  if (start_date > end_date) {
+    throw new Error('Invalid date range: start_date must be before or equal to end_date');
+  }
+
+  // Both are calendar dates after step 1, so utcDayMs is defined for each.
+  const startMs = utcDayMs(start_date) as number;
+  const endMs = utcDayMs(end_date) as number;
+  const today = now.toISOString().split('T')[0];
+  if (startMs > now.getTime()) {
+    throw new Error(`Start date (${start_date}) cannot be in the future. Current date is ${today}.`);
+  }
+  if (endMs > now.getTime()) {
+    throw new Error(`End date (${end_date}) cannot be in the future. Current date is ${today}.`);
+  }
+
+  const maxDays = ApiConstants.historicalMaxSpanDays;
+  const days = (endMs - startMs) / 86_400_000 + 1;
+  if (days > maxDays) {
+    throw new CallerInputError(
+      `Invalid date range: ${quoteCallerValue(start_date)} to ${quoteCallerValue(end_date)} is ${days} days; ` +
+        `get_historical_weather returns at most ${maxDays} days per call. Split the range into calls of a year or less.`
+    );
+  }
+
+  return { start_date, end_date };
 }
 
 /**
@@ -361,10 +442,11 @@ export function validateStationId(value: unknown): string | undefined {
 /**
  * Validate historical weather parameters
  * @param args - Arguments object
+ * @param now - The instant the date contract's future check reads (default: the current time)
  * @returns Validated parameters
  * @throws {Error} If parameters are invalid
  */
-export function validateHistoricalWeatherParams(args: unknown): {
+export function validateHistoricalWeatherParams(args: unknown, now: Date = new Date()): {
   latitude: number;
   longitude: number;
   start_date: string;
@@ -380,13 +462,8 @@ export function validateHistoricalWeatherParams(args: unknown): {
   validateLatitude(latitude);
   validateLongitude(longitude);
 
-  const validatedStartDate = validateDateString(start_date, 'start_date');
-  const validatedEndDate = validateDateString(end_date, 'end_date');
-
-  // Ensure start_date is before end_date
-  if (new Date(validatedStartDate) > new Date(validatedEndDate)) {
-    throw new Error('Invalid date range: start_date must be before or equal to end_date');
-  }
+  const { start_date: validatedStartDate, end_date: validatedEndDate } =
+    validateHistoricalDateRange(start_date, end_date, now);
 
   const result: {
     latitude: number;
