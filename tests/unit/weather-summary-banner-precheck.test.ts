@@ -474,4 +474,85 @@ describe('get_weather_summary: other countries inside the banner boxes', () => {
     expect(sectionFetches(fakes)).toHaveLength(1);
     expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
   });
+
+  it('Tortola, lookup answers vg: no banner fetch (the territory box admits it, the code vetoes it)', async () => {
+    const fakes = makeFakes(async () => 'vg', reject400);
+    await callSummary({ latitude: 18.4207, longitude: -64.6399, include: ['alerts'] }, fakes, true);
+    expect(bannerFetches(fakes)).toHaveLength(0);
+    expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('get_weather_summary: a malformed country answer never vetoes the banner', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(PINNED_NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const WARNING = async () => ({
+    type: 'FeatureCollection',
+    features: [{ properties: TORNADO_WARNING }],
+  });
+
+  it("El Paso, ' US ' inside the head start: one banner fetch, the NOAA section renders", async () => {
+    const fakes = makeFakes(async () => ' US ', WARNING);
+    const text = textOf(await callSummary({ ...EL_PASO, include: ['alerts'] }, fakes, true));
+    expect(bannerFetches(fakes)).toHaveLength(1);
+    expect(sectionFetches(fakes)).toHaveLength(1);
+    expect(text.startsWith(BANNER_FIRST_LINE)).toBe(true);
+    expect(alertsSection(text)).toContain('*Data source: NOAA National Weather Service*');
+  });
+
+  it("El Paso, ' US ' after the head start: one banner fetch, the NOAA section renders", async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(PINNED_NOW);
+    const fakes = makeFakes(
+      () => new Promise<string | null>((resolve) => setTimeout(() => resolve(' US '), 1600)),
+      WARNING
+    );
+    const pending = callSummary({ ...EL_PASO, include: ['alerts'] }, fakes, true);
+    await vi.advanceTimersByTimeAsync(1600);
+    const text = textOf(await pending);
+    expect(bannerFetches(fakes)).toHaveLength(1);
+    expect(sectionFetches(fakes)).toHaveLength(1);
+    expect(text.startsWith(BANNER_FIRST_LINE)).toBe(true);
+    expect(alertsSection(text)).toContain('*Data source: NOAA National Weather Service*');
+  });
+
+  it("El Paso, '  ': the banner fetches, the section takes the NOAA route on geography", async () => {
+    const fakes = makeFakes(async () => '  ', WARNING);
+    const text = textOf(await callSummary({ ...EL_PASO, include: ['alerts'] }, fakes, true));
+    expect(bannerFetches(fakes)).toHaveLength(1);
+    expect(sectionFetches(fakes)).toHaveLength(1);
+    expect(text.startsWith(BANNER_FIRST_LINE)).toBe(true);
+    expect(alertsSection(text)).toContain('*Data source: NOAA National Weather Service*');
+  });
+});
+
+describe('get_weather_summary: the head start ends at 1,500 ms (literals, not the constant)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(PINNED_NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('mx at 1501 ms: the banner NOAA fetch has already started at 1500 ms', async () => {
+    const fakes = makeFakes(
+      () => new Promise<string | null>((resolve) => setTimeout(() => resolve('mx'), 1501)),
+      reject400
+    );
+    const pending = callSummary({ ...MONTERREY, include: ['alerts'] }, fakes, true);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(bannerFetches(fakes)).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bannerFetches(fakes)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    const text = textOf(await pending);
+    expect(alertsSection(text)).toContain('Weather Alerts — Mexico');
+  });
 });

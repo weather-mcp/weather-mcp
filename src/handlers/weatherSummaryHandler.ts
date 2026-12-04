@@ -264,7 +264,8 @@ export async function handleGetWeatherSummary(
   //
   // The banner waits at most `BANNER_COUNTRY_HEAD_START_MS` (capped by the
   // budget's remainder) and never serialises behind a hanging lookup (G200):
-  // a pending, `null` or failed lookup keeps today's geography. The outcome is
+  // a pending, `null` or failed lookup keeps today's geography. Only a
+  // well-formed code may veto the banner (positive-assertion-only). The outcome is
   // a handled promise that never rejects, and logs nothing here; the alerts
   // section awaits the same promise and rethrows the same error, so its own
   // `Reverse country lookup failed` warn is the one log line (G185).
@@ -280,8 +281,9 @@ export async function handleGetWeatherSummary(
     const lookupService = nominatimService;
     countryLookup = (async (): Promise<CountryLookupOutcome> => {
       try {
-        const code = await lookupService.reverseCountry(resolved.latitude, resolved.longitude);
-        return code === null ? { kind: 'none' } : { kind: 'code', code };
+        const answer = await lookupService.reverseCountry(resolved.latitude, resolved.longitude);
+        const code = typeof answer === 'string' ? answer.trim().toLowerCase() : '';
+        return /^[a-z]{2}$/.test(code) ? { kind: 'code', code } : { kind: 'none' };
       } catch (error) {
         return { kind: 'failed', error };
       }
