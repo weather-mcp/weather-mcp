@@ -35,9 +35,10 @@ interface Point {
   lon: number;
 }
 
-// Measured 2026-12-04, Nominatim /reverse?format=jsonv2&zoom=3 (design plan § Problem).
-const BAARLE_BE: Point = { lat: 51.4417, lon: 4.9256 };
-const BAARLE_NL: Point = { lat: 51.4450, lon: 4.9320 };
+// Measured 2026-12-04, Nominatim /reverse?format=jsonv2&zoom=3: one 2 dp cell (51.44, 4.93),
+// two countries, so the old 2 dp key gave the second point the first point's answer.
+const BAARLE_BE: Point = { lat: 51.4380, lon: 4.9280 };
+const BAARLE_NL: Point = { lat: 51.4390, lon: 4.9310 };
 
 // SYNTHETIC pair, not a live border: it tests key granularity only. Both points are
 // 51.442, 4.926 at 3 dp and 51.44, 4.93 at 2 dp, and they differ at 4 dp.
@@ -48,6 +49,7 @@ const SYNTH_NL: Point = { lat: 51.4421, lon: 4.9259 };
 const ANSWERS: Array<{ at: Point; code: string }> = [
   { at: BAARLE_BE, code: 'be' },
   { at: BAARLE_NL, code: 'nl' },
+  { at: SYNTH_BE, code: 'be' },
   { at: SYNTH_NL, code: 'nl' },
   { at: { lat: 48.1372, lon: 11.5755 }, code: 'de' },
   { at: { lat: 0, lon: 10 }, code: 'gq' }
