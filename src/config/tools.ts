@@ -391,7 +391,12 @@ export const PRESETS = TOOL_PRESETS;
  * get_marine_conditions' modelled tide and sea surface temperature clause
  * (plan-marine-modelled-tide-sst): basic 14,634 and standard 23,385 unchanged (neither
  * preset carries the tool), full 37,118 (`all` the same). Budgets unchanged: `full` keeps
- * 882 bytes of headroom under 38,000.
+ * 882 bytes of headroom under 38,000. Re-measured 2026-12-04 on the built dist with
+ * get_river_conditions' radius declaring no default and listing the per-path defaults
+ * (plan-river-radius-schema-default), against main at v1.61.2 (basic 14,651, standard
+ * 23,475, full 37,208): basic 14,651 and standard 23,475 unchanged (neither preset carries
+ * the tool), full 37,193 (`all` the same, 15 bytes shorter). Budgets unchanged: `full`
+ * keeps 807 bytes of headroom under 38,000.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
