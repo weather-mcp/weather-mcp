@@ -8331,6 +8331,10 @@ under `tests/unit/` still hold literals (mostly U+202F / U+00A0 in a `/[  ]/` ti
 normaliser; also `buoy-obs`, `tides`, `spc-outlook`, `forecast-discussion`). They pass, since a
 literal matches itself; convert each when the file is next touched.
 
+**Again 2026-12-04** (national-cap-india-html-index T1, `768e186`, fixed before commit): the Write and Edit tools
+turned `\uFEFF` into a literal BOM twice, once in `isHtmlIndexBody` and once in a test row. Rewritten through a
+Python script that writes the escape; the widened grep is clean on both files.
+
 **Status:** active, extended 2026-12-03. Lint candidate: the Verify grep as a `check-doc-versions.sh` step or an ESLint
 `no-irregular-whitespace` setting with `skipRegExps: false`.
 
@@ -8740,6 +8744,12 @@ live sweep, which saved real bodies as fixtures, caught it.
 Where the probe is all there is, accept both spellings of a flag (`=== 1 || === '1'`) and pin each with a test.
 A probe report states types only when it quotes the raw JSON. Related: [G48] (a fixture value the live source
 never produces), [G72] (verify documented shapes live), [G4].
+
+**Again 2026-12-04, at plan time** (national-cap-india-html-index): the design described SACHET's HTML page by its
+"page title text", and the impl plan turned that into a `<title>` element. The live page has none; the heading is a
+`<div class="titleWithLine">`. The plan review caught it by reading a saved capture (codex-R1) before any code. The
+fingerprint was then built from a fresh capture (T1 step 0, `768e186`). The same rule holds for markup: name the
+element as captured, never as described.
 
 ---
 
