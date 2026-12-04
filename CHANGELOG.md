@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A Canadian or Google alert with a malformed field still shows.** When an Environment Canada alert's type, or a Google alert's safety recommendations, arrived with an unexpected data type, the whole `get_alerts` answer (and the summary's alerts section) failed with an error. The alert now renders without that one field. A saved location whose country code is blank now reads "Weather alerts are not yet available for this location." instead of ending in "for .".
-- **Saved-location examples stay copyable for any alias.** An alias containing a backtick, a quote or a backslash could break the usage-example code blocks and headings in `save_location`, `list_saved_locations`, `get_saved_location` and `remove_saved_location`. Such an alias now appears in the examples as a quoted literal you can paste back as is, inside a block it cannot close, and its heading stays on one line. Aliases made of ordinary characters render exactly as before.
+- **Saved-location examples stay copyable for any alias.** An alias containing a backtick, a quote or a backslash could break the usage-example code blocks and headings in `save_location`, `list_saved_locations`, `get_saved_location` and `remove_saved_location`. Such an alias now appears in the examples as a quoted literal you can paste back as is, inside a block it cannot close, and its heading stays on one line. Aliases made of ordinary characters render exactly as before. A key edited by hand into a form no tool call can name (capital letters, or spaces around it) no longer gets a copyable call: before, the suggested `remove_saved_location` call could remove a different entry with the lowercase name.
 
 ### Changed
 

@@ -97,6 +97,16 @@ function isPlainAlias(alias: string): boolean {
 }
 
 /**
+ * A stored key is addressable when a tool call can name it: every tool lowercases and trims its
+ * alias argument before the lookup, so only a key that survives that unchanged is the one the call
+ * reaches. A hand-edited `Home` or `A`B` is not: a call naming it reaches `home` or `a`b`, a
+ * different record or none. A runnable call is rendered for an addressable key only.
+ */
+function isAddressableAlias(alias: string): boolean {
+  return alias === alias.toLowerCase().trim();
+}
+
+/**
  * The alias as the JSON string literal a caller passes back (`JSON.parse` of it is the alias).
  * `JSON.stringify` escapes `"`, `\` and C0 controls but leaves C1, zero-width and bidi
  * characters raw, so each of those is written as a lowercase `\uXXXX` escape too: the literal
@@ -646,7 +656,12 @@ export async function handleListSavedLocations(
     if (defect) {
       malformed.add(alias);
       const remedy = isRemoteCaller() ? `or ${REMOTE_REPAIR_REMEDY}.\n\n` : `or repair it in the file below.\n\n`;
-      if (isPlainAlias(alias)) {
+      if (!isAddressableAlias(alias)) {
+        // A call naming this key would reach a different record (or none), so none is offered.
+        output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
+          `Its name cannot be given in a tool call, so ` +
+          (isRemoteCaller() ? `${REMOTE_REPAIR_REMEDY}.\n\n` : `repair or remove it in the file below.\n\n`);
+      } else if (isPlainAlias(alias)) {
         output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
           `Remove it with \`remove_saved_location(alias="${alias.replace(/[`\r\n]/g, '')}")\` ` +
           remedy;
@@ -699,7 +714,8 @@ export async function handleListSavedLocations(
     output += `\n`;
   }
 
-  const healthy = aliases.filter(a => !malformed.has(a));
+  // Examples name only keys a call can reach (isAddressableAlias).
+  const healthy = aliases.filter(a => !malformed.has(a) && isAddressableAlias(a));
   output += `---\n\n`;
   if (healthy.length > 0) {
     output += `**Usage Examples:**\n\n`;

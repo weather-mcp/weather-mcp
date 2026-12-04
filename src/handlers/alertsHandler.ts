@@ -1232,8 +1232,10 @@ const GEOMET_TYPE_ORDER: Record<string, number> = {
 
 // `alert_type` arrives from a 200 body with whatever JSON type the upstream sent (G197):
 // a non-string reads as absent (rank 4, the default emoji), and the alert still renders.
+// Own-key lookup (G117): `constructor` or `__proto__` would otherwise read an inherited member.
 function geoMetTypeRank(alertType: unknown): number {
-  return GEOMET_TYPE_ORDER[typeof alertType === 'string' ? alertType.toLowerCase() : ''] ?? 4;
+  const key = typeof alertType === 'string' ? alertType.toLowerCase() : '';
+  return Object.hasOwn(GEOMET_TYPE_ORDER, key) ? GEOMET_TYPE_ORDER[key] : 4;
 }
 
 function geoMetTypeEmoji(alertType: unknown): string {

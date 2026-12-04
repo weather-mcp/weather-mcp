@@ -187,6 +187,64 @@ describe('GeoMet alert_type that is not a string', () => {
 });
 
 // ---------------------------------------------------------------------------
+// 2a' — GeoMet alert_type naming an Object.prototype member (diff review C2, G117)
+// ---------------------------------------------------------------------------
+
+/**
+ * Ten newer alerts whose type names an inherited member, then one older valid warning. An
+ * inherited rank would sort the warning past the standard cap of ten; an own-key lookup ranks
+ * the ten at 4 and the warning first.
+ */
+function inheritedTypeFeatures(alertType: string): GeoMetAlertFeature[] {
+  const features: GeoMetAlertFeature[] = [];
+  for (let i = 0; i < 10; i++) {
+    features.push({
+      type: 'Feature',
+      properties: {
+        alert_type: alertType,
+        alert_name_en: `Unknown type ${i}`,
+        publication_datetime: `2026-12-03T${String(12 + i).padStart(2, '0')}:00:00Z`,
+        alert_text_en: `Text of unknown type ${i}.`
+      }
+    });
+  }
+  features.push({
+    type: 'Feature',
+    properties: {
+      alert_type: 'warning',
+      alert_name_en: 'Snowfall warning',
+      publication_datetime: '2026-12-03T01:00:00Z',
+      alert_text_en: 'Text of Snowfall warning.'
+    }
+  });
+  return features;
+}
+
+describe('GeoMet alert_type naming an inherited object member', () => {
+  for (const alertType of ['constructor', '__proto__']) {
+    it(`"${alertType}" ranks as unknown, so the older warning renders first at detail "standard"`, async () => {
+      const text = textOf(
+        await handleGetAlerts(
+          { ...TORONTO, detail: 'standard' },
+          noaaFake(),
+          emptyStore,
+          emptyGeocoding,
+          undefined,
+          geoMetFake(inheritedTypeFeatures(alertType)),
+          nominatimFake('ca')
+        )
+      );
+      const lines = text.split('\n');
+      expect(text).toContain('**11 active alerts found**');
+      const warningIndex = lines.indexOf('🔶 **Snowfall warning** (warning)');
+      expect(warningIndex).toBeGreaterThan(-1);
+      const firstUnknown = lines.findIndex((l) => l.includes('**Unknown type '));
+      expect(firstUnknown).toBeGreaterThan(warningIndex);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // 2b — Google safetyRecommendations of the wrong JSON type
 // ---------------------------------------------------------------------------
 

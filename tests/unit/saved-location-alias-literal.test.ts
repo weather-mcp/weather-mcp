@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -28,6 +28,7 @@ import {
 import { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import { UNSAFE_TEXT_CHAR_CLASS } from '../../src/utils/upstreamText.js';
+import { runWithCallerAudience } from '../../src/utils/callerAudience.js';
 
 const TS = '2026-01-01T00:00:00.000Z';
 
@@ -311,5 +312,103 @@ describe('save_location refuses an unsafe alias (T3)', () => {
     ).rejects.toThrow(MESSAGE);
     expect(textOf(await handleRemoveSavedLocation({ alias: 'two\nlines' }, store)))
       .toContain('Successfully removed');
+  });
+});
+
+/**
+ * Diff review C1. Every tool lowercases and trims its alias argument, so a call naming a stored
+ * key that does not survive that reaches a different record. A malformed `A`B` beside a healthy
+ * `a`b` must not be offered a remove call that deletes `a`b`; a list example must not name `Home`
+ * when the call would read `home`.
+ */
+describe('a stored key a tool call cannot name gets no runnable call (C1)', () => {
+  const COLLISIONS: ReadonlyArray<{ bad: string; good: string }> = [
+    { bad: 'A`B', good: 'a`b' },
+    { bad: 'Home', good: 'home' },
+    { bad: ' home', good: 'home' },
+  ];
+
+  function keysOnDisk(): string[] {
+    return Object.keys(JSON.parse(readFileSync(storePath, 'utf8')) as Record<string, unknown>).sort();
+  }
+
+  /** Every `remove_saved_location(alias=...)` literal in the text, parsed. */
+  function removeLiterals(text: string): unknown[] {
+    return [...text.matchAll(/remove_saved_location\(alias=("(?:[^"\\]|\\.)*")\)/g)].map((m) =>
+      JSON.parse(m[1])
+    );
+  }
+
+  for (const { bad, good } of COLLISIONS) {
+    const label = `${JSON.stringify(bad)} beside ${JSON.stringify(good)}`;
+
+    it(`malformed ${label}: no remove call, and running every one listed leaves the healthy key`, async () => {
+      const store = writeStore({ [bad]: { ...validEntry(), latitude: 'invalid' }, [good]: validEntry() });
+      const text = textOf(await handleListSavedLocations(store));
+      // A plain key keeps its code-span heading, which assertContained reserves for identifiers.
+      if (bad.includes('`')) {
+        assertContained(text);
+      }
+      expect(text).toContain(
+        'Its name cannot be given in a tool call, so repair or remove it in the file below.\n\n'
+      );
+      expect(removeLiterals(text)).toEqual([]);
+      for (const alias of removeLiterals(text)) {
+        await handleRemoveSavedLocation({ alias }, store).catch(() => undefined);
+      }
+      expect(keysOnDisk()).toContain(good);
+      // The healthy key is still offered as an example; the unreachable one never is.
+      expect(literals(text)).toEqual([good]);
+    });
+
+    it(`malformed ${label}, remote caller: the operator remedy, no remove call`, async () => {
+      const store = writeStore({ [bad]: { ...validEntry(), latitude: 'invalid' }, [good]: validEntry() });
+      const text = textOf(await runWithCallerAudience(true, () => handleListSavedLocations(store)));
+      expect(text).toContain(
+        "Its name cannot be given in a tool call, so ask the server's operator to repair the saved-locations file.\n\n"
+      );
+      expect(removeLiterals(text)).toEqual([]);
+    });
+
+    it(`healthy ${label}: the examples name only the reachable key`, async () => {
+      const store = writeStore({ [bad]: validEntry(), [good]: validEntry() });
+      const text = textOf(await handleListSavedLocations(store));
+      expect(literals(text)).toEqual([good]);
+      expect(text).not.toContain(`location_name=${JSON.stringify(bad)}`);
+    });
+  }
+
+  it('the examples take the first three reachable keys, skipping unreachable ones', async () => {
+    const store = writeStore({
+      Alpha: validEntry(), Bravo: validEntry(), charlie: validEntry(), delta: validEntry(),
+      echo: validEntry(), foxtrot: validEntry(),
+    });
+    const text = textOf(await handleListSavedLocations(store));
+    expect(literals(text)).toEqual(['charlie', 'delta', 'echo']);
+  });
+
+  it('with no reachable healthy key, no Usage Examples block', async () => {
+    const store = writeStore({ Home: validEntry() });
+    const text = textOf(await handleListSavedLocations(store));
+    expect(text).not.toContain('**Usage Examples:**');
+    expect(literals(text)).toEqual([]);
+  });
+
+  it('an addressable non-plain key keeps its hint, and running it removes only that key', async () => {
+    const store = writeStore({ 'a`b': { ...validEntry(), latitude: 'invalid' }, keep: validEntry() });
+    const text = textOf(await handleListSavedLocations(store));
+    expect(text).toContain('Remove it with the call below or repair it in the file below.\n\n');
+    const calls = removeLiterals(text);
+    expect(calls).toEqual(['a`b']);
+    for (const alias of calls) {
+      await handleRemoveSavedLocation({ alias }, store);
+    }
+    expect(keysOnDisk()).toEqual(['keep']);
+  });
+
+  it('an addressable non-plain healthy key keeps its example', async () => {
+    const store = writeStore({ 'a`b': validEntry() });
+    const text = textOf(await handleListSavedLocations(store));
+    expect(literals(text)).toEqual(['a`b']);
   });
 });
