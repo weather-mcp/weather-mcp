@@ -1,7 +1,7 @@
 /**
  * Pure XML parsing utilities for the national CAP 1.2 alert feeds — SACHET
  * (India, NDMA), PAGASA (Philippines), BMKG (Indonesia), SMN-CONAGUA
- * (Mexico), IDEAM (Colombia), NCM (Saudi Arabia), MetService (New Zealand) and INMET (Brazil).
+ * (Mexico), IDEAM (Colombia), NCM (Saudi Arabia), MetService (New Zealand), INMET (Brazil) and SMN (Argentina).
  *
  * Zero I/O, zero logging: XML strings in, typed records (or a thrown, fixed,
  * sanitized message) out. The service layer owns fetching, caching, and

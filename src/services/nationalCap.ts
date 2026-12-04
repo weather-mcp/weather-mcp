@@ -127,7 +127,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz`, `br` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on no feed yet. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz`, `br`, `ar` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -281,6 +281,30 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // The channel <link> names the host avisos.inmet.gov.br, which serves no CAP. It is listed for
     // the quiet-envelope check only, so it never authorises a document fetch.
     quietIndexLinkHosts: ['avisos.inmet.gov.br']
+  },
+  ar: {
+    name: 'Argentina',
+    indexUrl: 'https://ssl.smn.gob.ar/CAP/AR.php',
+    indexKind: 'rss',
+    polygonSource: 'inline',
+    preferLanguage: 'es',
+    publisher: 'SMN Argentina',
+    attribution: 'SMN Argentina (Servicio Meteorológico Nacional), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['ssl.smn.gob.ar', 'www3.smn.gob.ar'],
+    allowedPathPrefixes: ['/CAP/', '/feeds/CAP/'],
+    // Licence (RSS channel `copyright`): CC BY 4.0; the attribution renders in every Argentina response
+    // footer.
+    // 11 indexed items (probe 2026-12-04), several already expired; the lifecycle filter drops those, so
+    // there is no indexMaxAgeDays.
+    // Largest document 7,112 B, largest ring 415 points, 11 items: the defaults meet the 8x convention,
+    // so no override. SMN states no request rate, so there is no requestsPerMinute.
+    // The live channel title and link (`https:` on ssl.smn.gob.ar) make a quiet envelope valid; an HTML
+    // body or an error envelope is refused with the shape error, never read as an all-clear.
+    strictIndexShape: true,
+    // The heat-wave product is indexed as an `http:` link on www3.smn.gob.ar and answers 200 over
+    // https://www3.smn.gob.ar/feeds/CAP/ (probe 2026-12-04); upgradeHttpLinks fetches it there. An `http:`
+    // link on any other host is refused.
+    upgradeHttpLinks: true
   }
 };
 
