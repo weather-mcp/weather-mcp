@@ -281,10 +281,18 @@ export interface NationalCapResult {
   /**
    * Per-document outcome of the refresh this view came from. `loaded`: fetched and usable, or a
    * document-cache hit. `unusable`: a body arrived and could not be used (allowlist refusal,
-   * oversize, parse failure, no usable record). `unreachable`: the fetch failed. `unsettled`: not
-   * settled by the refresh deadline. `unusable + unreachable + unsettled` plus the entries dropped
-   * at normalisation equals `unavailableCount`. Always set by `NationalCapService`; optional so
-   * hand-built results need not carry it. Not rendered.
+   * oversize, parse failure, no usable record). `refused`: the fetch got a definitive HTTP refusal
+   * (a 4xx other than 429). `unreachable`: the fetch failed any other way (timeout, connection
+   * failure, 429, 5xx). `unsettled`: not settled by the refresh deadline.
+   * `unusable + refused + unreachable + unsettled` plus the entries dropped at the index
+   * (normalisation drops plus SACHET HTML unpaired links) equals `unavailableCount`. Always set by
+   * `NationalCapService`; optional so hand-built results need not carry it. Not rendered.
    */
-  documentOutcomes?: { loaded: number; unusable: number; unreachable: number; unsettled: number };
+  documentOutcomes?: {
+    loaded: number;
+    unusable: number;
+    refused: number;
+    unreachable: number;
+    unsettled: number;
+  };
 }

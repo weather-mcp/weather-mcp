@@ -4,7 +4,8 @@
  * Every row drives `getWarnings`, never a private method (G45), and asserts both
  * `documentOutcomes` and `unavailableCount`: the split is new, the total is not. The cause of a
  * failure decides its kind by which step failed — the fetch (`unreachable`, except an oversize
- * body, which arrived and was refused) or the parse (`unusable`) — never by message text.
+ * body, which arrived and was refused, and a definitive 4xx other than 429, which is `refused`) or
+ * the parse (`unusable`) — never by message text.
  *
  * The axios mock and the fixtures are trimmed copies of national-cap-service.test.ts, which does
  * not export them. The service is built before fake timers are turned on (G133), and every clock
@@ -12,6 +13,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const { mockGet } = vi.hoisted(() => ({ mockGet: vi.fn() }));
 
@@ -40,6 +43,7 @@ vi.mock('axios', () => ({
 }));
 
 import { NationalCapService } from '../../src/services/nationalCap.js';
+import { normalizeIndexEntries, parseSachetHtmlIndex } from '../../src/utils/capParse.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { logger } from '../../src/utils/logger.js';
@@ -124,8 +128,14 @@ function countCalls(url: string): number {
   return (mockGet.mock.calls as unknown as Array<[string]>).filter(c => c[0] === url).length;
 }
 
-function outcomes(loaded: number, unusable: number, unreachable: number, unsettled: number) {
-  return { loaded, unusable, unreachable, unsettled };
+function outcomes(
+  loaded: number,
+  unusable: number,
+  refused: number,
+  unreachable: number,
+  unsettled: number
+) {
+  return { loaded, unusable, refused, unreachable, unsettled };
 }
 
 /** One document entry in an index, with its own responder. */
@@ -190,7 +200,7 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       const result = await service.getWarnings('in');
 
-      expect(result.documentOutcomes).toEqual(outcomes(0, 1, 0, 0));
+      expect(result.documentOutcomes).toEqual(outcomes(0, 1, 0, 0, 0));
       expect(result.unavailableCount).toBe(1);
       expect(countCalls(offList)).toBe(0);
       expect(warnMessages()).toContain('National CAP document URL outside the feed allowlist');
@@ -209,7 +219,7 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       const result = await service.getWarnings('in');
 
-      expect(result.documentOutcomes).toEqual(outcomes(0, 1, 0, 0));
+      expect(result.documentOutcomes).toEqual(outcomes(0, 1, 0, 0, 0));
       expect(result.unavailableCount).toBe(1);
       // The same warn line and message as before the mark existed.
       expect(warnSpy).toHaveBeenCalledWith('National CAP document unavailable', {
@@ -224,7 +234,7 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       const result = await service.getWarnings('in');
 
-      expect(result.documentOutcomes).toEqual(outcomes(0, 1, 0, 0));
+      expect(result.documentOutcomes).toEqual(outcomes(0, 1, 0, 0, 0));
       expect(result.unavailableCount).toBe(1);
       expect(warnMessages()).toContain('National CAP document unavailable');
     });
@@ -235,7 +245,7 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       const result = await service.getWarnings('in');
 
-      expect(result.documentOutcomes).toEqual(outcomes(0, 1, 0, 0));
+      expect(result.documentOutcomes).toEqual(outcomes(0, 1, 0, 0, 0));
       expect(result.unavailableCount).toBe(1);
       expect(warnMessages()).toContain('National CAP document had an unusable shape');
     });
@@ -248,7 +258,7 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       const result = await service.getWarnings('in');
 
-      expect(result.documentOutcomes).toEqual(outcomes(0, 0, 1, 0));
+      expect(result.documentOutcomes).toEqual(outcomes(0, 0, 0, 1, 0));
       expect(result.unavailableCount).toBe(1);
       expect(countCalls(link)).toBe(1);
     });
@@ -261,7 +271,7 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       const result = await service.getWarnings('in');
 
-      expect(result.documentOutcomes).toEqual(outcomes(0, 0, 1, 0));
+      expect(result.documentOutcomes).toEqual(outcomes(0, 0, 0, 1, 0));
       expect(result.unavailableCount).toBe(1);
       expect(countCalls(link)).toBe(2);
     });
@@ -272,8 +282,50 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       const result = await service.getWarnings('in');
 
-      expect(result.documentOutcomes).toEqual(outcomes(0, 0, 1, 0));
+      expect(result.documentOutcomes).toEqual(outcomes(0, 0, 0, 1, 0));
       expect(result.unavailableCount).toBe(1);
+    });
+  });
+
+  describe('refused: the publisher answered with a definitive 4xx (not 429)', () => {
+    it('(o) a 404', async () => {
+      const link = docUrl('gone');
+      routeCases([{ guid: 'O', link, respond: () => Promise.reject({ response: { status: 404 } }) }]);
+
+      const result = await service.getWarnings('in');
+
+      expect(result.documentOutcomes).toEqual(outcomes(0, 0, 1, 0, 0));
+      expect(result.unavailableCount).toBe(1);
+      expect(countCalls(link)).toBe(1); // a 4xx is not retried
+      // The same warn line and message as before the mark existed.
+      expect(warnSpy).toHaveBeenCalledWith('National CAP document unavailable', {
+        country: 'in',
+        reason: 'NDMA SACHET alert feed returned status 404'
+      });
+    });
+
+    it('(p) a 403', async () => {
+      const link = docUrl('forbidden');
+      routeCases([{ guid: 'P', link, respond: () => Promise.reject({ response: { status: 403 } }) }]);
+
+      const result = await service.getWarnings('in');
+
+      expect(result.documentOutcomes).toEqual(outcomes(0, 0, 1, 0, 0));
+      expect(result.unavailableCount).toBe(1);
+      expect(countCalls(link)).toBe(1);
+    });
+
+    it('(q) a 429 on both attempts is unreachable, not refused', async () => {
+      const link = docUrl('throttled');
+      routeCases([
+        { guid: 'Q', link, respond: () => Promise.reject({ response: { status: 429 } }) }
+      ]);
+
+      const result = await service.getWarnings('in');
+
+      expect(result.documentOutcomes).toEqual(outcomes(0, 0, 0, 1, 0));
+      expect(result.unavailableCount).toBe(1);
+      expect(countCalls(link)).toBe(2);
     });
   });
 
@@ -284,7 +336,7 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       const result = await service.getWarnings('in');
 
-      expect(result.documentOutcomes).toEqual(outcomes(1, 0, 0, 0));
+      expect(result.documentOutcomes).toEqual(outcomes(1, 0, 0, 0, 0));
       expect(result.unavailableCount).toBe(0);
       expect(result.warnings).toHaveLength(1);
     });
@@ -294,7 +346,7 @@ describe('NationalCapService — document outcomes by kind', () => {
       routeCases([{ guid: 'I', link, respond: () => ok(sachetDoc('I-1')) }]);
 
       const first = await service.getWarnings('in');
-      expect(first.documentOutcomes).toEqual(outcomes(1, 0, 0, 0));
+      expect(first.documentOutcomes).toEqual(outcomes(1, 0, 0, 0, 0));
       expect(countCalls(link)).toBe(1);
 
       // Past the list's TTL, well inside the document's.
@@ -304,7 +356,7 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       expect(countCalls(FEED.indexUrl)).toBe(2); // a real second refresh
       expect(countCalls(link)).toBe(1); // the document came from its cache
-      expect(second.documentOutcomes).toEqual(outcomes(1, 0, 0, 0));
+      expect(second.documentOutcomes).toEqual(outcomes(1, 0, 0, 0, 0));
       expect(second.unavailableCount).toBe(0);
       expect(second.warnings).toHaveLength(1);
     });
@@ -321,7 +373,7 @@ describe('NationalCapService — document outcomes by kind', () => {
 
       const result = await settle(service.getWarnings('in'), 40_000);
 
-      expect(result.documentOutcomes).toEqual(outcomes(1, 0, 0, 1));
+      expect(result.documentOutcomes).toEqual(outcomes(1, 0, 0, 0, 1));
       expect(result.unavailableCount).toBe(1);
       expect(result.warnings).toHaveLength(1);
     });
@@ -338,6 +390,11 @@ describe('NationalCapService — document outcomes by kind', () => {
           link: docUrl('m-unreachable'),
           respond: () => Promise.reject({ code: 'ECONNREFUSED' })
         },
+        {
+          guid: 'M-REFUSED',
+          link: docUrl('m-refused'),
+          respond: () => Promise.reject({ response: { status: 404 } })
+        },
         { guid: 'M-STUCK', link: docUrl('m-stuck'), respond: hang }
       ];
     }
@@ -353,11 +410,11 @@ describe('NationalCapService — document outcomes by kind', () => {
     const DROPPED = 1;
 
     function expectInvariant(result: NationalCapResult): void {
-      expect(result.documentOutcomes).toEqual(outcomes(1, 1, 1, 1));
+      expect(result.documentOutcomes).toEqual(outcomes(1, 1, 1, 1, 1));
       const o = result.documentOutcomes;
       if (!o) throw new Error('documentOutcomes missing');
-      expect(o.unusable + o.unreachable + o.unsettled + DROPPED).toBe(result.unavailableCount);
-      expect(result.unavailableCount).toBe(4);
+      expect(o.unusable + o.refused + o.unreachable + o.unsettled + DROPPED).toBe(result.unavailableCount);
+      expect(result.unavailableCount).toBe(5);
       expect(result.warnings).toHaveLength(1);
     }
 
@@ -405,8 +462,80 @@ describe('NationalCapService — document outcomes by kind', () => {
 
     const result = await service.getWarnings('in');
 
-    expect(result.documentOutcomes).toEqual(outcomes(4, 0, 0, 0));
+    expect(result.documentOutcomes).toEqual(outcomes(4, 0, 0, 0, 0));
     expect(result.unavailableCount).toBe(0);
     expect(result.warnings).toHaveLength(4);
+  });
+
+  describe('SACHET HTML index: an unpaired link counts unavailable at the index, not as a document', () => {
+    /** The five-entry SACHET HTML capture (as in national-cap-sachet-html-index.test.ts). */
+    const HTML_FIXTURE = readFileSync(
+      join(process.cwd(), 'tests/fixtures/sachet-index-html.html'),
+      'utf-8'
+    );
+    /** An entry link off the allowlist: the HTML reader cannot pair it, so it never becomes an entry. */
+    const UNPAIRED_ENTRY =
+      '<dd><a href="https://invalid.example/cap_public_website/FetchXMLFile?identifier=1">Test</a></dd>' +
+      '<dt><span class="comments">Thu, 03 Dec 2026 19:00:00 GMT</span></dt>';
+    const LIST_CLOSE = '</dl>';
+    const at = HTML_FIXTURE.indexOf(LIST_CLOSE);
+    const PAGE = HTML_FIXTURE.slice(0, at) + UNPAIRED_ENTRY + HTML_FIXTURE.slice(at);
+    const SACHET_FEED: NationalCapFeed = { ...FEED, htmlIndexFallback: 'sachet' };
+
+    let sachetService: NationalCapService;
+
+    beforeEach(() => {
+      vi.useRealTimers();
+      sachetService = new NationalCapService({
+        feeds: { in: SACHET_FEED },
+        now: () => new Date(),
+        backoffJitter: () => 0.5
+      });
+      vi.useFakeTimers();
+      vi.setSystemTime(START);
+      // The index serves the page; every allowed document is not well-formed XML.
+      mockGet.mockImplementation((url: string) => {
+        if (url === SACHET_FEED.indexUrl) return ok(PAGE);
+        if (url.startsWith(docUrl('FetchXMLFile?identifier='))) return ok('<not-closed>');
+        return Promise.reject(new Error(`unexpected url: ${url}`));
+      });
+    });
+
+    function expectHtmlSum(result: NationalCapResult): void {
+      // The two index stages, counted independently of the service.
+      const parsed = parseSachetHtmlIndex(PAGE, {
+        indexUrl: SACHET_FEED.indexUrl,
+        allowedHosts: SACHET_FEED.allowedHosts,
+        allowedPathPrefixes: SACHET_FEED.allowedPathPrefixes
+      });
+      const normalized = normalizeIndexEntries(parsed.entries);
+      expect(parsed.unpaired).toBe(1);
+      expect(normalized.dropped).toBe(0);
+
+      expect(result.documentOutcomes).toEqual(outcomes(0, 5, 0, 0, 0));
+      const o = result.documentOutcomes;
+      if (!o) throw new Error('documentOutcomes missing');
+      const droppedAtIndex = parsed.unpaired + normalized.dropped;
+      expect(o.unusable + o.refused + o.unreachable + o.unsettled + droppedAtIndex).toBe(
+        result.unavailableCount
+      );
+      expect(result.unavailableCount).toBe(6);
+      expect(result.warnings).toHaveLength(0);
+    }
+
+    it('(r) on the refresh return', async () => {
+      expectHtmlSum(await sachetService.getWarnings('in'));
+      expect(countCalls('https://invalid.example/cap_public_website/FetchXMLFile?identifier=1')).toBe(0);
+    });
+
+    it('(s) on a cached read inside the TTL', async () => {
+      await sachetService.getWarnings('in');
+      const indexCalls = countCalls(SACHET_FEED.indexUrl);
+
+      const cached = await sachetService.getWarnings('in');
+
+      expect(countCalls(SACHET_FEED.indexUrl)).toBe(indexCalls); // served from the list cache
+      expectHtmlSum(cached);
+    });
   });
 });

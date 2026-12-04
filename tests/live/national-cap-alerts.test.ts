@@ -324,9 +324,9 @@ describe('National CAP alerts — BMKG document path (fan-out guarded, tolerant 
 
       const outcomes = result.documentOutcomes;
       console.log(`National CAP document outcomes (id): ${JSON.stringify(outcomes)}`);
-      const verdict = capDocumentSmokeVerdict(outcomes);
-      const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}`;
-      if (verdict === 'fail-all-unusable' || verdict === 'missing') {
+      const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
+      const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
+      if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
         expect.fail(`National CAP (id) document smoke: ${verdict} (${outcomeText})`);
       } else if (verdict === 'transport') {
         console.warn(`National CAP (id) document smoke: no document loaded (${outcomeText}); passes as transport`);
@@ -466,9 +466,9 @@ describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-o
 
       const outcomes = result.documentOutcomes;
       console.log(`National CAP document outcomes (mx): ${JSON.stringify(outcomes)}`);
-      const verdict = capDocumentSmokeVerdict(outcomes);
-      const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}`;
-      if (verdict === 'fail-all-unusable' || verdict === 'missing') {
+      const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
+      const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
+      if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
         expect.fail(`National CAP (mx) document smoke: ${verdict} (${outcomeText})`);
       } else if (verdict === 'transport') {
         console.warn(`National CAP (mx) document smoke: no document loaded (${outcomeText}); passes as transport`);
@@ -629,9 +629,9 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET and SMN Argentin
 
         const outcomes = result.documentOutcomes;
         console.log(`National CAP document outcomes (${cc}): ${JSON.stringify(outcomes)}`);
-        const verdict = capDocumentSmokeVerdict(outcomes);
-        const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}`;
-        if (verdict === 'fail-all-unusable' || verdict === 'missing') {
+        const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
+        const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
+        if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
           expect.fail(`National CAP (${cc}) document smoke: ${verdict} (${outcomeText})`);
         } else if (verdict === 'transport') {
           console.warn(`National CAP (${cc}) document smoke: no document loaded (${outcomeText}); passes as transport`);

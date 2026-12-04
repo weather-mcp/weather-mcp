@@ -429,11 +429,22 @@ const INDEX_PARSER_SENTENCES: ReadonlySet<string> = new Set([
 const oversizeFailures = new WeakSet<Error>();
 
 /**
+ * The errors `toFeedError` built for a definitive HTTP refusal: a 4xx status other than 429. A
+ * document fetch that fails with one of these is `refused` — the publisher answered and said no —
+ * not `unreachable`, which is kept for failures where no answer came (timeout, connection failure)
+ * or the answer said "try later" (429, 5xx). Read only by `loadDocument`; the index path ignores
+ * it. A mark rather than a subclass, like `oversizeFailures`, so the error's class and message stay
+ * as they were.
+ */
+const refusedFailures = new WeakSet<Error>();
+
+/**
  * One document's outcome in a refresh, classified by which step failed — the fetch or the parse —
  * never by message text.
  */
 type DocumentOutcome =
   | { kind: 'loaded'; warning: NationalCapWarning }
+  | { kind: 'refused' }
   | { kind: 'unreachable' }
   | { kind: 'unusable' };
 
@@ -523,7 +534,11 @@ export class NationalCapService {
         if (status >= 500) {
           return new Error(`${feed.publisher} alert feed server error (status ${status})`);
         }
-        return new Error(`${feed.publisher} alert feed returned status ${status}`);
+        const failure = new Error(`${feed.publisher} alert feed returned status ${status}`);
+        if (status >= 400 && status < 500) {
+          refusedFailures.add(failure);
+        }
+        return failure;
       }
 
       if (
@@ -882,6 +897,7 @@ export class NationalCapService {
       unavailableCount: 0,
       documentsLoaded: 0,
       documentsUnusable: 0,
+      documentsRefused: 0,
       documentsUnreachable: 0,
       indexTrimmed: false,
       indexReadOnRetry: false
@@ -977,6 +993,10 @@ export class NationalCapService {
               break;
             case 'unusable':
               progress.documentsUnusable += 1;
+              progress.unavailableCount += 1;
+              break;
+            case 'refused':
+              progress.documentsRefused += 1;
               progress.unavailableCount += 1;
               break;
             case 'unreachable':
@@ -1102,8 +1122,9 @@ export class NationalCapService {
   /**
    * One index entry → its outcome: `loaded` with a flattened warning (a fresh fetch or a
    * document-cache hit); `unusable` when a body arrived and could not be used (allowlist refusal,
-   * oversize, parse failure, no usable record); `unreachable` when the fetch failed. Classified by
-   * which step failed, never by message text.
+   * oversize, parse failure, no usable record); `refused` when the fetch got a definitive 4xx
+   * other than 429; `unreachable` when the fetch failed any other way. Classified by which step
+   * failed and by the mark `toFeedError` set, never by message text.
    *
    * The document cache holds the flattened record **without any refresh-time
    * geometry state**, and every refresh builds fresh objects from it — so a
@@ -1143,10 +1164,15 @@ export class NationalCapService {
         country: countryCode,
         reason: (error as Error).message
       });
-      // An oversize body arrived and was refused; every other fetch failure got no usable answer.
-      return error instanceof Error && oversizeFailures.has(error)
-        ? { kind: 'unusable' }
-        : { kind: 'unreachable' };
+      // An oversize body arrived and was refused; a definitive 4xx (not 429) is the publisher
+      // saying no; every other fetch failure got no usable answer.
+      if (error instanceof Error && oversizeFailures.has(error)) {
+        return { kind: 'unusable' };
+      }
+      if (error instanceof Error && refusedFailures.has(error)) {
+        return { kind: 'refused' };
+      }
+      return { kind: 'unreachable' };
     }
 
     let record: NationalCapWarning | undefined;
@@ -1314,7 +1340,13 @@ interface CachedList {
   unavailableCount: number;
   indexTrimmed: boolean;
   /** The refresh's per-document outcomes (`NationalCapResult.documentOutcomes`); refresh-time facts like `unavailableCount`. */
-  documentOutcomes: { loaded: number; unusable: number; unreachable: number; unsettled: number };
+  documentOutcomes: {
+    loaded: number;
+    unusable: number;
+    refused: number;
+    unreachable: number;
+    unsettled: number;
+  };
 }
 
 /** A parsed linked-polygon document, as cached. */
@@ -1334,15 +1366,18 @@ interface RefreshProgress {
   settled: Set<number>;
   entryCount: number;
   /**
-   * Entries dropped at normalisation plus documents that settled `unusable` or `unreachable`.
-   * Unsettled documents are added by `refreshView`, not here.
+   * Entries dropped at the index (normalisation drops plus SACHET HTML unpaired links) plus
+   * documents that settled `unusable`, `refused` or `unreachable`. Unsettled documents are added
+   * by `refreshView`, not here.
    */
   unavailableCount: number;
   /** Documents settled `loaded` (fresh fetch or document-cache hit). */
   documentsLoaded: number;
   /** Documents settled `unusable`: a body arrived and could not be used. */
   documentsUnusable: number;
-  /** Documents settled `unreachable`: the fetch failed. */
+  /** Documents settled `refused`: the fetch got a definitive 4xx other than 429. */
+  documentsRefused: number;
+  /** Documents settled `unreachable`: the fetch failed any other way. */
   documentsUnreachable: number;
   indexTrimmed: boolean;
   /** Whether the index was read by a retry rather than the first attempt (decides list caching). */
@@ -1378,6 +1413,7 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
     documentOutcomes: {
       loaded: progress.documentsLoaded,
       unusable: progress.documentsUnusable,
+      refused: progress.documentsRefused,
       unreachable: progress.documentsUnreachable,
       unsettled
     }
