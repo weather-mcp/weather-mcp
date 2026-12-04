@@ -80,7 +80,7 @@ src/
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings
 │   ├── geomet.ts            # MSC GeoMet — Canadian alerts
-│   ├── nationalCap.ts       # National CAP feeds — NDMA SACHET (IN), PAGASA (PH), BMKG (ID), SMN-CONAGUA (MX), INMET (BR), IDEAM (CO), NCM (SA), MetService (NZ); per-feed index age window ahead of the item cap; per-feed ring and size bounds and document fan-out; opt-in strict index shape; first XML upstream
+│   ├── nationalCap.ts       # National CAP feeds — NDMA SACHET (IN), PAGASA (PH), BMKG (ID), SMN-CONAGUA (MX), INMET (BR), IDEAM (CO), NCM (SA), MetService (NZ); per-feed index age window ahead of the item cap; per-feed ring and size bounds and document fan-out; opt-in strict index shape; first XML upstream; HTML index fallback (IN)
 │   ├── googleWeather.ts     # Google Weather publicAlerts — optional keyed global alerts fallback
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
 │   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (keyless, OGL v3)
@@ -167,7 +167,7 @@ src/
 │   ├── firePerimeter.ts     # NIFC perimeter distance: zero inside, nearest edge outside, even-odd over all rings (pure)
 │   ├── eaGauges.ts          # EA station filter, measure selection, level banding (pure)
 │   ├── ecccGauges.ts        # ECCC hydrometric: national station list and latest-reading parse by field name (unusable envelope, zero-usable page and unparsable DATETIME throw; an incomplete list keeps no stations, G8), nearest-station select over the whole list with full-set count, reading age and staleness (pure)
-│   ├── capParse.ts / pointInPolygon.ts  # CAP 1.2 XML → records, active filter, per-feed window and bounds, strict index shape, feed-URL allowlist; ray-casting point-in-ring with an antimeridian (sign-flip ring) matcher (pure)
+│   ├── capParse.ts / pointInPolygon.ts  # CAP 1.2 XML → records, active filter, per-feed window and bounds, strict index shape, SACHET HTML index reader, feed-URL allowlist; ray-casting point-in-ring with an antimeridian (sign-flip ring) matcher (pure)
 │   ├── capActiveFilter.ts   # CAP lifecycle filter shared by MeteoAlarm and national CAP: status, Cancel, expiry, Update supersession (pure)
 │   ├── jmaParse.ts          # JMA index + warning-document parsers; class10 level selection (pure)
 │   ├── metnoParse.ts        # met.no timeseries → daily across the 1 h/6 h seam; symbol gloss (pure, SI in/SI out)
