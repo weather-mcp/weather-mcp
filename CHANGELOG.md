@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.60.4] - 2026-12-04
+
 ### Changed
 
 - **Alert titles no longer render as headings.** In `get_alerts` and `get_weather_summary`, each alert's title line and the rule under it are now separated by a blank line, on every path that renders an alert: NOAA, MeteoAlarm, the national CAP feeds, GeoMet and the Google fallback. The US "no active weather alerts" answer gets the same blank line before its footer. A Markdown client showed these lines as second-level headings with no rule; it now shows a bold title and a rule. The words are unchanged.
@@ -3252,7 +3254,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.4...HEAD
+[1.60.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.3...v1.60.4
 [1.60.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.2...v1.60.3
 [1.60.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.1...v1.60.2
 [1.60.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.0...v1.60.1
