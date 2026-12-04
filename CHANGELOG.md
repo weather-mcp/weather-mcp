@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A national CAP feed failure names the publisher.** When a national CAP alert feed (India, the Philippines, Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand, Brazil, Argentina) returned an index the server could not read, `get_alerts` said only "Alert feed index has an unexpected shape" (or an XML message about a "CAP document"), without saying which feed. It now names the publisher, for example "PAGASA-DOST alert feed index has an unexpected shape", and an oversized index reads as the same "response too large" message as an oversized download. (`src/services/nationalCap.ts`)
+
 ## [1.61.0] - 2026-12-04
 
 ### Added
