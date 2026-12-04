@@ -5,10 +5,11 @@
  * tool-time-budget test drive: once the earlier sections spend the budget, the
  * lookup fails at once, so a slow network reaches this path.
  *
- * `handleGetAlerts` now reads the summary's known country only after the lookup
- * has failed, and only outside the `isInUS` box, except that `mx` is also accepted
- * inside it when the national CAP service is wired (the Sonora border strip). These rows pin the fix and both
- * guards. Drives the real summary and alerts handlers; only services are faked.
+ * `handleGetAlerts` now reads the summary's known country in step 1, exactly as
+ * `get_alerts` reads a saved or geocoded `country_code`, so a saved point skips
+ * the reverse lookup and routes by its saved country, inside the `isInUS` box
+ * too. Coordinates-only input keeps the reverse lookup and the box fallback.
+ * Drives the real summary and alerts handlers; only services are faked.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -95,21 +96,24 @@ describe('handleGetWeatherSummary — saved country survives a failed reverse lo
     expect(text).not.toContain('routing fell back to coordinate checks');
   });
 
-  it('keeps the reverse answer when the lookup succeeds, so a working lookup is unchanged', async () => {
+  it('routes a saved point by its known country without consulting a working lookup', async () => {
     const national = nationalFake();
     const nominatim = nominatimAnswering('id');
     await summaryAlerts({ location_name: 'place' }, savedJakarta, nominatim, national);
 
-    expect(nominatim.reverseCountry).toHaveBeenCalledOnce();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
     expect(national.getWarnings).toHaveBeenCalledWith('id');
   });
 
-  it('does not override a successful "no country" answer (open water) with the saved code', async () => {
+  it('routes by the saved code where the lookup would answer "no country" (open water), as get_alerts does', async () => {
     const national = nationalFake();
-    const text = await summaryAlerts({ location_name: 'place' }, savedJakarta, nominatimAnswering(null), national);
+    const nominatim = nominatimAnswering(null);
+    const text = await summaryAlerts({ location_name: 'place' }, savedJakarta, nominatim, national);
 
-    expect(national.getWarnings).not.toHaveBeenCalled();
-    expect(text).toContain('not yet available');
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(national.getWarnings).toHaveBeenCalledWith('id');
+    expect(text).toContain('Weather Alerts — Indonesia');
+    expect(text).not.toContain('not yet available');
   });
 
   it('leaves coordinates-only input on the old path: no known country, not-covered with the note', async () => {
@@ -150,8 +154,8 @@ describe('handleGetWeatherSummary — saved country survives a failed reverse lo
   });
 });
 
-describe('handleGetWeatherSummary — saved MX inside the US box survives a no-country reverse answer (diff review D3)', () => {
-  it('routes a saved Monterrey to SMN-CONAGUA when the real Nominatim reads a 200 error body, never NOAA', async () => {
+describe('handleGetWeatherSummary — saved MX inside the US box routes by its known country (diff review D3)', () => {
+  it('routes a saved Monterrey to SMN-CONAGUA without asking the real Nominatim, which would read a 200 error body, never NOAA', async () => {
     const nominatim = new NominatimService();
     // The seam reverseCountry calls is the axios instance's `get` (G70). Nominatim answers an
     // ungeocodable point with HTTP 200 and an error body; reverseCountry returns null for it.
@@ -166,8 +170,7 @@ describe('handleGetWeatherSummary — saved MX inside the US box survives a no-c
 
     const text = await summaryAlerts({ location_name: 'place' }, savedMonterrey, nominatim, national, noaa);
 
-    expect(get).toHaveBeenCalledOnce();
-    expect(get.mock.calls[0][0]).toBe('/reverse');
+    expect(get).not.toHaveBeenCalled();
     expect(national.getWarnings).toHaveBeenCalledWith('mx');
     expect(text).toContain('Weather Alerts — Mexico');
     expect(getAlerts).not.toHaveBeenCalled();

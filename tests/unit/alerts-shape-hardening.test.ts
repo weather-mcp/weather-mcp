@@ -335,8 +335,10 @@ describe("get_weather_summary's alerts section", () => {
     expect(text).toContain('⚪ **Number type alert**\n');
   });
 
-  // The summary forwards bare coordinates and passes the saved code as the fallback
-  // country, which is read only after a failed reverse lookup outside the US box.
+  // The summary forwards bare coordinates and passes the saved code as the known
+  // country, read in step 1 as get_alerts reads it. A blank code counts as absent
+  // there (codex-B1), so the reverse lookup runs, fails here, and the box fallback
+  // finds no coverage at this point.
   it('names no empty region for a whitespace-only saved country code', async () => {
     const text = await runSummary({ location_name: 'home' }, savedStore('  '), undefined, nominatimFailing());
     expect(text).not.toContain('(unavailable)');

@@ -1,8 +1,8 @@
 /**
  * Mexico on the national CAP layer (SMN-CONAGUA): routing, rendering, the
  * not-an-all-clear posture, the not-covered coverage sentence, the `get_alerts`
- * description, the failed-reverse-lookup fallback inside the US box (R2), and
- * the trim copy of a windowed feed (R6).
+ * description, a known MX inside the US box (R2, D3: read as a known country,
+ * never through the reverse lookup), and the trim copy of a windowed feed (R6).
  *
  * Drives the real `handleGetAlerts` with plain fakes (no HTTP). The `'mx'` the
  * reverse fake returns is the value `NominatimService.reverseCountry` returns
@@ -40,7 +40,7 @@ import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.
 // ---------------------------------------------------------------------------
 
 const MEXICO_CITY = { latitude: 19.4326, longitude: -99.1332 };
-/** Inside the `isInUS` box (asserted below), so it exercises the R2 fallback. */
+/** Inside the `isInUS` box (asserted below), so a known country must win over the box. */
 const MONTERREY = { latitude: 25.6866, longitude: -100.3161 };
 const NEW_DELHI = { latitude: 28.61, longitude: 77.21 };
 
@@ -143,7 +143,7 @@ async function callAlerts(
     national?: NationalCapService;
     google?: GoogleWeatherService;
     noaa?: NOAAService;
-    fallbackCountryCode?: string;
+    knownCountryCode?: string;
   }
 ): Promise<string> {
   const out = await handleGetAlerts(
@@ -157,7 +157,7 @@ async function callAlerts(
     options.google ?? makeGoogleFake(),
     options.national,
     undefined,
-    options.fallbackCountryCode
+    options.knownCountryCode
   );
   return out.content[0].text;
 }
@@ -180,7 +180,8 @@ describe('Mexico routing', () => {
 });
 
 // ---------------------------------------------------------------------------
-// R2 — a failed reverse lookup inside the US box keeps a known MX
+// R2 — a known country inside the US box routes by that country; the reverse
+// lookup is not consulted
 // ---------------------------------------------------------------------------
 
 describe('Mexico — failed reverse lookup inside the US box (R2)', () => {
@@ -191,51 +192,61 @@ describe('Mexico — failed reverse lookup inside the US box (R2)', () => {
   it('routes a known MX at Monterrey to SMN-CONAGUA, not NOAA, when the national service is wired', async () => {
     const national = makeNationalFake(result([], 0, false));
     const noaa = makeNoaaFake();
+    const nominatim = failingNominatim();
     const text = await callAlerts(MONTERREY, {
-      nominatim: failingNominatim(),
+      nominatim,
       national,
       noaa,
-      fallbackCountryCode: 'MX'
+      knownCountryCode: 'MX'
     });
 
     expect(national.getWarnings).toHaveBeenCalledWith('mx');
     expect(noaa.getAlerts).not.toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
     expect(text).toContain('# Weather Alerts — Mexico');
   });
 
-  it('keeps Monterrey on NOAA when the national service is not wired', async () => {
+  it('routes a known MX at Monterrey past NOAA to Google when the national service is not wired', async () => {
     const noaa = makeNoaaFake();
-    await callAlerts(MONTERREY, { nominatim: failingNominatim(), noaa, fallbackCountryCode: 'MX' });
+    const google = makeGoogleFake(true);
+    const nominatim = failingNominatim();
+    await callAlerts(MONTERREY, { nominatim, noaa, google, knownCountryCode: 'MX' });
 
-    expect(noaa.getAlerts).toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(noaa.getAlerts).not.toHaveBeenCalled();
+    expect(google.getPublicAlerts).toHaveBeenCalledOnce();
   });
 
-  it('keeps a successful reverse answer over the fallback', async () => {
+  it('routes a known MX over a reverse answer of us, which is never asked', async () => {
     const national = makeNationalFake(result([], 0, false));
     const noaa = makeNoaaFake();
+    const nominatim = nominatimAnswering('us');
     await callAlerts(MONTERREY, {
-      nominatim: nominatimAnswering('us'),
+      nominatim,
       national,
       noaa,
-      fallbackCountryCode: 'MX'
+      knownCountryCode: 'MX'
     });
 
-    expect(noaa.getAlerts).toHaveBeenCalled();
-    expect(national.getWarnings).not.toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(national.getWarnings).toHaveBeenCalledWith('mx');
+    expect(noaa.getAlerts).not.toHaveBeenCalled();
   });
 
-  it('keeps another national CAP code on NOAA inside the US box', async () => {
+  it('routes another known national CAP code by that code inside the US box, not NOAA', async () => {
     const national = makeNationalFake(result([], 0, false));
     const noaa = makeNoaaFake();
+    const nominatim = failingNominatim();
     await callAlerts(MONTERREY, {
-      nominatim: failingNominatim(),
+      nominatim,
       national,
       noaa,
-      fallbackCountryCode: 'ID'
+      knownCountryCode: 'ID'
     });
 
-    expect(noaa.getAlerts).toHaveBeenCalled();
-    expect(national.getWarnings).not.toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(national.getWarnings).toHaveBeenCalledWith('id');
+    expect(noaa.getAlerts).not.toHaveBeenCalled();
   });
 });
 
@@ -391,44 +402,53 @@ describe('Mexico in the coverage sentence and the description', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Diff review D3 — a no-country reverse answer inside the US box keeps a known MX
+// Diff review D3 — a known MX wins where the reverse lookup would answer no
+// country; the lookup is not consulted
 // ---------------------------------------------------------------------------
 
 describe('Mexico — no-country reverse answer inside the US box (diff review D3)', () => {
   it('routes a known MX at Monterrey to SMN-CONAGUA, not NOAA, when the lookup answers null', async () => {
     const national = makeNationalFake(result([], 0, false));
     const noaa = makeNoaaFake();
+    const nominatim = nominatimAnswering(null);
     const text = await callAlerts(MONTERREY, {
-      nominatim: nominatimAnswering(null),
+      nominatim,
       national,
       noaa,
-      fallbackCountryCode: 'MX'
+      knownCountryCode: 'MX'
     });
 
     expect(national.getWarnings).toHaveBeenCalledWith('mx');
     expect(noaa.getAlerts).not.toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
     expect(text).toContain('# Weather Alerts — Mexico');
   });
 
-  it('keeps Monterrey on NOAA after a null answer when the national service is not wired', async () => {
+  it('routes a known MX at Monterrey past NOAA to Google, with a null-answering lookup, when the national service is not wired', async () => {
     const noaa = makeNoaaFake();
-    await callAlerts(MONTERREY, { nominatim: nominatimAnswering(null), noaa, fallbackCountryCode: 'MX' });
+    const google = makeGoogleFake(true);
+    const nominatim = nominatimAnswering(null);
+    await callAlerts(MONTERREY, { nominatim, noaa, google, knownCountryCode: 'MX' });
 
-    expect(noaa.getAlerts).toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(noaa.getAlerts).not.toHaveBeenCalled();
+    expect(google.getPublicAlerts).toHaveBeenCalledOnce();
   });
 
-  it('keeps another national CAP code on NOAA inside the US box after a null answer', async () => {
+  it('routes another known national CAP code by that code inside the US box, with a null-answering lookup', async () => {
     const national = makeNationalFake(result([], 0, false));
     const noaa = makeNoaaFake();
+    const nominatim = nominatimAnswering(null);
     await callAlerts(MONTERREY, {
-      nominatim: nominatimAnswering(null),
+      nominatim,
       national,
       noaa,
-      fallbackCountryCode: 'ID'
+      knownCountryCode: 'ID'
     });
 
-    expect(noaa.getAlerts).toHaveBeenCalled();
-    expect(national.getWarnings).not.toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(national.getWarnings).toHaveBeenCalledWith('id');
+    expect(noaa.getAlerts).not.toHaveBeenCalled();
   });
 
   it('keeps coordinates-only input at Monterrey on NOAA after a null answer', async () => {
@@ -440,15 +460,17 @@ describe('Mexico — no-country reverse answer inside the US box (diff review D3
     expect(national.getWarnings).not.toHaveBeenCalled();
   });
 
-  it('leaves a null answer outside the US box unchanged: a known MX is not applied', async () => {
+  it('routes a known MX outside the US box by that code, with a null-answering lookup', async () => {
     expect(isInUS(MEXICO_CITY.latitude, MEXICO_CITY.longitude)).toBe(false);
     const national = makeNationalFake(result([], 0, false));
+    const nominatim = nominatimAnswering(null);
     await callAlerts(MEXICO_CITY, {
-      nominatim: nominatimAnswering(null),
+      nominatim,
       national,
-      fallbackCountryCode: 'MX'
+      knownCountryCode: 'MX'
     });
 
-    expect(national.getWarnings).not.toHaveBeenCalled();
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(national.getWarnings).toHaveBeenCalledWith('mx');
   });
 });
