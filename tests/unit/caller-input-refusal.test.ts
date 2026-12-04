@@ -212,6 +212,46 @@ describe('refusals through the real dispatch', () => {
   });
 });
 
+describe('refusals through the real dispatch, remote callers', () => {
+  let tempDir: string;
+  let client: Client;
+  let calls: string[];
+
+  beforeEach(async () => {
+    calls = [];
+    trapPrototype(NOAAService.prototype, 'noaa', calls);
+    trapPrototype(OpenMeteoService.prototype, 'openMeteo', calls);
+    trapPrototype(MetnoService.prototype, 'metno', calls);
+    trapPrototype(GeocodingService.prototype, 'geocoding', calls);
+    trapPrototype(NominatimService.prototype, 'nominatim', calls);
+    trapPrototype(RainViewerService.prototype, 'rainViewer', calls);
+
+    tempDir = mkdtempSync(join(tmpdir(), 'weather-mcp-caller-input-refusal-remote-'));
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = createWeatherServer({
+      locationStore: new LocationStore(join(tempDir, 'locations.json')),
+      remoteCallers: true
+    });
+    await server.connect(serverTransport);
+    client = new Client({ name: 'caller-input-refusal-remote-test', version: '0.0.0' });
+    await client.connect(clientTransport);
+  });
+
+  afterEach(async () => {
+    await client.close();
+    vi.restoreAllMocks();
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('get_forecast units {"toString": null} keeps the refusal text for a remote caller (G204)', async () => {
+    const result = await client.callTool({ name: 'get_forecast', arguments: { ...SEATTLE, units: { toString: null } } });
+    const content = result.content as Array<{ type: string; text: string }>;
+    expect(result.isError).toBe(true);
+    expect(content[0].text).toBe('Error: Invalid units: "[object]". Accepted values: imperial, metric.');
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('converted validator throws are CallerInputError', () => {
   function thrownBy(fn: () => unknown): unknown {
     try {
@@ -286,5 +326,26 @@ describe('converted validator throws are CallerInputError', () => {
     const error = thrownBy(() => validateStationId('ABCDEFGHIJKLMN' + EMOJI)) as Error;
     expect(error.message).toContain(`"ABCDEFGHIJKLMN${EMOJI}"`);
     expect(error.message).not.toMatch(LONE_SURROGATE);
+  });
+});
+
+describe('unit settings that are not strings are quoted by kind', () => {
+  it.each([
+    ['units', { units: {} }, 'Invalid units: "[object]". Accepted values: imperial, metric.'],
+    ['temperature_unit', { temperature_unit: ['Kelvin'] }, 'Invalid temperature_unit: "[object]". Accepted values: F, C.']
+  ])('%s refused with the kind, not the coerced text', (_name, args, message) => {
+    let thrown: unknown;
+    try {
+      resolveUnitPreferences(args as unknown as Parameters<typeof resolveUnitPreferences>[0]);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(CallerInputError);
+    expect((thrown as Error).message).toBe(message);
+  });
+
+  it('units ["metric"] is still accepted', () => {
+    const prefs = resolveUnitPreferences({ units: ['metric'] } as unknown as Parameters<typeof resolveUnitPreferences>[0]);
+    expect(prefs).toEqual(resolveUnitPreferences({ units: 'metric' }));
   });
 });

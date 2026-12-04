@@ -14,7 +14,7 @@ import {
   defaultUnitPreferences,
 } from '../config/units.js';
 import { CallerInputError } from '../errors/ApiError.js';
-import { quoteCallerValue } from './validation.js';
+import { quoteCallerValue, quoteCallerValueByKind } from './validation.js';
 
 /**
  * Unit-related arguments accepted by weather tools. All optional; when a tool
@@ -57,7 +57,7 @@ function coerce<K extends Parameters<typeof normalizeUnit>[0]>(
   }
   const normalized = normalizeUnit(kind, text);
   if (normalized === undefined) {
-    throw new CallerInputError(`Invalid ${paramName}: "${quoteCallerValue(text)}". Accepted values: ${accepted}.`);
+    throw new CallerInputError(`Invalid ${paramName}: "${typeof raw === 'string' ? quoteCallerValue(text) : quoteCallerValueByKind(raw)}". Accepted values: ${accepted}.`);
   }
   return normalized;
 }
