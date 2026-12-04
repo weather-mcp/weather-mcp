@@ -51,6 +51,9 @@
  * `capParse.ts` or a live host/path drift in `NATIONAL_CAP_FEEDS` must never
  * be swallowed as "the network was flaky".
  *
+ * **India's index body.** SACHET may answer RSS or its HTML rendering of the index; both are
+ * accepted, and the log names which one answered.
+ *
  * Assertions here are shape-only — array-ness, field presence/typeof,
  * polygon-ring closure — never on live *content* (alerts come and go; a
  * specific event/count/identifier is never asserted). The feed **allowlist**
@@ -63,7 +66,7 @@
 import { describe, expect, it } from 'vitest';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
 import { isAllowedFeedUrl } from '../../src/utils/capParse.js';
-import type { NationalCapResult, NormalizedCapIndexEntry } from '../../src/types/cap.js';
+import type { NationalCapResult } from '../../src/types/cap.js';
 
 /** The eight national CAP feeds this file smoke-tests. */
 const FEED_CODES = ['in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br'] as const;
@@ -99,11 +102,7 @@ const CAP_SMOKE_MAX_ENTRIES = { co: 20, sa: 60, nz: 20, br: 60 } as const;
 // br is windowed (7 days): its gate counts windowed entries. About 60 documents at fan-out 6,
 // about 10 s by the probe's 7.0 s for 45.
 
-interface IndexSmokeResult {
-  entries: NormalizedCapIndexEntry[];
-  trimmed: boolean;
-  dropped: number;
-}
+type IndexSmokeResult = Awaited<ReturnType<NationalCapService['getIndex']>>;
 
 /**
  * True only for the service's own fixed transport-failure strings (see
@@ -206,6 +205,38 @@ describe('National CAP alerts — live index smoke (tolerant of network flake)',
         }
 
         expect(typeof result.trimmed).toBe('boolean');
+
+        if (cc === 'in') {
+          // SACHET may answer RSS or its HTML rendering; both are accepted. A shape error from
+          // the HTML reader is not a transport failure and was rethrown above (G9).
+          if (result.indexFormat === 'html') {
+            expect(cc).toBe('in');
+            expect(result.entries.length).toBeGreaterThan(0);
+            console.log(
+              `National CAP index (in): HTML body, ${result.entries.length} entries, dropped=${result.dropped}`
+            );
+          } else {
+            console.log('National CAP index (in): RSS body');
+          }
+
+          // G72 freshness: newest `published` stamp and its age. Logged, never asserted.
+          let newestMs: number | undefined;
+          for (const entry of result.entries) {
+            const ms = entry.published === undefined ? Number.NaN : Date.parse(entry.published);
+            if (Number.isFinite(ms)) {
+              newestMs = newestMs === undefined ? ms : Math.max(newestMs, ms);
+            }
+          }
+          if (newestMs === undefined) {
+            console.log('National CAP index (in): freshness unconfirmed — no entry stamp parses.');
+          } else {
+            const ageHours = (Date.now() - newestMs) / 3_600_000;
+            console.log(
+              `National CAP index (in): newest entry published ${new Date(newestMs).toISOString()} ` +
+                `(${ageHours.toFixed(1)} h ago)`
+            );
+          }
+        }
       }
     });
   }
