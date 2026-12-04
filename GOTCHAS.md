@@ -8355,6 +8355,13 @@ string inside a Bash heredoc landed four literal U+202E / U+200B characters on d
 `\u` escapes the same way the Write and Edit tools do, so a heredoc is no escape route. What worked: build the
 backslash at runtime (`chr(92) + 'u202e'`), then run the Verify grep.
 
+**Extended 2026-12-04** (input-echo-sanitiser): the plan-review flagged 11 raw characters in the impl plan
+itself (U+2028/U+2029 in a decision, the bidi endpoints in a test regex, U+202E in a docs example). The
+orchestrator rewrote them as escapes before any builder read the plan. Every builder then wrote escape-bearing
+text from a template with a backslash placeholder, swapped in by Python, and scanned the file afterwards. No
+literal reached a commit. **Scan the plan before a run, as well as the files after each write**
+(`grep -nP '[\x{2028}\x{2029}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}]' <plan>`).
+
 **Status:** active, extended 2026-12-03. Lint candidate: the Verify grep as a `check-doc-versions.sh` step or an ESLint
 `no-irregular-whitespace` setting with `skipRegExps: false`.
 
