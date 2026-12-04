@@ -16,6 +16,12 @@ import {
   type LimitViolation
 } from '../utils/savedLocationShape.js';
 import { isRemoteCaller } from '../utils/callerAudience.js';
+import {
+  UNSAFE_TEXT_CHARS,
+  UNSAFE_TEXT_CHAR_CLASS,
+  fenceRawText,
+  singleLineText
+} from '../utils/upstreamText.js';
 
 interface SaveLocationArgs {
   alias?: string;
@@ -73,6 +79,48 @@ function escapeMarkdown(text: string): string {
     .replace(/!/g, '\\!')
     .replace(/\n/g, ' ')
     .replace(/\r/g, '');
+}
+
+/**
+ * One character of the shared control/bidi class. Non-global, so `.test` keeps no
+ * `lastIndex` between calls (the exported `UNSAFE_TEXT_CHARS` is `/g`, for `.replace` only).
+ */
+const UNSAFE_TEXT_CHAR = new RegExp(`[${UNSAFE_TEXT_CHAR_CLASS}]`);
+
+/**
+ * A plain alias has no backtick, `"` or `\`, and no control, zero-width or bidi character.
+ * Every alias the fixtures and examples use is plain, and a plain alias renders exactly as it
+ * always has. A saved key can be anything a hand-edited file holds, so the renders below test it.
+ */
+function isPlainAlias(alias: string): boolean {
+  return !/[`"\\]/.test(alias) && !UNSAFE_TEXT_CHAR.test(alias);
+}
+
+/**
+ * The alias as the JSON string literal a caller passes back (`JSON.parse` of it is the alias).
+ * `JSON.stringify` escapes `"`, `\` and C0 controls but leaves C1, zero-width and bidi
+ * characters raw, so each of those is written as a lowercase `\uXXXX` escape too: the literal
+ * is visible and copyable. For a plain alias it is `"${alias}"` exactly.
+ */
+function aliasLiteral(alias: string): string {
+  return JSON.stringify(alias).replace(
+    UNSAFE_TEXT_CHARS,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
+}
+
+/**
+ * The alias in a heading or label. A plain alias keeps today's code span byte for byte
+ * (`escapeMarkdown` inside it included, G116). Any other alias renders outside a code span, as
+ * one line with its controls removed and its Markdown escaped, so a backtick or `*` in it
+ * cannot open a span or emphasis and a newline cannot start a block (G203).
+ */
+function aliasHeadingText(alias: string): string {
+  if (isPlainAlias(alias)) {
+    return `\`${escapeMarkdown(alias)}\``;
+  }
+  const text = singleLineText(alias);
+  return text === undefined ? '(alias with no printable characters)' : escapeMarkdown(text);
 }
 
 /** The stored fields a save carries forward when the call does not supply them, in render order. */
@@ -472,7 +520,7 @@ export async function handleSaveLocation(
   }
 
   let output = `# ${operationType} Location\n\n`;
-  output += `**Alias:** \`${escapeMarkdown(alias)}\`\n`;
+  output += `**Alias:** ${aliasHeadingText(alias)}\n`;
   output += `**Name:** ${escapeMarkdown(name)}\n`;
   output += `**Coordinates:** ${latitude.toFixed(4)}°, ${longitude.toFixed(4)}°\n`;
 
@@ -517,10 +565,23 @@ export async function handleSaveLocation(
   output += `\n`;
   output += `---\n\n`;
   output += `This location is now saved and can be used with any weather tool:\n\n`;
-  output += `- \`get_forecast(location_name="${alias}")\`\n`;
-  output += `- \`get_current_conditions(location_name="${alias}")\`\n`;
-  output += `- \`get_alerts(location_name="${alias}")\`\n`;
-  output += `- And all other weather tools\n\n`;
+  const literal = aliasLiteral(alias);
+  const exampleCalls = [
+    `get_forecast(location_name=${literal})`,
+    `get_current_conditions(location_name=${literal})`,
+    `get_alerts(location_name=${literal})`
+  ];
+  if (isPlainAlias(alias)) {
+    for (const call of exampleCalls) {
+      output += `- \`${call}\`\n`;
+    }
+    output += `- And all other weather tools\n\n`;
+  } else {
+    // A backtick in the alias would close an inline span, so a non-plain alias's calls go in a
+    // fence sized to their content.
+    output += `${fenceRawText(exampleCalls.join('\n'))}\n\n`;
+    output += `- And all other weather tools\n\n`;
+  }
 
   if (activities && activities.length > 0) {
     output += `The activities you've tagged will help the AI provide relevant weather information.\n\n`;
@@ -575,14 +636,22 @@ export async function handleListSavedLocations(
 
   for (const alias of aliases) {
     const location = locations[alias];
-    output += `## \`${escapeMarkdown(alias)}\`\n\n`;
+    output += `## ${aliasHeadingText(alias)}\n\n`;
 
     const defect = describeSavedLocationDefect(location);
     if (defect) {
       malformed.add(alias);
-      output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
-        `Remove it with \`remove_saved_location(alias="${alias.replace(/[`\r\n]/g, '')}")\` ` +
-        (isRemoteCaller() ? `or ${REMOTE_REPAIR_REMEDY}.\n\n` : `or repair it in the file below.\n\n`);
+      const remedy = isRemoteCaller() ? `or ${REMOTE_REPAIR_REMEDY}.\n\n` : `or repair it in the file below.\n\n`;
+      if (isPlainAlias(alias)) {
+        output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
+          `Remove it with \`remove_saved_location(alias="${alias.replace(/[`\r\n]/g, '')}")\` ` +
+          remedy;
+      } else {
+        // The call names this exact key as a JSON literal, in a fence a backtick cannot close.
+        output += `⚠️ This entry cannot be shown: \`${defect.field}\` ${defect.problem}. ` +
+          `Remove it with the call below ` + remedy +
+          `${fenceRawText(`remove_saved_location(alias=${aliasLiteral(alias)})`)}\n\n`;
+      }
       continue;
     }
 
@@ -630,11 +699,8 @@ export async function handleListSavedLocations(
   output += `---\n\n`;
   if (healthy.length > 0) {
     output += `**Usage Examples:**\n\n`;
-    output += `\`\`\`\n`;
-    for (const alias of healthy.slice(0, 3)) {
-      output += `get_forecast(location_name="${alias}")\n`;
-    }
-    output += `\`\`\`\n\n`;
+    const calls = healthy.slice(0, 3).map((alias) => `get_forecast(location_name=${aliasLiteral(alias)})`);
+    output += `${fenceRawText(calls.join('\n'))}\n\n`;
   }
   output += storageLocationFooter(locationStore);
 
@@ -687,7 +753,7 @@ export async function handleGetSavedLocation(
     );
   }
 
-  let output = `# Saved Location: \`${escapeMarkdown(alias)}\`\n\n`;
+  let output = `# Saved Location: ${aliasHeadingText(alias)}\n\n`;
   output += `**Name:** ${escapeMarkdown(location.name)}\n`;
   output += `**Coordinates:** ${location.latitude.toFixed(4)}°, ${location.longitude.toFixed(4)}°\n`;
 
@@ -732,12 +798,10 @@ export async function handleGetSavedLocation(
   output += `\n`;
   output += `---\n\n`;
   output += `**Usage Examples:**\n\n`;
-  output += `\`\`\`\n`;
-  output += `get_forecast(location_name="${alias}")\n`;
-  output += `get_current_conditions(location_name="${alias}")\n`;
-  output += `get_alerts(location_name="${alias}")\n`;
-  output += `get_air_quality(location_name="${alias}")\n`;
-  output += `\`\`\`\n`;
+  const literal = aliasLiteral(alias);
+  const calls = ['get_forecast', 'get_current_conditions', 'get_alerts', 'get_air_quality']
+    .map((tool) => `${tool}(location_name=${literal})`);
+  output += `${fenceRawText(calls.join('\n'))}\n`;
 
   return {
     content: [
@@ -778,7 +842,7 @@ export async function handleRemoveSavedLocation(
   const remaining = locationStore.count();
 
   let output = `# Location Removed\n\n`;
-  output += `Successfully removed location: \`${escapeMarkdown(alias)}\`\n\n`;
+  output += `Successfully removed location: ${aliasHeadingText(alias)}\n\n`;
   output += `**Remaining locations:** ${remaining}\n\n`;
 
   if (remaining > 0) {
