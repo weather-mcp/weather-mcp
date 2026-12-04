@@ -543,6 +543,48 @@ export function isAllowedFeedUrl(
   return feed.allowedPathPrefixes.some(prefix => parsed.pathname.startsWith(prefix));
 }
 
+const HTTP_SCHEME = /^http:\/\//i;
+
+/**
+ * Opt-in `http:` → `https:` upgrade for a feed's own links, run before
+ * `isAllowedFeedUrl`, which stays the only gate. Returns `url` unchanged unless
+ * the feed sets `upgradeHttpLinks`, the URL starts `http://` (any case), it
+ * parses, it names no explicit port, and its hostname is exactly on
+ * `allowedHosts`. Pure; never throws.
+ *
+ * The rewrite is a string edit of the scheme alone, never `parsed.protocol =
+ * 'https:'`: the URL parser drops a port that is the new scheme's default, so
+ * `http://host:443/…` would come back with no port and pass the port ban. A URL
+ * with any explicit port (`:80`, `:443`, `:8080`) is returned as given, so the
+ * `https:`-only rule refuses it. Nothing else is canonicalised (G145).
+ */
+export function upgradeFeedLink(
+  url: string,
+  feed: Pick<NationalCapFeed, 'allowedHosts' | 'upgradeHttpLinks'>
+): string {
+  if (feed.upgradeHttpLinks !== true) {
+    return url;
+  }
+  if (!HTTP_SCHEME.test(url)) {
+    return url;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  if (parsed.port !== '') {
+    return url;
+  }
+  // Exact comparison, as isAllowedFeedUrl makes. No IPv6 literal is on any
+  // list, so a bracketed hostname never matches (G109) — the safe direction.
+  if (!feed.allowedHosts.includes(parsed.hostname)) {
+    return url;
+  }
+  return 'https://' + url.slice('http://'.length);
+}
+
 /**
  * The text of the first `<div class="titleWithLine">` on SACHET's HTML index page, trimmed with
  * internal whitespace collapsed. Part of the page's fingerprint: the page has no `<title>` element.

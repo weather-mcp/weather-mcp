@@ -253,6 +253,14 @@ export interface NationalCapFeed {
    * (`quietIndexLinkHosts`) applies to the HTML branch, so a feed that sets this sets none of them.
    */
   htmlIndexFallback?: 'sachet';
+  /**
+   * When `true`, a feed-supplied `http:` URL whose host is exactly on `allowedHosts` is fetched as
+   * `https:` with nothing else changed, and `isAllowedFeedUrl` then runs on the result unchanged
+   * (userinfo, port, host and path rules apply). An `http:` URL on any other host is not
+   * rewritten, so it is refused. No redirect is followed. The quiet-envelope check does not read
+   * it. Default: off, so every other feed refuses `http:` exactly as before.
+   */
+  upgradeHttpLinks?: boolean;
 }
 
 /** Result of fetching and parsing a national CAP feed. */

@@ -101,7 +101,8 @@ import {
   parseCapDocument,
   parseCapIndex,
   parsePolygonDocument,
-  parseSachetHtmlIndex
+  parseSachetHtmlIndex,
+  upgradeFeedLink
 } from '../utils/capParse.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache } from '../utils/cache.js';
@@ -126,7 +127,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz`, `br` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz`, `br` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on no feed yet. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -1014,7 +1015,8 @@ export class NationalCapService {
       }
     }
 
-    if (!isAllowedFeedUrl(entry.documentUrl, feed)) {
+    const documentUrl = upgradeFeedLink(entry.documentUrl, feed);
+    if (!isAllowedFeedUrl(documentUrl, feed)) {
       logger.warn('National CAP document URL outside the feed allowlist', {
         country: countryCode,
         reason: 'url-not-allowed',
@@ -1025,7 +1027,7 @@ export class NationalCapService {
 
     let record: NationalCapWarning | undefined;
     try {
-      const xml = await this.fetchDocument(entry.documentUrl, countryCode, feed, signal);
+      const xml = await this.fetchDocument(documentUrl, countryCode, feed, signal);
       record = flattenCapAlert(parseCapDocument(xml, feed.maxDocumentBytes), feed, countryCode);
     } catch (error) {
       logger.warn('National CAP document unavailable', {
@@ -1099,7 +1101,8 @@ export class NationalCapService {
       }
     }
 
-    if (!isAllowedFeedUrl(url, feed)) {
+    const polygonUrl = upgradeFeedLink(url, feed);
+    if (!isAllowedFeedUrl(polygonUrl, feed)) {
       logger.warn('National CAP polygon URL outside the feed allowlist', {
         country: countryCode,
         reason: 'url-not-allowed',
@@ -1110,7 +1113,7 @@ export class NationalCapService {
 
     let parsed: PolygonCacheEntry;
     try {
-      const xml = await this.fetchDocument(url, countryCode, feed, signal);
+      const xml = await this.fetchDocument(polygonUrl, countryCode, feed, signal);
       parsed = parsePolygonDocument(xml, feed.maxPointsPerRing, feed.maxDocumentBytes);
     } catch (error) {
       // Nothing is cached on failure, so the next refresh retries it.
