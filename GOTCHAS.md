@@ -8908,7 +8908,8 @@ and this part reads that one." The very next line said the 21:00Z snapshot could
 **Verify:** in `evaluateGAirmets`, make `beforeFirstSnapshot` always `'answered'`. Then
 `tests/unit/gairmet-before-first-snapshot.test.ts` row (a) in both describes goes red.
 
-**Evidence:** `8e1f445`, `3732f01` (2026-12-04).
+**Evidence:** `8e1f445`, `3732f01` (2026-12-04). Extended by the diff review: an `unavailable` snapshot is a placed
+instant, so it carries the placement's own trust limit (`GAIRMET_PLACEMENT_MAX_AGE_MS`), as `failedSnapshotMs` does (`e47256f`).
 
 **Status:** active. Related: [G11].
 
