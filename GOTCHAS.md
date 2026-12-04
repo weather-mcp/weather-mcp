@@ -947,12 +947,12 @@ express the same constraint or say why they differ.
 triage, accepted by the owner at `/run-plan`'s opening and landed in T4.
 
 
-**Live-probe limit (2026-11-11, `plan-alert-territory-trim-cancel` T6):** the summary forwards bare coordinates and
-reads the caller's saved `country_code` only after the reverse lookup **fails** (`fallbackCountryCode`). A live
-probe of a saved territory location through `get_weather_summary` therefore routes the same on base and branch,
-because the lookup succeeds and answers `us`. The fallback arm cannot be shown live without breaking the lookup.
-A plan that expects a base/branch difference on that path is expecting the unit test's scenario: prove it there,
-and say so in the QA record.
+**Live-probe limit (2026-11-11, `plan-alert-territory-trim-cancel` T6; revised 2026-12-04, plan-summary-known-country):**
+the summary passes a saved or geocoded country to `handleGetAlerts` as a known country (`knownCountryCode`), read in
+step 1, so a saved point routes the same in both tools whatever the reverse lookup answers. A live probe of a saved
+location still routes the same on a base before that fix and after it, because live the lookup agrees. A difference
+needs a lookup that answers no country or disagrees: prove it in the unit rows
+(`tests/unit/weather-summary-known-country.test.ts`) and say so in the QA record.
 ---
 
 ## G20 — Never introduce an `await` between a synchronous guard flag and the check that reads it
