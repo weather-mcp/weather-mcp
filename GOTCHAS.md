@@ -6485,7 +6485,10 @@ reads ``## `lake\_cabin` ``, while the warning line's
 render of T4, and in T5's subagent, which had to mirror the escaping in its
 assertions.
 
-**Status:** active — a pre-existing rendering defect, untasked. It is a follow-up
+**Status:** active — narrowed 2026-12-04 by alert-shape-hardening (`0219b61`): a saved alias that is not plain
+(backtick, quote, backslash, control or bidi character) now renders its heading outside a code span, escaped, and its
+examples as a JSON literal in a `fenceRawText` fence. A **plain** alias keeps the code-span heading, so
+`lake_cabin` still prints `` `lake\_cabin` ``; that remainder is deliberate (byte identity) and still a follow-up
 candidate for `/prioritize`.
 
 ## G117 — A table keyed by a caller's string must be looked up by own key, and a copy of it must keep a null prototype
@@ -8335,6 +8338,11 @@ literal matches itself; convert each when the file is next touched.
 turned `\uFEFF` into a literal BOM twice, once in `isHtmlIndexBody` and once in a test row. Rewritten through a
 Python script that writes the escape; the widened grep is clean on both files.
 
+**And through the Bash tool** (alert-shape-hardening T2, `0219b61`, fixed before commit, 2026-12-04): a Python raw
+string inside a Bash heredoc landed four literal U+202E / U+200B characters on disk. The Bash tool's input converts
+`\u` escapes the same way the Write and Edit tools do, so a heredoc is no escape route. What worked: build the
+backslash at runtime (`chr(92) + 'u202e'`), then run the Verify grep.
+
 **Status:** active, extended 2026-12-03. Lint candidate: the Verify grep as a `check-doc-versions.sh` step or an ESLint
 `no-irregular-whitespace` setting with `skipRegExps: false`.
 
@@ -8840,6 +8848,27 @@ unit test reads at the fetch instant.
 **Status:** active.
 
 ---
+
+## G211 — `JSON.stringify` escapes C0 controls and leaves C1, zero-width and bidi characters raw
+
+**Trigger:** rendering a user- or file-supplied string as a JSON literal so a reader can copy it back (an alias in a
+usage example, a key in a hint), and relying on `JSON.stringify` to make it visible and safe.
+
+**Rule:** run the result through the shared class (`UNSAFE_TEXT_CHARS`, `src/utils/upstreamText.ts`) and write each
+match as a `\uXXXX` escape, as `aliasLiteral` in `src/handlers/savedLocationsHandler.ts` does. The output stays valid
+JSON and still parses back to the original string.
+
+**Why:** `JSON.stringify` escapes only `"`, `\`, U+0000-U+001F and lone surrogates. U+007F-U+009F, U+200B, U+202E,
+U+2066 and U+FEFF pass through raw, so a literal meant to show an invisible or direction-changing character hides it,
+and a bidi override can reorder the line it sits on.
+
+**Verify:** `node -e 'console.log(JSON.stringify("a\u202eb").length)'` prints 5 (a raw U+202E inside the quotes),
+not 10.
+
+**Evidence:** alert-shape-hardening T2, `0219b61` (2026-12-04): checked in node for each character above; the test
+`saved-location-alias-literal.test.ts` pins the escaped literal and its round trip.
+
+**Status:** active.
 
 ## Graveyard
 
