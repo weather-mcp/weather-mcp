@@ -1,10 +1,10 @@
 /**
  * Contract: every get_historical_weather date refusal runs before the location is resolved.
- * No fake timers (G133): future dates use year 2999. The control proves a handler that
+ * The refusal cases use no fake timers (G133): future dates use year 2999. The control proves a handler that
  * refused everything could not pass (G10, G41).
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { clearCityGeocodeCache } from '../../src/utils/locationResolver.js';
 import type { NOAAService } from '../../src/services/noaa.js';
@@ -97,5 +97,52 @@ describe('get_historical_weather: every date refusal precedes the location looku
     );
     expect(geocode).toHaveBeenCalledTimes(1);
     expect(spies.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Two clocks (codex-M1): validationNow is read before the location resolves, routingNow after
+// it. Only Date is faked: no timer is involved, and the geocoder stub moves the clock itself.
+describe('get_historical_weather: routing reads its own clock after the location resolves', () => {
+  const SEATTLE = [{ name: 'Seattle', latitude: 47.6062, longitude: -122.3321, country_code: 'US' }];
+  const BEFORE_MIDNIGHT = new Date('2026-12-03T23:59:59.900Z');
+  const AFTER_MIDNIGHT = new Date('2026-12-04T00:00:00.100Z');
+
+  beforeEach(() => {
+    clearCityGeocodeCache();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(BEFORE_MIDNIGHT);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const crossMidnightGeocoder = () =>
+    vi.fn(async () => {
+      vi.setSystemTime(AFTER_MIDNIGHT);
+      return SEATTLE;
+    });
+
+  it('provider choice: a start 7 days back is archival once geocoding crosses midnight', async () => {
+    const spies = makeSpies();
+    spies.openMeteo.getHistoricalWeather.mockRejectedValue(new Error('stop here'));
+    spies.noaa.getHistoricalObservations.mockRejectedValue(new Error('stop here'));
+    const geocode = crossMidnightGeocoder();
+    await run(spies, geocode, { city_name: 'Seattle', start_date: '2026-11-27', end_date: '2026-12-03' }).catch(
+      () => undefined
+    );
+    expect(geocode).toHaveBeenCalledTimes(1);
+    expect(spies.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
+    expect(spies.noaa.getHistoricalObservations).not.toHaveBeenCalled();
+  });
+
+  it('NOAA end clamp: a same-day request ends at the end of the day, not at the entry instant', async () => {
+    const spies = makeSpies();
+    spies.noaa.getHistoricalObservations.mockResolvedValue({ features: [] });
+    const geocode = crossMidnightGeocoder();
+    await run(spies, geocode, { city_name: 'Seattle', start_date: '2026-12-03', end_date: '2026-12-03' });
+    expect(spies.noaa.getHistoricalObservations).toHaveBeenCalledTimes(1);
+    const end = spies.noaa.getHistoricalObservations.mock.calls[0][3] as Date;
+    expect(end.toISOString()).toBe('2026-12-03T23:59:59.999Z');
   });
 });

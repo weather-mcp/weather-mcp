@@ -183,6 +183,21 @@ describe('validateHistoricalDateRange: the constants feed the messages (G41 cont
     );
   });
 
+  it('the span message interpolates the constant: an overridden cap of 365 refuses 366 days', () => {
+    const constants = ApiConstants as unknown as { historicalMaxSpanDays: number };
+    const original = constants.historicalMaxSpanDays;
+    constants.historicalMaxSpanDays = 365;
+    try {
+      // 2023-01-01 to 2024-01-01 is 366 days inclusive (2023 has 365 days).
+      expect((caught('2023-01-01', '2024-01-01') as Error).message).toBe(
+        'Invalid date range: 2023-01-01 to 2024-01-01 is 366 days; get_historical_weather returns at most 365 days per call. Split the range into calls of a year or less.'
+      );
+    } finally {
+      constants.historicalMaxSpanDays = original;
+    }
+    expect(ApiConstants.historicalMaxSpanDays).toBe(366);
+  });
+
   it('the floor message names ApiConstants.historicalEarliestDate', () => {
     expect((caught('1939-12-31', '2024-01-01') as Error).message).toContain(
       `is before ${ApiConstants.historicalEarliestDate},`
