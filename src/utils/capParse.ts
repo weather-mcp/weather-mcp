@@ -30,6 +30,17 @@
  *   it gets its own message so a caller doesn't have to pattern-match on the
  *   word "DOCTYPE" to recognise "this wasn't even trying to be CAP".
  *
+ * SACHET's HTML index (`parseSachetHtmlIndex`), probed 2026-12-03: SACHET's India index URL
+ * (`…/rss/rss_india.xml`) began answering `200 text/html` with the server-side rendering of its
+ * RSS: a page with no `<title>`, a `div#logo` self-link to the index URL, the heading
+ * "CAP Integrated Alert System Warning Updates", and one `<dd>` per alert holding a
+ * `FetchXMLFile?identifier=<digits>` link, followed by a `<dt>` holding its RFC 822 stamp in a
+ * `<span class="comments">`. Both bodies are read, because SACHET may restore the RSS at any
+ * time (SMN already flips between the two). The HTML reader is a bounded `indexOf` scan, never a
+ * regex over the page and never an HTML parser dependency; it accepts the page only by its
+ * fingerprint, and a fingerprinted page that yields zero entries throws, because nothing proves
+ * it quiet.
+ *
  * Every thrown message here is fixed text — never the input XML, never a
  * raw parser error — so an oversize or malformed feed can't leak upstream
  * content into logs or user-facing errors.
@@ -526,6 +537,234 @@ export function isAllowedFeedUrl(
     return false;
   }
   return feed.allowedPathPrefixes.some(prefix => parsed.pathname.startsWith(prefix));
+}
+
+/**
+ * The text of the first `<div class="titleWithLine">` on SACHET's HTML index page, trimmed with
+ * internal whitespace collapsed. Part of the page's fingerprint: the page has no `<title>` element.
+ */
+export const SACHET_HTML_INDEX_HEADING = 'CAP Integrated Alert System Warning Updates';
+
+/** Characters of a body's start that `isHtmlIndexBody` reads. */
+const HTML_DETECT_PREFIX_CHARS = 1_024;
+/** Longest quoted `href` value the HTML index scan reads; a longer or unterminated one is unusable. */
+const HTML_HREF_MAX_CHARS = 2_048;
+/** Longest `<span class="comments">` stamp text the HTML index scan reads; a longer one is unusable. */
+const HTML_STAMP_MAX_CHARS = 128;
+/** Longest heading text the HTML index fingerprint reads. */
+const HTML_HEADING_MAX_CHARS = 256;
+
+const HTML_HEADING_OPEN = '<div class="titlewithline">';
+const HTML_STAMP_OPEN = '<span class="comments">';
+const HTML_STAMP_CLOSE = '</span>';
+const HTML_FETCH_XML_FILE = 'FetchXMLFile';
+
+/**
+ * Whether a fetched index body is an HTML page rather than XML: after a leading BOM and
+ * whitespace, an `<html` start tag, optionally behind an `<!DOCTYPE html …>`. Reads only the first
+ * 1,024 characters with one anchored pattern, so it is linear whatever the body. Never throws.
+ */
+export function isHtmlIndexBody(body: string): boolean {
+  const head = body.replace(/^\uFEFF/, '').trimStart().slice(0, HTML_DETECT_PREFIX_CHARS);
+  return /^(?:<!doctype\s+html\b[^>]{0,256}>\s*)?<html[\s>]/i.test(head);
+}
+
+/**
+ * ASCII-only lower case. `String.prototype.toLowerCase` can change a string's length (`İ` becomes
+ * two code units), and the HTML scan reads positions on the lowered copy and slices the original
+ * at them, so only `A-Z` may change.
+ */
+function asciiLowerCase(text: string): string {
+  return text.replace(/[A-Z]+/g, run => run.toLowerCase());
+}
+
+/**
+ * `text.indexOf(needle, from)` for a caller whose `from` never decreases, re-scanning only once the
+ * cached hit is behind `from`. The scanned ranges are disjoint, so a page of unterminated values
+ * costs one pass, not one pass per value.
+ */
+function forwardFinder(text: string, needle: string): (from: number) => number {
+  let scannedFrom = -1;
+  let hit = -1;
+  return (from: number): number => {
+    if (scannedFrom !== -1 && from >= scannedFrom && (hit === -1 || hit >= from)) {
+      return hit;
+    }
+    scannedFrom = from;
+    hit = text.indexOf(needle, from);
+    return hit;
+  };
+}
+
+/** One `FetchXMLFile` href found by the HTML index scan: its position, and its `&amp;`-decoded value when readable. */
+interface HtmlIndexCandidate {
+  position: number;
+  value: string | undefined;
+}
+
+/** One `<span class="comments">` found by the HTML index scan: its position, and its text when readable. */
+interface HtmlIndexStamp {
+  position: number;
+  text: string | undefined;
+}
+
+/**
+ * One paired candidate as an index entry, or `undefined` when it must be counted unpaired: an
+ * unreadable or off-allowlist href, a path other than `<allowed prefix>FetchXMLFile`, a query
+ * other than `?identifier=<digits>`, or a missing or unreadable stamp.
+ */
+function sachetHtmlEntry(
+  candidate: HtmlIndexCandidate,
+  stamp: string | undefined,
+  feed: Pick<NationalCapFeed, 'allowedHosts' | 'allowedPathPrefixes'>
+): CapIndexEntry | undefined {
+  const value = candidate.value;
+  if (value === undefined || !isAllowedFeedUrl(value, feed)) {
+    return undefined;
+  }
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  if (!feed.allowedPathPrefixes.some(prefix => url.pathname === `${prefix}${HTML_FETCH_XML_FILE}`)) {
+    return undefined;
+  }
+  const identifier = /^\?identifier=(\d{1,32})$/.exec(url.search);
+  if (!identifier) {
+    return undefined;
+  }
+  const published = stamp?.trim();
+  if (!published || published.includes('<') || !isoDatePartRoundTrips(published)) {
+    return undefined;
+  }
+  if (!Number.isFinite(Date.parse(published))) {
+    return undefined;
+  }
+  return { identifier: identifier[1], documentUrl: value.trim(), published };
+}
+
+/**
+ * Read SACHET's HTML index page (the server-side rendering of its RSS index) into the same index
+ * entries `parseCapIndex` returns for the RSS body: `identifier` is the `FetchXMLFile` digits (the
+ * RSS `guid`), `documentUrl` the href, `published` the stamp text (the RSS `pubDate` string).
+ *
+ * In order: the byte bound (`CAP document too large`); the fingerprint — an HTML body, the first
+ * `<div class="titleWithLine">` reading `SACHET_HTML_INDEX_HEADING`, and an href equal to
+ * `indexUrl` — else `Alert feed index has an unexpected shape`; one `indexOf` scan of every
+ * `href=` and every `<span class="comments">`, with capped reads; candidates (hrefs naming
+ * `FetchXMLFile`) capped to the first `MAX_INDEX_ITEMS` by position (`trimmed`); each paired with
+ * the first stamp after it and before the next candidate.
+ *
+ * A candidate that is off the feed's allowlist, not `https:`, relative or malformed, or that has no
+ * readable stamp, is counted in `unpaired` and never returned as an entry, so it is never fetched
+ * and never keyed with an empty stamp. Zero entries throws, whatever `unpaired` is: a page that
+ * yields nothing is not provably quiet. Pure: no I/O, no logging, fixed messages only.
+ */
+export function parseSachetHtmlIndex(
+  html: string,
+  options: {
+    indexUrl: string;
+    maxBytes?: number;
+    allowedHosts: readonly string[];
+    allowedPathPrefixes: readonly string[];
+  }
+): { entries: CapIndexEntry[]; trimmed: boolean; unpaired: number } {
+  const maxBytes = options.maxBytes ?? MAX_DOCUMENT_BYTES;
+  if (Buffer.byteLength(html) > maxBytes) {
+    throw new Error('CAP document too large');
+  }
+  if (!isHtmlIndexBody(html)) {
+    throw new Error('Alert feed index has an unexpected shape');
+  }
+  const lower = asciiLowerCase(html);
+
+  // Fingerprint: the first heading div must carry SACHET's heading text exactly.
+  const headingAt = lower.indexOf(HTML_HEADING_OPEN);
+  if (headingAt === -1) {
+    throw new Error('Alert feed index has an unexpected shape');
+  }
+  const headingStart = headingAt + HTML_HEADING_OPEN.length;
+  const headingEnd = lower.slice(headingStart, headingStart + HTML_HEADING_MAX_CHARS + 6).indexOf('</div>');
+  if (headingEnd === -1 || headingEnd > HTML_HEADING_MAX_CHARS) {
+    throw new Error('Alert feed index has an unexpected shape');
+  }
+  const heading = html.slice(headingStart, headingStart + headingEnd).trim().replace(/\s+/g, ' ');
+  if (heading !== SACHET_HTML_INDEX_HEADING) {
+    throw new Error('Alert feed index has an unexpected shape');
+  }
+
+  // One linear scan of every href; a FetchXMLFile one is a candidate, readable or not.
+  const nextDoubleQuote = forwardFinder(html, '"');
+  const nextSingleQuote = forwardFinder(html, "'");
+  const candidates: HtmlIndexCandidate[] = [];
+  let selfLinked = false;
+  for (let at = lower.indexOf('href=', 0); at !== -1; at = lower.indexOf('href=', at + 1)) {
+    const quoteAt = at + 'href='.length;
+    const quote = html[quoteAt];
+    if (quote !== '"' && quote !== "'") {
+      continue;
+    }
+    const valueStart = quoteAt + 1;
+    const closeAt = quote === '"' ? nextDoubleQuote(valueStart) : nextSingleQuote(valueStart);
+    const readable = closeAt !== -1 && closeAt - valueStart <= HTML_HREF_MAX_CHARS;
+    const raw = html.slice(valueStart, readable ? closeAt : valueStart + HTML_HREF_MAX_CHARS);
+    const decoded = raw.replace(/&amp;/g, '&');
+    if (readable && decoded === options.indexUrl) {
+      selfLinked = true;
+    }
+    if (asciiLowerCase(decoded).includes('fetchxmlfile')) {
+      candidates.push({ position: at, value: readable ? decoded : undefined });
+    }
+    if (readable) {
+      // Resume after the value, so an `href=` inside it is not read as another attribute.
+      at = closeAt;
+    }
+  }
+  if (!selfLinked) {
+    throw new Error('Alert feed index has an unexpected shape');
+  }
+
+  // Every stamp span, with its text when it closes within the cap.
+  const nextStampClose = forwardFinder(lower, HTML_STAMP_CLOSE);
+  const stamps: HtmlIndexStamp[] = [];
+  for (let at = lower.indexOf(HTML_STAMP_OPEN, 0); at !== -1; at = lower.indexOf(HTML_STAMP_OPEN, at + 1)) {
+    const textStart = at + HTML_STAMP_OPEN.length;
+    const closeAt = nextStampClose(textStart);
+    const readable = closeAt !== -1 && closeAt - textStart <= HTML_STAMP_MAX_CHARS;
+    stamps.push({ position: at, text: readable ? html.slice(textStart, closeAt) : undefined });
+  }
+
+  // Cap the candidates by position, then pair and validate only those kept. The allowlist is copied
+  // once into the mutable shape `isAllowedFeedUrl` takes.
+  const allowlist = {
+    allowedHosts: [...options.allowedHosts],
+    allowedPathPrefixes: [...options.allowedPathPrefixes]
+  };
+  const { items: kept, trimmed } = capIndexItems(candidates);
+  const entries: CapIndexEntry[] = [];
+  let unpaired = 0;
+  let stampIndex = 0;
+  for (let index = 0; index < kept.length; index += 1) {
+    const candidate = kept[index];
+    const nextPosition = index + 1 < candidates.length ? candidates[index + 1].position : Infinity;
+    while (stampIndex < stamps.length && stamps[stampIndex].position < candidate.position) {
+      stampIndex += 1;
+    }
+    const stamp =
+      stampIndex < stamps.length && stamps[stampIndex].position < nextPosition ? stamps[stampIndex] : undefined;
+    const entry = sachetHtmlEntry(candidate, stamp?.text, allowlist);
+    if (entry) {
+      entries.push(entry);
+    } else {
+      unpaired += 1;
+    }
+  }
+  if (entries.length === 0) {
+    throw new Error('Alert feed index has an unexpected shape');
+  }
+  return { entries, trimmed, unpaired };
 }
 
 /** A CAP `<responseType>`-shaped array, always an array (possibly empty). */
