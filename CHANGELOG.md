@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.61.4] - 2026-12-04
+
+A fix-only release for border points. The tools that pick a weather authority by country remembered one country for an area about 1 km across, so near a border a point could be sent to the neighbouring country's alerts. Each point now gets its own country.
+
 ### Fixed
 
 - **The country lookup answers for the point you asked about.** `get_alerts`, `get_river_conditions`, `get_wildfire_info` and `get_weather_summary` look up the country of a coordinate to pick the right authority. That lookup cached its answer for an area about 1 km across, so the first point asked in that area decided the country for every point in it, for as long as the server ran. Near a border, a second point could be routed to the neighbouring country's feed, and two sessions could route the same point differently. For example, in Baarle on the Belgian–Dutch border, 51.4380, 4.9280 is in Belgium and 51.4390, 4.9310 is in the Netherlands; whichever was asked first decided both. The lookup now asks about, and caches, the point itself, rounded to 4 decimal places (about 11 m), and sends Nominatim no more precision than that. A saved or geocoded location that supplies a usable country code skips the reverse lookup. (`src/services/nominatim.ts`)
@@ -3302,7 +3306,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.4...HEAD
+[1.61.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.3...v1.61.4
 [1.61.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.2...v1.61.3
 [1.61.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.1...v1.61.2
 [1.61.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.0...v1.61.1
