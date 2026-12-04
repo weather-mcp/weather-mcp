@@ -273,6 +273,11 @@ type FingerprintEntry = {
  * Since moved, deliberately, under plan-seasonal-outlook (T6): get_forecast.enums.granularity
  * gains 'seasonal' (monthly SEAS5 anomalies).
  *
+ * Since moved, deliberately, under plan-river-radius-schema-default (T1):
+ * get_river_conditions.defaults loses radius: 50 (the handler has three path
+ * defaults, 50 / 25 / 25, and a declared single default made a default-filling
+ * client search 50 km in Great Britain and Canada).
+ *
  * The four projected fields are exactly what `deriveFingerprint` below
  * derives. Nothing else is locked: descriptions are Contract 2's job, and
  * `type`/`minimum`/`maximum` are deliberately outside the fingerprint — say
@@ -411,7 +416,6 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
     },
     defaults: {
       forecast_days: 7,
-      radius: 50,
       source: 'auto',
     },
   },

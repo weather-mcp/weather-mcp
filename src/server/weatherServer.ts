@@ -707,10 +707,9 @@ export const TOOL_DEFINITIONS = {
         ...LOCATION_SCHEMA_PROPERTIES,
         radius: {
           type: 'number' as const,
-          description: 'Gauge search radius in kilometers (1-500); used by the US gauge path (default: 50) the Great Britain gauge path (default: 25) and the Canada hydrometric station path (default: 25); ignored for the global model path',
+          description: 'Gauge search radius in kilometers (1-500). The default depends on the path: 50 on the US gauge path, 25 on the Great Britain gauge path, 25 on the Canada hydrometric station path. Ignored on the global model path',
           minimum: 1,
-          maximum: 500,
-          default: 50
+          maximum: 500
         },
         source: {
           type: 'string' as const,
