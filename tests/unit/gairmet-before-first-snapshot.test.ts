@@ -141,6 +141,39 @@ describe('evaluateGAirmets — beforeFirstSnapshot (rule 5 on a next-snapshot re
     expect(result.matches.map((m) => [m.advisory.tag, m.snapshotMs])).toEqual([['C21', MS21]]);
   });
 
+  describe('(g) an unavailable next snapshot needs a trusted placement (5 h 30 min after the cycle)', () => {
+    // 15:00Z cycle fixed by one LINE row at fore 3 reporting hour +9 (valid
+    // 2026-12-05T00:00Z); fore 0 empty, fore 6 failed, so +6 is placed at 21:00Z.
+    const mismatched = (): GAirmetAdvisory =>
+      gairmet('2026-12-05T00:00:00.000Z', 9, [], { tag: 'M09', geometryType: 'LINE' });
+    const pulls = (): (GAirmetAdvisory[] | GAirmetPullFailure)[] => [[], [mismatched()], failed(6)];
+    // 2026-12-04T15:00Z + 5 h 30 min = 20:30Z.
+    const JUST_BEFORE = new Date('2026-12-04T20:29:59.999Z');
+    const AT_LIMIT = new Date('2026-12-04T20:30:00.000Z');
+
+    it('5 h 30 min - 1 ms: unavailable, and the failed time is named', () => {
+      const result = evaluateGAirmets(pulls(), 39.7392, -104.9903, JUST_BEFORE);
+      expect(result.status).toBe('incomplete');
+      expect(result.beforeFirstSnapshot).toBe('unavailable');
+      expect(result.failedSnapshotMs).toEqual([Date.parse('2026-12-04T21:00:00.000Z')]);
+    });
+
+    it('exactly 5 h 30 min: the field is absent, and so is the failed time', () => {
+      const result = evaluateGAirmets(pulls(), 39.7392, -104.9903, AT_LIMIT);
+      expect(result.status).toBe('incomplete');
+      expect('beforeFirstSnapshot' in result).toBe(false);
+      expect('failedSnapshotMs' in result).toBe(false);
+    });
+
+    it('render at exactly 5 h 30 min: no opening sentence', () => {
+      const ok = (rows: GAirmetAdvisory[]): FeedOutcome<GAirmetAdvisory> => ({ kind: 'ok', rows });
+      const bad: FeedOutcome<GAirmetAdvisory> = { kind: 'failed', error: new Error('boom') };
+      const part = renderGAirmetPart([ok([]), ok([mismatched()]), bad], 39.7392, -104.9903, AT_LIMIT);
+      expect(part).not.toContain('No G-AIRMET snapshot is valid yet');
+      expect(part).toContain('This is not an all-clear.');
+    });
+  });
+
   it('(e) boundary: the next snapshot exactly 3 h ahead is converted; 3 h 1 min ahead is stale', () => {
     const atLimit = evaluateGAirmets([[], [D00()], [E03()]], 45, -120, new Date(MS00 - 10_800_000));
     expect(atLimit.status).toBe('incomplete');
@@ -261,6 +294,7 @@ describe('renderGAirmetPart — next-snapshot sentence on an incomplete answer',
       NOW
     );
     expect(part).toBe([FULL_21, GAIRMET_NO_FORECAST_HOUR_SENTENCE, GAIRMET_DOMAIN_SENTENCE].join('\n\n'));
+    expect(part).toContain('This is not an all-clear.');
   });
 
   it('(e) control: an ok result made incomplete by a failed fore 0 has no opening sentence', () => {

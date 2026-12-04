@@ -673,19 +673,21 @@ export function evaluateGAirmets(
   if (snapshotMs !== undefined) result.snapshotMs = snapshotMs;
   if (nextSnapshotMs !== undefined) result.nextSnapshotMs = nextSnapshotMs;
   if (incompleteReason !== undefined) result.incompleteReason = incompleteReason;
-  if (beganAsNextSnapshot) {
-    // With no current snapshot, `snapshotMs` is the next one (`testBoth`).
-    result.beforeFirstSnapshot = timed.some(({ validMs }) => validMs === snapshotMs)
-      ? 'answered'
-      : 'unavailable';
-  }
   // The placed instants decided the status above; they are named only while
   // the answered cycle cannot yet have been superseded.
-  if (
-    placed.length > 0 &&
-    placedCycleMs !== undefined &&
-    nowMs - placedCycleMs < GAIRMET_PLACEMENT_MAX_AGE_MS
-  ) {
+  const placementTrusted =
+    placedCycleMs !== undefined && nowMs - placedCycleMs < GAIRMET_PLACEMENT_MAX_AGE_MS;
+  if (beganAsNextSnapshot) {
+    // With no current snapshot, `snapshotMs` is the next one (`testBoth`). An
+    // `unavailable` one is a placed instant, so it is claimed only while the
+    // placement is trusted.
+    if (timed.some(({ validMs }) => validMs === snapshotMs)) {
+      result.beforeFirstSnapshot = 'answered';
+    } else if (placementTrusted) {
+      result.beforeFirstSnapshot = 'unavailable';
+    }
+  }
+  if (placed.length > 0 && placementTrusted) {
     result.failedSnapshotMs = placed;
   }
   return withFailures(result);
