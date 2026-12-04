@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-04
+
 ### Added
 
 - **Argentina alerts from the national weather service.** `get_alerts` answered "not yet available" for Argentina unless a Google Weather key was set. It now reads SMN's public CAP feed (Servicio Meteorológico Nacional) with no key and shows a warning only when the alert's own polygon contains your point. Alert text is Spanish, shown as SMN published it. Every response cites the source (CC BY 4.0). A keyed install no longer sends Argentine points to Google. SMN lists its heat-wave warnings under a plain `http` address on SMN's own host; they are fetched over `https` there. No other address is upgraded and no redirect is followed. (`src/services/nationalCap.ts`, `src/utils/capParse.ts`)
@@ -3269,7 +3271,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.0...HEAD
+[1.61.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.5...v1.61.0
 [1.60.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.4...v1.60.5
 [1.60.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.3...v1.60.4
 [1.60.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.2...v1.60.3
