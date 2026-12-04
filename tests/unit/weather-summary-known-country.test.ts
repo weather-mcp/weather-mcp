@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
@@ -18,6 +19,9 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult } from '../../src/types/cap.js';
+import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
+import type { GeoMetService } from '../../src/services/geomet.js';
+import type { JmaService, JmaWarningsResult } from '../../src/services/jma.js';
 
 const BOGOTA = { latitude: 4.711, longitude: -74.0721 };
 const AT_SEA = { latitude: 0, longitude: -30 };
@@ -145,5 +149,250 @@ describe('handleGetWeatherSummary alerts, coordinates only (lock on main)', () =
         '\n',
         '*Composite summary. Use the individual tools (get_forecast, get_current_conditions, get_alerts, ...) for deeper detail.*\n'
       ].join(''));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Parity: for a known country, the summary routes as `get_alerts` does (G19).
+// The Nominatim fake answers `null` (the 200 error-body case), so a route that
+// still reads the reverse lookup would fall to the box fallback or not-covered.
+// Fakes are copied here, not imported from another test file.
+// ---------------------------------------------------------------------------
+
+interface Place {
+  name: string;
+  latitude: number;
+  longitude: number;
+  country_code: string;
+}
+
+const SEATTLE: Place = { name: 'Seattle, WA', latitude: 47.6062, longitude: -122.3321, country_code: 'US' };
+const TORONTO: Place = { name: 'Toronto, ON', latitude: 43.6532, longitude: -79.3832, country_code: 'CA' };
+const PARIS: Place = { name: 'Paris, France', latitude: 48.8566, longitude: 2.3522, country_code: 'FR' };
+const BOGOTA_PLACE: Place = { name: 'Bogota, Colombia', latitude: 4.711, longitude: -74.0721, country_code: 'CO' };
+const MONTERREY: Place = { name: 'Monterrey, Mexico', latitude: 25.6866, longitude: -100.3161, country_code: 'MX' };
+const TOKYO: Place = { name: 'Tokyo, Japan', latitude: 35.6762, longitude: 139.6503, country_code: 'JP' };
+const SYDNEY: Place = { name: 'Sydney, Australia', latitude: -33.8688, longitude: 151.2093, country_code: 'AU' };
+
+interface Fakes {
+  noaa: NOAAService;
+  geomet: GeoMetService;
+  meteoalarm: MeteoAlarmService;
+  national: NationalCapService;
+  jma: JmaService;
+  google: GoogleWeatherService;
+  nominatim: NominatimService;
+}
+
+function makeFakes(googleKey: boolean): Fakes {
+  return {
+    noaa: {
+      getStations: vi.fn(async () => ({ features: [] })),
+      getAlerts: vi.fn(async () => ({ updated: '2026-12-04T11:00:00Z', features: [] }))
+    } as unknown as NOAAService,
+    geomet: { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+    meteoalarm: { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
+    national: emptyNational(),
+    jma: {
+      getWarnings: vi.fn(async (officeCode: string) => ({
+        officeCode,
+        indexStale: false,
+        indexClockUnknown: false,
+        indexTrimmed: false,
+        indexUnparsedEntries: 0,
+        document: { publishingOffice: '気象庁', areas: [{ code: '130010', name: 'テスト地方', kinds: [] }] }
+      } satisfies JmaWarningsResult))
+    } as unknown as JmaService,
+    google: {
+      isKeyAvailable: vi.fn(() => googleKey),
+      getPublicAlerts: vi.fn(async () => ({ alerts: [], covered: true }))
+    } as unknown as GoogleWeatherService,
+    nominatim: nominatimAnswering(null)
+  };
+}
+
+function storeWith(place: Place): LocationStore {
+  return {
+    get: vi.fn((alias: string) => (alias === 'place'
+      ? {
+          name: place.name,
+          latitude: place.latitude,
+          longitude: place.longitude,
+          country_code: place.country_code,
+          saved_at: '2026-01-01T00:00:00.000Z',
+          updated_at: '2026-01-01T00:00:00.000Z'
+        }
+      : undefined)),
+    getAll: vi.fn(() => ({}))
+  } as unknown as LocationStore;
+}
+
+function geocodingWith(place: Place): GeocodingService {
+  return {
+    geocode: vi.fn(async () => [{
+      latitude: place.latitude,
+      longitude: place.longitude,
+      display_name: place.name,
+      country_code: place.country_code
+    }])
+  } as unknown as GeocodingService;
+}
+
+const SUMMARY_HEADER = '**Includes:** alerts\n\n---\n\n';
+const SUMMARY_FOOTER_RULE = '\n\n---\n\n*Composite summary.';
+
+/** The summary's alerts body, cut by anchors, never by `---` (providers emit their own rules). */
+function summaryAlertsBody(text: string): string {
+  const start = text.indexOf(SUMMARY_HEADER);
+  const end = text.lastIndexOf(SUMMARY_FOOTER_RULE);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(end).toBeGreaterThan(start);
+  return text.slice(start + SUMMARY_HEADER.length, end).trim();
+}
+
+/** `get_alerts` prepends one `**Location:** …` line for a named or default location. */
+function standaloneBody(text: string): string {
+  const match = /^\*\*Location:\*\* [^\n]*\n\n/.exec(text);
+  expect(match).not.toBeNull();
+  return text.slice(match![0].length).trim();
+}
+
+interface ParityResult {
+  standalone: string;
+  summary: string;
+  fakes: Fakes;
+}
+
+async function runBoth(
+  place: Place,
+  locationArgs: Record<string, unknown>,
+  googleKey: boolean,
+  geocoding?: GeocodingService
+): Promise<ParityResult> {
+  const fakes = makeFakes(googleKey);
+  const store = storeWith(place);
+  const geo = geocoding ?? ({ geocode: vi.fn(async () => []) } as unknown as GeocodingService);
+
+  const alerts = await handleGetAlerts(
+    { ...locationArgs, detail: 'summary' },
+    fakes.noaa, store, geo, fakes.meteoalarm, fakes.geomet, fakes.nominatim,
+    fakes.google, fakes.national, fakes.jma
+  );
+  const summary = await handleGetWeatherSummary(
+    { ...locationArgs, include: ['alerts'] },
+    fakes.noaa, {} as unknown as OpenMeteoService, {} as unknown as NCEIService,
+    store, geo, fakes.meteoalarm, fakes.geomet, fakes.nominatim,
+    fakes.google, fakes.national, fakes.jma
+  );
+  return {
+    standalone: standaloneBody(alerts.content[0].text),
+    summary: summaryAlertsBody(summary.content[0].text),
+    fakes
+  };
+}
+
+interface Route {
+  title: string;
+  place: Place;
+  googleKey: boolean;
+  /** The route's own heading or attribution: both renders must carry it (G10). */
+  marker: string;
+  called: (f: Fakes) => unknown;
+}
+
+const ROUTES: Route[] = [
+  { title: 'NOAA', place: SEATTLE, googleKey: false,
+    marker: '*Data source: NOAA National Weather Service*', called: f => f.noaa.getAlerts },
+  { title: 'GeoMet', place: TORONTO, googleKey: false,
+    marker: '*Data source: Environment and Climate Change Canada (MSC GeoMet). Alert content shown unaltered.*', called: f => f.geomet.getAlerts },
+  { title: 'MeteoAlarm', place: PARIS, googleKey: false,
+    marker: '*Data source: EUMETNET – MeteoAlarm (national warnings: Météo-France). Alerts shown unmodified as issued; times as published.*', called: f => f.meteoalarm.getWarnings },
+  { title: 'national CAP', place: BOGOTA_PLACE, googleKey: false,
+    marker: 'Weather Alerts — Colombia', called: f => f.national.getWarnings },
+  { title: 'national CAP inside the US box', place: MONTERREY, googleKey: false,
+    marker: 'Weather Alerts — Mexico', called: f => f.national.getWarnings },
+  { title: 'JMA', place: TOKYO, googleKey: false,
+    marker: '*出典：気象庁ホームページ (Source: Japan Meteorological Agency Homepage) — https://www.jma.go.jp/bosai/warning/*', called: f => f.jma.getWarnings },
+  { title: 'Google', place: SYDNEY, googleKey: true,
+    marker: 'Source: Includes weather data from Google', called: f => f.google.getPublicAlerts },
+  { title: 'not covered', place: SYDNEY, googleKey: false,
+    marker: 'Weather alerts are not yet available for Australia.', called: f => f.google.isKeyAvailable }
+];
+
+const PHRASE_STANDALONE = 'may not affect place.';
+const PHRASE_SUMMARY = 'may not affect your exact location.';
+
+describe('handleGetWeatherSummary alerts, saved location: parity with get_alerts (G19)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(ROUTES)('routes $title as get_alerts does, with no reverse lookup', async (route) => {
+    const { standalone, summary, fakes } = await runBoth(route.place, { location_name: 'place' }, route.googleKey);
+
+    // Positive control (G10): the route's own text is present on both sides.
+    expect(standalone).toContain(route.marker);
+    expect(summary).toContain(route.marker);
+    expect(route.called(fakes)).toHaveBeenCalled();
+    expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
+
+    let left = standalone;
+    if (route.title === 'MeteoAlarm') {
+      // Each side names its own subject in the coverage note (alertsHandler.ts:501).
+      expect(left).toContain(PHRASE_STANDALONE);
+      expect(summary).toContain(PHRASE_SUMMARY);
+      left = left.replace(PHRASE_STANDALONE, PHRASE_SUMMARY);
+    }
+    expect(summary).toBe(left);
+  });
+});
+
+describe('handleGetWeatherSummary alerts, other location sources: parity with get_alerts', () => {
+  const ENV_KEY = 'WEATHER_DEFAULT_LOCATION';
+  let savedEnv: string | undefined;
+
+  beforeEach(() => {
+    savedEnv = process.env[ENV_KEY];
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    if (savedEnv === undefined) {
+      delete process.env[ENV_KEY];
+    } else {
+      process.env[ENV_KEY] = savedEnv;
+    }
+    vi.useRealTimers();
+  });
+
+  it('routes a geocoded city_name by its country_code, with no reverse lookup', async () => {
+    const geo = geocodingWith(BOGOTA_PLACE);
+    const { standalone, summary, fakes } = await runBoth(
+      BOGOTA_PLACE, { city_name: 'Bogota parity city' }, false, geo
+    );
+
+    expect(geo.geocode).toHaveBeenCalled();
+    expect(standalone).toContain('Weather Alerts — Colombia');
+    expect(summary).toContain('Weather Alerts — Colombia');
+    expect(fakes.national.getWarnings).toHaveBeenCalledWith('co');
+    expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(summary).toBe(standalone);
+  });
+
+  it('routes the WEATHER_DEFAULT_LOCATION saved alias by its country_code, with no reverse lookup', async () => {
+    process.env[ENV_KEY] = 'place';
+    const { standalone, summary, fakes } = await runBoth(BOGOTA_PLACE, {}, false);
+
+    expect(standalone).toContain('Weather Alerts — Colombia');
+    expect(summary).toContain('Weather Alerts — Colombia');
+    expect(fakes.national.getWarnings).toHaveBeenCalledWith('co');
+    expect(fakes.nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(summary).toBe(standalone);
   });
 });
