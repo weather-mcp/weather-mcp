@@ -4,7 +4,8 @@
 
 import { LocationStore } from '../services/locationStore.js';
 import type { GeocodingService } from '../services/geocoding.js';
-import { validateLatitude, validateLongitude } from '../utils/validation.js';
+import { validateLatitude, validateLongitude, quoteCallerValue } from '../utils/validation.js';
+import { CallerInputError } from '../errors/ApiError.js';
 import {
   SAVED_LOCATION_LIST_LIMITS,
   SAVED_LOCATION_TEXT_LIMITS,
@@ -754,8 +755,8 @@ export async function handleGetSavedLocation(
 
   if (location === undefined) {
     const available = Object.keys(locationStore.getAll());
-    throw new Error(
-      `Location "${alias}" not found.\n\n` +
+    throw new CallerInputError(
+      `Location "${quoteCallerValue(alias)}" not found.\n\n` +
       (available.length > 0
         ? `Available locations: ${available.join(', ')}\n\n`
         : 'No saved locations yet. Use save_location to create one.\n\n') +
@@ -851,8 +852,8 @@ export async function handleRemoveSavedLocation(
 
   if (!existed) {
     const available = Object.keys(locationStore.getAll());
-    throw new Error(
-      `Location "${alias}" not found.\n\n` +
+    throw new CallerInputError(
+      `Location "${quoteCallerValue(alias)}" not found.\n\n` +
       (available.length > 0
         ? `Available locations: ${available.join(', ')}`
         : 'No saved locations.')

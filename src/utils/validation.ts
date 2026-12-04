@@ -4,6 +4,8 @@
  */
 
 import { FormatConstants } from '../config/displayThresholds.js';
+import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
+import { CallerInputError } from '../errors/ApiError.js';
 
 /**
  * Allowed `source` values, one tuple per tool. Each tuple is read by the
@@ -17,6 +19,49 @@ export const CURRENT_CONDITIONS_SOURCES = ['auto', 'noaa', 'openmeteo', 'metar']
 export const SUMMARY_SOURCES = ['auto', 'noaa', 'openmeteo'] as const;
 export const RIVER_SOURCES = ['auto', 'noaa', 'openmeteo', 'ea', 'eccc'] as const;
 export const WILDFIRE_SOURCES = ['auto', 'nifc', 'firms'] as const;
+
+/** Most code points of a refused caller value an error message echoes. */
+export const CALLER_VALUE_ECHO_MAX_CHARS = 64;
+
+const CALLER_VALUE_UNSAFE_CHARS = new RegExp(
+  `[${UNSAFE_TEXT_CHAR_CLASS}${String.raw`\u2028\u2029`}]`,
+  'g'
+);
+
+/**
+ * Render the caller's own value for the inside of a refusal's quotes, as one bounded, visible line.
+ * Caps at CALLER_VALUE_ECHO_MAX_CHARS code points (so an emoji is never split), then appends an
+ * ellipsis, and only then escapes: each control, zero-width or bidi character, and U+2028 and
+ * U+2029, becomes a two-character escape (newline, return, tab) or a lowercase four-digit unicode
+ * escape. It never trims, and it escapes neither quotes nor backslashes: a plain value comes back
+ * byte-identical, and a backslash in the value is ambiguous with an escape by design (a diagnostic,
+ * not a round-trip literal). The caller renders a non-string by kind first (G204).
+ */
+export function quoteCallerValue(value: string): string {
+  const points = Array.from(value);
+  const capped = points.length > CALLER_VALUE_ECHO_MAX_CHARS
+    ? points.slice(0, CALLER_VALUE_ECHO_MAX_CHARS).join('') + '\u2026'
+    : value;
+  return capped.replace(CALLER_VALUE_UNSAFE_CHARS, (ch) => {
+    if (ch === '\n') return '\\n';
+    if (ch === '\r') return '\\r';
+    if (ch === '\t') return '\\t';
+    return '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0');
+  });
+}
+
+/**
+ * Render any caller value for the inside of a refusal's quotes, by kind (G204): a string goes
+ * through `quoteCallerValue`; `null` is `null`; a number or boolean is `String(x)`; anything
+ * else (an object, array, function) is `[typeof]`. It never stringifies an object, so a JSON
+ * value with a null `toString` cannot make the refusal itself throw.
+ */
+export function quoteCallerValueByKind(value: unknown): string {
+  if (typeof value === 'string') return quoteCallerValue(value);
+  if (value === null) return 'null';
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return `[${typeof value}]`;
+}
 
 /**
  * Validate the optional `source` against a tool's allowed values.
@@ -41,13 +86,9 @@ export function validateSource<T extends string>(
     }
   }
 
-  const shown =
-    value === null
-      ? 'null'
-      : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-        ? String(value)
-        : `[${typeof value}]`;
-  throw new Error(`Invalid source "${shown}". Valid sources for ${tool}: ${allowed.join(', ')}.`);
+  throw new CallerInputError(
+    `Invalid source "${quoteCallerValueByKind(value)}". Valid sources for ${tool}: ${allowed.join(', ')}.`
+  );
 }
 
 /**
@@ -171,8 +212,8 @@ export function validateDateString(value: unknown, name: string): string {
     }
   }
 
-  throw new Error(
-    `Invalid ${name}: "${value}" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).`
+  throw new CallerInputError(
+    `Invalid ${name}: "${quoteCallerValue(value)}" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).`
   );
 }
 
@@ -212,7 +253,9 @@ export function validateGranularity(value: unknown): 'daily' | 'hourly' | 'minut
   }
 
   if (value !== 'daily' && value !== 'hourly' && value !== 'minutely' && value !== 'seasonal') {
-    throw new Error(`Invalid granularity: "${value}". Must be one of "daily", "hourly", "minutely" or "seasonal".`);
+    throw new CallerInputError(
+      `Invalid granularity: "${quoteCallerValue(value)}". Must be one of "daily", "hourly", "minutely" or "seasonal".`
+    );
   }
 
   return value;
@@ -246,7 +289,9 @@ export function validateDetail(
   }
 
   if (value !== 'summary' && value !== 'standard' && value !== 'full') {
-    throw new Error(`Invalid detail: "${value}". Must be one of "summary", "standard", or "full".`);
+    throw new CallerInputError(
+      `Invalid detail: "${quoteCallerValue(value)}". Must be one of "summary", "standard", or "full".`
+    );
   }
 
   return value;
@@ -300,8 +345,13 @@ export function validateStationId(value: unknown): string | undefined {
   }
 
   if (!/^[A-Za-z0-9]{4}$/.test(trimmed)) {
-    throw new Error(
-      `Invalid station: "${trimmed.slice(0, 16)}". Must be a four-character ICAO airport identifier, for example KJFK or EGLL.`
+    // 16 UTF-16 units, backed off by one when the last is a high surrogate, so the slice never
+    // ends in half of a pair; then the shared echo single-lines it.
+    const head = trimmed.slice(0, 16);
+    const last = head.charCodeAt(head.length - 1);
+    const echoed = last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
+    throw new CallerInputError(
+      `Invalid station: "${quoteCallerValue(echoed)}". Must be a four-character ICAO airport identifier, for example KJFK or EGLL.`
     );
   }
 

@@ -255,6 +255,35 @@ export class ValidationError extends Error {
 }
 
 /**
+ * A refusal of a value the caller sent on this call (`source: "nooa"`, a date
+ * string, a saved alias that does not exist).
+ *
+ * `formatErrorForUser` returns its text as written, under the usual `Error: `
+ * prefix. The generic tail's three network-code replacements (`ECONNREFUSED`,
+ * `ETIMEDOUT`, `ENOTFOUND`) are for unmapped runtime and library errors; here
+ * they would rewrite the caller's own words, so `source: "ETIMEDOUT"` would read
+ * as a connection timeout.
+ *
+ * It is not an `ApiError`, so `ApiServiceName` is untouched, and not a
+ * `ValidationError`, whose `Validation Error: ` prefix would change the visible
+ * text of every refusal that converts to it.
+ *
+ * It does not set `this.name`, on purpose: the name stays the inherited
+ * `'Error'`. The dispatch catch logs the class name through
+ * `describeErrorForLogging`, and `tests/unit/log-privacy.test.ts` pins `'Error'`
+ * for these refusals. Identify it with `instanceof`, never by name.
+ */
+export class CallerInputError extends Error {
+  constructor(message: string) {
+    super(message);
+
+    if (Error.captureStackTrace) {
+      Error.captureStackTrace(this, this.constructor);
+    }
+  }
+}
+
+/**
  * The user-facing text shown when the optional `mqtt` package is absent.
  *
  * This single string reaches the user through three surfaces, so it is defined
@@ -448,6 +477,11 @@ export function formatErrorForUser(error: Error): string {
 
   if (error instanceof ValidationError) {
     return `Validation Error: ${error.message}`;
+  }
+
+  // The caller's own value, quoted in a refusal: never reworded as a network error.
+  if (error instanceof CallerInputError) {
+    return `Error: ${errorTextForCaller(error)}`;
   }
 
   // Sanitize generic errors to avoid leaking sensitive information. A remote

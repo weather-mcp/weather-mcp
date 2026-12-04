@@ -16,6 +16,8 @@ All errors now include:
 - **Status page links** - Direct links to official service status pages
 - **Recommended actions** - Concrete next steps
 
+When a tool refuses a value you sent, the error quotes the value as sent: at most 64 characters, followed by `…` when it was longer, on one line. Line breaks and other control or direction-changing characters are shown as escapes (`\n`, `\u202e`). Leading and trailing spaces are kept, because they are often why the value was refused. The text is never reworded as a network error: `source: "ETIMEDOUT"` answers `Invalid source "ETIMEDOUT"`, not `Connection timed out`.
+
 ### 2. Service Status Checking
 
 New `check_service_status` MCP tool performs health checks on both APIs:
