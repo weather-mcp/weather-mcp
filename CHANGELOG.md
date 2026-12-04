@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **India alerts work again.** SACHET now serves its national alert index as an HTML page instead of RSS, and every India `get_alerts` call answered with an unexpected-shape error (a closed failure, never an all-clear). The server now reads either form. From the HTML page it takes only links to SACHET's own CAP documents, each with its published time. A page that does not look like SACHET's, or that lists nothing, still fails closed. Entries it cannot read are counted in the "could not be read" note. (`src/utils/capParse.ts`, `src/services/nationalCap.ts`)
+- **India alerts work again.** SACHET now serves its national alert index as an HTML page instead of RSS, and every India `get_alerts` call answered with an unexpected-shape error (a closed failure, never an all-clear). The server now reads either form. From the HTML page it takes only links to SACHET's own CAP documents, each with its published time. A page that does not look like SACHET's, or that lists nothing, still fails closed. Entries it cannot read are counted in the "could not be read" note. Markup inside an HTML comment or a script or style block is never read as part of the list.
 
 ## [1.60.0] - 2026-12-03
 
