@@ -1002,7 +1002,9 @@ async function formatNOAAForecast(
 
   // Garnish, never rejects: a gridpoint failure here must not reach the caller's
   // catch, which would turn it into a false Open-Meteo fallback. Hourly gates on the
-  // requested range, not the display cap, as the Open-Meteo hourly block does.
+  // requested range, not the display cap, as the Open-Meteo hourly block does. The
+  // resolver reads the gridpoint on every call, mild or not, for NWS HeatRisk (the
+  // same cached read the winter section makes below).
   const thermalLines = thermalStress
     ? await resolveNoaaForecastThermalStress(
         noaaService,

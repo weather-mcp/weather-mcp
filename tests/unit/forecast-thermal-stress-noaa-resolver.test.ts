@@ -186,12 +186,12 @@ describe('resolveNoaaForecastThermalStress', () => {
   const run = (noaa: ReturnType<typeof fakeNoaa>, periods: readonly ForecastPeriod[], where = PHOENIX, prefs = IMPERIAL_PREFERENCES) =>
     resolveNoaaForecastThermalStress(noaa, GRID, where.lat, where.lon, where.zone, periods, prefs);
 
-  it('a mild forecast returns no lines and makes no gridpoint call', async () => {
+  it('a mild forecast with no HeatRisk returns no lines', async () => {
     const noaa = fakeNoaa(() => Promise.resolve(gridpoint(hotDay(15))));
     const mild = [period('Wednesday', '2026-07-15T06:00:00-07:00', '2026-07-15T18:00:00-07:00', 72, 'F')];
     const lines = await run(noaa, mild);
     expect(lines.size).toBe(0);
-    expect(noaa.getGridpointData).not.toHaveBeenCalled();
+    expect(noaa.getGridpointData).toHaveBeenCalledWith('PSR', 159, 57, 0);
   });
 
   it('a hot, humid afternoon renders one heat line at the peak hour, full sun', async () => {
