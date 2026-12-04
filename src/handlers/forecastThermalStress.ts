@@ -14,6 +14,8 @@
  *   request and renders exactly as before.
  * - NOAA (`resolveNoaaForecastThermalStress`): the gridpoint the forecast already
  *   reads (cached, `maxRetries` 0), read on every call because HeatRisk is ungated.
+ *   With caching on that adds no request while the read succeeds. A failed read caches
+ *   nothing, so the winter section's own read tries once more: one extra request.
  *   NWS HeatRisk (levels 1-4, read at local noon) is a line on every shown date, with
  *   NWS's own wording (`nwsHeatRisk.ts`). On a date that passes the heat gate, the heat
  *   line bands off NWS's published WBGT where that series is usable (`wmoUnit:degC`, the

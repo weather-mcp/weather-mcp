@@ -354,7 +354,7 @@ reason it strips `compare_models`.
 - Per-day ensemble confidence, interquartile bands, and wet-member fractions instead of a single forecast (when `ensemble_spread=true`)
 - Monthly temperature and precipitation anomalies for the next several months, with the ENSO status, instead of a forecast (when `granularity="seasonal"`)
 - Snow and ice accumulation forecasts (when available)
-- Per-day heat-stress and frostbite lines, automatically, on both the NOAA and Open-Meteo forecast paths (see [Forecast heat stress and frostbite](#forecast-heat-stress-and-frostbite))
+- Per-day heat-stress and frostbite lines, automatically, on both the NOAA and Open-Meteo forecast paths, and an NWS HeatRisk line on NOAA forecast days rated level 1–4 in the contiguous US; the NOAA heat line uses NWS's own WBGT forecast where the grid publishes a usable one (see [Forecast heat stress and frostbite](#forecast-heat-stress-and-frostbite))
 - A precipitation-type line, automatically, on Open-Meteo forecast days with snow or a freezing-drizzle / freezing-rain weather code (see [Precipitation type line](#precipitation-type-line))
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NWS forecast discussion (when `include_discussion=true`)
@@ -1501,34 +1501,58 @@ A captured reply for a northern and a southern point is in [`examples/space-weat
 ## Forecast heat stress and frostbite
 
 `get_forecast` adds a line beneath a forecast day when that day is forecast to reach heat stress
-or frostbite risk. There is no parameter, and nothing is shown in moderate weather.
+or frostbite risk, and, on the NOAA path, when NWS rates the day's HeatRisk at level 1 or above.
+There is no parameter.
 
-- **When a line appears.** A heat line appears when some hour of the day has an air temperature
-  at or above 80 °F and a rounded estimated WBGT at or above 80 °F. A frostbite line appears when
-  some hour's rounded wind chill is at or below −18 °F, or, in calm air (under 3 mph), its air
-  temperature is. The line names the worst hour, its estimated value and its band. The bands and
-  their caveats are the same as the current-conditions lines (see *Thermal stress* under
-  `get_current_conditions`). They are estimates with project-heuristic bands, not agency ratings.
+- **When a line appears.** A frostbite line appears when some hour's rounded wind chill is at or
+  below −18 °F, or, in calm air (under 3 mph), its air temperature is. An estimated heat line
+  appears when some hour of the day has an air temperature at or above 80 °F and a rounded
+  estimated WBGT at or above 80 °F. A heat line from NWS's WBGT forecast (NOAA path, below) appears
+  when the day's highest forecast value rounds to 80 °F or more. The line names the worst hour, its
+  value and its band. The bands and their caveats are the same as the current-conditions lines (see
+  *Thermal stress* under `get_current_conditions`). The bands are project heuristics, not agency
+  ratings.
+- **NWS HeatRisk (NOAA path).** NWS rates each day's heat 0–4 against the local climate. A date
+  whose rating at local noon is 1–4 gets one line in NWS's own words, for example
+  `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, especially those without cooling/hydration, and some health systems and industries.`
+  The level names are Minor, Moderate, Major and Extreme. The line does not depend on the
+  temperature gate below, because HeatRisk is relative to the local climate: a level 1 can appear
+  on a 70 °F day. Level 0 shows nothing. NWS publishes HeatRisk for the contiguous US only, so a
+  point in Hawaii, Puerto Rico or elsewhere outside it gets no HeatRisk line. On a date with other
+  lines, the order is frostbite, HeatRisk, heat.
 - **The sun.** The WBGT estimate assumes full sun. When the worst hour is at night or under a
-  forecast overcast sky, the line says so, because actual heat stress is then likely lower.
-- **Where.** On both forecast paths: NOAA (US points, `source="noaa"`) and Open-Meteo (points
-  outside the US, `source="openmeteo"`, and a US point that NOAA declines). On a NOAA daily forecast
-  a day's lines sit beneath that day's first period. `compare_models`, `ensemble_spread`,
-  `granularity="minutely"`, `granularity="seasonal"`, the met.no fallback and `get_weather_summary` do not show them. With
-  `granularity="hourly"` the lines are gathered in one block, by day, after the hourly rows, on both
-  paths.
-- **Inputs on the NOAA path.** The NWS grid's own hourly temperature, humidity, wind and sky cover,
-  from the gridpoint data the forecast already reads, so the line cannot disagree with the NOAA high
-  above it. The frostbite line bands off NWS's published wind chill where the grid publishes it for
-  that day, and computes it from temperature and wind otherwise. NWS publishes the air temperature
-  as the wind chill in calm hours, so a calm NOAA hour reads "wind chill".
-- **Cost.** A day is considered only when its forecast high is at least 79 °F or its low is at most
-  19 °F (on a NOAA forecast, a qualifying night also covers the next morning). Otherwise no extra
-  work is done. When a day qualifies, the Open-Meteo path makes one hourly request; the NOAA path
-  reuses the gridpoint data it already fetches, so it adds no request while caching is on.
+  forecast overcast sky, the estimated line says so, because actual heat stress is then likely
+  lower. NWS's WBGT forecast accounts for sun and cloud, so a line from it carries no full-sun
+  caveat.
+- **Where.** Frostbite and heat lines are on both forecast paths: NOAA (US points,
+  `source="noaa"`) and Open-Meteo (points outside the US, `source="openmeteo"`, and a US point that
+  NOAA declines). The HeatRisk line is on the NOAA path only. On a NOAA daily forecast a day's lines
+  sit beneath that day's first period. `compare_models`, `ensemble_spread`,
+  `granularity="minutely"`, `granularity="seasonal"`, the met.no fallback and
+  `get_weather_summary` do not show them. With `granularity="hourly"` the lines are gathered in one
+  block, by day, after the hourly rows, on both paths. The block is headed
+  `**Heat and cold stress by day (estimates):**`, or `**Heat and cold stress by day:**` when it
+  holds an NWS line (a HeatRisk line or a heat line from NWS's WBGT forecast).
+- **Inputs on the NOAA path.** The NWS grid's own hourly series, from the gridpoint data the
+  forecast already reads, so a line cannot disagree with the NOAA high above it. The heat line
+  takes its value and hour from NWS's published WBGT forecast where the grid publishes a usable one
+  for that day: in °C, with the interval that holds the day's peak no longer than 24 hours. A
+  longer interval is a fill value, not a forecast, and a usable published peak below 80 °F shows no
+  heat line even when the estimate would. Otherwise the heat line is WBGT estimated from the grid's
+  temperature and humidity, with sky cover for the sun note. The frostbite line bands off NWS's
+  published wind chill where the grid publishes it for that day, and computes it from temperature
+  and wind otherwise. NWS publishes the air temperature as the wind chill in calm hours, so a calm
+  NOAA hour reads "wind chill".
+- **Cost.** A frostbite or heat line is considered only on a day whose forecast high is at least
+  79 °F or whose low is at most 19 °F (on a NOAA forecast, a qualifying night also covers the next
+  morning). On the Open-Meteo path, no request is made otherwise, and a qualifying day costs one
+  hourly request. The NOAA path reads the gridpoint on every forecast, mild or not, because
+  HeatRisk is not gated. The forecast's snow-and-ice section reads the same gridpoint, so with
+  caching on this adds no request. When the read fails, nothing is cached, and the snow-and-ice
+  section tries once more: one extra request, not retried.
 - **Absence is not an all-clear.** The lines are positive assertions only. If the hourly request
-  (Open-Meteo) or the gridpoint read (NOAA) fails, the forecast renders without them, and nothing
-  says so.
+  (Open-Meteo) or the gridpoint read (NOAA) fails, the forecast renders without them, HeatRisk
+  included, and nothing says so.
 
 ## Precipitation type line
 
