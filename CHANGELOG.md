@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Argentina alerts from the national weather service.** `get_alerts` answered "not yet available" for Argentina unless a Google Weather key was set. It now reads SMN's public CAP feed (Servicio Meteorológico Nacional) with no key and shows a warning only when the alert's own polygon contains your point. Alert text is Spanish, shown as SMN published it. Every response cites the source (CC BY 4.0). A keyed install no longer sends Argentine points to Google. SMN lists its heat-wave warnings under a plain `http` address on SMN's own host; they are fetched over `https` there. No other address is upgraded and no redirect is followed. (`src/services/nationalCap.ts`, `src/utils/capParse.ts`)
+
+### Fixed
+
+- **Accented letters sent as character references now display.** A national CAP feed that writes a letter as a numeric reference (`&#xE1;` for á) showed the reference itself; such references are now decoded. Invalid references stay as written. (`src/utils/capParse.ts`)
+
 ## [1.60.5] - 2026-12-04
 
 ### Fixed
