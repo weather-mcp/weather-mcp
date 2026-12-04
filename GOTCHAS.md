@@ -8634,6 +8634,14 @@ acis-fixed-errors diff review (2026-11-30).
 
 **Verify:** in `src/handlers/forecastHandler.ts`, make the handoff timer in `runWithMetnoHandoff` never arm; `tests/unit/forecast-metno-handoff.test.ts` cases 1 and 2 and `tests/unit/forecast-cascade-budget.test.ts` cases 1 and 2 go red. `forecast-cascade-budget.test.ts` case 12e (a NOAA forecast that answers at 50 s is served when MET Norway fails) is the slow-success lock: it is red on the reserve (`main` before `44fe470`) and stays green when the timer never arms, because with no timer NOAA is simply served. Verified 2026-12-02.
 
+**Extended 2026-12-04 (banner-precheck-cap-country):** **awaiting a new request in front of a step is the same cut.**
+Every request in a tool call shares one budget, so an `await` placed ahead of a step spends that step's time. The summary's
+plan awaited a Nominatim lookup before the critical-alert banner. A hanging lookup would have spent the budget, and an El
+Paso tornado warning that `main` renders would have gone. The fix is the same as above: start the new request, give the
+step a bounded head start (`BANNER_COUNTRY_HEAD_START_MS`, `settledWithin`), and share the handled promise with the later
+consumer. The lock is `tests/unit/tool-budget-dispatch.test.ts` case (h). It goes red when the head start becomes a plain
+`await` (`f46d483`, plan-review codex R1).
+
 **Status:** active. Related: [G154], [G195].
 
 ---
