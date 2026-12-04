@@ -5,6 +5,7 @@
 
 import { FormatConstants } from '../config/displayThresholds.js';
 import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
+import { CallerInputError } from '../errors/ApiError.js';
 
 /**
  * Allowed `source` values, one tuple per tool. Each tuple is read by the
@@ -78,7 +79,9 @@ export function validateSource<T extends string>(
       : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
         ? String(value)
         : `[${typeof value}]`;
-  throw new Error(`Invalid source "${shown}". Valid sources for ${tool}: ${allowed.join(', ')}.`);
+  throw new CallerInputError(
+    `Invalid source "${quoteCallerValue(shown)}". Valid sources for ${tool}: ${allowed.join(', ')}.`
+  );
 }
 
 /**
@@ -202,8 +205,8 @@ export function validateDateString(value: unknown, name: string): string {
     }
   }
 
-  throw new Error(
-    `Invalid ${name}: "${value}" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).`
+  throw new CallerInputError(
+    `Invalid ${name}: "${quoteCallerValue(value)}" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).`
   );
 }
 
@@ -243,7 +246,9 @@ export function validateGranularity(value: unknown): 'daily' | 'hourly' | 'minut
   }
 
   if (value !== 'daily' && value !== 'hourly' && value !== 'minutely' && value !== 'seasonal') {
-    throw new Error(`Invalid granularity: "${value}". Must be one of "daily", "hourly", "minutely" or "seasonal".`);
+    throw new CallerInputError(
+      `Invalid granularity: "${quoteCallerValue(value)}". Must be one of "daily", "hourly", "minutely" or "seasonal".`
+    );
   }
 
   return value;
@@ -277,7 +282,9 @@ export function validateDetail(
   }
 
   if (value !== 'summary' && value !== 'standard' && value !== 'full') {
-    throw new Error(`Invalid detail: "${value}". Must be one of "summary", "standard", or "full".`);
+    throw new CallerInputError(
+      `Invalid detail: "${quoteCallerValue(value)}". Must be one of "summary", "standard", or "full".`
+    );
   }
 
   return value;
@@ -331,8 +338,13 @@ export function validateStationId(value: unknown): string | undefined {
   }
 
   if (!/^[A-Za-z0-9]{4}$/.test(trimmed)) {
-    throw new Error(
-      `Invalid station: "${trimmed.slice(0, 16)}". Must be a four-character ICAO airport identifier, for example KJFK or EGLL.`
+    // 16 UTF-16 units, backed off by one when the last is a high surrogate, so the slice never
+    // ends in half of a pair; then the shared echo single-lines it.
+    const head = trimmed.slice(0, 16);
+    const last = head.charCodeAt(head.length - 1);
+    const echoed = last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
+    throw new CallerInputError(
+      `Invalid station: "${quoteCallerValue(echoed)}". Must be a four-character ICAO airport identifier, for example KJFK or EGLL.`
     );
   }
 
