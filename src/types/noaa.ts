@@ -356,6 +356,8 @@ export interface GridpointProperties extends GridpointFireWeather, GridpointSeve
   apparentTemperature?: GridpointDataSeries;
   heatIndex?: GridpointDataSeries;
   windChill?: GridpointDataSeries;
+  heatRisk?: GridpointDataSeries; // NWS HeatRisk 0-4; no `uom` key on the series; CONUS only
+  wetBulbGlobeTemperature?: GridpointDataSeries; // published WBGT, `wmoUnit:degC`; multi-hour intervals (PT1H-PT4H seen)
   skyCover?: GridpointDataSeries;
   windDirection?: GridpointDataSeries;
   windSpeed?: GridpointDataSeries;

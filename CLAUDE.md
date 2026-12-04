@@ -137,7 +137,7 @@ src/
 │   ├── precipType.ts        # Open-Meteo daily precipitation-type line: snow (as returned, in/cm) and rain + showers parts, omitted when they round to 0; freezing-code suffix (56/57 drizzle, 66/67 rain); gated on display values (pure)
 │   ├── seasonalOutlook.ts   # get_forecast granularity "seasonal": SEAS5 monthly anomaly rows (K ×1.8, no +32; mm as length), signed display values, "near normal" at 0, not-covered predicate, 12-month bound (pure)
 │   ├── ensoStatus.ts        # CPC ENSO discussion page: tag strip, entity decode, status allowlist (7 CPC statuses), synopsis ≤ 600 chars as escaped plain text, the ENSO line (pure)
-│   ├── gridpointSeries.ts   # NWS gridpoint validTime → interval; value at an instant; max over a window; all-zero predicate (`isAllZero`); unit guard (`gridpointToDisplayUnit`); bounded with a securityEvent warn (pure)
+│   ├── gridpointSeries.ts   # NWS gridpoint validTime → interval; value at an instant; interval length at an instant (`intervalSpanMsAt`); max over a window; all-zero predicate (`isAllZero`); unit guard (`gridpointToDisplayUnit`); bounded with a securityEvent warn (pure)
 │   ├── connectionFailure.ts # Transport codes meaning "connection failed before any answer"; shared by the alert-feed services, NOAA and Open-Meteo (pure)
 │   ├── requestSpacer.ts     # Per-upstream request-start spacing by synchronous slot reservation; inside a tool call a wait the budget cannot cover reserves nothing and rejects with the spent-budget error (pure)
 │   ├── httpDeadline.ts      # withRequestDeadline — one wall-clock deadline per axios request (proxy included), emitted as axios's own ECONNABORTED; every axios.create passes it; hands a tunnelled https request proxy: false and a per-request TunnelAgent on its own signal; gives a non-tunnelled `maxRedirects: 0` request a shared keep-alive agent with a 5 s connect cut (`CONNECT_TIMEOUT_MS`)
@@ -157,7 +157,8 @@ src/
 │   ├── timezoneOverrides.ts # Point-override boxes for tz-lookup's date-line defects (AS, Tokelau, St Lawrence Is., Umnak); consulted first by guessTimezoneFromCoords (pure)
 │   ├── normals.ts / records.ts / astronomy.ts        # Climate normals, US records, almanac
 │   ├── modelComparison.ts / ensembleSpread.ts        # Forecast agreement + member spread (pure)
-│   ├── fireWeather.ts / thermalStress.ts             # Fire indices incl. Fosberg; wind chill, frostbite, WBGT (pure)
+│   ├── fireWeather.ts / thermalStress.ts             # Fire indices incl. Fosberg; wind chill, frostbite, WBGT; per-day published wind-chill and WBGT picks (`pickDailyPublishedWindChill`, `pickDailyPublishedWbgt` with `NWS_WBGT_MAX_INTERVAL_MS`) (pure)
+│   ├── nwsHeatRisk.ts       # NWS gridpoint HeatRisk (0-4): level at an instant (1-4 only, else null), NWS's own level names and wording, the HeatRisk line (pure)
 │   ├── firmsHotspots.ts / metarStation.ts / riverDischarge.ts  # FIRMS parse+cluster; METAR picker; GloFAS cell snap (pure)
 │   ├── tafForecast.ts       # TAF airport pick (tier-accepted, nearest by distance), spherical-cap search box shared with PIREPs (every longitude when the cap reaches a pole; one or two slices at ±180°), forecast-group decode by field name (pure)
 │   ├── zuluTime.ts          # `YYYY-MM-DD HH:MMZ` and range formatting from getUTC* accessors; non-finite → undefined (pure)

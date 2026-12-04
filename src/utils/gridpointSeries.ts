@@ -1,5 +1,6 @@
 /**
  * NWS gridpoint series: validTime intervals, the value at an instant, the
+ * length of the interval holding an instant (intervalSpanMsAt), the
  * maximum over a window, the all-zero predicate over a whole series, the
  * unit guard that converts a current value only from its published unit, and
  * the hourly sampler (sampleGridpointHourly), which reads one series at many
@@ -99,6 +100,26 @@ export function valueAt(
     const interval = parseValidTime(entry.validTime);
     if (interval && interval.startMs <= nowMs && nowMs < interval.endMs) {
       return finiteOrNull(entry.value);
+    }
+  }
+  return null;
+}
+
+/**
+ * The length in ms of the interval containing instantMs (the `valueAt` rule:
+ * first containing interval decides, start inclusive, end exclusive). No
+ * containing interval gives null. The value is not read, so a null value
+ * still has a span.
+ */
+export function intervalSpanMsAt(
+  series: SeriesLike | undefined,
+  instantMs: number,
+  maxEntries: number = GRIDPOINT_MAX_ENTRIES
+): number | null {
+  for (const entry of boundedValues(series, maxEntries)) {
+    const interval = parseValidTime(entry.validTime);
+    if (interval && interval.startMs <= instantMs && instantMs < interval.endMs) {
+      return interval.endMs - interval.startMs;
     }
   }
   return null;
