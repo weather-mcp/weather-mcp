@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.60.3] - 2026-12-04
+
+### Fixed
+
+- **Indonesia alerts no longer mistake a broken BMKG index for "no active warnings".** An index with an error element in its channel, or a channel with no warnings that lacks BMKG's own title and link, now answers with the unexpected-shape error in `get_alerts` (and "alerts (unavailable)" in `get_weather_summary`), never an all-clear. An entry that cannot be read is counted in the "could not be loaded" note. A normal BMKG index renders as before. The Philippines and India keep their current rule until their quiet feeds can be observed.
+
 ## [1.60.2] - 2026-12-03
 
 ### Fixed
@@ -3242,7 +3248,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.3...HEAD
+[1.60.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.2...v1.60.3
 [1.60.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.1...v1.60.2
 [1.60.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.0...v1.60.1
 [1.60.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.59.0...v1.60.0

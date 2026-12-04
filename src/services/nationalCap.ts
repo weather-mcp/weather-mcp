@@ -117,15 +117,16 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * per-country *code* is the SACHET polygon hop (`polygonSource:
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
  *
- * Optional per-feed fields, each set only on the entries that name it (`ph` and `id` set none,
- * and `in` sets only `htmlIndexFallback`, so their RSS and Atom output is the default):
+ * Optional per-feed fields, each set only on the entries that name it (`ph` sets none, `id` sets
+ * only `strictIndexShape`, and `in` sets only `htmlIndexFallback`, so PH's Atom output and IN's RSS
+ * output are the default):
  * `htmlIndexFallback` (also read an HTML index body, with the SACHET reader; `in` only),
  * `indexMaxAgeDays` (drop index entries provably older than the
  * window, before the item cap; a missing stamp is kept), `maxPointsPerRing`
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz` and `br` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz`, `br` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -176,7 +177,11 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     allowedHosts: ['www.bmkg.go.id'],
     allowedPathPrefixes: ['/alerts/'],
     // BMKG documents 60 requests/minute/IP; the limiter below enforces it.
-    requestsPerMinute: 60
+    requestsPerMinute: 60,
+    // The live index (www.bmkg.go.id/alerts/nowcast/en, probe 2026-12-04) is RSS 2.0 whose channel
+    // carries a title and a link on www.bmkg.go.id, so a quiet channel passes; an error element or a
+    // channel without them is refused (G4).
+    strictIndexShape: true
   },
   mx: {
     name: 'Mexico',
@@ -496,7 +501,7 @@ export class NationalCapService {
    * The parse options for a feed's index: the lower bound of its age window, read from the injected
    * clock, its size bound, and whether its index shape is strict. A feed with no positive finite
    * `indexMaxAgeDays` has no window, one with no `maxDocumentBytes` gets the parser's default, and
-   * one without `strictIndexShape: true` is not strict, so IN/PH/ID/MX parse exactly as before.
+   * one without `strictIndexShape: true` is not strict, so IN/PH/MX parse exactly as before.
    * A strict feed also gets `quietLinkHosts`, the hosts its member-less RSS channel `link` may name
    * (`allowedHosts` plus `quietIndexLinkHosts`); a feed that is not strict gets none.
    * Synchronous: callers compute it after the index `await` and pass it straight to `parseCapIndex`.
