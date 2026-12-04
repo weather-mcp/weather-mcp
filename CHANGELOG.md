@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.60.2] - 2026-12-03
+
+### Fixed
+
+- **A Canadian or Google alert with a malformed field still shows.** When an Environment Canada alert's type, or a Google alert's safety recommendations, arrived with an unexpected data type, the whole `get_alerts` answer (and the summary's alerts section) failed with an error. The alert now renders without that one field. A saved location whose country code is blank now reads "Weather alerts are not yet available for this location." instead of ending in "for .".
+- **Saved-location examples stay copyable for any alias.** An alias containing a backtick, a quote or a backslash could break the usage-example code blocks and headings in `save_location`, `list_saved_locations`, `get_saved_location` and `remove_saved_location`. Such an alias now appears in the examples as a quoted literal you can paste back as is, inside a block it cannot close, and its heading stays on one line. Aliases made of ordinary characters render exactly as before. A key edited by hand into a form no tool call can name (capital letters, or spaces around it) no longer gets a copyable call: before, the suggested `remove_saved_location` call could remove a different entry with the lowercase name.
+
+### Changed
+
+- **`save_location` refuses an alias containing a control, zero-width or bidirectional character** (a newline, a tab, an invisible or direction-changing character). Such an alias cannot be typed back reliably. Backticks and quotes are still allowed, and an alias already in your saved-locations file keeps working everywhere, including for removal.
+
 ## [1.60.1] - 2026-12-03
 
 ### Fixed
@@ -3231,7 +3242,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.2...HEAD
+[1.60.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.1...v1.60.2
 [1.60.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.0...v1.60.1
 [1.60.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.59.0...v1.60.0
 [1.59.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.58.0...v1.59.0

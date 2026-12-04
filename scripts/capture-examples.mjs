@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { captureFence } from './lib/captureFence.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -343,6 +344,8 @@ function formatCall(tool, args) {
 
 /** Build the details block that replaces a capture marker's contents. */
 function renderCapture(call, text) {
+  const body = text.trimEnd();
+  const fence = captureFence(body);
   return [
     '<details>',
     `<summary>🔍 Tool call & raw server output — <code>${call.tool}</code></summary>`,
@@ -355,9 +358,9 @@ function renderCapture(call, text) {
     '',
     '**The server returned** (verbatim — this is exactly what the MCP client receives):',
     '',
-    '````markdown',
-    text.trimEnd(),
-    '````',
+    `${fence}markdown`,
+    body,
+    fence,
     '',
     '</details>',
   ].join('\n');

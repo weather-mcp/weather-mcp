@@ -1230,12 +1230,16 @@ const GEOMET_TYPE_ORDER: Record<string, number> = {
   'statement': 3
 };
 
-function geoMetTypeRank(alertType: string | undefined): number {
-  return GEOMET_TYPE_ORDER[(alertType ?? '').toLowerCase()] ?? 4;
+// `alert_type` arrives from a 200 body with whatever JSON type the upstream sent (G197):
+// a non-string reads as absent (rank 4, the default emoji), and the alert still renders.
+// Own-key lookup (G117): `constructor` or `__proto__` would otherwise read an inherited member.
+function geoMetTypeRank(alertType: unknown): number {
+  const key = typeof alertType === 'string' ? alertType.toLowerCase() : '';
+  return Object.hasOwn(GEOMET_TYPE_ORDER, key) ? GEOMET_TYPE_ORDER[key] : 4;
 }
 
-function geoMetTypeEmoji(alertType: string | undefined): string {
-  switch ((alertType ?? '').toLowerCase()) {
+function geoMetTypeEmoji(alertType: unknown): string {
+  switch (typeof alertType === 'string' ? alertType.toLowerCase() : '') {
     case 'warning':
       return '🔶';
     case 'watch':
@@ -1661,7 +1665,12 @@ async function handleGoogleAlerts(
         // Live-verified as objects (`{ directive, subtext }`), not strings.
         // The subtext is the publisher's own expansion of the directive, so it
         // renders alongside rather than being dropped.
-        if (detail === 'full' && alert.safetyRecommendations && alert.safetyRecommendations.length > 0) {
+        // A non-array (a string has a length and no `.map`) reads as absent (G197).
+        if (
+          detail === 'full' &&
+          Array.isArray(alert.safetyRecommendations) &&
+          alert.safetyRecommendations.length > 0
+        ) {
           const recommendations = alert.safetyRecommendations
             .map(item => {
               // Text after a bare `- ` parses as blocks, so each item carries a fixed
@@ -1726,7 +1735,10 @@ function notCoveredResult(
   countryCode: string | null,
   reverseLookupFailed: boolean
 ): HandlerResult {
-  const region = countryCode ? regionDisplayName(countryCode) : 'this location';
+  // A whitespace-only code (a hand-edited saved `country_code`) is truthy but has no
+  // display name; it falls back rather than reading "not yet available for .".
+  const displayName = countryCode ? regionDisplayName(countryCode) : '';
+  const region = displayName.length > 0 ? displayName : 'this location';
 
   let output = `# Weather Alerts\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
