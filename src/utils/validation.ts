@@ -4,6 +4,7 @@
  */
 
 import { FormatConstants } from '../config/displayThresholds.js';
+import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
 
 /**
  * Allowed `source` values, one tuple per tool. Each tuple is read by the
@@ -17,6 +18,36 @@ export const CURRENT_CONDITIONS_SOURCES = ['auto', 'noaa', 'openmeteo', 'metar']
 export const SUMMARY_SOURCES = ['auto', 'noaa', 'openmeteo'] as const;
 export const RIVER_SOURCES = ['auto', 'noaa', 'openmeteo', 'ea', 'eccc'] as const;
 export const WILDFIRE_SOURCES = ['auto', 'nifc', 'firms'] as const;
+
+/** Most code points of a refused caller value an error message echoes. */
+export const CALLER_VALUE_ECHO_MAX_CHARS = 64;
+
+const CALLER_VALUE_UNSAFE_CHARS = new RegExp(
+  `[${UNSAFE_TEXT_CHAR_CLASS}${String.raw`\u2028\u2029`}]`,
+  'g'
+);
+
+/**
+ * Render the caller's own value for the inside of a refusal's quotes, as one bounded, visible line.
+ * Caps at CALLER_VALUE_ECHO_MAX_CHARS code points (so an emoji is never split), then appends an
+ * ellipsis, and only then escapes: each control, zero-width or bidi character, and U+2028 and
+ * U+2029, becomes a two-character escape (newline, return, tab) or a lowercase four-digit unicode
+ * escape. It never trims, and it escapes neither quotes nor backslashes: a plain value comes back
+ * byte-identical, and a backslash in the value is ambiguous with an escape by design (a diagnostic,
+ * not a round-trip literal). The caller renders a non-string by kind first (G204).
+ */
+export function quoteCallerValue(value: string): string {
+  const points = Array.from(value);
+  const capped = points.length > CALLER_VALUE_ECHO_MAX_CHARS
+    ? points.slice(0, CALLER_VALUE_ECHO_MAX_CHARS).join('') + '\u2026'
+    : value;
+  return capped.replace(CALLER_VALUE_UNSAFE_CHARS, (ch) => {
+    if (ch === '\n') return '\\n';
+    if (ch === '\r') return '\\r';
+    if (ch === '\t') return '\\t';
+    return '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0');
+  });
+}
 
 /**
  * Validate the optional `source` against a tool's allowed values.
