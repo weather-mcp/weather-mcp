@@ -282,6 +282,8 @@ throw new InvalidLocationError('NOAA', 'Coordinates outside US coverage');
 
 **Security:** All errors are sanitized via `formatErrorForUser()` before returning to users. **Any other site that puts a caught error's text into a tool result reads it through `errorTextForCaller(error)`, never `error.message`**: a remote caller (the HTTP entry) then gets a path-free `remoteMessage` where the error carries one, and one fixed sentence in place of a runtime or library error's text (`TypeError` and its siblings, or anything with a string `code` or `syscall`). A local caller gets the message unchanged. An error whose message names a host path gives it a `remoteMessage`, as the saved-location store's errors do.
 
+A refusal that quotes a value the caller sent on this call throws `CallerInputError` (`src/errors/ApiError.ts`) with the value through `quoteCallerValue` (`src/utils/validation.ts`), and `formatErrorForUser` does not apply its network-code replacements to it.
+
 `ApiServiceName` is a **closed union**. Newer, peripheral services (FIRMS, Google Pollen, Google Weather, ACIS, NIFC, GeoMet, MeteoAlarm, JMA) deliberately stay outside it and throw plain `Error`s with fixed, pre-written messages — see the conventions below for when that is right.
 
 ### Logging
