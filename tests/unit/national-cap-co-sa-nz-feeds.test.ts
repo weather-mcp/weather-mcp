@@ -389,7 +389,7 @@ describe('Colombia, Saudi Arabia and New Zealand national CAP feeds (the shipped
   });
 
   describe('map shape', () => {
-    it('co, sa and nz are strict-shape feeds with no index window; IN/PH/ID set no optional field', () => {
+    it('co, sa and nz are strict-shape feeds with no index window; IN/PH/ID set no bound, and ID is strict', () => {
       for (const code of ['co', 'sa', 'nz'] as const) {
         expect(NATIONAL_CAP_FEEDS[code].strictIndexShape).toBe(true);
         expect(NATIONAL_CAP_FEEDS[code].indexMaxAgeDays).toBeUndefined();
@@ -401,8 +401,11 @@ describe('Colombia, Saudi Arabia and New Zealand national CAP feeds (the shipped
         const feed = NATIONAL_CAP_FEEDS[code];
         expect(feed.maxDocumentBytes).toBeUndefined();
         expect(feed.documentFetchConcurrency).toBeUndefined();
-        expect(feed.strictIndexShape).toBeUndefined();
       }
+      for (const code of ['in', 'ph'] as const) {
+        expect(NATIONAL_CAP_FEEDS[code].strictIndexShape).toBeUndefined();
+      }
+      expect(NATIONAL_CAP_FEEDS.id.strictIndexShape).toBe(true);
     });
   });
 });
