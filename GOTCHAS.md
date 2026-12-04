@@ -8984,6 +8984,28 @@ finds the first, so an interval or instant check can run against the wrong sampl
 
 **Status:** active. Related: [G163].
 
+## G216 — Sharing one upstream read between sections can erase a later section's recovery
+
+**Trigger:** two or more sections of one answer that each read the same upstream document, merged into one read
+"because the cache makes the second read free".
+
+**Rule:** before merging, list what each section does when its read fails. The project cache stores successes only,
+so a second read after a failure is a real retry. If a later section recovered that way, keep it: reuse the shared
+read when it succeeded, and let the later section read again when it failed.
+
+**Why:** the merge looks like a pure saving with caching on, but it turns one transient failure into a lost section
+that used to render.
+
+**Evidence:** 2026-12-04, nws-period-rain-amounts plan review codex-R1. The severe and winter sections of the NOAA
+forecast each read the gridpoint; a severe-read failure left winter to read again and usually succeed. T2
+(`0dc0243a`) shares the read and keeps `winterRead = gridpointRead.ok || !include_severe_weather ? gridpointRead :
+await readGridpoint()`; `tests/unit/forecast-noaa-period-precip.test.ts` case 7 asserts two reads and the winter
+lines.
+
+**Verify:** `grep -n "winterRead" src/handlers/forecastHandler.ts`.
+
+**Status:** active. Related: [G215].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
