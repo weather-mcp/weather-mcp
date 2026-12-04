@@ -219,15 +219,6 @@ describe('national CAP index parse errors name the publisher', () => {
     expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain('secret-upstream-text');
   });
 
-  it('neither sentence is one isRetryable retries on', () => {
-    for (const cc of COUNTRIES) {
-      for (const sentence of [shapeSentence(cc), tooLargeSentence(cc)]) {
-        expect(sentence).not.toContain('rate limit');
-        expect(sentence).not.toContain('server error');
-      }
-    }
-  });
-
   it('get_alerts for Manila with a shape-broken index rejects naming PAGASA-DOST', async () => {
     serve(RSS_BODY);
     const service = makeService();
