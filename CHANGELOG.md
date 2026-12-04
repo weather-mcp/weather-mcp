@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.63.0] - 2026-12-04
+
+The NOAA daily forecast said how likely rain was but not how much. NWS publishes a forecast liquid amount in the grid data the forecast already reads, so each daily period now shows it. Hourly output, the Open-Meteo path and `get_weather_summary` are unchanged.
+
 ### Added
 
 - **The NOAA daily forecast shows how much rain each period is forecast to get.** It showed only the chance of precipitation, though NWS publishes a liquid precipitation amount (QPF) in the grid data the forecast already reads. Each daily period now gets a `**Precipitation:**` line in its header lines, after the chance line when that is shown, for example `**Precipitation:** 0.16 in` (`4.1 mm` in metric). The grid publishes amounts over intervals of 2 to 12 hours that do not line up with the forecast periods, so each interval is shared out by how much of it falls inside the period. For a period already under way, NWS starts the period at the current hour, so its amount covers only the rain still ahead and shrinks as the period goes on. A period the grid does not cover from start to end gets no line. The line shows only when the amount rounds above zero in your precipitation unit, so no line does not mean no rain; the chance line gives the likelihood. It does not depend on `include_precipitation_probability`. On 2026-12-04, San Juan showed amounts on all 14 periods and Phoenix on two, each matching a hand sum of the grid data in inches and millimetres. A failed grid read, or a QPF series in a unit other than millimetres (one warning), gives no line and the forecast still answers. NWS can update the grid hours apart from the period text, so the two can disagree. Not on hourly NOAA output, the Open-Meteo path or `get_weather_summary`. The amounts, the severe-weather section and the snow-and-ice section share one grid read, so the line adds no request. (`src/utils/gridpointSeries.ts`, `src/handlers/forecastHandler.ts`)
@@ -3326,7 +3330,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.62.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.0...HEAD
+[1.63.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.62.0...v1.63.0
 [1.62.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.4...v1.62.0
 [1.61.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.3...v1.61.4
 [1.61.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.2...v1.61.3
