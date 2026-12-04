@@ -143,7 +143,7 @@ describe('handleGetWeatherSummary alerts, coordinates only (lock on main)', () =
         '\n',
         'Weather alerts are not yet available for this location.\n',
         '\n',
-        'Current alert coverage: the United States (NOAA National Weather Service), Canada (Environment and Climate Change Canada), the European MeteoAlarm member countries (matched at country level), and — via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and India (NDMA SACHET), matched at country level; and Japan (JMA), matched to your point by warning area.\n',
+        'Current alert coverage: the United States (NOAA National Weather Service), Canada (Environment and Climate Change Canada), the European MeteoAlarm member countries (matched at country level), and — via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and India (NDMA SACHET), matched at country level; and Japan (JMA), matched to your point by warning area.\n',
         '\n',
         '---\n',
         '\n',

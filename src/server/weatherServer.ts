@@ -206,7 +206,7 @@ const googlePollenService = new GooglePollenService();
 /**
  * Initialize the national CAP alert services for India (NDMA SACHET), the
  * Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM),
- * Saudi Arabia (NCM), New Zealand (MetService) and Brazil (INMET). Keyless jurisdictional
+ * Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET) and Argentina (SMN). Keyless jurisdictional
  * authorities, so they sit ahead of the Google branch in get_alerts routing
  * exactly as NOAA/ECCC/MeteoAlarm do; no API key required.
  */
@@ -259,7 +259,7 @@ const swpcService = new SwpcService();
  * Optional keyed alerts fallback for the "elsewhere" branch of get_alerts; without
  * GOOGLE_WEATHER_API_KEY the keyless authorities are entirely unaffected — NOAA,
  * ECCC, MeteoAlarm, the national CAP feeds of India, the Philippines,
- * Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand and Brazil, and JMA in Japan — and the elsewhere branch returns the
+ * Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand, Brazil and Argentina, and JMA in Japan — and the elsewhere branch returns the
  * not-covered message unchanged.
  */
 const googleWeatherService = new GoogleWeatherService();
@@ -474,7 +474,7 @@ export const TOOL_DEFINITIONS = {
   get_alerts: {
     name: 'get_alerts' as const,
     ...TOOL_METADATA.get_alerts,
-    description: 'Get active weather alerts, watches, warnings, and advisories for a location. Coverage: the United States (NOAA), Canada (Environment and Climate Change Canada), European MeteoAlarm member countries, Japan (JMA), and the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService) and Brazil (INMET). All of the above are keyless. With an optional `GOOGLE_WEATHER_API_KEY`, official alerts are also available for ~45+ more territories (Australia and others) via the Google Weather API. Use this for safety-critical weather information when asked about "any alerts?", "weather warnings?", "is it safe?", "dangerous weather?", or "weather watches?". For forecast data, use get_forecast instead.',
+    description: 'Get active weather alerts, watches, warnings, and advisories for a location. Coverage: the United States (NOAA), Canada (Environment and Climate Change Canada), European MeteoAlarm member countries, Japan (JMA), and the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET) and Argentina (SMN). All of the above are keyless. With an optional `GOOGLE_WEATHER_API_KEY`, official alerts are also available for ~45+ more territories (Australia and others) via the Google Weather API. Use this for safety-critical weather information when asked about "any alerts?", "weather warnings?", "is it safe?", "dangerous weather?", or "weather watches?". For forecast data, use get_forecast instead.',
     inputSchema: {
       type: 'object' as const,
       properties: {
