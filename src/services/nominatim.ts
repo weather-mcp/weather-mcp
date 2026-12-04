@@ -269,7 +269,8 @@ export class NominatimService {
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey);
       if (cached !== undefined) {
-        logger.info('Nominatim reverse-country cache hit', redactCoordinatesForLogging(latitude, longitude));
+        // The same 4 dp point the request line logs: two values redacted apart could bound the point.
+        logger.info('Nominatim reverse-country cache hit', redactCoordinatesForLogging(lat, lon));
         return cached as string | null;
       }
     }
