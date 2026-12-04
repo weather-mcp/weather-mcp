@@ -58,11 +58,12 @@ describe('get_river_conditions radius schema', () => {
   });
 
   it('lists every path default and the ignored path in the description', () => {
-    const description = radius.description ?? '';
-    expect(description).toContain('50 on the US gauge path');
-    expect(description).toContain('25 on the Great Britain gauge path');
-    expect(description).toContain('25 on the Canada hydrometric station path');
-    expect(description).toContain('Ignored on the global model path');
+    // The whole string, not substrings: '25 on the ...' would also match '125 on the ...'.
+    expect(radius.description).toBe(
+      'Gauge search radius in kilometers (1-500). The default depends on the path: ' +
+        '50 on the US gauge path, 25 on the Great Britain gauge path, ' +
+        '25 on the Canada hydrometric station path. Ignored on the global model path'
+    );
   });
 
   it('keeps the 1-500 bounds', () => {
