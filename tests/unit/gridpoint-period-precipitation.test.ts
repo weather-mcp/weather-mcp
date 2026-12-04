@@ -131,6 +131,16 @@ describe('allocatePeriodPrecipitationMm: per-period null cases (neighbours uncha
     expect(allocatePeriodPrecipitationMm(series(mutate(base())), periods)).toEqual([2, null, 2]);
   });
 
+  it('a true overlap with no later gap (12Z/PT6H + 17Z/PT7H over one period) is null (codex-M2)', () => {
+    // The second interval starts an hour before the first ends and runs to the period end,
+    // so only the overlap check can null it: there is no gap after it.
+    const s = series([
+      e('2026-12-04T12:00:00+00:00/PT6H', 4),
+      e('2026-12-04T17:00:00+00:00/PT7H', 4)
+    ]);
+    expect(allocatePeriodPrecipitationMm(s, [per('2026-12-04T12:00:00+00:00', '2026-12-05T00:00:00+00:00')])).toEqual([null]);
+  });
+
   it('a series that ends inside the last period nulls only that period', () => {
     expect(allocatePeriodPrecipitationMm(series(base().slice(0, 6)), periods)).toEqual([2, 2, null]);
   });
