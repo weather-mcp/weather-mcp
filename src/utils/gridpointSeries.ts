@@ -4,7 +4,9 @@
  * maximum over a window, the all-zero predicate over a whole series, the
  * unit guard that converts a current value only from its published unit, and
  * the hourly sampler (sampleGridpointHourly), which reads one series at many
- * instants with one bound and one unit check.
+ * instants with one bound and one unit check, and the period allocator
+ * (allocatePeriodPrecipitationMm), which spreads precipitation intervals over
+ * forecast periods by overlap.
  * Pure: reads no clock; callers pass the instants.
  */
 import { logger } from './logger.js';
@@ -69,7 +71,7 @@ export function parseValidTime(validTime: unknown): GridpointInterval | null {
 
 function boundedValues(series: SeriesLike | undefined, maxEntries: number): ReadonlyArray<{ validTime?: unknown; value?: unknown }> {
   const values = series?.values;
-  if (!values || values.length === 0) {
+  if (!Array.isArray(values) || values.length === 0) {
     return [];
   }
   if (values.length > maxEntries) {
@@ -248,4 +250,93 @@ export function sampleGridpointHourly(
     }
     return null;
   });
+}
+
+/**
+ * Allocate a liquid-precipitation (QPF) series to forecast periods by overlap.
+ * Each interval's value is spread evenly over its length, so a period gets the
+ * share of every interval it overlaps. A period is null unless the overlapping
+ * intervals cover it end to end with no gap and no overlap, and every one has
+ * a finite value >= 0. 0 is a reading (dry), never "not forecast". Absent,
+ * empty or non-array values, a unit other than `wmoUnit:mm` (one warn), and a
+ * series over maxEntries (the cap warn; a trim could hide an overlapping
+ * interval) give all null. Total: never throws. Same length as periods.
+ */
+export function allocatePeriodPrecipitationMm(
+  series: { uom?: unknown; values?: unknown } | undefined,
+  periods: ReadonlyArray<{ startTime?: unknown; endTime?: unknown }>,
+  maxEntries: number = GRIDPOINT_MAX_ENTRIES
+): (number | null)[] {
+  if (!Array.isArray(periods)) {
+    return [];
+  }
+  const out: (number | null)[] = periods.map(() => null);
+  const values = series?.values;
+  if (!Array.isArray(values) || values.length === 0) {
+    return out;
+  }
+  if (series?.uom !== 'wmoUnit:mm') {
+    logger.warn('Unrecognised gridpoint unit; line omitted', {
+      field: 'quantitativePrecipitation',
+      uom: typeof series?.uom === 'string' ? series.uom : null
+    });
+    return out;
+  }
+  if (values.length > maxEntries) {
+    logger.warn('Gridpoint series exceeds max entries', {
+      length: values.length,
+      maxEntries,
+      securityEvent: true
+    });
+    return out;
+  }
+  const intervals: { startMs: number; endMs: number; value: unknown }[] = [];
+  for (const entry of usableEntries(values)) {
+    const interval = parseValidTime(entry.validTime);
+    if (interval) {
+      intervals.push({ ...interval, value: entry.value });
+    }
+  }
+  return periods.map((period) => {
+    if (typeof period !== 'object' || period === null) {
+      return null;
+    }
+    const startMs = zonedInstantMs(period.startTime);
+    const endMs = zonedInstantMs(period.endTime);
+    if (startMs === null || endMs === null || !(endMs > startMs)) {
+      return null;
+    }
+    const overlap = intervals
+      .filter((iv) => iv.endMs > startMs && iv.startMs < endMs)
+      .sort((a, b) => a.startMs - b.startMs);
+    const first = overlap[0];
+    const last = overlap[overlap.length - 1];
+    if (!first || !last || first.startMs > startMs || last.endMs < endMs) {
+      return null;
+    }
+    let total = 0;
+    for (let i = 0; i < overlap.length; i++) {
+      const iv = overlap[i] as (typeof overlap)[number];
+      const prev = overlap[i - 1];
+      if (prev && iv.startMs !== prev.endMs) {
+        return null;
+      }
+      const v = finiteOrNull(iv.value);
+      if (v === null || v < 0) {
+        return null;
+      }
+      const shared = Math.min(iv.endMs, endMs) - Math.max(iv.startMs, startMs);
+      total += (v * shared) / (iv.endMs - iv.startMs);
+    }
+    return finiteOrNull(total);
+  });
+}
+
+/** A period boundary: a string with its own zone that parses to a finite instant, else null. */
+function zonedInstantMs(t: unknown): number | null {
+  if (typeof t !== 'string' || !ZONED_START_RE.test(t)) {
+    return null;
+  }
+  const ms = Date.parse(t);
+  return Number.isFinite(ms) ? ms : null;
 }

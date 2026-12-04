@@ -179,6 +179,11 @@ export function formatVisibilityFromM(meters: number, prefs: UnitPreferences): s
   return withLabel(visibilityDisplayValue(meters, prefs), prefs.distance === 'km' ? 'km' : 'miles', 1);
 }
 
+/** The precipitation number `formatPrecipFromMm` prints, for banding on the display value. */
+export function precipitationDisplayValue(mm: number, prefs: UnitPreferences): number {
+  return displayValue(convertPrecipFromMm(mm, prefs), precipDecimals(prefs));
+}
+
 export function formatDistanceFromKm(km: number, prefs: UnitPreferences): string {
   const value = convertDistanceFromKm(km, prefs);
   return withLabel(value, distanceLabel(prefs), 1);
