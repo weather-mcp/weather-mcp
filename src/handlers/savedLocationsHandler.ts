@@ -183,6 +183,10 @@ export async function handleSaveLocation(
     throw new Error('alias must be 50 characters or less');
   }
 
+  if (UNSAFE_TEXT_CHAR.test(alias)) {
+    throw new Error('alias must not contain control, zero-width or bidirectional characters');
+  }
+
   // Validate activities if provided
   let activities: string[] | undefined;
   let activitiesProvided = false;

@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -269,4 +269,47 @@ describe('plain aliases render byte for byte as before', () => {
       );
     });
   }
+});
+
+describe('save_location refuses an unsafe alias (T3)', () => {
+  const MESSAGE = 'alias must not contain control, zero-width or bidirectional characters';
+
+  for (const alias of ['a\nb', 'a\tb', 'a\u202Eb', 'a\u200Bb']) {
+    it(`refuses ${JSON.stringify(alias)} and writes no file`, async () => {
+      const store = new LocationStore(storePath);
+      await expect(
+        handleSaveLocation({ alias, latitude: 47.61, longitude: -122.33, name: 'Place' }, store, NO_GEOCODER)
+      ).rejects.toThrow(MESSAGE);
+      expect(existsSync(storePath)).toBe(false);
+    });
+  }
+
+  for (const alias of ['a`b', 'say "hi"']) {
+    it(`saves ${JSON.stringify(alias)}`, async () => {
+      const store = new LocationStore(storePath);
+      await handleSaveLocation({ alias, latitude: 47.61, longitude: -122.33, name: 'Place' }, store, NO_GEOCODER);
+      expect(store.get(alias)).toBeDefined();
+    });
+  }
+
+  it('trims surrounding whitespace before the check', async () => {
+    const store = new LocationStore(storePath);
+    await handleSaveLocation(
+      { alias: '  home\n', latitude: 47.61, longitude: -122.33, name: 'Place' }, store, NO_GEOCODER
+    );
+    expect(store.get('home')).toBeDefined();
+  });
+
+  it('an existing hand-edited key still gets, lists and removes; a save to it is refused', async () => {
+    const store = writeStore({ 'two\nlines': validEntry() });
+    expect(textOf(await handleGetSavedLocation({ alias: 'two\nlines' }, store))).toContain('two lines');
+    expect(textOf(await handleListSavedLocations(store))).toContain('two lines');
+    await expect(
+      handleSaveLocation(
+        { alias: 'two\nlines', latitude: 47.61, longitude: -122.33, name: 'Place' }, store, NO_GEOCODER
+      )
+    ).rejects.toThrow(MESSAGE);
+    expect(textOf(await handleRemoveSavedLocation({ alias: 'two\nlines' }, store)))
+      .toContain('Successfully removed');
+  });
 });
