@@ -24,6 +24,7 @@ import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import { logger } from '../../src/utils/logger.js';
+import { heatRiskLine } from '../../src/utils/nwsHeatRisk.js';
 
 const KEY_WEST = { lat: 24.5551, lon: -81.78, zone: 'America/New_York' };
 const SAN_DIEGO = { lat: 32.7157, lon: -117.1611, zone: 'America/Los_Angeles' };
@@ -147,6 +148,27 @@ describe('NWS HeatRisk: the level at local noon', () => {
     const lines = await run(noaa, dayPeriods(DEC_5_TO_11, SAN_DIEGO.zone, 72), SAN_DIEGO);
     expect([...lines.keys()]).toEqual(['2026-12-10', '2026-12-11']);
     expect(lines.get('2026-12-10')).toBe(MINOR);
+  });
+
+  it('samples at local noon, not 12Z: a level change between them picks the noon level', async () => {
+    // Synthetic. Key West is UTC-5: 12Z is 07:00 local, noon is 17Z. Level 1 covers 12Z, level 3 covers 17Z.
+    const series = heatRisk(
+      ['2026-12-06T05:00:00+00:00/PT9H', 1],
+      ['2026-12-06T14:00:00+00:00/PT10H', 3]
+    );
+    const noaa = fakeGrid(() => Promise.resolve(gridpoint({ heatRisk: series })));
+    const lines = await run(noaa, dayPeriods(['2026-12-06'], KEY_WEST.zone, 72));
+    expect(lines.get('2026-12-06')).toBe(`${heatRiskLine(3)}\n`);
+  });
+
+  it('a null or scalar entry in the series is skipped, not thrown on', async () => {
+    const series = {
+      values: [null, 7, { validTime: '2026-12-05T05:00:00+00:00/P3D', value: 2 }]
+    } as unknown as GridpointDataSeries;
+    const noaa = fakeGrid(() => Promise.resolve(gridpoint({ heatRisk: series })));
+    const lines = await run(noaa, dayPeriods(['2026-12-05'], KEY_WEST.zone, 72));
+    expect(lines.get('2026-12-05')).toBe(MODERATE);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it.each([
