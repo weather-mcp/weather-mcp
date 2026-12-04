@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
+  CallerInputError,
   DataNotFoundError,
   REMOTE_INTERNAL_ERROR_MESSAGE,
   RateLimitError,
@@ -117,6 +118,12 @@ describe('errorTextForCaller', () => {
     it.each(cases)('%s: formatErrorForUser', (_name, make) => {
       const error = make();
       expect(remote(() => formatErrorForUser(error))).toBe(local(() => formatErrorForUser(error)));
+    });
+
+    it('a CallerInputError quoting a network code: formatErrorForUser, unchanged and the same as local', () => {
+      const error = new CallerInputError('Invalid source "ETIMEDOUT". Valid sources for get_forecast: auto, noaa, openmeteo.');
+      expect(remote(() => formatErrorForUser(error))).toBe(local(() => formatErrorForUser(error)));
+      expect(remote(() => formatErrorForUser(error))).toBe(`Error: ${error.message}`);
     });
   });
 
