@@ -51,6 +51,8 @@ const TOKYO = { latitude: 35.6762, longitude: 139.6503 };
 // Two Indonesian points: the Nominatim singleton's reverse-country cache outlives a test.
 const JAKARTA = { latitude: -6.2088, longitude: 106.8456 };
 const SURABAYA = { latitude: -7.2575, longitude: 112.7521 };
+// Inside the CONUS box, on the US side of the border (codex-R1's mixed-success case).
+const EL_PASO = { latitude: 31.7619, longitude: -106.485 };
 const ALL_CLEAR = '✅ **No active weather alerts';
 const BUDGET = toolBudgetMs(30_000);
 
@@ -368,5 +370,61 @@ describe('the tool budget through the dispatch', () => {
     const text = textOf(state.value);
     expect(text).toMatch(/alerts? in the BMKG feed could not be loaded/);
     expect(text).not.toContain('✅');
+  });
+
+  it('(h) El Paso summary with a hanging country lookup still renders the banner and the NOAA alerts (codex-R1)', async () => {
+    let reverseRequests = 0;
+    responder = (config) => {
+      const url = `${config.baseURL ?? ''}${config.url ?? ''}`;
+      if (url.includes('nominatim') && url.includes('/reverse')) {
+        reverseRequests += 1;
+        return undefined;
+      }
+      if (url.startsWith('https://api.weather.gov/alerts/active')) {
+        const now = Date.now();
+        return answer(
+          config,
+          {
+            type: 'FeatureCollection',
+            features: [
+              {
+                properties: {
+                  event: 'Tornado Warning',
+                  severity: 'Extreme',
+                  urgency: 'Immediate',
+                  certainty: 'Observed',
+                  response: 'Shelter',
+                  senderName: 'NWS El Paso TX',
+                  effective: new Date(now).toISOString(),
+                  expires: new Date(now + 2 * 60 * 60_000).toISOString(),
+                },
+              },
+            ],
+          },
+          26_000
+        );
+      }
+      return undefined;
+    };
+    const state = track(
+      client.callTool({ name: 'get_weather_summary', arguments: { ...EL_PASO, include: ['alerts'] } })
+    );
+
+    await tick(BUDGET);
+    expect(state.settled).toBe(true);
+    expect(state.error).toBeUndefined();
+    expect((state.value as ToolResult).isError).not.toBe(true);
+
+    const text = textOf(state.value);
+    const bannerLine = '🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT: Tornado Warning**';
+    expect(text.startsWith(bannerLine)).toBe(true);
+    expect(text.split(bannerLine).length - 1).toBe(1);
+    expect(text).not.toContain('## alerts (unavailable)');
+    expect(blockAfter(text, '# Weather Alerts\n')).toContain('🔴 **Tornado Warning**');
+    expect(text).toContain('*Data source: NOAA National Weather Service*');
+    expect(reverseRequests).toBe(1);
+    for (const at of entries) {
+      expect(at).toBeLessThan(BUDGET);
+    }
   });
 });
