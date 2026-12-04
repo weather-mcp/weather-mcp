@@ -78,9 +78,18 @@ function boundedValues(series: SeriesLike | undefined, maxEntries: number): Read
       maxEntries,
       securityEvent: true
     });
-    return values.slice(0, maxEntries);
+    return usableEntries(values.slice(0, maxEntries));
   }
-  return values;
+  return usableEntries(values);
+}
+
+/** A third-party array can hold `null` or a scalar where an entry belongs; skip it rather than throw on `.validTime`. */
+function usableEntries(
+  values: ReadonlyArray<unknown>
+): ReadonlyArray<{ validTime?: unknown; value?: unknown }> {
+  return values.filter(
+    (entry): entry is { validTime?: unknown; value?: unknown } => typeof entry === 'object' && entry !== null
+  );
 }
 
 function finiteOrNull(v: unknown): number | null {
