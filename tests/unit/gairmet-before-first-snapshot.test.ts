@@ -16,6 +16,16 @@
 
 import { describe, it, expect } from 'vitest';
 import { evaluateGAirmets, type GAirmetPullFailure } from '../../src/utils/aviationHazards.js';
+import {
+  renderGAirmetPart,
+  gairmetFailedHourLine,
+  GAIRMET_DOMAIN_SENTENCE,
+  GAIRMET_EMPTY_PULL_SENTENCE,
+  GAIRMET_NO_FORECAST_HOUR_SENTENCE,
+  GAIRMET_CYCLE_CHANGE_SENTENCE,
+  GAIRMET_NO_SNAPSHOT_YET_SENTENCE,
+  type FeedOutcome
+} from '../../src/handlers/aviationWeatherHandler.js';
 import type { AwcCoordinate, GAirmetAdvisory } from '../../src/types/aviationWeather.js';
 
 /** A closed rectangular ring with string coordinates, as `gairmet` sends them. */
@@ -190,5 +200,85 @@ describe('evaluateGAirmets — beforeFirstSnapshot (rule 5 on a next-snapshot re
       expect(result.snapshotMs).toBe(MS21);
       expect('beforeFirstSnapshot' in result).toBe(false);
     });
+  });
+});
+
+describe('renderGAirmetPart — next-snapshot sentence on an incomplete answer', () => {
+  const ok = (rows: GAirmetAdvisory[]): FeedOutcome<GAirmetAdvisory> => ({ kind: 'ok', rows });
+  const bad: FeedOutcome<GAirmetAdvisory> = { kind: 'failed', error: new Error('boom') };
+  const FULL_21 =
+    'No G-AIRMET snapshot is valid yet. The next one is valid 2026-11-28 21:00Z, and this part reads that one.';
+  const FAILED_0 =
+    'G-AIRMET snapshot valid 2026-11-28 21:00Z (forecast hour +0) could not be retrieved (boom). This is not an all-clear.';
+
+  it('(a) fore 0 failed: the short opening, the failed line for 21:00Z (+0), then coverage', () => {
+    const part = renderGAirmetPart([bad, ok([D00()]), ok([E03()])], 45, -120, NOW);
+    expect(GAIRMET_NO_SNAPSHOT_YET_SENTENCE).toBe('No G-AIRMET snapshot is valid yet.');
+    expect(gairmetFailedHourLine(0, new Error('boom'), MS21)).toBe(FAILED_0);
+    expect(part).toBe(
+      [
+        'No G-AIRMET snapshot is valid yet.',
+        FAILED_0,
+        GAIRMET_DOMAIN_SENTENCE
+      ].join('\n\n')
+    );
+    expect(part).not.toContain('this part reads that one');
+    expect(part).toContain('This is not an all-clear.');
+  });
+
+  it('(b) fore 3 failed: the full sentence, the match block, then the failed line for +3, no coverage', () => {
+    const part = renderGAirmetPart([ok([C21()]), bad, ok([E03()])], IN_C21[0], IN_C21[1], NOW);
+    expect(part).toBe(
+      [
+        FULL_21,
+        [
+          '**IFR (ceiling below 1,000 ft or visibility below 3 SM)** — G-AIRMET SIERRA',
+          '**Snapshot valid:** 2026-11-28 21:00Z',
+          '**Due to:** CIG BLW 010/VIS BLW 3SM BR'
+        ].join('\n'),
+        gairmetFailedHourLine(3, new Error('boom'), MS00)
+      ].join('\n\n')
+    );
+    expect(part).not.toContain(GAIRMET_DOMAIN_SENTENCE);
+  });
+
+  it('(c) empty pull (22:00Z): the full sentence names 00:00Z, then the empty-pull sentence, then coverage', () => {
+    const part = renderGAirmetPart([ok([]), ok([D00()]), ok([E03()])], 45, -120, NOW_22);
+    expect(part).toBe(
+      [
+        'No G-AIRMET snapshot is valid yet. The next one is valid 2026-11-29 00:00Z, and this part reads that one.',
+        GAIRMET_EMPTY_PULL_SENTENCE,
+        GAIRMET_DOMAIN_SENTENCE
+      ].join('\n\n')
+    );
+  });
+
+  it('(d) missing forecastHour: the full sentence, the no-forecast-hour sentence, then coverage', () => {
+    const part = renderGAirmetPart(
+      [ok([C21({ forecastHour: null as unknown as number })]), ok([D00()]), ok([E03()])],
+      45,
+      -120,
+      NOW
+    );
+    expect(part).toBe([FULL_21, GAIRMET_NO_FORECAST_HOUR_SENTENCE, GAIRMET_DOMAIN_SENTENCE].join('\n\n'));
+  });
+
+  it('(e) control: an ok result made incomplete by a failed fore 0 has no opening sentence', () => {
+    const part = renderGAirmetPart([bad, ok([P18()]), ok([P21()])], 35, -99, NOW_P);
+    expect(part).not.toContain('No G-AIRMET snapshot is valid yet');
+    expect(part).toContain(
+      'G-AIRMET snapshot valid 2026-11-28 15:00Z (forecast hour +0) could not be retrieved (boom). This is not an all-clear.'
+    );
+  });
+
+  it('(f) cycle-change with no current snapshot: no opening sentence (out of scope, unchanged)', () => {
+    const part = renderGAirmetPart(
+      [ok([C21(), gairmet(T00, 6, rectStrings(30, 32, -100, -98), { tag: 'X00' })]), ok([]), ok([])],
+      45,
+      -120,
+      NOW
+    );
+    expect(part).not.toContain('No G-AIRMET snapshot is valid yet');
+    expect(part).toBe([GAIRMET_CYCLE_CHANGE_SENTENCE, GAIRMET_DOMAIN_SENTENCE].join('\n\n'));
   });
 });

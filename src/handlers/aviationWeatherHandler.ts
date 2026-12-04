@@ -572,6 +572,12 @@ export const GAIRMET_EMPTY_PULL_SENTENCE =
 export const GAIRMET_NO_FORECAST_HOUR_SENTENCE =
   'Some G-AIRMET advisories carry no forecast hour, so this tool cannot confirm that the feed is not changing forecast cycles. Areas not listed here may still apply. This is not an all-clear.';
 
+/**
+ * The opening of an incomplete G-AIRMET answer read before the first snapshot when the next snapshot
+ * itself is unavailable (its pull failed): no time is named here, the failed-hour line names it.
+ */
+export const GAIRMET_NO_SNAPSHOT_YET_SENTENCE = 'No G-AIRMET snapshot is valid yet.';
+
 export const SIGMET_SOURCE_SENTENCE =
   'The feed holds international SIGMETs as received by the US Aviation Weather Center, and not every flight information region sends them.';
 
@@ -794,7 +800,9 @@ export function gairmetFailedHourLine(hour: number, error: unknown, snapshotMs?:
 /**
  * The G-AIRMET part's body (contract). It fails as a whole only when all three pulls fail; a
  * failed hour otherwise gets its own line, and the hours that answered are still evaluated. A
- * failed hour's line names its snapshot time when the answered hours fix the cycle.
+ * failed hour's line names its snapshot time when the answered hours fix the cycle. An incomplete
+ * answer that began before the first snapshot still opens with the no-snapshot-yet sentence (the
+ * short one when the next snapshot itself is unavailable).
  */
 export function renderGAirmetPart(
   pulls: ReadonlyArray<FeedOutcome<GAirmetAdvisory>>,
@@ -853,10 +861,12 @@ export function renderGAirmetPart(
   const blocks: string[] = [];
   const untestable = evaluation.untestable.map(untestableGAirmetName);
 
-  if (evaluation.status === 'next-snapshot') {
+  if (evaluation.status === 'next-snapshot' || evaluation.beforeFirstSnapshot === 'answered') {
     blocks.push(
       `No G-AIRMET snapshot is valid yet. The next one is valid ${snapshotText(evaluation.snapshotMs)}, and this part reads that one.`
     );
+  } else if (evaluation.beforeFirstSnapshot === 'unavailable') {
+    blocks.push(GAIRMET_NO_SNAPSHOT_YET_SENTENCE);
   }
   blocks.push(...evaluation.matches.map(gairmetMatchBlock));
 
