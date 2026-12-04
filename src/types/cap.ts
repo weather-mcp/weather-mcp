@@ -278,4 +278,13 @@ export interface NationalCapResult {
   polygonUnavailableCount: number;
   /** True if the warning list was trimmed due to size limits. */
   indexTrimmed: boolean;
+  /**
+   * Per-document outcome of the refresh this view came from. `loaded`: fetched and usable, or a
+   * document-cache hit. `unusable`: a body arrived and could not be used (allowlist refusal,
+   * oversize, parse failure, no usable record). `unreachable`: the fetch failed. `unsettled`: not
+   * settled by the refresh deadline. `unusable + unreachable + unsettled` plus the entries dropped
+   * at normalisation equals `unavailableCount`. Always set by `NationalCapService`; optional so
+   * hand-built results need not carry it. Not rendered.
+   */
+  documentOutcomes?: { loaded: number; unusable: number; unreachable: number; unsettled: number };
 }

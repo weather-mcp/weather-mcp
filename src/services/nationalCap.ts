@@ -404,6 +404,23 @@ function isAxiosLikeError(error: unknown): error is AxiosLikeError {
   return typeof error === 'object' && error !== null;
 }
 
+/**
+ * The errors `toFeedError` built for an oversize response body. A document fetch that fails with
+ * one of these is `unusable` (a body arrived and was refused), not `unreachable`. Read only by
+ * `loadDocument`; the index path ignores it. A mark rather than a subclass, so the error's class
+ * and message (and every log line and lock that reads them) stay as they were.
+ */
+const oversizeFailures = new WeakSet<Error>();
+
+/**
+ * One document's outcome in a refresh, classified by which step failed — the fetch or the parse —
+ * never by message text.
+ */
+type DocumentOutcome =
+  | { kind: 'loaded'; warning: NationalCapWarning }
+  | { kind: 'unreachable' }
+  | { kind: 'unusable' };
+
 export class NationalCapService {
   private client: AxiosInstance;
   private cache: Cache<unknown>;
@@ -477,7 +494,9 @@ export class NationalCapService {
         error.code === 'ERR_BAD_RESPONSE' &&
         /maxContentLength/.test(error.message ?? '')
       ) {
-        return new Error(`${feed.publisher} alert feed response too large`);
+        const oversize = new Error(`${feed.publisher} alert feed response too large`);
+        oversizeFailures.add(oversize);
+        return oversize;
       }
 
       if (error.response) {
@@ -797,7 +816,9 @@ export class NationalCapService {
       // Derived over the *returned* view, never cached: an inline flattener
       // flag and a failed linked hop both count here, and a warning that has
       // since expired must stop counting.
-      polygonUnavailableCount: warnings.filter(warning => warning.polygonUnavailable).length
+      polygonUnavailableCount: warnings.filter(warning => warning.polygonUnavailable).length,
+      // A copy: the cached counts are never handed to a caller to mutate.
+      documentOutcomes: { ...cached.documentOutcomes }
     };
   }
 
@@ -815,6 +836,9 @@ export class NationalCapService {
       settled: new Set(),
       entryCount: 0,
       unavailableCount: 0,
+      documentsLoaded: 0,
+      documentsUnusable: 0,
+      documentsUnreachable: 0,
       indexTrimmed: false,
       indexReadOnRetry: false
     };
@@ -898,12 +922,27 @@ export class NationalCapService {
           if (deadlinePassed) {
             return;
           }
+          // The settle and its counter are one synchronous run (G20): `capBudgetSpent` reads
+          // `progress` at any instant and must never see a settled index with no counter.
           settled.add(index);
-          if (outcome) {
-            assembled.set(index, outcome);
-            versionByWarning.set(outcome, this.versionToken(entry));
-          } else {
-            progress.unavailableCount += 1;
+          switch (outcome.kind) {
+            case 'loaded':
+              assembled.set(index, outcome.warning);
+              versionByWarning.set(outcome.warning, this.versionToken(entry));
+              progress.documentsLoaded += 1;
+              break;
+            case 'unusable':
+              progress.documentsUnusable += 1;
+              progress.unavailableCount += 1;
+              break;
+            case 'unreachable':
+              progress.documentsUnreachable += 1;
+              progress.unavailableCount += 1;
+              break;
+            default: {
+              const unhandled: never = outcome;
+              return unhandled;
+            }
           }
         },
         deadline,
@@ -1017,8 +1056,10 @@ export class NationalCapService {
   }
 
   /**
-   * One index entry → a flattened warning, or `undefined` when the document
-   * is unavailable or structurally unusable.
+   * One index entry → its outcome: `loaded` with a flattened warning (a fresh fetch or a
+   * document-cache hit); `unusable` when a body arrived and could not be used (allowlist refusal,
+   * oversize, parse failure, no usable record); `unreachable` when the fetch failed. Classified by
+   * which step failed, never by message text.
    *
    * The document cache holds the flattened record **without any refresh-time
    * geometry state**, and every refresh builds fresh objects from it — so a
@@ -1029,14 +1070,14 @@ export class NationalCapService {
     countryCode: string,
     feed: NationalCapFeed,
     signal: AbortSignal
-  ): Promise<NationalCapWarning | undefined> {
+  ): Promise<DocumentOutcome> {
     const key = Cache.generateKey('nationalcap', 'doc', countryCode, this.versionToken(entry));
 
     if (CacheConfig.enabled) {
       const cached = this.cache.get(key) as NationalCapWarning | undefined;
       if (cached) {
         this.noteInlineGeometryTrim(cached, countryCode);
-        return freshCopy(cached);
+        return { kind: 'loaded', warning: freshCopy(cached) };
       }
     }
 
@@ -1047,19 +1088,32 @@ export class NationalCapService {
         reason: 'url-not-allowed',
         securityEvent: true
       });
-      return undefined;
+      return { kind: 'unusable' };
+    }
+
+    let xml: string;
+    try {
+      xml = await this.fetchDocument(documentUrl, countryCode, feed, signal);
+    } catch (error) {
+      logger.warn('National CAP document unavailable', {
+        country: countryCode,
+        reason: (error as Error).message
+      });
+      // An oversize body arrived and was refused; every other fetch failure got no usable answer.
+      return error instanceof Error && oversizeFailures.has(error)
+        ? { kind: 'unusable' }
+        : { kind: 'unreachable' };
     }
 
     let record: NationalCapWarning | undefined;
     try {
-      const xml = await this.fetchDocument(documentUrl, countryCode, feed, signal);
       record = flattenCapAlert(parseCapDocument(xml, feed.maxDocumentBytes), feed, countryCode);
     } catch (error) {
       logger.warn('National CAP document unavailable', {
         country: countryCode,
         reason: (error as Error).message
       });
-      return undefined;
+      return { kind: 'unusable' };
     }
 
     if (!record) {
@@ -1068,14 +1122,14 @@ export class NationalCapService {
       // references), is a shape failure, not an honest empty: count it, and
       // do not cache it as a successful document.
       logger.warn('National CAP document had an unusable shape', { country: countryCode });
-      return undefined;
+      return { kind: 'unusable' };
     }
 
     if (CacheConfig.enabled) {
       this.cache.set(key, record, CacheConfig.ttl.capDocument);
     }
     this.noteInlineGeometryTrim(record, countryCode);
-    return freshCopy(record);
+    return { kind: 'loaded', warning: freshCopy(record) };
   }
 
   /**
@@ -1215,6 +1269,8 @@ interface CachedList {
   warnings: NationalCapWarning[];
   unavailableCount: number;
   indexTrimmed: boolean;
+  /** The refresh's per-document outcomes (`NationalCapResult.documentOutcomes`); refresh-time facts like `unavailableCount`. */
+  documentOutcomes: { loaded: number; unusable: number; unreachable: number; unsettled: number };
 }
 
 /** A parsed linked-polygon document, as cached. */
@@ -1233,8 +1289,17 @@ interface RefreshProgress {
   /** Index positions whose document has settled, loaded or not. */
   settled: Set<number>;
   entryCount: number;
-  /** Entries dropped at normalisation plus documents that failed. */
+  /**
+   * Entries dropped at normalisation plus documents that settled `unusable` or `unreachable`.
+   * Unsettled documents are added by `refreshView`, not here.
+   */
   unavailableCount: number;
+  /** Documents settled `loaded` (fresh fetch or document-cache hit). */
+  documentsLoaded: number;
+  /** Documents settled `unusable`: a body arrived and could not be used. */
+  documentsUnusable: number;
+  /** Documents settled `unreachable`: the fetch failed. */
+  documentsUnreachable: number;
   indexTrimmed: boolean;
   /** Whether the index was read by a retry rather than the first attempt (decides list caching). */
   indexReadOnRetry: boolean;
@@ -1243,8 +1308,10 @@ interface RefreshProgress {
 /**
  * The refresh's assembled set at this instant, as a list a reader cannot change: every warning is
  * a copy, every index entry not yet settled counts unavailable, and a linked warning in the active
- * view still without geometry is geometry-unavailable. The refresh's own completion and its 40 s
- * deadline read this same function, so a late caller and the cache see one assembly rule.
+ * view still without geometry is geometry-unavailable. The per-document outcomes come from the
+ * refresh's counters, with `unsettled` derived here from the same loop that counts the unsettled
+ * entries unavailable. The refresh's own completion and its 40 s deadline read this same function,
+ * so a late caller and the cache see one assembly rule.
  */
 function refreshView(progress: RefreshProgress, now: Date): CachedList {
   const warnings = assembledWarnings(progress.assembled).map(freshCopy);
@@ -1254,13 +1321,23 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
       warning.polygonUnavailable = true;
     }
   }
-  let unavailableCount = progress.unavailableCount;
+  let unsettled = 0;
   for (let index = 0; index < progress.entryCount; index++) {
     if (!progress.settled.has(index)) {
-      unavailableCount += 1;
+      unsettled += 1;
     }
   }
-  return { warnings, unavailableCount, indexTrimmed: progress.indexTrimmed };
+  return {
+    warnings,
+    unavailableCount: progress.unavailableCount + unsettled,
+    indexTrimmed: progress.indexTrimmed,
+    documentOutcomes: {
+      loaded: progress.documentsLoaded,
+      unusable: progress.documentsUnusable,
+      unreachable: progress.documentsUnreachable,
+      unsettled
+    }
+  };
 }
 
 /** The loaded warnings in index order (the assembly Map is in completion order). */
