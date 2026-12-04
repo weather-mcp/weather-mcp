@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Alert titles no longer render as headings.** In `get_alerts` and `get_weather_summary`, each alert's title line and the rule under it are now separated by a blank line, on every path that renders an alert: NOAA, MeteoAlarm, the national CAP feeds, GeoMet and the Google fallback. The US "no active weather alerts" answer gets the same blank line before its footer. A Markdown client showed these lines as second-level headings with no rule; it now shows a bold title and a rule. The words are unchanged.
+
 ## [1.60.3] - 2026-12-04
 
 ### Fixed
