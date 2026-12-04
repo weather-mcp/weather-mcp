@@ -101,8 +101,10 @@ import {
   parseCapDocument,
   parseCapIndex,
   parsePolygonDocument,
-  parseSachetHtmlIndex
+  parseSachetHtmlIndex,
+  upgradeFeedLink
 } from '../utils/capParse.js';
+import { capIdentityKey, collapseCapIdentityDuplicates, mergeCapAreas } from '../utils/capActiveFilter.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
@@ -126,7 +128,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz`, `br` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz`, `br`, `ar` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -280,6 +282,30 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // The channel <link> names the host avisos.inmet.gov.br, which serves no CAP. It is listed for
     // the quiet-envelope check only, so it never authorises a document fetch.
     quietIndexLinkHosts: ['avisos.inmet.gov.br']
+  },
+  ar: {
+    name: 'Argentina',
+    indexUrl: 'https://ssl.smn.gob.ar/CAP/AR.php',
+    indexKind: 'rss',
+    polygonSource: 'inline',
+    preferLanguage: 'es',
+    publisher: 'SMN Argentina',
+    attribution: 'SMN Argentina (Servicio Meteorológico Nacional), via its public CAP feed (CC BY 4.0)',
+    allowedHosts: ['ssl.smn.gob.ar', 'www3.smn.gob.ar'],
+    allowedPathPrefixes: ['/CAP/', '/feeds/CAP/'],
+    // Licence (RSS channel `copyright`): CC BY 4.0; the attribution renders in every Argentina response
+    // footer.
+    // 11 indexed items (probe 2026-12-04), several already expired; the lifecycle filter drops those, so
+    // there is no indexMaxAgeDays.
+    // Largest document 7,112 B, largest ring 415 points, 11 items: the defaults meet the 8x convention,
+    // so no override. SMN states no request rate, so there is no requestsPerMinute.
+    // The live channel title and link (`https:` on ssl.smn.gob.ar) make a quiet envelope valid; an HTML
+    // body or an error envelope is refused with the shape error, never read as an all-clear.
+    strictIndexShape: true,
+    // The heat-wave product is indexed as an `http:` link on www3.smn.gob.ar and answers 200 over
+    // https://www3.smn.gob.ar/feeds/CAP/ (probe 2026-12-04); upgradeHttpLinks fetches it there. An `http:`
+    // link on any other host is refused.
+    upgradeHttpLinks: true
   }
 };
 
@@ -888,10 +914,10 @@ export class NationalCapService {
       const all = [...assembled.values()];
 
       // --- Polygons, for the current read view only ---------------------
+      // The stage runs on the loaded copies, before the CAP-identity merge (`refreshView`), so each
+      // keeps its own version token; `polygonFetchList` fetches a polygon URL once per message.
       const view = filterActiveCapWarnings(all, this.now());
-      const needsPolygon = view.filter(
-        warning => warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0
-      );
+      const needsPolygon = polygonFetchList(assembled, view);
 
       if (needsPolygon.length > 0) {
         await this.runBounded(
@@ -1014,7 +1040,8 @@ export class NationalCapService {
       }
     }
 
-    if (!isAllowedFeedUrl(entry.documentUrl, feed)) {
+    const documentUrl = upgradeFeedLink(entry.documentUrl, feed);
+    if (!isAllowedFeedUrl(documentUrl, feed)) {
       logger.warn('National CAP document URL outside the feed allowlist', {
         country: countryCode,
         reason: 'url-not-allowed',
@@ -1025,7 +1052,7 @@ export class NationalCapService {
 
     let record: NationalCapWarning | undefined;
     try {
-      const xml = await this.fetchDocument(entry.documentUrl, countryCode, feed, signal);
+      const xml = await this.fetchDocument(documentUrl, countryCode, feed, signal);
       record = flattenCapAlert(parseCapDocument(xml, feed.maxDocumentBytes), feed, countryCode);
     } catch (error) {
       logger.warn('National CAP document unavailable', {
@@ -1099,7 +1126,8 @@ export class NationalCapService {
       }
     }
 
-    if (!isAllowedFeedUrl(url, feed)) {
+    const polygonUrl = upgradeFeedLink(url, feed);
+    if (!isAllowedFeedUrl(polygonUrl, feed)) {
       logger.warn('National CAP polygon URL outside the feed allowlist', {
         country: countryCode,
         reason: 'url-not-allowed',
@@ -1110,7 +1138,7 @@ export class NationalCapService {
 
     let parsed: PolygonCacheEntry;
     try {
-      const xml = await this.fetchDocument(url, countryCode, feed, signal);
+      const xml = await this.fetchDocument(polygonUrl, countryCode, feed, signal);
       parsed = parsePolygonDocument(xml, feed.maxPointsPerRing, feed.maxDocumentBytes);
     } catch (error) {
       // Nothing is cached on failure, so the next refresh retries it.
@@ -1219,7 +1247,7 @@ interface RefreshProgress {
  * deadline read this same function, so a late caller and the cache see one assembly rule.
  */
 function refreshView(progress: RefreshProgress, now: Date): CachedList {
-  const warnings = [...progress.assembled.values()].map(freshCopy);
+  const warnings = assembledWarnings(progress.assembled).map(freshCopy);
   const active = new Set(filterActiveCapWarnings(warnings, now));
   for (const warning of warnings) {
     if (active.has(warning) && warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0) {
@@ -1233,6 +1261,54 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
     }
   }
   return { warnings, unavailableCount, indexTrimmed: progress.indexTrimmed };
+}
+
+/** The loaded warnings in index order (the assembly Map is in completion order). */
+function inIndexOrder(assembled: Map<number, NationalCapWarning>): NationalCapWarning[] {
+  return [...assembled.entries()].sort((a, b) => a[0] - b[0]).map(([, warning]) => warning);
+}
+
+/**
+ * The loaded warnings with CAP-identity duplicates merged (`collapseCapIdentityDuplicates`,
+ * `mergeCapAreas`): one CAP message listed at two index URLs (SMN Argentina) becomes one record, the
+ * copy at the lower index position with the areas of every copy. The merged-in copy loaded and
+ * settled, so it is not unavailable, and every count the renderer derives from the list counts the
+ * message once. In index order; the merge returns new records and never mutates the assembly.
+ */
+function assembledWarnings(assembled: Map<number, NationalCapWarning>): NationalCapWarning[] {
+  return collapseCapIdentityDuplicates(inIndexOrder(assembled), mergeCapAreas);
+}
+
+/**
+ * The view's linked warnings still without geometry, less any whose CAP identity and polygon URL
+ * an earlier copy (index order) already carries: the merge unions that copy's rings into the one
+ * record, so a second fetch of the same polygon would add nothing. A copy with no full identity is
+ * always fetched.
+ */
+function polygonFetchList(
+  assembled: Map<number, NationalCapWarning>,
+  view: NationalCapWarning[]
+): NationalCapWarning[] {
+  const candidates = new Set(
+    view.filter(warning => warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0)
+  );
+  const seen = new Set<string>();
+  const chosen = new Set<NationalCapWarning>();
+  for (const warning of inIndexOrder(assembled)) {
+    if (!candidates.has(warning)) {
+      continue;
+    }
+    const identity = capIdentityKey(warning);
+    if (identity !== undefined) {
+      const key = JSON.stringify([identity, warning.linkedPolygonUrl]);
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+    }
+    chosen.add(warning);
+  }
+  return view.filter(warning => chosen.has(warning));
 }
 
 function listKeyFor(countryCode: string): string {

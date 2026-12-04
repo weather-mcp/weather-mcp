@@ -291,8 +291,8 @@ describe('NationalCapService', () => {
   // Feed map
   // ------------------------------------------------------------------
   describe('feed map', () => {
-    it('has exactly eight entries, routed by isNationalCapCountry', () => {
-      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['br', 'co', 'id', 'in', 'mx', 'nz', 'ph', 'sa']);
+    it('has exactly nine entries, routed by isNationalCapCountry', () => {
+      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'br', 'co', 'id', 'in', 'mx', 'nz', 'ph', 'sa']);
       expect(isNationalCapCountry('in')).toBe(true);
       expect(isNationalCapCountry('ph')).toBe(true);
       expect(isNationalCapCountry('id')).toBe(true);
@@ -301,6 +301,7 @@ describe('NationalCapService', () => {
       expect(isNationalCapCountry('sa')).toBe(true);
       expect(isNationalCapCountry('nz')).toBe(true);
       expect(isNationalCapCountry('br')).toBe(true);
+      expect(isNationalCapCountry('ar')).toBe(true);
       expect(isNationalCapCountry('au')).toBe(false);
     });
 
@@ -328,6 +329,9 @@ describe('NationalCapService', () => {
       );
       expect(NATIONAL_CAP_FEEDS.br.attribution).toBe(
         'INMET (Instituto Nacional de Meteorologia, Brazil), via its public CAP feed (reproduction permitted with the source cited)'
+      );
+      expect(NATIONAL_CAP_FEEDS.ar.attribution).toBe(
+        'SMN Argentina (Servicio Meteorológico Nacional), via its public CAP feed (CC BY 4.0)'
       );
     });
 

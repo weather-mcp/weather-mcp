@@ -384,7 +384,7 @@ describe('Mexico in the coverage sentence and the description', () => {
     });
 
     expect(text).toContain(
-      '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and India (NDMA SACHET), matched at country level; and Japan (JMA)'
+      '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and India (NDMA SACHET), matched at country level; and Japan (JMA)'
     );
     expect(text).not.toContain('Google');
   });
@@ -393,7 +393,7 @@ describe('Mexico in the coverage sentence and the description', () => {
     const description = TOOL_DEFINITIONS.get_alerts.description;
 
     expect(description).toContain(
-      'the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService) and Brazil (INMET).'
+      'the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET) and Argentina (SMN).'
     );
     const googleParen = /\(([^()]*and others)\)/.exec(description);
     expect(googleParen?.[1]).toBe('Australia and others');

@@ -1,7 +1,7 @@
 /**
  * Live integration smoke for the national CAP 1.2 alert feeds (T8,
  * NDMA SACHET / India, PAGASA / Philippines, BMKG / Indonesia, SMN-CONAGUA /
- * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand, INMET / Brazil — see
+ * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand, INMET / Brazil, SMN / Argentina — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
@@ -34,6 +34,10 @@
  * week holds about 60 documents behind the default 6-way fan-out (about 10 s by the probe's 7.0 s for
  * 45). A gate that trips logs a skip and leaves the uncapped run to a scratch driver.
  *
+ * **SMN (Argentina).** Its index is windowed to 7 days and carries one raw `http://www3.smn.gob.ar/…`
+ * item, which the feed's `upgradeHttpLinks` rewrites to https. The https and allowlist checks therefore
+ * run on `upgradeFeedLink(documentUrl, feed)`, the URL the service fetches; any other http link fails.
+ *
  * **Freshness (G72).** The Atom index's top-level stamp is generated per
  * request and proves nothing. The Mexico test reads the newest entry
  * `published` stamp instead and logs it with its age. A feed with no recent
@@ -65,11 +69,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
-import { isAllowedFeedUrl } from '../../src/utils/capParse.js';
+import { isAllowedFeedUrl, upgradeFeedLink } from '../../src/utils/capParse.js';
 import type { NationalCapResult } from '../../src/types/cap.js';
 
-/** The eight national CAP feeds this file smoke-tests. */
-const FEED_CODES = ['in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br'] as const;
+/** The nine national CAP feeds this file smoke-tests. */
+const FEED_CODES = ['in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br', 'ar'] as const;
 
 /**
  * BMKG's document/polygon path (`getWarnings('id')`) is only exercised when
@@ -98,9 +102,10 @@ const MX_SMOKE_MAX_ENTRIES = 40;
  * service's own 40 s refresh deadline bounds every case inside the 120 s live timeout; a gate that
  * trips logs a skip and leaves the uncapped run to a scratch driver.
  */
-const CAP_SMOKE_MAX_ENTRIES = { co: 20, sa: 60, nz: 20, br: 60 } as const;
+const CAP_SMOKE_MAX_ENTRIES = { co: 20, sa: 60, nz: 20, br: 60, ar: 40 } as const;
 // br is windowed (7 days): its gate counts windowed entries. About 60 documents at fan-out 6,
 // about 10 s by the probe's 7.0 s for 45.
+// ar is windowed (7 days): 11 entries measured on 2026-12-04; the gate counts windowed entries.
 
 type IndexSmokeResult = Awaited<ReturnType<NationalCapService['getIndex']>>;
 
@@ -169,7 +174,19 @@ describe('National CAP alerts — live index smoke (tolerant of network flake)',
           for (const entry of result.entries) {
             expect(typeof entry.identifier).toBe('string');
             expect(entry.identifier.length).toBeGreaterThan(0);
-            expect(entry.documentUrl.startsWith('https://')).toBe(true);
+            // The URL the service fetches: SMN's index carries a raw `http://www3.smn.gob.ar/…`
+            // item that the feed's `upgradeHttpLinks` rewrites to https. Any other http link
+            // (another host, another feed) still fails here.
+            const fetched = upgradeFeedLink(entry.documentUrl, feed);
+            expect(fetched.startsWith('https://')).toBe(true);
+          }
+
+          if (cc === 'ar') {
+            const upgraded = result.entries.filter(entry => entry.documentUrl.startsWith('http://')).length;
+            console.log(
+              `National CAP index (ar): ${upgraded}/${result.entries.length} entries carried a raw ` +
+                'http:// link, upgraded to https before the allowlist test (the www3 path).'
+            );
           }
 
           // The allowlist is an SSRF control, not a prediction of what the
@@ -191,7 +208,7 @@ describe('National CAP alerts — live index smoke (tolerant of network flake)',
           // is asserted; every rejection is logged by host so a drift is
           // visible in the run rather than silent.
           const rejected = result.entries.filter(
-            entry => !isAllowedFeedUrl(entry.documentUrl, feed)
+            entry => !isAllowedFeedUrl(upgradeFeedLink(entry.documentUrl, feed), feed)
           );
           if (rejected.length > 0) {
             const hosts = [...new Set(rejected.map(entry => new URL(entry.documentUrl).host))];
@@ -475,8 +492,8 @@ describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-o
   });
 });
 
-describe('National CAP alerts — IDEAM, NCM, MetService and INMET freshness and document path (fan-out guarded, tolerant of network flake)', () => {
-  for (const cc of ['co', 'sa', 'nz', 'br'] as const) {
+describe('National CAP alerts — IDEAM, NCM, MetService, INMET and SMN Argentina freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+  for (const cc of ['co', 'sa', 'nz', 'br', 'ar'] as const) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
     it(`${cc}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async () => {
       const service = new NationalCapService();
@@ -603,6 +620,9 @@ describe('National CAP alerts — IDEAM, NCM, MetService and INMET freshness and
             }
             if (cc === 'br' && warning.language !== undefined) {
               expect(warning.language.toLowerCase().startsWith('pt')).toBe(true);
+            }
+            if (cc === 'ar' && warning.language !== undefined) {
+              expect(warning.language.toLowerCase().startsWith('es')).toBe(true);
             }
 
             for (const ring of warning.polygons) {
