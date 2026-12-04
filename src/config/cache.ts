@@ -230,8 +230,9 @@ export const CacheConfig = {
     satelliteTiles: 10 * MINUTE,
 
     // Nominatim reverse geocoding — country resolution only (zoom=3). Keyed
-    // on coordinates rounded to ~1.1km; countries don't move, so once
-    // resolved (including a "no country" open-ocean result) it's permanent.
+    // on, and requested at, the coordinates rounded to 4 dp (~11 m); countries
+    // don't move, so once resolved (including a "no country" open-ocean
+    // result) it's permanent.
     reverseCountry: Infinity,
 
     // NIFC WFIGS current fire perimeters (nifc.ts queryFirePerimeters).

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The country lookup answers for the point you asked about.** `get_alerts`, `get_river_conditions`, `get_wildfire_info` and `get_weather_summary` look up the country of a coordinate to pick the right authority. That lookup cached its answer for an area about 1 km across, so the first point asked in that area decided the country for every point in it, for as long as the server ran. Near a border, a second point could be routed to the neighbouring country's feed, and two sessions could route the same point differently. For example, in Baarle on the Belgian–Dutch border, 51.4380, 4.9280 is in Belgium and 51.4390, 4.9310 is in the Netherlands; whichever was asked first decided both. The lookup now asks about, and caches, the point itself, rounded to 4 decimal places (about 11 m), and sends Nominatim no more precision than that. A saved or geocoded location that supplies a usable country code skips the reverse lookup. (`src/services/nominatim.ts`)
+
 ## [1.61.3] - 2026-12-04
 
 A fix-only release for `get_river_conditions`. Its tool schema declared one 50 km search radius default, but the Great Britain and Canada paths default to 25 km. A client that fills in declared defaults therefore searched twice the intended area outside the US. The schema now declares no single default, so each path applies its own.
