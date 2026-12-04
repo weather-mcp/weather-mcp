@@ -1430,7 +1430,8 @@ describe.each(BLANKS)('a blank field ($name) omits its line', ({ value, prose })
     // The guarded headline line is gone: the severity line follows the event's rule directly.
     const event = walk.outside.indexOf('🟠 ****');
     expect(event).toBeGreaterThanOrEqual(0);
-    expect(walk.outside.slice(event + 1, event + 3)).toEqual([
+    expect(walk.outside.slice(event + 1, event + 4)).toEqual([
+      '',
       '---',
       '**Severity:** Severe | **Urgency:** Expected | **Certainty:** Likely'
     ]);

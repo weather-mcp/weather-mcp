@@ -297,7 +297,7 @@ async function handleNoaaAlerts(
 
   if (alerts.length === 0) {
     output += `✅ **No active weather alerts for this location.**\n\n`;
-    output += `The area is currently clear of weather warnings, watches, and advisories.\n`;
+    output += `The area is currently clear of weather warnings, watches, and advisories.\n\n`;
   } else {
     output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
 
@@ -331,7 +331,7 @@ async function handleNoaaAlerts(
                             props.severity === 'Minor' ? '🔵' : '⚪';
 
       output += `${severityEmoji} **${singleLineText(props.event) ?? ''}**\n`;
-      output += `---\n`;
+      output += `\n---\n`;
 
       const headline = singleLineText(props.headline);
       if (headline) {
@@ -553,7 +553,7 @@ async function handleMeteoAlarmAlerts(
           ? ` — ${capitalize(colour)}${severity ? ` (${severity})` : ''}`
           : '';
         output += `${capSeverityEmoji(warning.severity)} **${singleLineText(warning.event) ?? 'Weather warning'}**${colourSuffix}\n`;
-        output += `---\n`;
+        output += `\n---\n`;
 
         const headline = singleLineText(warning.headline);
         if (headline) {
@@ -1175,7 +1175,7 @@ function renderNationalCapWarning(warning: NationalCapWarning, detail: Detail): 
   const urgency = singleLineText(warning.urgency);
   const certainty = singleLineText(warning.certainty);
   let output = `${capSeverityEmoji(warning.severity)} **${event ?? headline ?? 'Weather warning'}**\n`;
-  output += `---\n`;
+  output += `\n---\n`;
 
   if (headline && headline !== event) {
     output += `**Headline:** ${headline}\n`;
@@ -1315,7 +1315,7 @@ async function handleGeoMetAlerts(
         const alertTypeText = singleLineText(props.alert_type);
         const typeSuffix = alertTypeText ? ` (${alertTypeText})` : '';
         output += `${geoMetTypeEmoji(props.alert_type)} **${name}**${typeSuffix}\n`;
-        output += `---\n`;
+        output += `\n---\n`;
 
         const featureName = singleLineText(props.feature_name_en);
         const province = singleLineText(props.province);
@@ -1624,7 +1624,7 @@ async function handleGoogleAlerts(
         const certainty = capEnumValue(alert.certainty);
 
         output += `${capSeverityEmoji(severity)} **${title}**${eventSuffix}\n`;
-        output += `---\n`;
+        output += `\n---\n`;
 
         // Live sampling found publishers that omit all three CAP fields; a line
         // reading "Unknown | Unknown | Unknown" is noise, so it renders only
