@@ -256,6 +256,7 @@ export async function handleGetWeatherSummary(
           );
           break;
         case 'alerts':
+          // The resolved country is known, not a fallback: it routes as in `get_alerts`.
           sectionResult = await handleGetAlerts(
             subArgs, noaaService, locationStore, geocodingService,
             meteoAlarmService, geoMetService, nominatimService, googleWeatherService,

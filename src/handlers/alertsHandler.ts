@@ -128,13 +128,12 @@ export async function handleGetAlerts(
   // `undefined` here and takes the old path by construction.
   jmaService?: JmaService,
   // A country the caller already resolved but could not pass in `args`:
-  // `get_weather_summary` forwards bare coordinates, so a saved location's
-  // `country_code` would otherwise be lost. Read only after the reverse lookup
-  // has *failed*, and only outside the `isInUS` box (Mexico excepted, see 2b), so
-  // a successful lookup and every other US-box point keep the old routing. Without it, a failed lookup at a
-  // covered country (Jakarta) rendered the not-covered sentence. Not a tool
+  // `get_weather_summary` forwards bare coordinates, so a saved location's or
+  // geocoded city's `country_code` would otherwise be lost. Read in step 1
+  // exactly as a resolved country, so it skips the reverse lookup and the
+  // summary routes as `get_alerts` does for the same location. Not a tool
   // input: the parameter is positional, so no caller can supply it in `args`.
-  fallbackCountryCode?: string
+  knownCountryCode?: string
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -149,22 +148,18 @@ export async function handleGetAlerts(
 
   // --- Country routing (D1) ---
   // 1. A country the resolution path already knows (saved location /
-  //    geocoded city). Sources vary in casing; normalize to lowercase once.
-  let countryCode: string | null = resolved.country_code
-    ? resolved.country_code.toLowerCase()
-    : null;
+  //    geocoded city), or the one `get_weather_summary` resolved and passed
+  //    as `knownCountryCode`. Sources vary in casing; normalize to lowercase once.
+  const known = resolved.country_code || knownCountryCode;
+  let countryCode: string | null = known ? known.toLowerCase() : null;
 
   // 2. Coordinates only: cached country-level reverse lookup. A missing
   //    service (test harnesses) skips this silently; only a *failed* lookup
   //    earns the one-line fallback note.
   let reverseLookupFailed = false;
-  // The lookup ran and answered no country. Nominatim also answers HTTP 200 with an error body
-  // this way, without throwing, and that null is cached.
-  let reverseLookupNoCountry = false;
   if (!countryCode && nominatimService) {
     try {
       countryCode = await nominatimService.reverseCountry(latitude, longitude);
-      reverseLookupNoCountry = countryCode === null;
     } catch (error) {
       reverseLookupFailed = true;
       logger.warn(
@@ -172,28 +167,6 @@ export async function handleGetAlerts(
         describeErrorForLogging(error)
       );
     }
-  }
-
-  // 2b. The lookup failed: fall back to the caller's known country, except
-  //     inside the US box, whose coordinate routing to NOAA stays as it was.
-  //     One exception inside the box: Mexico, when its national CAP service is
-  //     wired. The US box reaches into northern Mexico (Monterrey), and NOAA
-  //     does not answer for a Mexican point, so a saved `MX` keeps SMN-CONAGUA.
-  //     That exception also holds when the lookup answered no country, because
-  //     inside the box the alternative is NOAA. Every other code keeps the
-  //     US-box fallback, and outside the box a no-country answer still wins.
-  const fallbackCountry = fallbackCountryCode ? fallbackCountryCode.toLowerCase() : null;
-  const inUsBox = isInUS(latitude, longitude);
-  if (
-    !countryCode &&
-    fallbackCountry &&
-    ((reverseLookupFailed && !inUsBox) ||
-      ((reverseLookupFailed || reverseLookupNoCountry) &&
-        inUsBox &&
-        fallbackCountry === 'mx' &&
-        nationalCapService))
-  ) {
-    countryCode = fallbackCountry;
   }
 
   // 3. Route. The reverse answer wins over isInUS; "no country" (open
