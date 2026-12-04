@@ -301,6 +301,17 @@ describe('NationalCapService — SACHET HTML index through the real `in` feed', 
       expect(calledUrls()).toEqual([INDEX_URL]);
     });
 
+    it('a maintenance page whose feed is commented out rejects with the index shape error, index-only trace', async () => {
+      indexBody =
+        '<html><body><h1>Scheduled maintenance</h1><!--' +
+        FIXTURE.slice(FIXTURE.indexOf('<div id="logo">'), FIXTURE.indexOf('</body>')) +
+        '--></body></html>';
+      expect(indexBody).toContain('CAP Integrated Alert System Warning Updates');
+      expect(indexBody).toContain(`${DOC_PREFIX}1796347304308036`);
+      await expect(makeService().getWarnings('in')).rejects.toThrow('Alert feed index has an unexpected shape');
+      expect(calledUrls()).toEqual([INDEX_URL]);
+    });
+
     it("an empty body ('', G111) goes the RSS way and rejects with today's XML message", async () => {
       indexBody = '';
       await expect(makeService().getWarnings('in')).rejects.toThrow('CAP document is not well-formed XML');

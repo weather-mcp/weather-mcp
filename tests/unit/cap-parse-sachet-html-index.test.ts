@@ -286,3 +286,137 @@ describe('parseSachetHtmlIndex — linear time', () => {
     expect(() => parseSachetHtmlIndex(body, OPTIONS)).toThrow(SHAPE);
   });
 });
+
+/** The fixture's five triples, as plain objects, for a whole-result comparison. */
+function triplesOf(result: { entries: Array<{ identifier?: string; documentUrl?: string; published?: string }> }) {
+  return result.entries.map(entry => ({
+    identifier: entry.identifier,
+    documentUrl: entry.documentUrl,
+    published: entry.published
+  }));
+}
+
+describe('parseSachetHtmlIndex — comments and raw-text elements are not page content', () => {
+  it('a maintenance page whose logo, heading and list sit inside one comment throws the shape error', () => {
+    const page =
+      '<html><body><h1>Scheduled maintenance</h1><!--' +
+      FIXTURE.slice(FIXTURE.indexOf('<div id="logo">'), FIXTURE.indexOf('</body>')) +
+      '--></body></html>';
+    expect(page).toContain('CAP Integrated Alert System Warning Updates');
+    expect(page.split('FetchXMLFile').length - 1).toBe(5);
+    expect(() => parseSachetHtmlIndex(page, OPTIONS)).toThrow(SHAPE);
+  });
+
+  it('an extra FetchXMLFile entry inside a comment is neither an entry nor counted', () => {
+    const result = parseSachetHtmlIndex(withLeadingEntries(`<!--\n${entryMarkup(`${DOC}9100`, STAMP)}-->\n`), OPTIONS);
+    expect(result.unpaired).toBe(0);
+    expect(result.trimmed).toBe(false);
+    expect(triplesOf(result)).toEqual(FIXTURE_TRIPLES);
+  });
+
+  it('an unterminated <!-- before the list masks the rest of the page and throws', () => {
+    const page = `${PAGE_HEAD}<!--\n${FIXTURE_ENTRIES}${PAGE_TAIL}`;
+    expect(() => parseSachetHtmlIndex(page, OPTIONS)).toThrow(SHAPE);
+  });
+
+  it('a <script> holding a FetchXMLFile href and a stamp span is ignored', () => {
+    const script = `<script>var row = '<a href="${DOC}9"></a><span class="comments">${STAMP}</span>';</script>\n`;
+    const result = parseSachetHtmlIndex(withLeadingEntries(script), OPTIONS);
+    expect(result.unpaired).toBe(0);
+    expect(triplesOf(result)).toEqual(FIXTURE_TRIPLES);
+  });
+
+  it('a <STYLE> element (any case) holding a FetchXMLFile href is ignored', () => {
+    const style = `<STYLE>a::after { content: ' href="${DOC}9"'; }</Style >\n`;
+    const result = parseSachetHtmlIndex(withLeadingEntries(style), OPTIONS);
+    expect(result.unpaired).toBe(0);
+    expect(triplesOf(result)).toEqual(FIXTURE_TRIPLES);
+  });
+
+  it('the heading text inside a comment, with the real heading absent, throws', () => {
+    const headingDiv = '<div class="titleWithLine">CAP Integrated Alert System Warning Updates</div>';
+    const page = FIXTURE.replace(headingDiv, `<!--${headingDiv}-->`);
+    expect(page).not.toBe(FIXTURE);
+    expect(() => parseSachetHtmlIndex(page, OPTIONS)).toThrow(SHAPE);
+  });
+
+  it('a self-link only inside a comment throws', () => {
+    const selfLink = `<a href="${INDEX_URL}">All India: CAP Disaster Alert Feeds</a>`;
+    const page = FIXTURE.replace(selfLink, `<!--${selfLink}-->`);
+    expect(page).not.toBe(FIXTURE);
+    expect(() => parseSachetHtmlIndex(page, OPTIONS)).toThrow(SHAPE);
+  });
+
+  it('a stamp span inside a comment does not pair with the entry before it', () => {
+    const extra = entryMarkup(`${DOC}9101`, undefined) + `<!--<span class="comments">${STAMP}</span>-->\n`;
+    const result = parseSachetHtmlIndex(withLeadingEntries(extra), OPTIONS);
+    expect(result.unpaired).toBe(1);
+    expect(triplesOf(result)).toEqual(FIXTURE_TRIPLES);
+  });
+
+  it('the fixture parses unchanged with its head <style> block masked', () => {
+    expect(FIXTURE).toContain('<style type="text/css">');
+    expect(triplesOf(parseSachetHtmlIndex(FIXTURE, OPTIONS))).toEqual(FIXTURE_TRIPLES);
+  });
+});
+
+describe('parseSachetHtmlIndex — href attribute spellings', () => {
+  const firstHref = `href="${FIXTURE_TRIPLES[0].documentUrl}"`;
+
+  it.each([
+    ['href = "…"', `href = "${FIXTURE_TRIPLES[0].documentUrl}"`],
+    ['href= "…"', `href= "${FIXTURE_TRIPLES[0].documentUrl}"`],
+    ['href =<LF>"…"', `href =\n"${FIXTURE_TRIPLES[0].documentUrl}"`],
+    ['HREF="…"', `HREF="${FIXTURE_TRIPLES[0].documentUrl}"`],
+    ["href='…'", `href='${FIXTURE_TRIPLES[0].documentUrl}'`]
+  ])('%s on the first entry reads as a normal entry', (_label, spelling) => {
+    const page = FIXTURE.replace(firstHref, spelling);
+    expect(page).not.toBe(FIXTURE);
+    const result = parseSachetHtmlIndex(page, OPTIONS);
+    expect(result.unpaired).toBe(0);
+    expect(triplesOf(result)).toEqual(FIXTURE_TRIPLES);
+  });
+
+  it('an unquoted FetchXMLFile href counts unpaired', () => {
+    const extra = entryMarkup(`${DOC}1`, STAMP).replace(`href="${DOC}1"`, `href=${DOC}1`);
+    expect(extra).toContain(`href=${DOC}1>`);
+    const result = parseSachetHtmlIndex(withLeadingEntries(extra), OPTIONS);
+    expect(result.unpaired).toBe(1);
+    expect(triplesOf(result)).toEqual(FIXTURE_TRIPLES);
+  });
+
+  it('an unquoted FetchXMLFile href with spaces around = counts unpaired', () => {
+    const extra = entryMarkup(`${DOC}2`, STAMP).replace(`href="${DOC}2"`, `href = ${DOC}2 `);
+    const result = parseSachetHtmlIndex(withLeadingEntries(extra), OPTIONS);
+    expect(result.unpaired).toBe(1);
+    expect(triplesOf(result)).toEqual(FIXTURE_TRIPLES);
+  });
+
+  it('an unquoted self-link is not the self-link', () => {
+    const page = FIXTURE.replace(`<a href="${INDEX_URL}">`, `<a href=${INDEX_URL}>`);
+    expect(page).not.toBe(FIXTURE);
+    expect(() => parseSachetHtmlIndex(page, OPTIONS)).toThrow(SHAPE);
+  });
+
+  it('data-href="…" is not an href attribute', () => {
+    const extra = entryMarkup(`${DOC}3`, STAMP).replace('href=', 'data-href=');
+    expect(extra).toContain(`data-href="${DOC}3"`);
+    const result = parseSachetHtmlIndex(withLeadingEntries(extra), OPTIONS);
+    expect(result.unpaired).toBe(0);
+    expect(triplesOf(result)).toEqual(FIXTURE_TRIPLES);
+  });
+});
+
+describe('parseSachetHtmlIndex — long identifiers, parity with RSS', () => {
+  it.each([
+    ['33 digits', '1'.repeat(33)],
+    ['64 digits', '9876543210'.repeat(6) + '1234']
+  ])('%s parse in HTML and in RSS alike', (_label, identifier) => {
+    const triple = { identifier, documentUrl: `${DOC}${identifier}`, published: STAMP };
+    const fromHtml = parseSachetHtmlIndex(pageOf(entryMarkup(`${DOC}${identifier}`, STAMP)), OPTIONS);
+    expect(fromHtml.unpaired).toBe(0);
+    expect(triplesOf(fromHtml)).toEqual([triple]);
+    const fromRss = parseCapIndex(rssIndexOf([triple]), 'rss').entries;
+    expect(triplesOf({ entries: fromRss })).toEqual([triple]);
+  });
+});

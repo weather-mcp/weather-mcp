@@ -39,7 +39,11 @@
  * time (SMN already flips between the two). The HTML reader is a bounded `indexOf` scan, never a
  * regex over the page and never an HTML parser dependency; it accepts the page only by its
  * fingerprint, and a fingerprinted page that yields zero entries throws, because nothing proves
- * it quiet.
+ * it quiet. Every scan reads a same-length mask of the page in which HTML comments and
+ * `<script>` / `<style>` elements are blanked (an unterminated one to the end of the page), so a
+ * maintenance page that comments out the feed fails the fingerprint rather than reading as an
+ * index. An `href` is read as HTML writes it: the name after whitespace, whitespace allowed around
+ * `=`; an unquoted or unreadable value naming `FetchXMLFile` is counted unpaired, never dropped.
  *
  * Every thrown message here is fixed text — never the input XML, never a
  * raw parser error — so an oversize or malformed feed can't leak upstream
@@ -583,7 +587,11 @@ function asciiLowerCase(text: string): string {
  * cached hit is behind `from`. The scanned ranges are disjoint, so a page of unterminated values
  * costs one pass, not one pass per value.
  */
-function forwardFinder(text: string, needle: string): (from: number) => number {
+function forwardFinder(
+  text: string,
+  needle: string,
+  accept?: (position: number) => boolean
+): (from: number) => number {
   let scannedFrom = -1;
   let hit = -1;
   return (from: number): number => {
@@ -592,8 +600,81 @@ function forwardFinder(text: string, needle: string): (from: number) => number {
     }
     scannedFrom = from;
     hit = text.indexOf(needle, from);
+    while (accept && hit !== -1 && !accept(hit)) {
+      hit = text.indexOf(needle, hit + 1);
+    }
     return hit;
   };
+}
+
+/** HTML whitespace: space, tab, LF, FF, CR (by code, so no escape sequence is written here, G188). */
+function isHtmlWhitespaceCode(code: number): boolean {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d;
+}
+
+/**
+ * The ASCII-lowered page with every HTML comment and every `<script>` / `<style>` element (start
+ * tag, raw-text body and end tag) replaced by spaces of the same length, so a position in the mask
+ * is the same position in the page. Whichever of `<!--`, `<script`, `<style` starts first wins, so
+ * a `<!--` inside a script body is not a comment and a `<script` inside a comment is not a script.
+ * A comment ends at the first `-->` or `--!>` from its third character (so `<!-->` and `<!--->`
+ * are complete, as in HTML); an element ends at the `>` of its matching end tag. An unterminated
+ * one masks to the end of the page. Every search is a forward `indexOf`, so the pass is linear.
+ *
+ * It is a text-level mask, not a tokenizer: a `<!--` inside an attribute value masks too, which
+ * can only hide markup, never make hidden markup visible.
+ */
+function maskHtmlNonContent(lower: string): string {
+  const tagNameEnds = (at: number): boolean => {
+    const code = lower.charCodeAt(at);
+    return Number.isNaN(code) || isHtmlWhitespaceCode(code) || code === 0x2f || code === 0x3e;
+  };
+  const nextCommentOpen = forwardFinder(lower, '<!--');
+  const nextCommentClose = forwardFinder(lower, '-->');
+  const nextCommentBangClose = forwardFinder(lower, '--!>');
+  const nextTagEnd = forwardFinder(lower, '>');
+  const rawText = ['script', 'style'].map(name => ({
+    openLength: name.length + 1,
+    nextOpen: forwardFinder(lower, `<${name}`, at => tagNameEnds(at + name.length + 1)),
+    nextClose: forwardFinder(lower, `</${name}`, at => tagNameEnds(at + name.length + 2))
+  }));
+
+  const parts: string[] = [];
+  let pos = 0;
+  for (;;) {
+    let start = nextCommentOpen(pos);
+    let element: (typeof rawText)[number] | undefined;
+    for (const candidate of rawText) {
+      const open = candidate.nextOpen(pos);
+      if (open !== -1 && (start === -1 || open < start)) {
+        start = open;
+        element = candidate;
+      }
+    }
+    if (start === -1) {
+      break;
+    }
+    let end = lower.length;
+    if (element === undefined) {
+      const close = nextCommentClose(start + 2);
+      const bangClose = nextCommentBangClose(start + 2);
+      if (close !== -1 && (bangClose === -1 || close <= bangClose)) {
+        end = close + 3;
+      } else if (bangClose !== -1) {
+        end = bangClose + 4;
+      }
+    } else {
+      const close = element.nextClose(start + element.openLength);
+      const tagEnd = close === -1 ? -1 : nextTagEnd(close);
+      if (tagEnd !== -1) {
+        end = tagEnd + 1;
+      }
+    }
+    parts.push(lower.slice(pos, start), ' '.repeat(end - start));
+    pos = end;
+  }
+  parts.push(lower.slice(pos));
+  return parts.join('');
 }
 
 /** One `FetchXMLFile` href found by the HTML index scan: its position, and its `&amp;`-decoded value when readable. */
@@ -631,7 +712,7 @@ function sachetHtmlEntry(
   if (!feed.allowedPathPrefixes.some(prefix => url.pathname === `${prefix}${HTML_FETCH_XML_FILE}`)) {
     return undefined;
   }
-  const identifier = /^\?identifier=(\d{1,32})$/.exec(url.search);
+  const identifier = /^\?identifier=(\d+)$/.exec(url.search);
   if (!identifier) {
     return undefined;
   }
@@ -653,13 +734,24 @@ function sachetHtmlEntry(
  * In order: the byte bound (`CAP document too large`); the fingerprint — an HTML body, the first
  * `<div class="titleWithLine">` reading `SACHET_HTML_INDEX_HEADING`, and an href equal to
  * `indexUrl` — else `Alert feed index has an unexpected shape`; one `indexOf` scan of every
- * `href=` and every `<span class="comments">`, with capped reads; candidates (hrefs naming
+ * `href` attribute and every `<span class="comments">`, with capped reads; candidates (hrefs naming
  * `FetchXMLFile`) capped to the first `MAX_INDEX_ITEMS` by position (`trimmed`); each paired with
  * the first stamp after it and before the next candidate.
  *
- * A candidate that is off the feed's allowlist, not `https:`, relative or malformed, or that has no
- * readable stamp, is counted in `unpaired` and never returned as an entry, so it is never fetched
- * and never keyed with an empty stamp. Zero entries throws, whatever `unpaired` is: a page that
+ * The fingerprint and every scan read a mask of the page in which each HTML comment and each
+ * `<script>` / `<style>` element is replaced by spaces of the same length; an unterminated one
+ * masks to the end of the page. Markup inside them is not on the page: it neither fingerprints nor
+ * counts. A heading, href or stamp is sliced from the page only when its whole range is unmasked.
+ * An `href` attribute is the name `href` (any case) preceded by HTML whitespace (space, tab, LF,
+ * CR, FF), then optional whitespace, `=`, optional whitespace, then its value; `data-href` is not
+ * one. A quoted value within `HTML_HREF_MAX_CHARS` is readable. An unquoted value is never
+ * readable and never the self-link.
+ *
+ * A candidate that is unreadable (unquoted, unterminated, over the cap, or crossing a masked
+ * region), off the feed's allowlist, not `https:`, relative or malformed, or that has no readable
+ * stamp, is counted in `unpaired` and never returned as an entry, so it is never fetched and never
+ * keyed with an empty stamp. The identifier is `?identifier=<digits>` with no digit limit of its
+ * own (the href cap bounds it), as in the RSS index. Zero entries throws, whatever `unpaired` is: a page that
  * yields nothing is not provably quiet. Pure: no I/O, no logging, fixed messages only.
  */
 export function parseSachetHtmlIndex(
@@ -679,15 +771,19 @@ export function parseSachetHtmlIndex(
     throw new Error('Alert feed index has an unexpected shape');
   }
   const lower = asciiLowerCase(html);
+  // Comments and script/style bodies are not page content: every scan below reads this mask, and a
+  // value is sliced from the page only when its whole range is unmasked.
+  const masked = maskHtmlNonContent(lower);
+  const unmasked = (start: number, end: number): boolean => masked.slice(start, end) === lower.slice(start, end);
 
   // Fingerprint: the first heading div must carry SACHET's heading text exactly.
-  const headingAt = lower.indexOf(HTML_HEADING_OPEN);
+  const headingAt = masked.indexOf(HTML_HEADING_OPEN);
   if (headingAt === -1) {
     throw new Error('Alert feed index has an unexpected shape');
   }
   const headingStart = headingAt + HTML_HEADING_OPEN.length;
-  const headingEnd = lower.slice(headingStart, headingStart + HTML_HEADING_MAX_CHARS + 6).indexOf('</div>');
-  if (headingEnd === -1 || headingEnd > HTML_HEADING_MAX_CHARS) {
+  const headingEnd = masked.slice(headingStart, headingStart + HTML_HEADING_MAX_CHARS + 6).indexOf('</div>');
+  if (headingEnd === -1 || headingEnd > HTML_HEADING_MAX_CHARS || !unmasked(headingStart, headingStart + headingEnd)) {
     throw new Error('Alert feed index has an unexpected shape');
   }
   const heading = html.slice(headingStart, headingStart + headingEnd).trim().replace(/\s+/g, ' ');
@@ -695,21 +791,55 @@ export function parseSachetHtmlIndex(
     throw new Error('Alert feed index has an unexpected shape');
   }
 
-  // One linear scan of every href; a FetchXMLFile one is a candidate, readable or not.
-  const nextDoubleQuote = forwardFinder(html, '"');
-  const nextSingleQuote = forwardFinder(html, "'");
+  // One linear scan of every `href` attribute: the name at an attribute boundary (after HTML
+  // whitespace), HTML whitespace allowed around `=`. A FetchXMLFile one is a candidate, readable or
+  // not; an unquoted value is never readable and never the self-link.
+  const nextDoubleQuote = forwardFinder(masked, '"');
+  const nextSingleQuote = forwardFinder(masked, "'");
+  const skipWhitespace = (from: number): number => {
+    let at = from;
+    while (at < masked.length && isHtmlWhitespaceCode(masked.charCodeAt(at))) {
+      at += 1;
+    }
+    return at;
+  };
   const candidates: HtmlIndexCandidate[] = [];
   let selfLinked = false;
-  for (let at = lower.indexOf('href=', 0); at !== -1; at = lower.indexOf('href=', at + 1)) {
-    const quoteAt = at + 'href='.length;
-    const quote = html[quoteAt];
+  for (let at = masked.indexOf('href', 0); at !== -1; at = masked.indexOf('href', at + 1)) {
+    if (at === 0 || !isHtmlWhitespaceCode(masked.charCodeAt(at - 1))) {
+      continue;
+    }
+    const equalsAt = skipWhitespace(at + 'href'.length);
+    if (masked[equalsAt] !== '=') {
+      continue;
+    }
+    const quoteAt = skipWhitespace(equalsAt + 1);
+    const quote = masked[quoteAt];
     if (quote !== '"' && quote !== "'") {
+      // Unquoted: the value runs to HTML whitespace or `>`, read no further than the cap.
+      let valueEnd = quoteAt;
+      const valueLimit = Math.min(masked.length, quoteAt + HTML_HREF_MAX_CHARS + 1);
+      while (
+        valueEnd < valueLimit &&
+        masked[valueEnd] !== '>' &&
+        !isHtmlWhitespaceCode(masked.charCodeAt(valueEnd))
+      ) {
+        valueEnd += 1;
+      }
+      if (asciiLowerCase(html.slice(quoteAt, valueEnd)).includes('fetchxmlfile')) {
+        candidates.push({ position: at, value: undefined });
+      }
+      at = Math.max(at, valueEnd - 1);
       continue;
     }
     const valueStart = quoteAt + 1;
     const closeAt = quote === '"' ? nextDoubleQuote(valueStart) : nextSingleQuote(valueStart);
-    const readable = closeAt !== -1 && closeAt - valueStart <= HTML_HREF_MAX_CHARS;
-    const raw = html.slice(valueStart, readable ? closeAt : valueStart + HTML_HREF_MAX_CHARS);
+    const readable =
+      closeAt !== -1 && closeAt - valueStart <= HTML_HREF_MAX_CHARS && unmasked(valueStart, closeAt);
+    const raw = html.slice(
+      valueStart,
+      closeAt !== -1 && closeAt - valueStart <= HTML_HREF_MAX_CHARS ? closeAt : valueStart + HTML_HREF_MAX_CHARS
+    );
     const decoded = raw.replace(/&amp;/g, '&');
     if (readable && decoded === options.indexUrl) {
       selfLinked = true;
@@ -718,7 +848,7 @@ export function parseSachetHtmlIndex(
       candidates.push({ position: at, value: readable ? decoded : undefined });
     }
     if (readable) {
-      // Resume after the value, so an `href=` inside it is not read as another attribute.
+      // Resume after the value, so an `href` inside it is not read as another attribute.
       at = closeAt;
     }
   }
@@ -727,12 +857,13 @@ export function parseSachetHtmlIndex(
   }
 
   // Every stamp span, with its text when it closes within the cap.
-  const nextStampClose = forwardFinder(lower, HTML_STAMP_CLOSE);
+  const nextStampClose = forwardFinder(masked, HTML_STAMP_CLOSE);
   const stamps: HtmlIndexStamp[] = [];
-  for (let at = lower.indexOf(HTML_STAMP_OPEN, 0); at !== -1; at = lower.indexOf(HTML_STAMP_OPEN, at + 1)) {
+  for (let at = masked.indexOf(HTML_STAMP_OPEN, 0); at !== -1; at = masked.indexOf(HTML_STAMP_OPEN, at + 1)) {
     const textStart = at + HTML_STAMP_OPEN.length;
     const closeAt = nextStampClose(textStart);
-    const readable = closeAt !== -1 && closeAt - textStart <= HTML_STAMP_MAX_CHARS;
+    const readable =
+      closeAt !== -1 && closeAt - textStart <= HTML_STAMP_MAX_CHARS && unmasked(textStart, closeAt);
     stamps.push({ position: at, text: readable ? html.slice(textStart, closeAt) : undefined });
   }
 
