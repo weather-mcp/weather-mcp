@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-04
+
+The NOAA forecast now carries NWS's own heat guidance. Before this release its heat-stress line was always our estimate, which assumes full sun and can overstate heat stress by one or two bands. NWS publishes both a daily HeatRisk rating and a WBGT forecast in the grid data the forecast already reads. This release shows the first and uses the second where it is usable. Open-Meteo forecasts and current conditions are unchanged.
+
 ### Added
 
 - **NWS HeatRisk on the NOAA forecast.** NWS publishes HeatRisk, a daily 0–4 heat rating against local climate, in the same grid data `get_forecast` already reads, and the forecast did not show it. A day whose rating at local noon is 1–4 now gets one line in NWS's own words, for example `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, especially those without cooling/hydration, and some health systems and industries.` The line appears whatever the temperature, because HeatRisk is relative to local climate: on 2026-12-04, Key West showed level 2 and San Diego level 1 on days with highs of 68–72 °F. It is on the NOAA path in the contiguous US only; NWS publishes no HeatRisk for Hawaii or Puerto Rico. Level 0 shows nothing, and so does a failed read, so no line is not an all-clear. On a day with heat or cold lines, the order is cold, HeatRisk, heat. In hourly output, the per-day block header drops "(estimates)" when it holds an NWS line. It reads the grid data the forecast already fetches, so with caching on it adds no request while that read succeeds. When the read fails, nothing is cached, so the forecast's snow-and-ice section tries once more: one extra request, not retried. (`src/utils/nwsHeatRisk.ts`, `src/handlers/forecastThermalStress.ts`)
@@ -14,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The NOAA forecast's heat line uses NWS's own WBGT forecast where NWS publishes a usable one.** On the NOAA path the heat-stress line was always our estimate from temperature and humidity, assuming full sun. Under clouds or at the edge of the day that overstates heat stress, and it could disagree with NWS's published figure. NWS publishes a WBGT forecast that follows the sun, in the same grid data. On a day that passes the existing heat gate, the line now takes its value and hour from that forecast, reads `WBGT 83°F around 12:00 PM (NWS forecast)`, and drops the full-sun caveat. In Key West on 2026-12-04 that changed `Extreme`, estimated 91 °F, to `Elevated`, 83 °F. Where NWS's peak is below the 80 °F display threshold, no heat line shows, as in Honolulu that day. The estimate stays where the series is not usable: a unit other than °C, or a value held for more than 24 hours (San Juan's grid holds one value for nearly eight days). The Open-Meteo path and `get_current_conditions` are unchanged. (`src/handlers/forecastThermalStress.ts`, `src/utils/thermalStress.ts`, `src/utils/gridpointSeries.ts`)
+
+### Fixed
+
+- **A malformed entry in NWS grid data no longer drops the forecast's heat and cold lines.** A `null` in one of the grid's value lists stopped every heat-stress, frostbite and HeatRisk line for that call. The entry is now skipped and the rest of the series is read. (`src/utils/gridpointSeries.ts`)
 
 ## [1.61.4] - 2026-12-04
 
@@ -3314,7 +3322,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.62.0...HEAD
+[1.62.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.4...v1.62.0
 [1.61.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.3...v1.61.4
 [1.61.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.2...v1.61.3
 [1.61.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.1...v1.61.2
