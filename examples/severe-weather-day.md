@@ -98,6 +98,7 @@ get_weather_summary({
 ⚠️ **1 active alert found**
 
 🟡 **Wind Advisory**
+
 ---
 **Wind Advisory issued November 28 at 12:35AM CST until November 29 at 8:00AM CST by NWS Norman OK**
 
@@ -164,6 +165,7 @@ get_alerts({
 ⚠️ **1 active alert found**
 
 🟡 **Wind Advisory**
+
 ---
 **Wind Advisory issued November 28 at 12:35AM CST until November 29 at 8:00AM CST by NWS Norman OK**
 
