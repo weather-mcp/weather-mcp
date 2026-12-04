@@ -8943,6 +8943,28 @@ archive-api.open-meteo.com` marker; at `LOG_LEVEL=0` without it, confirm no arch
 
 **Status:** active. Related: [G10], [G11].
 
+## G214 — A live example of a key-granularity defect may not share the old key at all
+
+**Trigger:** a design, test fixture or changelog that uses a real pair of points (or values) to show that a coarse
+cache or single-flight key merges two answers.
+
+**Rule:** before using the pair, compute the old key for both members with the code's own formatter
+(`x.toFixed(2)`, not mental rounding) and confirm the keys are equal. Two points 0.003 apart can sit in different
+2 dp cells. Then prove the pair reproduces the defect on the base: the second point must get the first point's
+answer there.
+
+**Why:** a pair that never shared the key passes every order test with the defect put back, and a changelog example
+built on it describes a failure that pair cannot have.
+
+**Evidence:** 2026-12-04, reverse-country-point-key. The design's Baarle pair (51.4417, 4.9256 → be; 51.4450,
+4.9320 → nl) rounds to 51.44 and 51.45, so T2's BE/NL order cases stayed green under a 2 dp key mutation. A live
+pair inside one cell, 51.4380, 4.9280 (be) and 51.4390, 4.9310 (nl), reproduced the defect on `main` (both answered
+Belgium) and turns four cases red under the mutation (`fcd18029`).
+
+**Verify:** `node -e 'console.log((51.445).toFixed(2), (51.4417).toFixed(2))'` prints `51.45 51.44`.
+
+**Status:** active. Related: [G10], [G65].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
