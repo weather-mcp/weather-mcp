@@ -36,8 +36,9 @@ before you see one of the messages below. Near the end of the tool call's budget
 retry can be skipped (see the budget paragraph below). A connection that times out while it
 opens counts as a failed connection and is retried. A request that reaches its
 deadline is not retried: it has used either its own timeout (`API_TIMEOUT_MS`) or
-what remained of the tool call's budget. The critical-alert banner, fire-weather, severe/winter-weather and
-timezone lookups make one attempt only, since they never fail a response. The
+what remained of the tool call's budget. The critical-alert banner, fire-weather,
+severe/winter-weather, period precipitation amount and timezone lookups make one
+attempt only, since they never fail a response. The
 river-gauge lookups for `get_river_conditions` (NOAA NWPS) also make one
 attempt.
 
@@ -47,6 +48,15 @@ no unit, leaves out its `**Snowfall Forecast:**` or `**Ice Accumulation:**`
 line and logs one warning (`Unrecognised gridpoint unit; line omitted`) with the
 field name and the unit. The forecast still answers, and a missing line is not a
 statement that no snow or ice is forecast.
+
+The daily NOAA forecast leaves out a period's `**Precipitation:**` amount line
+when the forecast-grid read fails, or when the grid's liquid precipitation (QPF)
+series does not give a complete, usable amount for that period. A non-empty QPF
+series in a unit other than millimetres logs one warning
+(`Unrecognised gridpoint unit; line omitted`) with the field name
+`quantitativePrecipitation`. The grid read is not retried for this line, and the
+forecast still answers from NOAA. A missing amount line is not a statement that
+no rain is forecast: the `**Precipitation Chance:**` line gives the likelihood.
 
 All the requests of one tool call share one budget of `max(API_TIMEOUT_MS, 55 s)`,
 counted from the moment the tool is called. This is 55 seconds at the default,
