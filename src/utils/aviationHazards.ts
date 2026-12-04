@@ -199,6 +199,15 @@ export interface GAirmetEvaluation {
   nextSnapshotMs?: number;
   /** `incomplete` only. */
   incompleteReason?: GAirmetIncompleteReason;
+  /**
+   * `incomplete` only: set when the result would have been `next-snapshot`
+   * (rule 3) before rule 5 made it `incomplete`, so no snapshot is valid yet
+   * and `snapshotMs` is the next one. `answered` when an answered item has
+   * that valid time (the next snapshot was read); `unavailable` otherwise
+   * (it is a placed failed hour, so nothing was read for it). Absent
+   * otherwise.
+   */
+  beforeFirstSnapshot?: 'answered' | 'unavailable';
   matches: GAirmetMatch[];
   /** `AREA` items in the tested snapshot(s), whatever their geometry — the positive control. */
   areaCount: number;
@@ -473,7 +482,10 @@ export function readValidTime(value: unknown): number | undefined {
  * 5. A result that would be `ok` or `next-snapshot` is `incomplete` instead
  *    when an empty pull sits beside a non-empty one, or when a dated item has
  *    no numeric `forecastHour` (its cycle, and so rule 0, cannot be read). It
- *    is tested like `cycle-change` and never reads as "none".
+ *    is tested like `cycle-change` and never reads as "none". A result that
+ *    began as `next-snapshot` carries `beforeFirstSnapshot`, so the render
+ *    can still say that no snapshot is valid yet: `answered` when an answered
+ *    item is valid at the next snapshot, `unavailable` when none is.
  * 6. A failed pull (`GAirmetPullFailure`) is never empty. Rules 0-5 run over
  *    the pulls that answered. A failure makes an `ok` or `next-snapshot`
  *    result `incomplete` / `failed-pull` (that reason outranks `empty-pull`
@@ -624,7 +636,9 @@ export function evaluateGAirmets(
     snapshotMs = latestMs;
   }
 
+  let beganAsNextSnapshot = false;
   if ((status === 'ok' || status === 'next-snapshot') && (failed || emptyPull || missingForecastHour)) {
+    beganAsNextSnapshot = status === 'next-snapshot';
     status = 'incomplete';
     incompleteReason = failed ? 'failed-pull' : emptyPull ? 'empty-pull' : 'forecast-hour';
     testBoth();
@@ -661,11 +675,19 @@ export function evaluateGAirmets(
   if (incompleteReason !== undefined) result.incompleteReason = incompleteReason;
   // The placed instants decided the status above; they are named only while
   // the answered cycle cannot yet have been superseded.
-  if (
-    placed.length > 0 &&
-    placedCycleMs !== undefined &&
-    nowMs - placedCycleMs < GAIRMET_PLACEMENT_MAX_AGE_MS
-  ) {
+  const placementTrusted =
+    placedCycleMs !== undefined && nowMs - placedCycleMs < GAIRMET_PLACEMENT_MAX_AGE_MS;
+  if (beganAsNextSnapshot) {
+    // With no current snapshot, `snapshotMs` is the next one (`testBoth`). An
+    // `unavailable` one is a placed instant, so it is claimed only while the
+    // placement is trusted.
+    if (timed.some(({ validMs }) => validMs === snapshotMs)) {
+      result.beforeFirstSnapshot = 'answered';
+    } else if (placementTrusted) {
+      result.beforeFirstSnapshot = 'unavailable';
+    }
+  }
+  if (placed.length > 0 && placementTrusted) {
     result.failedSnapshotMs = placed;
   }
   return withFailures(result);

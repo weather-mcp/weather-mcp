@@ -8890,6 +8890,29 @@ not 10.
 
 **Status:** active.
 
+## G212 — The G-AIRMET snapshot an evaluation "reads" can be a forecast hour that failed to load
+
+**Trigger:** writing render text from a `GAirmetEvaluation`'s `snapshotMs` (or `nextSnapshotMs`) that claims the
+snapshot was read, such as "this part reads that one" or a match-free coverage line naming it.
+
+**Rule:** check that some answered row has that valid time before saying it was read. Rule 6 of `evaluateGAirmets`
+places a failed hour at cycle + forecast hour. A placed hour can then become `snapshotMs`, so it is tested with no rows
+behind it. `beforeFirstSnapshot` (`'answered' | 'unavailable'`, `src/utils/aviationHazards.ts`) is that check for the
+before-first-snapshot case. Decide such facts in the pure layer, where the rows are. Never decide them in the render
+from times.
+
+**Why:** in the plan as first written, a failed fore 0 before the first snapshot rendered "The next one is valid 21:00Z,
+and this part reads that one." The very next line said the 21:00Z snapshot could not be retrieved
+(gairmet-next-snapshot-failed-hour, plan-review codex R1).
+
+**Verify:** in `evaluateGAirmets`, make `beforeFirstSnapshot` always `'answered'`. Then
+`tests/unit/gairmet-before-first-snapshot.test.ts` row (a) in both describes goes red.
+
+**Evidence:** `8e1f445`, `3732f01` (2026-12-04). Extended by the diff review: an `unavailable` snapshot is a placed
+instant, so it carries the placement's own trust limit (`GAIRMET_PLACEMENT_MAX_AGE_MS`), as `failedSnapshotMs` does (`e47256f`).
+
+**Status:** active. Related: [G11].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
