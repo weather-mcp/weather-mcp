@@ -44,6 +44,7 @@ import {
   validateDetail,
   validateStationId
 } from '../../src/utils/validation.js';
+import { validateHistoricalDateRange } from '../../src/utils/validation.js';
 import { resolveUnitPreferences } from '../../src/utils/unitPreferences.js';
 import { getWeatherImagery } from '../../src/handlers/weatherImageryHandler.js';
 import type { ImageryType } from '../../src/types/imagery.js';
@@ -164,6 +165,43 @@ describe('refusals through the real dispatch', () => {
     expect(calls).toEqual([]);
   });
 
+  it('get_historical_weather: a start before 1940 is refused with its own reason, no service reached', async () => {
+    const { isError, text } = await call('get_historical_weather', {
+      ...SEATTLE,
+      start_date: '1939-12-31',
+      end_date: '1940-01-02'
+    });
+    expect(isError).toBe(true);
+    expect(text).toBe(
+      'Error: Invalid start_date: "1939-12-31" is before 1940-01-01, the earliest date get_historical_weather covers.'
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it('get_historical_weather: a 367-day range is refused with its own reason, no service reached', async () => {
+    const { isError, text } = await call('get_historical_weather', {
+      ...SEATTLE,
+      start_date: '2023-01-01',
+      end_date: '2024-01-02'
+    });
+    expect(isError).toBe(true);
+    expect(text).toBe(
+      'Error: Invalid date range: 2023-01-01 to 2024-01-02 is 367 days; get_historical_weather returns at most 366 days per call. Split the range into calls of a year or less.'
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it('get_historical_weather: a non-calendar start_date is refused, no service reached', async () => {
+    const { isError, text } = await call('get_historical_weather', {
+      ...SEATTLE,
+      start_date: '2024-02-30',
+      end_date: '2024-03-05'
+    });
+    expect(isError).toBe(true);
+    expect(text).toBe('Error: Invalid start_date: "2024-02-30" is not a valid YYYY-MM-DD calendar date.');
+    expect(calls).toEqual([]);
+  });
+
   // Rev 1 A2: the units-family refusal.
   it('get_forecast units "ETIMEDOUT" is quoted verbatim, never reworded', async () => {
     const { isError, text } = await call('get_forecast', { ...SEATTLE, units: 'ETIMEDOUT' });
@@ -266,6 +304,10 @@ describe('converted validator throws are CallerInputError', () => {
     ['validateSource', () => validateSource('ETIMEDOUT', FORECAST_SOURCES, 'get_forecast')],
     ['validateSource (object)', () => validateSource({ toString: null }, FORECAST_SOURCES, 'get_forecast')],
     ['validateDateString', () => validateDateString('2024-02-30', 'start_date')],
+    ['validateHistoricalDateRange (format)', () => validateHistoricalDateRange('March 7', '2024-03-08', new Date())],
+    ['validateHistoricalDateRange (calendar)', () => validateHistoricalDateRange('2024-02-30', '2024-03-08', new Date())],
+    ['validateHistoricalDateRange (before 1940)', () => validateHistoricalDateRange('1939-12-31', '1940-01-02', new Date())],
+    ['validateHistoricalDateRange (span)', () => validateHistoricalDateRange('2023-01-01', '2024-01-02', new Date())],
     ['validateGranularity', () => validateGranularity('weekly')],
     ['validateDetail', () => validateDetail('bogus')],
     ['validateStationId', () => validateStationId('KJ-K')],
@@ -288,6 +330,19 @@ describe('converted validator throws are CallerInputError', () => {
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(CallerInputError);
     expect((error as Error).message).toMatch(/received number$/);
+  });
+
+  it('validateHistoricalDateRange: the order and future throws stay plain Errors', () => {
+    const now = new Date();
+    for (const fn of [
+      () => validateHistoricalDateRange('2025-01-02', '2025-01-01', now),
+      () => validateHistoricalDateRange('2999-01-01', '2999-01-02', now),
+      () => validateHistoricalDateRange('2024-01-01', '2999-01-01', now)
+    ]) {
+      const error = thrownBy(fn);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(CallerInputError);
+    }
   });
 
   it('granularity and detail echo a line break as an escape and bound a long value', () => {

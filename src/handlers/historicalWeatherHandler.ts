@@ -7,7 +7,7 @@ import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
-import { validateDateString, validateHistoricalWeatherParams } from '../utils/validation.js';
+import { validateHistoricalDateRange, validateHistoricalWeatherParams } from '../utils/validation.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import {
   temperatureLabel,
@@ -87,12 +87,15 @@ export async function handleGetHistoricalWeather(
   // every other caller gets no storm-report section by construction (G93).
   spcService?: SpcService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
-  // A refused date costs no lookup and a geocoder failure cannot hide it: check
-  // the raw dates before resolving the location. The range check and the
-  // re-validation of the resolved coordinates stay in validateHistoricalWeatherParams.
+  // A refused date costs no lookup and a geocoder failure cannot hide it: every
+  // date refusal (format, calendar, floor, order, future, span) runs on the raw
+  // dates before the location is resolved. validationNow is read first and passed
+  // to both validators, so the pre-lookup and the post-resolution checks agree on
+  // one instant. validateHistoricalWeatherParams re-runs the same check on the
+  // resolved coordinates; routing reads its own clock (routingNow) below.
+  const validationNow = new Date();
   const rawDates = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>;
-  validateDateString(rawDates.start_date, 'start_date');
-  validateDateString(rawDates.end_date, 'end_date');
+  validateHistoricalDateRange(rawDates.start_date, rawDates.end_date, validationNow);
 
   // Resolve location (coordinates, saved name, or geocoded city), then validate
   // the date range. Coordinates from resolution are re-validated by
@@ -102,7 +105,7 @@ export async function handleGetHistoricalWeather(
     ...(args as Record<string, unknown>),
     latitude: resolved.latitude,
     longitude: resolved.longitude
-  });
+  }, validationNow);
   const prefs = resolveUnitPreferences(args as UnitArgs);
   const tempU = temperatureLabel(prefs);
   const windU = windSpeedLabel(prefs);
@@ -112,14 +115,9 @@ export async function handleGetHistoricalWeather(
   const startTime = new Date(start_date);
   const endTime = new Date(end_date);
 
-  // Validate dates are not in the future
-  const now = new Date();
-  if (startTime > now) {
-    throw new Error(`Start date (${start_date}) cannot be in the future. Current date is ${now.toISOString().split('T')[0]}.`);
-  }
-  if (endTime > now) {
-    throw new Error(`End date (${end_date}) cannot be in the future. Current date is ${now.toISOString().split('T')[0]}.`);
-  }
+  // Routing clock: read after resolution, used only for the NOAA end clamp and
+  // the archive threshold. The future refusal already ran on validationNow.
+  const routingNow = new Date();
 
   // The SPC storm-report section starts now, beside the main lookup, and never
   // rejects; it is appended to a successful result only. No spcService, no section.
@@ -141,11 +139,11 @@ export async function handleGetHistoricalWeather(
     // observation window on the NOAA path. Extend the end to cover the whole
     // calendar day, clamped to now (NOAA rejects future end times). Open-Meteo
     // receives the calendar dates directly and already treats them inclusively.
-    const noaaEndTime = new Date(Math.min(endTime.getTime() + (24 * 60 * 60 * 1000 - 1), now.getTime()));
+    const noaaEndTime = new Date(Math.min(endTime.getTime() + (24 * 60 * 60 * 1000 - 1), routingNow.getTime()));
 
     // Determine which API to use based on date range
     // If start date is older than threshold, use archival API
-    const thresholdDate = new Date(now.getTime() - ApiConstants.historicalDataThresholdDays * 24 * 60 * 60 * 1000);
+    const thresholdDate = new Date(routingNow.getTime() - ApiConstants.historicalDataThresholdDays * 24 * 60 * 60 * 1000);
     const useArchivalData = startTime < thresholdDate;
 
     // NOAA's observation API only covers US stations, so recent dates route
