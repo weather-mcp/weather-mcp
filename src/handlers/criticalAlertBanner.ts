@@ -102,6 +102,9 @@ function httpStatusOf(error: unknown): number | undefined {
  * the reason `isInNwsTerritory`'s boxes are drawn tightly to the islands rather
  * than generously — unlike `isInGreatBritain`, whose false positive is one cheap
  * Nominatim call.
+ * `get_weather_summary` avoids the 400 when its country pre-check names a
+ * non-NWS country inside the head start; `get_forecast` and
+ * `get_current_conditions` on coordinate input still pay it.
  *
  * @param noaaService The NOAA client; its `getAlerts` is the only method called
  * @param resolved The already-resolved location, carrying `country_code` when known

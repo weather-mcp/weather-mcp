@@ -18,6 +18,9 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult } from '../../src/types/cap.js';
+import { logger } from '../../src/utils/logger.js';
+import { CacheConfig } from '../../src/config/cache.js';
+import { BANNER_COUNTRY_HEAD_START_MS } from '../../src/handlers/weatherSummaryHandler.js';
 
 const MONTERREY = { latitude: 25.6866, longitude: -100.3161 };
 const EL_PASO = { latitude: 31.7619, longitude: -106.485 };
@@ -170,5 +173,130 @@ describe('get_weather_summary byte-identity at points inside the banner boxes (f
     expect(alertsSection(text)).toContain('# Weather Alerts\n');
     expect(text).toBe(EXPECTED_EL_PASO);
     expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** NOAA calls the banner made: its `getAlerts` passes `0` retries as the 4th argument. */
+function bannerFetches(fakes: Fakes): unknown[][] {
+  return fakes.noaa.getAlerts.mock.calls.filter((call: unknown[]) => call[3] === 0);
+}
+
+/** NOAA calls the alerts section made: no 4th argument. */
+function sectionFetches(fakes: Fakes): unknown[][] {
+  return fakes.noaa.getAlerts.mock.calls.filter((call: unknown[]) => call[3] === undefined);
+}
+
+const REVERSE_FAILED_WARN = 'Reverse country lookup failed; falling back to coordinate routing';
+
+describe("get_weather_summary's country pre-check before the banner (one shared lookup)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(PINNED_NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('Monterrey, lookup answers mx: no NOAA call at all, the section routes to mx, the head-start timer is cleared', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(PINNED_NOW);
+    const fakes = makeFakes(async () => 'mx', reject400);
+    const text = textOf(await callSummary({ ...MONTERREY, include: ['alerts'] }, fakes, true));
+    // The lookup won the race, so no head-start timer is left armed.
+    expect(vi.getTimerCount()).toBe(0);
+    expect(alertsSection(text)).toContain('Weather Alerts — Mexico');
+    expect(fakes.noaa.getAlerts).not.toHaveBeenCalled();
+    expect(fakes.national.getWarnings).toHaveBeenCalledTimes(1);
+    expect(fakes.national.getWarnings.mock.calls[0]?.[0]).toBe('mx');
+    expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+  });
+
+  it('El Paso, lookup answers us: one banner fetch, one section fetch, one banner', async () => {
+    const fakes = makeFakes(async () => 'us', async () => ({
+      type: 'FeatureCollection',
+      features: [{ properties: TORNADO_WARNING }],
+    }));
+    const text = textOf(await callSummary({ ...EL_PASO, include: ['alerts'] }, fakes, true));
+    expect(bannerFetches(fakes)).toHaveLength(1);
+    expect(sectionFetches(fakes)).toHaveLength(1);
+    expect(fakes.noaa.getAlerts).toHaveBeenCalledTimes(2);
+    expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    expect(text.startsWith(BANNER_FIRST_LINE)).toBe(true);
+    expect(occurrences(text, BANNER_FIRST_LINE)).toBe(1);
+  });
+
+  it('Monterrey, lookup answers null: the banner keeps geography, the section is NOAA', async () => {
+    const fakes = makeFakes(async () => null, async () => EMPTY_COLLECTION);
+    const text = textOf(await callSummary({ ...MONTERREY, include: ['alerts'] }, fakes, true));
+    expect(bannerFetches(fakes)).toHaveLength(1);
+    expect(sectionFetches(fakes)).toHaveLength(1);
+    expect(fakes.national.getWarnings).not.toHaveBeenCalled();
+    expect(alertsSection(text)).toContain('*Data source: NOAA National Weather Service*');
+    expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+  });
+
+  it('Monterrey, lookup throws: geography for both, one lookup, one failure warn', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const fakes = makeFakes(
+      () => Promise.reject(new Error('nominatim down')),
+      async () => EMPTY_COLLECTION
+    );
+    const text = textOf(await callSummary({ ...MONTERREY, include: ['alerts'] }, fakes, true));
+    expect(bannerFetches(fakes)).toHaveLength(1);
+    expect(sectionFetches(fakes)).toHaveLength(1);
+    expect(alertsSection(text)).toContain('*Data source: NOAA National Weather Service*');
+    expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    const failureWarns = warn.mock.calls.filter((call) => call[0] === REVERSE_FAILED_WARN);
+    expect(failureWarns).toHaveLength(1);
+  });
+
+  it('cache off (G169), lookup answers null: still one lookup, shared by the banner and the section', async () => {
+    const cacheSpy = vi.spyOn(CacheConfig, 'enabled', 'get').mockReturnValue(false);
+    try {
+      expect(CacheConfig.enabled).toBe(false);
+      const fakes = makeFakes(async () => null, async () => EMPTY_COLLECTION);
+      const text = textOf(await callSummary({ ...MONTERREY, include: ['alerts'] }, fakes, true));
+      expect(alertsSection(text)).toContain('# Weather Alerts\n');
+      expect(bannerFetches(fakes)).toHaveLength(1);
+      expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    } finally {
+      cacheSpy.mockRestore();
+    }
+  });
+
+  it('Monterrey, mx arrives after the head start: the banner keeps geography, the section uses mx from the shared lookup', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(PINNED_NOW);
+    const lateMs = BANNER_COUNTRY_HEAD_START_MS + 500;
+    const fakes = makeFakes(
+      () => new Promise<string | null>((resolve) => setTimeout(() => resolve('mx'), lateMs)),
+      reject400
+    );
+    let settled = false;
+    const pending = callSummary({ ...MONTERREY, include: ['alerts'] }, fakes, true).then((result) => {
+      settled = true;
+      return result;
+    });
+
+    // Inside the head start the banner has not fetched yet.
+    await vi.advanceTimersByTimeAsync(BANNER_COUNTRY_HEAD_START_MS - 1);
+    expect(fakes.noaa.getAlerts).not.toHaveBeenCalled();
+    // The head start ends: the banner fetches on geography, with no code.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bannerFetches(fakes)).toHaveLength(1);
+    expect(settled).toBe(false);
+    // The lookup answers mx later; the section awaits the same promise.
+    await vi.advanceTimersByTimeAsync(lateMs);
+    const text = textOf(await pending);
+
+    expect(alertsSection(text)).toContain('Weather Alerts — Mexico');
+    expect(text.startsWith('# Weather Summary')).toBe(true);
+    expect(bannerFetches(fakes)).toHaveLength(1);
+    expect(sectionFetches(fakes)).toHaveLength(0);
+    expect(fakes.national.getWarnings).toHaveBeenCalledTimes(1);
+    expect(fakes.national.getWarnings.mock.calls[0]?.[0]).toBe('mx');
+    expect(fakes.nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

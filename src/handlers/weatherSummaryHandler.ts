@@ -38,6 +38,43 @@ import { handleGetAirQuality } from './airQualityHandler.js';
 import { handleGetLightningActivity } from './lightningHandler.js';
 import { resolveCriticalAlertBanner } from './criticalAlertBanner.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
+import { isInUS, isInNwsTerritory } from '../utils/geography.js';
+import { remainingToolBudgetMs } from '../utils/toolBudget.js';
+
+/**
+ * How long the banner waits for the country pre-check before it falls back to
+ * geography. The shared Nominatim spacer allows 1 request/s, so a cold lookup
+ * queued behind another can take most of a second; 1.5 s lets it answer in the
+ * common case and still leaves NOAA at least 53.5 s of the 55 s tool budget.
+ * The wait is also capped by the budget's remainder.
+ */
+export const BANNER_COUNTRY_HEAD_START_MS = 1500;
+
+/**
+ * The outcome of the summary's one reverse-country lookup. `failed` keeps the
+ * error object so the alerts section can rethrow the same one.
+ */
+type CountryLookupOutcome =
+  | { kind: 'code'; code: string }
+  | { kind: 'none' }
+  | { kind: 'failed'; error: unknown };
+
+/**
+ * Wait for `outcome` for at most `ms`. Returns `undefined` when the timer wins.
+ * The timer is cleared on either outcome, so it never outlives the race.
+ * `outcome` must never reject.
+ */
+async function settledWithin<T>(outcome: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const headStart = new Promise<undefined>(resolve => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  try {
+    return await Promise.race([outcome, headStart]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Sections that can be included in a weather summary.
@@ -210,13 +247,83 @@ export async function handleGetWeatherSummary(
   //
   // The falsy flag short-circuits before the `await`, so the no-flag path gains
   // no latency at all.
+  //
+  // **The country pre-check.** For bare coordinates the banner gates on
+  // geography, and the CONUS and Hawaii boxes cover northern Mexico, southern
+  // Ontario and Midway. NOAA answers such a point with HTTP 400, which the NOAA
+  // client logs as a `securityEvent`: a false security line on every call. The
+  // alerts section looks the country up anyway, so when it will run, the
+  // summary starts that one lookup here, before the banner, and shares it:
+  // this moves the alerts section's own lookup earlier, it does not add one.
+  //
+  // It runs only when the flag is on, the summary renders alerts, the location
+  // carries no country (the banner's own test, so a blank saved code stays
+  // "known" to the banner as today), and the banner's geography admits the
+  // point — so a code can only remove a banner fetch (`mx`, `ca`, `um`) or keep
+  // it (`us`, `pr`), never add one (G53, G99).
+  //
+  // The banner waits at most `BANNER_COUNTRY_HEAD_START_MS` (capped by the
+  // budget's remainder) and never serialises behind a hanging lookup (G200):
+  // a pending, `null` or failed lookup keeps today's geography. The outcome is
+  // a handled promise that never rejects, and logs nothing here; the alerts
+  // section awaits the same promise and rethrows the same error, so its own
+  // `Reverse country lookup failed` warn is the one log line (G185).
+  let countryLookup: Promise<CountryLookupOutcome> | undefined;
+  if (
+    criticalAlertBanner &&
+    nominatimService &&
+    include.includes('alerts') &&
+    !(typeof resolved.country_code === 'string' && resolved.country_code.length > 0) &&
+    (isInUS(resolved.latitude, resolved.longitude) ||
+      isInNwsTerritory(resolved.latitude, resolved.longitude))
+  ) {
+    const lookupService = nominatimService;
+    countryLookup = (async (): Promise<CountryLookupOutcome> => {
+      try {
+        const code = await lookupService.reverseCountry(resolved.latitude, resolved.longitude);
+        return code === null ? { kind: 'none' } : { kind: 'code', code };
+      } catch (error) {
+        return { kind: 'failed', error };
+      }
+    })();
+  }
+
+  let headStartOutcome: CountryLookupOutcome | undefined;
+  if (countryLookup) {
+    const remaining = remainingToolBudgetMs();
+    headStartOutcome = await settledWithin(
+      countryLookup,
+      Math.min(BANNER_COUNTRY_HEAD_START_MS, remaining ?? BANNER_COUNTRY_HEAD_START_MS)
+    );
+  }
+
   const criticalBanner = criticalAlertBanner
     ? await resolveCriticalAlertBanner(
         noaaService,
-        resolved,
+        headStartOutcome?.kind === 'code'
+          ? { ...resolved, country_code: headStartOutcome.code }
+          : resolved,
         guessTimezoneFromCoords(resolved.latitude, resolved.longitude)
       )
     : '';
+
+  // The alerts section's view of the same lookup: a one-shot stand-in that
+  // awaits the shared promise, then answers the code or `null`, or rethrows
+  // the same error object. With no pre-check, the real service, as before.
+  const sharedLookup = countryLookup;
+  const alertsNominatim: Pick<NominatimService, 'reverseCountry'> | undefined = sharedLookup
+    ? {
+        reverseCountry: async () => {
+          const outcome = await sharedLookup;
+          if (outcome.kind === 'failed') {
+            throw outcome.error;
+          }
+          return outcome.kind === 'code' ? outcome.code : null;
+        }
+      }
+    : nominatimService;
+  const alertsKnownCountry =
+    headStartOutcome?.kind === 'code' ? headStartOutcome.code : resolved.country_code;
 
   let body = `${criticalBanner}# Weather Summary\n\n`;
   const locationLine = formatLocationLine(resolved);
@@ -257,10 +364,13 @@ export async function handleGetWeatherSummary(
           break;
         case 'alerts':
           // The resolved country is known, not a fallback: it routes as in `get_alerts`.
+          // After the banner's country pre-check, the Nominatim slot holds the
+          // stand-in over its one shared lookup, and a code that arrived inside
+          // the head start is passed as known; otherwise both are as before.
           sectionResult = await handleGetAlerts(
             subArgs, noaaService, locationStore, geocodingService,
-            meteoAlarmService, geoMetService, nominatimService, googleWeatherService,
-            nationalCapService, jmaService, resolved.country_code
+            meteoAlarmService, geoMetService, alertsNominatim, googleWeatherService,
+            nationalCapService, jmaService, alertsKnownCountry
           );
           break;
         case 'air_quality':

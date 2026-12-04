@@ -121,7 +121,9 @@ export async function handleGetAlerts(
   geocodingService: GeocodingService,
   meteoAlarmService?: MeteoAlarmService,
   geoMetService?: GeoMetService,
-  nominatimService?: NominatimService,
+  // Only `reverseCountry` is used, so the summary can pass a stand-in over
+  // the one lookup it already started for its banner (weatherSummaryHandler.ts).
+  nominatimService?: Pick<NominatimService, 'reverseCountry'>,
   googleWeatherService?: GoogleWeatherService,
   nationalCapService?: NationalCapService,
   // Trailing and optional, so every pre-existing 9-argument call site passes
