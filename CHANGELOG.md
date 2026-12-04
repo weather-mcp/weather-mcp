@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_river_conditions` no longer declares a single 50 km radius default.** The tool's schema said `radius` defaults to 50, but only the US gauge path does; Great Britain and Canada default to 25 km. A client that fills in declared defaults sent 50, so a Great Britain or Canada request searched twice the radius and listed more gauges than asked for. The schema now declares no default and its description lists all three. A call with or without `radius` is answered as before. (`src/server/weatherServer.ts`)
+
 ## [1.61.2] - 2026-12-04
 
 A fix-only release for `get_historical_weather`. Before it, a request for many years of daily data was sent upstream and could return megabytes of text, and a date the archive cannot answer came back as an upstream error or a misleading format error. Now the tool states its limits up front: one call covers at most 366 days, starting no earlier than 1940-01-01. Each refusal says which limit it hit, before any lookup is made.
