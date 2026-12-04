@@ -843,13 +843,16 @@ day, and never lets a day it could not read look like a quiet day:
 
 ### Forecast Thermal-Stress Line Failures
 
-`get_forecast`'s per-day heat-stress and frostbite lines are positive assertions only. On the
-Open-Meteo path, if the one hourly request behind them fails, the forecast renders without the
-lines, and nothing says so. The failure is logged once to stderr, by the Open-Meteo client when it
-logged that answer (a rate limit or a rejected request), otherwise by one warning with the error
-class. On the NOAA path, if the gridpoint read fails, the NOAA forecast still renders, without the
-lines and without saying so; it never falls back to Open-Meteo because of it. One warning with the
-error class is logged, unless the NOAA client already logged that failure. Neither path retries.
+`get_forecast`'s per-day heat-stress and frostbite lines, and the NWS HeatRisk line on the NOAA
+path, are positive assertions only. On the Open-Meteo path, if the one hourly request behind them
+fails, the forecast renders without the lines, and nothing says so. The failure is logged once to
+stderr, by the Open-Meteo client when it logged that answer (a rate limit or a rejected request),
+otherwise by one warning with the error class. On the NOAA path, if the gridpoint read fails, the
+NOAA forecast still renders, without the lines (HeatRisk and the heat line from NWS's WBGT forecast
+included) and without saying so; it never falls back to Open-Meteo because of it. One warning with
+the error class is logged, unless the NOAA client already logged that failure. Neither path
+retries. A failed gridpoint read caches nothing, so the forecast's snow-and-ice section, which
+reads the same gridpoint, makes one more request of its own.
 
 ### SPC Convective Outlook Line Failures
 

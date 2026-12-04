@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **NWS HeatRisk on the NOAA forecast.** NWS publishes HeatRisk, a daily 0–4 heat rating against local climate, in the same grid data `get_forecast` already reads, and the forecast did not show it. A day whose rating at local noon is 1–4 now gets one line in NWS's own words, for example `🌡️ **NWS HeatRisk (Moderate, level 2 of 4):** Affects those who are sensitive to heat, especially those without cooling/hydration, and some health systems and industries.` The line appears whatever the temperature, because HeatRisk is relative to local climate: on 2026-12-04, Key West showed level 2 and San Diego level 1 on days with highs of 68–72 °F. It is on the NOAA path in the contiguous US only; NWS publishes no HeatRisk for Hawaii or Puerto Rico. Level 0 shows nothing, and so does a failed read, so no line is not an all-clear. On a day with heat or cold lines, the order is cold, HeatRisk, heat. In hourly output, the per-day block header drops "(estimates)" when it holds an NWS line. It reads the grid data the forecast already fetches, so with caching on it adds no request while that read succeeds. When the read fails, nothing is cached, so the forecast's snow-and-ice section tries once more: one extra request, not retried. (`src/utils/nwsHeatRisk.ts`, `src/handlers/forecastThermalStress.ts`)
+
+### Changed
+
+- **The NOAA forecast's heat line uses NWS's own WBGT forecast where NWS publishes a usable one.** On the NOAA path the heat-stress line was always our estimate from temperature and humidity, assuming full sun. Under clouds or at the edge of the day that overstates heat stress, and it could disagree with NWS's published figure. NWS publishes a WBGT forecast that follows the sun, in the same grid data. On a day that passes the existing heat gate, the line now takes its value and hour from that forecast, reads `WBGT 83°F around 12:00 PM (NWS forecast)`, and drops the full-sun caveat. In Key West on 2026-12-04 that changed `Extreme`, estimated 91 °F, to `Elevated`, 83 °F. Where NWS's peak is below the 80 °F display threshold, no heat line shows, as in Honolulu that day. The estimate stays where the series is not usable: a unit other than °C, or a value held for more than 24 hours (San Juan's grid holds one value for nearly eight days). The Open-Meteo path and `get_current_conditions` are unchanged. (`src/handlers/forecastThermalStress.ts`, `src/utils/thermalStress.ts`, `src/utils/gridpointSeries.ts`)
+
 ## [1.61.4] - 2026-12-04
 
 A fix-only release for border points. The tools that pick a weather authority by country remembered one country for an area about 1 km across, so near a border a point could be sent to the neighbouring country's alerts. Each point now gets its own country.

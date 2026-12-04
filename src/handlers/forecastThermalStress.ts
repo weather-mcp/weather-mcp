@@ -1,22 +1,29 @@
 /**
- * The per-day heat-stress and frostbite lines on `get_forecast`, on both forecast paths.
+ * The per-day heat-stress and frostbite lines on `get_forecast`, on both forecast paths,
+ * and the NWS HeatRisk line on the NOAA path.
  *
- * Positive-assertion-only and garnish: neither resolver ever rejects. A day is
- * considered only when its high or low passes a superset gate
- * (`FORECAST_HEAT_DAY_GATE_F`, `FORECAST_COLD_DAY_GATE_F`), so a mild forecast makes
- * no extra request and renders exactly as before. The peak hour per day is banded on
- * its rounded display value, as the current-conditions lines are. Any failure omits
- * the lines with one warn, class only, skipped when the service already logged the
- * failure (`loggedFailure.ts`). No line is ever a claim of safety.
+ * Positive-assertion-only and garnish: neither resolver ever rejects. A heat or
+ * frostbite line is considered only on a day whose high or low passes a superset gate
+ * (`FORECAST_HEAT_DAY_GATE_F`, `FORECAST_COLD_DAY_GATE_F`). The peak hour per day is
+ * banded on its rounded display value, as the current-conditions lines are. Any failure
+ * omits the lines with one warn, class only, skipped when the service already logged
+ * the failure (`loggedFailure.ts`). No line is ever a claim of safety.
  *
  * - Open-Meteo (`resolveForecastThermalStress`): one hourly request (fixed °F and mph,
- *   no retry) supplies the inputs when a day passes.
+ *   no retry) supplies the inputs when a day passes, so a mild forecast makes no extra
+ *   request and renders exactly as before.
  * - NOAA (`resolveNoaaForecastThermalStress`): the gridpoint the forecast already
- *   reads (cached, `maxRetries` 0). Heat is WBGT from the grid's own temperature and
- *   humidity; frostbite bands off NWS's published wind chill where the grid publishes
- *   it for that date, and is computed from temperature and wind otherwise. The
- *   resolver must never reject: the NOAA call site's catch would otherwise turn a
- *   gridpoint 404 into a false Open-Meteo fallback.
+ *   reads (cached, `maxRetries` 0), read on every call because HeatRisk is ungated.
+ *   With caching on that adds no request while the read succeeds. A failed read caches
+ *   nothing, so the winter section's own read tries once more: one extra request.
+ *   NWS HeatRisk (levels 1-4, read at local noon) is a line on every shown date, with
+ *   NWS's own wording (`nwsHeatRisk.ts`). On a date that passes the heat gate, the heat
+ *   line bands off NWS's published WBGT where that series is usable (`wmoUnit:degC`, the
+ *   peak's interval no longer than `NWS_WBGT_MAX_INTERVAL_MS`); otherwise it is WBGT
+ *   estimated from the grid's own temperature and humidity. Frostbite bands off NWS's
+ *   published wind chill where the grid publishes it for that date, and is computed from
+ *   temperature and wind otherwise. The resolver must never reject: the NOAA call
+ *   site's catch would otherwise turn a gridpoint 404 into a false Open-Meteo fallback.
  */
 
 import { DateTime } from 'luxon';
@@ -31,15 +38,19 @@ import {
   FORECAST_HEAT_DAY_GATE_F,
   getFrostbiteRisk,
   getWbgtCategory,
+  NWS_WBGT_MAX_INTERVAL_MS,
+  pickDailyPublishedWbgt,
   pickDailyPublishedWindChill,
   pickDailyThermalPeaks,
   type DailyColdPeak,
   type DailyHeatPeak,
+  type DailyPublishedWbgt,
   type ThermalHourSeries,
 } from '../utils/thermalStress.js';
 import { displayValue } from '../utils/displayBanding.js';
 import { celsiusToFahrenheit, fahrenheitToCelsius, kphToMph } from '../utils/units.js';
-import { isAllZero, sampleGridpointHourly } from '../utils/gridpointSeries.js';
+import { intervalSpanMsAt, isAllZero, sampleGridpointHourly } from '../utils/gridpointSeries.js';
+import { heatRiskLevelAt, heatRiskLine } from '../utils/nwsHeatRisk.js';
 import { isSunUp } from '../utils/astronomy.js';
 import { formatLuxonTime, temperatureLabel } from '../utils/unitFormat.js';
 import { logger } from '../utils/logger.js';
@@ -107,6 +118,31 @@ function heatLine(peak: DailyHeatPeak, prefs: UnitPreferences): string | null {
     `${hourLabel(peak.time, prefs)} — ${lowerFirst(category.description)} ${caveat}`
   );
 }
+
+/**
+ * The heat line from NWS's published WBGT: the same display-value banding as
+ * `heatLine`, with no "estimated" and no full-sun caveat. `null` below the
+ * showing threshold (decision 4: the published value still decides that day).
+ */
+function publishedHeatLine(peak: DailyPublishedWbgt, prefs: UnitPreferences): string | null {
+  const shownF = displayValue(peak.wbgtF, 0);
+  if (shownF < DisplayThresholds.thermalStress.showWbgtF) return null;
+  const category = getWbgtCategory(shownF);
+  if (!category) return null;
+  const shown = shownTemperature(shownF, prefs);
+  if (shown === null) return null;
+  return (
+    `🥵 **Heat stress (${category.level}):** WBGT ${shown} around ` +
+    `${hourLabel(peak.time, prefs)} (NWS forecast) — ${lowerFirst(category.description)} ` +
+    `*Thresholds vary with acclimatization.*`
+  );
+}
+
+/**
+ * Maps the NOAA resolver marks when it set a line from an NWS product (HeatRisk or
+ * published WBGT); read only by `renderThermalStressByDay` for its header.
+ */
+const NWS_SOURCED = new WeakSet<Map<string, string>>();
 
 /**
  * Local date ('YYYY-MM-DD') → the rendered line(s) for that day, each ending `\n`.
@@ -207,23 +243,55 @@ function periodBoundsF(period: ForecastPeriod): { high: number; low: number } | 
   return null;
 }
 
-/**
- * The local dates whose periods pass a thermal gate. A passing period marks the
- * date of its start and the date of its end minus 1 ms, so a night period's
- * early-morning low on D+1 is inside a marked date (A2). Sorted, unique.
- */
-export function noaaThermalGateDates(periods: readonly ForecastPeriod[], timeZone: string): string[] {
+/** The local dates of each period that passes `passes`: its start and its end minus 1 ms. */
+function gateDatesWhere(
+  periods: readonly ForecastPeriod[],
+  timeZone: string,
+  passes: (bounds: { high: number; low: number }) => boolean
+): string[] {
   const dates = new Set<string>();
   for (const period of periods) {
     const bounds = periodBoundsF(period);
-    if (!bounds) continue;
-    if (bounds.high < FORECAST_HEAT_DAY_GATE_F && bounds.low > FORECAST_COLD_DAY_GATE_F) continue;
+    if (!bounds || !passes(bounds)) continue;
     const start = DateTime.fromISO(period.startTime, { zone: timeZone });
     const end = DateTime.fromISO(period.endTime, { zone: timeZone }).minus({ milliseconds: 1 });
     for (const dt of [start, end]) {
       const date = dt.isValid ? dt.toISODate() : null;
       if (date) dates.add(date);
     }
+  }
+  return [...dates].sort();
+}
+
+/**
+ * The local dates whose periods pass a thermal gate. A passing period marks the
+ * date of its start and the date of its end minus 1 ms, so a night period's
+ * early-morning low on D+1 is inside a marked date (A2). Sorted, unique.
+ */
+export function noaaThermalGateDates(periods: readonly ForecastPeriod[], timeZone: string): string[] {
+  return gateDatesWhere(
+    periods,
+    timeZone,
+    (b) => b.high >= FORECAST_HEAT_DAY_GATE_F || b.low <= FORECAST_COLD_DAY_GATE_F
+  );
+}
+
+/** The dates of `noaaThermalGateDates` marked by a period passing the heat gate only. */
+function noaaHeatGateDates(periods: readonly ForecastPeriod[], timeZone: string): string[] {
+  return gateDatesWhere(periods, timeZone, (b) => b.high >= FORECAST_HEAT_DAY_GATE_F);
+}
+
+/**
+ * The local start dates of the periods shown (decision 1): the daily render attaches a
+ * date's text after the first period that starts on it, so a night period's end date
+ * would never render. Invalid dates skipped. Sorted, unique.
+ */
+export function noaaDisplayedDates(periods: readonly ForecastPeriod[], timeZone: string): string[] {
+  const dates = new Set<string>();
+  for (const period of periods) {
+    const start = DateTime.fromISO(period.startTime, { zone: timeZone });
+    const date = start.isValid ? start.toISODate() : null;
+    if (date) dates.add(date);
   }
   return [...dates].sort();
 }
@@ -247,8 +315,8 @@ function hoursOf(dates: readonly string[], timeZone: string): { instantsMs: numb
 const identity = (v: number): number => v;
 
 /**
- * The NOAA path's per-day lines, keyed by local date. Never rejects: any failure
- * returns an empty map after at most one warn.
+ * The NOAA path's per-day lines, keyed by local date: frostbite, NWS HeatRisk, heat,
+ * in that order. Never rejects: any failure returns an empty map after at most one warn.
  */
 export async function resolveNoaaForecastThermalStress(
   noaaService: Pick<NOAAService, 'getGridpointData'>,
@@ -261,8 +329,9 @@ export async function resolveNoaaForecastThermalStress(
 ): Promise<Map<string, string>> {
   const lines = new Map<string, string>();
   try {
-    const dates = noaaThermalGateDates(gatePeriods, timeZone);
-    if (dates.length === 0) return lines;
+    const gateDates = noaaThermalGateDates(gatePeriods, timeZone);
+    const shownDates = noaaDisplayedDates(gatePeriods, timeZone);
+    if (gateDates.length === 0 && shownDates.length === 0) return lines;
 
     let gridpoint: Awaited<ReturnType<NOAAService['getGridpointData']>>;
     try {
@@ -279,33 +348,92 @@ export async function resolveNoaaForecastThermalStress(
 
     const props = gridpoint?.properties;
     if (!props) return lines;
-    const { instantsMs, time } = hoursOf(dates, timeZone);
-    if (instantsMs.length === 0) return lines;
 
-    // An all-zero windSpeed series is the "not forecast" fill (G163, A4), not a calm week.
-    const windSeries = isAllZero(props.windSpeed) ? undefined : props.windSpeed;
-    const series: ThermalHourSeries = {
-      time,
-      temperatureF: sampleGridpointHourly(props.temperature, 'temperature', 'wmoUnit:degC', celsiusToFahrenheit, instantsMs),
-      relativeHumidity: sampleGridpointHourly(props.relativeHumidity, 'relativeHumidity', 'wmoUnit:percent', identity, instantsMs),
-      windMph: sampleGridpointHourly(windSeries, 'windSpeed', 'wmoUnit:km_h-1', kphToMph, instantsMs),
-      isDay: instantsMs.map((ms) => (isSunUp(latitude, longitude, new Date(ms)) ? 1 : 0)),
-      cloudCover: sampleGridpointHourly(props.skyCover, 'skyCover', 'wmoUnit:percent', identity, instantsMs),
-    };
-    const windChillF = sampleGridpointHourly(props.windChill, 'windChill', 'wmoUnit:degC', celsiusToFahrenheit, instantsMs);
+    let nwsSourced = false;
 
-    const peaks = pickDailyThermalPeaks(series, dates, DisplayThresholds.temperature.showHeatIndex);
-    const published = pickDailyPublishedWindChill(time, windChillF, dates);
-    for (const date of dates) {
-      const cold = published.get(date) ?? peaks.get(date)?.cold;
-      const heat = peaks.get(date)?.heat;
-      // Cold before heat: the current-conditions order.
-      const rendered = [cold ? coldLine(cold, prefs) : null, heat ? heatLine(heat, prefs) : null]
-        .filter((line): line is string => line !== null)
+    // HeatRisk: ungated, every shown date, the level holding at local noon (G162: the
+    // instant is built in the named zone). Past the series' end is null, no line (G210).
+    const heatRisk = new Map<string, string>();
+    for (const date of shownDates) {
+      const noon = DateTime.fromISO(date, { zone: timeZone }).set({ hour: 12 });
+      if (!noon.isValid) continue;
+      const level = heatRiskLevelAt(props.heatRisk, noon.toMillis());
+      if (level !== null) heatRisk.set(date, heatRiskLine(level));
+    }
+
+    // Frostbite and heat: gate dates only; no gated hours means no sampling (codex-R2).
+    const cold = new Map<string, string>();
+    const heat = new Map<string, string>();
+    const { instantsMs, time } = hoursOf(gateDates, timeZone);
+    if (instantsMs.length > 0) {
+      // An all-zero windSpeed series is the "not forecast" fill (G163, A4), not a calm week.
+      const windSeries = isAllZero(props.windSpeed) ? undefined : props.windSpeed;
+      const series: ThermalHourSeries = {
+        time,
+        temperatureF: sampleGridpointHourly(props.temperature, 'temperature', 'wmoUnit:degC', celsiusToFahrenheit, instantsMs),
+        relativeHumidity: sampleGridpointHourly(props.relativeHumidity, 'relativeHumidity', 'wmoUnit:percent', identity, instantsMs),
+        windMph: sampleGridpointHourly(windSeries, 'windSpeed', 'wmoUnit:km_h-1', kphToMph, instantsMs),
+        isDay: instantsMs.map((ms) => (isSunUp(latitude, longitude, new Date(ms)) ? 1 : 0)),
+        cloudCover: sampleGridpointHourly(props.skyCover, 'skyCover', 'wmoUnit:percent', identity, instantsMs),
+      };
+      const windChillF = sampleGridpointHourly(props.windChill, 'windChill', 'wmoUnit:degC', celsiusToFahrenheit, instantsMs);
+
+      const peaks = pickDailyThermalPeaks(series, gateDates, DisplayThresholds.temperature.showHeatIndex);
+      const published = pickDailyPublishedWindChill(time, windChillF, gateDates);
+
+      // Published WBGT only on dates passing the heat gate (codex-R1), sampled on its own
+      // uom (G163: a wrong one warns once and every sample is null).
+      const heatDates = noaaHeatGateDates(gatePeriods, timeZone);
+      const publishedWbgt =
+        heatDates.length > 0
+          ? pickDailyPublishedWbgt(
+              time,
+              sampleGridpointHourly(
+                props.wetBulbGlobeTemperature,
+                'wetBulbGlobeTemperature',
+                'wmoUnit:degC',
+                celsiusToFahrenheit,
+                instantsMs
+              ),
+              heatDates
+            )
+          : new Map<string, DailyPublishedWbgt>();
+
+      for (const date of gateDates) {
+        const coldPeak = published.get(date) ?? peaks.get(date)?.cold;
+        const coldText = coldPeak ? coldLine(coldPeak, prefs) : null;
+        if (coldText !== null) cold.set(date, coldText);
+
+        // The interval holding the peak, read at that sample's own instant (codex-R3,
+        // G182: a repeated fall-back hour has two instants under one key).
+        const pub = publishedWbgt.get(date);
+        const instant = pub ? instantsMs[pub.sampleIndex] : undefined;
+        const span = instant === undefined ? null : intervalSpanMsAt(props.wetBulbGlobeTemperature, instant);
+        let heatText: string | null;
+        if (pub && span !== null && span <= NWS_WBGT_MAX_INTERVAL_MS) {
+          // Published wins where usable, even when it renders nothing (decision 4).
+          heatText = publishedHeatLine(pub, prefs);
+          if (heatText !== null) nwsSourced = true;
+        } else {
+          const heatPeak = peaks.get(date)?.heat;
+          heatText = heatPeak ? heatLine(heatPeak, prefs) : null;
+        }
+        if (heatText !== null) heat.set(date, heatText);
+      }
+    }
+    if (heatRisk.size > 0) nwsSourced = true;
+
+    // Sorted union (decision 8); with no HeatRisk line this is the gate dates' order.
+    const keys = [...new Set([...gateDates, ...heatRisk.keys()])].sort();
+    for (const date of keys) {
+      // Cold, then HeatRisk, then heat.
+      const rendered = [cold.get(date), heatRisk.get(date), heat.get(date)]
+        .filter((line): line is string => line !== undefined)
         .map((line) => `${line}\n`)
         .join('');
       if (rendered) lines.set(date, rendered);
     }
+    if (nwsSourced && lines.size > 0) NWS_SOURCED.add(lines);
     return lines;
   } catch (error) {
     logger.warn('Forecast thermal-stress lines failed; omitted', {
@@ -323,7 +451,9 @@ export async function resolveNoaaForecastThermalStress(
  */
 export function renderThermalStressByDay(lines: Map<string, string>, timeZone: string | undefined): string {
   if (lines.size === 0) return '';
-  let output = `**Heat and cold stress by day (estimates):**\n`;
+  let output = NWS_SOURCED.has(lines)
+    ? `**Heat and cold stress by day:**\n`
+    : `**Heat and cold stress by day (estimates):**\n`;
   for (const [date, text] of lines) {
     const label = DateTime.fromISO(date, { zone: timeZone }).toLocaleString({
       weekday: 'long',

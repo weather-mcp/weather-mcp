@@ -8965,6 +8965,25 @@ Belgium) and turns four cases red under the mutation (`fcd18029`).
 
 **Status:** active. Related: [G10], [G65].
 
+## G215 — A per-day pick keyed by local wall-clock time cannot find its own sample again on a fall-back day
+
+**Trigger:** a picker that returns a day's winning sample by its local `time` string, and a caller that then reads a
+parallel array (an instant, an interval span) for that sample.
+
+**Rule:** return the winning sample's index with it, and read every parallel array through that index. Never
+recover the sample by searching for its time key.
+
+**Why:** on a fall-back day two samples carry the same local wall-clock hour (two 01:00 entries). A search by key
+finds the first, so an interval or instant check can run against the wrong sample.
+
+**Evidence:** 2026-12-04, nws-heatrisk-published-wbgt plan review codex-R3. `pickDailyPublishedWbgt` returns
+`sampleIndex` (`14e9987a`); the NOAA resolver reads `instantsMs[pub.sampleIndex]` for the 24 h interval guard
+(`28ca0ad4`); `tests/unit/published-wbgt-pick.test.ts` holds two samples on one 01:00 key.
+
+**Verify:** `grep -n "sampleIndex" src/utils/thermalStress.ts src/handlers/forecastThermalStress.ts`.
+
+**Status:** active. Related: [G163].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

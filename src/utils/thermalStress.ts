@@ -11,7 +11,10 @@
  *
  * Also exports the forecast-side pieces: `pickDailyThermalPeaks` (the per-day
  * heat and cold peak over an hourly series), `pickDailyPublishedWindChill`
- * (the per-day lowest published wind chill, no computation) and the two day gates
+ * (the per-day lowest published wind chill, no computation),
+ * `pickDailyPublishedWbgt` (the per-day highest published WBGT, with the winning
+ * sample's index; `NWS_WBGT_MAX_INTERVAL_MS` bounds how long a published
+ * interval may be before it stops standing for a daily peak) and the two day gates
  * `FORECAST_HEAT_DAY_GATE_F` / `FORECAST_COLD_DAY_GATE_F`.
  */
 import { finiteOrNull } from './finiteSample.js';
@@ -339,6 +342,41 @@ export function pickDailyPublishedWindChill(
     const cur = out.get(date);
     if (cur === undefined || v < cur.effectiveF) {
       out.set(date, { time: t, effectiveF: v, basis: 'windChill' });
+    }
+  }
+  return out;
+}
+
+/** Longest gridpoint WBGT interval (ms) that may stand for one day's peak hour. */
+export const NWS_WBGT_MAX_INTERVAL_MS = 24 * 3_600_000;
+
+export interface DailyPublishedWbgt { time: string; wbgtF: number; sampleIndex: number }
+
+/**
+ * Per wanted local date, the hour with the highest published WBGT (NWS
+ * gridpoint `wetBulbGlobeTemperature`, already in F). Ties go to the earliest
+ * hour. Raw values: no rounding, no banding. `sampleIndex` is the winning
+ * sample's position in the input arrays, so a caller can read its own parallel
+ * arrays (two samples can share one wall-clock `time` on a fall-back day).
+ * A date with no usable hour has no entry.
+ */
+export function pickDailyPublishedWbgt(
+  time: readonly string[],
+  wbgtF: readonly (number | null)[],
+  dates: readonly string[]
+): Map<string, DailyPublishedWbgt> {
+  const wanted = new Set(dates);
+  const out = new Map<string, DailyPublishedWbgt>();
+  for (let i = 0; i < time.length; i++) {
+    const t = time[i];
+    if (typeof t !== 'string') continue;
+    const date = t.slice(0, 10);
+    if (!wanted.has(date)) continue;
+    const v = wbgtF[i];
+    if (!usable(v)) continue;
+    const cur = out.get(date);
+    if (cur === undefined || v > cur.wbgtF) {
+      out.set(date, { time: t, wbgtF: v, sampleIndex: i });
     }
   }
   return out;

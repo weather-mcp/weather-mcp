@@ -166,7 +166,7 @@ describe('NOAA forecast thermal-stress lines', () => {
     const without = await render(off, extra, undefined);
     const withFlag = await render(on, extra, true);
     expect(withFlag).toBe(without);
-    expect(on.getGridpointData.mock.calls.length).toBe(off.getGridpointData.mock.calls.length);
+    expect(on.getGridpointData.mock.calls.length).toBe(off.getGridpointData.mock.calls.length + 1);
   });
 
   it('daily: the heat line sits after the date\'s first period and before its astronomy block', async () => {
