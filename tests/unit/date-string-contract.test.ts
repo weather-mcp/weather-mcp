@@ -11,13 +11,20 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 
-const ACCEPTED = ['2024-02-29', '2024-07-04', '1940-01-01', '2000-02-29', '2024-12-31'];
+const ACCEPTED = [
+  '2024-02-29',
+  '2024-07-04',
+  '1940-01-01',
+  '2000-02-29',
+  '2024-12-31',
+  '0099-01-01',
+  '0100-01-01',
+  '0999-12-31',
+  '0001-01-01',
+  '0000-01-01',
+];
 
-const REFUSED = [
-  '2023-02-29',
-  '2024-02-30',
-  '2024-04-31',
-  '1900-02-29',
+const REFUSED_FORMAT = [
   'March 7',
   '1',
   '12/25/2024',
@@ -26,13 +33,17 @@ const REFUSED = [
   ' 2024-07-04',
   '2024-07-04 ',
   '2024-07-04\n',
-  '0099-01-01',
-  '0100-01-01',
-  '0999-12-31',
+  '',
+];
+
+const REFUSED_CALENDAR = [
+  '2023-02-29',
+  '2024-02-30',
+  '2024-04-31',
+  '1900-02-29',
   '2024-13-01',
   '2024-00-10',
   '2024-01-00',
-  '',
 ];
 
 const ZONES: Array<string | undefined> = [undefined, 'UTC', 'America/New_York', 'Pacific/Auckland'];
@@ -70,11 +81,20 @@ describe('validateDateString: calendar dates only', () => {
         });
       }
 
-      for (const value of REFUSED) {
+      for (const value of REFUSED_FORMAT) {
         it(`refuses ${JSON.stringify(value)} and names the form`, () => {
           if (zone !== undefined) process.env.TZ = zone;
           expect(() => validateDateString(value, 'start_date')).toThrow(
             /Invalid start_date: "[\s\S]*" is not a valid date format; use YYYY-MM-DD \(for example 2024-07-04\)\./
+          );
+        });
+      }
+
+      for (const value of REFUSED_CALENDAR) {
+        it(`refuses ${JSON.stringify(value)} and names the calendar`, () => {
+          if (zone !== undefined) process.env.TZ = zone;
+          expect(() => validateDateString(value, 'start_date')).toThrow(
+            /Invalid start_date: "[\s\S]*" is not a valid YYYY-MM-DD calendar date\./
           );
         });
       }
@@ -104,7 +124,7 @@ describe('get_historical_weather: a bad calendar date reaches no service', () =>
         locationStore as unknown as LocationStore,
         geocoding as unknown as GeocodingService
       )
-    ).rejects.toThrow(/use YYYY-MM-DD/);
+    ).rejects.toThrow(/is not a valid YYYY-MM-DD calendar date\./);
 
     expect(noaa.getHistoricalObservations).not.toHaveBeenCalled();
     expect(openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
@@ -139,7 +159,7 @@ describe('get_historical_weather: a bad date is refused before any location look
       ]);
       const args = { city_name: 'Paris', start_date: '2024-03-01', end_date: '2024-03-05', [field]: '2024-02-30' };
       await expect(run(spies, geocode, args)).rejects.toThrow(
-        `Invalid ${field}: "2024-02-30" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).`
+        `Invalid ${field}: "2024-02-30" is not a valid YYYY-MM-DD calendar date.`
       );
       expect(geocode).not.toHaveBeenCalled();
       expect(spies.noaa.getHistoricalObservations).not.toHaveBeenCalled();
@@ -154,7 +174,7 @@ describe('get_historical_weather: a bad date is refused before any location look
     });
     await expect(
       run(spies, geocode, { city_name: 'Paris', start_date: '2024-02-30', end_date: '2024-03-05' })
-    ).rejects.toThrow(/Invalid start_date: "2024-02-30" is not a valid date format/);
+    ).rejects.toThrow(/Invalid start_date: "2024-02-30" is not a valid YYYY-MM-DD calendar date/);
     expect(geocode).not.toHaveBeenCalled();
   });
 });

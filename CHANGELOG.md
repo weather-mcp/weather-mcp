@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`get_historical_weather` refuses a range it cannot answer, and says why.** A range longer than 366 days, both dates included, was sent to Open-Meteo. A multi-year range could render megabytes of text and used up the archive's rate budget. It is now refused before any request, with a message that asks for one call per year. A start before 1940-01-01 was sent to Open-Meteo and came back as `Open-Meteo API Error`, and a year below 1000 was called a format error. Both now say the date is before 1940-01-01, the earliest date the tool covers. A date in `YYYY-MM-DD` form that names no real day, such as `2024-02-30`, now says "not a valid YYYY-MM-DD calendar date" instead of calling the format wrong. Every date is checked before a `city_name` is looked up, so a bad date costs no geocoder lookup and a geocoder failure cannot hide it. (`src/utils/validation.ts`, `src/config/displayThresholds.ts`, `src/handlers/historicalWeatherHandler.ts`, `src/server/weatherServer.ts`)
+
 ## [1.61.1] - 2026-12-04
 
 A fix-only release. Errors are now clearer. A refused input value is quoted as you sent it, never reworded as a network failure. A national CAP feed that cannot be read names its publisher. A G-AIRMET answer read early in a new cycle keeps the sentence that says so. `get_weather_summary` also stops asking NOAA for alerts at points the country lookup places in another country.

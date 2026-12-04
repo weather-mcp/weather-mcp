@@ -179,8 +179,8 @@ describe('Validation Utilities', () => {
 
     it('should reject invalid date strings', () => {
       expect(() => validateDateString('not-a-date', 'test')).toThrow('not a valid date format');
-      expect(() => validateDateString('2024-13-01', 'test')).toThrow('not a valid date format');
-      expect(() => validateDateString('2024-01-32', 'test')).toThrow('not a valid date format');
+      expect(() => validateDateString('2024-13-01', 'test')).toThrow('not a valid YYYY-MM-DD calendar date');
+      expect(() => validateDateString('2024-01-32', 'test')).toThrow('not a valid YYYY-MM-DD calendar date');
     });
 
     it('should reject non-string values', () => {

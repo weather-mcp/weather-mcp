@@ -500,11 +500,11 @@ export const TOOL_DEFINITIONS = {
         ...LOCATION_SCHEMA_PROPERTIES,
         start_date: {
           type: 'string' as const,
-          description: 'Start date (YYYY-MM-DD)',
+          description: 'Start date (YYYY-MM-DD), 1940-01-01 or later',
         },
         end_date: {
           type: 'string' as const,
-          description: 'End date (YYYY-MM-DD)',
+          description: 'End date (YYYY-MM-DD); the range is at most 366 days, both dates included',
         },
         limit: {
           type: 'number' as const,

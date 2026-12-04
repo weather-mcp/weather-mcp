@@ -8920,6 +8920,29 @@ instant, so it carries the placement's own trust limit (`GAIRMET_PLACEMENT_MAX_A
 
 **Status:** active. Related: [G11].
 
+## G213 — "No request was made" read from stderr passes vacuously, because most clients log no request start
+
+**Trigger:** a live read or test-drive row that claims a refusal (or any early exit) made no upstream request, and
+reads that claim from the server's stderr at `LOG_LEVEL=0`.
+
+**Rule:** do not count the absence of a log line as the absence of a request until the same probe shows the line on
+an accepted call. The Open-Meteo archive path (`makeRequest`, `src/services/openmeteo.ts`) logs nothing when a
+request starts; only a 400 warns. Use a request marker that every outbound HTTP request fires: a `--import` preload
+in the child that subscribes to `diagnostics_channel` `http.client.request.start` and writes the host to stderr. It
+fires for axios's native https transport. Show the marker on an accepted call first (the positive control), then
+count its absence.
+
+**Why:** a missing line proves nothing when the line never prints. A refusal that still reached the upstream would
+pass such a check.
+
+**Evidence:** 2026-12-04, historical-date-range-limits plan review codex-R2 found the vacuous check; T4 (`0f3eb3d`)
+used the preload: base `1939-12-31` showed `GET archive-api.open-meteo.com`, the branch showed none.
+
+**Verify:** run any accepted `get_historical_weather` call with the preload and confirm one `GET
+archive-api.open-meteo.com` marker; at `LOG_LEVEL=0` without it, confirm no archive request line appears.
+
+**Status:** active. Related: [G10], [G11].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

@@ -1433,15 +1433,45 @@ Invalid source "nooa". Valid sources for get_forecast: auto, noaa, openmeteo.
 
 Send one of the listed values, or leave `source` out for `auto`.
 
-**Date not `YYYY-MM-DD`.** `get_historical_weather` takes a calendar date only. A datetime, any
-other form, and an impossible date such as `2024-02-30` are refused:
+**Date not `YYYY-MM-DD`.** `get_historical_weather` takes a calendar date only. A datetime and
+any other form are refused:
 
 ```
-Invalid start_date: "2024-02-30" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).
+Invalid start_date: "2024-07-04T00:00:00Z" is not a valid date format; use YYYY-MM-DD (for example 2024-07-04).
 ```
 
 Send `YYYY-MM-DD`. Drop the time part of a datetime. The same message names `end_date` when that
 is the field at fault.
+
+**Date that is not on the calendar.** A date in `YYYY-MM-DD` form that names no real day, such as
+`2024-02-30` or `2024-13-01`, is refused:
+
+```
+Invalid start_date: "2024-02-30" is not a valid YYYY-MM-DD calendar date.
+```
+
+Check the day and the month. The same message names `end_date` when that is the field at fault.
+
+**Start before 1940.** The archive starts on 1940-01-01. An earlier `start_date`, in any year, is
+refused before any request is sent:
+
+```
+Invalid start_date: "1939-12-31" is before 1940-01-01, the earliest date get_historical_weather covers.
+```
+
+Start on 1940-01-01 or later.
+
+**Range longer than 366 days.** One call returns at most 366 days, both dates included. A longer
+range is refused before any request is sent:
+
+```
+Invalid date range: 2023-01-01 to 2024-01-02 is 367 days; get_historical_weather returns at most 366 days per call. Split the range into calls of a year or less.
+```
+
+Send one call per year, or per shorter period.
+
+Every date refusal above, and the order and future-date refusals, is made before the location is
+looked up. A `city_name` request with a bad date therefore costs no geocoder lookup.
 
 **Partial or non-numeric coordinates.** `latitude` and `longitude` must both be JSON numbers. One
 without the other, or a quoted number, is refused. The server does not fall back to `location_name`,

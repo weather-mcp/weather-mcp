@@ -660,8 +660,8 @@ Get historical weather observations for a location.
 - `longitude` (required*): Longitude coordinate (-180 to 180)
 - `location_name` (optional): Name of a saved location — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `start_date` (required): Start date, `YYYY-MM-DD` only, and a real calendar date. A datetime (`2024-07-04T00:00:00Z`), any other form, and an impossible date such as `2024-02-30` are refused
-- `end_date` (required): End date, `YYYY-MM-DD` only, and a real calendar date, with the same refusals as `start_date`
+- `start_date` (required): Start date, `YYYY-MM-DD` only, and a real calendar date. A datetime (`2024-07-04T00:00:00Z`), any other form, and an impossible date such as `2024-02-30` are refused. 1940-01-01 or later; an earlier date is refused with the reason
+- `end_date` (required): End date, `YYYY-MM-DD` only, and a real calendar date, with the same refusals as `start_date`. The range is at most 366 days, both dates included; split a longer period into calls of a year or less
 - `limit` (optional): Max hourly observations to return (1-744, default: 168; 744 = the full 31-day hourly window). Applies to hourly output only — daily-granularity output for ranges over 31 days always shows the full range.
 - `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
 
@@ -686,7 +686,7 @@ The server automatically chooses the best data source based on your date range:
 - **Older than 7 days**: Uses Open-Meteo Historical Weather API
   - ✓ No API token required
   - ✓ Global coverage (worldwide)
-  - ✓ Historical data from 1940 to present
+  - ✓ Historical data from 1940-01-01 to present
   - ✓ Hourly data for ranges up to 31 days
   - ✓ Daily summaries for longer periods
   - ✓ Includes: temperature, precipitation, wind, humidity, pressure, cloud cover
@@ -738,7 +738,7 @@ Date range: 2020-01-01 to 2020-12-31
 **Troubleshooting:**
 If you get "No historical data available":
 - For recent dates (last 7 days): Ensure you're using US coordinates
-- For older dates: Data should be available globally back to 1940
+- For older dates: Data should be available globally from 1940-01-01
 - Note: Most recent data has a 5-day delay
 - Very recent dates (last 5 days) may not be available in archival data yet
 

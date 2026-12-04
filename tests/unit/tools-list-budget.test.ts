@@ -218,6 +218,17 @@ describe('tools/list guidance lock (full payload)', () => {
     const count = countOccurrences(FULL_PAYLOAD, phrase);
     expect(count, `expected exactly ${expected} occurrence(s) of ${JSON.stringify(phrase)}, found ${count}`).toBe(expected);
   });
+
+  // The date limits are published at discovery on the two historical date parameters.
+  it.each([
+    ['start_date', '1940-01-01'],
+    ['end_date', '366 days'],
+    ['end_date', 'both dates included'],
+  ])('get_historical_weather %s description contains %j', (param, phrase) => {
+    const description = DEFS.get_historical_weather.inputSchema.properties?.[param]?.description ?? '';
+    expect(description).toContain(phrase);
+    expect(countOccurrences(FULL_PAYLOAD, phrase)).toBeGreaterThanOrEqual(1);
+  });
 });
 
 // -----------------------------------------------------------------------

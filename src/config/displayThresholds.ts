@@ -161,6 +161,12 @@ export const ApiConstants = {
    * Maximum date range for hourly historical data (in days)
    */
   maxHourlyHistoricalDays: 31,
+
+  /** Earliest get_historical_weather start date: the first day of the Open-Meteo archive (ERA5) */
+  historicalEarliestDate: '1940-01-01',
+
+  /** Most days (both ends included) one get_historical_weather call returns: one leap year rendered 70 KB */
+  historicalMaxSpanDays: 366,
 } as const;
 
 /**
