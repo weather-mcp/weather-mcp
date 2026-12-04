@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.61.3] - 2026-12-04
+
+A fix-only release for `get_river_conditions`. Its tool schema declared one 50 km search radius default, but the Great Britain and Canada paths default to 25 km. A client that fills in declared defaults therefore searched twice the intended area outside the US. The schema now declares no single default, so each path applies its own.
+
 ### Fixed
 
 - **`get_river_conditions` no longer declares a single 50 km radius default.** The tool's schema said `radius` defaults to 50, but only the US gauge path does; Great Britain and Canada default to 25 km. A client that fills in declared defaults sent 50, so a Great Britain or Canada request searched twice the radius and listed more gauges than asked for. The schema now declares no default and its description lists all three. A call with or without `radius` is answered as before. (`src/server/weatherServer.ts`)
@@ -3294,7 +3298,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.3...HEAD
+[1.61.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.2...v1.61.3
 [1.61.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.1...v1.61.2
 [1.61.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.0...v1.61.1
 [1.61.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.5...v1.61.0
