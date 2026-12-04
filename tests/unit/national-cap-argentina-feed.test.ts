@@ -39,7 +39,7 @@ import type { NationalCapFeed } from '../../src/types/cap.js';
  * the `xml-stylesheet` prolog line, the default and the `cap:` prefixed root, the `es-AR` language, the
  * empty `areaDesc` and the pubDate form (RFC 822, GMT) are the live
  * ones. Synthetic: the `expires` of the active documents (the live ones had lapsed by the probe
- * instant, so they are moved past it), the accented letters (the live documents send them as `&#xE1;`-style numeric character references, which the shared parser leaves undecoded; the fixture uses the letters, as the Mexico and Brazil fixtures do), the Update chain (the live feed's Updates reference identifiers
+ * instant, so they are moved past it), the accented letters (the live documents send them as `&#xE1;`-style numeric character references; the shared fixture uses the letters, as the Mexico and Brazil fixtures do, and one row below sends the live reference form, which the shared parser decodes), the Update chain (the live feed's Updates reference identifiers
  * outside the index) and each ring (cut to a closed 5-point ring). The expired item keeps its live
  * `expires`. Boundaries are literals, never imported constants (G160).
  */
@@ -250,6 +250,30 @@ describe('Argentina national CAP feed (the shipped SMN map entry)', () => {
       const heat = result.warnings.find(w => w.event?.startsWith('TEMPERATURAS'));
       expect(heat?.polygons).toHaveLength(2);
       expect(heat?.areaDesc).toContain('Alto Rio Senguer y alrededores');
+    });
+
+    it('the live numeric-reference form (&#xE1;) decodes to the Spanish text', async () => {
+      const live = doc({
+        id: 'urn:oid:2.49.0.1.32.0.2026.12.03.09.07.29',
+        sent: '2026-12-03T09:07:29-03:00',
+        event: 'Viento',
+        expires: '2026-12-05T08:59:59-03:00',
+        description: 'El &#xE1;rea ser&#xE1; afectada por tormentas fuertes.',
+        instruction: 'Evit&#xE1; salir. Alejate de zonas inundables.',
+        lat: -40
+      });
+      const body = index(item({ title: 'Viento', link: URL_ALERT_B, pubDate: 'Fri, 04 Dec 2026 07:00:02 GMT' }));
+      mockGet.mockImplementation((url: string) => {
+        if (url === INDEX_URL) {
+          return ok(body);
+        }
+        return url === URL_ALERT_B ? ok(live) : Promise.reject(new Error('unexpected URL'));
+      });
+      const result = await serviceFor().getWarnings('ar');
+
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0].description).toBe('El área será afectada por tormentas fuertes.');
+      expect(result.warnings[0].instruction).toBe('Evitá salir. Alejate de zonas inundables.');
     });
 
     it('requests all five documents once; the heat one over https only', async () => {

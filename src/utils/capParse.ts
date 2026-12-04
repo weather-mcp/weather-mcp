@@ -29,6 +29,10 @@
  * - An HTTP 200 HTML error page is a *shape* failure, not a DOCTYPE failure —
  *   it gets its own message so a caller doesn't have to pattern-match on the
  *   word "DOCTYPE" to recognise "this wasn't even trying to be CAP".
+ * - `processEntities: true` alone leaves numeric character references raw
+ *   (`&#xE1;` stays `&#xE1;`), which XML requires decoded; SMN Argentina
+ *   sends every accented letter that way. The parser's decoder is replaced
+ *   by `decodeXmlReferences` (verified 2026-12-04 against 5.12.1).
  *
  * SACHET's HTML index (`parseSachetHtmlIndex`), probed 2026-12-03: SACHET's India index URL
  * (`…/rss/rss_india.xml`) began answering `200 text/html` with the server-side rendering of its
@@ -86,6 +90,70 @@ const ARRAY_TAGS = new Set([
   'responseType'
 ]);
 
+/** XML's five predefined entities: the only names a document without a DOCTYPE can use (guard 4 refuses one). */
+const XML_PREDEFINED_ENTITIES: Readonly<Record<string, string>> = {
+  lt: '<',
+  gt: '>',
+  amp: '&',
+  quot: '"',
+  apos: "'"
+};
+
+/** One XML reference: decimal or hex (`x` either case) character reference, or a predefined entity. */
+const XML_REFERENCE = /&(?:#([0-9]+)|#[xX]([0-9A-Fa-f]+)|(lt|gt|amp|quot|apos));/g;
+
+/** XML 1.0's `Char` production: the only code points a character reference may name. */
+function isXmlChar(codePoint: number): boolean {
+  return (
+    codePoint === 0x9 ||
+    codePoint === 0xa ||
+    codePoint === 0xd ||
+    (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
+    (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
+    (codePoint >= 0x10000 && codePoint <= 0x10ffff)
+  );
+}
+
+/**
+ * Decode the references in one parsed text or attribute value, in a single left-to-right pass.
+ *
+ * fast-xml-parser's own decoder decodes only the predefined entities unless `htmlEntities` is
+ * set, and that option also decodes HTML-only names (`&nbsp;`, `&copy;`) that XML does not
+ * define. SMN Argentina sends every accented letter as a numeric reference (`&#xE1;`), so this
+ * decoder replaces the parser's. It runs where the parser's ran, on text and attribute values
+ * and never on CDATA, so it sees `&amp;#225;` and not `&#225;`; the single pass turns that into
+ * the text `&#225;` and never decodes it a second time. A `tagValueProcessor` cannot do this:
+ * it runs after the parser's decoder, when both forms already read `&#225;`. A reference to a
+ * code point outside `Char` (zero, a surrogate, past U+10FFFF, a C0 control other than tab,
+ * LF and CR) stays literal text; so does any other `&` sequence. A decoded control or bidi
+ * character is left to the render guards (`singleLineText`, `fenceRawText`).
+ */
+function decodeXmlReferences(text: string): string {
+  return text.replace(
+    XML_REFERENCE,
+    (reference: string, decimal: string | undefined, hex: string | undefined, name: string | undefined) => {
+      if (name !== undefined) {
+        return XML_PREDEFINED_ENTITIES[name] ?? reference;
+      }
+      const codePoint = decimal !== undefined ? Number.parseInt(decimal, 10) : Number.parseInt(hex ?? '', 16);
+      return Number.isSafeInteger(codePoint) && isXmlChar(codePoint) ? String.fromCodePoint(codePoint) : reference;
+    }
+  );
+}
+
+/**
+ * The parser's entity decoder, replaced by `decodeXmlReferences`. The entity hooks are no-ops:
+ * guard 4 refuses every DOCTYPE, so a document can declare no entity, and one that reached the
+ * parser would stay literal rather than expand.
+ */
+const XML_REFERENCE_DECODER = {
+  setExternalEntities: (): void => undefined,
+  addInputEntities: (): void => undefined,
+  reset: (): void => undefined,
+  setXmlVersion: (): void => undefined,
+  decode: decodeXmlReferences
+};
+
 /** One `XMLParser`, configured once at module scope — see the file header for why each option is set. */
 const parser = new XMLParser({
   removeNSPrefix: true,
@@ -95,6 +163,7 @@ const parser = new XMLParser({
   parseAttributeValue: false,
   trimValues: true,
   processEntities: true,
+  entityDecoder: XML_REFERENCE_DECODER,
   isArray: (name: string) => ARRAY_TAGS.has(name)
 });
 
