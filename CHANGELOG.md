@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Indonesia alerts no longer mistake a broken BMKG index for "no active warnings".** An index that carries an error element, or a channel with no warnings that lacks BMKG's own title and link, now answers with the unexpected-shape error in `get_alerts` (and "alerts (unavailable)" in `get_weather_summary`), never an all-clear. An entry that cannot be read is counted in the "could not be loaded" note. A normal BMKG index renders as before. The Philippines and India keep their current rule until their quiet feeds can be observed.
+- **Indonesia alerts no longer mistake a broken BMKG index for "no active warnings".** An index with an error element in its channel, or a channel with no warnings that lacks BMKG's own title and link, now answers with the unexpected-shape error in `get_alerts` (and "alerts (unavailable)" in `get_weather_summary`), never an all-clear. An entry that cannot be read is counted in the "could not be loaded" note. A normal BMKG index renders as before. The Philippines and India keep their current rule until their quiet feeds can be observed.
 
 ## [1.60.2] - 2026-12-03
 
