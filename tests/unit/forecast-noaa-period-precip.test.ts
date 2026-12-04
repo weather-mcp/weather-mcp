@@ -319,3 +319,42 @@ describe('NOAA daily period precipitation amount', () => {
     expect(lineCount(text)).toBe(3);
   });
 });
+
+describe('NOAA severe section: a present series with non-array values (codex-B1)', () => {
+  const SEVERE_HEADING = 'Severe Weather Probabilities';
+
+  it('10. probabilityOfThunder { values: {} } renders the unavailable note once, no section', async () => {
+    const grid = gridpoint({ probabilityOfThunder: { uom: 'wmoUnit:percent', values: {} } });
+    const noaa = fakeNoaa(periods(2), () => Promise.resolve(grid));
+    const text = await render(noaa, { include_severe_weather: true });
+    expect(text).toContain(NOAA_FOOTER);
+    expect(text.split(SEVERE_NOTE)).toHaveLength(2);
+    expect(text).not.toContain(SEVERE_HEADING);
+    expect(noaa.getGridpointData).toHaveBeenCalledTimes(1);
+  });
+
+  it('10b. probabilityOfThunder { values: [] } is no data: no note, no section', async () => {
+    const grid = gridpoint({ probabilityOfThunder: { uom: 'wmoUnit:percent', values: [] } });
+    const noaa = fakeNoaa(periods(2), () => Promise.resolve(grid));
+    const text = await render(noaa, { include_severe_weather: true });
+    expect(text).toContain(NOAA_FOOTER);
+    expect(text).not.toContain(SEVERE_NOTE);
+    expect(text).not.toContain(SEVERE_HEADING);
+  });
+
+  it('10c. the last series the formatter reads (lightningActivityLevel) with a string values also notes', async () => {
+    const grid = gridpoint({ lightningActivityLevel: { values: 'x' } });
+    const noaa = fakeNoaa(periods(2), () => Promise.resolve(grid));
+    const text = await render(noaa, { include_severe_weather: true });
+    expect(text.split(SEVERE_NOTE)).toHaveLength(2);
+    expect(text).not.toContain(SEVERE_HEADING);
+  });
+
+  it('10d. a non-array values on a series the formatter does not read changes nothing', async () => {
+    const grid = gridpoint({ potentialOf15mphWinds: { values: {} } });
+    const noaa = fakeNoaa(periods(2), () => Promise.resolve(grid));
+    const text = await render(noaa, { include_severe_weather: true });
+    expect(text).not.toContain(SEVERE_NOTE);
+    expect(text).not.toContain(SEVERE_HEADING);
+  });
+});

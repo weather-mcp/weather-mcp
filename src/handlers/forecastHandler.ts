@@ -246,6 +246,37 @@ function getMaxProbabilityFromSeries(series: GridpointDataSeries | undefined, ho
 }
 
 /**
+ * Every gridpoint series formatSevereWeather reads. Keep in step with it.
+ */
+const SEVERE_SERIES_KEYS = [
+  'probabilityOfThunder',
+  'potentialOf60mphWindGusts',
+  'potentialOf50mphWindGusts',
+  'potentialOf40mphWindGusts',
+  'potentialOf30mphWindGusts',
+  'probabilityOfTropicalStormWinds',
+  'probabilityOfHurricaneWinds',
+  'lightningActivityLevel'
+] as const satisfies ReadonlyArray<keyof GridpointProperties>;
+
+/**
+ * True when a severe series is present with `values` that is not an array.
+ * The shared reader reads that as no data; the severe section treats it as a
+ * failed read, so it keeps its unavailable note (codex-B1). Absent, null and
+ * empty-array values stay "no data".
+ */
+function hasMalformedSevereSeries(properties: GridpointProperties): boolean {
+  return SEVERE_SERIES_KEYS.some((key) => {
+    const series: unknown = properties[key];
+    if (typeof series !== 'object' || series === null) {
+      return false;
+    }
+    const values = (series as { values?: unknown }).values;
+    return values !== undefined && values !== null && !Array.isArray(values);
+  });
+}
+
+/**
  * Format severe weather probabilities for display
  */
 function formatSevereWeather(properties: GridpointProperties): string | null {
@@ -1216,7 +1247,11 @@ async function formatNOAAForecast(
     let severeFailed = !gridpointRead.ok;
     if (gridpointRead.ok) {
       try {
-        severeWeatherSection = formatSevereWeather(gridpointRead.data.properties);
+        if (hasMalformedSevereSeries(gridpointRead.data.properties)) {
+          severeFailed = true;
+        } else {
+          severeWeatherSection = formatSevereWeather(gridpointRead.data.properties);
+        }
       } catch {
         severeFailed = true;
       }
