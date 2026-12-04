@@ -824,7 +824,7 @@ describe('success-path log privacy', () => {
     it('nominatim reverse-country lines carry the full coordinates', async () => {
       await driveNominatim();
       const full = { lat: 47.618273, lon: -122.351946 };
-      expect(find('Nominatim reverse geocoding request')[0].metadata).toEqual(full);
+      expect(find('Nominatim reverse geocoding request')[0].metadata).toEqual({ lat: 47.6183, lon: -122.3519 });
       expect(find('Nominatim reverse-country cache hit')[0].metadata).toEqual(full);
     });
 

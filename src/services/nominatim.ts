@@ -259,12 +259,12 @@ export class NominatimService {
    *   point has no resolvable country (e.g. open ocean).
    */
   async reverseCountry(latitude: number, longitude: number): Promise<string | null> {
-    // Round to ~1.1km so nearby repeat queries share one cache entry.
-    const cacheKey = Cache.generateKey(
-      'reverse-country',
-      latitude.toFixed(2),
-      longitude.toFixed(2)
-    );
+    // One point, rounded to 4 dp (~11 m), is the cache key, the single-flight key and the
+    // request, so the answer stored under a key is the answer for that key's own point,
+    // whoever asked first. `+ 0` folds -0 into 0: one key and one request value per point.
+    const lat = Number(latitude.toFixed(4)) + 0;
+    const lon = Number(longitude.toFixed(4)) + 0;
+    const cacheKey = Cache.generateKey('reverse-country', lat.toFixed(4), lon.toFixed(4));
 
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey);
@@ -279,7 +279,7 @@ export class NominatimService {
     return sharedPull(
       this.reverseInFlight,
       cacheKey,
-      () => Promise.resolve().then(() => this.fetchReverseCountry(latitude, longitude, cacheKey)),
+      () => Promise.resolve().then(() => this.fetchReverseCountry(lat, lon, cacheKey)),
       () => {
         // handleError's ECONNABORTED answer; a timeout logs nothing.
         throw new ServiceUnavailableError('Nominatim', budgetTimeoutError());
@@ -288,7 +288,8 @@ export class NominatimService {
   }
 
   /**
-   * The network half of `reverseCountry`, run once per in-flight key.
+   * The network half of `reverseCountry`, run once per in-flight key. It receives the
+   * 4 dp point `reverseCountry` keyed on, and sends and logs exactly that point.
    * @private
    */
   private async fetchReverseCountry(
