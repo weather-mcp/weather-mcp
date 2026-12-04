@@ -45,6 +45,10 @@ const BAARLE_NL: Point = { lat: 51.4390, lon: 4.9310 };
 const SYNTH_BE: Point = { lat: 51.4417, lon: 4.9256 };
 const SYNTH_NL: Point = { lat: 51.4421, lon: 4.9259 };
 
+// SYNTHETIC answers. One axis varies, the other is held: a key that drops either axis merges each pair.
+const LAT_ONLY: Point = { lat: 51.4390, lon: 4.9280 };
+const LON_ONLY: Point = { lat: 51.4380, lon: 4.9310 };
+
 /** Answers by the request's own params, so a test proves which point was sent. */
 const ANSWERS: Array<{ at: Point; code: string }> = [
   { at: BAARLE_BE, code: 'be' },
@@ -52,6 +56,8 @@ const ANSWERS: Array<{ at: Point; code: string }> = [
   { at: SYNTH_BE, code: 'be' },
   { at: SYNTH_NL, code: 'nl' },
   { at: { lat: 48.1372, lon: 11.5755 }, code: 'de' },
+  { at: LAT_ONLY, code: 'nl' },
+  { at: LON_ONLY, code: 'nl' },
   { at: { lat: 0, lon: 10 }, code: 'gq' }
 ];
 
@@ -136,6 +142,25 @@ describe('NominatimService.reverseCountry answers for the point asked', () => {
     expect(results).toEqual(['be', 'nl']);
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
+
+  for (const [label, other] of [['latitude', LAT_ONLY], ['longitude', LON_ONLY]] as const) {
+    it(`keys on the ${label}: two points that differ only there get two answers, in either order`, async () => {
+      const first = makeService();
+      expect(await first.reverseCountry(BAARLE_BE.lat, BAARLE_BE.lon)).toBe('be');
+      expect(await first.reverseCountry(other.lat, other.lon)).toBe('nl');
+      const second = makeService();
+      expect(await second.reverseCountry(other.lat, other.lon)).toBe('nl');
+      expect(await second.reverseCountry(BAARLE_BE.lat, BAARLE_BE.lon)).toBe('be');
+      const third = makeService();
+      expect(
+        await Promise.all([
+          third.reverseCountry(BAARLE_BE.lat, BAARLE_BE.lon),
+          third.reverseCountry(other.lat, other.lon)
+        ])
+      ).toEqual(['be', 'nl']);
+      expect(mockGet).toHaveBeenCalledTimes(6);
+    });
+  }
 
   it('folds signed zero: one request, sent as +0', async () => {
     const svc = makeService();
