@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.61.1] - 2026-12-04
+
+A fix-only release. Errors are now clearer. A refused input value is quoted as you sent it, never reworded as a network failure. A national CAP feed that cannot be read names its publisher. A G-AIRMET answer read early in a new cycle keeps the sentence that says so. `get_weather_summary` also stops asking NOAA for alerts at points the country lookup places in another country.
+
 ### Fixed
 
 - **A national CAP feed failure names the publisher.** When a national CAP alert feed (India, the Philippines, Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand, Brazil, Argentina) returned an index the server could not read, `get_alerts` said only "Alert feed index has an unexpected shape" (or an XML message about a "CAP document"), without saying which feed. It now names the publisher, for example "PAGASA-DOST alert feed index has an unexpected shape", and an oversized index reads as the same "response too large" message as an oversized download. (`src/services/nationalCap.ts`)
@@ -3278,7 +3282,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.1...HEAD
+[1.61.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.0...v1.61.1
 [1.61.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.5...v1.61.0
 [1.60.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.4...v1.60.5
 [1.60.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.3...v1.60.4
