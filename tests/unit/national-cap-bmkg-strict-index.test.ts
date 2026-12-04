@@ -32,7 +32,7 @@ import { logger } from '../../src/utils/logger.js';
 import type { NationalCapFeed, NationalCapResult } from '../../src/types/cap.js';
 
 const NOW_ISO = '2026-12-04T05:00:00Z';
-const SHAPE_ERROR = 'Alert feed index has an unexpected shape';
+const SHAPE_ERROR = `${NATIONAL_CAP_FEEDS.id.publisher} alert feed index has an unexpected shape`;
 const INDEX_URL = 'https://www.bmkg.go.id/alerts/nowcast/en';
 /** Longer than every limiter wait a row makes (index + 3 documents, 1 s apart); far below the 40 s refresh deadline. */
 const ADVANCE_MS = 10_000;

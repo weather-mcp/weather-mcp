@@ -359,7 +359,7 @@ describe('Argentina national CAP feed (the shipped SMN map entry)', () => {
 
     it('a channel <error> refuses the index with the generic shape message', async () => {
       route(index('', CHANNEL_HEAD + '<error>maintenance</error>\n'));
-      await expect(serviceFor().getWarnings('ar')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(serviceFor().getWarnings('ar')).rejects.toThrow('SMN Argentina alert feed index has an unexpected shape');
     });
 
     it('mutation row: without strictIndexShape the <error> envelope would not be refused', async () => {
@@ -375,7 +375,7 @@ describe('Argentina national CAP feed (the shipped SMN map entry)', () => {
         '<link>http://ssl.smn.gob.ar/CAP/AR.php</link>'
       );
       route(index('', head));
-      await expect(serviceFor().getWarnings('ar')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(serviceFor().getWarnings('ar')).rejects.toThrow('SMN Argentina alert feed index has an unexpected shape');
     });
 
     it('an HTML body throws', async () => {

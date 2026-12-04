@@ -289,7 +289,7 @@ describe('NationalCapService — SACHET HTML index through the real `in` feed', 
   describe('fail closed: no document request', () => {
     it('a non-SACHET HTML page rejects with the index shape error', async () => {
       indexBody = '<!DOCTYPE html><html><head><title>Maintenance</title></head><body><a href="/x">x</a></body></html>';
-      await expect(makeService().getWarnings('in')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(makeService().getWarnings('in')).rejects.toThrow('NDMA SACHET alert feed index has an unexpected shape');
       expect(calledUrls()).toEqual([INDEX_URL]);
     });
 
@@ -297,7 +297,7 @@ describe('NationalCapService — SACHET HTML index through the real `in` feed', 
       indexBody = withEntries('');
       expect(indexBody).toContain('CAP Integrated Alert System Warning Updates');
       expect(indexBody).not.toContain('FetchXMLFile');
-      await expect(makeService().getWarnings('in')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(makeService().getWarnings('in')).rejects.toThrow('NDMA SACHET alert feed index has an unexpected shape');
       expect(calledUrls()).toEqual([INDEX_URL]);
     });
 
@@ -308,13 +308,13 @@ describe('NationalCapService — SACHET HTML index through the real `in` feed', 
         '--></body></html>';
       expect(indexBody).toContain('CAP Integrated Alert System Warning Updates');
       expect(indexBody).toContain(`${DOC_PREFIX}1796347304308036`);
-      await expect(makeService().getWarnings('in')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(makeService().getWarnings('in')).rejects.toThrow('NDMA SACHET alert feed index has an unexpected shape');
       expect(calledUrls()).toEqual([INDEX_URL]);
     });
 
     it("an empty body ('', G111) goes the RSS way and rejects with today's XML message", async () => {
       indexBody = '';
-      await expect(makeService().getWarnings('in')).rejects.toThrow('CAP document is not well-formed XML');
+      await expect(makeService().getWarnings('in')).rejects.toThrow('NDMA SACHET alert feed index has an unexpected shape');
       expect(calledUrls()).toEqual([INDEX_URL]);
     });
 
@@ -324,7 +324,7 @@ describe('NationalCapService — SACHET HTML index through the real `in` feed', 
       const padding = ' '.repeat(2_000_001 - Buffer.byteLength(FIXTURE));
       indexBody = FIXTURE + padding;
       expect(Buffer.byteLength(indexBody)).toBe(2_000_001);
-      await expect(makeService().getWarnings('in')).rejects.toThrow('CAP document too large');
+      await expect(makeService().getWarnings('in')).rejects.toThrow('NDMA SACHET alert feed response too large');
       expect(calledUrls()).toEqual([INDEX_URL]);
     });
   });
@@ -332,7 +332,7 @@ describe('NationalCapService — SACHET HTML index through the real `in` feed', 
   it("without the field: the same feed fed the HTML fixture rejects with today's message", async () => {
     const withoutField: NationalCapFeed = { ...NATIONAL_CAP_FEEDS.in, htmlIndexFallback: undefined };
     await expect(makeService(withoutField).getWarnings('in')).rejects.toThrow(
-      'Alert feed returned an unexpected shape'
+      'NDMA SACHET alert feed index has an unexpected shape'
     );
     expect(calledUrls()).toEqual([INDEX_URL]);
   });

@@ -346,6 +346,18 @@ to 429/5xx would have let a skippable first product hide a 403 from the second. 
 records every product rejection through a call-through spy and rethrows the first non-transport
 one before it reads the rendered `Error details:` line. It also pins `mapKey: ''`, because an
 exported key silently moves a "keyless" smoke onto the keyed path.
+Extended 2026-12-04 (national-cap-document-outcome, `c5cef22`, `1872846`): **a service that
+degrades per item instead of throwing needs a typed outcome, and a live file with several result
+blocks needs the check in every block.** National CAP counts a failed document rather than throwing,
+so an all-unusable refresh returned `warnings: []` and passed as "list is empty right now". The fix
+is a typed count (`documentOutcomes`) read by a pure verdict (`tests/helpers/liveCapDocumentOutcome.ts`),
+never message text. The plan applied it to one of three `getWarnings` blocks in
+`tests/live/national-cap-alerts.test.ts`, and the plan review caught the `id` and `mx` blocks:
+`grep -n 'getWarnings' <live file>` and check each block.
+The diff review then found two more vacuous passes the first verdict allowed: a definitive 4xx counted
+as transport (now `refused`, marked at `toFeedError`, `2e7acec`), and an index whose every entry was
+dropped before the document stage. **A definitive refusal and a dropped entry are failures to read,
+not transport and not quiet.**
 
 **Status:** active.
 
