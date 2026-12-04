@@ -244,6 +244,15 @@ export interface NationalCapFeed {
    * `strictIndexShape` is `true`.
    */
   quietIndexLinkHosts?: string[];
+  /**
+   * Read an HTML index body too. When set to `'sachet'` and the index body is HTML
+   * (`isHtmlIndexBody`), the index is read by `parseSachetHtmlIndex` with the feed's `indexUrl`,
+   * `maxDocumentBytes` and allowlist; an unreadable or off-allowlist entry link is counted
+   * unavailable. Otherwise the body is read by `parseCapIndex` exactly as without this field. No
+   * age window (`indexMaxAgeDays`), strict rule (`strictIndexShape`) or quiet host
+   * (`quietIndexLinkHosts`) applies to the HTML branch, so a feed that sets this sets none of them.
+   */
+  htmlIndexFallback?: 'sachet';
 }
 
 /** Result of fetching and parsing a national CAP feed. */

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.60.1] - 2026-12-03
+
+### Fixed
+
+- **India alerts work again.** SACHET now serves its national alert index as an HTML page instead of RSS, and every India `get_alerts` call answered with an unexpected-shape error (a closed failure, never an all-clear). The server now reads either form. From the HTML page it takes only links to SACHET's own CAP documents, each with its published time. A page that does not look like SACHET's, or that lists nothing, still fails closed. Entries it cannot read are counted in the "could not be read" note. Markup inside an HTML comment or a script or style block is never read as part of the list.
+
 ## [1.60.0] - 2026-12-03
 
 Outside the US, `get_marine_conditions` said nothing about the tide or the water temperature. NOAA tide tables and buoys cover US coasts only, so a boater off Sydney, Lisbon or Cape Town got waves, swell and currents, but no idea when the water would be high or low. Open-Meteo Marine publishes a modelled sea level and sea surface temperature worldwide, with no key, and this release adds them as a clearly labelled section.
@@ -3225,7 +3231,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.1...HEAD
+[1.60.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.60.0...v1.60.1
 [1.60.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.59.0...v1.60.0
 [1.59.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.58.0...v1.59.0
 [1.58.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.57.0...v1.58.0

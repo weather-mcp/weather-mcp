@@ -62,6 +62,13 @@
  * title), and counts a non-element member
  * (`<entry/>`, `<item/>`) unavailable rather than dropping it (G4).
  *
+ * **HTML index fallback (IN).** A feed may set `htmlIndexFallback: 'sachet'`. Its index body is
+ * then read as HTML by `parseSachetHtmlIndex` when it is an HTML page, and by `parseCapIndex` when
+ * it is RSS, so the feed survives the publisher switching between the two. SACHET's index URL has
+ * answered GET with a server-side HTML rendering of its RSS since 2026-12-03. The HTML branch is
+ * strict by construction (a fingerprint, and zero entries throws); an entry link it cannot read is
+ * counted unavailable, never fetched, and logged once per refresh as a count.
+ *
  * **Per-feed fan-out.** A feed may set `documentFetchConcurrency`, the number
  * of document and linked-polygon fetches one refresh runs at once (default 6).
  * It pairs with `maxDocumentBytes`: the raw text in flight is about fan-out ×
@@ -78,6 +85,7 @@
 
 import axios, { AxiosInstance } from 'axios';
 import type {
+  CapIndexEntry,
   NationalCapFeed,
   NationalCapResult,
   NationalCapWarning,
@@ -88,10 +96,12 @@ import {
   filterActiveCapWarnings,
   flattenCapAlert,
   isAllowedFeedUrl,
+  isHtmlIndexBody,
   normalizeIndexEntries,
   parseCapDocument,
   parseCapIndex,
-  parsePolygonDocument
+  parsePolygonDocument,
+  parseSachetHtmlIndex
 } from '../utils/capParse.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache } from '../utils/cache.js';
@@ -107,8 +117,10 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * per-country *code* is the SACHET polygon hop (`polygonSource:
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
  *
- * Optional per-feed fields, each set only on the entries that name it (`in`, `ph` and `id` set
- * none, so their output is the default): `indexMaxAgeDays` (drop index entries provably older than the
+ * Optional per-feed fields, each set only on the entries that name it (`ph` and `id` set none,
+ * and `in` sets only `htmlIndexFallback`, so their RSS and Atom output is the default):
+ * `htmlIndexFallback` (also read an HTML index body, with the SACHET reader; `in` only),
+ * `indexMaxAgeDays` (drop index entries provably older than the
  * window, before the item cap; a missing stamp is kept), `maxPointsPerRing`
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
@@ -136,7 +148,11 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     attribution:
       'NDMA SACHET (National Disaster Management Authority, Government of India) — public domain',
     allowedHosts: ['sachet.ndma.gov.in'],
-    allowedPathPrefixes: ['/cap_public_website/']
+    allowedPathPrefixes: ['/cap_public_website/'],
+    // Since 2026-12-03 ~09:30Z the index URL has answered GET with a server-side HTML rendering of
+    // the RSS (HEAD still says text/xml). Both bodies are read; SMN (Argentina) has been seen to
+    // alternate between the two.
+    htmlIndexFallback: 'sachet'
   },
   ph: {
     name: 'Philippines',
@@ -506,6 +522,29 @@ export class NationalCapService {
   }
 
   /**
+   * Parse one index body: the SACHET HTML reader when the feed sets `htmlIndexFallback: 'sachet'`
+   * and the body is HTML, else `parseCapIndex` with the feed's options exactly as without the field
+   * (`unpaired` is then 0). `html` says which branch ran. Synchronous, and called right after the
+   * index `await` with none between, so the `indexOptions` clock read happens with the parse (G20).
+   */
+  private parseIndex(
+    body: string,
+    feed: NationalCapFeed
+  ): { entries: CapIndexEntry[]; trimmed: boolean; unpaired: number; html: boolean } {
+    if (feed.htmlIndexFallback === 'sachet' && isHtmlIndexBody(body)) {
+      const { entries, trimmed, unpaired } = parseSachetHtmlIndex(body, {
+        indexUrl: feed.indexUrl,
+        maxBytes: feed.maxDocumentBytes,
+        allowedHosts: feed.allowedHosts,
+        allowedPathPrefixes: feed.allowedPathPrefixes
+      });
+      return { entries, trimmed, unpaired, html: true };
+    }
+    const { entries, trimmed } = parseCapIndex(body, feed.indexKind, this.indexOptions(feed));
+    return { entries, trimmed, unpaired: 0, html: false };
+  }
+
+  /**
    * One limited GET returning the response body as text. A feed with `maxDocumentBytes` raises the
    * client's transport bound for its own requests; with none, the request config carries only the
    * timeout and the signal, so the client's default bound applies.
@@ -635,19 +674,31 @@ export class NationalCapService {
    * Fetch, parse and normalise one feed index. Uncached and un-deduped —
    * exposed for the live integration smoke and for diagnostics, deliberately
    * not on the `getWarnings` path.
+   *
+   * `dropped` counts the entries normalisation dropped plus, on the HTML branch, the entry links
+   * the reader could not read (`unpaired`). `indexFormat: 'html'` is present only when the body
+   * was read as HTML (`htmlIndexFallback`); on an RSS or Atom body the key is absent.
    */
-  async getIndex(
-    countryCode: string
-  ): Promise<{ entries: NormalizedCapIndexEntry[]; trimmed: boolean; dropped: number }> {
+  async getIndex(countryCode: string): Promise<{
+    entries: NormalizedCapIndexEntry[];
+    trimmed: boolean;
+    dropped: number;
+    indexFormat?: 'html';
+  }> {
     const feed = this.feeds[countryCode];
     if (!feed) {
       throw new Error(`No national CAP feed for country code "${countryCode}"`);
     }
-    const xml = await this.fetchIndex(countryCode, feed);
-    // The same window `refresh` applies, so the live smoke sees what a refresh reads.
-    const { entries, trimmed } = parseCapIndex(xml, feed.indexKind, this.indexOptions(feed));
+    const body = await this.fetchIndex(countryCode, feed);
+    // The same dispatch and window `refresh` applies, so the live smoke sees what a refresh reads.
+    const { entries, trimmed, unpaired, html } = this.parseIndex(body, feed);
     const normalized = normalizeIndexEntries(entries);
-    return { entries: normalized.entries, trimmed, dropped: normalized.dropped };
+    return {
+      entries: normalized.entries,
+      trimmed,
+      dropped: normalized.dropped + unpaired,
+      ...(html ? { indexFormat: 'html' as const } : {})
+    };
   }
 
   /**
@@ -768,12 +819,21 @@ export class NationalCapService {
 
       // The window is read from the clock now, after the index arrived. Entries it drops never
       // reach `normalizeIndexEntries`, so they are never counted unavailable; the cap (and its
-      // warn) applies to what the window leaves.
-      const { entries: rawEntries, trimmed: indexTrimmed } = parseCapIndex(
-        indexXml,
-        feed.indexKind,
-        this.indexOptions(feed)
-      );
+      // warn) applies to what the window leaves. An HTML index (`htmlIndexFallback`) has no window;
+      // its unreadable entry links (`unpaired`) are counted unavailable.
+      const {
+        entries: rawEntries,
+        trimmed: indexTrimmed,
+        unpaired
+      } = this.parseIndex(indexXml, feed);
+      if (unpaired > 0) {
+        logger.warn('National CAP HTML index entries not read', {
+          country: countryCode,
+          count: unpaired,
+          reason: 'html-index-unpaired',
+          securityEvent: true
+        });
+      }
       if (indexTrimmed) {
         logger.warn('National CAP index trimmed to the item cap', {
           country: countryCode,
@@ -783,7 +843,7 @@ export class NationalCapService {
 
       const { entries, dropped } = normalizeIndexEntries(rawEntries);
       progress.entryCount = entries.length;
-      progress.unavailableCount = dropped;
+      progress.unavailableCount = dropped + unpaired;
       progress.indexTrimmed = indexTrimmed;
       progress.indexRead = true;
 
