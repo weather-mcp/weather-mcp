@@ -1268,6 +1268,7 @@ function lifecycleOnlyCancel(
     msgType: doc.msgType,
     references,
     sent: doc.sent,
+    sender: doc.sender,
     areaDesc: [],
     polygons: [],
     countryCode
@@ -1325,6 +1326,7 @@ export function flattenCapAlert(
     effective: info.effective,
     expires: info.expires,
     sent: doc.sent,
+    sender: doc.sender,
     headline: info.headline,
     description: info.description,
     instruction: info.instruction,

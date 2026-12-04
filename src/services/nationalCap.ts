@@ -104,6 +104,7 @@ import {
   parseSachetHtmlIndex,
   upgradeFeedLink
 } from '../utils/capParse.js';
+import { capIdentityKey, collapseCapIdentityDuplicates, mergeCapAreas } from '../utils/capActiveFilter.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
@@ -913,10 +914,10 @@ export class NationalCapService {
       const all = [...assembled.values()];
 
       // --- Polygons, for the current read view only ---------------------
+      // The stage runs on the loaded copies, before the CAP-identity merge (`refreshView`), so each
+      // keeps its own version token; `polygonFetchList` fetches a polygon URL once per message.
       const view = filterActiveCapWarnings(all, this.now());
-      const needsPolygon = view.filter(
-        warning => warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0
-      );
+      const needsPolygon = polygonFetchList(assembled, view);
 
       if (needsPolygon.length > 0) {
         await this.runBounded(
@@ -1246,7 +1247,7 @@ interface RefreshProgress {
  * deadline read this same function, so a late caller and the cache see one assembly rule.
  */
 function refreshView(progress: RefreshProgress, now: Date): CachedList {
-  const warnings = [...progress.assembled.values()].map(freshCopy);
+  const warnings = assembledWarnings(progress.assembled).map(freshCopy);
   const active = new Set(filterActiveCapWarnings(warnings, now));
   for (const warning of warnings) {
     if (active.has(warning) && warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0) {
@@ -1260,6 +1261,54 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
     }
   }
   return { warnings, unavailableCount, indexTrimmed: progress.indexTrimmed };
+}
+
+/** The loaded warnings in index order (the assembly Map is in completion order). */
+function inIndexOrder(assembled: Map<number, NationalCapWarning>): NationalCapWarning[] {
+  return [...assembled.entries()].sort((a, b) => a[0] - b[0]).map(([, warning]) => warning);
+}
+
+/**
+ * The loaded warnings with CAP-identity duplicates merged (`collapseCapIdentityDuplicates`,
+ * `mergeCapAreas`): one CAP message listed at two index URLs (SMN Argentina) becomes one record, the
+ * copy at the lower index position with the areas of every copy. The merged-in copy loaded and
+ * settled, so it is not unavailable, and every count the renderer derives from the list counts the
+ * message once. In index order; the merge returns new records and never mutates the assembly.
+ */
+function assembledWarnings(assembled: Map<number, NationalCapWarning>): NationalCapWarning[] {
+  return collapseCapIdentityDuplicates(inIndexOrder(assembled), mergeCapAreas);
+}
+
+/**
+ * The view's linked warnings still without geometry, less any whose CAP identity and polygon URL
+ * an earlier copy (index order) already carries: the merge unions that copy's rings into the one
+ * record, so a second fetch of the same polygon would add nothing. A copy with no full identity is
+ * always fetched.
+ */
+function polygonFetchList(
+  assembled: Map<number, NationalCapWarning>,
+  view: NationalCapWarning[]
+): NationalCapWarning[] {
+  const candidates = new Set(
+    view.filter(warning => warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0)
+  );
+  const seen = new Set<string>();
+  const chosen = new Set<NationalCapWarning>();
+  for (const warning of inIndexOrder(assembled)) {
+    if (!candidates.has(warning)) {
+      continue;
+    }
+    const identity = capIdentityKey(warning);
+    if (identity !== undefined) {
+      const key = JSON.stringify([identity, warning.linkedPolygonUrl]);
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+    }
+    chosen.add(warning);
+  }
+  return view.filter(warning => chosen.has(warning));
 }
 
 function listKeyFor(countryCode: string): string {

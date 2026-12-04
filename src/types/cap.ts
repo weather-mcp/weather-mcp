@@ -150,6 +150,11 @@ export interface NationalCapWarning {
   expires?: string;
   /** Timestamp when alert was sent. */
   sent?: string;
+  /**
+   * The CAP `sender`. With `identifier` and `sent` it is the message's CAP
+   * identity, the triple `collapseCapIdentityDuplicates` merges on.
+   */
+  sender?: string;
   /** Short headline. */
   headline?: string;
   /** Full description. */

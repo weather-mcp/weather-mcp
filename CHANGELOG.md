@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A national CAP warning listed twice in a feed counts once.** When a feed lists the same CAP message (same sender, identifier and sent time) under two entries, `get_alerts` merges them into one warning with every area either copy names, instead of reporting two warnings for one.
 - **Accented letters sent as character references now display.** A national CAP feed that writes a letter as a numeric reference (`&#xE1;` for á) showed the reference itself; such references are now decoded. Invalid references stay as written. (`src/utils/capParse.ts`)
 
 ## [1.60.5] - 2026-12-04
