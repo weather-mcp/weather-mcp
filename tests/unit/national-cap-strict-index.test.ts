@@ -33,7 +33,7 @@ import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
  */
 
 const NOW_ISO = '2026-12-03T11:00:00Z';
-const SHAPE_ERROR = 'Alert feed index has an unexpected shape';
+const shapeError = (feed: NationalCapFeed): string => `${feed.publisher} alert feed index has an unexpected shape`;
 
 const NZ_HOST = 'alerts.metservice.com';
 const CO_HOST = 'alertascap.ideam.gov.co';
@@ -206,7 +206,7 @@ describe('NationalCapService strict index shape', () => {
 
     it('the live link host is quiet only through quietIndexLinkHosts', async () => {
       serve(rss(RSS_META));
-      await expect(makeService().getWarnings('rn')).rejects.toThrow(SHAPE_ERROR);
+      await expect(makeService().getWarnings('rn')).rejects.toThrow(shapeError(FEEDS.rn));
       // The non-strict twin keeps the list but reads it as before.
       expect((await makeService().getWarnings('rl')).warnings).toEqual([]);
     });
@@ -239,8 +239,8 @@ describe('NationalCapService strict index shape', () => {
 
     it.each(rows)('$name: strict throws on both index paths', async ({ body, strict }) => {
       serve(body);
-      await expect(makeService().getWarnings(strict)).rejects.toThrow(SHAPE_ERROR);
-      await expect(makeService().getIndex(strict)).rejects.toThrow(SHAPE_ERROR);
+      await expect(makeService().getWarnings(strict)).rejects.toThrow(shapeError(FEEDS[strict]));
+      await expect(makeService().getIndex(strict)).rejects.toThrow(shapeError(FEEDS[strict]));
     });
 
     it.each(rows)('$name: non-strict control reads an empty list', async ({ body, loose }) => {
@@ -289,7 +289,7 @@ describe('NationalCapService strict index shape', () => {
       const service = new NationalCapService({ now: () => new Date(NOW_ISO), backoffJitter: () => 0.5 });
 
       // Standalone get_alerts propagates the shape error; the dispatch makes it an error result.
-      await expect(callAlerts(service)).rejects.toThrow(SHAPE_ERROR);
+      await expect(callAlerts(service)).rejects.toThrow(shapeError(nz));
       expect(mockGet).toHaveBeenCalledTimes(1);
 
       index = rss(`${RSS_META}${RSS_ITEM}`);
@@ -315,12 +315,12 @@ describe('NationalCapService strict index shape', () => {
   describe('envelope-level error element throws', () => {
     it('Atom error envelope: strict throws', async () => {
       serve(atom('<error>maintenance</error>'));
-      await expect(makeService().getWarnings('as')).rejects.toThrow(SHAPE_ERROR);
+      await expect(makeService().getWarnings('as')).rejects.toThrow(shapeError(FEEDS.as));
     });
 
     it('Atom error envelope with metadata: strict getIndex throws', async () => {
       serve(atom(`${ATOM_META}<error>maintenance</error>`));
-      await expect(makeService().getIndex('as')).rejects.toThrow(SHAPE_ERROR);
+      await expect(makeService().getIndex('as')).rejects.toThrow(shapeError(FEEDS.as));
     });
 
     it('Atom error envelope: non-strict control reads an empty list', async () => {
@@ -332,7 +332,7 @@ describe('NationalCapService strict index shape', () => {
 
     it('RSS channel error: strict throws', async () => {
       serve(rss(`${RSS_META}<error>maintenance</error>`));
-      await expect(makeService().getWarnings('rs')).rejects.toThrow(SHAPE_ERROR);
+      await expect(makeService().getWarnings('rs')).rejects.toThrow(shapeError(FEEDS.rs));
     });
 
     it('RSS channel error: non-strict control reads an empty list', async () => {
@@ -346,7 +346,7 @@ describe('NationalCapService strict index shape', () => {
   describe('metadata-less envelope throws', () => {
     it('RSS channel with no title or link: strict throws', async () => {
       serve(rss('<description>down</description>'));
-      await expect(makeService().getWarnings('rs')).rejects.toThrow(SHAPE_ERROR);
+      await expect(makeService().getWarnings('rs')).rejects.toThrow(shapeError(FEEDS.rs));
     });
 
     it('RSS channel with no title or link: non-strict control reads an empty list', async () => {
@@ -358,7 +358,7 @@ describe('NationalCapService strict index shape', () => {
 
     it('Atom feed with no id, updated or title: strict throws', async () => {
       serve(atom('<generator>Ideam</generator>'));
-      await expect(makeService().getWarnings('as')).rejects.toThrow(SHAPE_ERROR);
+      await expect(makeService().getWarnings('as')).rejects.toThrow(shapeError(FEEDS.as));
     });
 
     it('Atom feed with no id, updated or title: non-strict control reads an empty list', async () => {

@@ -404,6 +404,22 @@ function isAxiosLikeError(error: unknown): error is AxiosLikeError {
   return typeof error === 'object' && error !== null;
 }
 
+/** The index parsers' oversize sentence (`src/utils/capParse.ts`), mapped to the transport one. */
+const INDEX_TOO_LARGE_SENTENCE = 'CAP document too large';
+
+/**
+ * The index parsers' fixed sentences (`src/utils/capParse.ts`). A caught message is logged as the
+ * index warn's `reason` only when it equals one of these exactly; anything else logs
+ * `'unclassified'`, so no library or upstream text reaches the log (G123).
+ */
+const INDEX_PARSER_SENTENCES: ReadonlySet<string> = new Set([
+  INDEX_TOO_LARGE_SENTENCE,
+  'Alert feed returned an unexpected shape',
+  'CAP document contains a DOCTYPE declaration',
+  'CAP document is not well-formed XML',
+  'Alert feed index has an unexpected shape'
+]);
+
 /**
  * The errors `toFeedError` built for an oversize response body. A document fetch that fails with
  * one of these is `unusable` (a body arrived and was refused), not `unreachable`. Read only by
@@ -576,22 +592,45 @@ export class NationalCapService {
    * and the body is HTML, else `parseCapIndex` with the feed's options exactly as without the field
    * (`unpaired` is then 0). `html` says which branch ran. Synchronous, and called right after the
    * index `await` with none between, so the `indexOptions` clock read happens with the parse (G20).
+   *
+   * A parse failure throws a fixed sentence naming the feed's publisher, never an empty list (G4):
+   * the parser's `CAP document too large` becomes `<publisher> alert feed response too large` (the
+   * sentence `toFeedError` gives a transport oversize, so one condition has one text), and any other
+   * throw becomes `<publisher> alert feed index has an unexpected shape`. One warn records the
+   * parser's sentence as `reason` when it is one of the parser's fixed sentences, else
+   * `'unclassified'`, so no library or upstream text reaches the log (G123).
    */
   private parseIndex(
     body: string,
-    feed: NationalCapFeed
+    feed: NationalCapFeed,
+    countryCode: string
   ): { entries: CapIndexEntry[]; trimmed: boolean; unpaired: number; html: boolean } {
-    if (feed.htmlIndexFallback === 'sachet' && isHtmlIndexBody(body)) {
-      const { entries, trimmed, unpaired } = parseSachetHtmlIndex(body, {
-        indexUrl: feed.indexUrl,
-        maxBytes: feed.maxDocumentBytes,
-        allowedHosts: feed.allowedHosts,
-        allowedPathPrefixes: feed.allowedPathPrefixes
+    try {
+      if (feed.htmlIndexFallback === 'sachet' && isHtmlIndexBody(body)) {
+        const { entries, trimmed, unpaired } = parseSachetHtmlIndex(body, {
+          indexUrl: feed.indexUrl,
+          maxBytes: feed.maxDocumentBytes,
+          allowedHosts: feed.allowedHosts,
+          allowedPathPrefixes: feed.allowedPathPrefixes
+        });
+        return { entries, trimmed, unpaired, html: true };
+      }
+      const { entries, trimmed } = parseCapIndex(body, feed.indexKind, this.indexOptions(feed));
+      return { entries, trimmed, unpaired: 0, html: false };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : undefined;
+      const reason =
+        message !== undefined && INDEX_PARSER_SENTENCES.has(message) ? message : 'unclassified';
+      logger.warn('National CAP index unusable', {
+        country: countryCode,
+        reason,
+        securityEvent: true
       });
-      return { entries, trimmed, unpaired, html: true };
+      if (message === INDEX_TOO_LARGE_SENTENCE) {
+        throw new Error(`${feed.publisher} alert feed response too large`);
+      }
+      throw new Error(`${feed.publisher} alert feed index has an unexpected shape`);
     }
-    const { entries, trimmed } = parseCapIndex(body, feed.indexKind, this.indexOptions(feed));
-    return { entries, trimmed, unpaired: 0, html: false };
   }
 
   /**
@@ -728,6 +767,9 @@ export class NationalCapService {
    * `dropped` counts the entries normalisation dropped plus, on the HTML branch, the entry links
    * the reader could not read (`unpaired`). `indexFormat: 'html'` is present only when the body
    * was read as HTML (`htmlIndexFallback`); on an RSS or Atom body the key is absent.
+   *
+   * A body that cannot be parsed throws the same publisher-named sentence a refresh does
+   * (`parseIndex`).
    */
   async getIndex(countryCode: string): Promise<{
     entries: NormalizedCapIndexEntry[];
@@ -741,7 +783,7 @@ export class NationalCapService {
     }
     const body = await this.fetchIndex(countryCode, feed);
     // The same dispatch and window `refresh` applies, so the live smoke sees what a refresh reads.
-    const { entries, trimmed, unpaired, html } = this.parseIndex(body, feed);
+    const { entries, trimmed, unpaired, html } = this.parseIndex(body, feed, countryCode);
     const normalized = normalizeIndexEntries(entries);
     return {
       entries: normalized.entries,
@@ -760,7 +802,9 @@ export class NationalCapService {
    * call and never cached — a refresh-time count rendered over a re-filtered
    * list could contradict the block beneath it.
    *
-   * @throws {Error} If the country has no feed, or the index request/parse fails.
+   * @throws {Error} If the country has no feed, or the index request fails, or the index body
+   *   cannot be parsed (`<publisher> alert feed index has an unexpected shape`, or
+   *   `<publisher> alert feed response too large` for an oversize body).
    */
   async getWarnings(countryCode: string): Promise<NationalCapResult> {
     const feed = this.feeds[countryCode];
@@ -880,7 +924,7 @@ export class NationalCapService {
         entries: rawEntries,
         trimmed: indexTrimmed,
         unpaired
-      } = this.parseIndex(indexXml, feed);
+      } = this.parseIndex(indexXml, feed, countryCode);
       if (unpaired > 0) {
         logger.warn('National CAP HTML index entries not read', {
           country: countryCode,

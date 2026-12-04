@@ -289,19 +289,19 @@ describe('Brazil national CAP feed (the shipped INMET map entry)', () => {
   describe('strict + windowed RSS', () => {
     it('a channel <error> refuses the index with the generic shape message', async () => {
       route(index('', CHANNEL_HEAD + '<error>maintenance</error>\n'));
-      await expect(serviceFor().getWarnings('br')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(serviceFor().getWarnings('br')).rejects.toThrow('INMET alert feed index has an unexpected shape');
     });
 
     it('no items and a foreign channel link throws', async () => {
       const head = CHANNEL_HEAD.replace('https://avisos.inmet.gov.br', 'https://evil.example');
       route(index('', head));
-      await expect(serviceFor().getWarnings('br')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(serviceFor().getWarnings('br')).rejects.toThrow('INMET alert feed index has an unexpected shape');
     });
 
     it('no items and an http: quiet host link throws', async () => {
       const head = CHANNEL_HEAD.replace('https://avisos.inmet.gov.br', 'http://avisos.inmet.gov.br');
       route(index('', head));
-      await expect(serviceFor().getWarnings('br')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(serviceFor().getWarnings('br')).rejects.toThrow('INMET alert feed index has an unexpected shape');
     });
 
     it('the real quiet envelope (title Avisos, link on avisos.inmet.gov.br) is an honest empty; only the index is requested', async () => {
@@ -316,7 +316,7 @@ describe('Brazil national CAP feed (the shipped INMET map entry)', () => {
     it('mutation row: without quietIndexLinkHosts the real quiet envelope is refused', async () => {
       route(index(''));
       const noQuiet: NationalCapFeed = { ...NATIONAL_CAP_FEEDS.br, quietIndexLinkHosts: undefined };
-      await expect(serviceFor(noQuiet).getWarnings('br')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(serviceFor(noQuiet).getWarnings('br')).rejects.toThrow('INMET alert feed index has an unexpected shape');
     });
 
     it('mutation row: without strictIndexShape the <error> envelope would not be refused', async () => {
@@ -359,7 +359,7 @@ describe('Brazil national CAP feed (the shipped INMET map entry)', () => {
 
       it('a foreign maintenance channel with one 9-day-old item throws; no document is requested', async () => {
         route(index(OLD, MAINTENANCE_HEAD));
-        await expect(serviceFor().getWarnings('br')).rejects.toThrow('Alert feed index has an unexpected shape');
+        await expect(serviceFor().getWarnings('br')).rejects.toThrow('INMET alert feed index has an unexpected shape');
         expect(requested()).toEqual([INDEX_URL]);
       });
 
@@ -374,7 +374,7 @@ describe('Brazil national CAP feed (the shipped INMET map entry)', () => {
         }
         expect(text).toBeUndefined();
         expect(failure).toBeInstanceOf(Error);
-        expect((failure as Error).message).toBe('Alert feed index has an unexpected shape');
+        expect((failure as Error).message).toBe('INMET alert feed index has an unexpected shape');
       });
 
       it('control: the real Avisos channel with one 9-day-old item is an honest empty through get_alerts', async () => {

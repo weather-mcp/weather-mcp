@@ -1110,7 +1110,7 @@ describe('NationalCapService', () => {
     it('index 200 with an HTML error page throws the unexpected-shape message', async () => {
       mockGet.mockImplementation(() => xmlResponse('<!DOCTYPE html><html><body>503</body></html>'));
       const service = makeService();
-      await expect(service.getWarnings('in')).rejects.toThrow('Alert feed returned an unexpected shape');
+      await expect(service.getWarnings('in')).rejects.toThrow('NDMA SACHET alert feed index has an unexpected shape');
     });
 
     it('an RSS body served to the Atom-configured ph feed throws unexpected shape', async () => {
@@ -1118,7 +1118,7 @@ describe('NationalCapService', () => {
         xmlResponse(rssIndex([{ guid: 'x', link: 'https://publicalert.pagasa.dost.gov.ph/output/x' }]))
       );
       const service = makeService();
-      await expect(service.getWarnings('ph')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(service.getWarnings('ph')).rejects.toThrow('PAGASA-DOST alert feed index has an unexpected shape');
     });
 
     it('ECONNABORTED throws the fixed timeout string after retries', async () => {
@@ -1188,7 +1188,7 @@ describe('NationalCapService', () => {
     it('an index that fails the shape check throws — never falls back to an empty list', async () => {
       mockGet.mockImplementation(() => xmlResponse('<rss><error>maintenance</error></rss>'));
       const service = makeService();
-      await expect(service.getWarnings('in')).rejects.toThrow('Alert feed index has an unexpected shape');
+      await expect(service.getWarnings('in')).rejects.toThrow('NDMA SACHET alert feed index has an unexpected shape');
     });
 
     it('a document shaped as <alert><status>Actual</status></alert> (no identifier/info) is unavailable and not cached', async () => {
