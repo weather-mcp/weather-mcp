@@ -9,6 +9,8 @@ import { logger, isPiiLoggingEnabled, describeErrorForLogging } from '../utils/l
 import { RequestSpacer } from '../utils/requestSpacer.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { NOMINATIM_MIN_INTERVAL_MS } from './nominatim.js';
+import { CallerInputError } from '../errors/ApiError.js';
+import { quoteCallerValue } from '../utils/validation.js';
 
 /**
  * Serialize query parameters using RFC 3986 percent-encoding (spaces -> %20).
@@ -66,7 +68,7 @@ export interface GeocodingResult {
  * No provider matched the query, and at least one of them answered (empty, or
  * declined the input with a 4xx other than 429). The query is the likely problem.
  */
-export class GeocodingNotFoundError extends Error {
+export class GeocodingNotFoundError extends CallerInputError {
   constructor(message: string) {
     super(message);
     this.name = 'GeocodingNotFoundError';
@@ -577,7 +579,7 @@ export class GeocodingService {
 
     // At least one provider answered with no match (any failures stay listed).
     throw new GeocodingNotFoundError(
-      `No locations found matching "${query}".\n\n` +
+      `No locations found matching "${quoteCallerValue(query)}".\n\n` +
       `${tried}\n\n` +
       `Suggestions:\n` +
       `- Add more detail (e.g., "Paris, France" instead of "Paris")\n` +

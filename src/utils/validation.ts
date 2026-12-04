@@ -51,6 +51,19 @@ export function quoteCallerValue(value: string): string {
 }
 
 /**
+ * Render any caller value for the inside of a refusal's quotes, by kind (G204): a string goes
+ * through `quoteCallerValue`; `null` is `null`; a number or boolean is `String(x)`; anything
+ * else (an object, array, function) is `[typeof]`. It never stringifies an object, so a JSON
+ * value with a null `toString` cannot make the refusal itself throw.
+ */
+export function quoteCallerValueByKind(value: unknown): string {
+  if (typeof value === 'string') return quoteCallerValue(value);
+  if (value === null) return 'null';
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return `[${typeof value}]`;
+}
+
+/**
  * Validate the optional `source` against a tool's allowed values.
  * Absent stays absent (the handler applies its own default). Anything else not
  * in the list, `""` and `null` included, is refused. Exact match: no case
@@ -73,14 +86,8 @@ export function validateSource<T extends string>(
     }
   }
 
-  const shown =
-    value === null
-      ? 'null'
-      : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-        ? String(value)
-        : `[${typeof value}]`;
   throw new CallerInputError(
-    `Invalid source "${quoteCallerValue(shown)}". Valid sources for ${tool}: ${allowed.join(', ')}.`
+    `Invalid source "${quoteCallerValueByKind(value)}". Valid sources for ${tool}: ${allowed.join(', ')}.`
   );
 }
 

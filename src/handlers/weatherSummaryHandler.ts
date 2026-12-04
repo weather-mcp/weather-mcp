@@ -24,11 +24,12 @@ import {
   validateForecastDays,
   validateSource,
   SUMMARY_SOURCES,
-  DetailLevel
+  DetailLevel,
+  quoteCallerValueByKind
 } from '../utils/validation.js';
 import { UnitArgs } from '../utils/unitPreferences.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { errorTextForCaller } from '../errors/ApiError.js';
+import { errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { handleGetCurrentConditions } from './currentConditionsHandler.js';
 import { handleGetForecast } from './forecastHandler.js';
 import { handleGetAlerts } from './alertsHandler.js';
@@ -128,8 +129,8 @@ function validateInclude(value: unknown): SummarySection[] {
   const sections: SummarySection[] = [];
   for (const entry of value) {
     if (typeof entry !== 'string' || !VALID_SECTIONS.includes(entry as SummarySection)) {
-      throw new Error(
-        `Invalid include entry "${entry}". Valid sections: ${VALID_SECTIONS.join(', ')}.`
+      throw new CallerInputError(
+        `Invalid include entry "${quoteCallerValueByKind(entry)}". Valid sections: ${VALID_SECTIONS.join(', ')}.`
       );
     }
     if (!sections.includes(entry as SummarySection)) {

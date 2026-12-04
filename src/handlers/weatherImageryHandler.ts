@@ -17,7 +17,7 @@ import { basemapService, GEOCOLOR_LAYERS, type OutlineDropCause } from '../servi
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
-import { validateLatitude, validateLongitude, validateDetail, DetailLevel, quoteCallerValue } from '../utils/validation.js';
+import { validateLatitude, validateLongitude, validateDetail, DetailLevel, quoteCallerValueByKind } from '../utils/validation.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { ValidationError } from '../errors/ApiError.js';
@@ -538,15 +538,7 @@ function validateImageryParams(params: WeatherImageryParams): void {
   if (!validTypes.includes(params.type)) {
     // The value arrives as JSON: render it by kind, never stringify an object (G204), and
     // bound and single-line a string through the shared echo.
-    const raw: unknown = params.type;
-    const shown =
-      typeof raw === 'string'
-        ? quoteCallerValue(raw)
-        : raw === null
-          ? 'null'
-          : typeof raw === 'number' || typeof raw === 'boolean'
-            ? String(raw)
-            : `[${typeof raw}]`;
+    const shown = quoteCallerValueByKind(params.type);
     throw new ValidationError(
       `Invalid imagery type: ${shown}. Must be one of: ${validTypes.join(', ')}`,
       'type',

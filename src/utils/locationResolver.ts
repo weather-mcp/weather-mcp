@@ -4,14 +4,14 @@
 
 import { LocationStore, LocationStoreUnreadableError } from '../services/locationStore.js';
 import { GeocodingService, GeocodingServiceUnavailableError } from '../services/geocoding.js';
-import { validateLatitude, validateLongitude } from './validation.js';
+import { validateLatitude, validateLongitude, quoteCallerValue } from './validation.js';
 import { isSavedLocationEntry, readStoredMetadata } from './savedLocationShape.js';
 import { Cache } from './cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { getDefaultLocation } from '../config/defaultLocation.js';
 import { NominatimService } from '../services/nominatim.js';
 import { logger, describeErrorForLogging } from './logger.js';
-import { errorTextForCaller } from '../errors/ApiError.js';
+import { errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { singleLineText } from './upstreamText.js';
 
 export interface LocationInput {
@@ -282,8 +282,8 @@ export function resolveLocation(
 
     if (savedLocation === undefined) {
       const available = Object.keys(locationStore.getAll());
-      throw new Error(
-        `Saved location "${locationName}" not found.\n\n` +
+      throw new CallerInputError(
+        `Saved location "${quoteCallerValue(locationName)}" not found.\n\n` +
         (available.length > 0
           ? `Available locations: ${available.join(', ')}\n\n`
           : 'No saved locations yet. Use save_location to create one.\n\n') +
@@ -403,8 +403,8 @@ export async function resolveLocationAsync(
     const results = await geocodingService.geocode(cityName, 1);
 
     if (!results || results.length === 0) {
-      throw new Error(
-        `Could not find a location matching "${cityName}".\n\n` +
+      throw new CallerInputError(
+        `Could not find a location matching "${quoteCallerValue(cityName)}".\n\n` +
         'Try a more specific name (e.g. "Paris, France" or "Bend, Oregon"), ' +
         'or use search_location to look up coordinates.'
       );
