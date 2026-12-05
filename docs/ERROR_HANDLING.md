@@ -219,7 +219,14 @@ climate-normals pull keeps its own single retry on a rate limit, skipped the sam
 see [Location Lookup Errors](#location-lookup-errors).
 
 `include_normals` on `get_forecast` and `get_current_conditions` is optional
-context and never fails the tool. If the archive pull fails, after that one
+context and never fails the tool. For a US point, RCC ACIS station normals are
+tried before the archive (after NCEI, when `NCEI_API_TOKEN` is set). An ACIS
+failure, or no qualifying station within 25 km, renders nothing of its own: the
+section falls through to the Open-Meteo normals with no note, and the server logs
+one line (`ACIS climate normals failed, falling back to Open-Meteo` as a warning,
+or an info line when there is no station). ACIS is not retried. So for a US point
+the two notes below appear only when ACIS gave no answer and the archive pull also
+failed. If the archive pull fails, after that one
 retry, the Climate Context section reads `⚠️ Climate normals could not be
 retrieved right now; try again later.` Nothing is cached, so the next call tries
 again. If the 1991-2020 record has too few samples for the date, it reads
@@ -1200,21 +1207,31 @@ is never rendered as "no station found".
 ### Climate Normals: NCEI Token Rejected
 
 With `NCEI_API_TOKEN` set, US climate normals come from NOAA's NCEI service. If NCEI refuses the
-token, the normals still render, computed from the Open-Meteo archive, and the section ends with:
+token, the normals still render from the next source that answers, and the section ends with a note
+that names it. When RCC ACIS answered with station normals:
+
+```
+*Note: NCEI_API_TOKEN was rejected; these are RCC ACIS station normals.*
+```
+
+When ACIS had no qualifying station or failed, and the normals were computed from the Open-Meteo
+archive:
 
 ```
 *Note: NCEI_API_TOKEN was rejected; these are Open-Meteo normals.*
 ```
 
-If the Open-Meteo normals also could not be fetched, the section's failure note is followed by
+If neither ACIS nor the Open-Meteo archive gave normals, the section's failure note is followed by
 `*Note: NCEI_API_TOKEN was rejected.*` The forecast or current conditions around it are unaffected.
-The server logs `NCEI token rejected; using Open-Meteo normals` with `reason: "token-rejected"`,
+The server logs `NCEI token rejected; using Open-Meteo normals` (the same text when ACIS answers) with `reason: "token-rejected"`,
 never the token.
 
 **Fix the token and restart the server.** The token is read once at startup, so after the first
 refusal the server stops asking NCEI until it restarts. Get a free token at
-https://www.ncdc.noaa.gov/cdo-web/token. Any other NCEI failure falls back to Open-Meteo silently,
-as before: an outage is not your configuration.
+https://www.ncdc.noaa.gov/cdo-web/token. Any other NCEI failure falls back silently, to RCC ACIS
+station normals and then to Open-Meteo, as before: an outage is not your configuration. The log line
+for that case still reads `NCEI climate normals failed, falling back to Open-Meteo`, even when ACIS
+then answers.
 
 ### Saved Locations File Unreadable
 

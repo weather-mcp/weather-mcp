@@ -9071,6 +9071,35 @@ still names the same site.
 
 ---
 
+## G220 — A garnish step ahead of a fallback can spend the time the fallback and its sibling sections need
+
+**Trigger:** adding a source step in front of an existing fallback inside one tool call (a cascade such as
+`getClimateNormals`: NCEI → ACIS → Open-Meteo), when other sections of the same answer (the records line) run
+after it on the same tool budget.
+
+**Rule:** cap each request of the new step below the request timeout, and skip the step when
+`remainingToolBudgetMs()` cannot cover its worst case plus one `MIN_RETRY_ATTEMPT_MS` for the fallback **and one for every
+section that runs after it** (the records line). Set the cap from measured
+latency (time several cold requests), never from a guess: a cap below the upstream's tail turns a slow answer
+into a silent fallback.
+
+**Why:** an uncapped garnish step inherits the full request timeout, so a slow upstream spends the budget and the
+fallback and the sibling sections start too late to answer. A cap that is too tight fails the other way, and
+because the step is garnish the failure is one log line, so nothing in the output says the better source was lost.
+
+**Verify:** a test under a real `runWithToolBudget` with fake timers in which the new step's requests time out:
+the fallback starts with at least `MIN_RETRY_ATTEMPT_MS` left and the sibling section renders. Live: time four
+or more cold requests and compare with the cap.
+
+**Evidence:** 2026-12-05, acis-normals. Plan review codex-R1 found the uncapped ACIS step; the 2.5 s cap then cut a
+2.71 s MultiStnData answer (measured 1.17 / 0.21 / 0.21 / 2.71 s) and sent two live reads to Open-Meteo; `3ba6beb3`
+raised it to 5 s. Diff review codex-B1 then found the 15 s reserve covered the fallback but not the
+records line after it; `27c6af5c` reserves both (skip at 20 s left).
+
+**Status:** active. Lint candidate: no.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

@@ -4,9 +4,12 @@
  * Climate normals are 30-year averages (1991-2020) used to provide
  * context for current weather conditions.
  *
- * Hybrid Strategy:
- * 1. Try NCEI (US only, requires token) for official normals
- * 2. Fall back to Open-Meteo (global, no token) computed normals
+ * Cascade, first answer wins:
+ * 1. NCEI (US only, requires token) for official normals
+ * 2. RCC ACIS (US only, keyless): NCEI 1991-2020 normals for the nearest
+ *    qualifying station within 25 km
+ * 3. Open-Meteo (global, no token) computed normals
+ * Steps 1 and 2 are garnish: any failure falls through to the next step.
  */
 
 import { DateTime } from 'luxon';
@@ -17,6 +20,14 @@ import { temperatureLabel, precipitationLabel } from './unitFormat.js';
 import type { OpenMeteoService } from '../services/openmeteo.js';
 import type { NCEIService } from '../services/ncei.js';
 import { NceiTokenRejectedError } from '../services/ncei.js';
+import type { AcisService } from '../services/acis.js';
+import {
+  ACIS_NORMALS_REQUEST_TIMEOUT_MS,
+  formatAcisNormalsStationLine,
+  normalsSlot,
+  selectNormalsStation
+} from './acisNormals.js';
+import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from './toolBudget.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from './logger.js';
 import { isInUS } from './geography.js';
 import { DataNotFoundError } from '../errors/ApiError.js';
@@ -300,7 +311,10 @@ export function formatNormals(
   const normalHigh = normalTempToPref(normals.tempHigh, prefs);
   const normalLow = normalTempToPref(normals.tempLow, prefs);
 
-  const normalPrecip = normalPrecipToPref(normals.precipitation, prefs);
+  // An ACIS station can publish temperature normals without a precipitation
+  // normal; the line is then omitted, as an overflow omits it.
+  const normalPrecip =
+    normals.precipitation !== null ? normalPrecipToPref(normals.precipitation, prefs) : null;
 
   // Every line whose display conversion overflowed is omitted; with none left
   // there is no section at all.
@@ -349,7 +363,19 @@ export function formatNormals(
   }
 
   output += `\n*Climate normals based on 1991-2020 data*\n`;
-  output += `*Source: ${normals.source}*\n`;
+  if (normals.source === 'ACIS') {
+    output += `*Source: NCEI 1991-2020 station normals via RCC ACIS*\n`;
+    if (normals.station) {
+      output += `${formatAcisNormalsStationLine(
+        normals.station.name,
+        normals.station.distanceKm,
+        normals.station.elevationFt,
+        prefs
+      )}\n`;
+    }
+  } else {
+    output += `*Source: ${normals.source}*\n`;
+  }
 
   return output;
 }
@@ -373,6 +399,8 @@ export function formatNormals(
  * @param currentTemps - Actual/forecast high and low **already in the
  *   caller's units**, for the departure lines. Pass `{}` where no comparable
  *   temperatures exist (the METAR path).
+ * @param acisService - RCC ACIS service (optional), passed through to
+ *   `getClimateNormals`; omitted, the cascade is NCEI then Open-Meteo
  * @returns The section markdown, ready to append to the handler's output
  */
 export async function renderNormalsSection(
@@ -383,7 +411,8 @@ export async function renderNormalsSection(
   month: number,
   day: number,
   currentTemps: { high?: number; low?: number },
-  prefs: UnitPreferences = IMPERIAL_PREFERENCES
+  prefs: UnitPreferences = IMPERIAL_PREFERENCES,
+  acisService?: AcisService
 ): Promise<string> {
   // Declared outside the try so the catch can read it. A rejected NCEI token is
   // the one garnish failure that must reach the user (a configured key is silent
@@ -397,7 +426,8 @@ export async function renderNormalsSection(
       longitude,
       month,
       day,
-      outcome
+      outcome,
+      acisService
     );
 
     const section = formatNormals(normals, currentTemps, prefs);
@@ -407,8 +437,9 @@ export async function renderNormalsSection(
         ? `\n${CLIMATE_SECTION_HEADING}\n\n*Note: NCEI_API_TOKEN was rejected.*\n`
         : '';
     }
+    const label = normals.source === 'ACIS' ? 'RCC ACIS station' : 'Open-Meteo';
     return outcome.nceiTokenRejected
-      ? `${section}*Note: NCEI_API_TOKEN was rejected; these are Open-Meteo normals.*\n`
+      ? `${section}*Note: NCEI_API_TOKEN was rejected; these are ${label} normals.*\n`
       : section;
   } catch (error) {
     const rejectedNote = outcome.nceiTokenRejected ? `*Note: NCEI_API_TOKEN was rejected.*\n` : '';
@@ -444,11 +475,82 @@ export function getDateComponents(iso: string, timeZone: string): { month: numbe
 }
 
 /**
- * Get climate normals using hybrid strategy
+ * The least tool budget the ACIS step may start with: 20,000 ms. That is its two
+ * requests at their own cap (2 × 5,000 ms), plus one attempt's worth
+ * (`MIN_RETRY_ATTEMPT_MS`, 5,000 ms) for the Open-Meteo fallback, plus one more
+ * for the records request that every caller makes after the normals section
+ * (`getRecordsLine`). With less, the step is skipped, so a slow ACIS cannot spend
+ * the budget the fallback and the records line need (G220).
+ */
+const ACIS_NORMALS_MIN_BUDGET_MS = 2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + 2 * MIN_RETRY_ATTEMPT_MS;
+
+/**
+ * The ACIS step: the nearest qualifying station within the radius, measured from
+ * the caller's exact coordinate, and its normal for the date. `null` when there is
+ * no station or no normal for the date (one `info`); a throw is the caller's to
+ * catch. Both requests run in the caller's context; each is single-flight and
+ * cached in the service.
+ */
+async function getAcisNormals(
+  acisService: AcisService,
+  latitude: number,
+  longitude: number,
+  month: number,
+  day: number
+): Promise<ClimateNormals | null> {
+  const candidates = await acisService.findNormalsStations(latitude, longitude);
+  const selection = selectNormalsStation(candidates, latitude, longitude);
+  if (selection === null) {
+    logger.info('No ACIS normals station within the radius; using Open-Meteo', {
+      ...redactCoordinatesForLogging(latitude, longitude),
+      month,
+      day
+    });
+    return null;
+  }
+  const table = await acisService.getNormalsTable(selection.candidate.sid);
+  const slot = normalsSlot(table, month, day);
+  if (slot === null) {
+    logger.info('ACIS normals station has no normal for this date; using Open-Meteo', {
+      ...redactCoordinatesForLogging(latitude, longitude),
+      month,
+      day
+    });
+    return null;
+  }
+  const { candidate, distanceKm } = selection;
+  logger.info('Using RCC ACIS station climate normals', {
+    ...redactCoordinatesForLogging(latitude, longitude),
+    month,
+    day
+  });
+  return {
+    tempHigh: slot.tempHigh,
+    tempLow: slot.tempLow,
+    precipitation: slot.precipitation,
+    source: 'ACIS',
+    station: {
+      name: candidate.name,
+      distanceKm,
+      ...(candidate.elevationFt !== undefined ? { elevationFt: candidate.elevationFt } : {})
+    },
+    month,
+    day
+  };
+}
+
+/**
+ * Get climate normals from the first source that answers.
  *
  * Strategy:
  * 1. If location is in US and NCEI token available, try NCEI first
- * 2. Fall back to Open-Meteo computed normals (always works)
+ * 2. If location is in US and an ACIS service is passed, try RCC ACIS station
+ *    normals (skipped when the tool budget left is at most
+ *    `ACIS_NORMALS_MIN_BUDGET_MS`)
+ * 3. Fall back to Open-Meteo computed normals (always works)
+ *
+ * Steps 1 and 2 are garnish: a failure, no station, or no normal for the date
+ * falls through with one log line and nothing rendered about why.
  *
  * @param openMeteoService - Open-Meteo service instance
  * @param nceiService - NCEI service instance (optional)
@@ -457,6 +559,7 @@ export function getDateComponents(iso: string, timeZone: string): { month: numbe
  * @param month - Month (1-12)
  * @param day - Day of month (1-31)
  * @param outcome - Optional out-parameter; `nceiTokenRejected` is set when NCEI refused the token
+ * @param acisService - RCC ACIS service (optional); omitted, the ACIS step never runs
  * @returns Climate normals with source indication
  */
 export async function getClimateNormals(
@@ -466,7 +569,8 @@ export async function getClimateNormals(
   longitude: number,
   month: number,
   day: number,
-  outcome?: { nceiTokenRejected?: boolean }
+  outcome?: { nceiTokenRejected?: boolean },
+  acisService?: AcisService
 ): Promise<ClimateNormals> {
   // Try NCEI if available and location is in US
   if (nceiService && nceiService.isAvailable() && isInUS(latitude, longitude)) {
@@ -513,16 +617,49 @@ export async function getClimateNormals(
     }
   }
 
+  // RCC ACIS station normals: keyless, US only. Skipped when the tool budget
+  // left could not cover both ACIS requests and still leave Open-Meteo and the
+  // records request a full attempt each.
+  let acisRan = false;
+  if (acisService && isInUS(latitude, longitude)) {
+    const remaining = remainingToolBudgetMs();
+    if (remaining !== undefined && remaining <= ACIS_NORMALS_MIN_BUDGET_MS) {
+      logger.info('Skipping ACIS climate normals; too little tool budget left', {
+        ...redactCoordinatesForLogging(latitude, longitude),
+        month,
+        day,
+        remainingMs: Math.round(remaining)
+      });
+    } else {
+      acisRan = true;
+      try {
+        const normals = await getAcisNormals(acisService, latitude, longitude, month, day);
+        if (normals !== null) {
+          return normals;
+        }
+      } catch (error) {
+        logger.warn('ACIS climate normals failed, falling back to Open-Meteo', {
+          ...redactCoordinatesForLogging(latitude, longitude),
+          month,
+          day,
+          ...describeErrorForLogging(error)
+        });
+      }
+    }
+  }
+
   // Use Open-Meteo (default, always works)
   logger.info('Using Open-Meteo for climate normals', {
     ...redactCoordinatesForLogging(latitude, longitude),
     month,
     day,
-    reason: nceiService && nceiService.isAvailable()
-      ? 'NCEI fallback'
-      : !isInUS(latitude, longitude)
-        ? 'Location outside US'
-        : 'NCEI token not configured'
+    reason: acisRan
+      ? 'ACIS fallback'
+      : nceiService && nceiService.isAvailable()
+        ? 'NCEI fallback'
+        : !isInUS(latitude, longitude)
+          ? 'Location outside US'
+          : 'NCEI token not configured'
   });
 
   return await openMeteoService.getClimateNormals(latitude, longitude, month, day);
