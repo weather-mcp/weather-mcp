@@ -69,10 +69,20 @@ describe('DCA week', () => {
     );
   });
 
-  it('metric: 18.03 mm, 18°C and 2°C, depth in mm', () => {
+  it('metric: a non-zero snowfall and depth render in cm, liquid in mm', () => {
+    const days = [
+      { date: '2026-11-28', maxt: { kind: 'value', n: 30 }, mint: { kind: 'value', n: 20 }, pcpn: { kind: 'value', n: 0.4 }, snow: { kind: 'value', n: 2 }, snwd: { kind: 'value', n: 3 } },
+    ] as const;
+    const summary = summarizeObservedDays(days as unknown as Parameters<typeof summarizeObservedDays>[0], '2026-12-05');
+    const text = formatObservedSection({ name: 'X' }, 1, false, summary, METRIC_PREFERENCES);
+    expect(text).toContain('| 2026-11-28 | -1°C | -7°C | 10.16 mm | 5.1 cm | 7.6 cm |');
+    expect(text).toContain('**Totals:** precipitation 10.16 mm · snowfall 5.1 cm');
+  });
+
+  it('metric: 18.03 mm, 18°C and 2°C, snow and depth in cm', () => {
     const text = render(DCA_DAYS, '2026-12-05', METRIC_PREFERENCES);
-    expect(text).toContain('**Totals:** precipitation 18.03 mm · snowfall 0.0 mm · warmest high 18°C (Nov 29) · coldest low 2°C (Dec 2)');
-    expect(text).toContain('| 2026-11-29 | 18°C | 3°C | 2.79 mm | 0.0 mm | 0.0 mm |');
+    expect(text).toContain('**Totals:** precipitation 18.03 mm · snowfall 0.0 cm · warmest high 18°C (Nov 29) · coldest low 2°C (Dec 2)');
+    expect(text).toContain('| 2026-11-29 | 18°C | 3°C | 2.79 mm | 0.0 cm | 0.0 cm |');
     expect(text).toContain('*8.4 km from the point, elevation 6m;');
   });
 

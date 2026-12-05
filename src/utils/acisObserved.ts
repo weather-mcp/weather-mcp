@@ -438,7 +438,17 @@ export function summarizeObservedDays(days: readonly AcisObservedDay[], todayUtc
   };
 }
 
-function amountText(inches: number, decimals: number, prefs: UnitPreferences): string {
+/** Liquid amounts follow the precipitation unit (in / mm); snowfall and depth read in / cm, as everywhere else. */
+type AmountMeasure = 'liquid' | 'snow';
+
+const CM_PER_INCH = 2.54;
+
+function amountText(inches: number, decimals: number, prefs: UnitPreferences, measure: AmountMeasure): string {
+  if (measure === 'snow') {
+    return prefs.precipitation === 'mm'
+      ? `${(inches * CM_PER_INCH).toFixed(decimals)} cm`
+      : `${inches.toFixed(decimals)} in`;
+  }
   return `${convertPrecipFromMm(inches * MM_PER_INCH, prefs).toFixed(decimals)} ${precipitationLabel(prefs)}`;
 }
 
@@ -454,11 +464,12 @@ function amountCell(
   cell: AcisObservedValue,
   decimals: number,
   prefs: UnitPreferences,
+  measure: AmountMeasure,
   accumulatedNote: number | 'before' | undefined
 ): string {
   switch (cell.kind) {
     case 'value':
-      return amountText(cell.n, decimals, prefs);
+      return amountText(cell.n, decimals, prefs, measure);
     case 'trace':
       return 'trace';
     case 'subsequent':
@@ -468,7 +479,7 @@ function amountCell(
         accumulatedNote === 'before' || accumulatedNote === undefined
           ? 'accumulated, including days before this range'
           : `accumulated over ${dayWord(accumulatedNote)}`;
-      return `${amountText(cell.n, decimals, prefs)} (${note})`;
+      return `${amountText(cell.n, decimals, prefs, measure)} (${note})`;
     }
     default:
       return 'missing';
@@ -477,7 +488,7 @@ function amountCell(
 
 function depthCell(cell: AcisObservedValue, prefs: UnitPreferences): string {
   if (cell.kind === 'value') {
-    return amountText(cell.n, 1, prefs);
+    return amountText(cell.n, 1, prefs, 'snow');
   }
   return cell.kind === 'trace' ? 'trace' : 'missing';
 }
@@ -499,7 +510,8 @@ function amountTotalText(
   total: ObservedAmountTotal,
   decimals: number,
   shownDays: number,
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  measure: AmountMeasure
 ): string {
   if (total.reportedDays === 0) {
     return 'not reported';
@@ -508,14 +520,14 @@ function amountTotalText(
   if (total.sum === 0 && total.traceSeen) {
     return `trace${over}`;
   }
-  return `${amountText(total.sum, decimals, prefs)}${total.traceSeen ? ' (plus trace)' : ''}${over}`;
+  return `${amountText(total.sum, decimals, prefs, measure)}${total.traceSeen ? ' (plus trace)' : ''}${over}`;
 }
 
 function tableCells(day: AcisObservedDay, summary: ObservedSummary, precipOnly: boolean, prefs: UnitPreferences): string[] {
   const cells = precipOnly ? [] : [tempCell(day.maxt, prefs), tempCell(day.mint, prefs)];
   cells.push(
-    amountCell(day.pcpn, 2, prefs, summary.accumulation.pcpn.accumulated.get(day.date)),
-    amountCell(day.snow, 1, prefs, summary.accumulation.snow.accumulated.get(day.date)),
+    amountCell(day.pcpn, 2, prefs, 'liquid', summary.accumulation.pcpn.accumulated.get(day.date)),
+    amountCell(day.snow, 1, prefs, 'snow', summary.accumulation.snow.accumulated.get(day.date)),
     depthCell(day.snwd, prefs)
   );
   return cells;
@@ -525,8 +537,8 @@ function totalsLine(summary: ObservedSummary, precipOnly: boolean, prefs: UnitPr
   const { totals, shown } = summary;
   const m = shown.length;
   const parts = [
-    `precipitation ${amountTotalText(totals.precipitation, 2, m, prefs)}`,
-    `snowfall ${amountTotalText(totals.snowfall, 1, m, prefs)}`
+    `precipitation ${amountTotalText(totals.precipitation, 2, m, prefs, 'liquid')}`,
+    `snowfall ${amountTotalText(totals.snowfall, 1, m, prefs, 'snow')}`
   ];
   if (!precipOnly) {
     if (totals.warmestHigh) {
