@@ -786,7 +786,7 @@ export const TOOL_DEFINITIONS = {
   get_space_weather: {
     name: 'get_space_weather' as const,
     ...TOOL_METADATA.get_space_weather,
-    description: 'Get space weather from NOAA SWPC: the current planetary Kp index and NOAA geomagnetic storm scale, the 3-day Kp outlook, and the NOAA OVATION probability of aurora overhead at a location, with whether it is dark there now. Use this when asked about the aurora, northern or southern lights, a geomagnetic storm, or the Kp index. The probability is for aurora overhead, not a visibility forecast, and excludes cloud cover (cloud cover is in get_current_conditions).',
+    description: 'Get space weather from NOAA SWPC: the current planetary Kp index and NOAA geomagnetic storm, radio blackout and solar radiation storm scales, SWPC watches and warnings in effect, the 3-day Kp outlook, and the NOAA OVATION probability of aurora overhead at a location, with whether it is dark there now. Use this when asked about the aurora, northern or southern lights, a geomagnetic storm, or the Kp index. The probability is for aurora overhead, not a visibility forecast, and excludes cloud cover (cloud cover is in get_current_conditions).',
     inputSchema: {
       type: 'object' as const,
       properties: {

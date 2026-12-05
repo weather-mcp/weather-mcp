@@ -396,7 +396,11 @@ export const PRESETS = TOOL_PRESETS;
  * (plan-river-radius-schema-default), against main at v1.61.2 (basic 14,651, standard
  * 23,475, full 37,208): basic 14,651 and standard 23,475 unchanged (neither preset carries
  * the tool), full 37,193 (`all` the same, 15 bytes shorter). Budgets unchanged: `full`
- * keeps 807 bytes of headroom under 38,000.
+ * keeps 807 bytes of headroom under 38,000. Re-measured 2026-12-05 on the built dist with
+ * get_space_weather's description naming the radio blackout and solar radiation storm scales and
+ * the SWPC watches and warnings in effect (plan-swpc-scales-watches): basic 14,651 and standard
+ * 23,475 unchanged (neither preset carries the tool), full 37,273 (`all` the same, 80 bytes
+ * longer). Budgets unchanged: `full` keeps 727 bytes of headroom under 38,000.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
