@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+At a point in Great Britain, `get_alerts` gives two answers: MeteoAlarm's weather warnings for the whole United Kingdom, then the Environment Agency's flood warnings near the point. The MeteoAlarm part ended with "✅ No active weather alerts for United Kingdom" even when a flood warning was in force in the section below, so a reader who stopped at the tick could miss it. Each answer now names its own source.
 
-- **At a Great Britain point, a MeteoAlarm all-clear no longer reads as covering the Environment Agency flood section.** `get_alerts` and `get_weather_summary` now name MeteoAlarm in the heading, the coverage note and the "no active warnings" line. The server instructions and the alert prompts now say that each source's verdict is its own. (`src/handlers/alertsHandler.ts`, `src/server/prompts.ts`)
+### Changed
+
+- **At a Great Britain point, the MeteoAlarm answer is its own section and its all-clear names MeteoAlarm.** `get_alerts` and `get_weather_summary` now show a `## Weather warnings — MeteoAlarm (UK Met Office)` heading above the Environment Agency flood section. The coverage note says how each source is matched: MeteoAlarm at country level, the Environment Agency to flood areas within 1 km of the point, in England only. The empty line reads "✅ No active MeteoAlarm weather warnings for United Kingdom", followed by a line saying flood warnings are reported separately below. Every other country's answer is unchanged.
+- **The server instructions and the two alert prompts say that an all-clear speaks for its own source.** When `get_alerts` lists more than one source, the briefing and trip prompts ask the model to report each source's answer, because an all-clear from one source is not an all-clear from the others. The instructions sent at connection say the same in one sentence.
 
 ## [1.69.0] - 2026-12-05
 
