@@ -11,11 +11,13 @@ const TRANSPORT = new Set([
   'SWPC aurora grid request timed out',
   'SWPC Kp index request timed out',
   'SWPC space weather scales request timed out',
+  'SWPC watches and warnings request timed out',
   'Unable to connect to SWPC',
   'SWPC rate limit reached',
   'SWPC aurora grid unavailable (server error)',
   'SWPC Kp index unavailable (server error)',
-  'SWPC space weather scales unavailable (server error)'
+  'SWPC space weather scales unavailable (server error)',
+  'SWPC watches and warnings unavailable (server error)'
 ]);
 
 function isTransport(err: unknown): boolean {
@@ -75,5 +77,31 @@ describe('Live NOAA SWPC', () => {
     expect(scales.observed).toBeDefined();
     expect(scales.forecastByDate.size).toBeGreaterThanOrEqual(2);
     console.log(`Live SWPC scales POSITIVE CONTROL: observed ${scales.observed?.dateStamp} ${scales.observed?.timeStamp}, forecast dates ${[...scales.forecastByDate.keys()].join(', ')}`);
+  });
+
+  it('parses the alerts log: every message classified or named', async () => {
+    let log;
+    try {
+      log = await swpc.getAlerts();
+    } catch (err) {
+      if (!isTransport(err)) throw err;
+      console.warn(`Live SWPC alerts: transport failure, skipped (${(err as Error).message})`);
+      return;
+    }
+    // Positive control (G47): at least one usable message, issued within the 30-day log window.
+    expect(log.messages.length).toBeGreaterThan(0);
+    expect(Number.isFinite(log.newestIssueMs)).toBe(true);
+    expect(Date.now() - log.newestIssueMs).toBeLessThan(30 * 24 * 60 * 60 * 1000);
+    // Size is the service's own cap input (A2); read beside the parse, informational only.
+    let bytes = 'n/a';
+    try {
+      const res = await fetch('https://services.swpc.noaa.gov/products/alerts.json');
+      bytes = `${(await res.arrayBuffer()).byteLength} B`;
+    } catch {
+      // informational only
+    }
+    console.log(
+      `Live SWPC alerts POSITIVE CONTROL: ${bytes}, ${log.messages.length} messages, ${log.ignored} ignored, ${log.unreadable.length} unreadable, newest ${new Date(log.newestIssueMs).toISOString()}`
+    );
   });
 });

@@ -397,6 +397,8 @@ export const CacheConfig = {
     swpcAurora: 5 * MINUTE,
     swpcKp: 15 * MINUTE,
     swpcScales: 15 * MINUTE,
+    // The message log: a warning is issued minutes before onset; upstream max-age is 60.
+    swpcAlerts: 5 * MINUTE,
   },
 } as const;
 
