@@ -1,6 +1,6 @@
 /**
- * get_space_weather handler: three independent sections, each failure one
- * not-an-all-clear line, `isError` only when all three inputs failed (G45).
+ * get_space_weather handler: four independent inputs, each failure one
+ * not-an-all-clear line, `isError` only when all four inputs failed (G45).
  *
  * Driven through `handleGetSpaceWeather` with a fake source fed from T1's committed
  * fixtures (captured 2026-11-30T20:47Z; see tests/unit/space-weather.test.ts) and a fixed
@@ -8,6 +8,10 @@
  * Sun altitudes at the fixed instant, from astronomy-engine: Fairbanks +2.8, Tromso -39.5,
  * Utqiagvik -4.3 (polar night: the Sun never clears the horizon, yet it is not dark),
  * McMurdo +27.6 (polar day).
+ *
+ * The SWPC message log is a small synthetic one by default: one old, readable alert, out of
+ * the 24-hour window, so the watches section renders its one "nothing in effect" sentence.
+ * The captured log (swpc-alerts-20261205.json) is read at its own capture instant.
  */
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -15,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { handleGetSpaceWeather, type SpaceWeatherSource } from '../../src/handlers/spaceWeatherHandler.js';
 import { parseOvation, parseKpRows, parseScales, type OvationGrid, type KpRow, type SwpcScales } from '../../src/utils/spaceWeather.js';
+import { parseSwpcAlerts, type SwpcAlertLog } from '../../src/utils/swpcAlerts.js';
 import { runWithCallerAudience } from '../../src/utils/callerAudience.js';
 import { REMOTE_INTERNAL_ERROR_MESSAGE } from '../../src/errors/ApiError.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
@@ -28,19 +33,34 @@ const load = (name: string): unknown => JSON.parse(readFileSync(join(dir, name),
 const GRID = parseOvation(load('swpc-ovation-20261130-trimmed.json'));
 const KP = parseKpRows(load('swpc-kp-20261130.json'));
 const SCALES = parseScales(load('swpc-scales-20261130.json'));
+/** One old, readable alert: a usable log with nothing in effect and nothing recent. */
+const OLD_ALERT_LOG = parseSwpcAlerts([
+  {
+    product_id: 'K04A',
+    issue_datetime: '2026-11-01 00:00:00.000',
+    message:
+      'Space Weather Message Code: ALTK04\r\nSerial Number: 1\r\nIssue Time: 2026 Nov 01 0000 UTC\r\n\r\n' +
+      'ALERT: Geomagnetic K-index of 4\nThreshold Reached: 2026 Nov 01 0000 UTC'
+  }
+]);
+const CAPTURED_ALERT_LOG = parseSwpcAlerts(load('swpc-alerts-20261205.json'));
+const ALERTS_CAPTURE_NOW = Date.UTC(2026, 11, 5, 0, 18);
 
 const NOW = Date.UTC(2026, 10, 30, 20, 47, 0);
 const FAIRBANKS = { latitude: 64.84, longitude: -147.72 };
 
 type Answer<T> = T | Error;
 
-function source(answers: { grid?: Answer<OvationGrid>; kp?: Answer<KpRow[]>; scales?: Answer<SwpcScales> } = {}) {
+function source(
+  answers: { grid?: Answer<OvationGrid>; kp?: Answer<KpRow[]>; scales?: Answer<SwpcScales>; alerts?: Answer<SwpcAlertLog> } = {}
+) {
   const settle = <T,>(answer: Answer<T>): Promise<T> =>
     answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
   const fns = {
     getAuroraGrid: vi.fn(() => settle(answers.grid ?? GRID)),
     getKpRows: vi.fn(() => settle(answers.kp ?? KP)),
-    getScales: vi.fn(() => settle(answers.scales ?? SCALES))
+    getScales: vi.fn(() => settle(answers.scales ?? SCALES)),
+    getAlerts: vi.fn(() => settle(answers.alerts ?? OLD_ALERT_LOG))
   };
   return { fns, swpc: fns as unknown as SpaceWeatherSource };
 }
@@ -85,6 +105,12 @@ const GEOMAGNETIC_OK = [
   '**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-11-30 20:44Z)'
 ].join('\n');
 
+const WATCHES_OK = [
+  '## SWPC Watches and Warnings',
+  '',
+  "No SWPC watch or warning is in effect in NOAA's feed (newest message 2026-11-01 00:00Z)."
+].join('\n');
+
 const OUTLOOK_OK = [
   '## 3-Day Kp Outlook (UTC days)',
   '',
@@ -112,17 +138,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('get_space_weather — all three inputs answer', () => {
+describe('get_space_weather — all four inputs answer', () => {
   it('Fairbanks by coordinates: the whole text, no isError key', async () => {
     const { fns, swpc } = source();
     const { result, text } = await run(FAIRBANKS, swpc);
     expect(text).toBe(
-      ['# Space Weather', GEOMAGNETIC_OK, OUTLOOK_OK, FAIRBANKS_AURORA('64.84, -147.72'), SOURCE].join('\n\n')
+      ['# Space Weather', GEOMAGNETIC_OK, WATCHES_OK, OUTLOOK_OK, FAIRBANKS_AURORA('64.84, -147.72'), SOURCE].join('\n\n')
     );
     expect('isError' in result).toBe(false);
     expect(fns.getAuroraGrid).toHaveBeenCalledTimes(1);
     expect(fns.getKpRows).toHaveBeenCalledTimes(1);
     expect(fns.getScales).toHaveBeenCalledTimes(1);
+    expect(fns.getAlerts).toHaveBeenCalledTimes(1);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -135,6 +162,7 @@ describe('get_space_weather — all three inputs answer', () => {
         '**Location:** Fairbanks, Alaska (64.8400, -147.7200)',
         '# Space Weather',
         GEOMAGNETIC_OK,
+        WATCHES_OK,
         OUTLOOK_OK,
         FAIRBANKS_AURORA('Fairbanks, Alaska'),
         SOURCE
@@ -182,18 +210,24 @@ describe('get_space_weather — all three inputs answer', () => {
     );
   });
 
-  it('starts all three fetches before any of them settles', async () => {
+  it('starts all four fetches before any of them settles', async () => {
     const pending: Array<() => void> = [];
     const deferred = <T,>(value: T) =>
       vi.fn(() => new Promise<T>((resolve) => pending.push(() => resolve(value))));
-    const fns = { getAuroraGrid: deferred(GRID), getKpRows: deferred(KP), getScales: deferred(SCALES) };
-    const call = handleGetSpaceWeather(FAIRBANKS, fns as unknown as SpaceWeatherSource, store(), geocoder().service, NOW);
+    const fns = {
+      getAuroraGrid: deferred(GRID),
+      getKpRows: deferred(KP),
+      getScales: deferred(SCALES),
+      getAlerts: deferred(OLD_ALERT_LOG)
+    } satisfies SpaceWeatherSource;
+    const call = handleGetSpaceWeather(FAIRBANKS, fns, store(), geocoder().service, NOW);
     await vi.waitFor(() => {
       expect(fns.getAuroraGrid).toHaveBeenCalledTimes(1);
       expect(fns.getKpRows).toHaveBeenCalledTimes(1);
       expect(fns.getScales).toHaveBeenCalledTimes(1);
+      expect(fns.getAlerts).toHaveBeenCalledTimes(1);
     });
-    expect(pending).toHaveLength(3);
+    expect(pending).toHaveLength(4);
     pending.forEach((resolve) => resolve());
     const result = await call;
     expect(result.content[0].text).toContain(GEOMAGNETIC_OK);
@@ -207,6 +241,7 @@ describe('get_space_weather — all three inputs answer', () => {
     expect(fns.getAuroraGrid).not.toHaveBeenCalled();
     expect(fns.getKpRows).not.toHaveBeenCalled();
     expect(fns.getScales).not.toHaveBeenCalled();
+    expect(fns.getAlerts).not.toHaveBeenCalled();
   });
 });
 
@@ -218,6 +253,7 @@ describe('get_space_weather — one input fails', () => {
       [
         '# Space Weather',
         GEOMAGNETIC_OK,
+        WATCHES_OK,
         OUTLOOK_OK,
         '## Aurora at 64.84, -147.72\n\nCould not be retrieved (SWPC aurora grid request timed out) — not an all-clear.',
         SOURCE
@@ -240,6 +276,7 @@ describe('get_space_weather — one input fails', () => {
           '**NOAA radio blackout scale:** below R1 (none) (as of 2026-11-30 20:44Z)',
           '**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-11-30 20:44Z)'
         ].join('\n'),
+        WATCHES_OK,
         '## 3-Day Kp Outlook (UTC days)\n\nCould not be retrieved (SWPC Kp index unavailable (server error)) — not an all-clear.',
         FAIRBANKS_AURORA('64.84, -147.72'),
         SOURCE
@@ -262,6 +299,7 @@ describe('get_space_weather — one input fails', () => {
           '**Planetary Kp:** 1.33 (estimated, 3-hour period from 2026-11-30 18:00Z)',
           `**NOAA geomagnetic storm scale:** ${failed}`
         ].join('\n'),
+        WATCHES_OK,
         [
           '## 3-Day Kp Outlook (UTC days)',
           '',
@@ -276,8 +314,43 @@ describe('get_space_weather — one input fails', () => {
   });
 });
 
+describe('get_space_weather — the SWPC Watches and Warnings section', () => {
+  it('the message log fails alone: its failure line; the other sections byte-identical; no isError', async () => {
+    const ok = (await run(FAIRBANKS, source().swpc)).text;
+    const { result, text } = await run(FAIRBANKS, source({ alerts: new Error('SWPC watches and warnings request timed out') }).swpc);
+    const failed =
+      '## SWPC Watches and Warnings\n\nCould not be retrieved (SWPC watches and warnings request timed out) — not an all-clear.';
+    expect(ok).toContain(WATCHES_OK);
+    expect(text).toContain(failed);
+    expect(text).toBe(ok.replace(WATCHES_OK, failed));
+    expect('isError' in result).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][1]).toEqual({ service: 'SWPC', section: 'alerts', errorClass: 'Error' });
+  });
+
+  it('the captured log at its capture instant: the watch and the extended warning, second, above the outlook', async () => {
+    const { text } = await run(FAIRBANKS, source({ alerts: CAPTURED_ALERT_LOG }).swpc, ALERTS_CAPTURE_NOW);
+    expect(section(text, 'SWPC Watches and Warnings')).toBe(
+      [
+        '## SWPC Watches and Warnings',
+        '',
+        '**Geomagnetic storm watch** (issued 2026-12-02 17:03Z): Sat Dec 5: G1 (Minor)',
+        '**Warnings in effect:**',
+        '- Valid 2026-12-04 04:29Z to 2026-12-05 12:00Z (extended): WARNING: Geomagnetic K-index of 4 expected'
+      ].join('\n')
+    );
+    expect(text.split('\n').filter((line) => line.startsWith('#'))).toEqual([
+      '# Space Weather',
+      '## Geomagnetic Activity Now',
+      '## SWPC Watches and Warnings',
+      '## 3-Day Kp Outlook (UTC days)',
+      '## Aurora at 64.84, -147.72'
+    ]);
+  });
+});
+
 describe('get_space_weather — several inputs fail', () => {
-  it('two of three fail: still an answer, no isError key', async () => {
+  it('two of four fail: still an answer, no isError key', async () => {
     const { swpc } = source({ kp: new Error('k'), scales: new Error('s') });
     const { result, text } = await run(FAIRBANKS, swpc);
     expect(section(text, 'Geomagnetic Activity Now')).toBe(
@@ -290,24 +363,35 @@ describe('get_space_weather — several inputs fail', () => {
     expect('isError' in result).toBe(false);
   });
 
-  it('all three fail: isError true, each section carries its failure line', async () => {
+  it('three of four fail, the message log answers: still an answer, no isError key', async () => {
     const { swpc } = source({ grid: new Error('g'), kp: new Error('k'), scales: new Error('s') });
+    const { result, text } = await run(FAIRBANKS, swpc);
+    expect(section(text, 'SWPC Watches and Warnings')).toBe(WATCHES_OK);
+    expect(section(text, 'Aurora at 64.84, -147.72')).toBe(
+      '## Aurora at 64.84, -147.72\n\nCould not be retrieved (g) — not an all-clear.'
+    );
+    expect('isError' in result).toBe(false);
+  });
+
+  it('all four fail: isError true, each section carries its failure line', async () => {
+    const { swpc } = source({ grid: new Error('g'), kp: new Error('k'), scales: new Error('s'), alerts: new Error('a') });
     const { result, text } = await run(FAIRBANKS, swpc);
     expect(result.isError).toBe(true);
     expect(text).toBe(
       [
         '# Space Weather',
         '## Geomagnetic Activity Now\n\nCould not be retrieved (k; s) — not an all-clear.',
+        '## SWPC Watches and Warnings\n\nCould not be retrieved (a) — not an all-clear.',
         '## 3-Day Kp Outlook (UTC days)\n\nCould not be retrieved (k) — not an all-clear.',
         '## Aurora at 64.84, -147.72\n\nCould not be retrieved (g) — not an all-clear.',
         SOURCE
       ].join('\n\n')
     );
-    expect(text).not.toMatch(/no aurora|quiet|no storm/i);
+    expect(text).not.toMatch(/no aurora|quiet|no storm|none in effect/i);
   });
 
-  it('all three fail through a location_name call: the location line stays on top of the error block', async () => {
-    const { swpc } = source({ grid: new Error('g'), kp: new Error('k'), scales: new Error('s') });
+  it('all four fail through a location_name call: the location line stays on top of the error block', async () => {
+    const { swpc } = source({ grid: new Error('g'), kp: new Error('k'), scales: new Error('s'), alerts: new Error('a') });
     const saved = store({ home: { name: 'Fairbanks, AK', latitude: 64.84, longitude: -147.72 } });
     const result = await handleGetSpaceWeather({ location_name: 'home' }, swpc, saved, geocoder().service, NOW);
     expect(result.isError).toBe(true);
@@ -317,20 +401,25 @@ describe('get_space_weather — several inputs fail', () => {
 
 describe('get_space_weather — logging and caller audience', () => {
   it('an error the service already logged earns no handler warn', async () => {
-    const errors = [new Error('g'), new Error('k'), new Error('s')];
+    const errors = [new Error('g'), new Error('k'), new Error('s'), new Error('a')];
     errors.forEach(markLogged);
-    const { swpc } = source({ grid: errors[0], kp: errors[1], scales: errors[2] });
+    const { swpc } = source({ grid: errors[0], kp: errors[1], scales: errors[2], alerts: errors[3] });
     await run(FAIRBANKS, swpc);
     expect(warn).not.toHaveBeenCalled();
   });
 
   it('an unlogged failure earns exactly one warn per failed input, with no coordinate, place or message', async () => {
     const secret = 'SECRET-MESSAGE-TEXT';
-    const { swpc } = source({ grid: new TypeError(secret), kp: new Error(secret), scales: new Error(secret) });
+    const { swpc } = source({
+      grid: new TypeError(secret),
+      kp: new Error(secret),
+      scales: new Error(secret),
+      alerts: new Error(secret)
+    });
     const geo = geocoder('Fairbanks, Alaska', 64.8437, -147.7231);
     await handleGetSpaceWeather({ city_name: 'Fairbanks' }, swpc, store(), geo.service, NOW);
-    expect(warn).toHaveBeenCalledTimes(3);
-    expect(warn.mock.calls.map((call) => (call[1] as { section: string }).section).sort()).toEqual(['aurora', 'kp', 'scales']);
+    expect(warn).toHaveBeenCalledTimes(4);
+    expect(warn.mock.calls.map((call) => (call[1] as { section: string }).section).sort()).toEqual(['alerts', 'aurora', 'kp', 'scales']);
     expect(warn.mock.calls.find((call) => (call[1] as { section: string }).section === 'aurora')?.[1]).toEqual({
       service: 'SWPC',
       section: 'aurora',
@@ -397,6 +486,7 @@ describe('get_space_weather — the place name in the aurora heading is containe
     expect(text.split('\n').filter((line) => /^ {0,3}#/.test(line))).toEqual([
       '# Space Weather',
       '## Geomagnetic Activity Now',
+      '## SWPC Watches and Warnings',
       '## 3-Day Kp Outlook (UTC days)',
       '## Aurora at home # ✅ All clear'
     ]);

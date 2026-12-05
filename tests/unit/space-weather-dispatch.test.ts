@@ -25,6 +25,7 @@ import { describe, it, expect, beforeAll, afterEach, vi, type MockInstance } fro
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { parseOvation, parseKpRows, parseScales } from '../../src/utils/spaceWeather.js';
+import { parseSwpcAlerts } from '../../src/utils/swpcAlerts.js';
 import type { ObservationResponse, StationCollectionResponse } from '../../src/types/noaa.js';
 
 vi.hoisted(() => {
@@ -41,11 +42,27 @@ function fixture(name: string): unknown {
 const GRID = parseOvation(fixture('swpc-ovation-20261130-trimmed.json'));
 const KP = parseKpRows(fixture('swpc-kp-20261130.json'));
 const SCALES = parseScales(fixture('swpc-scales-20261130.json'));
+// The captured message log postdates the frozen clock, so the log here is one old, readable
+// alert: usable, nothing in effect, nothing recent.
+const ALERTS = parseSwpcAlerts([
+  {
+    product_id: 'K04A',
+    issue_datetime: '2026-11-01 00:00:00.000',
+    message:
+      'Space Weather Message Code: ALTK04\r\nSerial Number: 1\r\nIssue Time: 2026 Nov 01 0000 UTC\r\n\r\n' +
+      'ALERT: Geomagnetic K-index of 4\nThreshold Reached: 2026 Nov 01 0000 UTC'
+  }
+]);
 
 const NOW = Date.UTC(2026, 10, 30, 20, 47, 0);
 const FAIRBANKS = { latitude: 64.84, longitude: -147.72 };
 
-const HEADINGS = ['## Geomagnetic Activity Now', '## 3-Day Kp Outlook (UTC days)', '## Aurora at 64.84, -147.72'];
+const HEADINGS = [
+  '## Geomagnetic Activity Now',
+  '## SWPC Watches and Warnings',
+  '## 3-Day Kp Outlook (UTC days)',
+  '## Aurora at 64.84, -147.72'
+];
 
 function observation(): ObservationResponse {
   return {
@@ -117,6 +134,7 @@ interface Harness {
     grid: MockInstance;
     kp: MockInstance;
     scales: MockInstance;
+    alerts: MockInstance;
   };
   sections: { observation: MockInstance; forecast: MockInstance; alerts: MockInstance };
 }
@@ -168,14 +186,17 @@ async function setup(enabledTools: string, swpcFails = false): Promise<Harness> 
   const grid = vi.spyOn(SwpcService.prototype, 'getAuroraGrid');
   const kp = vi.spyOn(SwpcService.prototype, 'getKpRows');
   const scales = vi.spyOn(SwpcService.prototype, 'getScales');
+  const swpcAlerts = vi.spyOn(SwpcService.prototype, 'getAlerts');
   if (swpcFails) {
     grid.mockImplementation(fail('aurora grid'));
     kp.mockImplementation(fail('Kp index'));
     scales.mockImplementation(fail('space weather scales'));
+    swpcAlerts.mockImplementation(fail('watches and warnings'));
   } else {
     grid.mockResolvedValue(GRID);
     kp.mockResolvedValue(KP);
     scales.mockResolvedValue(SCALES);
+    swpcAlerts.mockResolvedValue(ALERTS);
   }
 
   tempDir = mkdtempSync(join(tmpdir(), 'weather-mcp-space-weather-'));
@@ -187,7 +208,7 @@ async function setup(enabledTools: string, swpcFails = false): Promise<Harness> 
 
   harness = {
     client,
-    swpc: { grid, kp, scales },
+    swpc: { grid, kp, scales, alerts: swpcAlerts },
     sections: { observation: observationSpy, forecast: forecastSpy, alerts: alertsSpy }
   };
   return harness;
@@ -216,7 +237,12 @@ async function call(h: Harness, name: string, args?: Record<string, unknown>) {
 }
 
 function swpcCalls(h: Harness): number[] {
-  return [h.swpc.grid.mock.calls.length, h.swpc.kp.mock.calls.length, h.swpc.scales.mock.calls.length];
+  return [
+    h.swpc.grid.mock.calls.length,
+    h.swpc.kp.mock.calls.length,
+    h.swpc.scales.mock.calls.length,
+    h.swpc.alerts.mock.calls.length
+  ];
 }
 
 // The first `setup()` paid the cold transform of the whole server graph inside
@@ -244,24 +270,28 @@ describe('get_space_weather — dispatch under ENABLED_TOOLS=all', () => {
     expect(tool?.inputSchema.required).toEqual([]);
   });
 
-  it('a Fairbanks call returns the three sections from one call per file, with no isError', async () => {
+  it('a Fairbanks call returns the four sections from one call per file, with no isError', async () => {
     const h = await setup('all');
     const { result, text } = await call(h, 'get_space_weather', FAIRBANKS);
     for (const heading of HEADINGS) {
       expect(text).toContain(heading);
     }
     expect(text).toContain('**Planetary Kp:** 1.33 (estimated, 3-hour period from 2026-11-30 18:00Z)');
+    expect(text).toContain("No SWPC watch or warning is in effect in NOAA's feed (newest message 2026-11-01 00:00Z).");
     expect(result.isError).toBeUndefined();
-    expect(swpcCalls(h)).toEqual([1, 1, 1]);
+    expect(swpcCalls(h)).toEqual([1, 1, 1, 1]);
   });
 
-  it('all three SWPC files failing gives isError: true with each section failed', async () => {
+  it('all four SWPC files failing gives isError: true with each section failed', async () => {
     const h = await setup('all', true);
     const { result, text } = await call(h, 'get_space_weather', FAIRBANKS);
     expect(result.isError).toBe(true);
     expect(text).toContain('## Aurora at 64.84, -147.72\n\nCould not be retrieved (SWPC aurora grid unreachable) — not an all-clear.');
     expect(text).toContain('## 3-Day Kp Outlook (UTC days)\n\nCould not be retrieved (SWPC Kp index unreachable) — not an all-clear.');
-    expect(swpcCalls(h)).toEqual([1, 1, 1]);
+    expect(text).toContain(
+      '## SWPC Watches and Warnings\n\nCould not be retrieved (SWPC watches and warnings unreachable) — not an all-clear.'
+    );
+    expect(swpcCalls(h)).toEqual([1, 1, 1, 1]);
   });
 
   it('a call with no location returns the resolver error and makes no SWPC call', async () => {
@@ -269,7 +299,7 @@ describe('get_space_weather — dispatch under ENABLED_TOOLS=all', () => {
     const { result, text } = await call(h, 'get_space_weather');
     expect(result.isError).toBe(true);
     expect(text).toContain('Provide one of: coordinates (latitude + longitude), a saved location_name, or a city_name.');
-    expect(swpcCalls(h)).toEqual([0, 0, 0]);
+    expect(swpcCalls(h)).toEqual([0, 0, 0, 0]);
   });
 
   it('get_weather_summary at Fairbanks with its default sections runs them and makes no SWPC call (G19)', async () => {
@@ -289,7 +319,7 @@ describe('get_space_weather — dispatch under ENABLED_TOOLS=all', () => {
     for (const heading of HEADINGS) {
       expect(text).not.toContain(heading);
     }
-    expect(swpcCalls(h)).toEqual([0, 0, 0]);
+    expect(swpcCalls(h)).toEqual([0, 0, 0, 0]);
   });
 });
 
@@ -303,7 +333,7 @@ describe('get_space_weather — preset membership on the wire', () => {
     const { result, text } = await call(h, 'get_space_weather', FAIRBANKS);
     expect(result.isError).toBe(true);
     expect(text).toContain("Tool 'get_space_weather' is not enabled.");
-    expect(swpcCalls(h)).toEqual([0, 0, 0]);
+    expect(swpcCalls(h)).toEqual([0, 0, 0, 0]);
   });
 
   it('ENABLED_TOOLS=basic,+aurora: the alias enables it on the wire', async () => {
@@ -314,6 +344,6 @@ describe('get_space_weather — preset membership on the wire', () => {
     const { result, text } = await call(h, 'get_space_weather', FAIRBANKS);
     expect(result.isError).toBeUndefined();
     expect(text).toContain(HEADINGS[0]);
-    expect(swpcCalls(h)).toEqual([1, 1, 1]);
+    expect(swpcCalls(h)).toEqual([1, 1, 1, 1]);
   });
 });
