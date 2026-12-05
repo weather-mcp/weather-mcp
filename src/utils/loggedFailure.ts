@@ -14,7 +14,8 @@
  * Only the degrading handlers may read the mark: the critical-alert banner, the
  * SPC line, the forecast discussion, the forecast thermal-stress lines, the
  * historical storm-report section, the current-conditions drought line, the
- * current-conditions snowpack section and the get_space_weather sections. A
+ * current-conditions snowpack section, the get_space_weather sections and the
+ * get_alerts Environment Agency flood warnings section. A
  * contract path never does: it propagates the error whatever the mark says.
  */
 

@@ -74,6 +74,13 @@ import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { MAX_INDEX_ITEMS } from '../utils/capParse.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
+import type { EnvironmentAgencyService } from '../services/environmentAgency.js';
+import {
+  formatEaFloodSection,
+  EA_FLOOD_FOOTER,
+  type EaFloodList
+} from '../utils/eaFloodWarnings.js';
+import { wasLogged } from '../utils/loggedFailure.js';
 
 interface AlertsArgs {
   latitude?: number;
@@ -135,7 +142,13 @@ export async function handleGetAlerts(
   // exactly as a resolved country, so it skips the reverse lookup and the
   // summary routes as `get_alerts` does for the same location. Not a tool
   // input: the parameter is positional, so no caller can supply it in `args`.
-  knownCountryCode?: string
+  knownCountryCode?: string,
+  // Trailing and optional, so every pre-existing 11-argument call site passes
+  // `undefined` here and takes the old path by construction. Read only on the
+  // MeteoAlarm arm for `gb` points: the Environment Agency flood warnings
+  // section. A new dependency here must also be threaded through
+  // `get_weather_summary` or the summary loses it (G19).
+  environmentAgencyService?: Pick<EnvironmentAgencyService, 'getFloodWarnings'>
 ): Promise<HandlerResult> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AlertsArgs, locationStore, geocodingService);
@@ -192,7 +205,14 @@ export async function handleGetAlerts(
   }
 
   if (countryCode && isMeteoAlarmCountry(countryCode) && meteoAlarmService) {
-    return handleMeteoAlarmAlerts(resolved, meteoAlarmService, countryCode, active_only, detail);
+    return handleMeteoAlarmAlerts(
+      resolved,
+      meteoAlarmService,
+      countryCode,
+      active_only,
+      detail,
+      environmentAgencyService
+    );
   }
 
   if (!countryCode && (isInUS(latitude, longitude) || isInNwsTerritory(latitude, longitude))) {
@@ -462,20 +482,48 @@ function remainderNote(
   return `*…and ${remainder.length} more ${noun}${plural}, mostly ${top}.${hint}*\n\n`;
 }
 
+/** One settled outcome; `settle` never rejects. */
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+/**
+ * Attach both handlers to `promise` synchronously, so the returned promise never rejects and an
+ * abandoned one (a sibling request rejected first) cannot become an unhandled rejection.
+ */
+function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  return promise.then(
+    (value): Settled<T> => ({ ok: true, value }),
+    (error: unknown): Settled<T> => ({ ok: false, error })
+  );
+}
+
 /**
  * MeteoAlarm (Europe) renderer — CAP-shaped, so visually close to the NOAA
  * blocks. Licence terms honoured here: CAP text verbatim, the issue time
  * always shown, EUMETNET – MeteoAlarm + national service attribution.
+ *
+ * For `gb`, when an Environment Agency service is passed, the EA flood
+ * warnings request starts beside MeteoAlarm's and renders its own section
+ * before the footer: an EA failure is a stated not-an-all-clear line beside
+ * MeteoAlarm's intact answer (no `isError`), and a MeteoAlarm failure still
+ * propagates exactly as without it.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
   meteoAlarmService: MeteoAlarmService,
   countryCode: string,
   active_only: boolean,
-  detail: Detail
+  detail: Detail,
+  environmentAgencyService?: Pick<EnvironmentAgencyService, 'getFloodWarnings'>
 ): Promise<HandlerResult> {
   const feed = COUNTRY_FEEDS[countryCode];
   const countryName = feed?.name ?? regionDisplayName(countryCode);
+
+  // Started before MeteoAlarm's request, so the two run concurrently; `settle` attaches its
+  // handlers now, so a MeteoAlarm rejection below leaves no unhandled rejection behind.
+  const floods: Promise<Settled<EaFloodList>> | undefined =
+    countryCode === 'gb' && environmentAgencyService
+      ? settle(environmentAgencyService.getFloodWarnings(resolved.latitude, resolved.longitude))
+      : undefined;
 
   const warnings = await meteoAlarmService.getWarnings(countryCode);
 
@@ -582,9 +630,29 @@ async function handleMeteoAlarmAlerts(
     }
   }
 
+  if (floods) {
+    const outcome = await floods;
+    if (!outcome.ok && !wasLogged(outcome.error)) {
+      logger.warn('Environment Agency flood warnings unavailable', {
+        service: 'EnvironmentAgency',
+        ...describeErrorForLogging(outcome.error)
+      });
+    }
+    const cap = detail === 'full' ? FULL_DISPLAY_CAP : STANDARD_DISPLAY_CAP;
+    output += formatEaFloodSection(
+      outcome.ok ? { ok: true, value: outcome.value } : { ok: false },
+      detail,
+      cap
+    );
+    output += `\n`;
+  }
+
   const serviceSuffix = feed?.service ? ` (national warnings: ${feed.service})` : '';
   output += `---\n`;
   output += `*Data source: EUMETNET – MeteoAlarm${serviceSuffix}. Alerts shown unmodified as issued; times as published.*\n`;
+  if (floods) {
+    output += `${EA_FLOOD_FOOTER}\n`;
+  }
 
   return prependLocationLine({
     content: [{ type: 'text', text: output }]
