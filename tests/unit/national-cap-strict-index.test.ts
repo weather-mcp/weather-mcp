@@ -417,4 +417,47 @@ describe('NationalCapService strict index shape', () => {
       expect(result.unavailableCount).toBe(0);
     });
   });
+
+  describe('non-element members never take an item-cap slot (B1)', () => {
+    const notReadCalls = (message: string) =>
+      vi.mocked(logger.warn).mock.calls.filter(([msg]) => msg === message);
+
+    it('200 <item/> ahead of a real item: the warning renders and all 200 are unavailable', async () => {
+      serve(rss(`${RSS_META}${'<item/>'.repeat(200)}${RSS_ITEM}`));
+      const result = await makeService().getWarnings('rs');
+      expect(result.warnings.map(w => w.identifier)).toEqual(['nz-1']);
+      expect(result.unavailableCount).toBe(200);
+      expect(result.indexTrimmed).toBe(false);
+    });
+
+    it('getIndex counts the 200 dropped, with no indexFormat key', async () => {
+      serve(rss(`${RSS_META}${'<item/>'.repeat(200)}${RSS_ITEM}`));
+      const index = await makeService().getIndex('rs');
+      expect(index.entries.map(e => e.identifier)).toEqual(['nz-1']);
+      expect(index.trimmed).toBe(false);
+      expect(index.dropped).toBe(200);
+      expect('indexFormat' in index).toBe(false);
+    });
+
+    it('the refresh warns once under the non-element reason, never the HTML one', async () => {
+      serve(rss(`${RSS_META}${'<item/>'.repeat(200)}${RSS_ITEM}`));
+      await makeService().getWarnings('rs');
+      const memberWarns = notReadCalls('National CAP index members not read');
+      expect(memberWarns).toHaveLength(1);
+      expect(memberWarns[0][1]).toEqual({
+        country: 'rs',
+        count: 200,
+        reason: 'non-element-member',
+        securityEvent: true
+      });
+      expect(notReadCalls('National CAP HTML index entries not read')).toHaveLength(0);
+    });
+
+    it('a body with no non-element member logs neither warn', async () => {
+      serve(rss(`${RSS_META}${RSS_ITEM}`));
+      await makeService().getWarnings('rs');
+      expect(notReadCalls('National CAP index members not read')).toHaveLength(0);
+      expect(notReadCalls('National CAP HTML index entries not read')).toHaveLength(0);
+    });
+  });
 });

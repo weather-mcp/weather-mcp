@@ -278,16 +278,18 @@ describe('windowed Atom envelope and entry acceptance (diff review D1)', () => {
       `${ATOM_OPEN}<id>smn</id><updated>2026-12-03T05:00:00-06:00</updated>` +
       `<entry/><entry>text</entry>${atomEntry(3, atomStamp(NOW - 3_600_000))}${atomEntry(4, '2020-01-01T00:00:00Z')}</feed>`;
     const result = parseCapIndex(xml, 'atom', { notBeforeMs: NOT_BEFORE });
-    expect(result.entries).toHaveLength(3);
+    expect(result.entries).toHaveLength(1);
+    expect(result.nonElementCount).toBe(2);
     const normalized = normalizeIndexEntries(result.entries);
-    expect(normalized.dropped).toBe(2);
+    expect(normalized.dropped).toBe(0);
     expect(normalized.entries.map(e => e.identifier)).toEqual(['https://example.test/cap/3.xml']);
   });
 
   it('counts a lone empty entry unavailable', () => {
     const xml = `${ATOM_OPEN}<title>SMN</title><id>smn</id><updated>2026-12-03T05:00:00-06:00</updated><entry/></feed>`;
     const result = parseCapIndex(xml, 'atom', { notBeforeMs: NOT_BEFORE });
-    expect(normalizeIndexEntries(result.entries)).toEqual({ entries: [], dropped: 1 });
+    expect(normalizeIndexEntries(result.entries)).toEqual({ entries: [], dropped: 0 });
+    expect(result.nonElementCount).toBe(1);
   });
 
   it('leaves the unwindowed Atom envelope and entry paths unchanged', () => {

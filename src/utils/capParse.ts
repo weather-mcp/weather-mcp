@@ -328,7 +328,9 @@ function isoDatePartRoundTrips(text: string): boolean {
  * Atom index (`parseCheckedMembers`) to an unwindowed Atom index and to RSS:
  * an envelope-level `error` element throws, an envelope with no member list
  * must carry the full quiet envelope or throw, and a present non-object member is
- * kept as an empty entry so `normalizeIndexEntries` counts it unavailable.
+ * never listed: it is counted in `nonElementCount`, outside the item cap, and the
+ * service counts it unavailable. The key is present only when the count is above 0,
+ * and only on the strict and windowed paths.
  * The full quiet envelope is what the live strict feeds carry: an RSS channel
  * with a non-blank `title` and a `link` that is `https:` on a host in
  * `quietLinkHosts`; an Atom feed with non-blank `id`, `updated` and `title`.
@@ -342,7 +344,7 @@ export function parseCapIndex(
   xml: string,
   kind: 'rss' | 'atom',
   options: { notBeforeMs?: number; maxBytes?: number; strict?: boolean; quietLinkHosts?: readonly string[] } = {}
-): { entries: CapIndexEntry[]; trimmed: boolean } {
+): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number } {
   const parsed = parseXml(xml, options.maxBytes);
   const notBeforeMs = options.notBeforeMs;
   const windowed = typeof notBeforeMs === 'number' && Number.isFinite(notBeforeMs);
@@ -508,11 +510,14 @@ function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]
  * - An envelope with no member element is a quiet feed only when `isQuiet` accepts it: the full
  *   quiet envelope for a strict feed, any one metadata field for a windowed Atom feed. Anything
  *   less, such as a maintenance status, throws.
- * - A present member that is not an element object (`<entry/>`, `<item/>`, text) becomes an
- *   empty index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops
- *   it and counts it unavailable.
+ * - A present member that is not an element object (`<entry/>`, `<item/>`, text) is counted, not
+ *   listed: `nonElementCount`, returned only when above 0, which the service counts unavailable.
+ *   The window and the item cap apply to element members only, so a non-element can never take a
+ *   cap slot from a real warning. The count has no cap of its own (a capped count would understate
+ *   what could not be read, G8); the parser's byte ceiling bounds it.
  * - Members whose every one aged out of the window leave the same empty list, so `isQuiet` must
- *   accept the envelope there too, or the parse throws. A window that keeps one entry is unchanged.
+ *   accept the envelope there too, or the parse throws. A list that keeps one element, or holds a
+ *   non-element, is not that empty answer: it is unchanged.
  */
 function parseCheckedMembers(
   envelope: RawRecord,
@@ -520,7 +525,7 @@ function parseCheckedMembers(
   isQuiet: (envelope: RawRecord) => boolean,
   toEntry: (member: RawRecord) => CapIndexEntry,
   inWindow: (stamp: unknown) => boolean
-): { entries: CapIndexEntry[]; trimmed: boolean } {
+): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number } {
   if (!(memberKey in envelope)) {
     if (!isQuiet(envelope)) {
       throw new Error('Alert feed index has an unexpected shape');
@@ -530,16 +535,19 @@ function parseCheckedMembers(
   const stampKey = memberKey === 'entry' ? 'updated' : 'pubDate';
   const value = envelope[memberKey];
   const members: unknown[] = Array.isArray(value) ? value : [value];
-  const rawEntries = members.filter(member => !isPlainObject(member) || inWindow(member[stampKey]));
+  const elements = members.filter(isPlainObject);
+  const nonElementCount = members.length - elements.length;
+  const kept = elements.filter(member => inWindow(member[stampKey]));
   // The window emptied the list: every member was an element and aged out. That is the same empty
   // answer as a member-less envelope, so it needs the same quiet envelope; one stale item must not
-  // let a maintenance or foreign channel past the check (G4).
-  if (rawEntries.length === 0 && !isQuiet(envelope)) {
+  // let a maintenance or foreign channel past the check (G4). A non-element member is not aged out:
+  // it is counted unavailable, so the list is not that empty answer.
+  if (kept.length === 0 && nonElementCount === 0 && !isQuiet(envelope)) {
     throw new Error('Alert feed index has an unexpected shape');
   }
-  const { items, trimmed } = capIndexItems(rawEntries);
-  const entries: CapIndexEntry[] = items.map(member => (isPlainObject(member) ? toEntry(member) : {}));
-  return { entries, trimmed };
+  const { items, trimmed } = capIndexItems(kept);
+  const entries: CapIndexEntry[] = items.map(toEntry);
+  return nonElementCount > 0 ? { entries, trimmed, nonElementCount } : { entries, trimmed };
 }
 
 /**

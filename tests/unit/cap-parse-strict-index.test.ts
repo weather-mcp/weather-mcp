@@ -4,8 +4,8 @@ import { normalizeIndexEntries, parseCapIndex } from '../../src/utils/capParse.j
 /**
  * The opt-in strict index shape (`parseCapIndex(..., { strict: true })`), independent of the age
  * window: an envelope-level `error` element throws, a member-less envelope needs provider metadata,
- * and a present non-element member is kept as an empty entry that normalisation counts unavailable
- * (G4). Every row has a non-strict control that pins today's result for the same body.
+ * and a present non-element member is counted in `nonElementCount`, outside the item cap, and
+ * reaches the unavailable count (G4). Every row has a non-strict control that pins today's result for the same body.
  *
  * Envelopes follow the live shapes seen on 2026-12-03: IDEAM's Atom feed carries `id`, `updated`
  * and `title`; NCM's and MetService's RSS channels carry `title` and `link`. A member-less strict
@@ -189,16 +189,19 @@ describe('parseCapIndex strict index shape', () => {
     it('RSS <item/> alone', () => {
       const body = rss(`${RSS_META}<item/>`);
       const strict = parseCapIndex(body, 'rss', STRICT);
-      expect(strict.entries).toEqual([{}]);
-      expect(normalizeIndexEntries(strict.entries)).toEqual({ entries: [], dropped: 1 });
+      expect(strict.entries).toEqual([]);
+      expect(strict.nonElementCount).toBe(1);
+      expect(normalizeIndexEntries(strict.entries)).toEqual({ entries: [], dropped: 0 });
       // Control: today's parse lets it vanish.
       expect(normalizeIndexEntries(parseCapIndex(body, 'rss').entries)).toEqual({ entries: [], dropped: 0 });
     });
 
     it('RSS text item beside a real item', () => {
       const body = rss(`${RSS_META}<item>junk</item>${RSS_ITEM}`);
-      const normalized = normalizeIndexEntries(parseCapIndex(body, 'rss', STRICT).entries);
-      expect(normalized.dropped).toBe(1);
+      const strict = parseCapIndex(body, 'rss', STRICT);
+      const normalized = normalizeIndexEntries(strict.entries);
+      expect(normalized.dropped).toBe(0);
+      expect(strict.nonElementCount).toBe(1);
       expect(normalized.entries.map(e => e.identifier)).toEqual(['nz-1']);
       expect(normalizeIndexEntries(parseCapIndex(body, 'rss').entries).dropped).toBe(0);
     });
@@ -206,15 +209,18 @@ describe('parseCapIndex strict index shape', () => {
     it('Atom <entry/> alone', () => {
       const body = atom(`${ATOM_META}<entry/>`);
       const strict = parseCapIndex(body, 'atom', STRICT);
-      expect(strict.entries).toEqual([{}]);
-      expect(normalizeIndexEntries(strict.entries)).toEqual({ entries: [], dropped: 1 });
+      expect(strict.entries).toEqual([]);
+      expect(strict.nonElementCount).toBe(1);
+      expect(normalizeIndexEntries(strict.entries)).toEqual({ entries: [], dropped: 0 });
       expect(normalizeIndexEntries(parseCapIndex(body, 'atom').entries)).toEqual({ entries: [], dropped: 0 });
     });
 
     it('Atom <entry/> beside a real entry', () => {
       const body = atom(`${ATOM_META}<entry/>${ATOM_ENTRY}`);
-      const normalized = normalizeIndexEntries(parseCapIndex(body, 'atom', STRICT).entries);
-      expect(normalized.dropped).toBe(1);
+      const strict = parseCapIndex(body, 'atom', STRICT);
+      const normalized = normalizeIndexEntries(strict.entries);
+      expect(normalized.dropped).toBe(0);
+      expect(strict.nonElementCount).toBe(1);
       expect(normalized.entries.map(e => e.identifier)).toEqual(['co-1']);
       expect(normalizeIndexEntries(parseCapIndex(body, 'atom').entries).dropped).toBe(0);
     });
@@ -262,9 +268,11 @@ describe('parseCapIndex strict index shape', () => {
       const old = RSS_ITEM.replace(/nz-1/g, 'nz-old').replace('Thu, 03 Dec 2026', 'Mon, 02 Nov 2026');
       const body = rss(`${RSS_META}${old}${RSS_ITEM}<item/>`);
       const notBeforeMs = Date.parse('2026-11-26T00:00:00Z');
-      const normalized = normalizeIndexEntries(parseCapIndex(body, 'rss', { strict: true, notBeforeMs }).entries);
+      const result = parseCapIndex(body, 'rss', { strict: true, notBeforeMs });
+      const normalized = normalizeIndexEntries(result.entries);
       expect(normalized.entries.map(e => e.identifier)).toEqual(['nz-1']);
-      expect(normalized.dropped).toBe(1);
+      expect(normalized.dropped).toBe(0);
+      expect(result.nonElementCount).toBe(1);
     });
 
     it('strict: false behaves as no option', () => {
@@ -310,11 +318,12 @@ describe('parseCapIndex strict index shape', () => {
       expect(parseCapIndex(body, 'rss', WINDOWED).entries.map(e => e.identifier)).toEqual(['fresh']);
     });
 
-    it('a non-element member beside old items is still kept and counted unavailable', () => {
+    it('a non-element member beside old items is still counted unavailable', () => {
       const body = rss(`<title>Maintenance</title><link>https://example.invalid</link>${oldItem('a')}<item/>`);
       const result = parseCapIndex(body, 'rss', WINDOWED);
-      expect(result.entries).toEqual([{}]);
-      expect(normalizeIndexEntries(result.entries)).toEqual({ entries: [], dropped: 1 });
+      expect(result.entries).toEqual([]);
+      expect(result.nonElementCount).toBe(1);
+      expect(normalizeIndexEntries(result.entries)).toEqual({ entries: [], dropped: 0 });
     });
 
     describe('windowed, not strict (Mexico-shaped Atom): the any-one-field rule applies in the same place', () => {
