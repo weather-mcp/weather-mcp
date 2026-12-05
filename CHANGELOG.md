@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+The National Weather Service refuses some points that this server sends it, for example Midway Atoll, Wake Island and Farallon de Pajaros, with "this point is outside the alert area". Until now, `get_alerts` turned that answer into an error, and `get_weather_summary` showed "alerts (unavailable)". Both read like an outage and invited a retry, when NWS had in fact said it does not cover the point.
 
-- **`get_alerts` no longer fails at a point the National Weather Service says is outside its alert area.** Midway Atoll and Wake Island are examples. The tool now says that NWS answered that the point is outside its alert area, that no other official alert source was checked for this answer, and that this is not an all-clear. `get_weather_summary` shows the same answer in place of `## alerts (unavailable)`. The logs no longer record a security event for it. Other NOAA errors are unchanged.
+### Changed
+
+- **At a point the National Weather Service says is outside its alert area, `get_alerts` now answers instead of failing.** The answer says that NWS answered that the point is outside its alert area, and that no other official alert source was checked for this answer. It also says plainly that this is not an all-clear, because it cannot tell you whether alerts are in effect there. It is not an error result. `get_weather_summary` shows the same answer in its alerts section.
+- **NWS's own answer decides, not a boundary drawn by this server.** Points NWS serves, such as Guam, Seattle or the Northern Mariana Islands, are unchanged. Any other NOAA error at a point still fails the call as before.
+- **The answer is reused for five minutes**, so a repeat question makes no new request. The server log records the refusal once, as information, and no longer as a security event.
 
 ## [1.69.3] - 2026-12-05
 
