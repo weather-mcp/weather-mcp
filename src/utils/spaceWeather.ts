@@ -436,18 +436,26 @@ export function parseScales(body: unknown): SwpcScales {
     if (!isPlainObject(entry)) continue;
     const dateStamp = entry['DateStamp'];
     const timeStamp = entry['TimeStamp'];
-    const r = entry['R'];
-    const s = entry['S'];
+    const rRaw = entry['R'];
+    const sRaw = entry['S'];
     if (
       !nonNullString(dateStamp) || !DATE_STAMP.test(dateStamp) ||
       !nonNullString(timeStamp) || !TIME_STAMP.test(timeStamp) ||
-      scaleStampMs(dateStamp, timeStamp) === undefined ||
-      !isPlainObject(r) || !isPlainObject(s)
+      scaleStampMs(dateStamp, timeStamp) === undefined
     ) {
       continue;
     }
+    // A missing, null or non-object R or S block reads as empty: G must survive it.
+    const r: Record<string, unknown> = isPlainObject(rRaw) ? rRaw : {};
+    const s: Record<string, unknown> = isPlainObject(sRaw) ? sRaw : {};
+    // Forecast or observed is decided on validated values, never on a field's mere presence.
+    const radioProbs = { ...pickProb('minorProb', r['MinorProb']), ...pickProb('majorProb', r['MajorProb']) };
+    const solarProbs = pickProb('prob', s['Prob']);
+    const radioPair = readScalePair(r);
+    const solarPair = readScalePair(s);
     const isForecast =
-      nonNullString(s['Prob']) || nonNullString(r['MinorProb']) || nonNullString(r['MajorProb']);
+      solarProbs.prob !== undefined || radioProbs.minorProb !== undefined || radioProbs.majorProb !== undefined;
+    // Observed keeps the presence test: a malformed observed Scale still names its row observed (G stays).
     const isObserved = !isForecast && (nonNullString(s['Scale']) || nonNullString(r['Scale']));
     if (!isForecast && !isObserved) continue;
 
@@ -462,8 +470,8 @@ export function parseScales(body: unknown): SwpcScales {
         text = gt;
       }
     }
-    const radio: RadioScale = { ...readScalePair(r), ...pickProb('minorProb', r['MinorProb']), ...pickProb('majorProb', r['MajorProb']) };
-    const solar: SolarScale = { ...readScalePair(s), ...pickProb('prob', s['Prob']) };
+    const radio: RadioScale = { ...radioPair, ...radioProbs };
+    const solar: SolarScale = { ...solarPair, ...solarProbs };
     const parsed: GScale = { dateStamp, timeStamp, scale, text, radio, solar };
     usable += 1;
     const stamp = `${dateStamp}T${timeStamp}`;

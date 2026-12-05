@@ -455,6 +455,33 @@ describe('parseScales', () => {
     expect(scales.forecastByDate.get('2026-12-01')?.scale).toBe('2');
   });
 
+  it('a malformed R.MajorProb does not flip a valid observed row to forecast', () => {
+    const row = obs('2026-12-01', '01:00:00', '3');
+    (row['R'] as Record<string, unknown>)['MajorProb'] = 'N/A';
+    const scales = parseScales({ a: row });
+    expect(scales.forecastByDate.size).toBe(0);
+    expect(scales.observed?.scale).toBe('3');
+    expect(scales.observed?.radio).toEqual({ scale: '0', text: 'none' });
+  });
+
+  it('a null S block keeps the observed G and R', () => {
+    const row = obs('2026-12-01', '01:00:00', '2');
+    row['S'] = null;
+    const scales = parseScales({ a: row });
+    expect(scales.observed?.scale).toBe('2');
+    expect(scales.observed?.radio).toEqual({ scale: '0', text: 'none' });
+    expect(scales.observed?.solar).toEqual({});
+  });
+
+  it('a null R block keeps the forecast G and S chance', () => {
+    const row = base({ Scale: '1', Text: 'Minor' });
+    row['R'] = null;
+    const day = parseScales({ a: row }).forecastByDate.get('2026-12-01');
+    expect(day?.scale).toBe('1');
+    expect(day?.solar).toEqual({ prob: 1 });
+    expect(day?.radio).toEqual({});
+  });
+
   it('an unusable G (bad scale, long text) leaves the entry present with no scale', () => {
     expect(parseScales({ a: base({ Scale: '9', Text: 'x' }) }).forecastByDate.get('2026-12-01')?.scale).toBeUndefined();
     expect(
