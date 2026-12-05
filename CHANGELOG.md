@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`get_alerts` shows Environment Agency flood warnings for points in England.** A point in Great Britain got only the Met Office weather warnings from MeteoAlarm, matched at country level. It now also gets a `## Flood warnings — Environment Agency (England)` section below them, with the flood warnings and alerts in force for flood areas within 1 km of the point, as the Environment Agency matches them. Items use EA's own names (Severe Flood Warning, Flood Warning, Flood Alert), most severe first; an item no longer in force is never listed. `summary` gives counts (`**By severity:** Flood Alert: 1`), `standard` adds each item's area, river or sea, county, times and flood area ID (`🟡 **Flood Alert** — Upper Bristol Avon area`), and `full` adds the message verbatim. Times are as published, with no time zone. A point in Wales, Scotland or Northern Ireland reads a sentence that the Environment Agency covers England only and names the services that cover the others. A failed request is one line, `⚠️ Environment Agency flood warnings could not be retrieved — this is not an all-clear.`, beside MeteoAlarm's answer, and is not an error result; a MeteoAlarm failure still fails the call. The alerts section of `get_weather_summary` carries the same section. One request per call, not retried, cached for 5 minutes. (`src/utils/eaFloodWarnings.ts`, `src/services/environmentAgency.ts`, `src/handlers/alertsHandler.ts`)
+
 ## [1.64.0] - 2026-12-04
 
 `get_space_weather` reported only one of NOAA's three space weather scales, the geomagnetic storm scale, and none of the watches and warnings NOAA's Space Weather Prediction Center issues. A radio operator or a pilot could not see a radio blackout, and nobody could see a storm watch for the days ahead. This release adds the radio blackout and solar radiation storm scales, and a section listing the SWPC watches and warnings in effect now.

@@ -403,6 +403,20 @@ MeteoAlarm feed returned an unexpected shape
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
 or unrecognised fetch is always an error and never an empty "no alerts" answer.
 
+**Environment Agency flood warnings (Great Britain).** For a point in Great Britain, the
+Environment Agency flood warnings request starts beside the MeteoAlarm request. It is not retried.
+Its failure does not fail the call: the `## Flood warnings — Environment Agency (England)` section
+is then one fixed line, and MeteoAlarm's answer above it is unchanged:
+
+```
+⚠️ Environment Agency flood warnings could not be retrieved — this is not an all-clear.
+```
+
+The same line covers a timeout, an error status, and an answer whose shape the server does not
+recognise. No error text is shown, and the result is not an error result. An entry in the answer
+that the server cannot read is named on its own line as not an all-clear. A MeteoAlarm failure
+still fails `get_alerts` with its message above, whatever the Environment Agency answered.
+
 ### Google Weather (Elsewhere) Errors
 
 With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless authorities, and
