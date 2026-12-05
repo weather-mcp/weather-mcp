@@ -1,17 +1,18 @@
 /**
- * Handler for get_space_weather: geomagnetic activity now, the complete-day Kp outlook and
- * the OVATION aurora probability at a point (NOAA SWPC).
+ * Handler for get_space_weather: geomagnetic activity now, the SWPC watches and warnings in
+ * effect, the complete-day Kp outlook and the OVATION aurora probability at a point (NOAA SWPC).
  *
- * Three sections, each fed by independent fetches started together:
+ * Four inputs, fetched independently and started together, feed four sections:
  * - Geomagnetic Activity Now: the Kp file and the scales file;
+ * - SWPC Watches and Warnings: the message log, read for what is in effect now;
  * - 3-Day Kp Outlook: the Kp file and the scales file;
  * - Aurora at <place>: the OVATION grid, plus darkness computed locally.
  *
  * A failed input renders its own "could not be retrieved — not an all-clear" line where it
- * is used, never "quiet" or "no aurora". The result is an error (`isError: true`) only when
- * all three fetches failed; the flag comes from what this render observed, never from the
- * text (G45). A partial answer carries no `isError` key. There is no visibility verdict:
- * the probability is NOAA's, overhead, and cloud cover is not in it.
+ * is used, never "quiet", "none in effect" or "no aurora". The result is an error
+ * (`isError: true`) only when all four fetches failed; the flag comes from what this render
+ * observed, never from the text (G45). A partial answer carries no `isError` key. There is no
+ * visibility verdict: the probability is NOAA's, overhead, and cloud cover is not in it.
  */
 
 import type { SwpcService } from '../services/swpc.js';
@@ -23,6 +24,7 @@ import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { sunAltitudeDegrees } from '../utils/astronomy.js';
 import { singleLineText } from '../utils/upstreamText.js';
+import { swpcInEffect, formatWatchesSection, type SwpcInEffect } from '../utils/swpcAlerts.js';
 import {
   SPACE_WEATHER_TITLE,
   SPACE_WEATHER_SOURCE_LINE,
@@ -36,14 +38,14 @@ import {
   type Part
 } from '../utils/spaceWeather.js';
 
-export type SpaceWeatherSource = Pick<SwpcService, 'getAuroraGrid' | 'getKpRows' | 'getScales'>;
+export type SpaceWeatherSource = Pick<SwpcService, 'getAuroraGrid' | 'getKpRows' | 'getScales' | 'getAlerts'>;
 
 export interface SpaceWeatherResult {
   content: Array<{ type: 'text'; text: string }>;
   isError?: true;
 }
 
-type InputName = 'aurora' | 'kp' | 'scales';
+type InputName = 'aurora' | 'kp' | 'scales' | 'alerts';
 
 /**
  * One input's outcome as a `Part`. A failure is read through `errorTextForCaller`, so a
@@ -79,19 +81,23 @@ export async function handleGetSpaceWeather(
   const resolved = await resolveLocationAsync((args ?? {}) as LocationInput, locationStore, geocodingService);
   const { latitude, longitude } = resolved;
 
-  // All three start before any is awaited; each settles on its own.
-  const [gridOutcome, kpOutcome, scalesOutcome] = await Promise.allSettled([
+  // All four start before any is awaited; each settles on its own.
+  const [gridOutcome, kpOutcome, scalesOutcome, alertsOutcome] = await Promise.allSettled([
     swpc.getAuroraGrid(),
     swpc.getKpRows(),
-    swpc.getScales()
+    swpc.getScales(),
+    swpc.getAlerts()
   ]);
 
   const grid = toPart(gridOutcome, 'aurora');
   const kpRows = toPart(kpOutcome, 'kp');
   const scales = toPart(scalesOutcome, 'scales');
+  const alerts = toPart(alertsOutcome, 'alerts');
 
   const kpNow: Part<KpRow | undefined> = mapPart(kpRows, (rows) => currentKp(rows, nowMs));
   const outlook: Part<OutlookDay[]> = mapPart(kpRows, (rows) => kpOutlookDays(rows, nowMs));
+  // What is in effect is computed from the whole cached log on every call, at this call's clock.
+  const watches: Part<SwpcInEffect> = mapPart(alerts, (log) => swpcInEffect(log, nowMs));
 
   // The name is upstream text (geocoder or saved file) in a heading: one line only (G203). A name
   // with nothing left after cleaning falls back to the coordinates, as an absent one does.
@@ -107,13 +113,14 @@ export async function handleGetSpaceWeather(
   const text = [
     SPACE_WEATHER_TITLE,
     formatGeomagneticSection(kpNow, scales, nowMs),
+    formatWatchesSection(watches),
     formatOutlookSection(outlook, scales),
     formatAuroraSection({ placeLabel, latitude, longitude, grid, sunAltitudeDeg }),
     SPACE_WEATHER_SOURCE_LINE
   ].join('\n\n');
 
   const result: SpaceWeatherResult = { content: [{ type: 'text', text }] };
-  if (!grid.ok && !kpRows.ok && !scales.ok) {
+  if (!grid.ok && !kpRows.ok && !scales.ok && !alerts.ok) {
     result.isError = true;
   }
   return prependLocationLine(result, resolved);

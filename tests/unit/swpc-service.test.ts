@@ -4,7 +4,8 @@ import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
 import {
   SwpcService,
   SWPC_AURORA_MAX_RESPONSE_BYTES,
-  SWPC_PRODUCT_MAX_RESPONSE_BYTES
+  SWPC_PRODUCT_MAX_RESPONSE_BYTES,
+  SWPC_ALERTS_MAX_RESPONSE_BYTES
 } from '../../src/services/swpc.js';
 import { SwpcShapeError } from '../../src/utils/spaceWeather.js';
 import { logger } from '../../src/utils/logger.js';
@@ -17,6 +18,7 @@ const fixture = (n: string): unknown =>
 const KP = fixture('swpc-kp-20261130.json');
 const SCALES = fixture('swpc-scales-20261130.json');
 const OVATION = fixture('swpc-ovation-20261130-trimmed.json');
+const ALERTS = fixture('swpc-alerts-20261205.json');
 
 function axiosErr(code: string | undefined, opts: { status?: number; message?: string } = {}) {
   return Object.assign(
@@ -63,10 +65,11 @@ function internals(s: SwpcService): { inFlight: number; sizes: number[] } {
     auroraCache: { getStats(): { size: number } };
     kpCache: { getStats(): { size: number } };
     scalesCache: { getStats(): { size: number } };
+    alertsCache: { getStats(): { size: number } };
   };
   return {
     inFlight: p.inFlight.size,
-    sizes: [p.auroraCache.getStats().size, p.kpCache.getStats().size, p.scalesCache.getStats().size]
+    sizes: [p.auroraCache.getStats().size, p.kpCache.getStats().size, p.scalesCache.getStats().size, p.alertsCache.getStats().size]
   };
 }
 
@@ -87,11 +90,14 @@ describe('SwpcService requests', () => {
     expect((await h.service.getKpRows()).length).toBe(81);
     h.setNext(ok(SCALES));
     expect((await h.service.getScales()).observed?.scale).toBe('0');
+    h.setNext(ok(ALERTS));
+    expect((await h.service.getAlerts()).messages.length).toBeGreaterThan(0);
 
     expect(h.calls.map((c) => c.url)).toEqual([
       '/json/ovation_aurora_latest.json',
       '/products/noaa-planetary-k-index-forecast.json',
-      '/products/noaa-scales.json'
+      '/products/noaa-scales.json',
+      '/products/alerts.json'
     ]);
     for (const c of h.calls) {
       expect(c.baseURL).toBe('https://services.swpc.noaa.gov');
@@ -110,9 +116,15 @@ describe('SwpcService requests', () => {
     await h.service.getKpRows();
     h.setNext(ok(SCALES));
     await h.service.getScales();
+    h.setNext(ok(ALERTS));
+    await h.service.getAlerts();
     expect(h.calls[0]!.maxContentLength).toBe(SWPC_AURORA_MAX_RESPONSE_BYTES);
     expect(h.calls[1]!.maxContentLength).toBe(SWPC_PRODUCT_MAX_RESPONSE_BYTES);
     expect(h.calls[2]!.maxContentLength).toBe(SWPC_PRODUCT_MAX_RESPONSE_BYTES);
+    expect(h.calls[3]!.maxContentLength).toBe(SWPC_ALERTS_MAX_RESPONSE_BYTES);
+    expect(SWPC_ALERTS_MAX_RESPONSE_BYTES).toBe(256 * 1024);
+    // at least 8x what was measured (30,796 B on 2026-12-05)
+    expect(SWPC_ALERTS_MAX_RESPONSE_BYTES).toBeGreaterThanOrEqual(8 * 30_796);
     expect(SWPC_AURORA_MAX_RESPONSE_BYTES).toBe(8 * 1024 * 1024);
     expect(SWPC_PRODUCT_MAX_RESPONSE_BYTES).toBe(64 * 1024);
     // at least 8x what was measured (920,347 / 6,905 / 1,096 B)
@@ -132,7 +144,10 @@ describe('SwpcService caching', () => {
     h.setNext(ok(OVATION));
     await h.service.getAuroraGrid();
     await h.service.getAuroraGrid();
-    expect(h.calls).toHaveLength(3);
+    h.setNext(ok(ALERTS));
+    await h.service.getAlerts();
+    await h.service.getAlerts();
+    expect(h.calls).toHaveLength(4);
   });
 
   it('makes two requests with CACHE_ENABLED=false and caches nothing (G169)', async () => {
@@ -143,8 +158,11 @@ describe('SwpcService caching', () => {
     h.setNext(ok(SCALES));
     await h.service.getScales();
     await h.service.getScales();
-    expect(h.calls).toHaveLength(4);
-    expect(internals(h.service).sizes).toEqual([0, 0, 0]);
+    h.setNext(ok(ALERTS));
+    await h.service.getAlerts();
+    await h.service.getAlerts();
+    expect(h.calls).toHaveLength(6);
+    expect(internals(h.service).sizes).toEqual([0, 0, 0, 0]);
   });
 
   it('does not read a warm cache while CACHE_ENABLED=false', async () => {
@@ -166,25 +184,34 @@ describe('SwpcService caching', () => {
     h.setNext(ok(OVATION));
     const [e, f] = await Promise.all([h.service.getAuroraGrid(), h.service.getAuroraGrid()]);
     expect(e).toBe(f);
-    expect(h.calls).toHaveLength(3);
+    h.setNext(ok(ALERTS));
+    const [g, i] = await Promise.all([h.service.getAlerts(), h.service.getAlerts()]);
+    expect(g).toBe(i);
+    expect(h.calls).toHaveLength(4);
     expect(internals(h.service).inFlight).toBe(0);
   });
 
-  it('keeps the three products on separate keys while overlapping', async () => {
+  it('keeps the four products on separate keys while overlapping', async () => {
     const h = harness(() => Promise.resolve({ data: KP }));
     // One call per product started together; each gets its own request.
     const adapterData: Record<string, unknown> = {
       '/json/ovation_aurora_latest.json': OVATION,
       '/products/noaa-planetary-k-index-forecast.json': KP,
-      '/products/noaa-scales.json': SCALES
+      '/products/noaa-scales.json': SCALES,
+      '/products/alerts.json': ALERTS
     };
     const svc = h.service as unknown as { client: { defaults: { adapter: AxiosAdapter } } };
     svc.client.defaults.adapter = async (config) => {
       h.calls.push(config);
       return { data: adapterData[String(config.url)], status: 200, statusText: 'OK', headers: {}, config };
     };
-    await Promise.all([h.service.getAuroraGrid(), h.service.getKpRows(), h.service.getScales()]);
-    expect(h.calls).toHaveLength(3);
+    await Promise.all([
+      h.service.getAuroraGrid(),
+      h.service.getKpRows(),
+      h.service.getScales(),
+      h.service.getAlerts()
+    ]);
+    expect(h.calls).toHaveLength(4);
   });
 
   it('removes the in-flight entry after a rejection and does not cache it', async () => {
@@ -192,7 +219,8 @@ describe('SwpcService caching', () => {
     await expect(h.service.getKpRows()).rejects.toThrow();
     await expect(h.service.getScales()).rejects.toThrow();
     await expect(h.service.getAuroraGrid()).rejects.toThrow();
-    expect(internals(h.service)).toEqual({ inFlight: 0, sizes: [0, 0, 0] });
+    await expect(h.service.getAlerts()).rejects.toThrow();
+    expect(internals(h.service)).toEqual({ inFlight: 0, sizes: [0, 0, 0, 0] });
   });
 
   it('uses its own TTL entry at each set', async () => {
@@ -201,18 +229,24 @@ describe('SwpcService caching', () => {
       auroraCache: { set: (...a: unknown[]) => void };
       kpCache: { set: (...a: unknown[]) => void };
       scalesCache: { set: (...a: unknown[]) => void };
+      alertsCache: { set: (...a: unknown[]) => void };
     };
     const aSpy = vi.spyOn(p.auroraCache, 'set');
     const kSpy = vi.spyOn(p.kpCache, 'set');
     const sSpy = vi.spyOn(p.scalesCache, 'set');
+    const lSpy = vi.spyOn(p.alertsCache, 'set');
     await h.service.getAuroraGrid();
     h.setNext(ok(KP));
     await h.service.getKpRows();
     h.setNext(ok(SCALES));
     await h.service.getScales();
+    h.setNext(ok(ALERTS));
+    await h.service.getAlerts();
     expect(aSpy.mock.calls[0]![2]).toBe(CacheConfig.ttl.swpcAurora);
     expect(kSpy.mock.calls[0]![2]).toBe(CacheConfig.ttl.swpcKp);
     expect(sSpy.mock.calls[0]![2]).toBe(CacheConfig.ttl.swpcScales);
+    expect(lSpy.mock.calls[0]![2]).toBe(CacheConfig.ttl.swpcAlerts);
+    expect(CacheConfig.ttl.swpcAlerts).toBe(5 * 60 * 1000);
     expect(CacheConfig.ttl.swpcAurora).toBe(5 * 60 * 1000);
     expect(CacheConfig.ttl.swpcKp).toBe(15 * 60 * 1000);
     expect(CacheConfig.ttl.swpcScales).toBe(15 * 60 * 1000);
@@ -229,10 +263,11 @@ describe('SwpcService caching', () => {
 });
 
 describe('SwpcService failures', () => {
-  const methods: Array<['getAuroraGrid' | 'getKpRows' | 'getScales', string]> = [
+  const methods: Array<['getAuroraGrid' | 'getKpRows' | 'getScales' | 'getAlerts', string]> = [
     ['getAuroraGrid', 'aurora grid'],
     ['getKpRows', 'Kp index'],
-    ['getScales', 'space weather scales']
+    ['getScales', 'space weather scales'],
+    ['getAlerts', 'watches and warnings']
   ];
 
   const cases: Array<[string, unknown, (product: string) => string]> = [
@@ -279,7 +314,7 @@ describe('SwpcService failures', () => {
         expect(caught?.message).toBe(`SWPC ${product} was empty`);
         expect(wasLogged(caught)).toBe(true);
         expect(warnCount()).toBe(1);
-        expect(internals(h.service).sizes).toEqual([0, 0, 0]);
+        expect(internals(h.service).sizes).toEqual([0, 0, 0, 0]);
       });
 
       it('a refused body rejects with the parser error, logs once, and is not cached', async () => {
@@ -318,5 +353,34 @@ describe('SwpcService failures', () => {
     expect((logger.warn as unknown as { mock: { calls: unknown[][] } }).mock.calls).toEqual([
       ['SWPC Kp rows skipped', { service: 'SWPC', product: 'Kp index', skipped: 1 }]
     ]);
+  });
+});
+
+describe('SwpcService alerts log', () => {
+  it('caches the whole parsed log, warns once for ignored messages on a fresh parse only', async () => {
+    const other = {
+      product_id: 'XXXX',
+      issue_datetime: '2026-12-04 23:13:08.267',
+      message:
+        'Space Weather Message Code: EXTRA1\r\nSerial Number: 1\r\nIssue Time: 2026 Dec 04 2313 UTC\r\n\r\nNOTE: x'
+    };
+    const h = harness(ok([...(ALERTS as unknown[]), other]));
+    const first = await h.service.getAlerts();
+    expect(first.ignored).toBe(1);
+    const calls = () => (logger.warn as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    expect(calls()).toEqual([
+      ['SWPC alerts messages ignored', { service: 'SWPC', product: 'watches and warnings', ignored: first.ignored }]
+    ]);
+    expect(await h.service.getAlerts()).toBe(first);
+    expect(calls()).toHaveLength(1);
+    expect(h.calls).toHaveLength(1);
+    expect(h.calls[0]!.params).toBeUndefined();
+  });
+
+  it('stays silent when nothing is ignored', async () => {
+    const h = harness(ok(ALERTS));
+    const log = await h.service.getAlerts();
+    expect(log.ignored).toBe(0);
+    expect(warnCount()).toBe(0);
   });
 });

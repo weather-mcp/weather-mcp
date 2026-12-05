@@ -1,13 +1,14 @@
 /**
  * Service for the NOAA Space Weather Prediction Center files on
- * `services.swpc.noaa.gov`: the OVATION aurora grid, the planetary Kp forecast and the
- * NOAA scales.
+ * `services.swpc.noaa.gov`: the OVATION aurora grid, the planetary Kp forecast, the
+ * NOAA scales and the SWPC message log (watches, warnings, alerts and summaries).
  *
- * Keyless. Three global files, so no coordinate and no query parameter is ever sent; the
+ * Keyless. Four global files, so no coordinate and no query parameter is ever sent; the
  * point lookup is local (`utils/spaceWeather.ts`). One request per file, never retried,
  * and every failure is a fixed plain `Error` that names neither a URL nor axios text.
  * Measured 2026-11-30: aurora grid 920,347 B (cap 8 MiB, 9.1x), Kp file 6,905 B (cap
- * 64 KiB, 9.5x), scales file 1,096 B (cap 64 KiB, 60x).
+ * 64 KiB, 9.5x), scales file 1,096 B (cap 64 KiB, 60x). Measured 2026-12-05: message log
+ * 30,796 B (cap 256 KiB, 8.5x).
  *
  * The parsed value is cached whole (G6), after the parse: a refused body keeps its own
  * error and is never cached (G4). `CACHE_ENABLED` gates both the read and the write
@@ -24,6 +25,7 @@ import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { parseSwpcAlerts, type SwpcAlertLog } from '../utils/swpcAlerts.js';
 import {
   SwpcShapeError,
   parseOvation,
@@ -39,11 +41,19 @@ export const SWPC_AURORA_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 /** The Kp file measured 6,905 B (9.5x) and the scales file 1,096 B (60x). */
 export const SWPC_PRODUCT_MAX_RESPONSE_BYTES = 64 * 1024;
 
+/**
+ * The 30-day message log measured 30,796 B (51 messages) on 2026-12-05; 256 KiB is 8.5x.
+ * A storm month can hold more than that (about 430 messages at the measured size); the
+ * section then fails to its not-an-all-clear line rather than trimming.
+ */
+export const SWPC_ALERTS_MAX_RESPONSE_BYTES = 256 * 1024;
+
 const AURORA_PATH = '/json/ovation_aurora_latest.json';
 const KP_PATH = '/products/noaa-planetary-k-index-forecast.json';
 const SCALES_PATH = '/products/noaa-scales.json';
+const ALERTS_PATH = '/products/alerts.json';
 
-type Product = 'aurora grid' | 'Kp index' | 'space weather scales';
+type Product = 'aurora grid' | 'Kp index' | 'space weather scales' | 'watches and warnings';
 
 export interface SwpcServiceConfig {
   timeout?: number;
@@ -100,6 +110,7 @@ export class SwpcService {
   private auroraCache: Cache<OvationGrid>;
   private kpCache: Cache<KpRow[]>;
   private scalesCache: Cache<SwpcScales>;
+  private alertsCache: Cache<SwpcAlertLog>;
   private inFlight = new Map<string, Promise<unknown>>();
 
   constructor(config: SwpcServiceConfig = {}) {
@@ -107,6 +118,7 @@ export class SwpcService {
     this.auroraCache = new Cache(CacheConfig.maxSize);
     this.kpCache = new Cache(CacheConfig.maxSize);
     this.scalesCache = new Cache(CacheConfig.maxSize);
+    this.alertsCache = new Cache(CacheConfig.maxSize);
     this.client = axios.create({
       baseURL: 'https://services.swpc.noaa.gov',
       timeout,
@@ -239,6 +251,29 @@ export class SwpcService {
       'space weather scales',
       SWPC_PRODUCT_MAX_RESPONSE_BYTES,
       parseScales
+    );
+  }
+
+  /** The 30-day SWPC message log, parsed and cached whole; the in-effect view is computed per call. */
+  async getAlerts(): Promise<SwpcAlertLog> {
+    return this.pull(
+      this.alertsCache,
+      CacheConfig.ttl.swpcAlerts,
+      Cache.generateKey('swpc', 'alerts'),
+      ALERTS_PATH,
+      'watches and warnings',
+      SWPC_ALERTS_MAX_RESPONSE_BYTES,
+      (body) => {
+        const log = parseSwpcAlerts(body);
+        if (log.ignored > 0) {
+          logger.warn('SWPC alerts messages ignored', {
+            service: 'SWPC',
+            product: 'watches and warnings',
+            ignored: log.ignored
+          });
+        }
+        return log;
+      }
     );
   }
 }

@@ -133,6 +133,13 @@ const SITES: Site[] = [
     body: () => json('swpc-scales-20261130.json')
   },
   {
+    name: 'swpc watches and warnings',
+    message: 'SWPC watches and warnings request timed out',
+    make: () => new SwpcService(),
+    call: s => (s as SwpcService).getAlerts(),
+    body: () => json('swpc-alerts-20261205.json')
+  },
+  {
     name: 'usdm getCountyFips',
     message: 'Census county lookup request timed out',
     make: () => new UsdmService(),

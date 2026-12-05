@@ -390,7 +390,14 @@ describe('NOAA G words', () => {
 describe('parseScales', () => {
   it('reads the fixture: observed entry and forecast dates', () => {
     const scales = parseScales(SCALES);
-    expect(scales.observed).toEqual({ dateStamp: '2026-11-30', timeStamp: '20:44:00', scale: '0', text: 'none' });
+    expect(scales.observed).toEqual({
+      dateStamp: '2026-11-30',
+      timeStamp: '20:44:00',
+      scale: '0',
+      text: 'none',
+      radio: { scale: '0', text: 'none' },
+      solar: { scale: '0', text: 'none' }
+    });
     expect([...scales.forecastByDate.keys()].sort()).toEqual(['2026-11-30', '2026-12-01', '2026-12-02']);
   });
 
@@ -448,6 +455,33 @@ describe('parseScales', () => {
     expect(scales.forecastByDate.get('2026-12-01')?.scale).toBe('2');
   });
 
+  it('a malformed R.MajorProb does not flip a valid observed row to forecast', () => {
+    const row = obs('2026-12-01', '01:00:00', '3');
+    (row['R'] as Record<string, unknown>)['MajorProb'] = 'N/A';
+    const scales = parseScales({ a: row });
+    expect(scales.forecastByDate.size).toBe(0);
+    expect(scales.observed?.scale).toBe('3');
+    expect(scales.observed?.radio).toEqual({ scale: '0', text: 'none' });
+  });
+
+  it('a null S block keeps the observed G and R', () => {
+    const row = obs('2026-12-01', '01:00:00', '2');
+    row['S'] = null;
+    const scales = parseScales({ a: row });
+    expect(scales.observed?.scale).toBe('2');
+    expect(scales.observed?.radio).toEqual({ scale: '0', text: 'none' });
+    expect(scales.observed?.solar).toEqual({});
+  });
+
+  it('a null R block keeps the forecast G and S chance', () => {
+    const row = base({ Scale: '1', Text: 'Minor' });
+    row['R'] = null;
+    const day = parseScales({ a: row }).forecastByDate.get('2026-12-01');
+    expect(day?.scale).toBe('1');
+    expect(day?.solar).toEqual({ prob: 1 });
+    expect(day?.radio).toEqual({});
+  });
+
   it('an unusable G (bad scale, long text) leaves the entry present with no scale', () => {
     expect(parseScales({ a: base({ Scale: '9', Text: 'x' }) }).forecastByDate.get('2026-12-01')?.scale).toBeUndefined();
     expect(
@@ -497,7 +531,9 @@ describe('section copy', () => {
         '## Geomagnetic Activity Now',
         '',
         '**Planetary Kp:** 1.33 (estimated, 3-hour period from 2026-11-30 18:00Z)',
-        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)'
+        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)',
+        '**NOAA radio blackout scale:** below R1 (none) (as of 2026-11-30 20:44Z)',
+        '**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-11-30 20:44Z)'
       ].join('\n')
     );
   });
@@ -518,7 +554,9 @@ describe('section copy', () => {
         '## Geomagnetic Activity Now',
         '',
         '**Planetary Kp:** 4.67 (observed, 3-hour period from 2026-11-28 18:00Z) — G1 (Minor)',
-        '**NOAA geomagnetic storm scale:** G1 (minor) (as of 2026-11-28 18:05Z)'
+        '**NOAA geomagnetic storm scale:** G1 (minor) (as of 2026-11-28 18:05Z)',
+        '**NOAA radio blackout scale:** below R1 (none) (as of 2026-11-28 18:05Z)',
+        '**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-11-28 18:05Z)'
       ].join('\n')
     );
   });
@@ -529,7 +567,9 @@ describe('section copy', () => {
         '## Geomagnetic Activity Now',
         '',
         "**Planetary Kp:** no current period in NOAA's file — not an all-clear.",
-        '**NOAA geomagnetic storm scale:** not published'
+        '**NOAA geomagnetic storm scale:** not published',
+        '**NOAA radio blackout scale:** not published',
+        '**NOAA solar radiation storm scale:** not published'
       ].join('\n')
     );
   });
@@ -540,7 +580,9 @@ describe('section copy', () => {
         '## Geomagnetic Activity Now',
         '',
         '**Planetary Kp:** Could not be retrieved (SWPC Kp index request timed out) — not an all-clear.',
-        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)'
+        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)',
+        '**NOAA radio blackout scale:** below R1 (none) (as of 2026-11-30 20:44Z)',
+        '**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-11-30 20:44Z)'
       ].join('\n')
     );
     expect(
@@ -554,7 +596,7 @@ describe('section copy', () => {
   describe('the "Now" G-scale is today\'s observed entry, at or before now (SW-2)', () => {
     const NOT_PUBLISHED = '**NOAA geomagnetic storm scale:** not published';
     const observed = (dateStamp: string, timeStamp: string): ReturnType<typeof parseScales> => ({
-      observed: { dateStamp, timeStamp, scale: '0', text: 'none' },
+      observed: { dateStamp, timeStamp, scale: '0', text: 'none', radio: {}, solar: {} },
       forecastByDate: new Map()
     });
     const scaleLine = (text: string): string | undefined =>
@@ -604,8 +646,8 @@ describe('section copy', () => {
       [
         '## 3-Day Kp Outlook (UTC days)',
         '',
-        '- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none)',
-        '- **Wed Dec 2:** max Kp 1.67 · NOAA forecast scale: below G1 (none)'
+        '- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%',
+        '- **Wed Dec 2:** max Kp 1.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%'
       ].join('\n')
     );
   });
@@ -705,5 +747,146 @@ describe('section copy', () => {
     const text = formatSectionFailure('H', 'reason');
     expect(text).toBe('## H\n\nCould not be retrieved (reason) — not an all-clear.');
     expect(text).not.toMatch(/no aurora|quiet|no storm/i);
+  });
+});
+
+describe('R and S scales (GD1)', () => {
+  const SCALES_1205 = load('swpc-scales-20261205.json');
+  const NOW_1205 = Date.UTC(2026, 11, 5, 0, 30, 0);
+  const ok = <T,>(value: T): { ok: true; value: T } => ({ ok: true, value });
+  const kpOk = ok<KpRow | undefined>(undefined);
+  const day = (date: string): { date: string; maxKp: number; maxRow: KpRow } => ({
+    date,
+    maxKp: 2,
+    maxRow: row(`${date}T00:00:00`, 2, 'predicted')
+  });
+  const fc = (r: Record<string, unknown>, s: Record<string, unknown>): Record<string, unknown> => ({
+    DateStamp: '2026-12-06',
+    TimeStamp: '00:00:00',
+    R: { Scale: null, Text: null, MinorProb: null, MajorProb: null, ...r },
+    S: { Scale: null, Text: null, Prob: null, ...s },
+    G: { Scale: '0', Text: 'none' }
+  });
+  const obsEntry = (r: Record<string, unknown>, s: Record<string, unknown>): Record<string, unknown> => ({
+    DateStamp: '2026-12-05',
+    TimeStamp: '00:18:00',
+    R: { Scale: '0', Text: 'none', MinorProb: null, MajorProb: null, ...r },
+    S: { Scale: '0', Text: 'none', Prob: null, ...s },
+    G: { Scale: '0', Text: 'none' }
+  });
+
+  it('the 20261205 fixture: observed none, forecast chances', () => {
+    const scales = parseScales(SCALES_1205);
+    expect(scales.observed?.radio).toEqual({ scale: '0', text: 'none' });
+    expect(scales.observed?.solar).toEqual({ scale: '0', text: 'none' });
+    const d = scales.forecastByDate.get('2026-12-06');
+    expect(d?.radio).toEqual({ minorProb: 20, majorProb: 5 });
+    expect(d?.solar).toEqual({ prob: 1 });
+  });
+
+  it.each([
+    ['Scale "6"', { Scale: '6' }],
+    ['Scale "1a"', { Scale: '1a' }],
+    ['Text with markdown', { Text: '**x**' }],
+    ['Text of 41 letters', { Text: 'a'.repeat(41) }]
+  ])('observed %s: R and S read not published, G intact', (_n, bad) => {
+    const scales = parseScales({ a: obsEntry(bad, bad) });
+    expect(scales.observed?.radio).toEqual({});
+    expect(scales.observed?.solar).toEqual({});
+    expect(scales.observed?.scale).toBe('0');
+    const text = formatGeomagneticSection(kpOk, ok(scales), NOW_1205);
+    expect(text).toContain('**NOAA radio blackout scale:** not published\n');
+    expect(text).toContain('**NOAA solar radiation storm scale:** not published');
+    expect(text).toContain('**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-05 00:18Z)');
+  });
+
+  it.each([
+    ['101', '101'],
+    ['-1', '-1'],
+    ['2.5', '2.5'],
+    ['a number, not a string', 20]
+  ])('forecast probability %s reads not published for that field only', (_n, bad) => {
+    const scales = parseScales({ a: fc({ MinorProb: bad, MajorProb: '5' }, { Prob: bad }), o: obsEntry({}, {}) });
+    const entry = scales.forecastByDate.get('2026-12-06');
+    expect(entry?.radio).toEqual({ majorProb: 5 });
+    expect(entry?.solar).toEqual({});
+    const text = formatOutlookSection(ok([day('2026-12-06')]), ok(scales));
+    expect(text).toContain('R1-R2 not published, R3 or greater 5% · solar radiation storm chance: S1 or greater not published');
+  });
+
+  it('probability "0" and "100" are kept', () => {
+    const scales = parseScales({ a: fc({ MinorProb: '0', MajorProb: '100' }, { Prob: '0' }), o: obsEntry({}, {}) });
+    expect(scales.forecastByDate.get('2026-12-06')?.radio).toEqual({ minorProb: 0, majorProb: 100 });
+    expect(scales.forecastByDate.get('2026-12-06')?.solar).toEqual({ prob: 0 });
+  });
+
+  it('a forecast row with only R.MajorProb is still a forecast entry (codex R1)', () => {
+    const scales = parseScales({ a: fc({ MajorProb: '5' }, {}), o: obsEntry({}, {}) });
+    expect(scales.forecastByDate.get('2026-12-06')?.radio).toEqual({ majorProb: 5 });
+    const text = formatOutlookSection(ok([day('2026-12-06')]), ok(scales));
+    expect(text).toContain('R3 or greater 5%');
+    expect(scales.observed?.radio.scale).toBe('0');
+  });
+
+  it('Now, R0/S0', () => {
+    expect(formatGeomagneticSection(kpOk, ok(parseScales(SCALES_1205)), NOW_1205)).toBe([
+        '## Geomagnetic Activity Now',
+        '',
+        "**Planetary Kp:** no current period in NOAA's file — not an all-clear.",
+        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-05 00:18Z)',
+        '**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-05 00:18Z)',
+        '**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-05 00:18Z)'
+      ].join('\n'));
+  });
+
+  it('Now, R2/S1', () => {
+    const scales = parseScales({ a: obsEntry({ Scale: '2', Text: 'moderate' }, { Scale: '1', Text: 'minor' }) });
+    expect(formatGeomagneticSection(kpOk, ok(scales), NOW_1205)).toBe([
+        '## Geomagnetic Activity Now',
+        '',
+        "**Planetary Kp:** no current period in NOAA's file — not an all-clear.",
+        '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-05 00:18Z)',
+        '**NOAA radio blackout scale:** R2 (moderate) (as of 2026-12-05 00:18Z)',
+        '**NOAA solar radiation storm scale:** S1 (minor) (as of 2026-12-05 00:18Z)'
+      ].join('\n'));
+  });
+
+  it("Now, yesterday's observed entry: all three not published, no as-of", () => {
+    expect(
+      formatGeomagneticSection(kpOk, ok(parseScales(SCALES_1205)), Date.UTC(2026, 11, 6, 0, 1))
+    ).toBe([
+        '## Geomagnetic Activity Now',
+        '',
+        "**Planetary Kp:** no current period in NOAA's file — not an all-clear.",
+        '**NOAA geomagnetic storm scale:** not published',
+        '**NOAA radio blackout scale:** not published',
+        '**NOAA solar radiation storm scale:** not published'
+      ].join('\n'));
+  });
+
+  it('Now, scales failed: one failure line, no R or S line', () => {
+    const text = formatGeomagneticSection(kpOk, { ok: false, reason: 'x' }, NOW_1205);
+    expect(text).toBe([
+        '## Geomagnetic Activity Now',
+        '',
+        "**Planetary Kp:** no current period in NOAA's file — not an all-clear.",
+        '**NOAA geomagnetic storm scale:** Could not be retrieved (x) — not an all-clear.'
+      ].join('\n'));
+    expect(text).not.toContain('radio blackout');
+    expect(text).not.toContain('solar radiation');
+    expect(text).not.toContain('Solar Activity');
+  });
+
+  it('Outlook, all three; one missing; no entry; scales failed', () => {
+    const scales = parseScales(SCALES_1205);
+    expect(formatOutlookSection(ok([day('2026-12-06')]), ok(scales))).toBe('## 3-Day Kp Outlook (UTC days)\n\n- **Sun Dec 6:** max Kp 2.00 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 20%, R3 or greater 5% · solar radiation storm chance: S1 or greater 1%');
+    const one = parseScales({ a: fc({ MinorProb: '20' }, { Prob: '1' }), o: obsEntry({}, {}) });
+    expect(formatOutlookSection(ok([day('2026-12-06')]), ok(one))).toBe('## 3-Day Kp Outlook (UTC days)\n\n- **Sun Dec 6:** max Kp 2.00 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 20%, R3 or greater not published · solar radiation storm chance: S1 or greater 1%');
+    const none = formatOutlookSection(ok([day('2026-12-09')]), ok(scales));
+    expect(none).toBe('## 3-Day Kp Outlook (UTC days)\n\n- **Wed Dec 9:** max Kp 2.00 · NOAA forecast scale: not published');
+    const failed = formatOutlookSection(ok([day('2026-12-06')]), { ok: false, reason: 'x' });
+    expect(failed).toBe('## 3-Day Kp Outlook (UTC days)\n\n- **Sun Dec 6:** max Kp 2.00 · NOAA forecast scale: Could not be retrieved (x) — not an all-clear.');
+    const allMissing = parseScales({ a: fc({ Scale: '1', Text: 'x' }, { Prob: '1' }), o: obsEntry({}, {}) });
+    expect(formatOutlookSection(ok([day('2026-12-06')]), ok(allMissing))).toContain('solar radiation storm chance');
   });
 });

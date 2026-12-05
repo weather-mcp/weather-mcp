@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SwpcService } from '../../src/services/swpc.js';
 import { OVATION_MAX_CELLS, OVATION_NO_VALUE } from '../../src/utils/spaceWeather.js';
+import { parseSwpcAlerts } from '../../src/utils/swpcAlerts.js';
 
 /**
  * Live NOAA SWPC files (never in `npm test`). Read with `--reporter=verbose --silent=false`
@@ -11,11 +12,13 @@ const TRANSPORT = new Set([
   'SWPC aurora grid request timed out',
   'SWPC Kp index request timed out',
   'SWPC space weather scales request timed out',
+  'SWPC watches and warnings request timed out',
   'Unable to connect to SWPC',
   'SWPC rate limit reached',
   'SWPC aurora grid unavailable (server error)',
   'SWPC Kp index unavailable (server error)',
-  'SWPC space weather scales unavailable (server error)'
+  'SWPC space weather scales unavailable (server error)',
+  'SWPC watches and warnings unavailable (server error)'
 ]);
 
 function isTransport(err: unknown): boolean {
@@ -75,5 +78,39 @@ describe('Live NOAA SWPC', () => {
     expect(scales.observed).toBeDefined();
     expect(scales.forecastByDate.size).toBeGreaterThanOrEqual(2);
     console.log(`Live SWPC scales POSITIVE CONTROL: observed ${scales.observed?.dateStamp} ${scales.observed?.timeStamp}, forecast dates ${[...scales.forecastByDate.keys()].join(', ')}`);
+  });
+
+  it('parses the alerts log: every message classified or named', async () => {
+    let log;
+    try {
+      log = await swpc.getAlerts();
+    } catch (err) {
+      if (!isTransport(err)) throw err;
+      console.warn(`Live SWPC alerts: transport failure, skipped (${(err as Error).message})`);
+      return;
+    }
+    // Positive control (G47): at least one usable message, issued within the 30-day log window.
+    expect(log.messages.length).toBeGreaterThan(0);
+    expect(Number.isFinite(log.newestIssueMs)).toBe(true);
+    expect(Date.now() - log.newestIssueMs).toBeLessThan(30 * 24 * 60 * 60 * 1000);
+    // Completeness (G9): the same raw body, parsed here, must account for every row.
+    let bytes = 'n/a';
+    try {
+      const res = await fetch('https://services.swpc.noaa.gov/products/alerts.json');
+      const buf = await res.arrayBuffer();
+      bytes = `${buf.byteLength} B`;
+      const raw: unknown = JSON.parse(new TextDecoder().decode(buf));
+      expect(Array.isArray(raw)).toBe(true);
+      const rows = (raw as unknown[]).length;
+      const same = parseSwpcAlerts(raw);
+      expect(same.messages.length + same.ignored + same.unreadable.length).toBe(rows);
+      expect(same.messages.length).toBeGreaterThan(0);
+    } catch (err) {
+      if (!isTransport(err)) throw err;
+      console.warn(`Live SWPC alerts: raw body unavailable for the count check (${(err as Error).message})`);
+    }
+    console.log(
+      `Live SWPC alerts POSITIVE CONTROL: ${bytes}, ${log.messages.length} messages, ${log.ignored} ignored, ${log.unreadable.length} unreadable, newest ${new Date(log.newestIssueMs).toISOString()}`
+    );
   });
 });
