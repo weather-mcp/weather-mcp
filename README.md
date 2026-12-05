@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-11%2C881%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-11%2C940%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 19 tools, zero API keys, zero signup, zero cost.**
@@ -58,7 +58,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 11,881 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 11,940 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 19 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -78,7 +78,7 @@ All 19 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 | `search_location` | Geocode place names to coordinates ("Paris" → 48.85, 2.35) | 🌍 Global |
 | `get_air_quality` | AQI (US/European scales), pollutants, UV index, health guidance; current pollen levels for European locations (or worldwide with an optional key); optional day-grouped forecast up to 7 days with per-day peak AQI and UV | 🌍 Global |
 | `get_marine_conditions` | Wave height, swell, ocean currents, sea state on WMO Code Table 3700 (Douglas sea scale) with a severity marker and legend — includes Great Lakes and major US bays; forecast up to 16 days. Near US coasts and the Great Lakes, also the observed picture: tide predictions for the next 48 hours, the current water level and the nearest buoy observation (NOAA CO-OPS and NDBC; observed and preliminary, not for navigation). Worldwide, modelled tide windows and sea surface temperature (global ocean, Open-Meteo Marine; not for navigation) | 🌍 Global (observed tides, water levels and buoys: US coasts and Great Lakes; modelled tide windows and sea surface temperature: global ocean) |
-| `get_weather_imagery` | Precipitation radar (static or 2-hour animated loops) + GOES satellite imagery; `composite: true` returns a finished radar or satellite map as an image | 🌍 Global |
+| `get_weather_imagery` | Precipitation radar (static or 2-hour animated loops) + GOES and Himawari-9 satellite imagery; `composite: true` returns a finished radar or satellite map as an image | 🌍 Global |
 | `get_lightning_activity` | Real-time strike detection with 4-level proximity safety assessment | 🌍 Global |
 | `get_river_conditions` | US: NWPS gauge levels, flood stages, streamflow, rise/fall trends, forecast series. Great Britain: Environment Agency observed river levels against each gauge's published typical range. Canada: ECCC hydrometric station levels and discharge, observed and unbanded. Elsewhere: GloFAS modeled discharge snapped to the nearest river channel, with ensemble forecast | 🌍 Global |
 | `get_wildfire_info` | US: named incidents with containment, size, and safety guidance from the nearest *uncontained* fire. Elsewhere: NASA FIRMS satellite heat detections (VIIRS, near real-time), clustered with distance, bearing, and intensity | 🌍 Global |
@@ -162,12 +162,12 @@ All free, all public, no authentication required:
 | [NIFC WFIGS](https://data-nifc.opendata.arcgis.com/) | Active wildfire perimeters and incidents | US |
 | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) | Satellite fire detections (VIIRS, near real-time) | Global |
 | [RainViewer](https://www.rainviewer.com/api.html) | Precipitation radar imagery | Global |
-| [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | GOES GeoColor satellite imagery; base map and outlines for composited maps | Western Hemisphere (satellite), Global (base map) |
+| [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | GOES GeoColor and Himawari-9 infrared satellite imagery; base map and outlines for composited maps | Americas, East Asia, Australia, Pacific (satellite), Global (base map) |
 | [Blitzortung.org](https://www.blitzortung.org/) | Community lightning detection network | Global |
 
 Open-Meteo allows 10,000 requests/day for non-commercial use; caching keeps typical AI usage far below that. Please respect the upstream providers' fair-use terms.
 
-Composited maps (`get_weather_imagery` with `composite: true`) carry the acknowledgment NASA requests for GIBS imagery, alongside the RainViewer radar credit or the NOAA GOES satellite credit:
+Composited maps (`get_weather_imagery` with `composite: true`) carry the acknowledgment NASA requests for GIBS imagery, alongside the RainViewer radar credit or the satellite credit (NOAA GOES, or Himawari-9 from the Japan Meteorological Agency via NASA GIBS):
 
 > Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
 
@@ -438,7 +438,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 11,881 tests
+npm test && npm run test:live   # Run all 11,940 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```
