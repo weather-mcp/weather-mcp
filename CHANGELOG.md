@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **At a Great Britain point, a MeteoAlarm all-clear no longer reads as covering the Environment Agency flood section.** `get_alerts` and `get_weather_summary` now name MeteoAlarm in the heading, the coverage note and the "no active warnings" line. The server instructions and the alert prompts now say that each source's verdict is its own. (`src/handlers/alertsHandler.ts`, `src/server/prompts.ts`)
+
 ## [1.69.0] - 2026-12-05
 
 Satellite imagery came only from the two GOES satellites over the Americas, so a request for Tokyo, Sydney or Manila got a note saying there was no coverage. This release adds Japan's Himawari-9 for East Asia, Australia and the western Pacific, and picks the satellite nearest each point.
