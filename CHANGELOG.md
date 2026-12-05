@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.3] - 2026-12-05
+
+Some National Weather Service alerts are named for the kind of message, not the hazard. A Special Weather Statement can be about fog, a thunderstorm or anything else. Before this release, at the default detail level, such an alert showed only its name, severity and times, so the reader could not tell what the hazard was without asking for full detail.
+
+### Changed
+
+- **A generic NWS alert now names its hazard at `summary` and `standard` detail.** This covers six alert types: Special Weather Statement, Short Term Forecast, Hazardous Weather Outlook, Marine Weather Statement, Severe Weather Statement and Hydrologic Outlook. The alert gets one line under its headline. The line reads **Hazard:** with NWS's own short headline, for example "AREAS OF DENSE FOG POSSIBLE TONIGHT". When NWS publishes none, it reads **From the description:** with the first sentence of the description, up to 200 characters. An alert with neither gets no line. `get_weather_summary` shows the same line in its alerts section.
+- **Full detail and other alerts are unchanged.** At `detail: "full"` the whole description already shows, so no line is added. Alerts whose name already says the hazard, such as a Flood Watch, look exactly as before.
+
 ## [1.69.2] - 2026-12-05
 
 The national alert feeds of Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Indonesia and Mexico are read through one strict parser. That parser had two gaps that could turn a real answer into a wrong one. In the first, blank entries in a feed's list could push a real warning past the 200-entry limit, so the warning was never shown. In the second, a feed that reported an error one level down in its header was read as a feed with no warnings. No live feed showed either shape when this release was tested, and today's answers are unchanged.
@@ -3410,7 +3419,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...HEAD
+[1.69.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.2...v1.69.3
 [1.69.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...v1.69.2
 [1.69.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...v1.69.1
 [1.69.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.68.0...v1.69.0

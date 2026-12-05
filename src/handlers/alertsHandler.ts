@@ -74,6 +74,7 @@ import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { MAX_INDEX_ITEMS } from '../utils/capParse.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
+import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import type { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import {
   formatEaFloodSection,
@@ -262,6 +263,12 @@ export async function handleGetAlerts(
  * (`formatInTimezoneWithZone`), so a DST straddle labels each end on its own.
  * Everything else is unchanged; tests/unit/alerts-detail.test.ts, which asserts
  * no time, still passes unedited.
+ *
+ * Below `full`, an alert whose event is generic (the closed list in
+ * `nwsGenericAlert.ts`, e.g. Special Weather Statement) carries one hazard line
+ * under its headline: NWS's `NWSheadline`, else a labelled excerpt of the
+ * description's first sentence, else none. At `full` the description renders
+ * instead.
  */
 async function handleNoaaAlerts(
   resolved: ResolvedLocation,
@@ -340,6 +347,14 @@ async function handleNoaaAlerts(
       const headline = singleLineText(props.headline);
       if (headline) {
         output += `**Headline:** ${headline}\n\n`;
+      }
+
+      // A generic event names the product, not the hazard; below full, name it.
+      if (detail !== 'full') {
+        const hazardLine = nwsGenericHazardLine(props.event, props.parameters, props.description);
+        if (hazardLine !== undefined) {
+          output += `${hazardLine}\n\n`;
+        }
       }
 
       output += `**Severity:** ${enumText(props.severity)} | **Urgency:** ${enumText(props.urgency)} | **Certainty:** ${enumText(props.certainty)}\n`;

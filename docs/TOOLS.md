@@ -604,7 +604,7 @@ Get active weather alerts, watches, warnings, and advisories. Coverage is routed
 - `location_name` (optional): Name of a saved location — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
 - `active_only` (optional): Show only active alerts (default: true)
-- `detail` (optional): `summary` (headline + timing), `standard` (default; adds instructions), or `full` (adds the complete NWS description)
+- `detail` (optional): `summary` (headline + timing), `standard` (default; adds instructions), or `full` (adds the complete NWS description). At `summary` and `standard`, an NWS alert whose event name does not say the hazard (Special Weather Statement, Short Term Forecast, Hazardous Weather Outlook, Marine Weather Statement, Severe Weather Statement, Hydrologic Outlook) carries one line that names it. The line reads `**Hazard:**` with NWS's own headline, or else `**From the description:**` with the first sentence of the description (up to 200 characters). An alert with neither gets no line. `get_weather_summary` shows the same line, because it asks for alerts at `summary`.
 
 *Coordinates not required when `location_name` or `city_name` is provided.
 
