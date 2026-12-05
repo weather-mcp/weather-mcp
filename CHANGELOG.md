@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Argentina's heat-wave warnings, which SMN now links on `forms.smn.gob.ar`, load again;** they are fetched from `ssl.smn.gob.ar`, which serves the same documents, and `forms.` is not added to the feed allowlist. A link on any other unlisted host is still refused and disclosed as "could not be loaded — not an all-clear". (`src/utils/capParse.ts`, `src/services/nationalCap.ts`)
+
 ## [1.63.0] - 2026-12-04
 
 The NOAA daily forecast said how likely rain was but not how much. NWS publishes a forecast liquid amount in the grid data the forecast already reads, so each daily period now shows it. Hourly output, the Open-Meteo path and `get_weather_summary` are unchanged.
