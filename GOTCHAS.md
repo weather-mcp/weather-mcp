@@ -9006,6 +9006,50 @@ lines.
 
 **Status:** active. Related: [G215].
 
+## G217 — A national CAP availability disclosure is feed-wide, so it changes at points outside every warning polygon
+
+**Trigger:** comparing `get_alerts` (or the summary's alerts section) between two builds at a point outside a
+warning's area, after a change that makes an indexed CAP document readable or unreadable.
+
+**Rule:** drive both builds on the same feed bodies and clock. Check the point's local warning matches and the
+feed-wide availability disclosure as two separate claims. For byte identity, use a point served by an unaffected
+feed.
+
+**Why:** `unavailableCount` counts every indexed document the refresh could not load, for the whole feed
+(`src/handlers/alertsHandler.ts`, the ⚠️ count and the coverage sentence chosen from it), with no polygon test.
+Recovering one Argentine heat document therefore changes the Buenos Aires answer even though no Buenos Aires
+warning moved. A byte-identity probe at "an unaffected Argentine point" reports a false regression.
+
+**Verify:** at an out-of-area point of the changed feed, the branch's local matches equal the base's and the
+unavailable count differs by exactly the number of documents the change recovered.
+
+**Evidence:** 2026-12-05, smn-forms-host plan review (codex-R1), fixed in the impl plan before the run.
+
+**Status:** active. Related: [G10], [G33].
+
+---
+
+## G218 — A host string in `src/services/` that is never requested still trips the host-inventory drift guard
+
+**Trigger:** adding a hostname literal to a file under `src/services/` that the code does not fetch: an alias key,
+a refused host named in a comment-free constant, an attribution URL.
+
+**Rule:** place the host in `NON_REQUEST_HOSTS` in `tests/unit/status-handler.test.ts` with its reason, in the same
+commit. That is a lock edit (F12); say so in the commit body.
+
+**Why:** the guard scans every `src/services/*.ts` that imports a network client for host strings and requires each
+to be placed exactly once in `STATUS_PROBED_HOSTS`, `STATUS_NOT_CHECKED[].hosts` or `NON_REQUEST_HOSTS`. It cannot
+tell a host that is fetched from one that is only rewritten away.
+
+**Verify:** `npx vitest run tests/unit/status-handler.test.ts -t "places every observed host exactly once"`.
+
+**Evidence:** 2026-12-05, smn-forms-host T1 (`2786f822`): the `ar` feed's `linkHostAliases` key
+`forms.smn.gob.ar` failed the full gate until it was placed in `NON_REQUEST_HOSTS`.
+
+**Status:** active. Lint candidate: no (the guard is the check).
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
