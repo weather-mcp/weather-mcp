@@ -26,7 +26,8 @@ export const SERVER_INSTRUCTIONS =
   'first. For a general question, call get_weather_summary once rather than several tools. Units ' +
   "follow the server's settings unless a call sets them. For official watches and warnings, call " +
   'get_alerts and report what it returns, including any note that an area is not covered. A banner ' +
-  'on a forecast is not a substitute: its absence does not mean there are no warnings.';
+  'on a forecast is not a substitute: its absence does not mean there are no warnings.' +
+  ' An answer may list more than one source; a no-warnings line speaks only for its own source.';
 
 interface ArgSpec {
   name: string;
@@ -51,7 +52,9 @@ const ALERTS_REPORTING =
   'Report the get_alerts result first and in substance as returned, including any coverage or ' +
   'not-covered note. Say there are no active warnings only if get_alerts returned that for an area ' +
   'it covers. If get_alerts failed or the area is not covered, say so plainly: that is not an ' +
-  'all-clear, and the forecast is not evidence of warnings or of their absence.';
+  'all-clear, and the forecast is not evidence of warnings or of their absence. ' +
+  "When get_alerts lists more than one source, report each source's answer: an all-clear from one " +
+  'source is not an all-clear from the others.';
 
 function locationHint(quoted: string): string {
   return `${quoted} (as location_name if it is a saved alias, otherwise as city_name)`;

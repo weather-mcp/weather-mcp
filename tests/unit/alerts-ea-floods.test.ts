@@ -11,6 +11,15 @@
  * - remove the `countryCode === 'gb'` gate → "de with a service passed" fails;
  * - remove `settle` → "MeteoAlarm rejects while EA is pending" fails (unhandled rejection);
  * - move the section below the footer → the order and whole-text rows fail.
+ *
+ * Source-scoped head (plan-gb-alert-source-scope T1). With the EA section the MeteoAlarm head is a
+ * `##` section of its own whose note, verdict and count line name MeteoAlarm (`UK_HEAD_EA`); without
+ * it (`UK_HEAD`, and every other country) the head is unchanged. Mutation rows:
+ * - gate the scoped head on `countryCode === 'gb'` → "gb with no service passed" (first half) fails;
+ * - gate it on the service being passed → "de with an EA service passed" fails;
+ * - scoped wording for every country → alerts-title-rule and alert-feed-body-shape-dispatch fail;
+ * - drop the ✅ from the scoped empty verdict → the scoped-verdict contract rows fail;
+ * - keep the unscoped coverage note inside the gate → the negative-phrase contract rows fail.
  */
 
 import { readFileSync } from 'node:fs';
@@ -23,7 +32,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
-import { parseEaFloods, type EaFlood, type EaFloodList } from '../../src/utils/eaFloodWarnings.js';
+import { parseEaFloods, EA_FLOOD_MATCH_DIST_KM, type EaFlood, type EaFloodList } from '../../src/utils/eaFloodWarnings.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
 
@@ -58,6 +67,34 @@ const UK_HEAD = lines(
   '',
   ''
 );
+
+/**
+ * The source-scoped MeteoAlarm head for the same empty feed when the EA section renders: its own
+ * `##` heading, a note naming both sources' match rules, and a verdict that names MeteoAlarm.
+ */
+const UK_HEADING_EA = '## Weather warnings — MeteoAlarm (UK Met Office)';
+const UK_NOTE_EA =
+  '**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect your exact location. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within 1 km of the point, in their own section below.';
+const UK_VERDICT_EA = '✅ **No active MeteoAlarm weather warnings for United Kingdom.**';
+const UK_POINTER_EA = '*Flood warnings are reported separately, in the Environment Agency section below.*';
+const UK_HEAD_EA = lines(
+  '# Weather Alerts — United Kingdom',
+  '',
+  '**Location:** 51.6380, -2.1590',
+  '',
+  UK_HEADING_EA,
+  '',
+  UK_NOTE_EA,
+  '',
+  UK_VERDICT_EA,
+  UK_POINTER_EA,
+  '',
+  ''
+);
+
+/** The unscoped GB strings that must never appear beside the EA section (full phrases, G62). */
+const UNSCOPED_VERDICT = '✅ **No active weather alerts for United Kingdom.**';
+const UNSCOPED_NOTE = 'Warnings below may not affect';
 
 const MA_FOOTER =
   '---\n*Data source: EUMETNET – MeteoAlarm (national warnings: UK Met Office). Alerts shown unmodified as issued; times as published.*\n';
@@ -178,7 +215,7 @@ describe('get_alerts gb: the Environment Agency flood warnings section', () => {
     const text = textOf(await callAlerts({ ea }));
 
     expect(text).toBe(
-      UK_HEAD +
+      UK_HEAD_EA +
         SECTION_HEAD +
         '⚠️ **1 flood warning or alert in force**\n\n' +
         TETBURY_ITEM +
@@ -190,14 +227,18 @@ describe('get_alerts gb: the Environment Agency flood warnings section', () => {
     expect(ea.getFloodWarnings).toHaveBeenCalledWith(TETBURY.latitude, TETBURY.longitude);
   });
 
-  it('orders the MeteoAlarm answer, the section and the footer', async () => {
+  it('orders the MeteoAlarm heading, its note and verdict, the section and the footer', async () => {
     const text = textOf(await callAlerts({ ea: eaFake() }));
-    const meteoAlarmLine = text.indexOf('✅ **No active weather alerts for United Kingdom.**');
+    const meteoAlarmHeading = text.indexOf(UK_HEADING_EA);
+    const note = text.indexOf(UK_NOTE_EA);
+    const meteoAlarmLine = text.indexOf(UK_VERDICT_EA);
     const heading = text.indexOf('## Flood warnings — Environment Agency (England)');
     const rule = text.indexOf('---\n*Data source: EUMETNET – MeteoAlarm');
     const eaFooter = text.indexOf('*Flood warnings: Environment Agency, Open Government Licence v3.0;');
 
-    expect(meteoAlarmLine).toBeGreaterThan(-1);
+    expect(meteoAlarmHeading).toBeGreaterThan(-1);
+    expect(note).toBeGreaterThan(meteoAlarmHeading);
+    expect(meteoAlarmLine).toBeGreaterThan(note);
     expect(heading).toBeGreaterThan(meteoAlarmLine);
     expect(rule).toBeGreaterThan(heading);
     expect(eaFooter).toBeGreaterThan(rule);
@@ -207,7 +248,7 @@ describe('get_alerts gb: the Environment Agency flood warnings section', () => {
   it('detail="summary" renders the counts variant', async () => {
     const text = textOf(await callAlerts({ ea: eaFake(), args: { detail: 'summary' } }));
     expect(text).toBe(
-      UK_HEAD +
+      UK_HEAD_EA +
         SECTION_HEAD +
         '⚠️ **1 flood warning or alert in force**\n\n' +
         '**By severity:** Flood Alert: 1\n\n' +
@@ -221,7 +262,7 @@ describe('get_alerts gb: the Environment Agency flood warnings section', () => {
   it('detail="full" adds the EA message, fenced verbatim', async () => {
     const text = textOf(await callAlerts({ ea: eaFake(), args: { detail: 'full' } }));
     expect(text).toBe(
-      UK_HEAD +
+      UK_HEAD_EA +
         SECTION_HEAD +
         '⚠️ **1 flood warning or alert in force**\n\n' +
         TETBURY_ITEM +
@@ -269,7 +310,7 @@ describe('get_alerts gb: the Environment Agency flood warnings section', () => {
   it('an empty EA list renders the England-only sentence', async () => {
     const text = textOf(await callAlerts({ ea: eaFake(async () => ({ items: [], unreadable: 0 })) }));
     expect(text).toBe(
-      UK_HEAD +
+      UK_HEAD_EA +
         SECTION_HEAD +
         'No Environment Agency flood warning or alert is in force for flood areas within 1 km of this point. The Environment Agency covers England only; Wales, Scotland and Northern Ireland have their own flood warning services (Natural Resources Wales, SEPA, the Department for Infrastructure).\n' +
         '\n' +
@@ -297,7 +338,7 @@ describe('get_alerts gb: an Environment Agency failure', () => {
     const result = await callAlerts({ ea: eaFake(async () => Promise.reject(error)) });
     const text = textOf(result);
 
-    expect(text).toBe(UK_HEAD + FAILURE_SECTION + MA_FOOTER + EA_FOOTER_LINE);
+    expect(text).toBe(UK_HEAD_EA + FAILURE_SECTION + MA_FOOTER + EA_FOOTER_LINE);
     expect(Object.keys(result)).not.toContain('isError');
     // No error text reaches the answer.
     expect(text).not.toContain('flood-monitoring request failed');
@@ -392,12 +433,106 @@ describe('get_alerts: no flood section off gb or without the service', () => {
     const without = textOf(await callAlerts());
     expect(without).toBe(UK_HEAD + MA_FOOTER);
 
-    // The section and the EA footer line are the only additions when the service is passed.
+    // With the service passed, the only differences are the source-scoped head, the section and the
+    // EA footer line. Method: strip the section and the EA footer line, swap the scoped head back
+    // for the unscoped one, and compare the result to the no-service render byte for byte.
     const withService = textOf(await callAlerts({ ea: eaFake() }));
     const heading = withService.indexOf('## Flood warnings — Environment Agency (England)');
     const rule = withService.indexOf('---\n*Data source');
     expect(heading).toBeGreaterThan(-1);
+    expect(withService.startsWith(UK_HEAD_EA)).toBe(true);
     const stripped = withService.slice(0, heading) + withService.slice(rule).replace(EA_FOOTER_LINE, '');
-    expect(stripped).toBe(without);
+    expect(UK_HEAD + stripped.slice(UK_HEAD_EA.length)).toBe(without);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The MeteoAlarm head is scoped to its source beside the EA section (plan-gb-alert-source-scope T1)
+// ---------------------------------------------------------------------------
+
+const UK_WARNING: MeteoAlarmWarning = {
+  identifier: 'uk-wind-1',
+  references: [],
+  event: 'Yellow wind warning',
+  severity: 'Moderate',
+  colour: 'yellow',
+  urgency: 'Future',
+  certainty: 'Likely',
+  sent: '2026-12-04T08:00:00+00:00',
+  expires: '2026-12-05T18:00:00+00:00',
+  areaDesc: ['South West England']
+};
+
+const EA_STATES: Array<[string, () => ReturnType<typeof eaFake>]> = [
+  ['listed', () => eaFake()],
+  ['empty', () => eaFake(async () => ({ items: [], unreadable: 0 }))],
+  ['unreadable', () => eaFake(async () => ({ items: [], unreadable: 1 }))],
+  ['failed', () => eaFake(async () => Promise.reject(new Error('Environment Agency flood-monitoring request failed')))]
+];
+
+function expectScopedHead(text: string): void {
+  expect(text.startsWith('# Weather Alerts — United Kingdom\n\n**Location:** 51.6380, -2.1590\n\n' + UK_HEADING_EA + '\n\n' + UK_NOTE_EA + '\n\n')).toBe(true);
+  expect(text).not.toContain(UNSCOPED_VERDICT);
+  expect(text).not.toContain(UNSCOPED_NOTE);
+  expect(text).not.toContain('European alerts are matched at country level');
+  expect(text.indexOf(UK_HEADING_EA)).toBeLessThan(text.indexOf('## Flood warnings — Environment Agency (England)'));
+}
+
+describe('get_alerts gb with the EA section: the MeteoAlarm head names its source', () => {
+  it.each(EA_STATES)('EA %s + an empty MeteoAlarm feed: heading, scoped note, ✅ MeteoAlarm verdict and the pointer line', async (_state, makeEa) => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const text = textOf(await callAlerts({ ea: makeEa() }));
+
+    expect(text.startsWith(UK_HEAD_EA)).toBe(true);
+    expectScopedHead(text);
+    expect(text).toContain(`\n${UK_VERDICT_EA}\n${UK_POINTER_EA}\n\n## Flood warnings — Environment Agency (England)`);
+  });
+
+  it.each(EA_STATES)('EA %s + a non-empty MeteoAlarm feed: heading, scoped note and the MeteoAlarm count line', async (_state, makeEa) => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const text = textOf(
+      await callAlerts({ ea: makeEa(), meteoAlarm: meteoAlarmFake(async () => [UK_WARNING]) })
+    );
+
+    expectScopedHead(text);
+    expect(text).toContain('\n\n⚠️ **1 active MeteoAlarm warning for United Kingdom**\n\n');
+    expect(text).not.toContain('⚠️ **1 active warning for United Kingdom**');
+    expect(text).not.toContain(UK_VERDICT_EA);
+    expect(text).not.toContain(UK_POINTER_EA);
+    expect(text).toContain('**Yellow wind warning** — Yellow (Moderate)');
+  });
+
+  it.each(['summary', 'standard', 'full'])('detail="%s": the count line names MeteoAlarm and pluralises', async (detail) => {
+    const text = textOf(
+      await callAlerts({
+        ea: eaFake(),
+        meteoAlarm: meteoAlarmFake(async () => [UK_WARNING, { ...UK_WARNING, identifier: 'uk-wind-2' }]),
+        args: { detail }
+      })
+    );
+
+    expectScopedHead(text);
+    expect(text).toContain(`${UK_NOTE_EA}\n\n⚠️ **2 active MeteoAlarm warnings for United Kingdom**\n\n`);
+    expect(text).not.toContain('⚠️ **2 active warnings for United Kingdom**');
+  });
+
+  it('active_only=false: the history note sits between the scoped note and the verdict', async () => {
+    const text = textOf(await callAlerts({ ea: eaFake(), args: { active_only: false } }));
+    const historyNote =
+      '*Note: historical alerts are not available for this region — showing current warnings only.*';
+
+    expectScopedHead(text);
+    expect(text).toContain(`${UK_NOTE_EA}\n\n${historyNote}\n\n${UK_VERDICT_EA}\n${UK_POINTER_EA}\n\n`);
+  });
+
+  it('the coverage note matches what the EA section says of itself (1 km, England only)', async () => {
+    const text = textOf(await callAlerts({ ea: eaFake(async () => ({ items: [], unreadable: 0 })) }));
+    // Read the rendered coverage note, not the test constant, so a drift in either the radius or the
+    // jurisdiction of the shipped note goes red here.
+    const note = text.split('\n').find((line) => line.startsWith('**Coverage note:**')) ?? '';
+    expect(note).toContain(`flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point`);
+    expect(note).toContain('Environment Agency (England only)');
+    expect(text).toContain('*Flood areas within 1 km of this point, as matched by the Environment Agency.');
+    expect(text).toContain('The Environment Agency covers England only;');
   });
 });

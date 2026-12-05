@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.1] - 2026-12-05
+
+At a point in Great Britain, `get_alerts` gives two answers: MeteoAlarm's weather warnings for the whole United Kingdom, then the Environment Agency's flood warnings near the point. The MeteoAlarm part ended with "✅ No active weather alerts for United Kingdom" even when a flood warning was in force in the section below, so a reader who stopped at the tick could miss it. Each answer now names its own source.
+
+### Changed
+
+- **At a Great Britain point, the MeteoAlarm answer is its own section and its all-clear names MeteoAlarm.** `get_alerts` and `get_weather_summary` now show a `## Weather warnings — MeteoAlarm (UK Met Office)` heading above the Environment Agency flood section. The coverage note says how each source is matched: MeteoAlarm at country level, the Environment Agency to flood areas within 1 km of the point, in England only. The empty line reads "✅ No active MeteoAlarm weather warnings for United Kingdom", followed by a line saying flood warnings are reported separately below. Every other country's answer is unchanged.
+- **The server instructions and the two alert prompts say that an all-clear speaks for its own source.** When `get_alerts` lists more than one source, the briefing and trip prompts ask the model to report each source's answer, because an all-clear from one source is not an all-clear from the others. The instructions sent at connection say the same in one sentence.
+
 ## [1.69.0] - 2026-12-05
 
 Satellite imagery came only from the two GOES satellites over the Americas, so a request for Tokyo, Sydney or Manila got a note saying there was no coverage. This release adds Japan's Himawari-9 for East Asia, Australia and the western Pacific, and picks the satellite nearest each point.
@@ -3392,7 +3401,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...HEAD
+[1.69.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...v1.69.1
 [1.69.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.68.0...v1.69.0
 [1.68.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.67.0...v1.68.0
 [1.67.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.66.0...v1.67.0
