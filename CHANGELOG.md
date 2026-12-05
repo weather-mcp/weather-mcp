@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_river_conditions` at a Canadian point now answers from Environment and Climate Change Canada's gauges when several requests arrive at once.** Before, a request that waited in the one-per-second place-lookup queue could miss its 3-second country check and fall to the US gauge network, which reported the point as outside its coverage.
+
 ## [1.69.4] - 2026-12-05
 
 The National Weather Service refuses some points that this server sends it, for example Midway Atoll, Wake Island and Farallon de Pajaros, with "this point is outside the alert area". Until now, `get_alerts` turned that answer into an error, and `get_weather_summary` showed "alerts (unavailable)". Both read like an outage and invited a retry, when NWS had in fact said it does not cover the point.
