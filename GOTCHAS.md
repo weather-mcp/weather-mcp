@@ -9050,6 +9050,27 @@ tell a host that is fetched from one that is only rewritten away.
 
 ---
 
+## G219 — Adding a row to a parameterized test table can shift a control that indexes the table by number
+
+**Trigger:** adding a row to a test table such as `SITES` in `tests/unit/shared-pull-sites-caller-logged.test.ts`
+when any test outside the parameterized block reads a row by numeric index (`SITES[6]`).
+
+**Rule:** grep the file for `<TABLE>[` before inserting. Append the row at the end, or make the consumer
+select its row by name.
+
+**Why:** the parameterized block runs the new row green, while a separate test now reads a different row's
+fixture or request matcher. The red shows up in another provider's test, far from the edit.
+
+**Verify:** `grep -n "SITES\[" tests/unit/shared-pull-sites-caller-logged.test.ts` before and after; each index
+still names the same site.
+
+**Evidence:** 2026-12-05, ea-flood-warnings plan review (codex-R1): JMA at `SITES[6]` and MET Norway at
+`SITES[8]`; T2 appended the EA row after `metno getForecast`.
+
+**Status:** active. Lint candidate: no.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
