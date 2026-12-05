@@ -27,6 +27,7 @@ import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { markNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { backoffFitsToolBudget, markSkippedBackoff } from '../utils/toolBudget.js';
@@ -110,6 +111,25 @@ const NOAA_TOO_LARGE_MESSAGE = 'NOAA response too large';
 
 /** The office publishes no product of this type: an honest empty list, not a failure (GD1). */
 export const NWS_PRODUCT_NOT_PUBLISHED: unique symbol = Symbol('nws-product-not-published');
+
+/**
+ * NWS answered an `/alerts` request with its exact out-of-bounds refusal (`nwsOutOfBounds.ts`): the
+ * point is outside the NWS alert area. A coverage answer, not a failure. A plain `Error` with fixed
+ * text (no upstream text, URL or coordinate), so it is never retried and never reaches
+ * `formatErrorForUser`'s `ApiError` table.
+ */
+export class NwsAlertsPointOutOfBoundsError extends Error {
+  constructor() {
+    super('NWS answered that this point is outside its alert area.');
+    this.name = 'NwsAlertsPointOutOfBoundsError';
+  }
+}
+
+/**
+ * The cached verdict of an out-of-bounds refusal, under the request's own `alerts` key. Truthy and
+ * never a collection; a hit throws a fresh error, so no reader holds a shared cached object (G7).
+ */
+const NWS_ALERTS_OUT_OF_BOUNDS: unique symbol = Symbol('nws-alerts-out-of-bounds');
 
 const NWS_OFFICE_PATTERN = /^[A-Z]{3}$/;
 const NWS_PRODUCT_ID_PATTERN = /^[0-9a-f-]{36}$/i;
@@ -272,6 +292,13 @@ export class NOAAService {
       const upstreamText =
         (typeof data.detail === 'string' && data.detail !== '' ? data.detail : undefined) ??
         (typeof data.title === 'string' && data.title !== '' ? data.title : undefined);
+
+      // NWS's exact out-of-bounds refusal on an alerts request is a coverage answer, not a failure:
+      // no warn is written or recorded, so the ladder flushes nothing. Classified on the raw body,
+      // not the `?? {}` coercion above, so an empty body is never mistaken for an object.
+      if (isNwsAlertsPointOutOfBounds(error.config?.url, status, error.response.data)) {
+        throw new NwsAlertsPointOutOfBoundsError();
+      }
 
       // Rate limit error - suggest retry
       if (status === 429) {
@@ -774,6 +801,9 @@ export class NOAAService {
    * @param activeOnly Whether to filter to only active alerts (default: true)
    * @param maxRetries Overrides the service's retry count; garnish callers pass 0
    * @returns Collection of weather alerts
+   *
+   * A point NWS refuses as out of bounds rejects with `NwsAlertsPointOutOfBoundsError`, logged once
+   * at info and marked (`loggedFailure.ts`), and the verdict is cached on the `alerts` TTL.
    */
   async getAlerts(
     latitude: number,
@@ -794,6 +824,12 @@ export class NOAAService {
         activeOnly ? 'active' : 'all'
       );
       const cached = this.cache.get(cacheKey);
+      if (cached === NWS_ALERTS_OUT_OF_BOUNDS) {
+        // The cached verdict: a fresh, marked error, with no request and no log line.
+        const refused = new NwsAlertsPointOutOfBoundsError();
+        markLogged(refused);
+        throw refused;
+      }
       if (cached) {
         return cached as AlertCollectionResponse;
       }
@@ -803,7 +839,20 @@ export class NOAAService {
         ? `/alerts/active?point=${latitude.toFixed(4)},${longitude.toFixed(4)}`
         : `/alerts?point=${latitude.toFixed(4)},${longitude.toFixed(4)}`;
 
-      const result = await this.makeRequest<AlertCollectionResponse>(url, maxRetries);
+      let result: AlertCollectionResponse;
+      try {
+        result = await this.makeRequest<AlertCollectionResponse>(url, maxRetries);
+      } catch (error) {
+        if (error instanceof NwsAlertsPointOutOfBoundsError) {
+          this.noteAlertsOutOfBounds(error);
+          // A collection an overlapping request cached meanwhile wins: a late refusal must not
+          // replace a warning already received. Read and write in one synchronous run (G20).
+          if (this.cache.get(cacheKey) === undefined) {
+            this.cache.set(cacheKey, NWS_ALERTS_OUT_OF_BOUNDS, CacheConfig.ttl.alerts);
+          }
+        }
+        throw error;
+      }
 
       // Cache with alerts TTL (5 minutes - alerts can change rapidly)
       this.cache.set(cacheKey, result, CacheConfig.ttl.alerts);
@@ -815,7 +864,23 @@ export class NOAAService {
       ? `/alerts/active?point=${latitude.toFixed(4)},${longitude.toFixed(4)}`
       : `/alerts?point=${latitude.toFixed(4)},${longitude.toFixed(4)}`;
 
-    return this.makeRequest<AlertCollectionResponse>(url, maxRetries);
+    try {
+      return await this.makeRequest<AlertCollectionResponse>(url, maxRetries);
+    } catch (error) {
+      if (error instanceof NwsAlertsPointOutOfBoundsError) {
+        this.noteAlertsOutOfBounds(error);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * The one log line of an out-of-bounds refusal: info, no coordinate, URL or upstream text (it is a
+   * coverage answer, not a security event), then the mark, so the banner's catch writes nothing.
+   */
+  private noteAlertsOutOfBounds(error: NwsAlertsPointOutOfBoundsError): void {
+    logger.info('NWS alerts: point is outside the NWS alert area', { service: 'NOAA', status: 400 });
+    markLogged(error);
   }
 
   /**

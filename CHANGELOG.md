@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.4] - 2026-12-05
+
+The National Weather Service refuses some points that this server sends it, for example Midway Atoll, Wake Island and Farallon de Pajaros, with "this point is outside the alert area". Until now, `get_alerts` turned that answer into an error, and `get_weather_summary` showed "alerts (unavailable)". Both read like an outage and invited a retry, when NWS had in fact said it does not cover the point.
+
+### Changed
+
+- **At a point the National Weather Service says is outside its alert area, `get_alerts` now answers instead of failing.** The answer says that NWS answered that the point is outside its alert area, and that no other official alert source was checked for this answer. It also says plainly that this is not an all-clear, because it cannot tell you whether alerts are in effect there. It is not an error result. `get_weather_summary` shows the same answer in its alerts section.
+- **NWS's own answer decides, not a boundary drawn by this server.** Points NWS serves, such as Guam, Seattle or the Northern Mariana Islands, are unchanged. Any other NOAA error at a point still fails the call as before.
+- **The answer is reused for five minutes**, so a repeat question makes no new request. The server log records the refusal once, as information, and no longer as a security event.
+
 ## [1.69.3] - 2026-12-05
 
 Some National Weather Service alerts are named for the kind of message, not the hazard. A Special Weather Statement can be about fog, a thunderstorm or anything else. Before this release, at the default detail level, such an alert showed only its name, severity and times, so the reader could not tell what the hazard was without asking for full detail.
@@ -3419,7 +3429,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.4...HEAD
+[1.69.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...v1.69.4
 [1.69.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.2...v1.69.3
 [1.69.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...v1.69.2
 [1.69.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...v1.69.1

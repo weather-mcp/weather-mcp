@@ -34,7 +34,7 @@
  * Vancouver), and alert authority is jurisdictional.
  */
 
-import { NOAAService } from '../services/noaa.js';
+import { NOAAService, NwsAlertsPointOutOfBoundsError } from '../services/noaa.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import {
@@ -75,6 +75,7 @@ import { MAX_INDEX_ITEMS } from '../utils/capParse.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
+import { nwsOutOfBoundsAlertsText } from '../utils/nwsOutOfBounds.js';
 import type { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import {
   formatEaFloodSection,
@@ -269,6 +270,10 @@ export async function handleGetAlerts(
  * under its headline: NWS's `NWSheadline`, else a labelled excerpt of the
  * description's first sentence, else none. At `full` the description renders
  * instead.
+ *
+ * A point NWS answers is outside its alert area gets a not-covered answer that
+ * is not an all-clear and not an error: NWS is the authority on what it serves
+ * (no box decides it, `nwsJurisdiction.ts`), so no other source is tried.
  */
 async function handleNoaaAlerts(
   resolved: ResolvedLocation,
@@ -293,8 +298,24 @@ async function handleNoaaAlerts(
     // Use fallback timezone
   }
 
-  // Get alerts data
-  const alertsData = await noaaService.getAlerts(latitude, longitude, active_only);
+  // Get alerts data. Only NWS's exact out-of-bounds refusal is caught (by class, never by
+  // message); every other failure propagates, so the contract stays fail-closed.
+  let alertsData: Awaited<ReturnType<NOAAService['getAlerts']>>;
+  try {
+    alertsData = await noaaService.getAlerts(latitude, longitude, active_only);
+  } catch (error) {
+    if (error instanceof NwsAlertsPointOutOfBoundsError) {
+      // A coverage answer, not an error (no `isError`) and not an all-clear. No `**Status:**`
+      // or `**Updated:**` line: no collection arrived. The early return keeps Google unreachable.
+      let refused = `# Weather Alerts\n\n`;
+      refused += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n\n`;
+      refused += `${nwsOutOfBoundsAlertsText()}\n\n`;
+      refused += `---\n`;
+      refused += `*Data source: NOAA National Weather Service*\n`;
+      return prependLocationLine({ content: [{ type: 'text', text: refused }] }, resolved);
+    }
+    throw error;
+  }
   const alerts = alertsData.features;
 
   // Format the alerts for display

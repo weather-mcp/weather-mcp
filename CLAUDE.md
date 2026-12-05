@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.69.3 (Production Ready)
+- **Version:** 1.69.4 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -80,7 +80,7 @@ src/
 │   │                                #   four fetches concurrent, each failure one not-an-all-clear line; isError only when all four fail
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
-│   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers)
+│   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers); an alerts point NWS refuses as out of bounds → not covered (cached on the alerts TTL)
 │   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal)
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
@@ -135,6 +135,7 @@ src/
 │   ├── nwsGenericAlert.ts   # NWS generic alert events (closed list of six): the hazard line below full detail — NWSheadline, else the description's first sentence (200-code-point bound, labelled excerpt), else none (pure)
 │   ├── nwsJurisdiction.ts   # NWS alert-authority country codes: code-alone and code-plus-territory-box sets; isNwsOfficeCandidate,
 │   │                        #   the deliberately wide pre-filter behind the discussion's "outside the area" sentence (pure)
+│   ├── nwsOutOfBounds.ts    # NWS alerts refusal: an /alerts request answered 400 InvalidParameter "point … out of bounds" (exact type, exact detail; anything else fails closed to the old path) and the not-covered copy (pure)
 │   ├── cpcOutlook.ts        # CPC 6-10 / 8-14 day outlooks: window and variable tables, the CONUS / Alaska / Aleutians / Hawaii domain boxes (the jurisdiction's own extent; both ±180 spellings), 2 dp point-query params, layer parse by field name (error body, `exceededTransferLimit`, non-array features, > 16 features and a non-empty list with no usable feature refuse; a date `Date` cannot represent is unusable; highest prob wins, first on a tie); render drops a future issue as stale and a variable whose dates differ from its window (pure)
 │   ├── spcOutlook.ts        # SPC categorical outlook: envelope parse, max-DN category at a point (label table, holes),
 │   │                        #   VALID_ISO / compact-UTC window, range test, line format; domain superset box (pure)
@@ -893,15 +894,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.69.3 — Production Ready ✅
-- **Test Coverage:** 12,102 tests, 100% pass rate
+- **Version:** 1.69.4 — Production Ready ✅
+- **Test Coverage:** 12,163 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.69.4:** Points NWS refuses get a not-covered alerts answer
 - **New in v1.69.3:** Generic NWS alerts name their hazard below full detail
 - **New in v1.69.2:** Strict national CAP feeds: blank entries and nested errors
-- **New in v1.69.1:** GB alert answers name each source's all-clear
 
 ## Useful References
 
@@ -924,7 +925,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-05 (v1.69.3)
+**Last Updated:** 2026-12-05 (v1.69.4)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
