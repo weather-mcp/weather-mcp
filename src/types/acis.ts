@@ -119,3 +119,36 @@ export interface AcisStnDataNormalsResponse {
   data?: string[][];
   error?: string;
 }
+
+/**
+ * One entry of a `/MultiStnData` observed-coverage answer (`smry_only`): no `data`,
+ * and `smry` is `[<maxt count>, <pcpn count>]` as strings, "M" when the count is 0.
+ * Every field optional; `../utils/acisObserved.ts` narrows each.
+ */
+export interface AcisMultiStnObservedEntry {
+  meta?: {
+    name?: string;
+    sids?: string[];
+    /** [longitude, latitude] */
+    ll?: [number, number];
+    /** Feet */
+    elev?: number;
+  };
+  smry?: string[];
+}
+
+export interface AcisMultiStnObservedResponse {
+  data?: AcisMultiStnObservedEntry[];
+  error?: string;
+}
+
+/**
+ * A `/StnData` observed-days response: each row is
+ * `[date, maxt, mint, pcpn, snow, snwd]`, every value a string ("M" missing,
+ * "T" trace, "S" reported in a later total, "<n>A" accumulated).
+ */
+export interface AcisStnDataObservedResponse {
+  meta?: { name?: string; sids?: string[]; ll?: [number, number]; elev?: number };
+  data?: string[][];
+  error?: string;
+}
