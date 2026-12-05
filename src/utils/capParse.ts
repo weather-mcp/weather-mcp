@@ -71,6 +71,12 @@ import type {
 export const MAX_DOCUMENT_BYTES = 2_000_000;
 /** Maximum number of entries kept from one feed index. */
 export const MAX_INDEX_ITEMS = 200;
+/**
+ * Deepest envelope-metadata key the strict and windowed index paths read when they look for an
+ * `error` element (`assertNoEnvelopeError`). Depth 1 is a direct key of the walked object. The live
+ * strict and windowed envelopes reach depth 2-3; deeper nesting is refused, never skipped.
+ */
+export const MAX_ENVELOPE_METADATA_DEPTH = 8;
 /** Maximum number of polygon rings kept for one warning's geometry. */
 export const MAX_RINGS_PER_WARNING = 256;
 /** Maximum number of coordinate pairs kept for one polygon ring. */
@@ -326,7 +332,8 @@ function isoDatePartRoundTrips(text: string): boolean {
  *
  * `strict` (opt-in, per feed) applies the checked-member rules of a windowed
  * Atom index (`parseCheckedMembers`) to an unwindowed Atom index and to RSS:
- * an envelope-level `error` element throws, an envelope with no member list
+ * an `error` element anywhere in the envelope metadata, to depth
+ * `MAX_ENVELOPE_METADATA_DEPTH` (8), throws; deeper nesting throws; an envelope with no member list
  * must carry the full quiet envelope or throw, and a present non-object member is
  * never listed: it is counted in `nonElementCount`, outside the item cap, and the
  * service counts it unavailable. The key is present only when the count is above 0,
@@ -387,10 +394,10 @@ export function parseCapIndex(
       throw new Error('Alert feed index has an unexpected shape');
     }
     if (strict) {
-      // A channel-level (or rss-level) error element is a status body, not a quiet feed (G4).
-      if ('error' in rss || 'error' in rss.channel) {
-        throw new Error('Alert feed index has an unexpected shape');
-      }
+      // An error element anywhere in the rss or channel metadata is a status body, not a quiet
+      // feed (G4). The channel is walked on its own, so the rss walk skips it; members are not walked.
+      assertNoEnvelopeError(rss, 'channel');
+      assertNoEnvelopeError(rss.channel, 'item');
       const quietLinkHosts = options.quietLinkHosts ?? [];
       return parseCheckedMembers(
         rss.channel,
@@ -412,10 +419,10 @@ export function parseCapIndex(
     throw new Error('Alert feed index has an unexpected shape');
   }
   const feed = parsed.feed;
-  // A windowed (Mexico) or strict feed must not read a feed-level error element as an
-  // empty list: a maintenance envelope would render an all-clear (G4).
-  if ((windowed || strict) && 'error' in feed) {
-    throw new Error('Alert feed index has an unexpected shape');
+  // A windowed (Mexico) or strict feed must not read an error element anywhere in its metadata
+  // as an empty list: a maintenance envelope would render an all-clear (G4).
+  if (windowed || strict) {
+    assertNoEnvelopeError(feed, 'entry');
   }
   if (windowed || strict) {
     return parseCheckedMembers(
@@ -464,6 +471,43 @@ function hasFeedText(value: unknown): boolean {
  */
 function hasAtomFeedMetadata(feed: RawRecord): boolean {
   return hasFeedText(feed.id) || hasFeedText(feed.updated) || hasFeedText(feed.title);
+}
+
+/**
+ * Throw the index shape error when an envelope's metadata carries an `error` element at any depth up
+ * to `MAX_ENVELOPE_METADATA_DEPTH`, or nests an element deeper than that (refused, never skipped).
+ * `memberKey` (`item` / `entry`), and `channel` on the rss root, are not walked: an `error` inside
+ * one member is that member's problem, not a status body for the whole feed.
+ *
+ * Depth 1 is a direct key of `envelope`; a plain object's keys sit one level below it; an array's
+ * elements sit at the array's own depth. Keys named `#text` and keys starting `@_` (attributes) or
+ * `?` (processing instructions) are skipped before the depth test and the name test, so an
+ * attributed text leaf at the bound passes and an `error` attribute is not an element. The name
+ * match is exact and case-sensitive; `removeNSPrefix` has already turned `x:error` into `error`.
+ * Text is never searched, so wording such as "error in previous issue" passes. Pure, synchronous.
+ */
+function assertNoEnvelopeError(envelope: RawRecord, memberKey: string): void {
+  const walkKeys = (node: RawRecord, depth: number, skipKey?: string): void => {
+    for (const key of Object.keys(node)) {
+      if (key === skipKey || key === '#text' || key.startsWith('@_') || key.startsWith('?')) {
+        continue;
+      }
+      if (depth > MAX_ENVELOPE_METADATA_DEPTH || key === 'error') {
+        throw new Error('Alert feed index has an unexpected shape');
+      }
+      walkValue(node[key], depth + 1);
+    }
+  };
+  const walkValue = (value: unknown, depth: number): void => {
+    if (Array.isArray(value)) {
+      for (const element of value) {
+        walkValue(element, depth);
+      }
+    } else if (isPlainObject(value)) {
+      walkKeys(value, depth);
+    }
+  };
+  walkKeys(envelope, 1, memberKey);
 }
 
 /**
