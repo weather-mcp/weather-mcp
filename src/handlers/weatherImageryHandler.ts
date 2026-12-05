@@ -450,7 +450,7 @@ function satelliteAttachmentLines(satellite: GibsSatellite, coastlines: boolean)
       : `**Composited map attached:** latest available ${satellite} GeoColor scan at zoom ${SATELLITE_TILE_ZOOM}, ${outlines}`,
     '',
     himawari
-      ? '*Satellite imagery: Himawari-9 (Japan Meteorological Agency) via NASA GIBS, AHI clean infrared (Band 13). It shows cloud-top temperature: colder, higher cloud tops are brighter; it is not true colour. The tile service does not report the scan time, so none is given here.*'
+      ? '*Satellite imagery: Himawari-9 (Japan Meteorological Agency) via NASA GIBS, AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. The tile service does not report the scan time, so none is given here.*'
       : `*Satellite imagery: NOAA ${satellite} ABI GeoColor. The tile service does not report the scan time, so none is given here.*`,
     GIBS_ATTRIBUTION
   ].join('\n');
@@ -618,7 +618,7 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
           animated: false,
           frames,
           generatedAt: new Date(),
-          disclaimer: 'Satellite imagery from NASA GIBS using JMA Himawari-9 AHI clean infrared (Band 13). It shows cloud-top temperature: colder, higher cloud tops are brighter; it is not true colour. Coverage is East Asia, Australia and the western Pacific; locations outside the Himawari disk may appear blank. Shows the latest snapshot only (animation not available for satellite). Imagery has a processing delay of roughly 40 minutes or more.'
+          disclaimer: 'Satellite imagery from NASA GIBS using JMA Himawari-9 AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. Coverage is East Asia, Australia and the western Pacific; locations outside the Himawari disk may appear blank. Shows the latest snapshot only (animation not available for satellite). Imagery has a processing delay of roughly 40 minutes or more.'
         };
       }
 
