@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="https://ssl.smn.gob.ar/CAP/estilo_ar.xsl"?>
+
+<rss xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+
+<channel>
+
+<title>Ultimos Avisos publicados por el Servicio Meteorologico Nacional (SMN) de Argentina</title>
+
+<link>https://ssl.smn.gob.ar/CAP/AR.php</link>
+
+<description>Ultimos Avisos publicados por el Servicio Meteorologico Nacional (SMN) de Argentina</description>
+
+<dc:publisher>Servicio Meteorologico Nacional (SMN) de Argentina</dc:publisher>
+
+<language>es</language>
+
+<copyright>Copyright 2025 SMN | Derechos de autor, Servicio Meteorologico Nacional (SMN). Licencia CC BY 4.0.</copyright>
+
+<atom:link href="https://ssl.smn.gob.ar/CAP/AR.php" rel="self" type="application/rss+xml"/>
+
+<pubDate>Sat, 05 Dec 2026 18:55:03 GMT</pubDate>
+
+<lastBuildDate>Sat, 05 Dec 2026 18:55:03 GMT</lastBuildDate>
+
+
+</channel>
+
+</rss>

@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+    <?xml-stylesheet type="text/xsl" href="/cap/nowcast-rss-style.xsl"?>
+    <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+        <channel>
+            <title>BMKG Weather Alerts</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/rss.xml</link>
+            <description>Weather Alerts from BMKG (Indonesia Agency for Meteorology, Climatology, and Geophysics)</description>
+            <atom:link href="https://www.bmkg.go.id/alerts/nowcast/en/rss.xml" rel="self" type="application/rss+xml"/>
+            <language>en</language>
+            <copyright>public domain</copyright>
+            <pubDate>Sat, 05 Dec 2026 18:40:04 +0000</pubDate>
+            <lastBuildDate>Sat, 05 Dec 2026 18:40:04 +0000</lastBuildDate>
+            <docs>http://blogs.law.harvard.edu/tech/rss</docs>
+            
+        <item>
+            <title>Thunderstorm Tonight in Jambi</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CJI20261205003_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 06 December 2026, 01:09 WIB in parts of Jambi especially in: BAHAR SELATAN, MUARA TABIR.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 04:15 WIB.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.15.003</guid>
+            <pubDate>Sun, 06 Dec 2026 00:39:00 +0700</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Papua</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CPU20261205008_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 06 December 2026, 02:40 WIT in parts of Papua especially in: AIRU, EBUNGFAO, KAUREH, KEMTUK, KEMTUK GRESI, MAMBERAMO TENGAH, SENTANI, SENTANI BARAT, SKANTO, TOR ATAS, WAIBU.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 04:40 WIT.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.91.008</guid>
+            <pubDate>Sun, 06 Dec 2026 02:38:00 +0900</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Sumatera Selatan</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CSS20261205008_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 06 December 2026, 01:00 WIB in parts of Sumatera Selatan especially in: BATANG HARI LEKO, BAYUNG LENCIR, BELIMBING, BTS. ULU, CAMBAI, MUARA LAKITAN, PRABUMULIH BARAT, PRABUMULIH TIMUR.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 03:00 WIB.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.16.008</guid>
+            <pubDate>Sun, 06 Dec 2026 00:30:00 +0700</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Sumatera Barat</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CSB20261205007_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 06 December 2026, 00:30 WIB in parts of Sumatera Barat especially in: AKABILURU, AMPEK ANGKEK, AUR BIRUGO TIGO BALEH, BANUHAMPU, BARANGIN, BASO, BATIPUAH SELATAN, BATIPUH, BONJOL, BUKIK BARISAN, CANDUNG, DANAU SINGKARAK, GUGUAK, GUGUAK PANJANG, GUNUANG OMEH, HARAU, IV KOTO, IV NAGARI, KAMANG BARU, KAMANG MAGEK, KAPUR IX, KOTO VII, KUPITAN, LAMPOSI TIGO NAGORI, LAREH SAGO HALABAN, LEMBAH SEGAR, LIMA KAUM, LINTAU BUO, LINTAU BUO UTARA, LUAK, LUBUAK TAROK, LUBUK SIKAPING, MANDIANGIN K. SELAYAN, MAPAT TUNGGUL SELATAN, MATUR, MUNGKA, PADANG GANTING, PADANG PANJANG BARAT, PADANG PANJANG TIMUR, PALUPUH, PANGKALAN KOTO BARU, PANTI, PARIANGAN, PAYAKUMBUH, PAYAKUMBUH BARAT, PAYAKUMBUH SELATAN, PAYAKUMBUH TIMUR, PAYAKUMBUH UTARA, PULAU PUNJUNG, RAMBATAN, SALIMPAUANG, SEMBILAN KOTO, SIJUNJUNG, SILUNGKANG, SITUJUAH LIMO NAGARI, SULIKI, SUMPUR KUDUS, SUNGAI PUA, SUNGAI TARAB, SUNGAYANG, TALAWI, TANJUANG BARU, TANJUNG EMAS, TANJUNG GADANG, TIGO LURAH, TILATANG KAMANG, TIMPEH, X KOTO, X KOTO DIATAS.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 04:00 WIB.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.13.007</guid>
+            <pubDate>Sun, 06 Dec 2026 00:15:00 +0700</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Sulawesi Selatan</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CSL20261205008_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 06 December 2026, 01:20 WITA in parts of Sulawesi Selatan especially in: AWANGPONE, BAEBUNTA, BAJO, BAJO BARAT, BALUSU, BANGKELEKILA, BARA, BAREBBO, BARRU, BASSE SANGTEMPE UTARA, BELOPA, BELOPA UTARA, BENTENG, BOLA, BONE BONE, BONTOHARU, BONTOMANAI, BUA, BUA PONRANG, BURAU, CENRANA, CINA, DUA BOCCOE, KAMANRE, KESU, LAMASI, LAMASI TIMUR, LANSIRANG, LAROMPONG, LAROMPONG SELATAN, MALANGKE, MALANGKE BARAT, MANDALLE, MAPPEDECENG, MASAMBA, MATTIRO BULU, MUNGKAJANG, NANGGALA, PENRANG, PONRANG, PONRANG SELATAN, SA'DAN, SABBANG, SAJOANGING, SENDANA, SESEAN, SIBULUE, SUKAMAJU, SULI, SUPPA, TAKKALALLA, TALLUNGLIPU, TANA LILI, TANETE RIAJA, TANETE RIATTANG, TANETE RIATTANG BARAT, TANETE RIATTANG TIMUR, TANETE RILAU, TELLU SIATTINGE, TELLUWANUA, TIROANG, TONDON, WALENRANG, WALENRANG BARAT, WALENRANG TIMUR, WALENRANG UTARA, WARA, WARA BARAT, WARA SELATAN, WARA TIMUR, WARA UTARA, WOTU.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 03:30 WITA.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.73.008</guid>
+            <pubDate>Sun, 06 Dec 2026 00:50:00 +0800</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Riau</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CRU20261205009_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 06 December 2026, 00:00 WIB in parts of Riau especially in: BAGAN SINEMBAH, BANGKINANG, BANGKINANG KOTA, BANGKO PUSAKO, BANGUN PURBA, BATANG PERANAP, BONAI DARUSSALAM, GUNUNG SAHILAN, HULU KUANTAN, KABUN, KAMPAR, KAMPAR KIRI, KAMPAR KIRI HILIR, KAMPAR KIRI HULU, KAMPAR KIRI TENGAH, KAMPAR TIMUR, KAMPAR UTARA, KANDIS, KEPENUHAN, KEPENUHAN HULU, KOTO KAMPAR HULU, KUANTAN MUDIK, KUNTO DARUSSALAM, KUOK, PAGARAN TAPAH DARUSSALAM, PENDALIAN IV KOTO, PERHENTIAN RAJA, PUCUK RANTAU, PUJUD, RAMBAH, RAMBAH HILIR, RAMBAH SAMO, RANTAU KOPAR, ROKAN IV KOTO, RUMBIO JAYA, SALO, SIMPANG KANAN, SINGINGI, SINGINGI HILIR, TAMBANG, TAMBUSAI, TAMBUSAI UTARA, TANAH PUTIH, TANDUN, TAPUNG, TAPUNG HILIR, TAPUNG HULU, UJUNG BATU, XIII KOTO KAMPAR.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 02:00 WIB.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.14.009</guid>
+            <pubDate>Sat, 05 Dec 2026 23:50:00 +0700</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Kalimantan Utara</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CKU20261205008_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 06 December 2026, 00:40 WITA in parts of Kalimantan Utara especially in: BETAYAU, BUNYU, KRAYAN, KRAYAN BARAT, KRAYAN SELATAN, KRAYAN TENGAH, KRAYAN TIMUR, LUMBIS, LUMBIS OGONG, MALINAU BARAT, MALINAU KOTA, MALINAU SELATAN HILIR, MALINAU UTARA, MENTARANG, MENTARANG HULU, MURUK RIAN, NUNUKAN, SEBUKU, SEKATAK, SEMBAKUNG, SEMBAKUNG ATULAI, SESAYAP, SESAYAP HILIR, TANA LIA, TANJUNG PALAS TENGAH, TARAKAN BARAT, TARAKAN TENGAH, TARAKAN TIMUR, TARAKAN UTARA, TULIN ONSOI.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 03:40 WITA.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.65.008</guid>
+            <pubDate>Sun, 06 Dec 2026 00:35:00 +0800</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Lampung</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CLG20261205006_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 05 December 2026, 23:30 WIB in parts of Lampung especially in: CUKUH BALAK.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 01:30 WIB.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.18.006</guid>
+            <pubDate>Sat, 05 Dec 2026 23:00:00 +0700</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Nusa Tenggara Barat</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CNB20261205009_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 05 December 2026, 23:45 WITA in parts of Nusa Tenggara Barat especially in: LABANGKA, PLAMPANG, PUJUT, SEKOTONG.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 02:45 WITA.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.52.009</guid>
+            <pubDate>Sat, 05 Dec 2026 23:40:00 +0800</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Sumatera Utara</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CSU20261205007_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 05 December 2026, 23:00 WIB in parts of Sumatera Utara especially in: AEK NABARA BARUMUN, AEK NATAS, ARSE, BAHOROK, BANDAR PASIR MANDOGE, BANDAR PULAU, BARUMUN TENGAH, BATANG ANGKOLA, BATANG LUBU SUTAM, BATANG SERANGAN, BERAMPU, BILAH BARAT, DOLOK PANRIBUAN, DOLOK PARDAMEAN, GIRSANG SIPANGAN BOLON, HATONDUHAN, HURISTAK, HUTA BARGOT, HUTA RAJA TINGGI, JORLANG HATARAN, KUALA, KUALUH SELATAN, LAE PARIRA, LUBUK BARUMUN, MARBAU, MEDAN BARU, MEDAN DELI, MEDAN LABUHAN, MEDAN POLONIA, MEDAN SELAYANG, MUARA BATANG GADIS, NA IX - X, NAGA JUANG, NASSAU, NATAL, PADANG BOLAK, PANEI, PANOMBEIAN PANE, PEMATANG SIDAMANIK, PULAU-PULAU BATU TIMUR, RAHUNIG, RAYA, RAYA KAHEAN, SALAPIAN, SAYUR MATINGGI, SEI BINGEI, SIABU, SIANJAR MULA MULA, SIANTAR, SIANTAR BARAT, SIANTAR MARIHAT, SIANTAR MARIMBUN, SIANTAR SELATAN, SIANTAR SITALASARI, SIANTAR TIMUR, SIANTAR UTARA, SIBOLANGIT, SIDAMANIK, SIDIKALANG, SIEMPAT NEMPU, SIHAPAS BARUMUN, SILAHISABUNGAN, SILOU KAHEAN, SIPIROK, SIPISPIS, SITELU TALI URANG JEHE, SOSA, STM HULU, TANO TOMBANGAN ANGKOLA, TAPIAN DOLOK.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 03:00 WIB.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.12.007</guid>
+            <pubDate>Sat, 05 Dec 2026 22:30:00 +0700</pubDate>
+        </item>
+
+        <item>
+            <title>Thunderstorm Tonight in Sulawesi Tengah</title>
+            <link>https://www.bmkg.go.id/alerts/nowcast/en/CSG20261205005_alert.xml</link>
+            <description>Thunderstorms and heavy rainfall are forecasted to occur starting from 05 December 2026, 23:40 WITA in parts of Sulawesi Tengah especially in: BASIDONDO, BATUDAKA, BIAU, BOKAT, BUKAL, DOLO SELATAN, GUMBASA, KULAWI, LAMPASIO, LINDU, LORE UTARA, MOMUNU, NOKILALAKI, OGODEIDE, PALOLO, POSO PESISIR, POSO PESISIR UTARA, SINDUE, SINDUE TOMBUSABORA, TALATAKO, TILOAN, TOGEAN, UNA UNA.
+ These conditions may lead to reduced visibility, strong winds, and localized flooding.
+ The public is strongly advised to remain vigilant during this period, limit outdoor activities, and take all necessary precautions to ensure safety.
+ Conditions are expected to gradually improve by 06 December 2026, 03:00 WITA.</description>
+            <author>cuaca.ekstrem@bmkg.go.id (BMKG)</author>
+            <category>Met</category>
+            <guid isPermaLink="false">2.49.0.1.360.0.2026.12.05.18.72.005</guid>
+            <pubDate>Sat, 05 Dec 2026 23:28:00 +0800</pubDate>
+        </item>
+        </channel>
+    </rss>
