@@ -20,7 +20,8 @@ vi.mock('axios', () => ({
   },
 }));
 
-import { BasemapService, GEOCOLOR_LAYERS } from '../../src/services/basemap.js';
+import { BasemapService } from '../../src/services/basemap.js';
+import { SATELLITE_LAYERS } from '../../src/services/gibs.js';
 import { assertTileHeader } from '../../src/utils/composite.js';
 import { CacheConfig } from '../../src/config/cache.js';
 
@@ -176,7 +177,7 @@ describe('an undecodable GIBS tile is refused before it is cached', () => {
   });
 
   it('GeoColor tile through getSatelliteWindow: rejects with the GeoColor layer name', async () => {
-    const layer = GEOCOLOR_LAYERS['GOES-East'];
+    const layer = SATELLITE_LAYERS['GOES-East'];
     // Z=4 -> tile zoom 5; 3x3 window x 6..8, y 12..14.
     const badUrl = url(layer.name, GEOCOLOR_SET, 5, 7, 13);
     route(new Set([badUrl]));

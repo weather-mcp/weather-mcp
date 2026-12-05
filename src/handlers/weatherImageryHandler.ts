@@ -12,8 +12,8 @@ import {
   ImageryContentBlock
 } from '../types/imagery.js';
 import { rainViewerService } from '../services/rainviewer.js';
-import { gibsService, goesSatelliteFor, SATELLITE_TILE_ZOOM, type GoesSatellite } from '../services/gibs.js';
-import { basemapService, GEOCOLOR_LAYERS, type OutlineDropCause } from '../services/basemap.js';
+import { gibsService, satelliteFor, SATELLITE_LAYERS, SATELLITE_TILE_ZOOM, type GibsSatellite } from '../services/gibs.js';
+import { basemapService, type OutlineDropCause } from '../services/basemap.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
@@ -62,7 +62,7 @@ interface WeatherImageryArgs {
  * (`CacheConfig.ttl.compositeImage`). Satellite composites share the cache
  * under a `satellite|…` key (it cannot collide with a radar key, which begins
  * with the frame's `https://` URL) at `CacheConfig.ttl.satelliteTiles`, because
- * GeoColor's WMTS `default` time is the latest scan and moves about every 10
+ * the satellite WMTS `default` time is the latest scan and moves about every 10
  * minutes. The entry count is fixed, so the cache holds at most
  * `COMPOSITE_CACHE_BYTE_BUDGET` bytes whatever `CACHE_MAX_SIZE` is.
  */
@@ -81,12 +81,14 @@ const COMPOSITE_UNAVAILABLE_NOTE =
   '\n*Composite map unavailable for this request — the tile URLs and interactive-map link above still apply.*\n';
 
 /**
- * Appended when a satellite composite was requested for a point the GOES disks
- * do not see. Not a failure (no warn) and no weather claim: the raw GeoColor
- * window is transparent around the marker.
+ * Appended when a satellite composite was requested for a point the picked
+ * satellite's disk does not see (GOES-East, GOES-West or Himawari-9). Not a
+ * failure (no warn) and no weather claim: the raw satellite window is
+ * transparent around the marker. It names the regions of all three disks, so
+ * it reads the same whichever satellite was tried.
  */
 const SATELLITE_NO_COVERAGE_NOTE =
-  '\n*No GOES satellite coverage at this location; the composite needs a point in the Americas or the eastern Pacific.*\n';
+  '\n*No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.*\n';
 
 /** The GIBS attribution every composite carries (radar and satellite). */
 const GIBS_ATTRIBUTION =
@@ -353,18 +355,19 @@ function clampMarkerToImage(value: number): number {
 }
 
 type SatelliteCompositeResult =
-  | { kind: 'image'; base64: string; satellite: GoesSatellite; coastlines: boolean }
+  | { kind: 'image'; base64: string; satellite: GibsSatellite; coastlines: boolean }
   | { kind: 'no-coverage' };
 
 /**
- * Composite the latest GOES GeoColor scan with coastlines and borders and mark
- * the requested location, returning the PNG as base64 — or `no-coverage` when
- * the raw GeoColor window carries no imagery around the marker (off-disk is
+ * Composite the latest satellite scan (GOES GeoColor, or Himawari-9 clean
+ * infrared) with coastlines and borders and mark the requested location,
+ * returning the PNG as base64 — or `no-coverage` when the raw satellite
+ * window carries no imagery around the marker (off-disk is
  * transparent; opaque black is a real night reading, so only alpha counts).
  *
  * Same window origin and marker clamp as `renderComposite`, at composite zoom
  * `SATELLITE_TILE_ZOOM - 1` (tile zoom `SATELLITE_TILE_ZOOM`, the frame URL's
- * zoom). Layers: opaque black canvas, raw GeoColor, coastlines/borders, marker;
+ * zoom). Layers: opaque black canvas, raw satellite, coastlines/borders, marker;
  * off-disk pixels inside a covered window render black. A no-coverage outcome
  * is not cached here (its tiles are tiny and cached per tile).
  *
@@ -381,8 +384,8 @@ async function renderSatelliteComposite(
   longitude: number
 ): Promise<SatelliteCompositeResult> {
   const z = SATELLITE_TILE_ZOOM - 1;
-  const satellite = goesSatelliteFor(longitude);
-  const layer = GEOCOLOR_LAYERS[satellite];
+  const satellite = satelliteFor(longitude);
+  const layer = SATELLITE_LAYERS[satellite];
   const { gx, gy } = latLonToGlobalPixel(latitude, longitude, z);
   const { gx0, gy0 } = centeredWindowOrigin(gx, gy, COMPOSITE_SIZE, z);
   const markerX = clampMarkerToImage(gx - gx0);
@@ -435,15 +438,20 @@ async function renderSatelliteComposite(
 }
 
 /** Lines describing an attached satellite composite, including the required attributions. */
-function satelliteAttachmentLines(satellite: GoesSatellite, coastlines: boolean): string {
+function satelliteAttachmentLines(satellite: GibsSatellite, coastlines: boolean): string {
+  const himawari = satellite === 'Himawari-9';
   const outlines = coastlines
     ? 'with coastlines and borders and a marker at the requested location.'
     : 'with a marker at the requested location. Coastlines and borders are left out: the outline layer could not be retrieved.';
   return [
     '',
-    `**Composited map attached:** latest available ${satellite} GeoColor scan at zoom ${SATELLITE_TILE_ZOOM}, ${outlines}`,
+    himawari
+      ? `**Composited map attached:** latest available Himawari-9 clean infrared (Band 13) scan at zoom ${SATELLITE_TILE_ZOOM}, ${outlines}`
+      : `**Composited map attached:** latest available ${satellite} GeoColor scan at zoom ${SATELLITE_TILE_ZOOM}, ${outlines}`,
     '',
-    `*Satellite imagery: NOAA ${satellite} ABI GeoColor. The tile service does not report the scan time, so none is given here.*`,
+    himawari
+      ? '*Satellite imagery: Himawari-9 (Japan Meteorological Agency) via NASA GIBS, AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. The tile service does not report the scan time, so none is given here.*'
+      : `*Satellite imagery: NOAA ${satellite} ABI GeoColor. The tile service does not report the scan time, so none is given here.*`,
     GIBS_ATTRIBUTION
   ].join('\n');
 }
@@ -455,9 +463,9 @@ function satelliteAttachmentLines(satellite: GoesSatellite, coastlines: boolean)
  * text-only agents).
  *
  * With `composite: true` the result additionally carries an MCP image content
- * block — the radar overlay rendered onto a base map, or the latest GOES
- * GeoColor scan with coastlines (see the composite helpers above). A satellite
- * point outside the GOES disks gets a no-coverage note and no image. Requests
+ * block — the radar overlay rendered onto a base map, or the latest satellite
+ * scan (GOES GeoColor or Himawari-9 infrared) with coastlines (see the
+ * composite helpers above). A satellite point outside every disk gets a no-coverage note and no image. Requests
  * without `composite` are unaffected: same single text block, same bytes.
  */
 export async function handleGetWeatherImagery(
@@ -574,7 +582,7 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
     animated
   });
 
-  // Precipitation/radar via RainViewer (global); satellite via NASA GIBS GOES.
+  // Precipitation/radar via RainViewer (global); satellite via NASA GIBS (GOES or Himawari-9).
   switch (type) {
     case 'precipitation':
     case 'radar': {
@@ -594,10 +602,25 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
     }
 
     case 'satellite': {
-      // NOAA GOES-East/West ABI GeoColor via NASA GIBS (Western Hemisphere).
+      // NOAA GOES-East/West ABI GeoColor (Western Hemisphere) or JMA Himawari-9
+      // AHI clean infrared (East Asia, Australia, western Pacific) via NASA GIBS.
       // Satellite returns the latest snapshot only (no animation — GIBS sub-daily
       // timestamps are irregular; use type="radar" for animated loops).
       const frames = gibsService.getSatelliteImagery(latitude, longitude);
+
+      if (satelliteFor(longitude) === 'Himawari-9') {
+        return {
+          type,
+          location: { latitude, longitude },
+          coverage: 'East Asia, Australia and the western Pacific',
+          resolution: 'Latest snapshot',
+          source: 'NASA GIBS (JMA Himawari-9 AHI clean infrared, Band 13)',
+          animated: false,
+          frames,
+          generatedAt: new Date(),
+          disclaimer: 'Satellite imagery from NASA GIBS using JMA Himawari-9 AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. Coverage is East Asia, Australia and the western Pacific; locations outside the Himawari disk may appear blank. Shows the latest snapshot only (animation not available for satellite). Imagery has a processing delay of roughly 40 minutes or more.'
+        };
+      }
 
       return {
         type,

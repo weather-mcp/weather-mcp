@@ -1079,7 +1079,7 @@ response text nor the network library's own wording is shown. The stderr log lin
 error's message and stack only under `LOG_PII`.
 
 **A composite tile that fails a check is dropped quietly.** With `composite: true`, every radar,
-base-map, outline and GOES GeoColor satellite tile must come from its expected host, follow no
+base-map, outline and satellite tile (GOES GeoColor or Himawari-9 infrared) must come from its expected host, follow no
 redirects, stay under its size cap, and carry exactly one PNG header (IHDR) of the exact tile size with
 no interlacing, and it must decode to that size. If any tile fails, the composite image is left
 out and the response is the normal URL-based text plus the one-line note *Composite map unavailable for
@@ -1088,15 +1088,16 @@ this request*. The tool call itself succeeds. The reason is logged to stderr, wi
 The coastline and border outlines are optional on both kinds of composite, under one rule. If any
 outline tile fails upstream (a server error, a timeout or a failed connection), the map is still
 returned without outlines: the radar map over the base map, or, on a covered satellite request, the
-GeoColor image. Its attachment line says *Coastlines and borders are left out: the outline layer could
+satellite image. Its attachment line says *Coastlines and borders are left out: the outline layer could
 not be retrieved.*, and that map is not cached. One warning is logged to stderr, with the service, the
 layer and the HTTP status or error code, and only when the map is returned. A missing outline tile
 (a 404) is left blank on both. Any other outline failure (a rejected request, a redirect, an oversized
 or undecodable tile) gives the unavailable note on a radar composite and on a covered satellite
-request, as does any base-map or GeoColor tile failure.
+request, as does any base-map or satellite tile failure.
 
-A satellite composite for a point outside the GOES view gives no image and the note *No GOES satellite
-coverage at this location; the composite needs a point in the Americas or the eastern Pacific.* That
+A satellite composite for a point outside the chosen satellite's view (GOES-East, GOES-West or Himawari-9)
+gives no image and the note *No geostationary satellite coverage at this location; the composite needs a
+point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.* That
 is not a failure: nothing is logged, and the note says nothing about the weather at the point.
 
 ### Wildfire (NIFC) Errors

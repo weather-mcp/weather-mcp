@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.68.0 (Production Ready)
+- **Version:** 1.69.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -43,8 +43,8 @@ src/
 │   │                                #   concurrently, never rejects; per-part failure line; coverage line only when all three read their lists and found nothing
 │   ├── modelledWaterSection.ts      # get_marine_conditions modelled SST and high/low tide windows (Open-Meteo Marine), below the observed section on both
 │   │                                #   paths; garnish, never rejects, one warn per failure; tide list omitted when the CO-OPS list renders
-│   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor + outlines,
-│   │                                #   no-coverage note off the GOES disks; outlines best-effort on radar and satellite)
+│   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor or Himawari-9
+│   │                                #   clean infrared + outlines, no-coverage note off every disk; outlines best-effort on radar and satellite)
 │   ├── lightningHandler.ts
 │   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / ECCC hydrometric (CA; box + country 'ca', ahead of the US box) / Open-Meteo Flood (elsewhere)
 │   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere)
@@ -118,7 +118,7 @@ src/
 │   │                        #   garnish calls (station METAR, PIREP) never retried
 │   ├── blitzortung.ts       # Blitzortung MQTT lightning
 │   ├── rainviewer.ts        # RainViewer radar tiles
-│   ├── gibs.ts / basemap.ts # NASA GIBS tiles, shared GOES selector (goesSatelliteFor); base-map and GeoColor window fetch + stitch for composites
+│   ├── gibs.ts / basemap.ts # NASA GIBS tiles; `gibs.ts` owns the shared satellite selector (`satelliteFor`, nearest sub-point: GOES-East, GOES-West, Himawari-9) and layer table (`SATELLITE_LAYERS`, each row with its matrix set and max zoom); base-map and satellite window fetch + stitch for composites
 │   └── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
 ├── types/                   # One file per upstream response shape (all optional fields for 3rd-party JSON)
 │   ├── jma.ts               # JMA Atom index + VPWW53 warning document (JMA H27 schema, not CAP)
@@ -255,7 +255,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
 8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`
 9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions and water level (25 km), the nearest NDBC buoy (50 km), each part stating its own failure; worldwide, an automatic modelled section below it — sea surface temperature and the next 48 hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation; tide list omitted where the CO-OPS list renders; garnish, silent omit)
-10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan with coastlines (Americas and eastern Pacific; a no-coverage note elsewhere), as an MCP image block
+10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES and Himawari-9 satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan (Americas, eastern Pacific) or Himawari-9 clean infrared scan (East Asia, Australia, western Pacific) with coastlines (a no-coverage note elsewhere), as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
 12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, ECCC hydrometric station readings in Canada (level and discharge, unbanded: ECCC publishes no flood thresholds), Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback
 13. **get_wildfire_info** - NIFC named incidents in the US, NASA FIRMS satellite heat detections elsewhere; `source` override, no cross-fallback
@@ -614,7 +614,7 @@ via `src/utils/unitFormat.ts`.
 - **EA station detail (typical-range thresholds):** 24 hours (gauge metadata; the threshold projection only — never a reading, see GOTCHAS G7)
 - **ECCC hydrometric station list (`ecccStations`):** 24 hours (the national active real-time list, cached whole under one key; station metadata only, never a reading, G7)
 - **ECCC latest reading per station (`ecccReading`):** 15 minutes (published at 5-minute steps but transmitted in batches)
-- **GOES GeoColor tiles and satellite composites (`satelliteTiles`):** 10 minutes (the latest scan, republished about every 10 minutes; the tiles carry no freshness header)
+- **GOES GeoColor and Himawari-9 tiles and satellite composites (`satelliteTiles`):** 10 minutes (the latest scan, republished about every 10 minutes; the tiles carry no freshness header)
 - **Census county lookup (`countyLookup`):** 30 days (a coordinate to a county FIPS, or the not-covered null; county lines change rarely)
 - **US Drought Monitor county rows (`droughtMonitor`):** 6 hours (weekly map; the key carries the UTC date)
 - **SNOTEL active-site list (`snotelStations`):** 24 hours (cached whole; the list changes a few times a season)
@@ -892,15 +892,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.68.0 — Production Ready ✅
-- **Test Coverage:** 11,881 tests, 100% pass rate
+- **Version:** 1.69.0 — Production Ready ✅
+- **Test Coverage:** 11,940 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.69.0:** Himawari-9 satellite imagery for East Asia, Australia and the western Pacific
 - **New in v1.68.0:** NOAA CPC 6-10 and 8-14 day outlooks in get_forecast
 - **New in v1.67.0:** Official daily station record from RCC ACIS
-- **New in v1.66.0:** Keyless NCEI station normals via RCC ACIS
 
 ## Useful References
 
@@ -923,7 +923,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-05 (v1.68.0)
+**Last Updated:** 2026-12-05 (v1.69.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

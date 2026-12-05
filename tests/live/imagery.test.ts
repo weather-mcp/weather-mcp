@@ -126,6 +126,22 @@ describe('Weather Imagery (v1.5.0)', () => {
       expect(result.frames[0].url).toContain('GOES-West_ABI_GeoColor');
     });
 
+    it('should return a Himawari-9 infrared frame for Tokyo', async () => {
+      const result = await getWeatherImagery({
+        latitude: 35.6762,
+        longitude: 139.6503,
+        type: 'satellite',
+        animated: false
+      });
+
+      expect(result.type).toBe('satellite');
+      expect(result.frames.length).toBe(1);
+      expect(result.frames[0].url).toContain('gibs.earthdata.nasa.gov');
+      expect(result.frames[0].url).toContain('Himawari_AHI_Band13_Clean_Infrared/default/GoogleMapsCompatible_Level6/5/');
+      expect(result.frames[0].description).toContain('Himawari-9');
+      expect(result.source).toContain('Himawari-9');
+    });
+
     it('should return a single latest snapshot for satellite even if animated requested', async () => {
       const result = await getWeatherImagery({
         latitude: 40.7128,

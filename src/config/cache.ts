@@ -221,7 +221,7 @@ export const CacheConfig = {
     // still looking at the same latest frame.
     compositeImage: 10 * MINUTE,
 
-    // NOAA GOES GeoColor tiles from NASA GIBS (get_weather_imagery satellite
+    // NOAA GOES GeoColor and JMA Himawari-9 infrared tiles from NASA GIBS (get_weather_imagery satellite
     // composite). The WMTS `default` time is the latest scan, republished about
     // every 10 minutes; tiles carry `Cache-Control: no-store` and no
     // `Last-Modified` (measured 2026-11-30), so the age is ours to bound. The

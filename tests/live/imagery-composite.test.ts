@@ -44,9 +44,11 @@
  * this file.
  *
  * Block 2 (live smoke) makes real calls to RainViewer and NASA GIBS: one
- * radar composite (Miami) and three satellite composites — a GOES-East point
- * (Kansas), a GOES-West point (Seattle), and Tokyo, which the GOES disks do not
- * see and so answers with the no-coverage note. Per G9 a thrown error skips
+ * radar composite (Miami) and four satellite composites — a GOES-East point
+ * (Kansas), a GOES-West point (Seattle), a Himawari-9 point (Tokyo, an infrared
+ * image with the Himawari attachment block), and Cape Town, which no disk sees
+ * and so answers with the no-coverage note (London is not used: the GOES-East
+ * window there has imagery, probed 2026-12-05 with the handler's alpha test). Per G9 a thrown error skips
  * only on a classified RainViewer transport failure
  * (`isRainViewerTransportFailure`); anything else is rethrown. The handler
  * degrades a failed composite to text-only output with one `logger.warn`
@@ -307,6 +309,7 @@ const GIBS_LAYERS = [
   'Reference_Features_15m',
   'GOES-East_ABI_GeoColor',
   'GOES-West_ABI_GeoColor',
+  'Himawari_AHI_Band13_Clean_Infrared',
 ] as const;
 
 /** Transport codes the tile fetches report (axios timeouts and socket-level failures). */
@@ -332,6 +335,8 @@ const TRANSPORT_CODES = [
 const COMPOSITE_TRANSPORT_TEXTS: ReadonlySet<string> = new Set([
   ...GIBS_LAYERS.flatMap((layer) => [
     `GIBS basemap tile returned status 429 (${layer})`,
+    // `tileFailureText` words any numeric status this way, including a 200 whose body is not the tile.
+    `GIBS basemap tile returned status 200 (${layer})`,
     ...TRANSPORT_CODES.map((code) => `GIBS basemap tile fetch failed (${layer}): ${code}`),
   ]),
   'RainViewer radar tile returned status 429',
@@ -467,9 +472,41 @@ describe('Composited weather imagery — live smoke test (tolerant of network fl
     console.log(`\n=== Live satellite composite: ${label} === encoded PNG bytes: ${bytes}`);
   });
 
-  it('satellite composite at Tokyo (outside the GOES disks): the no-coverage note and no image', async () => {
+  it('satellite composite at Tokyo (Himawari-9): a 512×512 PNG with the Himawari attachment block', async () => {
     const result = await handleGetWeatherImagery(
       { latitude: 35.7, longitude: 139.7, type: 'satellite', composite: true },
+      UNUSED as LocationStore,
+      UNUSED as GeocodingService
+    );
+    const text = (result.content[0] as TextBlock).text;
+    const imageBlock = result.content.find((block) => block.type === 'image') as ImageBlock | undefined;
+
+    if (!imageBlock) {
+      skipOnClassifiedCompositeFailure('satellite composite (Tokyo)', warnSpy, text);
+      return;
+    }
+
+    expect(result.content).toHaveLength(2);
+    expect(imageBlock.mimeType).toBe('image/png');
+    const decoded = PNG.sync.read(Buffer.from(imageBlock.data, 'base64'));
+    expect(decoded.width).toBe(512);
+    expect(decoded.height).toBe(512);
+    expect(decoded.data[(256 * 512 + 256) * 4 + 3]).toBe(255);
+    expect(text).toContain(
+      '**Composited map attached:** latest available Himawari-9 clean infrared (Band 13) scan at zoom 5,'
+    );
+    expect(text).toContain('Himawari-9 (Japan Meteorological Agency) via NASA GIBS');
+    expect(text).toContain('it is not true colour');
+    expect(text).not.toContain('GeoColor scan');
+    expect(warnSpy.mock.calls.filter(([m]) => m === COMPOSITE_WARN)).toHaveLength(0);
+
+    const bytes = Buffer.from(imageBlock.data, 'base64').length;
+    console.log(`\n=== Live satellite composite: Tokyo (Himawari-9) === encoded PNG bytes: ${bytes}`);
+  });
+
+  it('satellite composite at Cape Town (off every disk): the no-coverage note and no image', async () => {
+    const result = await handleGetWeatherImagery(
+      { latitude: -33.9249, longitude: 18.4241, type: 'satellite', composite: true },
       UNUSED as LocationStore,
       UNUSED as GeocodingService
     );
@@ -478,14 +515,14 @@ describe('Composited weather imagery — live smoke test (tolerant of network fl
     expect(result.content.find((block) => block.type === 'image')).toBeUndefined();
 
     if (!text.endsWith(
-      '\n*No GOES satellite coverage at this location; the composite needs a point in the Americas or the eastern Pacific.*\n'
+      '\n*No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.*\n'
     )) {
-      skipOnClassifiedCompositeFailure('satellite composite (Tokyo)', warnSpy, text);
+      skipOnClassifiedCompositeFailure('satellite composite (Cape Town)', warnSpy, text);
       return;
     }
 
     expect(result.content).toHaveLength(1);
     expect(warnSpy.mock.calls.filter(([m]) => m === COMPOSITE_WARN)).toHaveLength(0);
-    console.log('\n=== Live satellite composite: Tokyo === no-coverage note');
+    console.log('\n=== Live satellite composite: Cape Town === no-coverage note');
   });
 });

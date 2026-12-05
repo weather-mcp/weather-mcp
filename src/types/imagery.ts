@@ -30,8 +30,9 @@ export interface WeatherImageryParams {
    * Opt in to a finished picture, returned as an MCP image content block
    * alongside the text: for radar/precipitation, the radar overlay composited
    * onto a NASA GIBS base map; for satellite, the latest GOES GeoColor scan
-   * with coastlines and borders (Americas and eastern Pacific only; elsewhere
-   * a no-coverage note and no image). Either way a location marker, latest
+   * (Americas, eastern Pacific) or Himawari-9 infrared scan (East Asia,
+   * Australia, western Pacific) with coastlines and borders (elsewhere a
+   * no-coverage note and no image). Either way a location marker, latest
    * frame only — see docs/plans/composited-imagery-plan.md (D1, D3) and
    * .devdocs/plan-satellite-composite.md.
    */

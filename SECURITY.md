@@ -6,6 +6,7 @@ We release patches for security vulnerabilities for the following versions:
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 1.69.x   | :white_check_mark: |
 | 1.68.x   | :white_check_mark: |
 | 1.67.x   | :white_check_mark: |
 | 1.66.x   | :white_check_mark: |
@@ -260,7 +261,7 @@ The server shows text from weather agencies and geocoders verbatim, contained so
 - **Every imagery tile fetch is bounded.** A radar tile is requested only when
   its URL is HTTPS on exactly `tilecache.rainviewer.com`, with no userinfo and no
   explicit port. Radar tiles and NASA GIBS tiles (base map, outlines and GOES
-  GeoColor satellite) follow no redirects, and each response is capped at the
+  GeoColor or Himawari-9 infrared satellite) follow no redirects, and each response is capped at the
   transport (2 MiB per radar tile, 1 MiB per GIBS tile). Each tile's PNG header
   is checked for the exact tile size and for no interlacing before it is
   decoded, and before a GIBS tile is cached, so a small body cannot declare an

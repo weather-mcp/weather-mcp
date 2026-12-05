@@ -1,5 +1,5 @@
 /**
- * Unit tests for BasemapService.getSatelliteWindow and GEOCOLOR_LAYERS
+ * Unit tests for BasemapService.getSatelliteWindow and SATELLITE_LAYERS
  * (src/services/basemap.ts). The axios client is stubbed (the seam
  * basemap.test.ts uses); fixture tiles are generated with pngjs.
  */
@@ -17,7 +17,8 @@ vi.mock('axios', () => ({
   },
 }));
 
-import { BasemapService, GEOCOLOR_LAYERS } from '../../src/services/basemap.js';
+import { BasemapService } from '../../src/services/basemap.js';
+import { SATELLITE_LAYERS } from '../../src/services/gibs.js';
 import { CacheConfig } from '../../src/config/cache.js';
 
 const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
@@ -139,16 +140,16 @@ describe('BasemapService.getSatelliteWindow', () => {
 
   it('declares both GeoColor layers on Level7, volatile and required', () => {
     for (const [sat, name] of [['GOES-East', 'GOES-East_ABI_GeoColor'], ['GOES-West', 'GOES-West_ABI_GeoColor']] as const) {
-      expect(GEOCOLOR_LAYERS[sat].name).toBe(name);
-      expect(GEOCOLOR_LAYERS[sat].matrixSet).toBe(GEOCOLOR_SET);
-      expect(GEOCOLOR_LAYERS[sat].volatile).toBe(true);
-      expect(GEOCOLOR_LAYERS[sat].optional).toBeUndefined();
+      expect(SATELLITE_LAYERS[sat].name).toBe(name);
+      expect(SATELLITE_LAYERS[sat].matrixSet).toBe(GEOCOLOR_SET);
+      expect(SATELLITE_LAYERS[sat].volatile).toBe(true);
+      expect(SATELLITE_LAYERS[sat].optional).toBeUndefined();
     }
   });
 
   for (const sat of ['GOES-East', 'GOES-West'] as const) {
     it(`requests ${sat} GeoColor at Level7 and features at Level13, y before x`, async () => {
-      const layer = GEOCOLOR_LAYERS[sat];
+      const layer = SATELLITE_LAYERS[sat];
       route(layer.name, solid(OPAQUE_GREEN));
       await new BasemapService().getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size);
 
@@ -165,7 +166,7 @@ describe('BasemapService.getSatelliteWindow', () => {
   }
 
   it('keeps source alpha on the satellite image and returns size-square images', async () => {
-    const layer = GEOCOLOR_LAYERS['GOES-East'];
+    const layer = SATELLITE_LAYERS['GOES-East'];
     route(layer.name, solid(HALF));
     const out = await new BasemapService().getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size);
 
@@ -181,7 +182,7 @@ describe('BasemapService.getSatelliteWindow', () => {
   });
 
   it('caches GeoColor at 600000 ms and features at 86400000 ms, honouring the clock', async () => {
-    const layer = GEOCOLOR_LAYERS['GOES-East'];
+    const layer = SATELLITE_LAYERS['GOES-East'];
     route(layer.name, solid(OPAQUE_GREEN));
     let now = 1_700_000_000_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
@@ -211,7 +212,7 @@ describe('BasemapService.getSatelliteWindow', () => {
   });
 
   it('uses but does not cache a GeoColor tile of 32,769 bytes', async () => {
-    const layer = GEOCOLOR_LAYERS['GOES-East'];
+    const layer = SATELLITE_LAYERS['GOES-East'];
     const big = pngOfSize(32769);
     expect(big.length).toBe(32769);
     const bigUrl = url(layer.name, GEOCOLOR_SET, 7, 13);
@@ -227,7 +228,7 @@ describe('BasemapService.getSatelliteWindow', () => {
 
   it('does no cache read or write when caching is disabled', async () => {
     mutableCache().enabled = false;
-    const layer = GEOCOLOR_LAYERS['GOES-East'];
+    const layer = SATELLITE_LAYERS['GOES-East'];
     route(layer.name, solid(OPAQUE_GREEN));
     const service = new BasemapService();
     const set = setSpy(service);
@@ -242,7 +243,7 @@ describe('BasemapService.getSatelliteWindow', () => {
   });
 
   it('rejects on a GeoColor 404 (not optional) but tolerates a features 404', async () => {
-    const layer = GEOCOLOR_LAYERS['GOES-West'];
+    const layer = SATELLITE_LAYERS['GOES-West'];
     route(layer.name, solid(OPAQUE_GREEN), new Map([[url(layer.name, GEOCOLOR_SET, 7, 13), httpError(404)]]));
     await expect(
       new BasemapService().getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size)
@@ -255,7 +256,7 @@ describe('BasemapService.getSatelliteWindow', () => {
   });
 
   it('a features 500 leaves the overlay out (features: null) instead of rejecting; GeoColor still answers', async () => {
-    const layer = GEOCOLOR_LAYERS['GOES-East'];
+    const layer = SATELLITE_LAYERS['GOES-East'];
     route(layer.name, solid(OPAQUE_GREEN), new Map([[url(FEATURES, FEATURES_SET, 7, 13), httpError(500)]]));
     const out = await new BasemapService().getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size);
     expect(out.features).toBeNull();
@@ -263,7 +264,7 @@ describe('BasemapService.getSatelliteWindow', () => {
   });
 
   it('rejects a GeoColor 500 with fixed text and no URL', async () => {
-    const layer = GEOCOLOR_LAYERS['GOES-East'];
+    const layer = SATELLITE_LAYERS['GOES-East'];
     route(layer.name, solid(OPAQUE_GREEN), new Map([[url(layer.name, GEOCOLOR_SET, 6, 12), httpError(500)]]));
     const err = await new BasemapService()
       .getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size)
@@ -273,11 +274,69 @@ describe('BasemapService.getSatelliteWindow', () => {
   });
 
   it('rejects z = 7 with the zoom message and makes no request', async () => {
-    const layer = GEOCOLOR_LAYERS['GOES-East'];
+    const layer = SATELLITE_LAYERS['GOES-East'];
     route(layer.name, solid(OPAQUE_GREEN));
     await expect(
       new BasemapService().getSatelliteWindow(layer, 7, 0, 0, 512)
-    ).rejects.toThrow('GOES GeoColor tile zoom out of range');
+    ).rejects.toThrow('Satellite tile zoom out of range (GOES-East_ABI_GeoColor)');
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('BasemapService.getSatelliteWindow (Himawari-9)', () => {
+  const HIMAWARI = 'Himawari_AHI_Band13_Clean_Infrared';
+  const HIMAWARI_SET = 'GoogleMapsCompatible_Level6';
+
+  beforeEach(() => {
+    mockGet.mockReset();
+    mutableCache().enabled = true;
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  afterAll(() => {
+    mutableCache().enabled = savedEnabled;
+  });
+
+  it('declares the Himawari-9 Band 13 layer on Level6 (max zoom 6), volatile and required', () => {
+    const layer = SATELLITE_LAYERS['Himawari-9'];
+    expect(layer).toEqual({ name: HIMAWARI, matrixSet: HIMAWARI_SET, maxZoom: 6, volatile: true });
+  });
+
+  it('requests the Himawari layer at Level6 and features at Level13, y before x, cached at satelliteTiles', async () => {
+    const layer = SATELLITE_LAYERS['Himawari-9'];
+    route(layer.name, solid(OPAQUE_GREEN));
+    const service = new BasemapService();
+    const set = setSpy(service);
+    await service.getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size);
+
+    const urls = mockGet.mock.calls.map(c => c[0] as string);
+    expect(urls).toHaveLength(18);
+    for (const [x, y] of TILES) {
+      expect(urls).toContain(url(HIMAWARI, HIMAWARI_SET, x, y));
+      expect(urls).toContain(url(FEATURES, FEATURES_SET, x, y));
+    }
+    expect(urls.some(u => u.includes('Level7'))).toBe(false);
+
+    const ttlFor = (name: string): unknown[] =>
+      set.mock.calls.filter(c => (c[0] as string).startsWith(`${name}/`)).map(c => c[2]);
+    expect(ttlFor(HIMAWARI)).toHaveLength(9);
+    expect(new Set(ttlFor(HIMAWARI))).toEqual(new Set([CacheConfig.ttl.satelliteTiles]));
+    expect(new Set(ttlFor(FEATURES))).toEqual(new Set([CacheConfig.ttl.basemapTiles]));
+  });
+
+  it('accepts tile zoom 6 (z = 5) and rejects tile zoom 7 (z = 6) with the layer named, no request', async () => {
+    const layer = SATELLITE_LAYERS['Himawari-9'];
+    route(layer.name, solid(OPAQUE_GREEN));
+    const out = await new BasemapService().getSatelliteWindow(layer, 5, 0, 0, 512);
+    expect(out.satellite.width).toBe(512);
+    expect(mockGet.mock.calls.map(c => c[0] as string).every(u => !u.includes(`/${HIMAWARI}/`) || u.includes(`/${HIMAWARI_SET}/6/`))).toBe(true);
+
+    mockGet.mockReset();
+    route(layer.name, solid(OPAQUE_GREEN));
+    await expect(
+      new BasemapService().getSatelliteWindow(layer, 6, 0, 0, 512)
+    ).rejects.toThrow('Satellite tile zoom out of range (Himawari_AHI_Band13_Clean_Infrared)');
     expect(mockGet).not.toHaveBeenCalled();
   });
 });

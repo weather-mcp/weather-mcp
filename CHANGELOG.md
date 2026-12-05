@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.0] - 2026-12-05
+
+Satellite imagery came only from the two GOES satellites over the Americas, so a request for Tokyo, Sydney or Manila got a note saying there was no coverage. This release adds Japan's Himawari-9 for East Asia, Australia and the western Pacific, and picks the satellite nearest each point.
+
+### Added
+
+- **`get_weather_imagery` shows Himawari-9 satellite imagery for East Asia, Australia and the western Pacific.** Satellite imagery came from GOES-East and GOES-West only, so a point in Tokyo, Manila, Sydney or Jakarta got a frame URL that rendered blank, and `composite: true` returned *No GOES satellite coverage at this location*. The satellite is now the one whose sub-point is nearest the point's longitude: GOES-East (75.2°W), GOES-West (137.2°W) or JMA's Himawari-9 (140.7°E), from NASA GIBS as before. Himawari-9 is served as AHI clean infrared (Band 13), the one Himawari layer on GIBS with data day and night; GIBS has no Himawari GeoColor. It shows cloud-top and surface temperature, not true colour: grey where warmer than about −20 °C, colder brighter, and a colour scale for the coldest cloud tops. The frame text gives `**Coverage:** East Asia, Australia and the western Pacific` and `**Source:** NASA GIBS (JMA Himawari-9 AHI clean infrared, Band 13)`; a composite says `latest available Himawari-9 clean infrared (Band 13) scan at zoom 5` and credits `Himawari-9 (Japan Meteorological Agency) via NASA GIBS`. The no-coverage note now reads *No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.*; Cape Town gets it, as can other points in Europe, Africa and the Middle East outside every disk. The GOES-East | GOES-West boundary moves from 115°W to 106.2°W, the midpoint of the two sub-points, so points between 115°W and 106.2°W (Phoenix, Salt Lake City, eastern Idaho) now get GOES-West; GOES-East and GOES-West rendered the same scene there in the live read. GOES output at every other point is unchanged. The other two boundaries are 178.25°W (GOES-West | Himawari-9) and 32.75°E (GOES-East | Himawari-9); both 180 and -180 go to Himawari-9. Same host, same tile checks, same 10-minute cache, same garnish posture: a failed tile still gives *Composite map unavailable for this request*. (`src/services/gibs.ts`, `src/services/basemap.ts`, `src/handlers/weatherImageryHandler.ts`, `src/server/weatherServer.ts`)
+
+### Changed
+
+- **Satellite imagery for points between 115°W and 106.2°W now comes from GOES-West.** The satellite is now the one nearest each point, so Phoenix, Salt Lake City and eastern Idaho moved from GOES-East to GOES-West. Side by side, the two showed the same scene there.
+- **The composite no-coverage note names all three disks.** It now reads "No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific." Cape Town, Paris and Cairo get it; London is inside the GOES-East view and gets an image.
+
 ## [1.68.0] - 2026-12-05
 
 `get_forecast` gave a value for each day of the week ahead, but said nothing about whether the week after leans warm or cold, wet or dry. NOAA's Climate Prediction Center publishes exactly that every day, as the 6-10 and 8-14 day outlooks. This release adds them to US forecasts.
@@ -3379,7 +3392,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.68.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...HEAD
+[1.69.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.68.0...v1.69.0
 [1.68.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.67.0...v1.68.0
 [1.67.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.66.0...v1.67.0
 [1.66.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.65.0...v1.66.0

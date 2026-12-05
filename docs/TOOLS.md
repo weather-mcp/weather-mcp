@@ -1034,7 +1034,7 @@ Get weather radar, precipitation, and satellite imagery for visual weather analy
 - `layers` (optional): Additional map layers (reserved for future use)
 
 **Description:**
-Provides access to weather imagery from two sources: precipitation/radar tiles from the RainViewer API (global coverage, static or animated loops showing up to 2 hours of history), and satellite imagery from NOAA GOES-East/West ABI GeoColor via NASA GIBS (Western Hemisphere, day and night). Perfect for visual confirmation of approaching weather systems.
+Provides access to weather imagery from two sources: precipitation/radar tiles from the RainViewer API (global coverage, static or animated loops showing up to 2 hours of history), and satellite imagery via NASA GIBS: NOAA GOES-East/West ABI GeoColor for the Americas and the eastern Pacific, and JMA Himawari-9 AHI clean infrared (Band 13) for East Asia, Australia and the western Pacific, day and night. Perfect for visual confirmation of approaching weather systems.
 
 **Examples:**
 ```
@@ -1046,7 +1046,7 @@ Provides access to weather imagery from two sources: precipitation/radar tiles f
 
 **Returns:**
 - Precipitation radar imagery (static or animated)
-- Satellite snapshot (GOES GeoColor, when `type="satellite"`)
+- Satellite snapshot (GOES GeoColor or Himawari-9 clean infrared, when `type="satellite"`)
 - Tile URLs for efficient rendering
 - Frame timestamps for animated sequences
 - Coverage area and resolution information
@@ -1054,7 +1054,7 @@ Provides access to weather imagery from two sources: precipitation/radar tiles f
 - Up to 2 hours of historical radar frames when animated
 - An interactive-map link (RainViewer's live map for radar/precipitation, NASA Worldview for satellite) for viewing the imagery layered over a base map in the browser
 
-**Note:** Precipitation/radar coverage is global (RainViewer). Satellite coverage is Western Hemisphere only (GOES GeoColor via NASA GIBS). Tile URLs are transparent overlays (blank where there is no precipitation) and RainViewer frames expire after roughly 2 hours — for a durable, human-viewable picture, use `composite: true` or the interactive-map link.
+**Note:** Precipitation/radar coverage is global (RainViewer). Satellite imagery comes from the geostationary satellite whose sub-point is nearest the requested longitude: GOES-East (75.2°W), GOES-West (137.2°W) or Himawari-9 (140.7°E). The boundaries are 106.2°W (GOES-East | GOES-West), 178.25°W (GOES-West | Himawari-9) and 32.75°E (GOES-East | Himawari-9); a point exactly on a boundary goes to the first of the pair, and both 180 and -180 go to Himawari-9. Much of Europe, Africa, the Middle East and western India lies outside every disk or at its edge, so a frame there may be blank or partly blank (no Meteosat layer is served). Tile URLs are transparent overlays (blank where there is no precipitation) and RainViewer frames expire after roughly 2 hours — for a durable, human-viewable picture, use `composite: true` or the interactive-map link.
 
 **Composited maps (`composite: true`):**
 
@@ -1062,20 +1062,23 @@ Returns a finished 512×512 PNG as an MCP image content block *alongside* the us
 
 A radar/precipitation composite contains three layers: a NASA GIBS land/water base map, coastline and border outlines over it, and the radar/precipitation overlay on top — plus a high-contrast crosshair marking the requested coordinates. That marker is what makes an echo-free result readable: instead of a blank square, you get recognizable geography with your location on it.
 
-A satellite composite (`type: "satellite"`) is the latest GOES GeoColor scan at zoom 5 from NASA GIBS — GOES-West at or west of 115°W, GOES-East elsewhere, the same choice as the satellite tile URLs in the text — with the GIBS coastline and border outlines over it and the same marker. There is no land/water base map under it: a part of the window outside the satellite's view renders black. GeoColor shows clouds by day and a night-time view (city lights) after dark.
+A satellite composite (`type: "satellite"`) is the latest scan at zoom 5 from NASA GIBS of the satellite chosen above — the same choice as the satellite tile URLs in the text — with the GIBS coastline and border outlines over it and the same marker. There is no land/water base map under it: a part of the window outside the satellite's view renders black.
+
+- **GOES-East and GOES-West** serve ABI GeoColor, which shows clouds by day and a night-time view (city lights) after dark.
+- **Himawari-9** serves AHI clean infrared (Band 13), the one Himawari layer on GIBS with data day and night, so one product serves every hour. It shows brightness temperature, not true colour. GIBS draws cloud tops and surfaces warmer than about −20 °C in grey, colder brighter, and the colder tops of tall cloud in a colour scale (cyan and blue, then green, yellow and red, and the very coldest in greys, magenta and white). The attachment line names the satellite and product and credits *Himawari-9 (Japan Meteorological Agency) via NASA GIBS*.
 
 The map is **centered on the requested coordinates**, so the marker sits at the middle of the image and you see roughly equal weather in every direction. (Near a pole the window is clamped to the edge of the Web Mercator projection, so the marker sits off-center — there is no imagery beyond the edge to center it against.)
 
 Rules and caveats:
 - **Outlines are best-effort.** If the GIBS coastline and border layer cannot be retrieved because of an upstream failure (a server error, a timeout or a failed connection), a radar composite is still returned over the base map without outlines and says so: *Coastlines and borders are left out: the outline layer could not be retrieved.* That map is not cached, so the next request tries again. A covered satellite composite follows the same rule.
-- **Satellite composites cover the Americas and the eastern Pacific only.** When the GeoColor scan has no imagery around the requested point (Tokyo, for example; western Europe sits at the edge of the GOES-East view), the response is the normal text plus *No GOES satellite coverage at this location; the composite needs a point in the Americas or the eastern Pacific.* and no image. That is not an error, and it says nothing about the weather there.
+- **Satellite composites cover the Americas, the eastern Pacific, East Asia, Australia and the western Pacific.** When the chosen satellite's scan has no imagery around the requested point (Cape Town, for example; western Europe, London included, sits at the edge of the GOES-East view and still gets an image), the response is the normal text plus *No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.* and no image. That is not an error, and it says nothing about the weather there.
 - **The satellite scan time is not reported.** The GIBS tile service does not give it, so the attachment line says "latest available" scan and the text states that no scan time is given.
 - **Satellite without outlines.** On a covered satellite request, if the coastline and border layer cannot be retrieved because of an upstream failure (a server error, a timeout or a failed connection), the satellite image is still returned, without outlines, and the attachment line says *Coastlines and borders are left out: the outline layer could not be retrieved.* That image is not cached, so the next call tries for the full map again.
-- **Satellite caching.** A finished satellite composite is cached for 10 minutes, about the rate at which GIBS republishes the GeoColor scan. GeoColor tiles are also cached for 10 minutes, but only tiles of 32 KiB or less; most tiles are larger and are fetched again for each new composite.
+- **Satellite caching.** A finished satellite composite is cached for 10 minutes, about the rate at which GIBS republishes the GOES and Himawari-9 scans. Satellite tiles are also cached for 10 minutes, but only tiles of 32 KiB or less; most tiles are larger and are fetched again for each new composite.
 - **Latest observed frame only.** With `animated: true` the animation frames stay URL-based and only the newest observed frame is composited (forecast/nowcast frames are never used as "the latest radar"). Compositing a full 13-frame loop would be a multi-megabyte payload.
 - **Client rendering varies.** The assistant always receives the image and can describe what it shows; whether it displays inline is up to the MCP client. Text-only clients ignore image blocks per protocol and still get the complete text answer.
-- **Degrades quietly.** If any step of the composite fails — for a satellite composite, any GeoColor tile or an outline failure that is not an upstream failure — the response is the normal URL-based text plus a one-line note (*Composite map unavailable for this request*). The tool call itself never fails because compositing failed.
-- Typical radar payloads run 30–97 KB (PNG) / 40–129 KB (base64). Satellite composites are larger: the live reads measured about 530 KB (PNG), about 710 KB as base64. A composite over 1,000,000 bytes is not sent; the response gets the one-line note instead. Attribution is included in the text block: RainViewer and NASA GIBS/ESDIS for radar, NOAA GOES and NASA GIBS/ESDIS for satellite.
+- **Degrades quietly.** If any step of the composite fails — for a satellite composite, any satellite tile or an outline failure that is not an upstream failure — the response is the normal URL-based text plus a one-line note (*Composite map unavailable for this request*). The tool call itself never fails because compositing failed.
+- Typical radar payloads run 30–97 KB (PNG) / 40–129 KB (base64). Satellite composites are larger: the live reads measured about 530 KB (PNG), about 710 KB as base64, for GOES GeoColor, and 260–460 KB (PNG) for Himawari-9. A composite over 1,000,000 bytes is not sent; the response gets the one-line note instead. Attribution is included in the text block: RainViewer and NASA GIBS/ESDIS for radar, NOAA GOES or Himawari-9 (Japan Meteorological Agency) and NASA GIBS/ESDIS for satellite.
 
 ### 11. get_lightning_activity
 Get real-time lightning strike detection and safety assessment for outdoor activity planning.
