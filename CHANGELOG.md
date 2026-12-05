@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Official US climate normals no longer need a key.** Without `NCEI_API_TOKEN`, `include_normals` on `get_forecast` and `get_current_conditions` computed US normals from the Open-Meteo archive. For a US point it now first asks RCC ACIS for NCEI's 1991-2020 station normals, from the nearest station within 25 km (15.5 mi) that publishes both a normal high and a normal low. The section then reads `*Source: NCEI 1991-2020 station normals via RCC ACIS*`, followed by a line naming the station, its distance and its elevation in your units, for example `**Normals station:** BOULDER — 0.3 mi away, elevation 5489ft`. A station with no precipitation normal for the date shows no precipitation line. With no qualifying station, or when ACIS fails, the Open-Meteo normals render as before, with no note. A rejected token's note now names the source that answered (`these are RCC ACIS station normals`). Output with a working token, and outside the US, is unchanged. The step makes two ACIS requests (the station list for the place, the table for the station), each capped at 2.5 s, not retried and cached like the other normals; it is skipped when the tool call has too little time left. (`src/utils/acisNormals.ts`, `src/services/acis.ts`, `src/utils/normals.ts`)
+
 ## [1.65.0] - 2026-12-04
 
 For a point in Great Britain, `get_alerts` gave only the Met Office weather warnings from MeteoAlarm, matched to the whole country, and nothing about flooding. The Environment Agency publishes the flood warnings and alerts in force across England, matched to flood areas. This release adds them to `get_alerts` and the weather summary for points in England, and says plainly that Wales, Scotland and Northern Ireland have their own services.
