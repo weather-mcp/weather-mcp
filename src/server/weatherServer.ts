@@ -644,14 +644,14 @@ export const TOOL_DEFINITIONS = {
   get_weather_imagery: {
     name: 'get_weather_imagery' as const,
     ...TOOL_METADATA.get_weather_imagery,
-    description: 'Get weather imagery including radar, satellite and precipitation maps for a location. Use this when asked about "show radar", "satellite image", "precipitation map", "weather map", "animated radar", or "what does radar show". Precipitation/radar is global via RainViewer; satellite is GOES GeoColor (Western Hemisphere) via NASA GIBS. For numerical forecast data, use get_forecast instead.',
+    description: 'Get weather imagery including radar, satellite and precipitation maps for a location. Use this when asked about "show radar", "satellite image", "precipitation map", "weather map", "animated radar", or "what does radar show". Precipitation/radar is global via RainViewer; satellite is GOES GeoColor (Americas, eastern Pacific) or Himawari-9 infrared (East Asia, Australia, western Pacific) via NASA GIBS. For numerical forecast data, use get_forecast instead.',
     inputSchema: {
       type: 'object' as const,
       properties: {
         ...LOCATION_SCHEMA_PROPERTIES,
         type: {
           type: 'string' as const,
-          description: 'Type of imagery: "radar" or "precipitation" (global, RainViewer) or "satellite" (Western Hemisphere GOES GeoColor, NASA GIBS). Default: "precipitation"',
+          description: 'Type of imagery: "radar" or "precipitation" (global, RainViewer) or "satellite" (GOES GeoColor in the Americas and eastern Pacific, Himawari-9 infrared in East Asia, Australia and the western Pacific; NASA GIBS). Default: "precipitation"',
           enum: ['radar', 'satellite', 'precipitation'],
           default: 'precipitation'
         },
@@ -662,7 +662,7 @@ export const TOOL_DEFINITIONS = {
         },
         composite: {
           type: 'boolean' as const,
-          description: 'Return a finished map with a location marker as an MCP image block beside the text: radar over a base map, or GOES satellite with coastlines (Americas, eastern Pacific). Latest frame only; animation stays URL-based. You always receive the image and can describe it; whether it displays inline depends on the client. Default: false',
+          description: 'Return a finished map with a location marker as an MCP image block beside the text: radar over a base map, or the latest geostationary satellite scan with coastlines (Americas, eastern Pacific, East Asia, Australia, western Pacific). Latest frame only; animation stays URL-based. You always receive the image and can describe it; whether it displays inline depends on the client. Default: false',
           default: false
         },
         ...DETAIL_SCHEMA_PROPERTY
