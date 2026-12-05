@@ -1327,7 +1327,8 @@ async function formatNOAAForecast(
         month,
         day,
         { high: forecastHigh, low: forecastLow },
-        prefs
+        prefs,
+        acisService
       );
 
       // US temperature records: independent of the normals fetch above (D4/A5)
@@ -2106,7 +2107,8 @@ async function formatOpenMeteoForecast(
         month,
         day,
         currentTemps,
-        prefs
+        prefs,
+        acisService
       );
 
       // US temperature records: independent of the normals fetch above (D4/A5)

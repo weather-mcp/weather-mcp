@@ -1033,7 +1033,8 @@ async function formatNOAACurrentConditions(
       month,
       day,
       currentTemps,
-      prefs
+      prefs,
+      acisService
     );
 
     // US temperature records: independent of the normals fetch above (D4/A5)
@@ -1397,7 +1398,8 @@ async function formatOpenMeteoCurrentConditions(
       month,
       day,
       currentTemps,
-      prefs
+      prefs,
+      acisService
     );
 
     // US temperature records: independent of the normals fetch above (D4/A5)
@@ -1820,7 +1822,8 @@ async function formatMetarCurrentConditions(
       month,
       day,
       {},
-      prefs
+      prefs,
+      acisService
     );
 
     // US temperature records, independent of the normals fetch above — either
