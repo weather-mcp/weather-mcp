@@ -91,18 +91,17 @@ function httpStatusOf(error: unknown): number | undefined {
  * nothing about any box is rendered: a false negative omits a
  * positive-assertion-only element and claims nothing.
  *
- * **A false positive is not free, and the old wording here was wrong about it.**
- * A point the CONUS or Hawaii box admits but NWS does not serve — Toronto
- * `43.65, -79.38`; Midway `28.21, -177.38`, which sits inside the Hawaii box —
- * draws **HTTP 400 `Parameter "point" is invalid: out of bounds`**, not a
- * 200-empty collection. The NOAA client logs a `securityEvent` warn for the 400
- * and marks the error it throws (`loggedFailure.ts`), so this module's catch
- * logs nothing more: one line per call, not two. `getAlerts` never caches a
- * failure, so every call still repeats the request and its line. That cost is
- * the reason `isInNwsTerritory`'s boxes are drawn tightly to the islands rather
- * than generously — unlike `isInGreatBritain`, whose false positive is one cheap
- * Nominatim call.
- * `get_weather_summary` avoids the 400 when its country pre-check names a
+ * **A false positive is not free.** A point the CONUS or Hawaii box admits but
+ * NWS does not serve — Toronto `43.65, -79.38`; Midway `28.21, -177.38`, which
+ * sits inside the Hawaii box — draws HTTP 400 `Parameter "point" is invalid:
+ * out of bounds`, not a 200-empty collection. A pre-filter false positive can
+ * still cost a request. When NWS returns the recognized out-of-bounds alerts
+ * response, the NOAA client logs the refusal at INFO, marks it, and caches the
+ * verdict if caching is enabled. The banner adds no warning on a fresh or
+ * cached refusal. That request is still the reason `isInNwsTerritory`'s boxes
+ * are drawn tightly to the islands rather than generously — unlike
+ * `isInGreatBritain`, whose false positive is one cheap Nominatim call.
+ * `get_weather_summary` avoids the request when its country pre-check names a
  * non-NWS country inside the head start; `get_forecast` and
  * `get_current_conditions` on coordinate input still pay it.
  *
