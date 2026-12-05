@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Two parsing gaps in the national alert feeds of Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Indonesia and Mexico are closed.** An empty entry in a feed's index no longer counts toward the 200-entry limit, so it can no longer push a real warning out of the list. Such an entry is counted as "could not be read". A status reply that reports an error one level down in the feed's header is now refused. It was read as a feed with no warnings.
+
 ## [1.69.1] - 2026-12-05
 
 At a point in Great Britain, `get_alerts` gives two answers: MeteoAlarm's weather warnings for the whole United Kingdom, then the Environment Agency's flood warnings near the point. The MeteoAlarm part ended with "✅ No active weather alerts for United Kingdom" even when a flood warning was in force in the section below, so a reader who stopped at the tick could miss it. Each answer now names its own source.

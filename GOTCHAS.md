@@ -184,6 +184,8 @@ alone" and "distinguish empty from not-covered".
 answer too. A windowed index whose items have all aged out returns the same empty list as an index with no items,
 so it needs the same envelope check; checking only "member key absent" let a maintenance channel carrying one stale
 item render a nationwide all-clear. `parseCheckedMembers` (`src/utils/capParse.ts`) runs `isQuiet` in both places.
+
+On the strict and windowed CAP paths an `error` element is refused at any depth of the envelope metadata (not inside members), and a non-element member is counted outside the item cap so it can never displace a real one (2026-12-05, plan-strict-cap-index-members).
 ---
 
 ## G5 — `Cache.generateKey` joins with an unescaped `:`
