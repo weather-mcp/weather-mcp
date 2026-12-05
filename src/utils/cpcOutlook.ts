@@ -173,3 +173,153 @@ export function parseCpcOutlookLayer(body: unknown): CpcOutlookLayer {
   if (best === undefined) throw new Error('Unusable CPC outlook response');
   return best;
 }
+
+// ---------------------------------------------------------------------------
+// Render (pure; the caller passes the clock)
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 86_400_000;
+
+/** A category more than this many UTC days after its issue is a frozen layer (G72). */
+export const CPC_OUTLOOK_MAX_ISSUE_AGE_DAYS = 2;
+
+export const CPC_OUTLOOK_HEADING = '## NOAA 6-10 and 8-14 Day Outlooks (CPC)';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+const CATEGORY_WORDS: Readonly<Record<CpcCategory, string>> = {
+  Above: 'above normal',
+  Below: 'below normal',
+  Normal: 'near normal',
+};
+
+/** `Dec 4`: a UTC calendar day from an epoch value (G162: never the process or point zone). */
+export function formatUtcDay(ms: number): string {
+  const d = new Date(ms);
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+/** `Dec 10-14`, `Dec 29-Jan 2` (years are not printed). A one-day range prints one day. */
+export function formatUtcDayRange(startMs: number, endMs: number): string {
+  const s = new Date(startMs);
+  const e = new Date(endMs);
+  const first = formatUtcDay(startMs);
+  if (s.getUTCFullYear() === e.getUTCFullYear() && s.getUTCMonth() === e.getUTCMonth()) {
+    if (s.getUTCDate() === e.getUTCDate()) return first;
+    return `${first}-${e.getUTCDate()}`;
+  }
+  return `${first}-${formatUtcDay(endMs)}`;
+}
+
+/** One variable's outcome for one window, as the section module hands it in. */
+export type CpcOutlookOutcome = CpcOutlookLayer | { readonly kind: 'failed' };
+
+export interface CpcOutlookResultEntry {
+  readonly window: CpcOutlookWindowId;
+  readonly variable: CpcOutlookVariableId;
+  readonly outcome: CpcOutlookOutcome;
+}
+
+/** `'equal-chances'`: an empty variable is a claim (US country known). `'nothing'`: it says nothing. */
+export type CpcEmptyMeans = 'equal-chances' | 'nothing';
+
+export interface CpcOutlookRender {
+  /** The section, starting with `\n` and ending with `\n`; `''` when there is nothing to say. */
+  readonly text: string;
+  /** Categories dropped as stale (end date passed, or issue more than 2 UTC days old). */
+  readonly stale: readonly { readonly window: CpcOutlookWindowId; readonly variable: CpcOutlookVariableId }[];
+  /** Categories dropped because a newer issue is present in the same answer set. */
+  readonly superseded: readonly { readonly window: CpcOutlookWindowId; readonly variable: CpcOutlookVariableId }[];
+}
+
+type Category = Extract<CpcOutlookLayer, { kind: 'category' }>;
+
+function utcDayStart(ms: number): number {
+  return Math.floor(ms / DAY_MS) * DAY_MS;
+}
+
+/**
+ * The section text. Per category: stale ones (end day before today, or issued more than
+ * 2 UTC days ago) become "not available" and are listed; of the rest the newest
+ * `issuedMs` stands and an older issue is "not available" (never mixed under one
+ * "Issued" date). A window's dates come from its surviving categories. A window with
+ * no category and no equal-chances claim renders no line; no line, no section.
+ */
+export function formatCpcOutlookSection(
+  results: readonly CpcOutlookResultEntry[],
+  emptyMeans: CpcEmptyMeans,
+  todayUtcMs: number
+): CpcOutlookRender {
+  const today = utcDayStart(todayUtcMs);
+  const stale: { window: CpcOutlookWindowId; variable: CpcOutlookVariableId }[] = [];
+  const superseded: { window: CpcOutlookWindowId; variable: CpcOutlookVariableId }[] = [];
+
+  // Pass 1: staleness.
+  const live = new Map<CpcOutlookResultEntry, CpcOutlookOutcome>();
+  for (const r of results) {
+    if (r.outcome.kind === 'category') {
+      const isStale =
+        utcDayStart(r.outcome.endMs) < today ||
+        today - utcDayStart(r.outcome.issuedMs) > CPC_OUTLOOK_MAX_ISSUE_AGE_DAYS * DAY_MS;
+      if (isStale) {
+        stale.push({ window: r.window, variable: r.variable });
+        live.set(r, { kind: 'failed' });
+        continue;
+      }
+    }
+    live.set(r, r.outcome);
+  }
+
+  // Pass 2: newest issue among survivors.
+  let newest: number | undefined;
+  for (const o of live.values()) {
+    if (o.kind === 'category' && (newest === undefined || o.issuedMs > newest)) newest = o.issuedMs;
+  }
+  const final = new Map<CpcOutlookResultEntry, CpcOutlookOutcome>();
+  for (const r of results) {
+    const o = live.get(r) as CpcOutlookOutcome;
+    if (o.kind === 'category' && o.issuedMs !== newest) {
+      superseded.push({ window: r.window, variable: r.variable });
+      final.set(r, { kind: 'failed' });
+    } else {
+      final.set(r, o);
+    }
+  }
+
+  const lines: string[] = [];
+  for (const w of CPC_OUTLOOK_WINDOWS) {
+    const parts: string[] = [];
+    let hasContent = false;
+    let dates: Category | undefined;
+    for (const v of CPC_OUTLOOK_VARIABLES) {
+      const entry = results.find((r) => r.window === w.id && r.variable === v.id);
+      if (entry === undefined) continue;
+      const o = final.get(entry) as CpcOutlookOutcome;
+      if (o.kind === 'category') {
+        hasContent = true;
+        dates ??= o;
+        parts.push(`${v.id} ${Math.round(o.prob)}% chance ${CATEGORY_WORDS[o.cat]}`);
+      } else if (o.kind === 'empty') {
+        if (emptyMeans === 'equal-chances') {
+          hasContent = true;
+          parts.push(`${v.id} equal chances`);
+        }
+      } else {
+        parts.push(`${v.id} not available`);
+      }
+    }
+    if (!hasContent) continue;
+    const label = dates ? `${formatUtcDayRange(dates.startMs, dates.endMs)} (${w.id} day)` : `${w.id} day`;
+    lines.push(`- **${label}:** ${parts.join(' · ')}`);
+  }
+
+  if (lines.length === 0) return { text: '', stale, superseded };
+
+  const issued = newest === undefined ? '' : `Issued ${formatUtcDay(newest)}. `;
+  const footer = `*${issued}Probabilities of the most likely category against the 1991-2020 normal; "equal chances" means no tilt.*`;
+  return {
+    text: `\n${CPC_OUTLOOK_HEADING}\n${lines.join('\n')}\n${footer}\n`,
+    stale,
+    superseded,
+  };
+}
