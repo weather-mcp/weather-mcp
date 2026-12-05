@@ -776,11 +776,12 @@ both the Open-Meteo archive path and the recent NOAA path, for any range the too
 - **Station.** The nearest station within 25 km (15.5 mi) whose daily temperature record covers at
   least 80 % of the range's days. When no temperature station qualifies, the nearest station whose
   precipitation record does, and the section says `*This station reports precipitation only.*` and
-  shows no High or Low column. Only days before today (UTC) count. The heading and the line below it
+  shows no High or Low column. The section covers the range through yesterday (UTC): today is not
+  yet a record, so it is neither counted nor shown. The heading and the line below it
   name the station, its distance and its elevation in your units, for example
   `## Observed at WASHINGTON REAGAN NATIONAL AIRPORT (official daily record)` and
   `*3.3 mi from the point, elevation 13ft; official daily climate record via RCC ACIS.*`
-- **Rows.** One table row per day for ranges up to 31 days. A longer range shows
+- **Rows.** One table row per day when the requested range is up to 31 days. A longer range shows
   `Daily rows are shown for ranges up to 31 days.` and the totals only. Precipitation follows your
   precipitation unit; snowfall and snow depth read in inches, or centimetres when the precipitation
   unit is millimetres. A value the station did not report reads `missing` and a trace reads `trace`;
@@ -790,11 +791,12 @@ both the Open-Meteo archive path and the recent NOAA path, for any range the too
 - **Totals.** Always shown, for example
   `**Totals:** precipitation 2.08 in (plus trace) · snowfall 0.0 in over 6 of 7 days · warmest high 71°F (Nov 23) · coldest low 36°F (Nov 25)`.
   An amount or extreme with days missing says `over N of M days`; an element the station did not
-  report on any day reads `not reported`.
+  report on any day reads `not reported`. An amount whose only reported days are in a later total
+  reads `pending (reported in a later total)`, never a number.
 - **Recent days.** Days at the end of the range that fall within the past week and have nothing
   reported yet are left out of the rows and totals, and the section ends with
-  `The station's record runs to <date>.` An unreported run that ends an older range stays as
-  `missing` rows.
+  `The station's record runs to <date>.` That date is the last shown day with a reading. An
+  unreported run that ends an older range stays as `missing` rows.
 - **No section** outside the US states and Puerto Rico, for a saved or geocoded place whose known
   country is not one NWS serves, for a range that is only today or later, when no station within
   25 km qualifies, when every shown day is `missing`, when the tool call has too little time left,

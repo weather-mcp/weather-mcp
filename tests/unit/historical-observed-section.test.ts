@@ -80,7 +80,7 @@ function expectedSection(
 ): string {
   // The distance the section prints is measured from the caller's exact coordinate.
   const km = calculateDistance(point.latitude, point.longitude, candidate.latitude, candidate.longitude);
-  return formatObservedSection(candidate, km, false, summarizeObservedDays(DCA_DAYS, '2026-12-05'), prefs);
+  return formatObservedSection(candidate, km, false, summarizeObservedDays(DCA_DAYS, '2026-12-05'), 7, prefs);
 }
 
 type FindStations = (lat: number, lon: number, start: string, end: string) => Promise<AcisObservedCandidate[]>;
@@ -399,5 +399,44 @@ describe('the tool budget (decision 10, G220)', () => {
       expect(sent).toEqual([]);
       expect(after).toBe(15_000);
     });
+  });
+});
+
+describe('the range end is clamped to yesterday UTC (codex B2, M3)', () => {
+  /** Qualifies on a 31-day range (needs 25). */
+  const FULL_MONTH: AcisObservedCandidate = { ...DCA, tempCount: 31, precipCount: 31 };
+
+  it('a range ending today: both requests end on yesterday, so the pick counts and the rows match the threshold', async () => {
+    const acis = fakeAcis();
+    const text = await section(acis, WASHINGTON, undefined, IMPERIAL_PREFERENCES, '2026-11-28', '2026-12-05');
+    expect(acis.findObservedStations).toHaveBeenCalledWith(WASHINGTON.latitude, WASHINGTON.longitude, '2026-11-28', '2026-12-04');
+    expect(acis.getObservedDays).toHaveBeenCalledWith('DCAthr 9', '2026-11-28', '2026-12-04');
+    expect(text).toContain('\n## Observed at Washington Area (official daily record)\n');
+  });
+
+  it('a range ending after today clamps the same way', async () => {
+    const acis = fakeAcis();
+    await section(acis, WASHINGTON, undefined, IMPERIAL_PREFERENCES, '2026-11-28', '2026-12-09');
+    expect(acis.findObservedStations).toHaveBeenCalledWith(WASHINGTON.latitude, WASHINGTON.longitude, '2026-11-28', '2026-12-04');
+    expect(acis.getObservedDays).toHaveBeenCalledWith('DCAthr 9', '2026-11-28', '2026-12-04');
+  });
+
+  it('a range ending before yesterday is unchanged', async () => {
+    const acis = fakeAcis();
+    await section(acis, WASHINGTON, undefined, IMPERIAL_PREFERENCES, '2026-11-28', '2026-12-02');
+    expect(acis.findObservedStations).toHaveBeenCalledWith(WASHINGTON.latitude, WASHINGTON.longitude, '2026-11-28', '2026-12-02');
+    expect(acis.getObservedDays).toHaveBeenCalledWith('DCAthr 9', '2026-11-28', '2026-12-02');
+  });
+
+  it('a 32-day request ending today shows no table: the cap reads the requested span, not the clamped 31 days', async () => {
+    const text = await section(fakeAcis([FULL_MONTH]), WASHINGTON, undefined, IMPERIAL_PREFERENCES, '2026-11-04', '2026-12-05');
+    expect(text).toContain('\n## Observed at Washington Area (official daily record)\n');
+    expect(text).not.toContain('| Date');
+    expect(text).toContain('Daily rows are shown for ranges up to 31 days.');
+  });
+
+  it('a 31-day request ending today shows the table', async () => {
+    const text = await section(fakeAcis([FULL_MONTH]), WASHINGTON, undefined, IMPERIAL_PREFERENCES, '2026-11-05', '2026-12-05');
+    expect(text).toContain('| Date | High | Low | Precip | Snow | Depth |');
   });
 });

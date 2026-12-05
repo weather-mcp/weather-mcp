@@ -6,6 +6,8 @@
  * Assertions are on the SPC call count and the rendered text, never on argument positions
  * (G93). `CACHE_ENABLED=false` because `clearServiceCaches()` reaches only NOAA and
  * Open-Meteo (G158). The outlook seam is stubbed so no request is attempted (G70).
+ * The RCC ACIS observed-days lookups are stubbed at the prototype too, so the positive
+ * control also fails if the dispatch stops passing `acisService` (codex-M2).
  */
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,7 +27,9 @@ import { LocationStore } from '../../src/services/locationStore.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { NominatimService } from '../../src/services/nominatim.js';
 import { SpcService } from '../../src/services/spc.js';
+import { AcisService } from '../../src/services/acis.js';
 import { parseStormReportCsv } from '../../src/utils/stormReports.js';
+import { parseObservedDays, type AcisObservedCandidate } from '../../src/utils/acisObserved.js';
 import type { OpenMeteoHistoricalResponse } from '../../src/types/openmeteo.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -34,6 +38,17 @@ const NEVADA_MO = { latitude: 37.8392, longitude: -94.3547 };
 const BERLIN = { latitude: 52.52, longitude: 13.405 };
 const SECTION = '## Storm Reports (NOAA SPC, preliminary)';
 const DAY = '2025-04-02';
+const OBSERVED = '## Observed at NEVADA (official daily record)';
+/** About 1.2 km north of NEVADA_MO; qualifies on a one-day range. */
+const NEVADA_STATION: AcisObservedCandidate = {
+  sid: '235987 2',
+  name: 'NEVADA',
+  latitude: 37.85,
+  longitude: -94.3547,
+  tempCount: 1,
+  precipCount: 1
+};
+const NEVADA_DAYS = parseObservedDays({ data: [[DAY, '70', '50', '0.25', '0.0', '0']] }, DAY, DAY);
 
 const fixture = parseStormReportCsv(
   readFileSync(join(__dirname, '../fixtures/spc-reports-250402-filtered.csv'), 'utf8')
@@ -60,6 +75,8 @@ describe('get_historical_weather storm-report section (dispatch)', () => {
   let tempDir: string;
   let client: Client;
   let reportsSpy: ReturnType<typeof vi.spyOn>;
+  let stationsSpy: ReturnType<typeof vi.spyOn>;
+  let daysSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
     clearServiceCaches();
@@ -72,6 +89,8 @@ describe('get_historical_weather storm-report section (dispatch)', () => {
     reportsSpy = vi
       .spyOn(SpcService.prototype, 'getStormReports')
       .mockResolvedValue({ status: 'published', file: fixture });
+    stationsSpy = vi.spyOn(AcisService.prototype, 'findObservedStations').mockResolvedValue([NEVADA_STATION]);
+    daysSpy = vi.spyOn(AcisService.prototype, 'getObservedDays').mockResolvedValue(NEVADA_DAYS);
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const server = createWeatherServer({
@@ -103,6 +122,15 @@ describe('get_historical_weather storm-report section (dispatch)', () => {
     expect(text).toContain(SECTION);
     expect(text).toContain(`### ${DAY}`);
     expect(text).toContain('Nevada');
+
+    // The ACIS observed section through the same dispatch, after the storm section.
+    expect(stationsSpy).toHaveBeenCalledTimes(1);
+    expect(stationsSpy).toHaveBeenCalledWith(NEVADA_MO.latitude, NEVADA_MO.longitude, DAY, DAY);
+    expect(daysSpy).toHaveBeenCalledTimes(1);
+    expect(daysSpy).toHaveBeenCalledWith('235987 2', DAY, DAY);
+    expect(text).toContain(OBSERVED);
+    expect(text).toContain(`| ${DAY} | 70°F | 50°F | 0.25 in | 0.0 in | 0.0 in |`);
+    expect(text.indexOf(OBSERVED)).toBeGreaterThan(text.indexOf(SECTION));
   });
 
   it('calls the service once per day of a multi-day range', async () => {
@@ -117,6 +145,7 @@ describe('get_historical_weather storm-report section (dispatch)', () => {
     const text = await call({ ...BERLIN, start_date: DAY, end_date: DAY });
 
     expect(reportsSpy).not.toHaveBeenCalled();
+    expect(stationsSpy).not.toHaveBeenCalled();
     expect(text).not.toContain(SECTION);
     expect(text).toContain('Historical Weather');
   });

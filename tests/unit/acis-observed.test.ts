@@ -78,6 +78,13 @@ describe('parseObservedStationList', () => {
     expect(parseObservedStationList({ data })).toHaveLength(ACIS_NORMALS_MAX_STATIONS);
   });
 
+  it('refuses a non-empty list with no usable entry (codex-M5, G4): it is not an empty list', () => {
+    expect(() => parseObservedStationList({ data: [null] })).toThrow('Malformed ACIS MultiStnData response');
+    expect(() =>
+      parseObservedStationList({ data: [null, { meta: { sids: ['A 2'], ll: 'malformed' }, smry: ['1', '1'] }] })
+    ).toThrow('Malformed ACIS MultiStnData response');
+  });
+
   it('skips a bad entry and keeps the good one (G197)', () => {
     const list = parseObservedStationList({
       data: [

@@ -28,6 +28,7 @@
 import type { AcisService } from '../services/acis.js';
 import type { UnitPreferences } from '../config/units.js';
 import {
+  expectedDates,
   formatObservedSection,
   selectObservedStation,
   summarizeObservedDays,
@@ -66,6 +67,10 @@ function todayUtc(): string {
   return new Date(Date.now()).toISOString().slice(0, 10);
 }
 
+function yesterdayUtc(): string {
+  return new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+}
+
 /** The section text with a leading newline, or `''`. Never rejects. */
 export async function resolveObservedDaysSection(
   acisService: AcisService,
@@ -84,9 +89,15 @@ export async function resolveObservedDaysSection(
     const today = todayUtc();
     const usableDays = usableRangeDays(startDate, endDate, today);
     if (usableDays === 0) return '';
+    // Both requests, their cache keys and the 80 % threshold cover the same days: through
+    // yesterday UTC, as today is not yet a record. An older end is unchanged. The row cap
+    // reads the requested span.
+    const yesterday = yesterdayUtc();
+    const end = endDate < yesterday ? endDate : yesterday;
+    const requestedDays = expectedDates(startDate, endDate).length;
 
     if (budgetTooShort('pick', OBSERVED_PICK_MIN_BUDGET_MS, latitude, longitude)) return '';
-    const candidates = await acisService.findObservedStations(latitude, longitude, startDate, endDate);
+    const candidates = await acisService.findObservedStations(latitude, longitude, startDate, end);
     const selection = selectObservedStation(candidates, latitude, longitude, usableDays);
     if (selection === null) {
       logger.info('No ACIS observed station qualifies; section omitted', {
@@ -97,9 +108,9 @@ export async function resolveObservedDaysSection(
     }
 
     if (budgetTooShort('days', OBSERVED_DAYS_MIN_BUDGET_MS, latitude, longitude)) return '';
-    const days = await acisService.getObservedDays(selection.candidate.sid, startDate, endDate);
+    const days = await acisService.getObservedDays(selection.candidate.sid, startDate, end);
     const summary = summarizeObservedDays(days, today);
-    return formatObservedSection(selection.candidate, selection.distanceKm, selection.precipOnly, summary, prefs);
+    return formatObservedSection(selection.candidate, selection.distanceKm, selection.precipOnly, summary, requestedDays, prefs);
   } catch (error) {
     if (!wasLogged(error)) {
       logger.warn('ACIS observed section failed; omitted', {

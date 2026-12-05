@@ -95,6 +95,20 @@ describe('AcisService observed days', () => {
       expect(mockPost).toHaveBeenCalledTimes(1);
     });
 
+    it('throws on a non-empty list with no usable entry and caches nothing; the same key recovers (codex-M5)', async () => {
+      mockPost.mockResolvedValueOnce({
+        data: { data: [null, { meta: { sids: ['A 2'], ll: 'malformed' }, smry: ['1', '1'] }] }
+      });
+      await expect(service.findObservedStations(42.1, -101.1, '2025-01-05', '2025-01-05'))
+        .rejects.toThrow('Malformed ACIS MultiStnData response');
+      mockPost.mockResolvedValueOnce({
+        data: { data: [{ meta: { name: 'RECOVERED', sids: ['A 2'], ll: [-101.1, 42.1] }, smry: ['1', '1'] }] }
+      });
+      const list = await service.findObservedStations(42.1, -101.1, '2025-01-05', '2025-01-05');
+      expect(list.map(c => c.name)).toEqual(['RECOVERED']);
+      expect(mockPost).toHaveBeenCalledTimes(2);
+    });
+
     it('throws on an error body and caches nothing; the next call re-requests', async () => {
       mockPost.mockResolvedValueOnce({ data: { error: 'bad args' } });
       await expect(service.findObservedStations(41.1, -100.1, '2026-11-01', '2026-11-30'))

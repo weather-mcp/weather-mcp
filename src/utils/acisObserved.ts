@@ -170,7 +170,8 @@ function parseObservedCandidate(entry: unknown): AcisObservedCandidate | null {
  * precipitation counts. Unfiltered: the caller selects at read time (G6). An
  * `error` key or a non-array `data` throws (G4); over the station cap the whole
  * list is refused because it decides "nearest" (G8, G208); `{"data":[]}` is an
- * honest empty list.
+ * honest empty list. A bad entry is skipped (G197), but a non-empty list with no
+ * usable entry is not an empty list and throws (G4), so it is never cached.
  */
 export function parseObservedStationList(body: unknown): AcisObservedCandidate[] {
   if (!isRecord(body) || Object.prototype.hasOwnProperty.call(body, 'error') || !Array.isArray(body.data)) {
@@ -185,6 +186,9 @@ export function parseObservedStationList(body: unknown): AcisObservedCandidate[]
     if (candidate) {
       out.push(candidate);
     }
+  }
+  if (body.data.length > 0 && out.length === 0) {
+    throw new Error('Malformed ACIS MultiStnData response');
   }
   return out;
 }
@@ -333,12 +337,14 @@ export interface ObservedAmountTotal {
   traceSeen: boolean;
   /** Days that reported this element: value, trace, accumulated or subsequent. */
   reportedDays: number;
+  /** Days whose amount is known in the range: value, trace or accumulated (not subsequent). */
+  knownDays: number;
 }
 
 export interface ObservedSummary {
   /** Rows to show, trailing unreported days already dropped. */
   shown: AcisObservedDay[];
-  /** Last shown date when a trailing run was dropped, else `undefined`. */
+  /** Last shown date with any reading when a trailing run was dropped, else `undefined`. */
   lastReported: string | undefined;
   totals: {
     precipitation: ObservedAmountTotal;
@@ -374,7 +380,7 @@ function accumulationFor(shown: readonly AcisObservedDay[], elem: AmountElem): A
 }
 
 function totalFor(shown: readonly AcisObservedDay[], elem: AmountElem): ObservedAmountTotal {
-  const total: ObservedAmountTotal = { sum: 0, traceSeen: false, reportedDays: 0 };
+  const total: ObservedAmountTotal = { sum: 0, traceSeen: false, reportedDays: 0, knownDays: 0 };
   for (const day of shown) {
     const cell = day[elem];
     if (cell.kind === 'missing') {
@@ -382,8 +388,10 @@ function totalFor(shown: readonly AcisObservedDay[], elem: AmountElem): Observed
     }
     total.reportedDays += 1;
     if (cell.kind === 'value' || cell.kind === 'accumulated') {
+      total.knownDays += 1;
       total.sum += cell.n;
     } else if (cell.kind === 'trace') {
+      total.knownDays += 1;
       total.traceSeen = true;
     }
   }
@@ -403,7 +411,16 @@ export function summarizeObservedDays(days: readonly AcisObservedDay[], todayUtc
     end -= 1;
   }
   const shown = days.slice(0, end);
-  const lastReported = end < days.length && end > 0 ? shown[end - 1]!.date : undefined;
+  // The last retained row with any reading: a missing run can straddle the window start.
+  let lastReported: string | undefined;
+  if (end < days.length) {
+    for (let i = end - 1; i >= 0; i -= 1) {
+      if (!isAllMissing(shown[i]!)) {
+        lastReported = shown[i]!.date;
+        break;
+      }
+    }
+  }
 
   let warmestHigh: { f: number; date: string } | undefined;
   let coldestLow: { f: number; date: string } | undefined;
@@ -516,6 +533,10 @@ function amountTotalText(
   if (total.reportedDays === 0) {
     return 'not reported';
   }
+  if (total.knownDays === 0) {
+    // Every reported day is "S": the amount is in a later total, so no number is known (never 0).
+    return 'pending (reported in a later total)';
+  }
   const over = overDays(total.reportedDays, shownDays);
   if (total.sum === 0 && total.traceSeen) {
     return `trace${over}`;
@@ -569,7 +590,8 @@ function totalsLine(summary: ObservedSummary, precipOnly: boolean, prefs: UnitPr
 
 /**
  * The `## Observed at <station>` section, imperial or metric per `prefs`. Leading
- * newline, heading, source line, the table (up to 31 days) or one sentence above it,
+ * newline, heading, source line, the table (when the requested range, `requestedDays`,
+ * is up to 31 days; never the shown row count) or one sentence above it,
  * the totals line, and the record-end sentence when a trailing run was dropped.
  * `missing` and `trace` are words in a cell and never a number. The station name is
  * upstream text and goes through `singleLineText` after the server-owned heading prefix
@@ -580,6 +602,7 @@ export function formatObservedSection(
   distanceKm: number,
   precipOnly: boolean,
   summary: ObservedSummary,
+  requestedDays: number,
   prefs: UnitPreferences
 ): string {
   if (summary.shown.length === 0 || summary.shown.every(isAllMissing)) {
@@ -602,7 +625,7 @@ export function formatObservedSection(
     lines.push('*This station reports precipitation only.*');
   }
   lines.push('');
-  if (summary.shown.length <= ACIS_OBSERVED_MAX_ROWS_SHOWN) {
+  if (requestedDays <= ACIS_OBSERVED_MAX_ROWS_SHOWN) {
     const header = precipOnly
       ? ['Date', 'Precip', 'Snow', 'Depth']
       : ['Date', 'High', 'Low', 'Precip', 'Snow', 'Depth'];

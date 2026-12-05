@@ -20,13 +20,15 @@ function render(
   days: AcisObservedDay[],
   today: string,
   prefs: UnitPreferences,
-  opts: { precipOnly: boolean; name?: string } = { precipOnly: false }
+  opts: { precipOnly: boolean; name?: string; requestedDays?: number } = { precipOnly: false }
 ): string {
   return formatObservedSection(
     { name: opts.name ?? station.name, elevationFt: station.elevationFt },
     8.4,
     opts.precipOnly,
     summarizeObservedDays(days, today),
+    // The requested span is the parsed day list unless a case says otherwise (M3).
+    opts.requestedDays ?? days.length,
     prefs
   );
 }
@@ -74,7 +76,7 @@ describe('DCA week', () => {
       { date: '2026-11-28', maxt: { kind: 'value', n: 30 }, mint: { kind: 'value', n: 20 }, pcpn: { kind: 'value', n: 0.4 }, snow: { kind: 'value', n: 2 }, snwd: { kind: 'value', n: 3 } },
     ] as const;
     const summary = summarizeObservedDays(days as unknown as Parameters<typeof summarizeObservedDays>[0], '2026-12-05');
-    const text = formatObservedSection({ name: 'X' }, 1, false, summary, METRIC_PREFERENCES);
+    const text = formatObservedSection({ name: 'X' }, 1, false, summary, 1, METRIC_PREFERENCES);
     expect(text).toContain('| 2026-11-28 | -1°C | -7°C | 10.16 mm | 5.1 cm | 7.6 cm |');
     expect(text).toContain('**Totals:** precipitation 10.16 mm · snowfall 5.1 cm');
   });
@@ -223,5 +225,91 @@ describe('station name (G203)', () => {
         '\n## Observed station record (official daily record)\n'
       );
     }
+  });
+});
+
+describe('diff-review fixes (codex B1, B3, M3)', () => {
+  const S: AcisObservedValue = { kind: 'subsequent' };
+
+  it('B1: a range whose only precipitation and snowfall days are S renders pending, never 0, imperial and metric', () => {
+    const days = [day('2026-09-20', V(70), V(55), S, S, V(0))];
+    const imperial = render(days, '2026-12-05', IMPERIAL_PREFERENCES);
+    expect(imperial).toContain(
+      '**Totals:** precipitation pending (reported in a later total) · snowfall pending (reported in a later total) ·'
+    );
+    expect(imperial).not.toContain('precipitation 0.00 in');
+    expect(imperial).not.toContain('snowfall 0.0 in');
+    const metric = render(days, '2026-12-05', METRIC_PREFERENCES);
+    expect(metric).toContain(
+      '**Totals:** precipitation pending (reported in a later total) · snowfall pending (reported in a later total) ·'
+    );
+    expect(metric).not.toContain('precipitation 0.00 mm');
+    expect(metric).not.toContain('snowfall 0.0 cm');
+  });
+
+  it('B1: the live NATIONAL ARBORETUM S day alone reads pending (codex reproduction)', () => {
+    const text = render(ACC_DAYS.filter(d => d.date === '2026-09-20'), '2026-12-05', IMPERIAL_PREFERENCES, {
+      precipOnly: true,
+      name: 'NATIONAL ARBORETUM DC'
+    });
+    expect(text).toContain('| 2026-09-20 | in a later total | 0.0 in | 0.0 in |');
+    expect(text).toContain('**Totals:** precipitation pending (reported in a later total) · snowfall 0.0 in');
+  });
+
+  it('B1: S days beside a missing day, with no known amount, still read pending', () => {
+    const days = [
+      day('2026-01-01', V(30), V(20), S, V(0), V(0)),
+      day('2026-01-02', V(30), V(20), MISSING, V(0), V(0))
+    ];
+    expect(render(days, '2026-06-01', IMPERIAL_PREFERENCES)).toContain('precipitation pending (reported in a later total) ·');
+  });
+
+  it('B1: a known amount beside S days keeps the number', () => {
+    const days = [day('2026-01-01', V(30), V(20), V(0.2), S, V(0)), day('2026-01-02', V(30), V(20), S, V(1.5), V(0))];
+    const text = render(days, '2026-06-01', IMPERIAL_PREFERENCES);
+    expect(text).toContain('precipitation 0.20 in · snowfall 1.5 in ·');
+    expect(text).not.toContain('pending');
+  });
+
+  it('B3: a missing run straddling the 7-day window names the last day with a reading', () => {
+    // Window start for 2026-12-05 is 2026-11-28: Nov 28 to Dec 4 are trimmed, Nov 27 is kept as missing.
+    const days = [
+      day('2026-11-25', V(42), V(27), V(0), V(0), V(0)),
+      day('2026-11-26', V(42), V(27), V(0), V(0), V(0)),
+      ...['2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map(
+        allMissing
+      )
+    ];
+    for (const prefs of [IMPERIAL_PREFERENCES, METRIC_PREFERENCES]) {
+      const text = render(days, '2026-12-05', prefs);
+      expect(text).toContain('| 2026-11-27 | missing | missing | missing | missing | missing |');
+      expect(text).toContain("The station's record runs to 2026-11-26.");
+      expect(text).not.toContain('runs to 2026-11-27');
+    }
+  });
+
+  it('M3: a 32-day request whose last day is trimmed shows no table (the cap reads the requested span)', () => {
+    const dates = [
+      ...Array.from({ length: 28 }, (_, i) => `2026-11-${String(i + 3).padStart(2, '0')}`),
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03'
+    ];
+    const days = [...dates.map(d => day(d, V(32), V(23), V(0.01), V(1), V(2))), allMissing('2026-12-04')];
+    expect(days).toHaveLength(32);
+    const text = render(days, '2026-12-05', IMPERIAL_PREFERENCES);
+    expect(text).not.toContain('| Date');
+    expect(text).toContain('Daily rows are shown for ranges up to 31 days.');
+    expect(text).toContain("The station's record runs to 2026-12-03.");
+  });
+
+  it('M3: a 31-day request shows the table even when 30 rows are shown', () => {
+    const days = [
+      ...Array.from({ length: 30 }, (_, i) => day(`2025-03-${String(i + 1).padStart(2, '0')}`, V(50), V(40), V(0), V(0), V(0)))
+    ];
+    expect(render(days, '2026-06-01', IMPERIAL_PREFERENCES, { precipOnly: false, requestedDays: 31 })).toContain('| Date | High');
+    expect(render(days, '2026-06-01', IMPERIAL_PREFERENCES, { precipOnly: false, requestedDays: 32 })).toContain(
+      'Daily rows are shown for ranges up to 31 days.'
+    );
   });
 });

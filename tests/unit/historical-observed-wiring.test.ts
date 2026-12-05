@@ -136,8 +136,12 @@ describe('observed section placement', () => {
 
   it('is the last thing in the answer', async () => {
     const text = await call(ARCHIVE, fakes(), acis());
+    // codex-M1: the heading must be there, or the slice below tests one character.
+    expect(text.indexOf(OBSERVED_HEADING)).toBeGreaterThan(0);
     const tail = text.slice(text.indexOf(OBSERVED_HEADING));
     expect(tail).not.toContain('## Storm Reports');
+    // The section's own last line ends the answer (DCA trims Dec 4 at today 2026-12-05).
+    expect(text.endsWith("\nThe station's record runs to 2026-12-03.")).toBe(true);
   });
 
   it('is appended without a storm section when no SPC service is passed', async () => {
