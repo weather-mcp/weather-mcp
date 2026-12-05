@@ -106,7 +106,8 @@ export function isNoDataAnswer(body: unknown): boolean {
   return isRecord(body) && Object.keys(body).length === 1 && body.error === 'no data available';
 }
 
-function pickSid(sids: unknown): string | undefined {
+/** The sid to query with: a threaded id if present, else the first. Shared with the records path. */
+export function pickStationId(sids: unknown): string | undefined {
   if (!Array.isArray(sids)) {
     return undefined;
   }
@@ -124,7 +125,7 @@ function parseCandidate(entry: unknown): AcisNormalsCandidate | null {
   if (high === undefined || low === undefined) {
     return null;
   }
-  const sid = pickSid(meta.sids);
+  const sid = pickStationId(meta.sids);
   if (sid === undefined || !Array.isArray(meta.ll)) {
     return null;
   }

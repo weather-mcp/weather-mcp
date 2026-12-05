@@ -14,6 +14,9 @@
  *   2. `getDailyRecords` — fetch that station's full 366-slot daily
  *      high/low record table in a single call.
  *
+ * The service also serves NCEI 1991-2020 daily station normals (`findNormalsStations`,
+ * `getNormalsTable`): the same keyless ACIS host, two more POSTs, garnish, no retry.
+ *
  * Records are garnish, never load-bearing: this service throws on failure
  * (no station found, malformed response, network error) exactly like NCEI's
  * client, and it is the caller's job — `src/utils/records.ts` — to catch
@@ -35,6 +38,19 @@ import { Cache } from '../utils/cache.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { CacheConfig } from '../config/cache.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { sharedPull } from '../utils/sharedPull.js';
+import {
+  ACIS_NORMALS_ELEMS,
+  ACIS_NORMALS_PROBE_DATE,
+  ACIS_NORMALS_REQUEST_TIMEOUT_MS,
+  ACIS_NORMALS_YEAR,
+  buildNormalsBbox,
+  parseNormalsStationList,
+  parseNormalsTable,
+  pickStationId,
+  type AcisNormalsCandidate,
+  type AcisNormalsTable
+} from '../utils/acisNormals.js';
 
 export interface AcisServiceConfig {
   baseURL?: string;
@@ -97,6 +113,9 @@ const ACIS_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 export class AcisService {
   private client: AxiosInstance;
   private cache: Cache<unknown>;
+  private readonly normalsTimeoutMs: number;
+  private normalsStationsInFlight = new Map<string, Promise<AcisNormalsCandidate[]>>();
+  private normalsTableInFlight = new Map<string, Promise<AcisNormalsTable>>();
 
   constructor(config: AcisServiceConfig = {}) {
     const {
@@ -105,6 +124,7 @@ export class AcisService {
     } = config;
 
     this.cache = new Cache(CacheConfig.maxSize);
+    this.normalsTimeoutMs = Math.min(timeout, ACIS_NORMALS_REQUEST_TIMEOUT_MS);
 
     this.client = axios.create({
       baseURL,
@@ -267,6 +287,98 @@ export class AcisService {
   }
 
   /**
+   * The qualifying NCEI-normals stations in the box around the rounded point (both temperature
+   * normals published). The whole list is cached, an empty one included: an empty list is the
+   * none-here answer. The nearest is picked by the caller from its exact coordinate (G6).
+   *
+   * @throws {Error} Fixed text on any failure; never cached, never retried.
+   */
+  async findNormalsStations(latitude: number, longitude: number): Promise<AcisNormalsCandidate[]> {
+    const lat2 = latitude.toFixed(2);
+    const lon2 = longitude.toFixed(2);
+    const cacheKey = Cache.generateKey('acis-normals-stations', lat2, lon2);
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as AcisNormalsCandidate[] | undefined;
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+
+    return sharedPull(
+      this.normalsStationsInFlight,
+      cacheKey,
+      async () => {
+        // The box is built around the rounded coordinate, so the entry is a function of its key.
+        const response = await this.client.post<unknown>(
+          '/MultiStnData',
+          {
+            bbox: buildNormalsBbox(Number(lat2), Number(lon2)),
+            date: ACIS_NORMALS_PROBE_DATE,
+            elems: ACIS_NORMALS_ELEMS,
+            meta: 'name,sids,ll,elev'
+          },
+          { timeout: this.normalsTimeoutMs }
+        );
+        // Live probe 2026-12-04: an empty box answers {"data":[]} (none-here); an `error` body is a fault.
+        const stations = parseNormalsStationList(response.data);
+        logger.info('Resolved ACIS normals stations', {
+          ...redactCoordinatesForLogging(latitude, longitude),
+          count: stations.length
+        });
+        if (CacheConfig.enabled) {
+          this.cache.set(cacheKey, stations, CacheConfig.ttl.normals);
+        }
+        return stations;
+      },
+      () => {
+        throw new Error('ACIS request timed out');
+      }
+    );
+  }
+
+  /**
+   * One station's whole 366-slot normals table (leap-year calendar). The caller slices the date
+   * at read time (G6).
+   *
+   * @throws {Error} Fixed text on any failure; never cached, never retried.
+   */
+  async getNormalsTable(stationId: string): Promise<AcisNormalsTable> {
+    const cacheKey = Cache.generateKey('acis-normals-table', stationId);
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as AcisNormalsTable | undefined;
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+
+    return sharedPull(
+      this.normalsTableInFlight,
+      cacheKey,
+      async () => {
+        const response = await this.client.post<unknown>(
+          '/StnData',
+          {
+            sid: stationId,
+            sdate: `${ACIS_NORMALS_YEAR}-01-01`,
+            edate: `${ACIS_NORMALS_YEAR}-12-31`,
+            elems: ACIS_NORMALS_ELEMS
+          },
+          { timeout: this.normalsTimeoutMs }
+        );
+        const table = parseNormalsTable(response.data);
+        logger.info('Fetched ACIS normals table', { station: stationId });
+        if (CacheConfig.enabled) {
+          this.cache.set(cacheKey, table, CacheConfig.ttl.normals);
+        }
+        return table;
+      },
+      () => {
+        throw new Error('ACIS request timed out');
+      }
+    );
+  }
+
+  /**
    * Handle API errors. ACIS has no service literal in `ApiError` (it is not
    * one of the project's original data sources), so errors are surfaced as
    * plain `Error`s — this is fine because records are garnish: every caller
@@ -341,14 +453,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** The string elements of a `sids` value, or an empty list when it is not an array. */
 function readSids(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((sid): sid is string => typeof sid === 'string') : [];
-}
-
-/** Pick the preferred sid to query `/StnData` with: a threaded id if present, else the first. */
-function pickStationId(sids: string[]): string | undefined {
-  if (sids.length === 0) {
-    return undefined;
-  }
-  return sids.find(isThreadedSid) ?? sids[0];
 }
 
 /**
