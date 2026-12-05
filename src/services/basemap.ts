@@ -7,9 +7,9 @@
  * `docs/plans/composited-imagery-implementation-plan.md` ("Findings that shape the
  * graph") for why this shape:
  *
- *   - **GIBS tile matrix sets are layer-specific.** `src/services/gibs.ts`
- *     hardcodes `GoogleMapsCompatible_Level7` for the GeoColor satellite
- *     layer, but that constant does not apply here — a wrong matrix set
+ *   - **GIBS tile matrix sets are layer-specific.** The satellite rows in
+ *     `src/services/gibs.ts` carry their own (Level7 for GOES GeoColor, Level6
+ *     for Himawari-9), and neither applies here — a wrong matrix set
  *     returns HTTP 400 `InvalidParameterValue TILEMATRIXSET` (verified
  *     live). `OSM_Land_Water_Map` uses `GoogleMapsCompatible_Level9`;
  *     `Reference_Features_15m` uses `GoogleMapsCompatible_Level13`. Each
@@ -37,10 +37,12 @@
  *     overlay, and the result carries the drop cause (G194). This service
  *     never logs a drop; the handler does, once the map is actually served.
  *
- *   - **GOES GeoColor is a third layer family** (`SATELLITE_LAYERS`, in `gibs.ts`): matrix set
- *     `GoogleMapsCompatible_Level7` (zoom 0-7, so the window's tile zoom `z + 1`
- *     must be <= 7), 256px tiles with source alpha kept (off-disk is transparent;
- *     never flattened). It is live imagery, so its tiles are cached at
+ *   - **Satellite layers are a third layer family** (`SATELLITE_LAYERS`, in `gibs.ts`):
+ *     each row carries its own matrix set and `maxZoom` (GOES GeoColor
+ *     `GoogleMapsCompatible_Level7`, zoom 0-7; Himawari-9 Band 13
+ *     `GoogleMapsCompatible_Level6`, zoom 0-6), so the window's tile zoom `z + 1`
+ *     must be <= the row's `maxZoom`. 256px tiles with source alpha kept (off-disk
+ *     is transparent; never flattened). It is live imagery, so its tiles are cached at
  *     `CacheConfig.ttl.satelliteTiles` (10 min), not the near-static base-map TTL.
  *
  * Raw tile buffers are cached individually, keyed `layer/z/y/x`. Base-map and
@@ -399,10 +401,11 @@ export class BasemapService {
   }
 
   /**
-   * Fetch a GOES GeoColor window and the coastline/border outline layer for the
-   * same `size`×`size` window (zoom-`z` pixel space, tile zoom `z + 1`). Source
+   * Fetch a satellite window (GOES GeoColor or Himawari-9 infrared) and the
+   * coastline/border outline layer for the same `size`×`size` window (zoom-`z`
+   * pixel space, tile zoom `z + 1`, at most the layer's `maxZoom`). Source
    * alpha is kept on both images — no flatten, no blend; the caller composes.
-   * Any GeoColor tile failure rejects the whole call. The outline layer follows
+   * Any satellite tile failure rejects the whole call. The outline layer follows
    * the radar drop rule (`fetchOutlineWindow`): an upstream failure gives
    * `features: null` with `outlineDropCause`; any other outline failure gives
    * `features: null` with `outlineError` and does not reject, so the caller can
@@ -417,7 +420,7 @@ export class BasemapService {
   ): Promise<SatelliteWindow> {
     const tileZ = z + 1;
     if (tileZ > layer.maxZoom) {
-      throw new Error('GOES GeoColor tile zoom out of range');
+      throw new Error(`Satellite tile zoom out of range (${layer.name})`);
     }
     const window = planTileWindow(gx0, gy0, size, BASE_TILE_PIXELS, z);
 

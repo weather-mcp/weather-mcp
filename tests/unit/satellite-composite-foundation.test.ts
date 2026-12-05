@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CacheConfig } from '../../src/config/cache.js';
-import { satelliteFor, SATELLITE_TILE_ZOOM } from '../../src/services/gibs.js';
+import { SATELLITE_TILE_ZOOM } from '../../src/services/gibs.js';
 import {
   PNG,
   hasImageryAround,
@@ -41,14 +41,9 @@ describe('CacheConfig.ttl.satelliteTiles', () => {
   });
 });
 
+// The satellite pick (nearest sub-point, GOES-East / GOES-West / Himawari-9) is tested in
+// tests/unit/gibs-satellite-pick.test.ts. The former -115 split moved by design.
 describe('satelliteFor', () => {
-  it('splits at -115 with the boundary on West', () => {
-    expect(satelliteFor(-115)).toBe('GOES-West');
-    expect(satelliteFor(-114.999)).toBe('GOES-East');
-    expect(satelliteFor(-180)).toBe('GOES-West');
-    expect(satelliteFor(179.9)).toBe('GOES-East');
-    expect(satelliteFor(0)).toBe('GOES-East');
-  });
   it('exports the tile zoom', () => {
     expect(SATELLITE_TILE_ZOOM).toBe(5);
   });

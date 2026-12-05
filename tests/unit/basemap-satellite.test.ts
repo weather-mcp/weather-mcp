@@ -278,7 +278,65 @@ describe('BasemapService.getSatelliteWindow', () => {
     route(layer.name, solid(OPAQUE_GREEN));
     await expect(
       new BasemapService().getSatelliteWindow(layer, 7, 0, 0, 512)
-    ).rejects.toThrow('GOES GeoColor tile zoom out of range');
+    ).rejects.toThrow('Satellite tile zoom out of range (GOES-East_ABI_GeoColor)');
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('BasemapService.getSatelliteWindow (Himawari-9)', () => {
+  const HIMAWARI = 'Himawari_AHI_Band13_Clean_Infrared';
+  const HIMAWARI_SET = 'GoogleMapsCompatible_Level6';
+
+  beforeEach(() => {
+    mockGet.mockReset();
+    mutableCache().enabled = true;
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  afterAll(() => {
+    mutableCache().enabled = savedEnabled;
+  });
+
+  it('declares the Himawari-9 Band 13 layer on Level6 (max zoom 6), volatile and required', () => {
+    const layer = SATELLITE_LAYERS['Himawari-9'];
+    expect(layer).toEqual({ name: HIMAWARI, matrixSet: HIMAWARI_SET, maxZoom: 6, volatile: true });
+  });
+
+  it('requests the Himawari layer at Level6 and features at Level13, y before x, cached at satelliteTiles', async () => {
+    const layer = SATELLITE_LAYERS['Himawari-9'];
+    route(layer.name, solid(OPAQUE_GREEN));
+    const service = new BasemapService();
+    const set = setSpy(service);
+    await service.getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size);
+
+    const urls = mockGet.mock.calls.map(c => c[0] as string);
+    expect(urls).toHaveLength(18);
+    for (const [x, y] of TILES) {
+      expect(urls).toContain(url(HIMAWARI, HIMAWARI_SET, x, y));
+      expect(urls).toContain(url(FEATURES, FEATURES_SET, x, y));
+    }
+    expect(urls.some(u => u.includes('Level7'))).toBe(false);
+
+    const ttlFor = (name: string): unknown[] =>
+      set.mock.calls.filter(c => (c[0] as string).startsWith(`${name}/`)).map(c => c[2]);
+    expect(ttlFor(HIMAWARI)).toHaveLength(9);
+    expect(new Set(ttlFor(HIMAWARI))).toEqual(new Set([CacheConfig.ttl.satelliteTiles]));
+    expect(new Set(ttlFor(FEATURES))).toEqual(new Set([CacheConfig.ttl.basemapTiles]));
+  });
+
+  it('accepts tile zoom 6 (z = 5) and rejects tile zoom 7 (z = 6) with the layer named, no request', async () => {
+    const layer = SATELLITE_LAYERS['Himawari-9'];
+    route(layer.name, solid(OPAQUE_GREEN));
+    const out = await new BasemapService().getSatelliteWindow(layer, 5, 0, 0, 512);
+    expect(out.satellite.width).toBe(512);
+    expect(mockGet.mock.calls.map(c => c[0] as string).every(u => !u.includes(`/${HIMAWARI}/`) || u.includes(`/${HIMAWARI_SET}/6/`))).toBe(true);
+
+    mockGet.mockReset();
+    route(layer.name, solid(OPAQUE_GREEN));
+    await expect(
+      new BasemapService().getSatelliteWindow(layer, 6, 0, 0, 512)
+    ).rejects.toThrow('Satellite tile zoom out of range (Himawari_AHI_Band13_Clean_Infrared)');
     expect(mockGet).not.toHaveBeenCalled();
   });
 });
