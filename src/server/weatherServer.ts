@@ -1026,7 +1026,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_historical_weather':
             return await withAnalytics('get_historical_weather', async () =>
-              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService)
+              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService)
             );
 
           case 'get_weather_summary':

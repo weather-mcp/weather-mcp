@@ -23,6 +23,8 @@ import { ApiConstants, FormatConstants, DisplayThresholds } from '../config/disp
 import { isInUS } from '../utils/geography.js';
 import type { SpcService } from '../services/spc.js';
 import { resolveStormReportsSection } from './stormReportsSection.js';
+import type { AcisService } from '../services/acis.js';
+import { resolveObservedDaysSection } from './observedDaysSection.js';
 import { formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -83,9 +85,11 @@ export async function handleGetHistoricalWeather(
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
   geocodingService: GeocodingService,
-  // Sixth and trailing: only the get_historical_weather dispatch passes it, so
-  // every other caller gets no storm-report section by construction (G93).
-  spcService?: SpcService
+  // Sixth and seventh, trailing: only the get_historical_weather dispatch passes
+  // them, so every other caller gets no storm-report or observed-days section by
+  // construction (G93).
+  spcService?: SpcService,
+  acisService?: AcisService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // A refused date costs no lookup and a geocoder failure cannot hide it: every
   // date refusal (format, calendar, floor, order, future, span) runs on the raw
@@ -124,6 +128,20 @@ export async function handleGetHistoricalWeather(
   const stormSection = spcService
     ? resolveStormReportsSection(
         spcService,
+        latitude,
+        longitude,
+        start_date.split('T')[0],
+        end_date.split('T')[0],
+        resolved.country_code,
+        prefs
+      )
+    : Promise.resolve('');
+
+  // The RCC ACIS observed station-days section starts beside it, on the same terms:
+  // never rejects, appended to a successful result only. No acisService, no section.
+  const observedSection = acisService
+    ? resolveObservedDaysSection(
+        acisService,
         latitude,
         longitude,
         start_date.split('T')[0],
@@ -442,6 +460,10 @@ export async function handleGetHistoricalWeather(
   const section = await stormSection;
   if (section && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += section;
+  }
+  const observed = await observedSection;
+  if (observed && result.content.length > 0 && result.content[0]?.type === 'text') {
+    result.content[0].text += observed;
   }
   return result;
 }
