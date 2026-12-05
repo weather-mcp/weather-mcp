@@ -131,6 +131,7 @@ src/
 │   ├── criticalAlert.ts     # Life-threatening-alert gate, selection, banner copy (pure)
 │   ├── nwsJurisdiction.ts   # NWS alert-authority country codes: code-alone and code-plus-territory-box sets; isNwsOfficeCandidate,
 │   │                        #   the deliberately wide pre-filter behind the discussion's "outside the area" sentence (pure)
+│   ├── cpcOutlook.ts        # CPC 6-10 / 8-14 day outlooks: window and variable tables, the CONUS / Alaska / Aleutians / Hawaii domain boxes (the jurisdiction's own extent; both ±180 spellings), 2 dp point-query params, layer parse by field name (error body, non-array features, > 16 features and a non-empty list with no usable feature refuse; highest prob wins, first on a tie) (pure)
 │   ├── spcOutlook.ts        # SPC categorical outlook: envelope parse, max-DN category at a point (label table, holes),
 │   │                        #   VALID_ISO / compact-UTC window, range test, line format; domain superset box (pure)
 │   ├── stormReports.ts      # SPC storm reports: one day file parsed by section header name (tornado / wind / hail), row cap returns no reports + trim flag (G8),
