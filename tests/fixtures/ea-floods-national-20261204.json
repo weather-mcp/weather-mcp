@@ -1,0 +1,388 @@
+{ 
+  "@context" : "http://environment.data.gov.uk/flood-monitoring/meta/context.jsonld" ,
+  "meta" : { 
+    "publisher" : "Environment Agency" ,
+    "licence" : "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" ,
+    "documentation" : "http://environment.data.gov.uk/flood-monitoring/doc/reference" ,
+    "version" : "0.9" ,
+    "comment" : "Status: Beta service" ,
+    "hasFormat" : [ "http://environment.data.gov.uk/flood-monitoring/id/floods.csv", "http://environment.data.gov.uk/flood-monitoring/id/floods.rdf", "http://environment.data.gov.uk/flood-monitoring/id/floods.ttl", "http://environment.data.gov.uk/flood-monitoring/id/floods.html" ]
+  }
+   ,
+  "items" : [ { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/112WAFTUBA" ,
+    "description" : "Upper Bristol Avon area" ,
+    "eaAreaName" : "Wessex" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTUBA" ,
+      "county" : "Gloucestershire, South Gloucestershire, Wiltshire" ,
+      "notation" : "112WAFTUBA" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTUBA/polygon" ,
+      "riverOrSea" : "Bristol River Avon"
+    }
+     ,
+    "floodAreaID" : "112WAFTUBA" ,
+    "isTidal" : false ,
+    "message" : "High river levels may lead to flooding today (04/12/26). Areas most at risk include low lying areas in Tetbury, Badminton, Brook End at Luckington, Corsham, Lacock and the road at Reybridge. We are closely monitoring the situation and will issue further alerts and warnings if required. Please avoid using low lying footpaths and any bridges near local watercourses. This message will be updated by 09:30AM on 05 December 2026 or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T09:07:00" ,
+    "timeRaised" : "2026-12-04T09:07:30" ,
+    "timeSeverityChanged" : "2026-11-28T20:56:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/111WAFSTOU" ,
+    "description" : "Upper Stour and tributaries" ,
+    "eaAreaName" : "Wessex" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/111WAFSTOU" ,
+      "county" : "Dorset Council, Somerset, Wiltshire" ,
+      "notation" : "111WAFSTOU" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/111WAFSTOU/polygon" ,
+      "riverOrSea" : "River Stour, River Lodden, River Shreen"
+    }
+     ,
+    "floodAreaID" : "111WAFSTOU" ,
+    "isTidal" : false ,
+    "message" : "There is no longer a threat of flooding.\nWeather conditions are expected to improve and no further flooding is expected.  \nWe will continue to monitor the situation and will issue further alerts or warnings if necessary.  \nContinue to take care on waterside roads and footpaths and don't put yourself in unnecessary danger.  \n" ,
+    "severity" : "Warning no longer in force" ,
+    "severityLevel" : 4 ,
+    "timeMessageChanged" : "2026-12-04T10:28:00" ,
+    "timeRaised" : "2026-12-04T10:28:53" ,
+    "timeSeverityChanged" : "2026-12-04T10:28:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/111WAFFROL" ,
+    "description" : "Lower Frome and tributaries" ,
+    "eaAreaName" : "Wessex" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/111WAFFROL" ,
+      "county" : "Dorset Council" ,
+      "notation" : "111WAFFROL" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/111WAFFROL/polygon" ,
+      "riverOrSea" : "River Frome"
+    }
+     ,
+    "floodAreaID" : "111WAFFROL" ,
+    "isTidal" : false ,
+    "message" : "There is no longer a threat of flooding.\nWeather conditions are expected to improve and no further flooding is expected.  \nWe will continue to monitor the situation and will issue further alerts or warnings if necessary.  \nContinue to take care on waterside roads and footpaths and don't put yourself in unnecessary danger.  \n" ,
+    "severity" : "Warning no longer in force" ,
+    "severityLevel" : 4 ,
+    "timeMessageChanged" : "2026-12-04T16:03:00" ,
+    "timeRaised" : "2026-12-04T16:03:55" ,
+    "timeSeverityChanged" : "2026-12-04T16:03:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/111WAFSTOM" ,
+    "description" : "Middle Stour and tributaries" ,
+    "eaAreaName" : "Wessex" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/111WAFSTOM" ,
+      "county" : "Dorset Council" ,
+      "notation" : "111WAFSTOM" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/111WAFSTOM/polygon" ,
+      "riverOrSea" : "River Stour, River Lodden"
+    }
+     ,
+    "floodAreaID" : "111WAFSTOM" ,
+    "isTidal" : false ,
+    "message" : "There is no longer a threat of flooding.\nWeather conditions are expected to improve and no further flooding is expected.  \nWe will continue to monitor the situation and will issue further alerts or warnings if necessary.  \nContinue to take care on waterside roads and footpaths and don't put yourself in unnecessary danger.  \n" ,
+    "severity" : "Warning no longer in force" ,
+    "severityLevel" : 4 ,
+    "timeMessageChanged" : "2026-12-04T16:07:00" ,
+    "timeRaised" : "2026-12-04T16:07:29" ,
+    "timeSeverityChanged" : "2026-12-04T16:07:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/114WAFT1W10A00" ,
+    "description" : "Upper River Tamar" ,
+    "eaAreaName" : "Devon, Cornwall and the Isles of Scilly" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/114WAFT1W10A00" ,
+      "county" : "Cornwall, Devon" ,
+      "notation" : "114WAFT1W10A00" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/114WAFT1W10A00/polygon" ,
+      "riverOrSea" : "River Tamar, River Strat, River Neet, River Ottery, River Kensey"
+    }
+     ,
+    "floodAreaID" : "114WAFT1W10A00" ,
+    "isTidal" : false ,
+    "message" : "There is no longer a threat of flooding.\nWeather conditions are expected to improve and no further flooding is expected.  \nWe will continue to monitor the situation and will issue further alerts or warnings if necessary.  \nContinue to take care on waterside roads and footpaths and don't put yourself in unnecessary danger.  \n" ,
+    "severity" : "Warning no longer in force" ,
+    "severityLevel" : 4 ,
+    "timeMessageChanged" : "2026-12-04T09:20:00" ,
+    "timeRaised" : "2026-12-04T09:20:55" ,
+    "timeSeverityChanged" : "2026-12-04T09:20:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/061WAF29Chertsey" ,
+    "description" : "Chertsey Bourne" ,
+    "eaAreaName" : "Thames" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/061WAF29Chertsey" ,
+      "county" : "Bracknell Forest, Surrey, Windsor and Maidenhead" ,
+      "notation" : "061WAF29Chertsey" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/061WAF29Chertsey/polygon" ,
+      "riverOrSea" : "Chertsey Bourne, The Moat, Moat"
+    }
+     ,
+    "floodAreaID" : "061WAF29Chertsey" ,
+    "isTidal" : false ,
+    "message" : "High river levels today may lead to flooding. \n\nFlooding is possible this evening on 04 December 2026 and overnight into tomorrow 05 December 2026.\n\nFlooding of low lying land and roads is possible, especially in the Free Prae Road area of Chertsey. It is forecast to be a mostly dry evening and night. We expect river levels to remain high over the next few days. \n\nWe are closely monitoring rainfall and river levels. \n\nAvoid low lying roads near rivers, which may be flooded. Go to River levels online for updates on current river levels.\n\nThis message will be updated by10:00AM on 05 December 2026 or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T17:33:00" ,
+    "timeRaised" : "2026-12-04T17:33:14" ,
+    "timeSeverityChanged" : "2026-11-30T21:34:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/112WAFTMBA" ,
+    "description" : "Mid Bristol Avon area" ,
+    "eaAreaName" : "Wessex" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTMBA" ,
+      "county" : "Bath and North East Somerset, Wiltshire" ,
+      "notation" : "112WAFTMBA" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTMBA/polygon" ,
+      "riverOrSea" : "Bristol River Avon"
+    }
+     ,
+    "floodAreaID" : "112WAFTMBA" ,
+    "isTidal" : false ,
+    "message" : "High river levels may lead to flooding today (04/12/26). Flooding of roads and low lying land is possible, particularly between Melksham and Bathford. The flood gates at Holt Road may be closed. We are closely monitoring the situation and will issue further alerts and warnings if required. Please avoid using low lying footpaths and any bridges near local watercourses. This message will be updated by 09:30AM on 05 December 2026 or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T09:09:00" ,
+    "timeRaised" : "2026-12-04T09:09:30" ,
+    "timeSeverityChanged" : "2026-11-30T18:05:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/061WAF23ThmsTrbs" ,
+    "description" : "Clanfield Brook for Clanfield Village and the Shill Brook for Bampton" ,
+    "eaAreaName" : "Thames" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/061WAF23ThmsTrbs" ,
+      "county" : "Oxfordshire" ,
+      "notation" : "061WAF23ThmsTrbs" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/061WAF23ThmsTrbs/polygon" ,
+      "riverOrSea" : "Clanfield Brook, Shill Brook"
+    }
+     ,
+    "floodAreaID" : "061WAF23ThmsTrbs" ,
+    "isTidal" : false ,
+    "message" : "High river levels today may lead to flooding. \n\nFlooding is possible from the evening of 04 Dec 2026.\n\nFlooding of low lying land and roads is possible, especially in the Clanfield area. The weather is forecast to be predominantly dry. We expect river levels in the Clanfield Brook to fall over the next few days. River levels in the Shill Brook in Bampton are stable and within banks.\n\nWe are closely monitoring the situation. \n\nAvoid using low lying footpaths and any bridges near local watercourses. \n\nThis message will be updated by 10:00 on 05 Dec 2026 or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T16:40:00" ,
+    "timeRaised" : "2026-12-04T16:40:43" ,
+    "timeSeverityChanged" : "2026-11-28T18:55:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/011WAFDW" ,
+    "description" : "Upper River Derwent, Stonethwaite Beck and Derwent Water" ,
+    "eaAreaName" : "Cumbria and Lancashire" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/011WAFDW" ,
+      "county" : "Cumberland" ,
+      "notation" : "011WAFDW" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/011WAFDW/polygon" ,
+      "riverOrSea" : "Derwent, Stonethwaite Beck"
+    }
+     ,
+    "floodAreaID" : "011WAFDW" ,
+    "isTidal" : false ,
+    "message" : "Derwent Water level is continuing to gradually fall but remains high following recent rainfall. Due to the high levels and standing water a Flood Alert remains in force. Locations most affected will be low lying land and roads near rivers in the Upper Derwent from Seathwaite to Derwent Water. We are closely monitoring the situation but no significant rainfall is expected over the next few days. Take care and avoid walking, cycling or driving through flood water. This message will be updated by 10:00 AM tomorrow, Saturday 5 December 2026, or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T16:37:00" ,
+    "timeRaised" : "2026-12-04T16:37:59" ,
+    "timeSeverityChanged" : "2026-11-30T14:12:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/112WAFTWSS" ,
+    "description" : "West Somerset Streams" ,
+    "eaAreaName" : "Wessex" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTWSS" ,
+      "county" : "Somerset" ,
+      "notation" : "112WAFTWSS" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTWSS/polygon" ,
+      "riverOrSea" : "Horner Water, River Aller, Washford River, Hawkcombe Stream, Monksilver Stream, Doniford Stream"
+    }
+     ,
+    "floodAreaID" : "112WAFTWSS" ,
+    "isTidal" : false ,
+    "message" : "River levels are dropping across West Somerset catchments, but remain just above Flood Alert threshold at the Washford River at Beggearn Huish.\n\nThe next few days are forecast to be predominantly dry, with only misty conditions.\n\nFlooding of roads and low-lying land remains possible, although property flooding is not expected at this time.\n\nWe are monitoring rainfall and river levels closely and staff are out checking rivers for blockages.\n\nPlease remain aware of local water levels and weather conditions, and be careful on low-lying paths near local watercourses.\n\nThis message will be updated by Saturday 05 December at 1PM or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T12:38:00" ,
+    "timeRaised" : "2026-12-04T12:39:00" ,
+    "timeSeverityChanged" : "2026-12-01T21:35:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/114WAFCOBER" ,
+    "description" : "River Cober" ,
+    "eaAreaName" : "Devon, Cornwall and the Isles of Scilly" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/114WAFCOBER" ,
+      "county" : "Cornwall" ,
+      "notation" : "114WAFCOBER" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/114WAFCOBER/polygon" ,
+      "riverOrSea" : "River Cober"
+    }
+     ,
+    "floodAreaID" : "114WAFCOBER" ,
+    "isTidal" : false ,
+    "message" : "There is no longer a threat of flooding.\nWeather conditions are expected to improve and no further flooding is expected.  \nWe will continue to monitor the situation and will issue further alerts or warnings if necessary.  \nContinue to take care on waterside roads and footpaths and don't put yourself in unnecessary danger.  \n" ,
+    "severity" : "Warning no longer in force" ,
+    "severityLevel" : 4 ,
+    "timeMessageChanged" : "2026-12-04T09:20:00" ,
+    "timeRaised" : "2026-12-04T09:20:36" ,
+    "timeSeverityChanged" : "2026-12-04T09:20:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/114WAFT1W01A00" ,
+    "description" : "West Cornwall Rivers" ,
+    "eaAreaName" : "Devon, Cornwall and the Isles of Scilly" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/114WAFT1W01A00" ,
+      "county" : "Cornwall" ,
+      "notation" : "114WAFT1W01A00" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/114WAFT1W01A00/polygon" ,
+      "riverOrSea" : "River Hayle, Perrancoombe Stream, Bolingey Stream, Portreath Stream, Newlyn Coombe River"
+    }
+     ,
+    "floodAreaID" : "114WAFT1W01A00" ,
+    "isTidal" : false ,
+    "message" : "High river levels through Friday may lead to flooding. \n\nFlooding is possible on Friday 4th December. \n \nCatchments are saturated and river levels are high.  Forecast levels may cause flooding to low lying land and roads close to the river throughout Friday.  The main areas of concern are low lying land and roads along the Hayle River. \n\nNo further rain is forecast but river levels remain high, bringing a risk of flooding. \n\nWe are monitoring rainfall and river levels. \n\nTake care and avoid walking, cycling or driving through flood water. Monitor local water levels and weather conditions. \n\nThis message will be updated by 11:00AM on Saturday 5th December or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T09:40:00" ,
+    "timeRaised" : "2026-12-04T09:40:32" ,
+    "timeSeverityChanged" : "2026-12-04T09:40:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/113WABTW15" ,
+    "description" : "South Devon Rivers" ,
+    "eaAreaName" : "Devon, Cornwall and the Isles of Scilly" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/113WABTW15" ,
+      "county" : "Devon" ,
+      "notation" : "113WABTW15" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/113WABTW15/polygon" ,
+      "riverOrSea" : "River Avon, River Erme, River Harbourne"
+    }
+     ,
+    "floodAreaID" : "113WABTW15" ,
+    "isTidal" : false ,
+    "message" : "There is no longer a threat of flooding, though standing water and debris may still remain.\nWeather conditions are expected to improve and no further flooding is expected.  \nWe will continue to monitor the situation and will issue further alerts or warnings if necessary.  \nContinue to take care on waterside roads and footpaths and don't put yourself in unnecessary danger.  \n" ,
+    "severity" : "Warning no longer in force" ,
+    "severityLevel" : 4 ,
+    "timeMessageChanged" : "2026-12-04T09:38:00" ,
+    "timeRaised" : "2026-12-04T09:38:38" ,
+    "timeSeverityChanged" : "2026-12-04T09:38:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/111WAFPURB" ,
+    "description" : "Purbeck Rivers and Streams" ,
+    "eaAreaName" : "Wessex" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/111WAFPURB" ,
+      "county" : "Dorset Council" ,
+      "notation" : "111WAFPURB" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/111WAFPURB/polygon" ,
+      "riverOrSea" : "Swan Brook, Corfe Stream"
+    }
+     ,
+    "floodAreaID" : "111WAFPURB" ,
+    "isTidal" : false ,
+    "message" : "There is no longer a threat of flooding.\nWeather conditions are expected to improve and no further flooding is expected.  \nWe will continue to monitor the situation and will issue further alerts or warnings if necessary.  \nContinue to take care on waterside roads and footpaths and don't put yourself in unnecessary danger.  \n" ,
+    "severity" : "Warning no longer in force" ,
+    "severityLevel" : 4 ,
+    "timeMessageChanged" : "2026-12-04T10:30:00" ,
+    "timeRaised" : "2026-12-04T10:30:52" ,
+    "timeSeverityChanged" : "2026-12-04T10:30:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/011FWFNC6KC" ,
+    "description" : "Keswick Campsite" ,
+    "eaAreaName" : "Cumbria and Lancashire" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/011FWFNC6KC" ,
+      "county" : "Cumberland" ,
+      "notation" : "011FWFNC6KC" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/011FWFNC6KC/polygon" ,
+      "riverOrSea" : "Derwentwater"
+    }
+     ,
+    "floodAreaID" : "011FWFNC6KC" ,
+    "isTidal" : false ,
+    "message" : "There is no longer a threat of flooding.\nWeather conditions are expected to improve and no further flooding is expected.  \nWe will continue to monitor the situation and will issue further alerts or warnings if necessary.  \nContinue to take care on waterside roads and footpaths and don't put yourself in unnecessary danger.  \n" ,
+    "severity" : "Warning no longer in force" ,
+    "severityLevel" : 4 ,
+    "timeMessageChanged" : "2026-12-04T09:34:00" ,
+    "timeRaised" : "2026-12-04T09:34:52" ,
+    "timeSeverityChanged" : "2026-12-04T09:34:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/011WAFBR" ,
+    "description" : "Rivers Brathay, Rothay and Winster" ,
+    "eaAreaName" : "Cumbria and Lancashire" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/011WAFBR" ,
+      "county" : "Westmorland and Furness" ,
+      "notation" : "011WAFBR" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/011WAFBR/polygon" ,
+      "riverOrSea" : "River Brathay, River Rothay, River Winster"
+    }
+     ,
+    "floodAreaID" : "011WAFBR" ,
+    "isTidal" : false ,
+    "message" : "Windermere Lake level is continuing to gradually fall but remains high following recent rainfall. Due to the high levels and standing water a Flood Alert remains in force.  Windermere Lake level will continue to recede over the coming days with no significant further rain expected. Locations most affected will be the rivers Brathay, Rothay, Winster and other watercourses from Grasmere to Grange-over-Sands, including low lying areas around Ambleside, Skelwith Bridge, Windermere, Hawkshead, Newby Bridge, Backbarrow, Cark and Cartmel. We continue to closely monitor the situation. Take care and avoid walking, cycling or driving through flood water. This message will be updated by 10:00 AM tomorrow, Saturday 5 December 2026, or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T16:37:00" ,
+    "timeRaised" : "2026-12-04T16:37:02" ,
+    "timeSeverityChanged" : "2026-11-30T10:27:00"
+  }
+  , { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/113WAFTW04" ,
+    "description" : "Barnstaple, Braunton, Ilfracombe and Combe Martin area" ,
+    "eaAreaName" : "Devon, Cornwall and the Isles of Scilly" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/113WAFTW04" ,
+      "county" : "Devon" ,
+      "notation" : "113WAFTW04" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/113WAFTW04/polygon" ,
+      "riverOrSea" : "River Caen, Bradiford Water, River Yeo"
+    }
+     ,
+    "floodAreaID" : "113WAFTW04" ,
+    "isTidal" : false ,
+    "message" : "There is no longer a threat of flooding, though standing water and debris may still remain.\nWeather conditions are expected to improve and no further flooding is expected.  \nWe will continue to monitor the situation and will issue further alerts or warnings if necessary.  \nContinue to take care on waterside roads and footpaths and don't put yourself in unnecessary danger.  \n" ,
+    "severity" : "Warning no longer in force" ,
+    "severityLevel" : 4 ,
+    "timeMessageChanged" : "2026-12-04T09:39:00" ,
+    "timeRaised" : "2026-12-04T09:39:03" ,
+    "timeSeverityChanged" : "2026-12-04T09:39:00"
+  }
+   ]
+}
+

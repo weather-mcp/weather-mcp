@@ -1,0 +1,48 @@
+{ 
+  "@context" : "http://environment.data.gov.uk/flood-monitoring/meta/context.jsonld" ,
+  "meta" : { 
+    "publisher" : "Environment Agency" ,
+    "licence" : "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" ,
+    "documentation" : "http://environment.data.gov.uk/flood-monitoring/doc/reference" ,
+    "version" : "0.9" ,
+    "comment" : "Status: Beta service" ,
+    "hasFormat" : [ "http://environment.data.gov.uk/flood-monitoring/id/floods.csv?lat=51.75&long=-1.26&dist=20", "http://environment.data.gov.uk/flood-monitoring/id/floods.rdf?lat=51.75&long=-1.26&dist=20", "http://environment.data.gov.uk/flood-monitoring/id/floods.ttl?lat=51.75&long=-1.26&dist=20", "http://environment.data.gov.uk/flood-monitoring/id/floods.html?lat=51.75&long=-1.26&dist=20" ]
+  }
+   ,
+  "items" : [ { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/061WAF23ThmsTrbs" ,
+    "description" : "Clanfield Brook for Clanfield Village and the Shill Brook for Bampton" ,
+    "eaAreaName" : "Thames" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/061WAF23ThmsTrbs" ,
+      "county" : "Oxfordshire" ,
+      "envelope" : { 
+        "lowerCorner" : { 
+          "lx" : 422310.00009999983 ,
+          "ly" : 200704.99799999967
+        }
+         ,
+        "upperCorner" : { 
+          "ux" : 433667.9654000001 ,
+          "uy" : 211035.02009999938
+        }
+      }
+       ,
+      "notation" : "061WAF23ThmsTrbs" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/061WAF23ThmsTrbs/polygon" ,
+      "riverOrSea" : "Clanfield Brook, Shill Brook"
+    }
+     ,
+    "floodAreaID" : "061WAF23ThmsTrbs" ,
+    "isTidal" : false ,
+    "message" : "High river levels today may lead to flooding. \n\nFlooding is possible from the evening of 04 Dec 2026.\n\nFlooding of low lying land and roads is possible, especially in the Clanfield area. The weather is forecast to be predominantly dry. We expect river levels in the Clanfield Brook to fall over the next few days. River levels in the Shill Brook in Bampton are stable and within banks.\n\nWe are closely monitoring the situation. \n\nAvoid using low lying footpaths and any bridges near local watercourses. \n\nThis message will be updated by 10:00 on 05 Dec 2026 or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T16:40:00" ,
+    "timeRaised" : "2026-12-04T16:40:43" ,
+    "timeSeverityChanged" : "2026-11-28T18:55:00"
+  }
+   ]
+}
+

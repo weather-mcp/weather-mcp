@@ -12,6 +12,7 @@ import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES 
 import { formatInTimezone, formatObservationAge, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { calculateDistance } from '../utils/distance.js';
 import { displayValue } from '../utils/displayBanding.js';
+import { EA_ATTRIBUTION } from '../utils/eaFloodWarnings.js';
 import { isInUS, isInGreatBritain, isInCanadaGaugeBox } from '../utils/geography.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { cubicMetersPerSecondToCubicFeetPerSecond } from '../utils/units.js';
@@ -623,19 +624,6 @@ async function formatNOAARiverConditions(
 /** Header line naming the authority behind the Great Britain path. */
 const EA_SOURCE_LINE =
   '**Source:** Environment Agency real-time river level gauges (observed, 15-minute)';
-
-/**
- * The attribution the Open Government Licence requires for this API, quoted
- * **exactly** as the Environment Agency publishes it at
- * `environment.data.gov.uk/flood-monitoring/doc/reference` (fetched
- * 2026-09-02): "If you make use of this data please acknowledge this with the
- * following attribution statement".
- *
- * A licence-mandated string is not ours to reword, reflow, or capitalise
- * differently. Copy it, do not retype it.
- */
-const EA_ATTRIBUTION =
-  'this uses Environment Agency flood and river level data from the real-time data API (Beta)';
 
 /**
  * How many gauges get their published typical range fetched, regardless of

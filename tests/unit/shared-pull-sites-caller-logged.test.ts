@@ -159,6 +159,14 @@ const SITES: Site[] = [
     call: s => (s as MetnoService).getForecast(59.9139, 10.7522, 'Europe/Oslo'),
     reply: () => ({ status: 200, data: metnoBody(), headers: { 'last-modified': 'Fri, 11 Sep 2026 00:00:00 GMT' } }),
     operation: 'forecast'
+  },
+  {
+    name: 'environmentAgency getFloodWarnings',
+    message: 'Environment Agency flood-monitoring request timed out',
+    make: () => new EnvironmentAgencyService(),
+    call: s => (s as EnvironmentAgencyService).getFloodWarnings(51.638, -2.159),
+    reply: () => ok(fixture('ea-floods-tetbury-20261204.json')),
+    operation: 'getFloodWarnings'
   }
 ];
 
@@ -229,6 +237,7 @@ describe.each(SITES)('$name', site => {
     mockGet.mockRejectedValue(timeoutRejection());
     const reference = await captureFailure(() => site.call(site.make()));
     expect(reference.message).toBe(site.message);
+    if (site.operation === 'getFloodWarnings') expect(reference.logged).toBe(true);
     expect(reference.warn.length + reference.error.length).toBeGreaterThan(0);
     if (site.operation !== undefined) {
       expect(JSON.stringify([...reference.warn, ...reference.error])).toContain(
@@ -279,6 +288,7 @@ describe.each(SITES)('$name', site => {
     const err = (firstResult as { e: Error }).e;
     expect(err.constructor).toBe(reference.ctor);
     expect(err.message).toBe(reference.message);
+    if (site.operation === 'getFloodWarnings') expect(reference.logged).toBe(true);
     expect(wasLogged(err)).toBe(reference.logged);
     expect(vi.mocked(logger.warn).mock.calls.map(c => [...c])).toEqual(reference.warn);
     expect(vi.mocked(logger.error).mock.calls.map(c => [...c])).toEqual(reference.error);

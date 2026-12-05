@@ -400,7 +400,11 @@ export const PRESETS = TOOL_PRESETS;
  * get_space_weather's description naming the radio blackout and solar radiation storm scales and
  * the SWPC watches and warnings in effect (plan-swpc-scales-watches): basic 14,651 and standard
  * 23,475 unchanged (neither preset carries the tool), full 37,273 (`all` the same, 80 bytes
- * longer). Budgets unchanged: `full` keeps 727 bytes of headroom under 38,000.
+ * longer). Budgets unchanged: `full` keeps 727 bytes of headroom under 38,000. Re-measured
+ * 2026-12-05 on the built dist with get_alerts' description naming the Environment Agency flood
+ * warnings for points in England (plan-ea-flood-warnings): basic 14,722, standard 23,546, full
+ * 37,344 (`all` the same), each 71 bytes longer. Budgets unchanged: `basic` keeps 278 bytes of
+ * headroom under 15,000 and `full` keeps 656 under 38,000.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
