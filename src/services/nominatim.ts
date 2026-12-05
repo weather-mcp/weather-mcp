@@ -57,6 +57,14 @@ const NOMINATIM_HELP_LINKS = [
 ];
 
 /**
+ * Observer of a `reverseCountry` lookup's rate-limit queue wait. Called at most once,
+ * synchronously, with the wait (ms, possibly fractional) the shared spacer assigned to this
+ * lookup's request, only when that wait is greater than zero. Never called for a cache hit,
+ * a joined in-flight pull or a refused wait. A throw is ignored.
+ */
+export type QueueWaitObserver = (waitMs: number) => void;
+
+/**
  * What `handleError` reads: an axios error, or the spacer's spent-budget rejection (a plain `Error`
  * with code `ECONNABORTED` and no response).
  */
@@ -233,13 +241,20 @@ export class NominatimService {
    * apart.
    * @private
    */
-  private async enforceRateLimit(): Promise<void> {
+  private async enforceRateLimit(onQueueWait?: QueueWaitObserver): Promise<void> {
     await this.spacer.reserve((waitMs) => {
       logger.info('Rate limiting: waiting before next request', {
         service: 'Nominatim',
         // The spacer's monotonic clock reads fractional ms; log whole ms.
         waitTimeMs: Math.round(waitMs)
       });
+      // A caller's timing hint: it may never break the reservation (a throw here would
+      // escape `reserve` after the slot is written). The raw wait is passed, not the log value.
+      try {
+        onQueueWait?.(waitMs);
+      } catch {
+        // ignored
+      }
     });
   }
 
@@ -255,10 +270,17 @@ export class NominatimService {
    *
    * @param latitude - Latitude
    * @param longitude - Longitude
+   * @param onQueueWait - Optional observer of this lookup's rate-limit queue wait; see
+   *   `QueueWaitObserver`. A caller that joins another caller's in-flight pull for the
+   *   same point has its observer dropped.
    * @returns Lowercased ISO 3166-1 alpha-2 country code, or `null` if the
    *   point has no resolvable country (e.g. open ocean).
    */
-  async reverseCountry(latitude: number, longitude: number): Promise<string | null> {
+  async reverseCountry(
+    latitude: number,
+    longitude: number,
+    onQueueWait?: QueueWaitObserver
+  ): Promise<string | null> {
     // One point, rounded to 4 dp (~11 m), is the cache key, the single-flight key and the
     // request, so the answer stored under a key is the answer for that key's own point,
     // whoever asked first. `+ 0` folds -0 into 0: one key and one request value per point.
@@ -280,7 +302,7 @@ export class NominatimService {
     return sharedPull(
       this.reverseInFlight,
       cacheKey,
-      () => Promise.resolve().then(() => this.fetchReverseCountry(lat, lon, cacheKey)),
+      () => Promise.resolve().then(() => this.fetchReverseCountry(lat, lon, cacheKey, onQueueWait)),
       () => {
         // handleError's ECONNABORTED answer; a timeout logs nothing.
         throw new ServiceUnavailableError('Nominatim', budgetTimeoutError());
@@ -296,10 +318,11 @@ export class NominatimService {
   private async fetchReverseCountry(
     latitude: number,
     longitude: number,
-    cacheKey: string
+    cacheKey: string,
+    onQueueWait?: QueueWaitObserver
   ): Promise<string | null> {
     try {
-      await this.enforceRateLimit();
+      await this.enforceRateLimit(onQueueWait);
     } catch (error) {
       // The spacer refuses a wait the tool budget cannot cover with the seam's spent-budget error
       // (a plain Error, code ECONNABORTED); handleError gives it the ServiceUnavailableError a
