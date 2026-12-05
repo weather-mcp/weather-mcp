@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.4] - 2026-12-05
+
 The National Weather Service refuses some points that this server sends it, for example Midway Atoll, Wake Island and Farallon de Pajaros, with "this point is outside the alert area". Until now, `get_alerts` turned that answer into an error, and `get_weather_summary` showed "alerts (unavailable)". Both read like an outage and invited a retry, when NWS had in fact said it does not cover the point.
 
 ### Changed
@@ -3427,7 +3429,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.4...HEAD
+[1.69.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...v1.69.4
 [1.69.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.2...v1.69.3
 [1.69.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...v1.69.2
 [1.69.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...v1.69.1
