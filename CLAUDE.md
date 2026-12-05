@@ -158,6 +158,7 @@ src/
 │   ├── timezone.ts          # Local-time formatting, formatObservationAge
 │   ├── timezoneOverrides.ts # Point-override boxes for tz-lookup's date-line defects (AS, Tokelau, St Lawrence Is., Umnak); consulted first by guessTimezoneFromCoords (pure)
 │   ├── normals.ts / records.ts / astronomy.ts        # Climate normals, US records, almanac
+│   ├── acisNormals.ts       # ACIS station normals: MultiStnData station list (by field name, both temperature normals to qualify, cap refuses), nearest within 25 km over the whole list, StnData leap-year table by row date, station line (pure)
 │   ├── modelComparison.ts / ensembleSpread.ts        # Forecast agreement + member spread (pure)
 │   ├── fireWeather.ts / thermalStress.ts             # Fire indices incl. Fosberg; wind chill, frostbite, WBGT; per-day published wind-chill and WBGT picks (`pickDailyPublishedWindChill`, `pickDailyPublishedWbgt` with `NWS_WBGT_MAX_INTERVAL_MS`) (pure)
 │   ├── nwsHeatRisk.ts       # NWS gridpoint HeatRisk (0-4): level at an instant (1-4 only, else null), NWS's own level names and wording, the HeatRisk line (pure)

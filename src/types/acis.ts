@@ -87,3 +87,35 @@ export interface AcisStation {
   name: string;
   porStartYear: number;
 }
+
+/**
+ * One entry of a `/MultiStnData` normals response. `data` is positional by the
+ * request's `elems` order (maxt, mint, pcpn), each a string ("M" when missing).
+ * Every field optional; the parser in `../utils/acisNormals.ts` narrows each.
+ */
+export interface AcisMultiStnNormalsEntry {
+  meta?: {
+    name?: string;
+    sids?: string[];
+    /** [longitude, latitude] */
+    ll?: [number, number];
+    /** Feet */
+    elev?: number;
+  };
+  data?: string[];
+}
+
+export interface AcisMultiStnNormalsResponse {
+  data?: AcisMultiStnNormalsEntry[];
+  error?: string;
+}
+
+/**
+ * A `/StnData` normals response over one leap year: each row is
+ * `[date, maxt, mint, pcpn]`, every value a string.
+ */
+export interface AcisStnDataNormalsResponse {
+  meta?: { name?: string; sids?: string[] };
+  data?: string[][];
+  error?: string;
+}
