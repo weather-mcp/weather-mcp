@@ -159,6 +159,14 @@ const SITES: Site[] = [
     call: s => (s as MetnoService).getForecast(59.9139, 10.7522, 'Europe/Oslo'),
     reply: () => ({ status: 200, data: metnoBody(), headers: { 'last-modified': 'Fri, 11 Sep 2026 00:00:00 GMT' } }),
     operation: 'forecast'
+  },
+  {
+    name: 'environmentAgency getFloodWarnings',
+    message: 'Environment Agency flood-monitoring request timed out',
+    make: () => new EnvironmentAgencyService(),
+    call: s => (s as EnvironmentAgencyService).getFloodWarnings(51.638, -2.159),
+    reply: () => ok(fixture('ea-floods-tetbury-20261204.json')),
+    operation: 'getFloodWarnings'
   }
 ];
 

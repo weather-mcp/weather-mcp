@@ -33,6 +33,8 @@ import {
 import { Cache } from '../../src/utils/cache.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
+import { wasLogged } from '../../src/utils/loggedFailure.js';
+import { parseEaFloods, EaFloodShapeError } from '../../src/utils/eaFloodWarnings.js';
 import type { EAStation, EAStationListResponse } from '../../src/types/environmentAgency.js';
 
 function loadFixture<T>(name: string): T {
@@ -374,6 +376,146 @@ describe('EnvironmentAgencyService', () => {
         c => c[1]?.securityEvent === true
       );
       expect(securityWarnings.length).toBeGreaterThan(0);
+    });
+  });
+
+  // ------------------------------------------------------------------
+  // getFloodWarnings — alerts TTL, parsed projection, fixed refusals
+  // ------------------------------------------------------------------
+  describe('getFloodWarnings', () => {
+    const TETBURY = loadFixture<unknown>('ea-floods-tetbury-20261204.json');
+
+    it('requests /id/floods with lat, long and dist only, rounded to 4 dp', async () => {
+      mockGet.mockImplementation(() => jsonResponse(TETBURY));
+      const service = makeService();
+
+      await service.getFloodWarnings(51.63804, -2.15899);
+
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      const [url, config] = mockGet.mock.calls[0] as [string, { params: Record<string, unknown> }];
+      expect(url).toMatch(/\/id\/floods$/);
+      expect(config.params).toEqual({ lat: 51.638, long: -2.159, dist: 1 });
+    });
+
+    it('resolves the Tetbury fixture to the parsed projection', async () => {
+      mockGet.mockImplementation(() => jsonResponse(TETBURY));
+      const list = await makeService().getFloodWarnings(51.638, -2.159);
+      expect(list).toEqual(parseEaFloods(TETBURY));
+      expect(list.items).toHaveLength(1);
+      expect(list.items[0].floodAreaId).toBe('112WAFTUBA');
+      expect(list.items[0].level).toBe(3);
+    });
+
+    it('serves a second call, and a 5-dp neighbour rounding to the same 4 dp, from one request', async () => {
+      mockGet.mockImplementation(() => jsonResponse(TETBURY));
+      const service = makeService();
+      await service.getFloodWarnings(51.638, -2.159);
+      await service.getFloodWarnings(51.638, -2.159);
+      await service.getFloodWarnings(51.63804, -2.15896);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('collapses two concurrent cold calls onto one request (G185)', async () => {
+      let resolveFn: ((v: unknown) => void) | undefined;
+      mockGet.mockImplementation(() => new Promise(resolve => { resolveFn = resolve; }));
+      const service = makeService();
+      const p1 = service.getFloodWarnings(51.638, -2.159);
+      const p2 = service.getFloodWarnings(51.638, -2.159);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      resolveFn!({ data: TETBURY, status: 200 });
+      const [a, b] = await Promise.all([p1, p2]);
+      expect(a).toEqual(b);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('stores the parsed projection under the key and the alerts TTL', async () => {
+      mockGet.mockImplementation(() => jsonResponse(TETBURY));
+      const service = makeService();
+      const setSpy = vi.spyOn(cacheOf(service), 'set');
+
+      const list = await service.getFloodWarnings(51.638, -2.159);
+
+      const key = Cache.generateKey('ea', 'floods', 51.638, -2.159, 1);
+      expect(key).toBe('ea:floods:51.638:-2.159:1');
+      expect(setSpy).toHaveBeenCalledTimes(1);
+      expect(setSpy).toHaveBeenCalledWith(key, list, CacheConfig.ttl.alerts);
+      expect(JSON.stringify(cacheOf(service).get(key))).not.toContain('polygon');
+    });
+
+    it('refuses a wrong-shaped 200: fixed message, one warn, not cached, logged mark set', async () => {
+      mockGet.mockImplementation(() => jsonResponse({ items: {} }));
+      const service = makeService();
+
+      let thrown: unknown;
+      try {
+        await service.getFloodWarnings(51.638, -2.159);
+      } catch (e) {
+        thrown = e;
+      }
+      expect((thrown as Error).message).toBe('Environment Agency flood warnings response is not usable');
+      expect(wasLogged(thrown)).toBe(true);
+      const refusals = warnSpy.mock.calls.filter(
+        (c: unknown[]) => c[0] === 'Environment Agency flood warnings response not usable'
+      );
+      expect(refusals).toHaveLength(1);
+      expect(refusals[0][1]).toEqual({
+        service: 'EnvironmentAgency',
+        operation: 'getFloodWarnings',
+        securityEvent: true
+      });
+
+      await expect(service.getFloodWarnings(51.638, -2.159)).rejects.toThrow('not usable');
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['timeout', { code: 'ECONNABORTED' }, 'Environment Agency flood-monitoring request timed out'],
+      ['429', { response: { status: 429 } }, 'Environment Agency flood-monitoring rate limit exceeded'],
+      ['500', { response: { status: 500 } }, 'Environment Agency flood-monitoring server error (status 500)'],
+      ['404', { response: { status: 404 } }, 'Environment Agency flood-monitoring returned status 404'],
+      ['ENOTFOUND', { code: 'ENOTFOUND' }, 'Unable to connect to the Environment Agency flood-monitoring API'],
+      [
+        'oversize',
+        { code: 'ERR_BAD_RESPONSE', message: 'maxContentLength size of 4194304 exceeded' },
+        'Environment Agency flood-monitoring response too large'
+      ]
+    ])('transport failure (%s): fixed message, logged mark, no coordinate or host in any log', async (_n, rejection, message) => {
+      mockGet.mockImplementation(() => Promise.reject(rejection));
+      const service = makeService();
+
+      let thrown: unknown;
+      try {
+        await service.getFloodWarnings(51.638, -2.159);
+      } catch (e) {
+        thrown = e;
+      }
+      expect((thrown as Error).message).toBe(message);
+      expect(wasLogged(thrown)).toBe(true);
+      expect(thrown).not.toBeInstanceOf(EaFloodShapeError);
+      const logged = JSON.stringify([...warnSpy.mock.calls, ...errorSpy.mock.calls]);
+      expect(logged).not.toContain('51.6');
+      expect(logged).not.toContain('environment.data.gov.uk');
+      expect((thrown as Error).message).not.toContain('51.6');
+      expect((thrown as Error).message).not.toContain('environment.data.gov.uk');
+    });
+
+    it('warns once about an unreadable entry on the fresh parse, not on the cache hit', async () => {
+      mockGet.mockImplementation(() => jsonResponse({ items: [42] }));
+      const service = makeService();
+
+      const first = await service.getFloodWarnings(51.638, -2.159);
+      expect(first.unreadable).toBe(1);
+      const unreadableWarns = () =>
+        warnSpy.mock.calls.filter((c: unknown[]) => (c[1] as Record<string, unknown> | undefined)?.unreadable !== undefined);
+      expect(unreadableWarns()).toHaveLength(1);
+      expect(unreadableWarns()[0][1]).toEqual({
+        service: 'EnvironmentAgency',
+        operation: 'getFloodWarnings',
+        unreadable: 1
+      });
+
+      await service.getFloodWarnings(51.638, -2.159);
+      expect(unreadableWarns()).toHaveLength(1);
     });
   });
 

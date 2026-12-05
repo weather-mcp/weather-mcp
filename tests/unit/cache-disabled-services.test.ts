@@ -101,6 +101,36 @@ describe('EnvironmentAgencyService', () => {
   });
 });
 
+describe('EnvironmentAgencyService flood warnings', () => {
+  const floods = () => Promise.resolve({ status: 200, data: { items: [] } });
+
+  it('CACHE_ENABLED=false: two getFloodWarnings calls make two requests and retain nothing', async () => {
+    await withCacheEnabled('false');
+    const { EnvironmentAgencyService } = await import('../../src/services/environmentAgency.js');
+    mockGet.mockImplementation(floods);
+    const service = new EnvironmentAgencyService();
+
+    await service.getFloodWarnings(51.638, -2.159);
+    await service.getFloodWarnings(51.638, -2.159);
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(cacheSize(service)).toBe(0);
+  });
+
+  it('control, CACHE_ENABLED=true: the second getFloodWarnings call is served from cache', async () => {
+    await withCacheEnabled('true');
+    const { EnvironmentAgencyService } = await import('../../src/services/environmentAgency.js');
+    mockGet.mockImplementation(floods);
+    const service = new EnvironmentAgencyService();
+
+    await service.getFloodWarnings(51.638, -2.159);
+    await service.getFloodWarnings(51.638, -2.159);
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(cacheSize(service)).toBe(1);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // JMA
 // ---------------------------------------------------------------------------

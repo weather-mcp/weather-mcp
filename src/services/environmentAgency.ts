@@ -45,6 +45,13 @@
  * bulk readings map are cached complete; the `riverName` filter and the
  * per-query selection run at read time in `src/utils/eaGauges.ts`.
  *
+ * **Flood warnings at a point.** `getFloodWarnings` reads `/id/floods?lat&long&dist`, which
+ * answers with the warnings and alerts whose flood-area polygon lies within `dist` km of the
+ * point (EA's own polygon filter; this service never tests containment). Contract, not garnish:
+ * every failure propagates with a fixed message. The entry sits on the `alerts` TTL (5 minutes),
+ * the request carries no `min-severity` so the cached list is unfiltered (G6), and what is cached
+ * is the parsed projection from `parseEaFloods`, never the body (no polygon URLs, no `meta`).
+ *
  * **Errors.** Plain fixed-message `Error`s, never `ApiError`: `ApiServiceName`
  * is a closed union and this is a peripheral service. No message or log
  * argument ever carries a URL or a raw axios error; logs carry `{ status, code }`
@@ -67,6 +74,8 @@ import { logger } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
+import { markLogged } from '../utils/loggedFailure.js';
+import { parseEaFloods, EA_FLOOD_MATCH_DIST_KM, type EaFloodList } from '../utils/eaFloodWarnings.js';
 
 /** Base URL for every flood-monitoring endpoint this service reads. */
 const EA_BASE_URL = 'https://environment.data.gov.uk/flood-monitoring';
@@ -452,6 +461,56 @@ export class EnvironmentAgencyService {
 
       return thresholds;
     }, 'getStationDetail');
+  }
+
+  /**
+   * The flood warnings and alerts whose flood area lies within `EA_FLOOD_MATCH_DIST_KM` of a
+   * point, as the parsed, unfiltered projection (G6: level 4 is dropped at read, not here).
+   *
+   * Coordinates are rounded once to 4 dp; the same numbers go into the request and the key.
+   * No retry. Every rejection has already been logged here, so each is marked (`markLogged`).
+   */
+  async getFloodWarnings(latitude: number, longitude: number): Promise<EaFloodList> {
+    const lat = Math.round(latitude * 1e4) / 1e4;
+    const long = Math.round(longitude * 1e4) / 1e4;
+    const cacheKey = Cache.generateKey('ea', 'floods', lat, long, EA_FLOOD_MATCH_DIST_KM);
+
+    try {
+      return await this.pull(cacheKey, CacheConfig.ttl.alerts, async () => {
+        let response;
+        try {
+          response = await this.client.get<unknown>(`${this.baseUrl}/id/floods`, {
+            params: { lat, long, dist: EA_FLOOD_MATCH_DIST_KM }
+          });
+        } catch (error) {
+          this.failRequest('getFloodWarnings', error);
+        }
+
+        let list: EaFloodList;
+        try {
+          list = parseEaFloods(response.data);
+        } catch {
+          logger.warn('Environment Agency flood warnings response not usable', {
+            service: 'EnvironmentAgency',
+            operation: 'getFloodWarnings',
+            securityEvent: true
+          });
+          throw new Error('Environment Agency flood warnings response is not usable');
+        }
+
+        if (list.unreadable > 0) {
+          logger.warn('Environment Agency flood warnings contained unreadable entries', {
+            service: 'EnvironmentAgency',
+            operation: 'getFloodWarnings',
+            unreadable: list.unreadable
+          });
+        }
+        return list;
+      }, 'getFloodWarnings');
+    } catch (error) {
+      markLogged(error);
+      throw error;
+    }
   }
 }
 
