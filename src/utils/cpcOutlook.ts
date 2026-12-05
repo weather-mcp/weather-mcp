@@ -31,6 +31,10 @@ export const CPC_OUTLOOK_VARIABLES = [
 export type CpcOutlookWindowId = (typeof CPC_OUTLOOK_WINDOWS)[number]['id'];
 export type CpcOutlookVariableId = (typeof CPC_OUTLOOK_VARIABLES)[number]['id'];
 
+/** The four layers of one point, in request and render order: window, then variable. */
+export const CPC_OUTLOOK_LAYERS: readonly { readonly window: CpcOutlookWindowId; readonly variable: CpcOutlookVariableId }[] =
+  CPC_OUTLOOK_WINDOWS.flatMap((w) => CPC_OUTLOOK_VARIABLES.map((v) => ({ window: w.id, variable: v.id })));
+
 export const CPC_OUTLOOK_OUT_FIELDS = 'fcst_date,start_date,end_date,prob,cat';
 
 /** The measured answer is 692 B; 64 KiB is about 95x. */
@@ -52,6 +56,9 @@ interface Box {
   readonly maxLon: number;
 }
 
+/** The Aleutians east of the antimeridian, where an empty answer claims nothing (M5). */
+const CPC_EAST_ALEUTIANS_BOX: Box = { minLat: 51.0, maxLat: 53.1, minLon: 172.0, maxLon: 180.0 };
+
 /**
  * The outlook domain: the contiguous US, Alaska and Hawaii. These boxes back a
  * rendered claim ("equal chances") together with the country, so they are the
@@ -61,7 +68,9 @@ interface Box {
  * Measured 2026-12-05: Adak (51.88, -176.66) answers a category; Attu
  * (52.93, 173.18) answers `[]` on all four layers, as does every probed point
  * on the date line. CPC's domain still names the Aleutians, so the east box
- * keeps them in (an unshaded Aleutian point is equal chances).
+ * keeps them in: a category there renders. An empty answer there claims
+ * nothing (`isInCpcEastAleutians`), because `[]` at every probed point east of
+ * 180 fits polygons clipped at the antimeridian better than equal chances (G53).
  *
  * A point on the date line has two spellings (G205): 180 falls in the east
  * Aleutians box and -180 in the Alaska box.
@@ -72,7 +81,7 @@ export const CPC_DOMAIN_BOXES: readonly Box[] = [
   // Alaska, west to the antimeridian (Adak -176.66; Utqiagvik 71.29 N).
   { minLat: 51.0, maxLat: 71.5, minLon: -180.0, maxLon: -129.9 },
   // The Aleutians east of the antimeridian (Attu 52.93 N, 173.18 E).
-  { minLat: 51.0, maxLat: 53.1, minLon: 172.0, maxLon: 180.0 },
+  CPC_EAST_ALEUTIANS_BOX,
   // Hawaii (Lihue 21.98 N, Hilo 19.7 N, Ka Lae 18.91 N).
   { minLat: 18.9, maxLat: 22.3, minLon: -160.6, maxLon: -154.8 },
 ];
@@ -86,6 +95,21 @@ export function isInCpcDomain(latitude: number, longitude: number): boolean {
       longitude >= b.minLon &&
       longitude <= b.maxLon
   );
+}
+
+function inBox(b: Box, latitude: number, longitude: number): boolean {
+  return latitude >= b.minLat && latitude <= b.maxLat && longitude >= b.minLon && longitude <= b.maxLon;
+}
+
+/**
+ * True in the Aleutians east of 180 (lon 172 to 180), and on the date line spelled -180 at those
+ * latitudes (G205). There a category renders but an empty answer claims nothing: CPC answered `[]`
+ * at every point probed east of 180, so its coverage there is unverified (G53).
+ */
+export function isInCpcEastAleutians(latitude: number, longitude: number): boolean {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return false;
+  const lon = longitude === -180 ? 180 : longitude;
+  return inBox(CPC_EAST_ALEUTIANS_BOX, latitude, lon);
 }
 
 /** A coordinate at 2 dp, as the request carries it and the cache keys it. No "-0.00". */
@@ -133,6 +157,13 @@ function finiteNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
+/** An epoch value `new Date()` can represent (finite, within ±8.64e15 ms). */
+function representableMs(value: unknown): number | undefined {
+  const n = finiteNumber(value);
+  if (n === undefined || Number.isNaN(new Date(n).getTime())) return undefined;
+  return n;
+}
+
 function readUsable(feature: unknown): Extract<CpcOutlookLayer, { kind: 'category' }> | undefined {
   if (!isRecord(feature) || !isRecord(feature.attributes)) return undefined;
   const a = feature.attributes;
@@ -142,9 +173,9 @@ function readUsable(feature: unknown): Extract<CpcOutlookLayer, { kind: 'categor
   if (prob === undefined) return undefined;
   const shown = Math.round(prob);
   if (shown < 33 || shown > 100) return undefined;
-  const startMs = finiteNumber(a.start_date);
-  const endMs = finiteNumber(a.end_date);
-  const issuedMs = finiteNumber(a.fcst_date);
+  const startMs = representableMs(a.start_date);
+  const endMs = representableMs(a.end_date);
+  const issuedMs = representableMs(a.fcst_date);
   if (startMs === undefined || endMs === undefined || issuedMs === undefined) return undefined;
   if (startMs > endMs) return undefined;
   return { kind: 'category', cat, prob, startMs, endMs, issuedMs };
@@ -152,12 +183,16 @@ function readUsable(feature: unknown): Extract<CpcOutlookLayer, { kind: 'categor
 
 /**
  * One layer's answer. `features: []` is an honest empty; a missing envelope, an
- * ArcGIS `error` body, more than `CPC_OUTLOOK_MAX_FEATURES` features, or a
+ * ArcGIS `error` body, `exceededTransferLimit: true` (a partial answer, G8), more than `CPC_OUTLOOK_MAX_FEATURES` features, or a
  * non-empty list with no usable feature throws a fixed message (G4, G8). The
  * highest `prob` wins across usable features; a tie keeps the first.
  */
 export function parseCpcOutlookLayer(body: unknown): CpcOutlookLayer {
   if (!isRecord(body) || Object.hasOwn(body, 'error') || !Array.isArray(body.features)) {
+    throw new Error('Malformed CPC outlook response');
+  }
+  // A transfer-limited answer is partial, and may be empty: never "equal chances" (G8).
+  if (body.exceededTransferLimit === true) {
     throw new Error('Malformed CPC outlook response');
   }
   const features: unknown[] = body.features;
@@ -226,10 +261,15 @@ export type CpcEmptyMeans = 'equal-chances' | 'nothing';
 export interface CpcOutlookRender {
   /** The section, starting with `\n` and ending with `\n`; `''` when there is nothing to say. */
   readonly text: string;
-  /** Categories dropped as stale (end date passed, or issue more than 2 UTC days old). */
+  /**
+   * Categories dropped as stale: end date passed, issue more than 2 UTC days old, or issue
+   * after today's UTC day (a future issue is refused here, the one place with a clock).
+   */
   readonly stale: readonly { readonly window: CpcOutlookWindowId; readonly variable: CpcOutlookVariableId }[];
   /** Categories dropped because a newer issue is present in the same answer set. */
   readonly superseded: readonly { readonly window: CpcOutlookWindowId; readonly variable: CpcOutlookVariableId }[];
+  /** Categories dropped because their start or end differs from the window's dates. */
+  readonly misdated: readonly { readonly window: CpcOutlookWindowId; readonly variable: CpcOutlookVariableId }[];
 }
 
 type Category = Extract<CpcOutlookLayer, { kind: 'category' }>;
@@ -239,11 +279,15 @@ function utcDayStart(ms: number): number {
 }
 
 /**
- * The section text. Per category: stale ones (end day before today, or issued more than
- * 2 UTC days ago) become "not available" and are listed; of the rest the newest
- * `issuedMs` stands and an older issue is "not available" (never mixed under one
- * "Issued" date). A window's dates come from its surviving categories. A window with
+ * The section text. Per category: stale ones (end day before today, issued more than
+ * 2 UTC days ago, or issued after today) become "not available" and are listed; of the
+ * rest the newest `issuedMs` stands and an older issue is "not available" (never mixed
+ * under one "Issued" date). A window's dates come from its first surviving category; a
+ * later one whose start or end differs is "not available" and listed. A window with
  * no category and no equal-chances claim renders no line; no line, no section.
+ *
+ * The caller hands in the four answers of one pull (the service caches them as one
+ * entry); the newest-issue rule is defence in depth for a pull that straddles an issue.
  */
 export function formatCpcOutlookSection(
   results: readonly CpcOutlookResultEntry[],
@@ -253,14 +297,17 @@ export function formatCpcOutlookSection(
   const today = utcDayStart(todayUtcMs);
   const stale: { window: CpcOutlookWindowId; variable: CpcOutlookVariableId }[] = [];
   const superseded: { window: CpcOutlookWindowId; variable: CpcOutlookVariableId }[] = [];
+  const misdated: { window: CpcOutlookWindowId; variable: CpcOutlookVariableId }[] = [];
 
   // Pass 1: staleness.
   const live = new Map<CpcOutlookResultEntry, CpcOutlookOutcome>();
   for (const r of results) {
     if (r.outcome.kind === 'category') {
+      const issuedDay = utcDayStart(r.outcome.issuedMs);
       const isStale =
         utcDayStart(r.outcome.endMs) < today ||
-        today - utcDayStart(r.outcome.issuedMs) > CPC_OUTLOOK_MAX_ISSUE_AGE_DAYS * DAY_MS;
+        today - issuedDay > CPC_OUTLOOK_MAX_ISSUE_AGE_DAYS * DAY_MS ||
+        issuedDay > today;
       if (isStale) {
         stale.push({ window: r.window, variable: r.variable });
         live.set(r, { kind: 'failed' });
@@ -296,6 +343,11 @@ export function formatCpcOutlookSection(
       if (entry === undefined) continue;
       const o = final.get(entry) as CpcOutlookOutcome;
       if (o.kind === 'category') {
+        if (dates !== undefined && (o.startMs !== dates.startMs || o.endMs !== dates.endMs)) {
+          misdated.push({ window: w.id, variable: v.id });
+          parts.push(`${v.id} not available`);
+          continue;
+        }
         hasContent = true;
         dates ??= o;
         parts.push(`${v.id} ${Math.round(o.prob)}% chance ${CATEGORY_WORDS[o.cat]}`);
@@ -313,7 +365,7 @@ export function formatCpcOutlookSection(
     lines.push(`- **${label}:** ${parts.join(' · ')}`);
   }
 
-  if (lines.length === 0) return { text: '', stale, superseded };
+  if (lines.length === 0) return { text: '', stale, superseded, misdated };
 
   const issued = newest === undefined ? '' : `Issued ${formatUtcDay(newest)}. `;
   const footer = `*${issued}Probabilities of the most likely category against the 1991-2020 normal; "equal chances" means no tilt.*`;
@@ -321,5 +373,6 @@ export function formatCpcOutlookSection(
     text: `\n${CPC_OUTLOOK_HEADING}\n${lines.join('\n')}\n${footer}\n`,
     stale,
     superseded,
+    misdated,
   };
 }

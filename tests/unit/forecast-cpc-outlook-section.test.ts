@@ -8,7 +8,7 @@
  * timers; the worst-case row goes through a real `CpcOutlookService` whose transport hangs to
  * the per-request cap the service passes.
  */
-import { describe, it, expect, vi, beforeEach, afterEach, type Mock, type MockInstance } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
 import { resolveCpcOutlookSection, CPC_OUTLOOK_MIN_BUDGET_MS } from '../../src/handlers/cpcOutlookSection.js';
@@ -23,6 +23,7 @@ import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { runWithToolBudget, remainingToolBudgetMs } from '../../src/utils/toolBudget.js';
+import { cpcOutlookFake, type CpcOutlookFake } from '../helpers/cpcOutlookFake.js';
 
 function fixture(name: string): CpcOutlookLayer {
   const url = new URL(`../fixtures/cpc-outlook/${name}.json`, import.meta.url);
@@ -55,7 +56,6 @@ const DESIGN_BLOCK =
 
 type Key = `${CpcOutlookWindowId}:${CpcOutlookVariableId}`;
 type Answer = CpcOutlookLayer | Error;
-type GetLayer = (w: CpcOutlookWindowId, v: CpcOutlookVariableId, lat: number, lon: number) => Promise<CpcOutlookLayer>;
 
 const EMPTY: CpcOutlookLayer = { kind: 'empty' };
 
@@ -77,18 +77,14 @@ function allEmpty(): Record<Key, Answer> {
   };
 }
 
-interface FakeService {
-  getOutlookLayer: Mock<GetLayer>;
-}
+type FakeService = CpcOutlookFake;
 
-/** A fake that counts calls and answers each layer from the table (an Error rejects). */
+/** A fake that counts per-layer sends and answers each layer from the table (an Error rejects). */
 function fakeService(answers: Record<Key, Answer>): FakeService {
-  return {
-    getOutlookLayer: vi.fn<GetLayer>((w, v) => {
-      const a = answers[`${w}:${v}`];
-      return a instanceof Error ? Promise.reject(a) : Promise.resolve(a);
-    })
-  };
+  return cpcOutlookFake((w, v) => {
+    const a = answers[`${w}:${v}`];
+    return a instanceof Error ? Promise.reject(a) : Promise.resolve(a);
+  });
 }
 
 function section(
@@ -265,11 +261,9 @@ describe('failures (garnish: one log line each, never rejects)', () => {
   });
 
   it('a synchronous throw from the service: no section, one warn, never rejects', async () => {
-    const service: FakeService = {
-      getOutlookLayer: vi.fn<GetLayer>(() => {
-        throw new RangeError('sync');
-      })
-    };
+    const service: FakeService = cpcOutlookFake(() => {
+      throw new RangeError('sync');
+    });
     await expect(section(service, KANSAS_CITY, 'us')).resolves.toBe('');
     expect(warnSpy.mock.calls).toEqual([[OUTER_WARN, { service: 'CPC', errorClass: 'RangeError' }]]);
   });
@@ -277,11 +271,9 @@ describe('failures (garnish: one log line each, never rejects)', () => {
   it('a synchronous throw already logged: no section and no warn', async () => {
     const logged = new Error('sync');
     markLogged(logged);
-    const service: FakeService = {
-      getOutlookLayer: vi.fn<GetLayer>(() => {
-        throw logged;
-      })
-    };
+    const service: FakeService = cpcOutlookFake(() => {
+      throw logged;
+    });
     expect(await section(service, KANSAS_CITY, 'us')).toBe('');
     expect(warnSpy).not.toHaveBeenCalled();
   });
@@ -289,14 +281,12 @@ describe('failures (garnish: one log line each, never rejects)', () => {
   it('the four requests start together and each settles alone', async () => {
     const resolvers: (() => void)[] = [];
     const answers = kcAnswers();
-    const service: FakeService = {
-      getOutlookLayer: vi.fn<GetLayer>((w, v) =>
-        new Promise<CpcOutlookLayer>((resolve, reject) => {
-          const a = answers[`${w}:${v}`];
-          resolvers.push(() => (v === 'precipitation' && w === '8-14' ? reject(new Error('late')) : resolve(a as CpcOutlookLayer)));
-        })
-      )
-    };
+    const service: FakeService = cpcOutlookFake((w, v) =>
+      new Promise<CpcOutlookLayer>((resolve, reject) => {
+        const a = answers[`${w}:${v}`];
+        resolvers.push(() => (v === 'precipitation' && w === '8-14' ? reject(new Error('late')) : resolve(a as CpcOutlookLayer)));
+      })
+    );
     const pending = section(service, KANSAS_CITY, 'us');
     await Promise.resolve();
     // All four started before any settled.
@@ -448,6 +438,50 @@ describe('the tool budget (decision 6, G220)', () => {
       expect(sent).toEqual([]);
       expect(after).toBe(9_999);
     });
+  });
+});
+
+describe('the Aleutians east of 180: an empty claims nothing even with us (codex-M5)', () => {
+  const ATTU = { latitude: 52.93, longitude: 173.18 };
+  const DATE_LINE_WEST_SPELLING = { latitude: 52.0, longitude: -180 };
+  const ADAK = { latitude: 51.88, longitude: -176.66 };
+
+  for (const [name, point] of [['Attu', ATTU], ['52, -180', DATE_LINE_WEST_SPELLING]] as const) {
+    it(`${name} with us, all four empty: four calls and no section`, async () => {
+      const service = fakeService(allEmpty());
+      expect(await section(service, point, 'us')).toBe('');
+      expect(service.getOutlookLayer).toHaveBeenCalledTimes(4);
+    });
+  }
+
+  it('Attu with us: a category still renders, and the empty beside it says nothing', async () => {
+    const answers: Record<Key, Answer> = { ...allEmpty(), '8-14:temperature': fixture('8-14-temperature-39N95W') };
+    const text = await section(fakeService(answers), ATTU, 'us');
+    expect(line(text, '8-14')).toBe('- **Dec 12-18 (8-14 day):** temperature 40% chance above normal');
+    expect(line(text, '6-10')).toBeUndefined();
+  });
+
+  it('control: Adak (west of 180) with us, all four empty, reads equal chances', async () => {
+    const text = await section(fakeService(allEmpty()), ADAK, 'us');
+    expect(line(text, '6-10')).toBe('- **6-10 day:** temperature equal chances · precipitation equal chances');
+  });
+});
+
+describe('a variable whose dates differ from its window (codex-B2)', () => {
+  it('reads not available, with one warn naming it', async () => {
+    const shifted: CpcOutlookLayer = {
+      kind: 'category',
+      cat: 'Normal',
+      prob: 36,
+      startMs: Date.UTC(2026, 11, 11),
+      endMs: Date.UTC(2026, 11, 15),
+      issuedMs: Date.UTC(2026, 11, 4)
+    };
+    const text = await section(fakeService({ ...kcAnswers(), '6-10:precipitation': shifted }), KANSAS_CITY, 'us');
+    expect(line(text, '6-10')).toBe('- **Dec 10-14 (6-10 day):** temperature 50% chance above normal · precipitation not available');
+    expect(warnSpy.mock.calls).toEqual([
+      ['CPC outlook dates disagree; variable omitted', { service: 'CPC', window: '6-10', variable: 'precipitation' }]
+    ]);
   });
 });
 

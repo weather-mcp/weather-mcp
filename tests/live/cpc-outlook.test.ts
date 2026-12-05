@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import axios from 'axios';
 import { CpcOutlookService } from '../../src/services/cpcOutlook.js';
 import {
+  CPC_OUTLOOK_LAYERS,
   CPC_OUTLOOK_MAX_ISSUE_AGE_DAYS,
   CPC_OUTLOOK_VARIABLES,
   CPC_OUTLOOK_WINDOWS,
@@ -31,6 +32,18 @@ const BASE_URL = 'https://mapservices.weather.noaa.gov';
 const KANSAS_CITY = { lat: 39.1, lon: -94.58 };
 const LONDON = { lat: 51.5, lon: -0.12 };
 
+/** The point's four layers in order; throws the first failed layer's error. */
+async function pointLayers(service: CpcOutlookService, lat: number, lon: number): Promise<CpcOutlookLayer[]> {
+  const results = await service.getOutlook(lat, lon);
+  expect(results.map((r) => `${r.window} ${r.variable}`)).toEqual(
+    CPC_OUTLOOK_LAYERS.map((l) => `${l.window} ${l.variable}`)
+  );
+  return results.map((r) => {
+    if ('error' in r) throw r.error;
+    return r.layer;
+  });
+}
+
 function describeLayer(layer: CpcOutlookLayer): string {
   if (layer.kind === 'empty') return 'empty';
   return (
@@ -46,12 +59,8 @@ describe('Live CPC extended outlooks', () => {
   it('answers all four layers at Kansas City, each a category or an honest empty', async () => {
     const answers: Array<{ key: string; layer: CpcOutlookLayer }> = [];
     try {
-      for (const w of CPC_OUTLOOK_WINDOWS) {
-        for (const v of CPC_OUTLOOK_VARIABLES) {
-          const layer = await service.getOutlookLayer(w.id, v.id, KANSAS_CITY.lat, KANSAS_CITY.lon);
-          answers.push({ key: `${w.id} ${v.id}`, layer });
-        }
-      }
+      const layers = await pointLayers(service, KANSAS_CITY.lat, KANSAS_CITY.lon);
+      CPC_OUTLOOK_LAYERS.forEach((l, i) => answers.push({ key: `${l.window} ${l.variable}`, layer: layers[i] }));
     } catch (err) {
       if (!isTransport(err)) throw err;
       console.warn(`Live CPC outlook: transport failure, skipped (${(err as Error).message})`);
@@ -74,11 +83,7 @@ describe('Live CPC extended outlooks', () => {
   it('answers an honest empty for London on at least one layer', async () => {
     const answers: CpcOutlookLayer[] = [];
     try {
-      for (const w of CPC_OUTLOOK_WINDOWS) {
-        for (const v of CPC_OUTLOOK_VARIABLES) {
-          answers.push(await service.getOutlookLayer(w.id, v.id, LONDON.lat, LONDON.lon));
-        }
-      }
+      answers.push(...(await pointLayers(service, LONDON.lat, LONDON.lon)));
     } catch (err) {
       if (!isTransport(err)) throw err;
       console.warn(`Live CPC outlook: transport failure, skipped (${(err as Error).message})`);

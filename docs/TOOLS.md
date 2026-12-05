@@ -1703,7 +1703,8 @@ the solar section. For Kansas City on 2026-12-05 it read:
   `ensemble_spread`. `get_weather_summary` does not show it. There is no
   parameter.
 - **Where.** Points inside boxes drawn around the contiguous US, Alaska (the
-  Aleutians included, on both sides of 180°) and Hawaii. Puerto Rico, Guam and
+  Aleutians included, on both sides of 180°; east of 180° only a favoured
+  category is shown, see **Equal chances**) and Hawaii. Puerto Rico, Guam and
   the other territories are outside CPC's outlook, and a point there makes no
   request. A saved location or `city_name` whose country is known and is not
   the US makes no request either.
@@ -1717,12 +1718,19 @@ the solar section. For Kansas City on 2026-12-05 it read:
   inside the boxes. Raw coordinates carry no country, and the contiguous-US box
   also holds Toronto and Windsor, where CPC has no outlook. So at raw
   coordinates a variable with no favoured category is left out of its line, and
-  a window with nothing left has no line. A window with only `equal chances`
+  a window with nothing left has no line. The Aleutians east of 180° (Attu, for
+  example) are treated the same way even when the place is known to be in the
+  US: CPC's map service has answered with no category at every point checked
+  there, so the server cannot tell equal chances from no coverage. A favoured
+  category there still shows. A window with only `equal chances`
   shows no dates, because CPC publishes dates only with a favoured category.
 - **Issue date.** The footer gives the date CPC issued the map, as a UTC
-  calendar day. All lines come from one issue. A variable from an older issue
-  than the others reads `not available`. So does a variable whose map was
-  issued more than 2 days ago or whose window has already ended. When no
+  calendar day. All four answers come from one fetch: they are cached together,
+  and only when all four could be read, so a retry after a failure asks for all
+  four again. A favoured category from an older issue than the newest one in
+  that fetch reads `not available`. So does a variable whose map was issued more
+  than 2 days ago, after today, or whose window has already ended, and a
+  variable whose dates differ from the other variable's in the same window. When no
   variable has a favoured category, the footer has no issue date.
 - **Failure.** A variable whose request fails, or whose answer cannot be read,
   reads `not available`, and the rest of the section renders. When all four
@@ -1731,8 +1739,8 @@ the solar section. For Kansas City on 2026-12-05 it read:
 - **Requests.** Four requests to NOAA's map service
   (`mapservices.weather.noaa.gov`), one per window and variable, with the
   coordinates rounded to 2 decimal places. They start beside the forecast. Each
-  is capped at 5 seconds and is not retried. Answers are cached for 3 hours per
-  rounded point. When the tool call has less than 10 seconds left, the section
+  is capped at 5 seconds and is not retried. The four answers are cached
+  together for 3 hours per rounded point, and only when all four could be read. When the tool call has less than 10 seconds left, the section
   is skipped.
 
 **Absence says nothing.** A missing section is not a statement about the

@@ -8,10 +8,13 @@
  * neither a URL nor axios text. The request carries the point at 2 dp, so nothing
  * here logs a coordinate.
  *
- * The parsed answer for one window, one variable and one rounded point is cached
- * (an honest empty included); a failed or unusable pull is never cached.
- * `CACHE_ENABLED` gates both the read and the write (G169); same-key concurrent
- * pulls share one request (G185, G195).
+ * The four parsed layers of one rounded point are cached as **one** entry, written
+ * only when all four parse (a category or an honest empty). A pull with any failed or
+ * unusable layer returns its per-layer outcomes uncached, so the next call fetches all
+ * four again. A render therefore always comes from one pull: an empty answer, which
+ * carries no issue date, can never sit beside a category from a later issue (diff
+ * review codex-B1). `CACHE_ENABLED` gates both the read and the write (G169);
+ * same-point concurrent calls share one pull (G185, G195).
  */
 
 import axios, { AxiosInstance } from 'axios';
@@ -24,6 +27,7 @@ import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import {
+  CPC_OUTLOOK_LAYERS,
   CPC_OUTLOOK_MAX_RESPONSE_BYTES,
   CPC_OUTLOOK_REQUEST_TIMEOUT_MS,
   CPC_OUTLOOK_VARIABLES,
@@ -35,6 +39,19 @@ import {
   type CpcOutlookVariableId,
   type CpcOutlookWindowId
 } from '../utils/cpcOutlook.js';
+
+/** One layer of a point pull: its parsed answer, or the error it failed with (already logged when marked). */
+export type CpcOutlookLayerResult =
+  | {
+      readonly window: CpcOutlookWindowId;
+      readonly variable: CpcOutlookVariableId;
+      readonly layer: CpcOutlookLayer;
+    }
+  | {
+      readonly window: CpcOutlookWindowId;
+      readonly variable: CpcOutlookVariableId;
+      readonly error: unknown;
+    };
 
 export interface CpcOutlookServiceConfig {
   timeout?: number;
@@ -53,8 +70,8 @@ function isAxiosLikeError(error: unknown): error is AxiosLikeError {
 
 export class CpcOutlookService {
   private client: AxiosInstance;
-  private cache: Cache<CpcOutlookLayer>;
-  private inFlight = new Map<string, Promise<CpcOutlookLayer>>();
+  private cache: Cache<readonly CpcOutlookLayerResult[]>;
+  private inFlight = new Map<string, Promise<readonly CpcOutlookLayerResult[]>>();
 
   constructor(config: CpcOutlookServiceConfig = {}) {
     const { timeout = CacheConfig.apiTimeoutMs } = config;
@@ -150,19 +167,60 @@ export class CpcOutlookService {
   }
 
   /**
-   * One window and variable at a point, parsed. One request, no retry. A failed or
-   * unusable pull throws a fixed, already-logged error and caches nothing.
+   * One window and variable at a point, parsed. One request, no retry, no cache. A
+   * failed or unusable answer throws a fixed, already-logged error.
    */
-  async getOutlookLayer(
+  private async fetchLayer(
     windowId: CpcOutlookWindowId,
     variableId: CpcOutlookVariableId,
     latitude: number,
     longitude: number
   ): Promise<CpcOutlookLayer> {
+    const body = await this.request(windowId, variableId, latitude, longitude);
+    try {
+      return parseCpcOutlookLayer(body);
+    } catch (error) {
+      // Logged here, inside the shared pull, so every waiter shares the one warn (codex-R6).
+      logger.warn('CPC outlook response unusable', {
+        service: 'CPC',
+        window: windowId,
+        variable: variableId,
+        errorClass: error instanceof Error ? error.constructor.name : typeof error
+      });
+      markLogged(error);
+      throw error;
+    }
+  }
+
+  /** The four layers, requested together; cached as one entry only when none failed. */
+  private async pullPoint(
+    cacheKey: string,
+    latitude: number,
+    longitude: number
+  ): Promise<readonly CpcOutlookLayerResult[]> {
+    const settled = await Promise.allSettled(
+      CPC_OUTLOOK_LAYERS.map(({ window, variable }) => this.fetchLayer(window, variable, latitude, longitude))
+    );
+    const results: CpcOutlookLayerResult[] = settled.map((outcome, index) => {
+      const { window, variable } = CPC_OUTLOOK_LAYERS[index];
+      return outcome.status === 'fulfilled'
+        ? { window, variable, layer: outcome.value }
+        : { window, variable, error: outcome.reason };
+    });
+    if (CacheConfig.enabled && results.every((r) => 'layer' in r)) {
+      this.cache.set(cacheKey, results, CacheConfig.ttl.cpcOutlook);
+    }
+    return results;
+  }
+
+  /**
+   * The four layers at a point (6-10 then 8-14; temperature then precipitation), each
+   * parsed or failed. One request per layer, no retry. Rejects only when the tool budget
+   * is spent before the shared pull answers (a fixed, already-logged timeout).
+   */
+  async getOutlook(latitude: number, longitude: number): Promise<readonly CpcOutlookLayerResult[]> {
     const cacheKey = Cache.generateKey(
-      'cpc-outlook',
-      windowId,
-      variableId,
+      'cpc-outlook-point',
       roundCpcCoordinate(latitude),
       roundCpcCoordinate(longitude)
     );
@@ -173,28 +231,7 @@ export class CpcOutlookService {
     return sharedPull(
       this.inFlight,
       cacheKey,
-      () =>
-        (async (): Promise<CpcOutlookLayer> => {
-          const body = await this.request(windowId, variableId, latitude, longitude);
-          let layer: CpcOutlookLayer;
-          try {
-            layer = parseCpcOutlookLayer(body);
-          } catch (error) {
-            // Logged here, once per pull, so every waiter shares the one warn (codex-R6).
-            logger.warn('CPC outlook response unusable', {
-              service: 'CPC',
-              window: windowId,
-              variable: variableId,
-              errorClass: error instanceof Error ? error.constructor.name : typeof error
-            });
-            markLogged(error);
-            throw error;
-          }
-          if (CacheConfig.enabled) {
-            this.cache.set(cacheKey, layer, CacheConfig.ttl.cpcOutlook);
-          }
-          return layer;
-        })(),
+      () => this.pullPoint(cacheKey, latitude, longitude),
       () => this.failRequest(budgetTimeoutError())
     );
   }

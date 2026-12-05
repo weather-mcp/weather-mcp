@@ -20,7 +20,13 @@
  *   - country `us` and in a box → an empty variable reads "equal chances";
  *   - no country (raw coordinates) and in a box → the requests run and every
  *     category renders, but an empty variable says nothing: the CONUS box holds
- *     Toronto and Windsor, where "equal chances" would be a false claim.
+ *     Toronto and Windsor, where "equal chances" would be a false claim;
+ *   - the Aleutians east of 180 (`isInCpcEastAleutians`) → as raw coordinates, even
+ *     with country `us`: CPC answered `[]` at every point probed there, so an empty
+ *     answer is not known to mean equal chances (diff review codex-M5).
+ *
+ * The four answers come from one service pull (cached as one entry only when all four
+ * parse), so a render never mixes an empty from one issue with a category from another.
  *
  * Budget (G220): the four requests start together beside the forecast fetch, each
  * capped at `CPC_OUTLOOK_REQUEST_TIMEOUT_MS` by the service, so the section waits at
@@ -35,15 +41,12 @@
 import type { CpcOutlookService } from '../services/cpcOutlook.js';
 import {
   CPC_OUTLOOK_REQUEST_TIMEOUT_MS,
-  CPC_OUTLOOK_VARIABLES,
-  CPC_OUTLOOK_WINDOWS,
   formatCpcOutlookSection,
   isInCpcDomain,
+  isInCpcEastAleutians,
   type CpcEmptyMeans,
   type CpcOutlookOutcome,
-  type CpcOutlookResultEntry,
-  type CpcOutlookVariableId,
-  type CpcOutlookWindowId
+  type CpcOutlookResultEntry
 } from '../utils/cpcOutlook.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -51,9 +54,6 @@ import { wasLogged } from '../utils/loggedFailure.js';
 
 /** The four requests at their cap (they run together), plus one attempt's worth: 10,000 ms. */
 export const CPC_OUTLOOK_MIN_BUDGET_MS = CPC_OUTLOOK_REQUEST_TIMEOUT_MS + MIN_RETRY_ATTEMPT_MS;
-
-const LAYERS: readonly { window: CpcOutlookWindowId; variable: CpcOutlookVariableId }[] =
-  CPC_OUTLOOK_WINDOWS.flatMap((w) => CPC_OUTLOOK_VARIABLES.map((v) => ({ window: w.id, variable: v.id })));
 
 function errorClass(error: unknown): string {
   return error instanceof Error ? error.constructor.name : typeof error;
@@ -77,7 +77,8 @@ export async function resolveCpcOutlookSection(
     const country = typeof countryCode === 'string' ? countryCode.toLowerCase() : '';
     if (country.length > 0 && country !== 'us') return '';
     if (!isInCpcDomain(latitude, longitude)) return '';
-    const emptyMeans: CpcEmptyMeans = country === 'us' ? 'equal-chances' : 'nothing';
+    const emptyMeans: CpcEmptyMeans =
+      country === 'us' && !isInCpcEastAleutians(latitude, longitude) ? 'equal-chances' : 'nothing';
 
     const remaining = remainingToolBudgetMs();
     if (remaining !== undefined && remaining < CPC_OUTLOOK_MIN_BUDGET_MS) {
@@ -88,20 +89,18 @@ export async function resolveCpcOutlookSection(
       return '';
     }
 
-    const settled = await Promise.allSettled(
-      LAYERS.map((layer) => service.getOutlookLayer(layer.window, layer.variable, latitude, longitude))
-    );
-    const results: CpcOutlookResultEntry[] = settled.map((outcome, index) => {
-      const { window, variable } = LAYERS[index];
-      if (outcome.status === 'fulfilled') {
-        return { window, variable, outcome: outcome.value };
+    const pulled = await service.getOutlook(latitude, longitude);
+    const results: CpcOutlookResultEntry[] = pulled.map((entry) => {
+      const { window, variable } = entry;
+      if ('layer' in entry) {
+        return { window, variable, outcome: entry.layer };
       }
-      if (!wasLogged(outcome.reason)) {
+      if (!wasLogged(entry.error)) {
         logger.warn('CPC outlook variable failed; not available', {
           service: 'CPC',
           window,
           variable,
-          errorClass: errorClass(outcome.reason)
+          errorClass: errorClass(entry.error)
         });
       }
       const failed: CpcOutlookOutcome = { kind: 'failed' };
@@ -111,6 +110,9 @@ export async function resolveCpcOutlookSection(
     const rendered = formatCpcOutlookSection(results, emptyMeans, nowMs);
     for (const { window, variable } of rendered.stale) {
       logger.warn('CPC outlook is stale; variable omitted', { service: 'CPC', window, variable });
+    }
+    for (const { window, variable } of rendered.misdated) {
+      logger.warn('CPC outlook dates disagree; variable omitted', { service: 'CPC', window, variable });
     }
     return rendered.text;
   } catch (error) {

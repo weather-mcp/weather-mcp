@@ -7,6 +7,7 @@ import {
   CPC_OUTLOOK_VARIABLES,
   cpcOutlookQueryParams,
   isInCpcDomain,
+  isInCpcEastAleutians,
   parseCpcOutlookLayer,
   roundCpcCoordinate,
 } from '../../src/utils/cpcOutlook.js';
@@ -84,6 +85,18 @@ describe('parseCpcOutlookLayer envelope', () => {
     expect(() => parseCpcOutlookLayer(b)).toThrow('Malformed CPC outlook response');
   });
 
+  it.each([
+    ['empty', { features: [], exceededTransferLimit: true }],
+    ['non-empty', { features: [feature()], exceededTransferLimit: true }],
+  ])('refuses a transfer-limited answer, %s (codex-B3, G8)', (_n, b) => {
+    expect(() => parseCpcOutlookLayer(b)).toThrow('Malformed CPC outlook response');
+  });
+
+  it('control: exceededTransferLimit false is read as the answer', () => {
+    expect(parseCpcOutlookLayer({ features: [], exceededTransferLimit: false })).toEqual({ kind: 'empty' });
+    expect(parseCpcOutlookLayer({ features: [feature()], exceededTransferLimit: false })).toMatchObject({ kind: 'category' });
+  });
+
   it('refuses rather than trims a body over the feature cap (G8)', () => {
     const ok = Array.from({ length: CPC_OUTLOOK_MAX_FEATURES }, () => feature());
     expect(parseCpcOutlookLayer(body(...ok))).toMatchObject({ kind: 'category' });
@@ -132,6 +145,11 @@ describe('parseCpcOutlookLayer unusable features', () => {
     ['start_date string', { start_date: '1796860800000' }],
     ['fcst_date null', { fcst_date: null }],
     ['start after end', { start_date: END + DAY }],
+    // Finite, but past what `new Date()` can represent (codex-B2).
+    ['end_date 8640000000000001', { end_date: 8640000000000001 }],
+    ['start_date -8640000000000001', { start_date: -8640000000000001 }],
+    ['fcst_date 8640000000000001', { fcst_date: 8640000000000001 }],
+    ['fcst_date 1e300', { fcst_date: 1e300 }],
   ];
 
   it.each(unusable)('%s is unusable, and a body of only that throws', (_n, over) => {
@@ -163,6 +181,13 @@ describe('parseCpcOutlookLayer unusable features', () => {
     expect(parseCpcOutlookLayer(body(feature({ prob: 33 })))).toMatchObject({ prob: 33 });
     expect(parseCpcOutlookLayer(body(feature({ prob: 100 })))).toMatchObject({ prob: 100 });
     expect(parseCpcOutlookLayer(body(feature({ prob: 100.4 })))).toMatchObject({ prob: 100.4 });
+  });
+
+  it('accepts the last representable instant, 8640000000000000 (boundary, codex-B2)', () => {
+    expect(parseCpcOutlookLayer(body(feature({ end_date: 8640000000000000 })))).toMatchObject({ endMs: 8640000000000000 });
+    expect(parseCpcOutlookLayer(body(feature({ fcst_date: -8640000000000000 })))).toMatchObject({
+      issuedMs: -8640000000000000,
+    });
   });
 
   it('accepts start equal to end', () => {
@@ -236,6 +261,30 @@ describe('isInCpcDomain', () => {
     expect(isInCpcDomain(52, 171.99)).toBe(false);
     expect(isInCpcDomain(53.1, 175)).toBe(true);
     expect(isInCpcDomain(53.11, 175)).toBe(false);
+  });
+});
+
+describe('isInCpcEastAleutians (codex-M5)', () => {
+  it('holds Attu, the east box edges and both spellings of 180', () => {
+    expect(isInCpcEastAleutians(52.93, 173.18)).toBe(true);
+    expect(isInCpcEastAleutians(52, 172.0)).toBe(true);
+    expect(isInCpcEastAleutians(52, 171.99)).toBe(false);
+    expect(isInCpcEastAleutians(52, 180)).toBe(true);
+    expect(isInCpcEastAleutians(52, -180)).toBe(true);
+    expect(isInCpcEastAleutians(53.1, 175)).toBe(true);
+    expect(isInCpcEastAleutians(53.11, 175)).toBe(false);
+    expect(isInCpcEastAleutians(51.0, 175)).toBe(true);
+    expect(isInCpcEastAleutians(50.99, 175)).toBe(false);
+    expect(isInCpcEastAleutians(50, -180)).toBe(false);
+  });
+
+  it('leaves out the Aleutians west of 180, Alaska and the rest of the domain', () => {
+    expect(isInCpcEastAleutians(52, -179.99)).toBe(false);
+    expect(isInCpcEastAleutians(51.88, -176.66)).toBe(false);
+    expect(isInCpcEastAleutians(61.22, -149.9)).toBe(false);
+    expect(isInCpcEastAleutians(39.1, -94.58)).toBe(false);
+    expect(isInCpcEastAleutians(NaN, 175)).toBe(false);
+    expect(isInCpcEastAleutians(52, Infinity)).toBe(false);
   });
 });
 

@@ -96,6 +96,18 @@ describe('formatCpcOutlookSection on the four captured 39N 95W answers', () => {
         process.env.TZ = tz;
         expect(formatCpcOutlookSection(fixtures(), 'equal-chances', TODAY).text).toBe(DESIGN_BLOCK);
       }
+      // Jan 1 00:00 UTC is still Dec 31 in Honolulu: a local-month formatter prints "Dec 1" (codex-M3).
+      for (const tz of ['UTC', 'Pacific/Honolulu', 'America/New_York', 'Pacific/Kiritimati']) {
+        process.env.TZ = tz;
+        const window = cat({ startMs: Date.UTC(2027, 0, 1), endMs: Date.UTC(2027, 0, 5), issuedMs: Date.UTC(2026, 11, 31) });
+        const r1 = formatCpcOutlookSection(four(window, FAILED, FAILED, FAILED), 'equal-chances', Date.UTC(2027, 0, 1, 12));
+        expect(windowLine(r1.text, '6-10')).toBe('- **Jan 1-5 (6-10 day):** temperature 50% chance above normal · precipitation not available');
+        expect(r1.text).toContain('*Issued Dec 31. ');
+        const issuedJan1 = cat({ startMs: Date.UTC(2027, 0, 6), endMs: Date.UTC(2027, 0, 10), issuedMs: Date.UTC(2027, 0, 1) });
+        const r2 = formatCpcOutlookSection(four(issuedJan1, FAILED, FAILED, FAILED), 'equal-chances', Date.UTC(2027, 0, 1, 12));
+        expect(windowLine(r2.text, '6-10')).toBe('- **Jan 6-10 (6-10 day):** temperature 50% chance above normal · precipitation not available');
+        expect(r2.text).toContain('*Issued Jan 1. ');
+      }
       // The sentinel: the switch really moved the zone, so the rows above are not vacuous.
       process.env.TZ = 'America/New_York';
       expect(new Date('2024-03-05').getDate()).toBe(4);
@@ -255,6 +267,66 @@ describe('staleness (G72, G67)', () => {
     expect(r.superseded).toEqual([]);
     expect(windowLine(r.text, '6-10')).toBe(
       '- **Dec 10-14 (6-10 day):** temperature 50% chance above normal · precipitation not available'
+    );
+  });
+});
+
+describe('a future issue is stale (codex-B2)', () => {
+  it('an issue after today (UTC day) is not available and does not win the Issued date', () => {
+    const f = fixtures();
+    const future = cat({ issuedMs: Date.UTC(2026, 11, 11), cat: 'Normal', prob: 36 });
+    const r = formatCpcOutlookSection(four(f[0]!.outcome, future, f[2]!.outcome, f[3]!.outcome), 'equal-chances', TODAY);
+    expect(r.stale).toEqual([{ window: '6-10', variable: 'precipitation' }]);
+    expect(r.superseded).toEqual([]);
+    expect(windowLine(r.text, '6-10')).toBe(
+      '- **Dec 10-14 (6-10 day):** temperature 50% chance above normal · precipitation not available'
+    );
+    expect(windowLine(r.text, '8-14')).toBe(
+      '- **Dec 12-18 (8-14 day):** temperature 40% chance above normal · precipitation 33% chance above normal'
+    );
+    expect(r.text).toContain('*Issued Dec 4. ');
+  });
+
+  it('issued today is kept; issued tomorrow at 00:00 UTC is stale (boundary)', () => {
+    const today = cat({ issuedMs: Date.UTC(2026, 11, 5) });
+    const kept = formatCpcOutlookSection(four(today, FAILED, FAILED, FAILED), 'equal-chances', Date.UTC(2026, 11, 5, 23, 59));
+    expect(kept.stale).toEqual([]);
+    expect(kept.text).toContain('*Issued Dec 5. ');
+    const tomorrow = cat({ issuedMs: Date.UTC(2026, 11, 6) });
+    const refused = formatCpcOutlookSection(four(tomorrow, FAILED, FAILED, FAILED), 'equal-chances', Date.UTC(2026, 11, 5, 23, 59));
+    expect(refused.stale).toEqual([{ window: '6-10', variable: 'temperature' }]);
+    expect(refused.text).toBe('');
+  });
+});
+
+describe('a variable whose dates differ from its window (codex-B2)', () => {
+  it.each([
+    ['both dates', Date.UTC(2026, 11, 11), Date.UTC(2026, 11, 15)],
+    ['start only', Date.UTC(2026, 11, 11), Date.UTC(2026, 11, 14)],
+    ['end only', Date.UTC(2026, 11, 10), Date.UTC(2026, 11, 15)],
+  ])('%s: not available under the window dates, reported', (_n, startMs, endMs) => {
+    const f = fixtures();
+    const shifted = cat({ cat: 'Normal', prob: 36, startMs, endMs });
+    const r = formatCpcOutlookSection(four(f[0]!.outcome, shifted, f[2]!.outcome, f[3]!.outcome), 'equal-chances', TODAY);
+    expect(r.misdated).toEqual([{ window: '6-10', variable: 'precipitation' }]);
+    expect(windowLine(r.text, '6-10')).toBe(
+      '- **Dec 10-14 (6-10 day):** temperature 50% chance above normal · precipitation not available'
+    );
+    expect(windowLine(r.text, '8-14')).toBe(
+      '- **Dec 12-18 (8-14 day):** temperature 40% chance above normal · precipitation 33% chance above normal'
+    );
+  });
+
+  it('control: matching dates are kept, nothing reported', () => {
+    expect(formatCpcOutlookSection(fixtures(), 'equal-chances', TODAY).misdated).toEqual([]);
+  });
+
+  it('the window keeps the first survivor\'s dates when the first variable failed', () => {
+    const shifted = cat({ cat: 'Normal', prob: 36, startMs: Date.UTC(2026, 11, 11), endMs: Date.UTC(2026, 11, 15) });
+    const r = formatCpcOutlookSection(four(FAILED, shifted, FAILED, FAILED), 'equal-chances', TODAY);
+    expect(r.misdated).toEqual([]);
+    expect(windowLine(r.text, '6-10')).toBe(
+      '- **Dec 11-15 (6-10 day):** temperature not available · precipitation 36% chance near normal'
     );
   });
 });

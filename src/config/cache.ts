@@ -390,8 +390,8 @@ export const CacheConfig = {
     // monthly, on the second Thursday; six hours bounds the lag after an update.
     ensoStatus: 6 * HOUR,
 
-    // NOAA CPC 6-10 and 8-14 day outlooks (cpcOutlook.ts), the parsed answer for one window, one
-    // variable and one 2 dp point. CPC issues daily at about 1500 ET; three hours bounds how long a new
+    // NOAA CPC 6-10 and 8-14 day outlooks (cpcOutlook.ts), the four parsed layers of one 2 dp point as
+    // one entry, written only when all four parse. CPC issues daily at about 1500 ET; three hours bounds how long a new
     // issue waits, and the render prints the issue date so a held map is visible.
     cpcOutlook: 3 * HOUR,
 

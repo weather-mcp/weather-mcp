@@ -937,12 +937,15 @@ context, and its four requests (two windows, temperature and precipitation) sett
 When one request fails (timeout, connection failure, an error status, a redirect, an oversize,
 empty or unreadable answer), **that variable reads `not available`** and the rest of the section
 renders. When all four fail, **the section is omitted silently**. The forecast is unaffected either
-way, and the call is never an error result because of it. A map issued more than 2 days ago, a
-window that has already ended, and a variable from an older issue than the others also read
-`not available`. Nothing is retried, and a failure is not cached, so the next call asks again.
-Each failure is logged once to stderr, with no coordinate: by the CPC outlook client
-(`CPC outlook request failed` with the status and code, or `CPC outlook response unusable` with
-the error class), or as `CPC outlook is stale; variable omitted` for a stale map. When the tool
+way, and the call is never an error result because of it. A map issued more than 2 days ago or
+after today, a window that has already ended, a variable from an older issue than the others, and
+a variable whose dates differ from the other variable's in the same window also read
+`not available`. Nothing is retried. A failure is not cached, and neither are the other three
+answers of that call, so the next call asks for all four again. Each failure is logged once to
+stderr, with no coordinate: by the CPC outlook client (`CPC outlook request failed` with the
+status and code, or `CPC outlook response unusable` with the error class), as
+`CPC outlook is stale; variable omitted` for a stale map, or as
+`CPC outlook dates disagree; variable omitted` for mismatched dates. When the tool
 call has less than 10 seconds left, the section is skipped with one info line. The absence of the
 section says nothing about the outlook.
 

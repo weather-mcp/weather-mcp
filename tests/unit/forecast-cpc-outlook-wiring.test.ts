@@ -23,7 +23,7 @@ vi.mock('../../src/handlers/solarSection.js', () => ({
 
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
-import { CPC_OUTLOOK_HEADING, type CpcOutlookOutcome } from '../../src/utils/cpcOutlook.js';
+import { CPC_OUTLOOK_HEADING, type CpcOutlookLayer, type CpcOutlookOutcome } from '../../src/utils/cpcOutlook.js';
 import type { CpcOutlookService } from '../../src/services/cpcOutlook.js';
 import type { SpcService } from '../../src/services/spc.js';
 import type { MetnoService } from '../../src/services/metno.js';
@@ -37,6 +37,8 @@ import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { MetnoDailyAggregate } from '../../src/utils/metnoParse.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { logger } from '../../src/utils/logger.js';
+import { criticalAlertBannerFromError } from '../../src/handlers/criticalAlertBanner.js';
+import { cpcOutlookFake } from '../helpers/cpcOutlookFake.js';
 
 const NOW = Date.UTC(2026, 11, 4, 20, 0);
 const KANSAS_CITY = { latitude: 39.0997, longitude: -94.5786 };
@@ -63,7 +65,7 @@ function answerFor(window: string, variable: string): CpcOutlookOutcome {
 }
 
 function fakeOutlook() {
-  return { getOutlookLayer: vi.fn((w: string, v: string) => Promise.resolve(answerFor(w, v))) };
+  return cpcOutlookFake((w, v) => Promise.resolve(answerFor(w, v) as CpcOutlookLayer));
 }
 
 function period(index: number): ForecastPeriod {
@@ -313,14 +315,14 @@ describe('get_forecast CPC outlook wiring', () => {
     });
 
     it('a geocoded US place with empty answers reads equal chances', async () => {
-      const outlook = { getOutlookLayer: vi.fn(() => Promise.resolve({ kind: 'empty' } as CpcOutlookOutcome)) };
+      const outlook = cpcOutlookFake(() => Promise.resolve({ kind: 'empty' } as CpcOutlookLayer));
       const text = await callWith('Wiring Row Kansas City', KANSAS_CITY, 'US', outlook as never);
       expect(outlook.getOutlookLayer).toHaveBeenCalledTimes(4);
       expect(text).toContain('precipitation equal chances');
     });
 
     it('raw coordinates with empty answers render no section (no country, no claim)', async () => {
-      const outlook = { getOutlookLayer: vi.fn(() => Promise.resolve({ kind: 'empty' } as CpcOutlookOutcome)) };
+      const outlook = cpcOutlookFake(() => Promise.resolve({ kind: 'empty' } as CpcOutlookLayer));
       const text = await run({ ...KANSAS_CITY, source: 'openmeteo', days: 7 }, { outlook: outlook as never });
       expect(outlook.getOutlookLayer).toHaveBeenCalledTimes(4);
       expect(text).not.toContain(CPC_OUTLOOK_HEADING);
@@ -329,8 +331,61 @@ describe('get_forecast CPC outlook wiring', () => {
 
   it('a thrown forecast propagates and appends nothing', async () => {
     const outlook = fakeOutlook();
-    const om = fakeOpenMeteo(() => Promise.reject(new Error('boom')));
-    await expect(run({ ...KANSAS_CITY, source: 'openmeteo', days: 7 }, { outlook, om })).rejects.toThrow();
+    const boom = new Error('boom');
+    const om = fakeOpenMeteo(() => Promise.reject(boom));
+    const caught = await run({ ...KANSAS_CITY, source: 'openmeteo', days: 7 }, { outlook, om }).then(
+      () => undefined,
+      (error: unknown) => error
+    );
+    // The original rejection, unchanged: no banner, no CPC text on it (codex-M4).
+    expect(caught).toBe(boom);
+    expect((caught as Error).message).toBe('boom');
+    expect(criticalAlertBannerFromError(caught)).toBe('');
+  });
+
+  it('a thrown forecast with a banner: the original error carries the banner and no CPC text (codex-M4)', async () => {
+    const outlook = fakeOutlook();
+    const boom = new Error('boom');
+    const om = fakeOpenMeteo(() => Promise.reject(boom));
+    const noaa = fakeNoaa();
+    noaa.getAlerts.mockResolvedValue({
+      type: 'FeatureCollection',
+      features: [
+        {
+          properties: {
+            event: 'Tornado Warning',
+            severity: 'Extreme',
+            urgency: 'Immediate',
+            certainty: 'Observed',
+            response: 'Shelter',
+            senderName: 'NWS Kansas City/Pleasant Hill MO',
+            expires: '2026-12-04T16:15:00-06:00',
+          },
+        },
+      ],
+    });
+    const caught = await handleGetForecast(
+      { ...KANSAS_CITY, source: 'openmeteo', days: 7 },
+      noaa as unknown as NOAAService,
+      om as unknown as OpenMeteoService,
+      STORE,
+      {} as GeocodingService,
+      NCEI,
+      undefined,
+      true,
+      undefined, undefined, undefined, undefined, undefined,
+      outlook as unknown as CpcOutlookService
+    ).then(
+      () => undefined,
+      (error: unknown) => error
+    );
+    expect(noaa.getAlerts).toHaveBeenCalledTimes(1);
+    expect(caught).toBe(boom);
+    expect((caught as Error).message).toBe('boom');
+    const banner = criticalAlertBannerFromError(caught);
+    expect(banner).toContain('🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT: Tornado Warning**');
+    expect(banner).not.toContain(CPC_OUTLOOK_HEADING);
+    expect(banner).not.toContain('(6-10 day)');
   });
 
   it('with no outlook service the text equals a call made without the argument', async () => {
