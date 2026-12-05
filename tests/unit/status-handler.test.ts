@@ -776,6 +776,7 @@ describe('handleCheckServiceStatus', () => {
       'www.blitzortung.org': 'project page',
       'www.ncdc.noaa.gov': 'NCEI token sign-up page in an error message',
       'www.jma.go.jp': 'JMA_SOURCE_URL, rendered attribution (alertsHandler.ts:824)',
+      'forms.smn.gob.ar': 'ar linkHostAliases key: rewritten to ssl.smn.gob.ar, never requested',
     };
 
     const serviceFiles = readdirSync(new URL('../../src/services/', import.meta.url)).filter((f) =>
