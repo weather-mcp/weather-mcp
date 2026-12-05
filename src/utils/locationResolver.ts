@@ -9,7 +9,7 @@ import { isSavedLocationEntry, readStoredMetadata } from './savedLocationShape.j
 import { Cache } from './cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { getDefaultLocation } from '../config/defaultLocation.js';
-import { NominatimService } from '../services/nominatim.js';
+import { NominatimService, type QueueWaitObserver } from '../services/nominatim.js';
 import { logger, describeErrorForLogging } from './logger.js';
 import { errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { singleLineText } from './upstreamText.js';
@@ -466,7 +466,8 @@ export async function resolveCountryCode(
   resolvedCountryCode: string | undefined,
   latitude: number,
   longitude: number,
-  nominatimService?: NominatimService
+  nominatimService?: NominatimService,
+  onQueueWait?: QueueWaitObserver
 ): Promise<{ countryCode: string | null; lookupFailed: boolean }> {
   // Sources vary in casing; normalize to lowercase once.
   let countryCode: string | null = resolvedCountryCode
@@ -476,7 +477,11 @@ export async function resolveCountryCode(
 
   if (!countryCode && nominatimService) {
     try {
-      countryCode = await nominatimService.reverseCountry(latitude, longitude);
+      // Two arguments unless an observer is given: callers' exact-argument locks (G93).
+      countryCode =
+        onQueueWait === undefined
+          ? await nominatimService.reverseCountry(latitude, longitude)
+          : await nominatimService.reverseCountry(latitude, longitude, onQueueWait);
     } catch (error) {
       lookupFailed = true;
       logger.warn(

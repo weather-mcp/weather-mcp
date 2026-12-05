@@ -7,7 +7,7 @@ import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
-import { NominatimService } from '../services/nominatim.js';
+import { NominatimService, type QueueWaitObserver } from '../services/nominatim.js';
 import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES } from '../utils/validation.js';
 import { formatInTimezone, formatObservationAge, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { calculateDistance } from '../utils/distance.js';
@@ -81,15 +81,33 @@ const NWPS_COVERED_COUNTRIES = new Set(['us', 'pr']);
  * existed, so an unbounded wait let a slow Nominatim spend the shared tool
  * budget and turn a working NWPS answer into `isError`.
  *
- * Basis: a cold lookup is at most one Nominatim spacer interval
- * (`NOMINATIM_MIN_INTERVAL_MS`, 1 s: the wait behind one other queued request)
- * plus one reverse round trip, normally well under a second; 3 s covers both
- * with margin, so a healthy lookup still decides. It costs the NWPS path at
- * most 3 s of a budget of at least 55 s (`TOOL_BUDGET_FLOOR_MS`). A late
- * lookup is not cancelled: `reverseCountry` runs it on a budget of its own
- * (`sharedPull`) and caches the answer for the next call.
+ * Basis: an unqueued cold lookup is one reverse round trip, normally well under
+ * a second; 3 s covers it with margin, so a healthy lookup still decides. That
+ * holds only when no other Nominatim request is queued ahead of it: under a
+ * queue the deadline runs from the lookup's own rate-limit slot, up to
+ * `CANADA_ARM_LOOKUP_DEADLINE_CAP_MS`. A late lookup is not cancelled:
+ * `reverseCountry` runs it on a budget of its own (`sharedPull`) and caches the
+ * answer for the next call.
  */
 export const CANADA_ARM_LOOKUP_DEADLINE_MS = 3_000;
+
+/**
+ * The most the Canada arm waits for its country lookup, from the call, however
+ * long the Nominatim rate-limit queue ahead of it is (row 221). When the shared
+ * spacer reports that the lookup's request was queued for `wait` ms, the arm
+ * moves its deadline to `wait + CANADA_ARM_LOOKUP_DEADLINE_MS` (3 s after its own
+ * slot), never past this cap. With no report (unqueued, or a caller that joined
+ * another caller's in-flight pull) the flat 3 s holds.
+ *
+ * Basis: 15 s covers a queue of twelve Nominatim requests ahead at
+ * `NOMINATIM_MIN_INTERVAL_MS` (1 s), i.e. a burst of thirteen concurrent cold
+ * lookups, against a live sweep top of eight (7 s wait, deadline 10 s). It
+ * leaves the NWPS path at least 40 s of the 55 s `TOOL_BUDGET_FLOOR_MS` (73 %).
+ * A slow Nominatim with no queue still yields at 3 s; a US city in the Canada
+ * box (Detroit, Seattle) pays at most 15 s before NWPS starts, and only while
+ * the queue is that deep.
+ */
+export const CANADA_ARM_LOOKUP_DEADLINE_CAP_MS = 15_000;
 
 /**
  * NWPS emits large negative sentinels (e.g. -999, -999999) for missing stage/flow
@@ -274,7 +292,9 @@ type RenderOutcome = { text: string; failed: boolean };
  * than `'ca'` (e.g. `'us'` at Detroit) falls through to the chain below and is
  * handed to the NWPS path, so its empty branch does not look the country up a
  * second time. A null code (no saved `country_code`, no Nominatim service, a
- * failed lookup, or one slower than `CANADA_ARM_LOOKUP_DEADLINE_MS`) also
+ * failed lookup, or one slower than `CANADA_ARM_LOOKUP_DEADLINE_MS` after its
+ * own rate-limit slot, capped at `CANADA_ARM_LOOKUP_DEADLINE_CAP_MS` from the
+ * call; a caller that joined another's in-flight pull keeps the flat 3 s) also
  * falls through, with nothing handed down: a point with no country signal
  * behaves exactly as it did before this arm existed. A
  * forced `noaa` never reaches this arm, so a Toronto request forced to NWPS
@@ -311,6 +331,9 @@ export async function handleGetRiverConditions(
   let route: 'noaa' | 'ea' | 'eccc' | 'openmeteo';
   // The country code the Canada arm resolved, handed to the NWPS path (S1).
   let canadaArmCountryCode: string | null = null;
+  // The Canada arm's lookup failed after a reported queue wait (codex-B2): the
+  // NWPS empty branch must not ask again (see `withinCanadaArmDeadline`).
+  let canadaArmFailedAfterQueue = false;
   if (requestedSource === 'noaa') {
     route = 'noaa';
   } else if (requestedSource === 'ea') {
@@ -323,14 +346,18 @@ export async function handleGetRiverConditions(
     if (isInCanadaGaugeBox(latitude, longitude)) {
       // Only inside the box, and only on `auto`, is the lookup worth making.
       // A saved `country_code` short-circuits it.
-      // Bounded: a lookup slower than CANADA_ARM_LOOKUP_DEADLINE_MS yields
-      // null, which falls through to the chain below unchanged (codex-B1).
-      canadaArmCountryCode = await withinCanadaArmDeadline(resolveCountryCode(
-        resolved.country_code,
-        latitude,
-        longitude,
-        nominatimService
-      ));
+      // Bounded: a lookup slower than CANADA_ARM_LOOKUP_DEADLINE_MS after its
+      // own rate-limit slot (capped at CANADA_ARM_LOOKUP_DEADLINE_CAP_MS)
+      // yields null, which falls through to the chain below unchanged
+      // (codex-B1, row 221).
+      ({ countryCode: canadaArmCountryCode, failedAfterQueue: canadaArmFailedAfterQueue } =
+        await withinCanadaArmDeadline(onQueueWait => resolveCountryCode(
+          resolved.country_code,
+          latitude,
+          longitude,
+          nominatimService,
+          onQueueWait
+        )));
     }
     if (canadaArmCountryCode === 'ca') {
       route = 'eccc';
@@ -360,9 +387,12 @@ export async function handleGetRiverConditions(
   let failed = false;
   if (route === 'noaa') {
     // S1: a code the Canada arm already resolved ('us' at Detroit) spares the
-    // empty-gauge branch a second lookup. Null hands down what it always did.
+    // empty-gauge branch a second lookup. Null hands down what it always did,
+    // except after a lookup that failed behind a reported queue wait (codex-B2):
+    // the empty branch then skips the lookup and renders what joining that
+    // failed pull rendered.
     const noaaCountryCode = canadaArmCountryCode ?? resolved.country_code;
-    ({ text: output, failed } = await formatNOAARiverConditions(noaaService, latitude, longitude, args, detail, noaaCountryCode, nominatimService));
+    ({ text: output, failed } = await formatNOAARiverConditions(noaaService, latitude, longitude, args, detail, noaaCountryCode, nominatimService, canadaArmFailedAfterQueue));
   } else if (route === 'ea') {
     output = await formatEARiverConditions(eaService, latitude, longitude, args, detail);
   } else if (route === 'eccc') {
@@ -383,38 +413,64 @@ export async function handleGetRiverConditions(
 }
 
 /**
- * The Canada arm's country code, or null when the lookup has not settled within
- * `CANADA_ARM_LOOKUP_DEADLINE_MS`. Never rejects: a rejected lookup is null too
- * (`resolveCountryCode` already catches, so this is belt and braces), and the
- * handler is attached at once, so a lookup that loses the race and rejects
- * later is handled. The one timer is ref'd and cleared when the lookup settles
- * first (G114); when it fires it has already ended.
+ * The Canada arm's country code, or null when the lookup failed or has not
+ * settled within its deadline: `CANADA_ARM_LOOKUP_DEADLINE_MS` from the call, or, when the
+ * lookup reports a rate-limit queue wait, that many ms after its own slot, never
+ * past `CANADA_ARM_LOOKUP_DEADLINE_CAP_MS` from the call. Only ever extends; a
+ * report after the lookup settled, and any second report, are ignored.
+ *
+ * Never rejects: a rejected lookup is null too (`resolveCountryCode` already
+ * catches, so this is belt and braces), and the handler is attached at once, so
+ * a lookup that loses the race and rejects later is handled. The timer is armed
+ * before `start` runs, so it exists before the observer can fire. The one live
+ * timer is ref'd and cleared when the lookup settles first (G114); when it fires
+ * it has already ended. Its callback reads no AsyncLocalStorage, so it needs no
+ * `AsyncResource.bind` (G201). Elapsed time is read from the monotonic clock
+ * (`performance.now`), as the spacer and the tool budget read it (codex-B1).
+ *
+ * `failedAfterQueue` is true only when the lookup failed (or rejected) before
+ * the deadline after a reported queue wait. Only then has the extended deadline
+ * held the NWPS path back until the shared pull was gone, so its empty branch
+ * would start a second request where joining used to be free (codex-B2). An
+ * unqueued failure keeps false: that path re-asked before this arm waited on
+ * the queue, and still does.
  */
 function withinCanadaArmDeadline(
-  lookup: Promise<{ countryCode: string | null }>
-): Promise<string | null> {
+  start: (onQueueWait: QueueWaitObserver) => Promise<{ countryCode: string | null; lookupFailed: boolean }>
+): Promise<{ countryCode: string | null; failedAfterQueue: boolean }> {
   return new Promise(resolve => {
     let settled = false;
-    const timer = setTimeout(() => {
+    let extended = false;
+    let deadlineFields: Record<string, number> = { deadlineMs: CANADA_ARM_LOOKUP_DEADLINE_MS };
+    const armStart = performance.now();
+    const fire = (): void => {
       if (settled) return;
       settled = true;
-      logger.info('Canada-arm country lookup exceeded its deadline; routing with no country signal', {
-        deadlineMs: CANADA_ARM_LOOKUP_DEADLINE_MS
-      });
-      resolve(null);
-    }, CANADA_ARM_LOOKUP_DEADLINE_MS);
-    lookup.then(
-      ({ countryCode }) => {
+      logger.info('Canada-arm country lookup exceeded its deadline; routing with no country signal', deadlineFields);
+      resolve({ countryCode: null, failedAfterQueue: false });
+    };
+    let timer = setTimeout(fire, CANADA_ARM_LOOKUP_DEADLINE_MS);
+    const onQueueWait: QueueWaitObserver = waitMs => {
+      if (settled || extended) return;
+      if (!(waitMs > 0)) return;
+      extended = true;
+      const target = Math.min(CANADA_ARM_LOOKUP_DEADLINE_MS + waitMs, CANADA_ARM_LOOKUP_DEADLINE_CAP_MS);
+      deadlineFields = { deadlineMs: Math.round(target), queueWaitMs: Math.round(waitMs) };
+      clearTimeout(timer);
+      timer = setTimeout(fire, Math.max(0, target - (performance.now() - armStart)));
+    };
+    start(onQueueWait).then(
+      ({ countryCode, lookupFailed }) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        resolve(countryCode);
+        resolve({ countryCode, failedAfterQueue: extended && lookupFailed });
       },
       () => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        resolve(null);
+        resolve({ countryCode: null, failedAfterQueue: extended });
       }
     );
   });
@@ -434,7 +490,8 @@ async function formatNOAARiverConditions(
   args: unknown,
   detail: DetailLevel,
   resolvedCountryCode?: string,
-  nominatimService?: NominatimService
+  nominatimService?: NominatimService,
+  skipEmptyListLookup?: boolean
 ): Promise<RenderOutcome> {
   // Validate radius parameter
   let radius = (args as RiverConditionsArgs)?.radius ?? 50; // default 50 km
@@ -485,9 +542,11 @@ async function formatNOAARiverConditions(
       // local to this branch: the answer only ever chooses between two renderings of an
       // empty result. `lookupFailed` is deliberately discarded at the one place the call
       // is still made — the fallback is `isInUS`, exactly what this code did before, so a
-      // note would describe a non-event (design D7).
+      // note would describe a non-event (design D7). `skipEmptyListLookup`: the
+      // Canada arm's lookup for this point already failed behind a queue, so the
+      // answer is that failure's null, with no second request (codex-B2).
       const inUsBoxes = isInUS(latitude, longitude);
-      const countryCode = inUsBoxes
+      const countryCode = inUsBoxes && !skipEmptyListLookup
         ? (await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService)).countryCode
         : null;
       const outsideCoverage = !inUsBoxes
