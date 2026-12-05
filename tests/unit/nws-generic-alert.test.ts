@@ -13,14 +13,26 @@ const PENDLETON =
 const KEESLER =
   'Visibilities at Keesler AFB, Gulfport-Biloxi International Airport\nand Bay St. Louis remain limited this afternoon at or below 3\nmiles at times. Although there has been some modest improvement.';
 const cps = (s: string): number => Array.from(s).length;
-const hasUnsafe = (s: string): boolean => /[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/.test(s);
+/** The design's six names, literal: never derived from the exported set (G160). */
+const DESIGN_GENERIC_EVENTS = [
+  'Special Weather Statement',
+  'Short Term Forecast',
+  'Hazardous Weather Outlook',
+  'Marine Weather Statement',
+  'Severe Weather Statement',
+  'Hydrologic Outlook',
+];
+const hasUnsafe = (s: string): boolean => /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/.test(s);
 
 describe('isNwsGenericEvent', () => {
-  it.each([...NWS_GENERIC_EVENTS])('%s is generic', (e) => {
+  it.each(DESIGN_GENERIC_EVENTS)('%s is generic', (e) => {
     expect(isNwsGenericEvent(e)).toBe(true);
   });
   it('lists exactly six', () => {
     expect(NWS_GENERIC_EVENTS.size).toBe(6);
+  });
+  it('lists exactly the design names', () => {
+    expect([...NWS_GENERIC_EVENTS].sort()).toEqual([...DESIGN_GENERIC_EVENTS].sort());
   });
   it.each([
     'Flood Statement',
@@ -62,8 +74,8 @@ describe('nwsGenericHazardLine headline', () => {
     ['string value', { NWSheadline: 'X' }],
     ['empty array', { NWSheadline: [] }],
     ['number element', { NWSheadline: [42] }],
-    ['blank element', { NWSheadline: ['   '] }],
-    ['bidi-only element', { NWSheadline: ['‮'] }],
+    ['blank element', { NWSheadline: ['   ', 'LATER'] }],
+    ['bidi-only element', { NWSheadline: ['\u202E'] }],
   ])('falls to the excerpt when parameters are %s', (_n, p) => {
     expect(nwsGenericHazardLine(SWS, p, 'Fog is here. More.')).toBe('**From the description:** Fog is here.');
     expect(nwsGenericHazardLine(SWS, p, undefined)).toBeUndefined();
@@ -93,6 +105,28 @@ describe('firstSentenceExcerpt', () => {
   it('ellipsis lead ends at the dots before the space', () => {
     expect(firstSentenceExcerpt('...DENSE FOG THIS MORNING... Visibility near zero.')).toBe('...DENSE FOG THIS MORNING...');
   });
+  it('a.m. and p.m. do not end the sentence', () => {
+    expect(
+      firstSentenceExcerpt(
+        'At 5 a.m. CST, dense fog reduced visibility to one quarter mile. Conditions will improve by noon.',
+      ),
+    ).toBe('At 5 a.m. CST, dense fog reduced visibility to one quarter mile.');
+    expect(firstSentenceExcerpt('Fog by 9 P.M. EST tonight. Later.')).toBe('Fog by 9 P.M. EST tonight.');
+  });
+  it('a terminator before a closing quote ends the sentence, quote kept', () => {
+    expect(firstSentenceExcerpt('"Dense fog persists." Wind shifts tonight.')).toBe('"Dense fog persists."');
+    expect(firstSentenceExcerpt("It is 'fog?' Yes.")).toBe("It is 'fog?'");
+    expect(firstSentenceExcerpt('Signs read \u201CTake cover!\u201D Then more.')).toBe('Signs read \u201CTake cover!\u201D');
+    expect(firstSentenceExcerpt('Signs read \u2018fog\u2019. Ignored.')).toBe('Signs read \u2018fog\u2019.');
+  });
+  it('a.m. reaches the hazard line through the fallback', () => {
+    expect(
+      nwsGenericHazardLine(SWS, {}, 'At 5 a.m. CST, dense fog reduced visibility to one quarter mile. Conditions will improve by noon.'),
+    ).toBe('**From the description:** At 5 a.m. CST, dense fog reduced visibility to one quarter mile.');
+    expect(nwsGenericHazardLine(SWS, {}, '"Dense fog persists." Wind shifts tonight.')).toBe(
+      '**From the description:** "Dense fog persists."',
+    );
+  });
   it('handles U.S. and Hwy.', () => {
     expect(firstSentenceExcerpt('Fog on U.S. 20 and Hwy. 11 today. Next.')).toBe('Fog on U.S. 20 and Hwy. 11 today.');
   });
@@ -105,7 +139,7 @@ describe('firstSentenceExcerpt', () => {
   });
   it('whitespace, controls and non-strings give undefined', () => {
     expect(firstSentenceExcerpt('  \n\t ')).toBeUndefined();
-    expect(firstSentenceExcerpt('​‮')).toBeUndefined();
+    expect(firstSentenceExcerpt('\u200B\u202E')).toBeUndefined();
     expect(firstSentenceExcerpt(null)).toBeUndefined();
     expect(firstSentenceExcerpt(5)).toBeUndefined();
   });
@@ -138,7 +172,7 @@ describe('excerpt bound', () => {
 });
 
 describe('containment (G116)', () => {
-  const hostile = 'Line\n# Heading\r\n- item\n```\nfence‮​zw `tick` **bold**.';
+  const hostile = 'Line\n# Heading\r\n- item\n```\nfence\u202E\u200Bzw `tick` **bold**.';
   it('headline renders on one line, backticks and ** kept', () => {
     const line = nwsGenericHazardLine(SWS, { NWSheadline: [hostile] }, 'x.') as string;
     expect(line).toMatch(/^\*\*Hazard:\*\* /);
@@ -153,6 +187,6 @@ describe('containment (G116)', () => {
     expect(line).toMatch(/^\*\*From the description:\*\* /);
     expect(line).not.toMatch(/[\r\n]/);
     expect(hasUnsafe(line)).toBe(false);
-    expect(line).toContain('**bold**');
+    expect(line).toBe('**From the description:** Line # Heading - item ``` fence zw `tick` **bold**.');
   });
 });

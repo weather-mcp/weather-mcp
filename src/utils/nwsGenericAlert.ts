@@ -23,7 +23,23 @@ export const NWS_GENERIC_EVENTS: ReadonlySet<string> = new Set([
 export const NWS_HAZARD_EXCERPT_MAX_CHARS = 200;
 
 /** Abbreviation tokens whose period does not end a sentence. */
-const ABBREVIATIONS: ReadonlySet<string> = new Set(['St', 'Mt', 'Ft', 'Pt', 'Hwy', 'Rte', 'Co', 'U.S']);
+const ABBREVIATIONS: ReadonlySet<string> = new Set([
+  'St',
+  'Mt',
+  'Ft',
+  'Pt',
+  'Hwy',
+  'Rte',
+  'Co',
+  'U.S',
+  'a.m',
+  'p.m',
+  'A.M',
+  'P.M',
+]);
+
+/** Closing quotes that may follow a terminator and stay in the sentence: ", ', U+201D and U+2019. */
+const CLOSING_QUOTES: ReadonlySet<string> = new Set(['"', "'", '\u201D', '\u2019']);
 
 /** True when the event, cleaned to one line, is one of the six generic events. */
 export function isNwsGenericEvent(event: unknown): boolean {
@@ -31,14 +47,23 @@ export function isNwsGenericEvent(event: unknown): boolean {
   return name !== undefined && NWS_GENERIC_EVENTS.has(name);
 }
 
-function endsSentenceAt(text: string, index: number): boolean {
+/**
+ * Where the sentence ends when `index` holds its terminator: the exclusive end (after one closing
+ * quote, when one follows), or `undefined` when this character does not end a sentence.
+ */
+function sentenceEndAt(text: string, index: number): number | undefined {
   const ch = text[index];
   if (ch !== '.' && ch !== '!' && ch !== '?') {
-    return false;
+    return undefined;
   }
-  const next = text[index + 1];
+  let end = index + 1;
+  const after = text[end];
+  if (after !== undefined && CLOSING_QUOTES.has(after)) {
+    end += 1;
+  }
+  const next = text[end];
   if (next !== undefined && !/\s/.test(next)) {
-    return false;
+    return undefined;
   }
   if (ch === '.') {
     let start = index;
@@ -46,10 +71,10 @@ function endsSentenceAt(text: string, index: number): boolean {
       start -= 1;
     }
     if (ABBREVIATIONS.has(text.slice(start, index))) {
-      return false;
+      return undefined;
     }
   }
-  return true;
+  return end;
 }
 
 /**
@@ -63,8 +88,9 @@ export function firstSentenceExcerpt(description: unknown): string | undefined {
   }
   let sentence = text;
   for (let i = 0; i < text.length; i += 1) {
-    if (endsSentenceAt(text, i)) {
-      sentence = text.slice(0, i + 1);
+    const end = sentenceEndAt(text, i);
+    if (end !== undefined) {
+      sentence = text.slice(0, end);
       break;
     }
   }
