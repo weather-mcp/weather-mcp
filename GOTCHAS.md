@@ -9100,6 +9100,27 @@ records line after it; `27c6af5c` reserves both (skip at 20 s left).
 
 ---
 
+## G221 — ACIS MultiStnData rejects `smry: "cnt"`; a day count is a threshold reduce
+
+**Trigger:** asking RCC ACIS for a per-station count of reported days (`MultiStnData` with `smry`), for example to pick a station whose
+record covers a range.
+
+**Rule:** use a threshold reduce that every reported value passes: `{ name: 'maxt', smry: 'cnt_ge_-99', smry_only: 1 }` for
+temperature, `{ name: 'pcpn', smry: 'cnt_ge_0', smry_only: 1 }` for precipitation. A zero count comes back as `"M"`, not `"0"`;
+`cnt_ge_0` counts trace (`T`) days.
+
+**Why:** `"cnt"`, `{ reduce: "cnt" }`, `"count"` and `"mcnt"` each answer HTTP 200 with `{"error": "bad args: ('elem_0', 'elem_1')"}`,
+and the design and the plan both named `cnt`. A parser that does not refuse an `error` body reads that as "no stations".
+
+**Verify:** one live POST with the planned `elems` before writing the parser (CLAUDE.md, "Verify documented shapes live"); the body
+has `data`, not `error`.
+
+**Evidence:** 2026-12-05, acis-observed-daily T1 (live capture); Boulder June-November `cnt_ge_0` = 183 = 153 numeric + 30 `T`.
+
+**Status:** active. Lint candidate: no.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
