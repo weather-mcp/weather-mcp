@@ -157,6 +157,7 @@ describe('parseSwpcAlerts — refusals (G4, G8, G111, A1)', () => {
       ...e,
       message: `${e.message ?? ''}\n${'x'.repeat(n - (e.message ?? '').length - 1)}`
     });
+    expect(SWPC_ALERTS_MAX_MESSAGE_CHARS).toBe(8192);
     const w = warning('WARK04', 7, '2026 Dec 04 0000 UTC', '2026 Dec 04 0000 UTC', '2026 Dec 04 1200 UTC');
     const ok = parseSwpcAlerts([padTo(w, SWPC_ALERTS_MAX_MESSAGE_CHARS)]);
     expect(ok.messages).toHaveLength(1);
@@ -518,5 +519,113 @@ describe('mutation rows from the design\'s rejected alternatives', () => {
     expect(render(log, now)).toBe(
       `${HEADING}\n\nNo SWPC watch or warning is in effect in NOAA's feed (newest message 2026-12-05 00:00Z).`
     );
+  });
+});
+
+describe('diff-review fixes: a partly read watch or extension is named, never quiet', () => {
+  const QUIET = 'No SWPC watch or warning is in effect';
+  const UNREADABLE = '**Could not be read** — whether these are in effect is unknown; not an all-clear:';
+  const raw = (): SwpcAlertEntry[] => fixture() as SwpcAlertEntry[];
+  const edit = (e: SwpcAlertEntry, from: string, to: string): SwpcAlertEntry => {
+    expect(e.message).toContain(from);
+    return { ...e, message: (e.message ?? '').replace(from, to) };
+  };
+
+  it('B1: a damaged active day after valid past days names the watch (captured WATA20 #1142)', () => {
+    const damaged = edit(raw()[3], 'Dec 05:  G1 (Minor)', 'Dec 05:  G1 (Minor');
+    const log = parseSwpcAlerts([damaged]);
+    expect(log.messages).toEqual([]);
+    expect(log.unreadable).toEqual([
+      { family: 'watch', code: 'WATA20', serial: 1142, issueMs: Date.UTC(2026, 11, 2, 17, 3), order: 0 }
+    ]);
+    const text = render(log, CAPTURE_NOW);
+    expect(text).not.toContain(QUIET);
+    expect(text).toContain(`${UNREADABLE}\n- SWPC message WATA20, serial 1142, issued 2026-12-02 17:03Z`);
+  });
+
+  it.each([
+    ['an unrecognised level between valid days', 'Dec 03:  None (Below G1)   Dec 04:  G6 (Extreme)   Dec 05:  G1 (Minor)'],
+    ['a day label without a zero pad', 'Dec 03:  None (Below G1)   Dec 04:  G1 (Minor)   Dec 5:  G1 (Minor)'],
+    ['trailing text after the last day', 'Dec 03:  None (Below G1)   Dec 04:  G1 (Minor)   Dec 05:  G1 (Minor) or higher'],
+    ['leading text before the first day', 'Days: Dec 03:  None (Below G1)   Dec 04:  G1 (Minor)']
+  ])('B1: %s makes the watch unreadable', (_label, dayLine) => {
+    const log = parseSwpcAlerts([watch('WATA20', 5, '2026 Dec 02 1703 UTC', dayLine)]);
+    expect(log.messages).toEqual([]);
+    expect(log.unreadable).toHaveLength(1);
+    expect(render(log, CAPTURE_NOW)).not.toContain(QUIET);
+  });
+
+  it('B1: whitespace and list separators around the day tokens still read', () => {
+    const log = parseSwpcAlerts([watch('WATA20', 5, '2026 Dec 02 1703 UTC', '  Dec 04:  G1 (Minor),\tDec 05:  G2 (Moderate);   ')]);
+    expect(log.unreadable).toEqual([]);
+    expect(log.messages[0]).toMatchObject({
+      kind: 'watch',
+      days: [
+        { date: '2026-12-04', level: 1 },
+        { date: '2026-12-05', level: 2 }
+      ]
+    });
+  });
+
+  it('B2: an inverted extension is named and its still-valid target stays listed (captured WARK04 #5461/#5460)', () => {
+    const [ext, target] = raw();
+    const inverted = edit(ext, 'Now Valid Until: 2026 Dec 05 1200 UTC', 'Now Valid Until: 2026 Dec 04 0300 UTC');
+    const now = Date.UTC(2026, 11, 4, 23, 30);
+    const log = parseSwpcAlerts([inverted, target]);
+    const v = swpcInEffect(log, now);
+    expect(v.warnings.map((w) => `${w.code}#${w.serial}`)).toEqual(['WARK04#5460']);
+    expect(v.unreadable).toEqual([
+      { family: 'warning', code: 'WARK04', serial: 5461, issueMs: Date.UTC(2026, 11, 4, 23, 13), order: 0 }
+    ]);
+    const text = render(log, now);
+    expect(text).not.toContain(QUIET);
+    expect(text).toContain('- Valid 2026-12-04 04:29Z to 2026-12-04 23:59Z: WARNING: Geomagnetic K-index of 4 expected');
+    expect(text).toContain(`${UNREADABLE}\n- SWPC message WARK04, serial 5461, issued 2026-12-04 23:13Z`);
+  });
+
+  it('B2: a corrupt Now Valid Until never falls back to a Valid To beside it; the target stays listed', () => {
+    const [ext, target] = raw();
+    const corrupt = edit(
+      ext,
+      'Now Valid Until: 2026 Dec 05 1200 UTC',
+      'Now Valid Until: 2026 Dec 05 12:00 UTC\nValid To: 2026 Dec 05 1200 UTC'
+    );
+    const now = Date.UTC(2026, 11, 4, 23, 30);
+    const log = parseSwpcAlerts([corrupt, target]);
+    const v = swpcInEffect(log, now);
+    expect(v.warnings.map((w) => `${w.code}#${w.serial}`)).toEqual(['WARK04#5460']);
+    expect(v.unreadable.map((u) => `${u.code ?? ''}#${u.serial ?? ''}`)).toEqual(['WARK04#5461']);
+    expect(render(log, now)).not.toContain(QUIET);
+  });
+
+  it('B2: a plain warning whose Valid To precedes its Valid From is named', () => {
+    const log = parseSwpcAlerts([warning('WARK04', 9, '2026 Dec 04 0500 UTC', '2026 Dec 04 0500 UTC', '2026 Dec 04 0400 UTC')]);
+    expect(log.messages).toEqual([]);
+    expect(log.unreadable).toHaveLength(1);
+    expect(render(log, Date.UTC(2026, 11, 4, 6, 0))).not.toContain(QUIET);
+  });
+
+  it('M2: swapped Serial Number and Issue Time lines parse as the original (captured WARK04 #5460)', () => {
+    const target = raw()[1];
+    const swapped = edit(
+      target,
+      'Serial Number: 5460\r\nIssue Time: 2026 Dec 04 0430 UTC',
+      'Issue Time: 2026 Dec 04 0430 UTC\r\nSerial Number: 5460'
+    );
+    const original = parseSwpcAlerts([target]);
+    const log = parseSwpcAlerts([swapped]);
+    expect(log.unreadable).toEqual([]);
+    expect(log.messages).toEqual(original.messages);
+    expect(render(log, Date.UTC(2026, 11, 4, 12, 0))).toBe(render(original, Date.UTC(2026, 11, 4, 12, 0)));
+  });
+
+  it('M2: the code line last still finds the headline after it', () => {
+    const target = raw()[1];
+    const moved = edit(
+      target,
+      'Space Weather Message Code: WARK04\r\nSerial Number: 5460\r\nIssue Time: 2026 Dec 04 0430 UTC',
+      'Serial Number: 5460\r\nIssue Time: 2026 Dec 04 0430 UTC\r\nSpace Weather Message Code: WARK04'
+    );
+    expect(parseSwpcAlerts([moved]).messages).toEqual(parseSwpcAlerts([target]).messages);
   });
 });

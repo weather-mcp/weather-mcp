@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SwpcService } from '../../src/services/swpc.js';
 import { OVATION_MAX_CELLS, OVATION_NO_VALUE } from '../../src/utils/spaceWeather.js';
+import { parseSwpcAlerts } from '../../src/utils/swpcAlerts.js';
 
 /**
  * Live NOAA SWPC files (never in `npm test`). Read with `--reporter=verbose --silent=false`
@@ -92,13 +93,21 @@ describe('Live NOAA SWPC', () => {
     expect(log.messages.length).toBeGreaterThan(0);
     expect(Number.isFinite(log.newestIssueMs)).toBe(true);
     expect(Date.now() - log.newestIssueMs).toBeLessThan(30 * 24 * 60 * 60 * 1000);
-    // Size is the service's own cap input (A2); read beside the parse, informational only.
+    // Completeness (G9): the same raw body, parsed here, must account for every row.
     let bytes = 'n/a';
     try {
       const res = await fetch('https://services.swpc.noaa.gov/products/alerts.json');
-      bytes = `${(await res.arrayBuffer()).byteLength} B`;
-    } catch {
-      // informational only
+      const buf = await res.arrayBuffer();
+      bytes = `${buf.byteLength} B`;
+      const raw: unknown = JSON.parse(new TextDecoder().decode(buf));
+      expect(Array.isArray(raw)).toBe(true);
+      const rows = (raw as unknown[]).length;
+      const same = parseSwpcAlerts(raw);
+      expect(same.messages.length + same.ignored + same.unreadable.length).toBe(rows);
+      expect(same.messages.length).toBeGreaterThan(0);
+    } catch (err) {
+      if (!isTransport(err)) throw err;
+      console.warn(`Live SWPC alerts: raw body unavailable for the count check (${(err as Error).message})`);
     }
     console.log(
       `Live SWPC alerts POSITIVE CONTROL: ${bytes}, ${log.messages.length} messages, ${log.ignored} ignored, ${log.unreadable.length} unreadable, newest ${new Date(log.newestIssueMs).toISOString()}`
