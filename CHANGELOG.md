@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.66.0] - 2026-12-05
+
+Without an NCEI API token, `include_normals` for a US point gave normals the server computed from Open-Meteo's gridded archive, not the official station normals NOAA publishes. The Regional Climate Centers' ACIS service serves those official 1991-2020 station normals with no key. This release asks ACIS first and names the station the normals come from, so most US points now get the same official figures a token used to buy.
+
 ### Added
 
 - **Official US climate normals no longer need a key.** Without `NCEI_API_TOKEN`, `include_normals` on `get_forecast` and `get_current_conditions` computed US normals from the Open-Meteo archive. For a US point it now first asks RCC ACIS for NCEI's 1991-2020 station normals, from the nearest station within 25 km (15.5 mi) that publishes both a normal high and a normal low. The section then reads `*Source: NCEI 1991-2020 station normals via RCC ACIS*`, followed by a line naming the station, its distance and its elevation in your units, for example `**Normals station:** BOULDER — 0.3 mi away, elevation 5489ft`. A station with no precipitation normal for the date shows no precipitation line. With no qualifying station, or when ACIS fails, the Open-Meteo normals render as before, with no note. A rejected token's note now names the source that answered (`these are RCC ACIS station normals`). Output with a working token, and outside the US, is unchanged. The step makes two ACIS requests (the station list for the place, the table for the station), each capped at 5 s, not retried and cached like the other normals; it is skipped when the tool call has too little time left. (`src/utils/acisNormals.ts`, `src/services/acis.ts`, `src/utils/normals.ts`)
@@ -3359,7 +3363,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.65.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.66.0...HEAD
+[1.66.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.65.0...v1.66.0
 [1.65.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.64.0...v1.65.0
 [1.64.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.1...v1.64.0
 [1.63.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.0...v1.63.1
