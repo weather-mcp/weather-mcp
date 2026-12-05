@@ -135,6 +135,7 @@ src/
 │   ├── nwsGenericAlert.ts   # NWS generic alert events (closed list of six): the hazard line below full detail — NWSheadline, else the description's first sentence (200-code-point bound, labelled excerpt), else none (pure)
 │   ├── nwsJurisdiction.ts   # NWS alert-authority country codes: code-alone and code-plus-territory-box sets; isNwsOfficeCandidate,
 │   │                        #   the deliberately wide pre-filter behind the discussion's "outside the area" sentence (pure)
+│   ├── nwsOutOfBounds.ts    # NWS alerts refusal: an /alerts request answered 400 InvalidParameter "point … out of bounds" (exact type, exact detail; anything else fails closed to the old path) and the not-covered copy (pure)
 │   ├── cpcOutlook.ts        # CPC 6-10 / 8-14 day outlooks: window and variable tables, the CONUS / Alaska / Aleutians / Hawaii domain boxes (the jurisdiction's own extent; both ±180 spellings), 2 dp point-query params, layer parse by field name (error body, `exceededTransferLimit`, non-array features, > 16 features and a non-empty list with no usable feature refuse; a date `Date` cannot represent is unusable; highest prob wins, first on a tie); render drops a future issue as stale and a variable whose dates differ from its window (pure)
 │   ├── spcOutlook.ts        # SPC categorical outlook: envelope parse, max-DN category at a point (label table, holes),
 │   │                        #   VALID_ISO / compact-UTC window, range test, line format; domain superset box (pure)
