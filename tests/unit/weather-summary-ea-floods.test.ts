@@ -83,3 +83,33 @@ describe('handleGetWeatherSummary — Environment Agency pass-through', () => {
     expect(text).toContain('No active weather alerts');
   });
 });
+
+describe('handleGetWeatherSummary — the GB MeteoAlarm head is scoped to its source (G19)', () => {
+  const heading = '## Weather warnings — MeteoAlarm (UK Met Office)';
+  const note =
+    '**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect your exact location. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within 1 km of the point, in their own section below.';
+  const verdict = '✅ **No active MeteoAlarm weather warnings for United Kingdom.**';
+  const pointer = '*Flood warnings are reported separately, in the Environment Agency section below.*';
+
+  it('with the service, the summary (default detail) carries the scoped heading, note and verdict, not the unscoped ones', async () => {
+    const text = await callSummary(TETBURY, eaFake());
+
+    expect(text).toContain(heading);
+    expect(text).toContain(note);
+    expect(text).toContain(`${verdict}\n${pointer}\n`);
+    expect(text.indexOf(heading)).toBeLessThan(text.indexOf(note));
+    expect(text.indexOf(note)).toBeLessThan(text.indexOf(verdict));
+    expect(text.indexOf(verdict)).toBeLessThan(text.indexOf('## Flood warnings — Environment Agency (England)'));
+    expect(text).not.toContain('✅ **No active weather alerts for United Kingdom.**');
+    expect(text).not.toContain('Warnings below may not affect');
+  });
+
+  it('without the service, none of the scoped lines appear', async () => {
+    const text = await callSummary(TETBURY);
+
+    expect(text).not.toContain(heading);
+    expect(text).not.toContain(verdict);
+    expect(text).not.toContain(pointer);
+    expect(text).toContain('✅ **No active weather alerts for United Kingdom.**');
+  });
+});

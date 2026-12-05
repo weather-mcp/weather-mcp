@@ -505,7 +505,12 @@ function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
  * warnings request starts beside MeteoAlarm's and renders its own section
  * before the footer: an EA failure is a stated not-an-all-clear line beside
  * MeteoAlarm's intact answer (no `isError`), and a MeteoAlarm failure still
- * propagates exactly as without it.
+ * propagates exactly as without it. With the EA section present, the page is
+ * two sibling `##` sections, one per source, each with its own scope line and
+ * verdict: the MeteoAlarm heading, coverage note, verdict and count line name
+ * MeteoAlarm, so its all-clear never reads as covering the flood section.
+ * Without the EA section (every other country, and `gb` with no service) the
+ * head is unchanged.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -527,18 +532,34 @@ async function handleMeteoAlarmAlerts(
 
   const warnings = await meteoAlarmService.getWarnings(countryCode);
 
+  // With the EA section (`floods` set), the MeteoAlarm head is scoped to its own source: a
+  // heading, a note naming both sources' match rules, and a verdict that names MeteoAlarm.
+  const place = singleLineText(resolved.location_name) ?? 'your exact location';
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n`;
-  output += `**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. Warnings below may not affect ${singleLineText(resolved.location_name) ?? 'your exact location'}.\n\n`;
+  if (floods !== undefined) {
+    output += `\n## Weather warnings — MeteoAlarm${feed?.service ? ` (${feed.service})` : ''}\n\n`;
+    output += `**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect ${place}. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within 1 km of the point, in their own section below.\n\n`;
+  } else {
+    output += `**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. Warnings below may not affect ${place}.\n\n`;
+  }
 
   if (!active_only) {
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
 
   if (warnings.length === 0) {
-    output += `✅ **No active weather alerts for ${countryName}.**\n\n`;
+    if (floods !== undefined) {
+      output += `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
+      output += `*Flood warnings are reported separately, in the Environment Agency section below.*\n\n`;
+    } else {
+      output += `✅ **No active weather alerts for ${countryName}.**\n\n`;
+    }
   } else {
-    output += `⚠️ **${warnings.length} active warning${warnings.length > 1 ? 's' : ''} for ${countryName}**\n\n`;
+    const warningPlural = warnings.length > 1 ? 's' : '';
+    output += floods !== undefined
+      ? `⚠️ **${warnings.length} active MeteoAlarm warning${warningPlural} for ${countryName}**\n\n`
+      : `⚠️ **${warnings.length} active warning${warningPlural} for ${countryName}**\n\n`;
 
     // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
     const sorted = [...warnings].sort((a, b) => {
