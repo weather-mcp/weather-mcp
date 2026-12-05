@@ -1,0 +1,162 @@
+{
+  "updated": "2026-12-05T18:53:47+00:00",
+  "features": [
+    {
+      "properties": {
+        "event": "Special Weather Statement",
+        "severity": "Moderate",
+        "urgency": "Expected",
+        "certainty": "Observed",
+        "headline": "Special Weather Statement issued December 5 at 12:45PM CST by NWS Shreveport LA",
+        "description": "At 1245 PM CST, Doppler radar was tracking an intensifying shower 8\nmiles southwest of Tyler, moving north at 30 mph.\n\nHAZARD...Wind gusts up to 40 mph.\n\nSOURCE...Radar indicated.\n\nIMPACT...Gusty winds could knock down tree limbs and blow around\nunsecured objects.\n\nLocations impacted include...\nTyler, Lindale, Noonday, Winona and Red Springs.",
+        "instruction": "Monitor the weather situation closely and be alert for threatening\nweather conditions.\n\nThis shower may intensify to a strong storm, so be certain to monitor\nlocal radio stations and available television stations for additional\ninformation and possible warnings from the National Weather Service.",
+        "areaDesc": "Smith",
+        "effective": "2026-12-05T12:45:00-06:00",
+        "expires": "2026-12-05T13:30:00-06:00",
+        "onset": "2026-12-05T12:45:00-06:00",
+        "ends": null,
+        "response": "Execute",
+        "senderName": "NWS Shreveport LA",
+        "parameters": {
+          "AWIPSidentifier": [
+            "SPSSHV"
+          ],
+          "WMOidentifier": [
+            "WWUS84 KSHV 051845"
+          ],
+          "NWSheadline": [
+            "A SHOWER WILL IMPACT CENTRAL SMITH COUNTY UNTIL 130 PM CST"
+          ],
+          "eventMotionDescription": [
+            "2026-12-05T18:44:00-00:00...storm...200DEG...24KT...32.25,-95.41"
+          ],
+          "maxWindGust": [
+            "40 MPH"
+          ],
+          "maxHailSize": [
+            "0.00"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "EAS-ORG": [
+            "WXR"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": "Special Weather Statement",
+        "severity": "Moderate",
+        "urgency": "Expected",
+        "certainty": "Observed",
+        "headline": "Special Weather Statement issued December 5 at 10:07AM PST by NWS Pendleton OR",
+        "description": "Fog is beginning to push south along Oregon Highway 11 per traffic\ncameras, with satellite also showing areas of fog slowly pushing\nsouth from the Oregon and Washington state border. Fog will\ncontinue to impact these areas over the next few hours.",
+        "instruction": null,
+        "areaDesc": "Foothills of the Northern Blue Mountains of Oregon",
+        "effective": "2026-12-05T10:07:00-08:00",
+        "expires": "2026-12-05T12:15:00-08:00",
+        "onset": "2026-12-05T10:07:00-08:00",
+        "ends": null,
+        "response": "Execute",
+        "senderName": "NWS Pendleton OR",
+        "parameters": {
+          "AWIPSidentifier": [
+            "SPSPDT"
+          ],
+          "WMOidentifier": [
+            "WWUS86 KPDT 051807"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "EAS-ORG": [
+            "WXR"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": "Special Weather Statement",
+        "severity": "Moderate",
+        "urgency": "Expected",
+        "certainty": "Observed",
+        "headline": "Special Weather Statement issued December 5 at 9:17AM CST by NWS Sioux Falls SD",
+        "description": "Areas of fog, locally dense at times, will continue through the\ndaytime hours. Visibilities may be reduced below one half mile at\ntimes. Lower visibilities may persist into the overnight hours,\nbefore rapid improvement arrives by midnight.\n\nUse caution when traveling today, and be sure to reduce speed and\nutilize headlines.",
+        "instruction": null,
+        "areaDesc": "Dickinson; Lincoln; Lyon; Murray; Cottonwood; Nobles; Jackson; Pipestone",
+        "effective": "2026-12-05T09:17:00-06:00",
+        "expires": "2026-12-05T15:00:00-06:00",
+        "onset": "2026-12-05T09:17:00-06:00",
+        "ends": null,
+        "response": "Execute",
+        "senderName": "NWS Sioux Falls SD",
+        "parameters": {
+          "AWIPSidentifier": [
+            "SPSFSD"
+          ],
+          "WMOidentifier": [
+            "WWUS83 KFSD 051517"
+          ],
+          "NWSheadline": [
+            "Fog Expected to Continue into Tonight"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "EAS-ORG": [
+            "WXR"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": "Dense Fog Advisory",
+        "severity": "Minor",
+        "urgency": "Expected",
+        "certainty": "Likely",
+        "headline": "Dense Fog Advisory issued December 5 at 12:36PM CST until December 6 at 12:00AM CST by NWS Houston/Galveston TX",
+        "description": "* WHAT...Dense fog will reduce visibility to 1 NM or less.\n\n* WHERE...Galveston Bay and Coastal waters from High Island to\nFreeport TX out 20 NM.\n\n* WHEN...Until midnight CST tonight.\n\n* IMPACTS...Low visibility will make navigation difficult.",
+        "instruction": "If you must navigate, proceed with caution. Use proper fog\nsignals. Make sure all running lights are on. Remember to use\nyour radar and compass.",
+        "areaDesc": "Galveston Bay; Coastal waters from High Island to Freeport TX out 20 NM",
+        "effective": "2026-12-05T12:36:00-06:00",
+        "expires": "2026-12-05T20:45:00-06:00",
+        "onset": "2026-12-05T12:36:00-06:00",
+        "ends": "2026-12-06T00:00:00-06:00",
+        "response": "Prepare",
+        "senderName": "NWS Houston/Galveston TX",
+        "parameters": {
+          "AWIPSidentifier": [
+            "MWWHGX"
+          ],
+          "WMOidentifier": [
+            "WHUS74 KHGX 051836"
+          ],
+          "NWSheadline": [
+            "DENSE FOG ADVISORY IN EFFECT UNTIL MIDNIGHT CST TONIGHT"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "VTEC": [
+            "/O.NEW.KHGX.MF.Y.0029.261205T1836Z-261206T0600Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-06T00:00:00-06:00"
+          ]
+        }
+      }
+    }
+  ]
+}
