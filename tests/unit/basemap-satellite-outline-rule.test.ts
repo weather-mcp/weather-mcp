@@ -26,7 +26,8 @@ vi.mock('axios', () => ({
   },
 }));
 
-import { BasemapService, GEOCOLOR_LAYERS } from '../../src/services/basemap.js';
+import { BasemapService } from '../../src/services/basemap.js';
+import { SATELLITE_LAYERS } from '../../src/services/gibs.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
 
@@ -34,7 +35,7 @@ const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
 const FEATURES = 'Reference_Features_15m';
 const FEATURES_SET = 'GoogleMapsCompatible_Level13';
 const GEOCOLOR_SET = 'GoogleMapsCompatible_Level7';
-const LAYER = GEOCOLOR_LAYERS['GOES-East'];
+const LAYER = SATELLITE_LAYERS['GOES-East'];
 
 const Z = 4;
 const TILE_Z = 5;

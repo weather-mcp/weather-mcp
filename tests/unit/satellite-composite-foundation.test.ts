@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CacheConfig } from '../../src/config/cache.js';
-import { goesSatelliteFor, SATELLITE_TILE_ZOOM } from '../../src/services/gibs.js';
+import { satelliteFor, SATELLITE_TILE_ZOOM } from '../../src/services/gibs.js';
 import {
   PNG,
   hasImageryAround,
@@ -41,13 +41,13 @@ describe('CacheConfig.ttl.satelliteTiles', () => {
   });
 });
 
-describe('goesSatelliteFor', () => {
+describe('satelliteFor', () => {
   it('splits at -115 with the boundary on West', () => {
-    expect(goesSatelliteFor(-115)).toBe('GOES-West');
-    expect(goesSatelliteFor(-114.999)).toBe('GOES-East');
-    expect(goesSatelliteFor(-180)).toBe('GOES-West');
-    expect(goesSatelliteFor(179.9)).toBe('GOES-East');
-    expect(goesSatelliteFor(0)).toBe('GOES-East');
+    expect(satelliteFor(-115)).toBe('GOES-West');
+    expect(satelliteFor(-114.999)).toBe('GOES-East');
+    expect(satelliteFor(-180)).toBe('GOES-West');
+    expect(satelliteFor(179.9)).toBe('GOES-East');
+    expect(satelliteFor(0)).toBe('GOES-East');
   });
   it('exports the tile zoom', () => {
     expect(SATELLITE_TILE_ZOOM).toBe(5);

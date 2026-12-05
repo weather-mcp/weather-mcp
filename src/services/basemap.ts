@@ -37,7 +37,7 @@
  *     overlay, and the result carries the drop cause (G194). This service
  *     never logs a drop; the handler does, once the map is actually served.
  *
- *   - **GOES GeoColor is a third layer family** (`GEOCOLOR_LAYERS`): matrix set
+ *   - **GOES GeoColor is a third layer family** (`SATELLITE_LAYERS`, in `gibs.ts`): matrix set
  *     `GoogleMapsCompatible_Level7` (zoom 0-7, so the window's tile zoom `z + 1`
  *     must be <= 7), 256px tiles with source alpha kept (off-disk is transparent;
  *     never flattened). It is live imagery, so its tiles are cached at
@@ -68,27 +68,13 @@ import {
 } from '../utils/composite.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
-import type { GoesSatellite } from './gibs.js';
+import type { GibsLayer, SatelliteLayer } from './gibs.js';
 
 /** WMTS REST base for EPSG:3857 "best" imagery — same endpoint family as `gibs.ts`. */
 const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
 
 /** Descriptive User-Agent for this service only, per the METAR precedent — does not touch the shared `getUserAgent()`. */
 const BASEMAP_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
-
-/** A GIBS layer's name and its (layer-specific) WMTS tile matrix set. */
-interface GibsLayer {
-  readonly name: string;
-  readonly matrixSet: string;
-  /**
-   * When true, a **404** for one of this layer's tiles is treated as an empty
-   * transparent tile instead of failing the composite — see
-   * `MISSING_OPTIONAL_TILE`.
-   */
-  readonly optional?: boolean;
-  /** When true, tiles are live imagery and are cached at `ttl.satelliteTiles`. */
-  readonly volatile?: boolean;
-}
 
 /** Opaque land/water base layer — required; without it there is no map. */
 export const BASE_LAYER: GibsLayer = {
@@ -113,18 +99,6 @@ export const FEATURES_LAYER: GibsLayer = {
   matrixSet: 'GoogleMapsCompatible_Level13',
   optional: true,
 };
-
-/**
- * GOES GeoColor layers, by satellite. Required (never `optional`): a 404 fails
- * the composite. Matrix set is the GeoColor one (Level7), not Level9/Level13.
- */
-export const GEOCOLOR_LAYERS: Readonly<Record<GoesSatellite, GibsLayer>> = {
-  'GOES-East': { name: 'GOES-East_ABI_GeoColor', matrixSet: 'GoogleMapsCompatible_Level7', volatile: true },
-  'GOES-West': { name: 'GOES-West_ABI_GeoColor', matrixSet: 'GoogleMapsCompatible_Level7', volatile: true },
-};
-
-/** Highest tile zoom of the GeoColor matrix set (Level7). */
-const GEOCOLOR_MAX_TILE_ZOOM = 7;
 
 /** A fully transparent 256px tile, standing in for an absent optional tile. */
 const MISSING_OPTIONAL_TILE = encodePng(new PNG({ width: 256, height: 256 }));
@@ -435,14 +409,14 @@ export class BasemapService {
    * test coverage before deciding to fail. Nothing is logged here.
    */
   async getSatelliteWindow(
-    layer: GibsLayer,
+    layer: SatelliteLayer,
     z: number,
     gx0: number,
     gy0: number,
     size: number
   ): Promise<SatelliteWindow> {
     const tileZ = z + 1;
-    if (tileZ > GEOCOLOR_MAX_TILE_ZOOM) {
+    if (tileZ > layer.maxZoom) {
       throw new Error('GOES GeoColor tile zoom out of range');
     }
     const window = planTileWindow(gx0, gy0, size, BASE_TILE_PIXELS, z);

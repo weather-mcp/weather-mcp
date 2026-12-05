@@ -4,9 +4,8 @@
  * in src/handlers/weatherImageryHandler.ts; .devdocs/plan-satellite-composite-impl.md T3).
  *
  * The basemap service is mocked at its module seam: the mock spreads the real
- * module (`importOriginal`), so `GEOCOLOR_LAYERS` and `FEATURES_LAYER` are the
- * production objects, and replaces only the `basemapService` singleton with
- * `getSatelliteWindow` / `getBaseWindow` stubs. Every row that expects a
+ * module (`importOriginal`), so `FEATURES_LAYER` is the production object, and
+ * replaces only the `basemapService` singleton with `getSatelliteWindow` / `getBaseWindow` stubs. Every row that expects a
  * composite asserts the stub was reached (G70). `composite.ts` is real except
  * `encodePng`, wrapped for the over-cap row, as in imagery-composite.test.ts.
  *
@@ -67,7 +66,7 @@ import {
   getWeatherImagery,
   formatWeatherImageryResponse,
 } from '../../src/handlers/weatherImageryHandler.js';
-import { GEOCOLOR_LAYERS } from '../../src/services/basemap.js';
+import { SATELLITE_LAYERS } from '../../src/services/gibs.js';
 import { latLonToGlobalPixel, centeredWindowOrigin } from '../../src/utils/composite.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { Cache } from '../../src/utils/cache.js';
@@ -251,7 +250,7 @@ describe('get_weather_imagery satellite composite', () => {
 
     const { gx0, gy0 } = windowOrigin(p);
     expect(mockGetSatelliteWindow).toHaveBeenCalledTimes(1);
-    expect(mockGetSatelliteWindow).toHaveBeenCalledWith(GEOCOLOR_LAYERS['GOES-East'], 4, gx0, gy0, 512);
+    expect(mockGetSatelliteWindow).toHaveBeenCalledWith(SATELLITE_LAYERS['GOES-East'], 4, gx0, gy0, 512);
     expect((mockGetSatelliteWindow.mock.calls[0][0] as { name: string }).name).toBe('GOES-East_ABI_GeoColor');
     expect(mockGetBaseWindow).not.toHaveBeenCalled();
 
@@ -268,7 +267,7 @@ describe('get_weather_imagery satellite composite', () => {
 
     expect(result.content).toHaveLength(2);
     const { gx0, gy0 } = windowOrigin(SEATTLE);
-    expect(mockGetSatelliteWindow).toHaveBeenCalledWith(GEOCOLOR_LAYERS['GOES-West'], 4, gx0, gy0, 512);
+    expect(mockGetSatelliteWindow).toHaveBeenCalledWith(SATELLITE_LAYERS['GOES-West'], 4, gx0, gy0, 512);
     expect((mockGetSatelliteWindow.mock.calls[0][0] as { name: string }).name).toBe('GOES-West_ABI_GeoColor');
 
     const text = textOf(result);

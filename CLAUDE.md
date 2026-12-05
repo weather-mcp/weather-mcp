@@ -118,7 +118,7 @@ src/
 │   │                        #   garnish calls (station METAR, PIREP) never retried
 │   ├── blitzortung.ts       # Blitzortung MQTT lightning
 │   ├── rainviewer.ts        # RainViewer radar tiles
-│   ├── gibs.ts / basemap.ts # NASA GIBS tiles, shared GOES selector (goesSatelliteFor); base-map and GeoColor window fetch + stitch for composites
+│   ├── gibs.ts / basemap.ts # NASA GIBS tiles; `gibs.ts` owns the satellite pick (`satelliteFor`) and layer table (`SATELLITE_LAYERS`, each row with its matrix set and max zoom); base-map and GeoColor window fetch + stitch for composites
 │   └── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
 ├── types/                   # One file per upstream response shape (all optional fields for 3rd-party JSON)
 │   ├── jma.ts               # JMA Atom index + VPWW53 warning document (JMA H27 schema, not CAP)

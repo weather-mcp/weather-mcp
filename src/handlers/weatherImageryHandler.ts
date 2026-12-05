@@ -12,8 +12,8 @@ import {
   ImageryContentBlock
 } from '../types/imagery.js';
 import { rainViewerService } from '../services/rainviewer.js';
-import { gibsService, goesSatelliteFor, SATELLITE_TILE_ZOOM, type GoesSatellite } from '../services/gibs.js';
-import { basemapService, GEOCOLOR_LAYERS, type OutlineDropCause } from '../services/basemap.js';
+import { gibsService, satelliteFor, SATELLITE_LAYERS, SATELLITE_TILE_ZOOM, type GibsSatellite } from '../services/gibs.js';
+import { basemapService, type OutlineDropCause } from '../services/basemap.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
@@ -353,7 +353,7 @@ function clampMarkerToImage(value: number): number {
 }
 
 type SatelliteCompositeResult =
-  | { kind: 'image'; base64: string; satellite: GoesSatellite; coastlines: boolean }
+  | { kind: 'image'; base64: string; satellite: GibsSatellite; coastlines: boolean }
   | { kind: 'no-coverage' };
 
 /**
@@ -381,8 +381,8 @@ async function renderSatelliteComposite(
   longitude: number
 ): Promise<SatelliteCompositeResult> {
   const z = SATELLITE_TILE_ZOOM - 1;
-  const satellite = goesSatelliteFor(longitude);
-  const layer = GEOCOLOR_LAYERS[satellite];
+  const satellite = satelliteFor(longitude);
+  const layer = SATELLITE_LAYERS[satellite];
   const { gx, gy } = latLonToGlobalPixel(latitude, longitude, z);
   const { gx0, gy0 } = centeredWindowOrigin(gx, gy, COMPOSITE_SIZE, z);
   const markerX = clampMarkerToImage(gx - gx0);
@@ -435,7 +435,7 @@ async function renderSatelliteComposite(
 }
 
 /** Lines describing an attached satellite composite, including the required attributions. */
-function satelliteAttachmentLines(satellite: GoesSatellite, coastlines: boolean): string {
+function satelliteAttachmentLines(satellite: GibsSatellite, coastlines: boolean): string {
   const outlines = coastlines
     ? 'with coastlines and borders and a marker at the requested location.'
     : 'with a marker at the requested location. Coastlines and borders are left out: the outline layer could not be retrieved.';
