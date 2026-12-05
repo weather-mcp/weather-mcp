@@ -845,7 +845,11 @@ export class NOAAService {
       } catch (error) {
         if (error instanceof NwsAlertsPointOutOfBoundsError) {
           this.noteAlertsOutOfBounds(error);
-          this.cache.set(cacheKey, NWS_ALERTS_OUT_OF_BOUNDS, CacheConfig.ttl.alerts);
+          // A collection an overlapping request cached meanwhile wins: a late refusal must not
+          // replace a warning already received. Read and write in one synchronous run (G20).
+          if (this.cache.get(cacheKey) === undefined) {
+            this.cache.set(cacheKey, NWS_ALERTS_OUT_OF_BOUNDS, CacheConfig.ttl.alerts);
+          }
         }
         throw error;
       }

@@ -22,6 +22,8 @@ import { logger } from '../../src/utils/logger.js';
 import { wasLogged } from '../../src/utils/loggedFailure.js';
 import { InvalidLocationError } from '../../src/errors/ApiError.js';
 import { stubAdapter, type Answer, type RecordedRequest } from '../helpers/stubAdapter.js';
+// axios's own unsafe subpath export, as in the stub adapter helper
+import settle from 'axios/unsafe/core/settle.js';
 
 const refusalBody: unknown = JSON.parse(
   readFileSync(new URL('../fixtures/nws-alerts-out-of-bounds-400.json', import.meta.url), 'utf8')
@@ -161,6 +163,55 @@ describe('NOAAService.getAlerts at a point NWS refuses as out of bounds', () => 
       expect(infoSpy).toHaveBeenCalledTimes(i);
     }
     expect(warnSpy).not.toHaveBeenCalled();
+    expect(svc.getCacheStats().size).toBe(0);
+  });
+
+  it('a late refusal does not replace a collection an overlapping request cached (codex-R1)', async () => {
+    const svc = new NOAAService();
+    const warning = {
+      type: 'FeatureCollection',
+      updated: '2026-12-05T12:00:00Z',
+      features: [
+        {
+          properties: {
+            event: 'Tornado Warning',
+            headline: 'Take shelter',
+            severity: 'Extreme',
+            urgency: 'Immediate',
+            certainty: 'Observed',
+            effective: '2026-12-05T12:00:00Z',
+            expires: '2099-12-06T18:00:00Z'
+          }
+        }
+      ]
+    };
+    let count = 0;
+    let releaseFirst: (() => void) | undefined;
+    let firstStarted: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      firstStarted = resolve;
+    });
+    clientOf(svc).defaults.adapter = (config) =>
+      new Promise((resolve, reject) => {
+        const answer = (status: number, data: unknown): void => {
+          settle(resolve, reject, { status, statusText: '', headers: {}, data, config, request: {} });
+        };
+        if (++count === 1) {
+          releaseFirst = () => answer(400, refusalBody);
+          firstStarted();
+        } else {
+          answer(200, warning);
+        }
+      });
+
+    const first = caught(svc.getAlerts(MIDWAY.lat, MIDWAY.lon));
+    await started;
+    expect(await svc.getAlerts(MIDWAY.lat, MIDWAY.lon)).toEqual(warning);
+    releaseFirst?.();
+    expect(await first).toBeInstanceOf(NwsAlertsPointOutOfBoundsError);
+
+    expect(await svc.getAlerts(MIDWAY.lat, MIDWAY.lon)).toEqual(warning);
+    expect(count).toBe(2);
   });
 });
 
