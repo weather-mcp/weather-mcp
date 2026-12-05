@@ -277,6 +277,16 @@ describe('order', () => {
     expect(sortEaFloods(items).map((i) => i.description)).toEqual(['new', 'old', 'bad', 'missing']);
   });
 
+  it('within one minute, distinct seconds order newest first', () => {
+    const items: EaFlood[] = [
+      { level: 3, description: 'a', timeMessageChanged: '2026-12-04T09:07:05' },
+      { level: 3, description: 'c', timeMessageChanged: '2026-12-04T09:07:59' },
+      { level: 3, description: 'b', timeMessageChanged: '2026-12-04T09:07:30' },
+      { level: 3, description: 'minute', timeMessageChanged: '2026-12-04T09:07' },
+    ];
+    expect(sortEaFloods(items).map((i) => i.description)).toEqual(['c', 'b', 'a', 'minute']);
+  });
+
   it('ties keep upstream order (national fixture, two level-3 items at 16:37)', () => {
     const order = inForceFloods(parseEaFloods(NATIONAL)).map((i) => i.floodAreaId);
     expect(order).toEqual([

@@ -237,6 +237,7 @@ describe.each(SITES)('$name', site => {
     mockGet.mockRejectedValue(timeoutRejection());
     const reference = await captureFailure(() => site.call(site.make()));
     expect(reference.message).toBe(site.message);
+    if (site.operation === 'getFloodWarnings') expect(reference.logged).toBe(true);
     expect(reference.warn.length + reference.error.length).toBeGreaterThan(0);
     if (site.operation !== undefined) {
       expect(JSON.stringify([...reference.warn, ...reference.error])).toContain(
@@ -287,6 +288,7 @@ describe.each(SITES)('$name', site => {
     const err = (firstResult as { e: Error }).e;
     expect(err.constructor).toBe(reference.ctor);
     expect(err.message).toBe(reference.message);
+    if (site.operation === 'getFloodWarnings') expect(reference.logged).toBe(true);
     expect(wasLogged(err)).toBe(reference.logged);
     expect(vi.mocked(logger.warn).mock.calls.map(c => [...c])).toEqual(reference.warn);
     expect(vi.mocked(logger.error).mock.calls.map(c => [...c])).toEqual(reference.error);

@@ -61,6 +61,9 @@ describe('Live Environment Agency flood warnings', () => {
         console.log(`Live EA floods ${name}: ${summarise(list)}`);
         expect(Array.isArray(list.items)).toBe(true);
         expect(list.unreadable).toBe(0);
+        for (const item of list.items) {
+          expect([1, 2, 3, 4]).toContain(item.level);
+        }
       }
     }, 60_000);
   }

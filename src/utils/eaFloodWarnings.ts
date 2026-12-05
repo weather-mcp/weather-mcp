@@ -182,7 +182,7 @@ export function parseEaFloods(body: unknown): EaFloodList {
 // Times
 // ---------------------------------------------------------------------------
 
-const WALL_CLOCK = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/;
+const WALL_CLOCK = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?$/;
 
 /**
  * An EA time as published: `YYYY-MM-DDTHH:MM[:SS[.fff]]` renders `YYYY-MM-DD HH:MM`; any other
@@ -208,14 +208,21 @@ function levelRank(level: EaFloodLevel): number {
   return level === 'unknown' ? 0 : level;
 }
 
-/** The sort key for `timeMessageChanged`: the normalised wall-clock string, or undefined. */
+/**
+ * The sort key for `timeMessageChanged`: the wall-clock string with seconds and fraction (missing
+ * seconds read as `00`, the fraction padded to nine digits), or undefined. Display stays at the
+ * minute; the order does not.
+ */
 function messageTimeKey(flood: EaFlood): string | undefined {
   const s = flood.timeMessageChanged;
   if (s === undefined) {
     return undefined;
   }
   const match = WALL_CLOCK.exec(s);
-  return match ? `${match[1]} ${match[2]}` : undefined;
+  if (!match) {
+    return undefined;
+  }
+  return `${match[1]} ${match[2]}:${match[3] ?? '00'}.${(match[4] ?? '').slice(0, 9).padEnd(9, '0')}`;
 }
 
 /**

@@ -236,7 +236,7 @@ describe('get_alerts gb: the Environment Agency flood warnings section', () => {
 
   it('passes the handler display caps: 10 at standard (with the remainder line), 25 at full', async () => {
     const [base] = TETBURY_LIST.items as [EaFlood];
-    const items: EaFlood[] = Array.from({ length: 11 }, (_, i) => ({
+    const items: EaFlood[] = Array.from({ length: 26 }, (_, i) => ({
       ...base,
       description: `Area ${String(i + 1).padStart(2, '0')}`,
       message: undefined
@@ -246,12 +246,14 @@ describe('get_alerts gb: the Environment Agency flood warnings section', () => {
     const standard = textOf(await callAlerts({ ea: eaFake(async () => list) }));
     expect(standard.match(/^🟡 \*\*Flood Alert\*\*/gm)).toHaveLength(10);
     expect(standard).toContain(
-      '\n*…and 1 more flood warning or alert. Use detail="full" to see more.*\n\n---\n'
+      '\n*…and 16 more flood warnings or alerts. Use detail="full" to see more.*\n\n---\n'
     );
 
     const full = textOf(await callAlerts({ ea: eaFake(async () => list), args: { detail: 'full' } }));
-    expect(full.match(/^🟡 \*\*Flood Alert\*\*/gm)).toHaveLength(11);
-    expect(full).not.toContain('more flood warning');
+    expect(full.match(/^🟡 \*\*Flood Alert\*\*/gm)).toHaveLength(25);
+    expect(full).toContain('Area 25');
+    expect(full).not.toContain('Area 26');
+    expect(full).toContain('*…and 1 more flood warning or alert.');
   });
 
   it('active_only=false keeps the MeteoAlarm note and still renders the section', async () => {
