@@ -233,3 +233,73 @@ describe('the loose paths never set the key', () => {
     expect('nonElementCount' in atomResult).toBe(false);
   });
 });
+
+describe('an attributed member with no child field is a non-element (diff review codex-B1)', () => {
+  // The compact parser keeps attributes, so `<item xml:lang="en"/>` parses to `{ '@_lang': 'en' }`
+  // and `<item xml:lang="en">unknown</item>` to `{ '#text': 'unknown', '@_lang': 'en' }`. Both are
+  // plain objects with no child field; neither may take a cap slot from the covering element (G8).
+  const rows: Array<{
+    name: string;
+    form: 'attributed-empty' | 'attributed-text';
+    body: string;
+    kind: 'rss' | 'atom';
+    options: Parameters<typeof parseCapIndex>[2];
+    id: string;
+  }> = [
+    {
+      name: 'strict RSS',
+      form: 'attributed-empty',
+      body: rss(`${RSS_META}${repeat('<item xml:lang="en"/>', 200)}${RSS_ITEM}`),
+      kind: 'rss',
+      options: RSS_STRICT,
+      id: 'nz-1'
+    },
+    {
+      name: 'strict RSS',
+      form: 'attributed-text',
+      body: rss(`${RSS_META}${repeat('<item xml:lang="en">unknown</item>', 200)}${RSS_ITEM}`),
+      kind: 'rss',
+      options: RSS_STRICT,
+      id: 'nz-1'
+    },
+    {
+      name: 'strict Atom',
+      form: 'attributed-empty',
+      body: atom(`${ATOM_META}${repeat('<entry xml:lang="en"/>', 200)}${ATOM_ENTRY}`),
+      kind: 'atom',
+      options: ATOM_STRICT,
+      id: 'co-1'
+    },
+    {
+      name: 'strict Atom',
+      form: 'attributed-text',
+      body: atom(`${ATOM_META}${repeat('<entry xml:lang="en">text</entry>', 200)}${ATOM_ENTRY}`),
+      kind: 'atom',
+      options: ATOM_STRICT,
+      id: 'co-1'
+    },
+    {
+      name: 'windowed Atom (Mexico-shaped, not strict)',
+      form: 'attributed-empty',
+      body: atom(`${MX_META}${repeat('<entry xml:lang="es"/>', 200)}${MX_ENTRY}`),
+      kind: 'atom',
+      options: MX_WINDOWED,
+      id: 'mx-1'
+    },
+    {
+      name: 'windowed Atom (Mexico-shaped, not strict)',
+      form: 'attributed-text',
+      body: atom(`${MX_META}${repeat('<entry xml:lang="es">text</entry>', 200)}${MX_ENTRY}`),
+      kind: 'atom',
+      options: MX_WINDOWED,
+      id: 'mx-1'
+    }
+  ];
+
+  it.each(rows)('$name, $form: 200 ahead of one element leave the element listed, count 200', row => {
+    const result = parseCapIndex(row.body, row.kind, row.options);
+    expect(result.entries.map(e => e.identifier)).toEqual([row.id]);
+    expect(result.trimmed).toBe(false);
+    expect(result.nonElementCount).toBe(200);
+  });
+});

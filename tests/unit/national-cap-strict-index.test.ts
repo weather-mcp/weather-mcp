@@ -459,5 +459,14 @@ describe('NationalCapService strict index shape', () => {
       expect(notReadCalls('National CAP index members not read')).toHaveLength(0);
       expect(notReadCalls('National CAP HTML index entries not read')).toHaveLength(0);
     });
+
+    it('200 attributed-empty <item xml:lang="en"/> ahead of a covering item: the warning renders, 200 unavailable (codex-B1)', async () => {
+      serve(rss(`${RSS_META}${'<item xml:lang="en"/>'.repeat(200)}${RSS_ITEM}`));
+      const result = await makeService().getWarnings('rs');
+      expect(result.warnings.map(w => w.identifier)).toEqual(['nz-1']);
+      expect(result.unavailableCount).toBe(200);
+      expect(result.indexTrimmed).toBe(false);
+      expect(mockGet.mock.calls.filter(([url]) => url === NZ_DOC_URL)).toHaveLength(1);
+    });
   });
 });

@@ -474,6 +474,25 @@ function hasAtomFeedMetadata(feed: RawRecord): boolean {
 }
 
 /**
+ * A compact-parser key that is not a child element: `#text` (text content), `@_…` (an attribute)
+ * or `?…` (a processing instruction). The one skip set shared by the envelope-error walk and the
+ * checked member partition. Pure.
+ */
+function isNonElementKey(key: string): boolean {
+  return key === '#text' || key.startsWith('@_') || key.startsWith('?');
+}
+
+/**
+ * A member that is an element with structure: a plain object with at least one child-element key.
+ * `<item xml:lang="en"/>` parses to `{ '@_lang': 'en' }` and an attributed text member to
+ * `{ '#text': …, '@_lang': … }`; both are plain objects but carry no field, so they are not
+ * elements here and are counted with the scalar placeholders (G8). Pure.
+ */
+function isStructuredMember(value: unknown): value is RawRecord {
+  return isPlainObject(value) && Object.keys(value).some(key => !isNonElementKey(key));
+}
+
+/**
  * Throw the index shape error when an envelope's metadata carries an `error` element at any depth up
  * to `MAX_ENVELOPE_METADATA_DEPTH`, or nests an element deeper than that (refused, never skipped).
  * `memberKey` (`item` / `entry`), and `channel` on the rss root, are not walked: an `error` inside
@@ -489,7 +508,7 @@ function hasAtomFeedMetadata(feed: RawRecord): boolean {
 function assertNoEnvelopeError(envelope: RawRecord, memberKey: string): void {
   const walkKeys = (node: RawRecord, depth: number, skipKey?: string): void => {
     for (const key of Object.keys(node)) {
-      if (key === skipKey || key === '#text' || key.startsWith('@_') || key.startsWith('?')) {
+      if (key === skipKey || isNonElementKey(key)) {
         continue;
       }
       if (depth > MAX_ENVELOPE_METADATA_DEPTH || key === 'error') {
@@ -554,7 +573,8 @@ function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]
  * - An envelope with no member element is a quiet feed only when `isQuiet` accepts it: the full
  *   quiet envelope for a strict feed, any one metadata field for a windowed Atom feed. Anything
  *   less, such as a maintenance status, throws.
- * - A present member that is not an element object (`<entry/>`, `<item/>`, text) is counted, not
+ * - A present member that is not an element with a child field (`<entry/>`, `<item/>`, text, or an
+ *   attribute-only or attributed-text member such as `<item xml:lang="en"/>`) is counted, not
  *   listed: `nonElementCount`, returned only when above 0, which the service counts unavailable.
  *   The window and the item cap apply to element members only, so a non-element can never take a
  *   cap slot from a real warning. The count has no cap of its own (a capped count would understate
@@ -579,7 +599,7 @@ function parseCheckedMembers(
   const stampKey = memberKey === 'entry' ? 'updated' : 'pubDate';
   const value = envelope[memberKey];
   const members: unknown[] = Array.isArray(value) ? value : [value];
-  const elements = members.filter(isPlainObject);
+  const elements = members.filter(isStructuredMember);
   const nonElementCount = members.length - elements.length;
   const kept = elements.filter(member => inWindow(member[stampKey]));
   // The window emptied the list: every member was an element and aged out. That is the same empty
