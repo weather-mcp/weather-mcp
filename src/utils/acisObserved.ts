@@ -10,6 +10,16 @@
  */
 
 import { calculateDistance } from './distance.js';
+import { singleLineText } from './upstreamText.js';
+import {
+  convertPrecipFromMm,
+  formatDistanceFromKm,
+  formatHeightFromFt,
+  formatTemperatureFromC,
+  precipitationLabel
+} from './unitFormat.js';
+import { CacheConfig } from '../config/cache.js';
+import type { UnitPreferences } from '../config/units.js';
 import {
   ACIS_NORMALS_MAX_STATIONS,
   ACIS_NORMALS_RADIUS_KM,
@@ -298,4 +308,302 @@ export function parseObservedDays(body: unknown, start: string, end: string): Ac
       snwd: parseCell(row[5], 'snwd')
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Render: the observed section text (pure)
+// ---------------------------------------------------------------------------
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+const MM_PER_INCH = 25.4;
+
+type AmountElem = 'pcpn' | 'snow';
+
+/** How one amount element accumulates across the shown rows. */
+interface AccumulationInfo {
+  /** Date of an accumulated day -> the days it covers, or `'before'` when the range starts on it. */
+  accumulated: Map<string, number | 'before'>;
+  /** Length of the run of subsequent days that ends the shown rows (0 when none). */
+  trailingSubsequent: number;
+}
+
+export interface ObservedAmountTotal {
+  /** Inches over value and accumulated days. */
+  sum: number;
+  traceSeen: boolean;
+  /** Days that reported this element: value, trace, accumulated or subsequent. */
+  reportedDays: number;
+}
+
+export interface ObservedSummary {
+  /** Rows to show, trailing unreported days already dropped. */
+  shown: AcisObservedDay[];
+  /** Last shown date when a trailing run was dropped, else `undefined`. */
+  lastReported: string | undefined;
+  totals: {
+    precipitation: ObservedAmountTotal;
+    snowfall: ObservedAmountTotal;
+    /** Raw degrees F. */
+    warmestHigh: { f: number; date: string } | undefined;
+    coldestLow: { f: number; date: string } | undefined;
+    highDays: number;
+    lowDays: number;
+  };
+  accumulation: { pcpn: AccumulationInfo; snow: AccumulationInfo };
+}
+
+function isAllMissing(day: AcisObservedDay): boolean {
+  return ACIS_OBSERVED_ELEMS.every(elem => day[elem].kind === 'missing');
+}
+
+function accumulationFor(shown: readonly AcisObservedDay[], elem: AmountElem): AccumulationInfo {
+  const accumulated = new Map<string, number | 'before'>();
+  let run = 0;
+  shown.forEach((day, index) => {
+    const kind = day[elem].kind;
+    if (kind === 'subsequent') {
+      run += 1;
+      return;
+    }
+    if (kind === 'accumulated') {
+      accumulated.set(day.date, index === 0 ? 'before' : run + 1);
+    }
+    run = 0;
+  });
+  return { accumulated, trailingSubsequent: run };
+}
+
+function totalFor(shown: readonly AcisObservedDay[], elem: AmountElem): ObservedAmountTotal {
+  const total: ObservedAmountTotal = { sum: 0, traceSeen: false, reportedDays: 0 };
+  for (const day of shown) {
+    const cell = day[elem];
+    if (cell.kind === 'missing') {
+      continue;
+    }
+    total.reportedDays += 1;
+    if (cell.kind === 'value' || cell.kind === 'accumulated') {
+      total.sum += cell.n;
+    } else if (cell.kind === 'trace') {
+      total.traceSeen = true;
+    }
+  }
+  return total;
+}
+
+/**
+ * Drops the trailing all-`missing` run dated inside the correction window (7 days
+ * before `todayUtc`): that is feed lag, not a dead station. An all-`missing` run that
+ * ends an older range stays. Then totals over what is shown, in raw inches and
+ * degrees F; nothing is rounded here.
+ */
+export function summarizeObservedDays(days: readonly AcisObservedDay[], todayUtc: string): ObservedSummary {
+  const windowStartMs = dateMs(todayUtc) - CacheConfig.historicalCorrectionWindow;
+  let end = days.length;
+  while (end > 0 && isAllMissing(days[end - 1]!) && dateMs(days[end - 1]!.date) >= windowStartMs) {
+    end -= 1;
+  }
+  const shown = days.slice(0, end);
+  const lastReported = end < days.length && end > 0 ? shown[end - 1]!.date : undefined;
+
+  let warmestHigh: { f: number; date: string } | undefined;
+  let coldestLow: { f: number; date: string } | undefined;
+  let highDays = 0;
+  let lowDays = 0;
+  for (const day of shown) {
+    if (day.maxt.kind === 'value') {
+      highDays += 1;
+      if (warmestHigh === undefined || day.maxt.n > warmestHigh.f) {
+        warmestHigh = { f: day.maxt.n, date: day.date };
+      }
+    }
+    if (day.mint.kind === 'value') {
+      lowDays += 1;
+      if (coldestLow === undefined || day.mint.n < coldestLow.f) {
+        coldestLow = { f: day.mint.n, date: day.date };
+      }
+    }
+  }
+  return {
+    shown,
+    lastReported,
+    totals: {
+      precipitation: totalFor(shown, 'pcpn'),
+      snowfall: totalFor(shown, 'snow'),
+      warmestHigh,
+      coldestLow,
+      highDays,
+      lowDays
+    },
+    accumulation: { pcpn: accumulationFor(shown, 'pcpn'), snow: accumulationFor(shown, 'snow') }
+  };
+}
+
+function amountText(inches: number, decimals: number, prefs: UnitPreferences): string {
+  return `${convertPrecipFromMm(inches * MM_PER_INCH, prefs).toFixed(decimals)} ${precipitationLabel(prefs)}`;
+}
+
+function tempText(f: number, prefs: UnitPreferences): string {
+  return formatTemperatureFromC(((f - 32) * 5) / 9, prefs);
+}
+
+function dayWord(k: number): string {
+  return k === 1 ? '1 day' : `${k} days`;
+}
+
+function amountCell(
+  cell: AcisObservedValue,
+  decimals: number,
+  prefs: UnitPreferences,
+  accumulatedNote: number | 'before' | undefined
+): string {
+  switch (cell.kind) {
+    case 'value':
+      return amountText(cell.n, decimals, prefs);
+    case 'trace':
+      return 'trace';
+    case 'subsequent':
+      return 'in a later total';
+    case 'accumulated': {
+      const note =
+        accumulatedNote === 'before' || accumulatedNote === undefined
+          ? 'accumulated, including days before this range'
+          : `accumulated over ${dayWord(accumulatedNote)}`;
+      return `${amountText(cell.n, decimals, prefs)} (${note})`;
+    }
+    default:
+      return 'missing';
+  }
+}
+
+function depthCell(cell: AcisObservedValue, prefs: UnitPreferences): string {
+  if (cell.kind === 'value') {
+    return amountText(cell.n, 1, prefs);
+  }
+  return cell.kind === 'trace' ? 'trace' : 'missing';
+}
+
+function tempCell(cell: AcisObservedValue, prefs: UnitPreferences): string {
+  return cell.kind === 'value' ? tempText(cell.n, prefs) : 'missing';
+}
+
+function monthDay(date: string): string {
+  const month = MONTHS[Number(date.slice(5, 7)) - 1] ?? date.slice(5, 7);
+  return `${month} ${Number(date.slice(8, 10))}`;
+}
+
+function overDays(count: number, shownDays: number): string {
+  return count < shownDays ? ` over ${count} of ${shownDays} days` : '';
+}
+
+function amountTotalText(
+  total: ObservedAmountTotal,
+  decimals: number,
+  shownDays: number,
+  prefs: UnitPreferences
+): string {
+  if (total.reportedDays === 0) {
+    return 'not reported';
+  }
+  const over = overDays(total.reportedDays, shownDays);
+  if (total.sum === 0 && total.traceSeen) {
+    return `trace${over}`;
+  }
+  return `${amountText(total.sum, decimals, prefs)}${total.traceSeen ? ' (plus trace)' : ''}${over}`;
+}
+
+function tableCells(day: AcisObservedDay, summary: ObservedSummary, precipOnly: boolean, prefs: UnitPreferences): string[] {
+  const cells = precipOnly ? [] : [tempCell(day.maxt, prefs), tempCell(day.mint, prefs)];
+  cells.push(
+    amountCell(day.pcpn, 2, prefs, summary.accumulation.pcpn.accumulated.get(day.date)),
+    amountCell(day.snow, 1, prefs, summary.accumulation.snow.accumulated.get(day.date)),
+    depthCell(day.snwd, prefs)
+  );
+  return cells;
+}
+
+function totalsLine(summary: ObservedSummary, precipOnly: boolean, prefs: UnitPreferences): string {
+  const { totals, shown } = summary;
+  const m = shown.length;
+  const parts = [
+    `precipitation ${amountTotalText(totals.precipitation, 2, m, prefs)}`,
+    `snowfall ${amountTotalText(totals.snowfall, 1, m, prefs)}`
+  ];
+  if (!precipOnly) {
+    if (totals.warmestHigh) {
+      parts.push(
+        `warmest high ${tempText(totals.warmestHigh.f, prefs)} (${monthDay(totals.warmestHigh.date)})${overDays(totals.highDays, m)}`
+      );
+    }
+    if (totals.coldestLow) {
+      parts.push(
+        `coldest low ${tempText(totals.coldestLow.f, prefs)} (${monthDay(totals.coldestLow.date)})${overDays(totals.lowDays, m)}`
+      );
+    }
+  }
+  let line = `**Totals:** ${parts.join(' · ')}`;
+  const { pcpn, snow } = summary.accumulation;
+  if ([...pcpn.accumulated.values(), ...snow.accumulated.values()].includes('before')) {
+    line += ' — includes an amount accumulated over days before this range';
+  }
+  const trailing = Math.max(pcpn.trailingSubsequent, snow.trailingSubsequent);
+  if (trailing > 0) {
+    line +=
+      trailing === 1
+        ? ' — the last day is reported in a later total'
+        : ` — the last ${trailing} days are reported in a later total`;
+  }
+  return line;
+}
+
+/**
+ * The `## Observed at <station>` section, imperial or metric per `prefs`. Leading
+ * newline, heading, source line, the table (up to 31 days) or one sentence above it,
+ * the totals line, and the record-end sentence when a trailing run was dropped.
+ * `missing` and `trace` are words in a cell and never a number. The station name is
+ * upstream text and goes through `singleLineText` after the server-owned heading prefix
+ * (G203). Returns `''` when no shown day holds any reading.
+ */
+export function formatObservedSection(
+  station: Pick<AcisObservedCandidate, 'name' | 'elevationFt'>,
+  distanceKm: number,
+  precipOnly: boolean,
+  summary: ObservedSummary,
+  prefs: UnitPreferences
+): string {
+  if (summary.shown.length === 0 || summary.shown.every(isAllMissing)) {
+    return '';
+  }
+  const name = singleLineText(station.name);
+  const heading = name
+    ? `## Observed at ${name} (official daily record)`
+    : '## Observed station record (official daily record)';
+  const elevation =
+    station.elevationFt !== undefined && Number.isFinite(station.elevationFt)
+      ? `, elevation ${formatHeightFromFt(station.elevationFt, prefs)}`
+      : '';
+  const lines = [
+    '',
+    heading,
+    `*${formatDistanceFromKm(distanceKm, prefs)} from the point${elevation}; official daily climate record via RCC ACIS.*`
+  ];
+  if (precipOnly) {
+    lines.push('*This station reports precipitation only.*');
+  }
+  lines.push('');
+  if (summary.shown.length <= ACIS_OBSERVED_MAX_ROWS_SHOWN) {
+    const header = precipOnly
+      ? ['Date', 'Precip', 'Snow', 'Depth']
+      : ['Date', 'High', 'Low', 'Precip', 'Snow', 'Depth'];
+    lines.push(`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`);
+    for (const day of summary.shown) {
+      lines.push(`| ${[day.date, ...tableCells(day, summary, precipOnly, prefs)].join(' | ')} |`);
+    }
+  } else {
+    lines.push(`Daily rows are shown for ranges up to ${ACIS_OBSERVED_MAX_ROWS_SHOWN} days.`);
+  }
+  lines.push('', totalsLine(summary, precipOnly, prefs));
+  if (summary.lastReported !== undefined) {
+    lines.push(`The station's record runs to ${summary.lastReported}.`);
+  }
+  return lines.join('\n');
 }
