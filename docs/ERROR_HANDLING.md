@@ -730,7 +730,7 @@ FIRMS service response too large.
 It means the service answered with more data than this server accepts. It is not a network fault,
 and it is not retried, because the same request would get the same answer. On a safety path
 (`get_alerts`, `get_wildfire_info`) it is an error, never an empty "no alerts" or "no fires" answer.
-The optional sections that use these services (climate records, pollen, FIRMS feed freshness) leave
+The optional sections that use these services (climate records, the observed station record, pollen, FIRMS feed freshness) leave
 themselves out, exactly as they do on any other failure.
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
@@ -893,6 +893,16 @@ day, and never lets a day it could not read look like a quiet day:
 - `The SPC report day for <date> has not started yet; …` — no request is made.
 
 `No storm reports within 25 miles.` is shown only for a day whose file was read in full.
+
+### Historical Observed-Station Section Failures
+
+`get_historical_weather`'s observed station record (US points, from RCC ACIS) is optional context.
+When ACIS fails (timeout, outage, error answer, oversize or unreadable answer), **the section is
+omitted silently**: the main answer and the storm reports are unaffected, and nothing in the result
+says so. The section is a positive assertion only, so its absence says nothing about the weather.
+The failure is logged once to stderr as `ACIS observed section failed; omitted`, with the error
+class only, and is not retried. No station within 25 km with a usable record, and too little time
+left in the tool call, also omit the section, with one info line in the log.
 
 ### Forecast Thermal-Stress Line Failures
 

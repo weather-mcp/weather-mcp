@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.67.0] - 2026-12-05
+
+`get_historical_weather` answered from NOAA's hourly observations for the last week and from Open-Meteo's reanalysis archive before that. Neither is the official daily record a weather station keeps: the hourly path had no snowfall at all, and the archive is a model's estimate of a grid cell. This release adds that record for US points, from the nearest qualifying station, under the existing answer.
+
+### Added
+
+- **`get_historical_weather` shows the official daily station record for US points.** It answered from NOAA's hourly observations for the last 7 days and from Open-Meteo's reanalysis archive otherwise; neither is the daily climate record a station publishes, and the hourly path had no snowfall at all. For a point in the US states or Puerto Rico, the response now ends, after the storm reports, with a section from RCC ACIS for the nearest station within 25 km (15.5 mi) whose daily temperature record covers at least 80 % of the range, or else the nearest precipitation-only station, which the section says. The heading and the line below it name the station, its distance and its elevation, for example `## Observed at WASHINGTON REAGAN NATIONAL AIRPORT (official daily record)` and `*3.3 mi from the point, elevation 13ft; official daily climate record via RCC ACIS.*` Ranges up to 31 days get one row per day with the high, low, precipitation, snowfall and snow depth; longer ranges show the totals only. The section covers the range through yesterday (UTC); today is not yet a record. The totals line is always there, for example `**Totals:** precipitation 2.08 in (plus trace) · snowfall 0.0 in over 6 of 7 days · warmest high 71°F (Nov 23) · coldest low 36°F (Nov 25)`. A value the station did not report reads `missing` and a trace reads `trace`, never 0; an amount reported in a later total says so on both days, and a total whose only amounts are in a later total reads `pending (reported in a later total)`. Snowfall and snow depth read in centimetres when the precipitation unit is millimetres. Recent days with nothing reported yet are left out, with `The station's record runs to <date>.`, which names the last day with a reading. The section is on both the archive and the recent NOAA path. It is garnish: when ACIS fails, no station qualifies or the tool call has too little time left, the section is left out with nothing said, and the answer above it is unchanged. Two ACIS requests, each capped at 5 s, not retried, cached like the historical data. Output outside the US, and for a place whose known country NWS does not serve, is unchanged. (`src/utils/acisObserved.ts`, `src/services/acis.ts`, `src/handlers/observedDaysSection.ts`, `src/handlers/historicalWeatherHandler.ts`)
+
 ## [1.66.0] - 2026-12-05
 
 Without an NCEI API token, `include_normals` for a US point gave normals the server computed from Open-Meteo's gridded archive, not the official station normals NOAA publishes. The Regional Climate Centers' ACIS service serves those official 1991-2020 station normals with no key. This release asks ACIS first and names the station the normals come from, so most US points now get the same official figures a token used to buy.
@@ -3363,7 +3371,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.66.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.67.0...HEAD
+[1.67.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.66.0...v1.67.0
 [1.66.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.65.0...v1.66.0
 [1.65.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.64.0...v1.65.0
 [1.64.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.1...v1.64.0

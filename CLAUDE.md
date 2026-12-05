@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.66.0 (Production Ready)
+- **Version:** 1.67.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -59,6 +59,8 @@ src/
 │   │                                #   silent omit + one log line per failed day (the SPC client's when it logged it), never rejects; not in the summary
 │   ├── stormReportsSection.ts       # get_historical_weather's SPC storm-report section (US, ≤ 7 report days, 25 mi): per-day failure /
 │   │                                #   not-published lines, never rejects
+│   ├── observedDaysSection.ts       # get_historical_weather's RCC ACIS observed station-days section (isInUS and an NWS country code or none):
+│   │                                #   garnish, silent omit + one warn (class only), budget skips at 15 s / 10 s left with one info, never rejects
 │   ├── forecastThermalStress.ts     # get_forecast's per-day heat-stress / frostbite lines, both paths: day gate; Open-Meteo: one garnish
 │   │                                #   hourly fetch; NOAA: the gridpoint the forecast already reads (every call), published wind chill where
 │   │                                #   present, NWS WBGT where usable (else estimated), ungated NWS HeatRisk line at local noon;
@@ -104,7 +106,9 @@ src/
 │   ├── swpc.ts              # NOAA Space Weather Prediction Center — OVATION aurora grid, planetary Kp (observed/estimated/predicted), NOAA scales and the message log (alerts.json, the parsed 30-day log cached whole); four global files, no coordinate sent; parsed values cached; never retried
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records and NCEI 1991-2020 daily station normals (station list per
-│   │                        #   place, table per station, both on `ttl.normals`, single-flight; 5 s cap per request, no retry)
+│   │                        #   place, table per station, both on `ttl.normals`, single-flight; 5 s cap per request, no retry);
+│   │                        #   observed station days (coverage list per place and range, days per station, both on
+│   │                        #   `getHistoricalDataTTL(end)`, single-flight; same cap, no retry)
 │   ├── ncei.ts              # NCEI climate normals (optional token, US)
 │   ├── aviationWeather.ts   # aviationweather.gov data API — METAR by box (worldwide station obs) and by station, TAF by
 │   │                        #   station and box, stationinfo, PIREP by box, SIGMET and G-AIRMET (fore 0/3/6) world feeds;
@@ -152,7 +156,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, drought line, snowpack section, space weather sections, the modelled marine section) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section) to skip their own warn (pure)
 │   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast, station-list or observations failure after the point resolved; read only by the get_forecast, get_current_conditions and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
@@ -160,6 +164,7 @@ src/
 │   ├── timezoneOverrides.ts # Point-override boxes for tz-lookup's date-line defects (AS, Tokelau, St Lawrence Is., Umnak); consulted first by guessTimezoneFromCoords (pure)
 │   ├── normals.ts / records.ts / astronomy.ts        # Climate normals (US cascade: NCEI with a token → RCC ACIS station → Open-Meteo computed; garnish), US records, almanac
 │   ├── acisNormals.ts       # ACIS station normals: MultiStnData station list (by field name, both temperature normals to qualify, cap refuses), nearest within 25 km over the whole list, StnData leap-year table by row date, station line (pure)
+│   ├── acisObserved.ts      # ACIS observed station days: MultiStnData smry_only coverage list (counts by field name, cap refuses), nearest temperature station within 25 km at 80 % of the usable days else nearest precipitation-only, StnData rows by expected date (row count and every date checked; T trace, S subsequent, <n>A accumulated, M missing) (pure)
 │   ├── modelComparison.ts / ensembleSpread.ts        # Forecast agreement + member spread (pure)
 │   ├── fireWeather.ts / thermalStress.ts             # Fire indices incl. Fosberg; wind chill, frostbite, WBGT; per-day published wind-chill and WBGT picks (`pickDailyPublishedWindChill`, `pickDailyPublishedWbgt` with `NWS_WBGT_MAX_INTERVAL_MS`) (pure)
 │   ├── nwsHeatRisk.ts       # NWS gridpoint HeatRisk (0-4): level at an instant (1-4 only, else null), NWS's own level names and wording, the HeatRisk line (pure)
@@ -240,7 +245,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 1. **get_forecast** - 7-day forecasts (NOAA/Open-Meteo, auto-select by location); surfaces a life-threatening NWS alert banner above the response for NWS-served points (the US and its territories) (positive-assertion-only — absence is never an all-clear); `detail` output control; `include_normals` (global; a US point takes NCEI with a token, else the nearest RCC ACIS station within 25 km, else Open-Meteo computed normals) and `include_astronomy`; `compare_models: true` returns a five-model agreement view and `ensemble_spread: true` returns ECMWF ENS member spread instead of a single forecast — the two flags are mutually exclusive and daily-only; `granularity: "minutely"` gives 2 h of 15-minute precipitation bands from HRRR / ICON-D2 by name, with coverage decided by the response (a not-covered disclosure elsewhere, no met.no fallback); `include_discussion` appends the local NWS office's latest Area Forecast Discussion and Hazardous Weather Outlook verbatim on every forecast path but seasonal (US NWS offices; each absence or failure is one stated line); an SPC convective outlook line appears automatically for each day in the requested range when the point is inside a Marginal-or-higher area (contiguous US; positive-assertion-only — absence is never an all-clear; not in `get_weather_summary`); per-day heat-stress and frostbite lines appear automatically on both forecast paths when a day's high or low passes a gate (Open-Meteo: one garnish hourly request; NOAA: the gridpoint the forecast already reads, published wind chill where present, NWS's published WBGT where usable (°C, peak interval ≤ 24 h), else the estimate; not the summary); on the NOAA path a per-day NWS HeatRisk line (levels 1–4 at local noon, NWS's words, contiguous US, ungated by temperature; positive-assertion-only — absence is never an all-clear); an automatic per-day precipitation-type line (snow, rain, freezing rain) on the Open-Meteo forecast path; per-period liquid precipitation amounts on the NOAA daily path (NWS gridpoint QPF, allocated by interval overlap; shown when the display value is non-zero; not hourly, not the summary); `include_solar` adds a `## Solar` section with daily solar radiation (kWh/m², peak sun hours) and sunshine hours on both forecast paths (one Open-Meteo garnish request; a failure is one stated line; validation error with minutely, seasonal, compare_models, ensemble_spread); `granularity="seasonal"` gives monthly temperature and precipitation anomalies for the next several months (ECMWF SEAS5 via Open-Meteo, against the model's own climatology; global, US included, no NOAA or met.no; contract) with the current ENSO status (NOAA CPC; garnish, silent omit); `source: "noaa"` and every other forecast option set away from its default are validation errors; banner kept, no SPC line; not in the summary
 2. **get_current_conditions** - Current weather (NOAA stations in the US, Open-Meteo model data elsewhere, or worldwide METAR airport observations via `source="metar"`); `include_normals` as on `get_forecast`, on all three paths; surfaces the same life-threatening alert banner for NWS-served points (the US and its territories), gated on *location* not source (so a US `source="metar"` request gets it); `include_fire_weather` gives NOAA's published indices in the US and a server-computed Fosberg index on the Open-Meteo and METAR paths, plus, on every path, one US Drought Monitor line for a point in a US county (Census.gov county lookup at 4 dp, USDM by county code only; county-level shares of the weekly map, worst category ≥ 1% or the D1–D4 total when spread thin, four-week change; garnish, silent omit; not in the summary); on every path, an automatic `## Mountain Snowpack (SNOTEL)` section from the nearest active USDA NRCS SNOTEL site within 25 km (western US and Alaska box; site list fetched whole, data by station triplet only): latest SWE with percent of median, snow depth, median peak, labelled as the site's measurement, shown only when there is snow or a median of snow (garnish, silent omit; not in the summary); automatically adds a frostbite-risk or heat-stress (WBGT) line in extreme conditions — no parameter, gated so moderate output is unchanged
 3. **get_alerts** - Weather alerts/warnings routed by country: NOAA (US), MSC GeoMet/ECCC (Canada), EUMETNET MeteoAlarm (38 European countries), and the national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Brazil (INMET), Argentina (SMN), Colombia (IDEAM), Saudi Arabia (NCM) and New Zealand (MetService) — matched by alert polygon where the feed publishes geometry inline (PH/ID/MX/BR/AR/CO/SA/NZ; Mexican text is Spanish, verbatim; Brazilian text is Portuguese, verbatim; Argentine text is Spanish, verbatim; Colombia, Saudi Arabia and New Zealand render the English or first info variant), country-level with an explicit note otherwise (IN, whose geometry endpoint is not server-reachable) — and JMA (Japan), matched to the point by class10 warning area from a committed geometry artifact, with the Japanese name verbatim and an English gloss where known; for a point in Great Britain, below the MeteoAlarm answer, the Environment Agency's flood warnings and alerts in force for flood areas within 1 km (England only, as matched by EA, times as published; a failed fetch is one not-an-all-clear line, not an error result; a MeteoAlarm failure still fails the call); elsewhere the optional keyed Google Weather fallback (`GOOGLE_WEATHER_API_KEY`) or a clean not-covered message; `detail` output control
-4. **get_historical_weather** - Historical data 1940-present (Open-Meteo archive, global; NOAA for recent US dates); for US points and ranges up to 7 report days from 2011-10-01, an automatic section of nearby NOAA SPC preliminary storm reports (25 mi, per-day failure and not-published lines, never an implied all-clear); an automatic heating / cooling degree-day totals line on the Open-Meteo archive output (base 65°F / 18°C, (high + low) / 2, rounded once, N-of-M usable days)
+4. **get_historical_weather** - Historical data 1940-present (Open-Meteo archive, global; NOAA for recent US dates); for US points and ranges up to 7 report days from 2011-10-01, an automatic section of nearby NOAA SPC preliminary storm reports (25 mi, per-day failure and not-published lines, never an implied all-clear); an automatic heating / cooling degree-day totals line on the Open-Meteo archive output (base 65°F / 18°C, (high + low) / 2, rounded once, N-of-M usable days); for US points (states and Puerto Rico) an automatic official daily station record from RCC ACIS (nearest station within 25 km covering 80 % of the days, temperature stations first, else a precipitation-only one; rows up to 31 days, totals always; `missing` and `trace` as words; garnish, silent omit) after the storm reports, on both paths
 5. **get_weather_summary** - One-call overview: current + forecast + alerts (+ optional air quality, lightning); renders the life-threatening alert banner **once**, above its own header, never once per section
 6. **check_service_status** - Reachability check for NOAA and Open-Meteo — each probe reads its own HTTP status, so a rate limit, an error answer, an empty answer and no answer render apart, and a no-answer on both points at the local network first; names the upstreams it does not probe; cache performance metrics
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
@@ -882,15 +887,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.66.0 — Production Ready ✅
-- **Test Coverage:** 11,536 tests, 100% pass rate
+- **Version:** 1.67.0 — Production Ready ✅
+- **Test Coverage:** 11,669 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.67.0:** Official daily station record from RCC ACIS
 - **New in v1.66.0:** Keyless NCEI station normals via RCC ACIS
 - **New in v1.65.0:** Environment Agency flood warnings in get_alerts
-- **New in v1.64.0:** SWPC radio and radiation scales, watches and warnings
 
 ## Useful References
 
@@ -913,7 +918,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-05 (v1.66.0)
+**Last Updated:** 2026-12-05 (v1.67.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
