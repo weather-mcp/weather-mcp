@@ -177,7 +177,7 @@ function attachmentBlock(sat: 'GOES-East' | 'GOES-West'): string {
 }
 
 const NO_COVERAGE_NOTE =
-  '\n*No GOES satellite coverage at this location; the composite needs a point in the Americas or the eastern Pacific.*\n';
+  '\n*No geostationary satellite coverage at this location; the composite needs a point in the Americas, the eastern Pacific, East Asia, Australia or the western Pacific.*\n';
 const UNAVAILABLE_NOTE =
   '\n*Composite map unavailable for this request — the tile URLs and interactive-map link above still apply.*\n';
 const WARN_MESSAGE = 'Composite imagery unavailable, returning URL-based output';
