@@ -36,7 +36,7 @@ import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { Cache } from '../utils/cache.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { CacheConfig } from '../config/cache.js';
+import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { sharedPull } from '../utils/sharedPull.js';
 import {
@@ -51,6 +51,12 @@ import {
   type AcisNormalsCandidate,
   type AcisNormalsTable
 } from '../utils/acisNormals.js';
+import {
+  parseObservedDays,
+  parseObservedStationList,
+  type AcisObservedCandidate,
+  type AcisObservedDay
+} from '../utils/acisObserved.js';
 
 export interface AcisServiceConfig {
   baseURL?: string;
@@ -116,6 +122,8 @@ export class AcisService {
   private readonly normalsTimeoutMs: number;
   private normalsStationsInFlight = new Map<string, Promise<AcisNormalsCandidate[]>>();
   private normalsTableInFlight = new Map<string, Promise<AcisNormalsTable>>();
+  private observedStationsInFlight = new Map<string, Promise<AcisObservedCandidate[]>>();
+  private observedDaysInFlight = new Map<string, Promise<AcisObservedDay[]>>();
 
   constructor(config: AcisServiceConfig = {}) {
     const {
@@ -371,6 +379,103 @@ export class AcisService {
           this.cache.set(cacheKey, table, CacheConfig.ttl.normals);
         }
         return table;
+      },
+      () => {
+        throw new Error('ACIS request timed out');
+      }
+    );
+  }
+
+  /**
+   * The stations in the box around the rounded point, each with its count of reported maximum
+   * temperatures and precipitation amounts over the range. The whole list is cached, an empty one
+   * included; the nearest qualifying station is picked by the caller from its exact coordinate
+   * (G6). The cache entry is a reading (counts), so it takes the range's TTL (G7).
+   *
+   * @throws {Error} Fixed text on any failure; never cached, never retried.
+   */
+  async findObservedStations(
+    latitude: number,
+    longitude: number,
+    start: string,
+    end: string
+  ): Promise<AcisObservedCandidate[]> {
+    const lat2 = latitude.toFixed(2);
+    const lon2 = longitude.toFixed(2);
+    const cacheKey = Cache.generateKey('acis-observed-stations', lat2, lon2, start, end);
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as AcisObservedCandidate[] | undefined;
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+
+    return sharedPull(
+      this.observedStationsInFlight,
+      cacheKey,
+      async () => {
+        // Live MultiStnData rejects `smry: 'cnt'`; `cnt_ge_-99` counts every numeric maxt and
+        // `cnt_ge_0` counts every numeric pcpn, trace included.
+        const response = await this.client.post<unknown>(
+          '/MultiStnData',
+          {
+            bbox: buildNormalsBbox(Number(lat2), Number(lon2)),
+            sdate: start,
+            edate: end,
+            elems: [
+              { name: 'maxt', smry: 'cnt_ge_-99', smry_only: 1 },
+              { name: 'pcpn', smry: 'cnt_ge_0', smry_only: 1 }
+            ],
+            meta: 'name,sids,ll,elev'
+          },
+          { timeout: this.normalsTimeoutMs }
+        );
+        const stations = parseObservedStationList(response.data);
+        logger.info('Resolved ACIS observed stations', {
+          ...redactCoordinatesForLogging(latitude, longitude),
+          count: stations.length
+        });
+        if (CacheConfig.enabled) {
+          this.cache.set(cacheKey, stations, getHistoricalDataTTL(end));
+        }
+        return stations;
+      },
+      () => {
+        throw new Error('ACIS request timed out');
+      }
+    );
+  }
+
+  /**
+   * One station's daily rows for the range (`maxt, mint, pcpn, snow, snwd`). `sid` is upstream
+   * text, so the key carries it inside one JSON token (G5).
+   *
+   * @throws {Error} Fixed text on any failure; never cached, never retried.
+   */
+  async getObservedDays(sid: string, start: string, end: string): Promise<AcisObservedDay[]> {
+    const cacheKey = Cache.generateKey('acis-observed-days', JSON.stringify([sid, start, end]));
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as AcisObservedDay[] | undefined;
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+
+    return sharedPull(
+      this.observedDaysInFlight,
+      cacheKey,
+      async () => {
+        const response = await this.client.post<unknown>(
+          '/StnData',
+          { sid, sdate: start, edate: end, elems: 'maxt,mint,pcpn,snow,snwd' },
+          { timeout: this.normalsTimeoutMs }
+        );
+        const days = parseObservedDays(response.data, start, end);
+        logger.info('Fetched ACIS observed days', { count: days.length });
+        if (CacheConfig.enabled) {
+          this.cache.set(cacheKey, days, getHistoricalDataTTL(end));
+        }
+        return days;
       },
       () => {
         throw new Error('ACIS request timed out');
