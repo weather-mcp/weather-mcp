@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_alerts` and `get_weather_summary` now name the hazard of a generic NWS alert.** A Special Weather Statement about fog, for example, now shows its hazard below `detail: "full"`. The line uses NWS's own headline, or else the first sentence of the description, labelled as an excerpt. Other alerts are unchanged.
+
 ## [1.69.2] - 2026-12-05
 
 The national alert feeds of Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Indonesia and Mexico are read through one strict parser. That parser had two gaps that could turn a real answer into a wrong one. In the first, blank entries in a feed's list could push a real warning past the 200-entry limit, so the warning was never shown. In the second, a feed that reported an error one level down in its header was read as a feed with no warnings. No live feed showed either shape when this release was tested, and today's answers are unchanged.
