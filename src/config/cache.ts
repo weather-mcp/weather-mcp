@@ -390,6 +390,11 @@ export const CacheConfig = {
     // monthly, on the second Thursday; six hours bounds the lag after an update.
     ensoStatus: 6 * HOUR,
 
+    // NOAA CPC 6-10 and 8-14 day outlooks (cpcOutlook.ts), the four parsed layers of one 2 dp point as
+    // one entry, written only when all four parse. CPC issues daily at about 1500 ET; three hours bounds how long a new
+    // issue waits, and the render prints the issue date so a held map is visible.
+    cpcOutlook: 3 * HOUR,
+
     // NOAA SWPC (swpc.ts), the parsed values cached whole. Upstream sends max-age=60. OVATION
     // advances every few minutes and the render labels its own Forecast Time, so a 5-minute-old
     // grid never claims freshness it lacks; the 3-hour Kp blocks and the scales file change far

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.68.0] - 2026-12-05
+
+`get_forecast` gave a value for each day of the week ahead, but said nothing about whether the week after leans warm or cold, wet or dry. NOAA's Climate Prediction Center publishes exactly that every day, as the 6-10 and 8-14 day outlooks. This release adds them to US forecasts.
+
+### Added
+
+- **`get_forecast` shows NOAA's 6-10 and 8-14 day outlooks for US points.** A forecast gave values day by day, but nothing said whether the second week leans warm or cold, wet or dry. For a daily or hourly forecast with `days` of 6 or more (the default 7 included) at a point in the contiguous US, Alaska or Hawaii, the response now adds a `## NOAA 6-10 and 8-14 Day Outlooks (CPC)` section after any SPC line. It has one line per window with the most likely temperature and precipitation category and the NOAA Climate Prediction Center's probability of it, for example `**Dec 10-14 (6-10 day):** temperature 50% chance above normal · precipitation 36% chance near normal`, and a footer with the issue date. Where CPC favours no category, the variable reads `equal chances`, but only when the place is known to be in the US (a saved location or `city_name`); at raw coordinates it is left out, because the contiguous-US box also holds Toronto; it is also left out in the Aleutians east of 180°, where CPC's coverage is unverified. A variable that cannot be read, whose map is more than 2 days old, or whose window has ended reads `not available`; when all four fail, the section is left out with nothing said, and the forecast is unchanged. Puerto Rico, Guam and the other territories, a place whose known country is not the US, `granularity` `minutely` or `seasonal`, `compare_models` and `ensemble_spread` make no request, and `get_weather_summary` does not show it. Four requests to NOAA's map service with the coordinates rounded to 2 decimal places, each capped at 5 s and not retried; the four answers are cached together for 3 hours, only when all four could be read, so one render never mixes two issues; the section is skipped when the tool call has less than 10 s left. Output outside that domain, and with `days` of 5 or fewer, is unchanged. (`src/utils/cpcOutlook.ts`, `src/services/cpcOutlook.ts`, `src/handlers/cpcOutlookSection.ts`, `src/handlers/forecastHandler.ts`)
+
 ## [1.67.0] - 2026-12-05
 
 `get_historical_weather` answered from NOAA's hourly observations for the last week and from Open-Meteo's reanalysis archive before that. Neither is the official daily record a weather station keeps: the hourly path had no snowfall at all, and the archive is a model's estimate of a grid cell. This release adds that record for US points, from the nearest qualifying station, under the existing answer.
@@ -3371,7 +3379,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.67.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.68.0...HEAD
+[1.68.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.67.0...v1.68.0
 [1.67.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.66.0...v1.67.0
 [1.66.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.65.0...v1.66.0
 [1.65.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.64.0...v1.65.0

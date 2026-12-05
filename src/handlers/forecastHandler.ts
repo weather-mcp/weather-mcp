@@ -26,6 +26,8 @@ import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './c
 import { resolveSolarSection } from './solarSection.js';
 import { DISCUSSION_OFFICE_UNAVAILABLE_LINE, resolveForecastDiscussion } from './forecastDiscussion.js';
 import { resolveSpcOutlookLines } from './spcOutlookLine.js';
+import { resolveCpcOutlookSection } from './cpcOutlookSection.js';
+import { CPC_OUTLOOK_MIN_DAYS } from '../utils/cpcOutlook.js';
 import {
   renderThermalStressByDay,
   resolveForecastThermalStress,
@@ -34,6 +36,7 @@ import {
 import { precipitationTypeLine } from '../utils/precipType.js';
 import type { SpcService } from '../services/spc.js';
 import type { CpcService } from '../services/cpc.js';
+import type { CpcOutlookService } from '../services/cpcOutlook.js';
 import { renderSeasonalOutlook } from './seasonalOutlookSection.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
 import { UnitPreferences } from '../config/units.js';
@@ -442,7 +445,10 @@ export async function handleGetForecast(
   cpcService?: CpcService,
   // Thirteenth and trailing (G93): only the `get_forecast` dispatch passes `true`; the
   // summary passes nine positionals, so the per-period amount line never reaches it.
-  periodPrecipitation?: boolean
+  periodPrecipitation?: boolean,
+  // Fourteenth and trailing (G93): only the `get_forecast` dispatch passes it; the
+  // summary passes nine positionals, so the CPC 6-10 / 8-14 day outlook never reaches it.
+  cpcOutlookService?: CpcOutlookService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the seasonal guards and before any
   // request, the location lookup included.
@@ -639,6 +645,18 @@ export async function handleGetForecast(
       resolved.country_code
     );
   }
+
+  // The CPC 6-10 and 8-14 day outlook section: garnish, never rejects. Daily and hourly
+  // only, and only when the range reaches the 6-10 day window. Not minutely, seasonal,
+  // compare_models or ensemble_spread (each a different answer shape).
+  const cpcOutlookPromise =
+    cpcOutlookService &&
+    (granularity === 'daily' || granularity === 'hourly') &&
+    !compare_models &&
+    !ensemble_spread &&
+    days >= CPC_OUTLOOK_MIN_DAYS
+      ? resolveCpcOutlookSection(cpcOutlookService, latitude, longitude, resolved.country_code, Date.now())
+      : undefined;
 
   // Requested garnish, never rejects; started after every guard so it overlaps the forecast.
   const solarPromise = include_solar
@@ -861,6 +879,12 @@ export async function handleGetForecast(
     const spcLines = await spcPromise;
     if (spcLines && result.content.length > 0 && result.content[0]?.type === 'text') {
       result.content[0].text += '\n' + spcLines;
+    }
+  }
+  if (cpcOutlookPromise) {
+    const outlook = await cpcOutlookPromise;
+    if (outlook && result.content.length > 0 && result.content[0]?.type === 'text') {
+      result.content[0].text += outlook;
     }
   }
   if (solarPromise) {

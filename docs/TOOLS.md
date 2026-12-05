@@ -207,7 +207,7 @@ mean temperature and total precipitation are forecast to sit from normal.
 - **ENSO line.** The current ENSO Alert System status from the NOAA Climate
   Prediction Center's ENSO diagnostic discussion, with CPC's synopsis when
   one of up to 600 characters is found. It is the same for every point, and
-  no coordinate is sent to CPC. If the page cannot be fetched, or its status
+  no coordinate is sent to CPC for it. If the page cannot be fetched, or its status
   is missing or is not one of CPC's seven published statuses, the line is
   left out and nothing replaces it; the outlook is still returned.
 - **Not covered.** When the model returns no usable value for the point, the
@@ -358,6 +358,7 @@ reason it strips `compare_models`.
 - A precipitation-type line, automatically, on Open-Meteo forecast days with snow or a freezing-drizzle / freezing-rain weather code (see [Precipitation type line](#precipitation-type-line))
 - A precipitation amount line, automatically, on each NOAA daily forecast period: `**Precipitation:** 0.16 in` (or `4.1 mm`), in the period's header lines, after the chance line when that is shown. It is NWS's forecast liquid precipitation (QPF) from the forecast grid, shared out over the period by how much of each grid interval falls inside it. For a period already under way, NWS starts the period at the current hour, so its amount covers only the rain still ahead and shrinks as the period goes on. It shows only when the amount rounds above zero in your precipitation unit, so a period of 0.12 mm or less has no line in inches. It does not depend on `include_precipitation_probability`. A period that the grid does not cover from start to end, a failed grid read, or a grid series in an unexpected unit has no line. No line does not mean no rain; the chance line tells you how likely rain is. The grid can be updated hours apart from the period text, so the amount and the text can disagree. Not on hourly NOAA output, not on the Open-Meteo path (which shows its own amounts), and not in `get_weather_summary`
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
+- The NOAA Climate Prediction Center's 6-10 and 8-14 day outlooks, automatically, on daily and hourly forecasts with `days` of 6 or more (the default `days: 7` included) at points in the contiguous US, Alaska and Hawaii (see [CPC 6-10 and 8-14 day outlook section](#cpc-6-10-and-8-14-day-outlook-section))
 - The NWS forecast discussion (when `include_discussion=true`)
 - Daily solar radiation and sunshine hours (when `include_solar=true`; see [Solar radiation section](#solar-radiation-section))
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
@@ -1625,7 +1626,7 @@ freezing drizzle or freezing rain, gets one line beneath `**Precipitation:**`:
 ## Solar radiation section
 
 With `include_solar: true`, `get_forecast` appends one section after the forecast (and after any
-SPC line), before the NWS discussion:
+SPC line and CPC outlook section), before the NWS discussion:
 
 ```
 ## Solar
@@ -1681,6 +1682,70 @@ never a statement that there is no severe risk. It is also omitted, silently,
 when the outlook cannot be fetched or read. For the authoritative picture see
 [spc.noaa.gov](https://www.spc.noaa.gov/) and call `get_alerts` for active
 warnings.
+
+## CPC 6-10 and 8-14 day outlook section
+
+`get_forecast` adds one section with the NOAA Climate Prediction Center's 6-10
+day and 8-14 day outlooks at the point. It comes after any SPC line and before
+the solar section. For Kansas City on 2026-12-05 it read:
+
+```
+## NOAA 6-10 and 8-14 Day Outlooks (CPC)
+- **Dec 10-14 (6-10 day):** temperature 50% chance above normal · precipitation 36% chance near normal
+- **Dec 12-18 (8-14 day):** temperature 40% chance above normal · precipitation 33% chance above normal
+*Issued Dec 4. Probabilities of the most likely category against the 1991-2020 normal; "equal chances" means no tilt.*
+```
+
+- **When.** Daily and hourly forecasts with `days` of 6 or more, so the default
+  `days: 7` shows it. It appears on the NOAA path, the Open-Meteo path and the
+  MET Norway fallback. It does not appear with `days` of 5 or fewer, with
+  `granularity: "minutely"` or `"seasonal"`, or with `compare_models` or
+  `ensemble_spread`. `get_weather_summary` does not show it. There is no
+  parameter.
+- **Where.** Points inside boxes drawn around the contiguous US, Alaska (the
+  Aleutians included, on both sides of 180°; east of 180° only a favoured
+  category is shown, see **Equal chances**) and Hawaii. Puerto Rico, Guam and
+  the other territories are outside CPC's outlook, and a point there makes no
+  request. A saved location or `city_name` whose country is known and is not
+  the US makes no request either.
+- **Each line.** One line per window. Its dates are UTC calendar days. For
+  temperature and for precipitation it gives the most likely category (above
+  normal, near normal or below normal) and CPC's probability of it, against the
+  1991-2020 normal. Unit settings do not change the section.
+- **Equal chances.** Where CPC favours no category, the variable reads
+  `equal chances`. The server says this only when it knows the place is in the
+  US (a saved location or `city_name` that resolved to the US) and the point is
+  inside the boxes. Raw coordinates carry no country, and the contiguous-US box
+  also holds Toronto and Windsor, where CPC has no outlook. So at raw
+  coordinates a variable with no favoured category is left out of its line, and
+  a window with nothing left has no line. The Aleutians east of 180° (Attu, for
+  example) are treated the same way even when the place is known to be in the
+  US: CPC's map service has answered with no category at every point checked
+  there, so the server cannot tell equal chances from no coverage. A favoured
+  category there still shows. A window with only `equal chances`
+  shows no dates, because CPC publishes dates only with a favoured category.
+- **Issue date.** The footer gives the date CPC issued the map, as a UTC
+  calendar day. All four answers come from one fetch: they are cached together,
+  and only when all four could be read, so a retry after a failure asks for all
+  four again. A favoured category from an older issue than the newest one in
+  that fetch reads `not available`. So does a variable whose map was issued more
+  than 2 days ago, after today, or whose window has already ended, and a
+  variable whose dates differ from the other variable's in the same window. When no
+  variable has a favoured category, the footer has no issue date.
+- **Failure.** A variable whose request fails, or whose answer cannot be read,
+  reads `not available`, and the rest of the section renders. When all four
+  fail, the section is left out. The forecast is never affected (see
+  [Error handling](ERROR_HANDLING.md#cpc-6-10-and-8-14-day-outlook-failures)).
+- **Requests.** Four requests to NOAA's map service
+  (`mapservices.weather.noaa.gov`), one per window and variable, with the
+  coordinates rounded to 2 decimal places. They start beside the forecast. Each
+  is capped at 5 seconds and is not retried. The four answers are cached
+  together for 3 hours per rounded point, and only when all four could be read. When the tool call has less than 10 seconds left, the section
+  is skipped.
+
+**Absence says nothing.** A missing section is not a statement about the
+outlook: the section may have been skipped, or every request may have failed.
+For CPC's own maps see [cpc.ncep.noaa.gov](https://www.cpc.ncep.noaa.gov/).
 
 ## US Drought Monitor line
 

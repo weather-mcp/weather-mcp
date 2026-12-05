@@ -48,6 +48,7 @@ import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
 import { SpcService } from '../services/spc.js';
 import { CpcService } from '../services/cpc.js';
+import { CpcOutlookService } from '../services/cpcOutlook.js';
 import { CoopsService } from '../services/coops.js';
 import { NdbcService } from '../services/ndbc.js';
 import { UsdmService } from '../services/usdm.js';
@@ -239,6 +240,7 @@ const spcService = new SpcService();
 // The CPC ENSO discussion page: passed to get_forecast only (the seasonal ENSO line),
 // never to the summary, which does not forward granularity.
 const cpcService = new CpcService();
+const cpcOutlookService = new CpcOutlookService();
 // NOAA CO-OPS tides and water levels, and NDBC buoy observations: passed to
 // get_marine_conditions only (its observed-water section), never to the summary.
 const coopsService = new CoopsService();
@@ -1011,7 +1013,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         switch (name) {
           case 'get_forecast':
             return await withAnalytics('get_forecast', async () =>
-              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true)
+              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true, cpcOutlookService)
             );
 
           case 'get_current_conditions':
