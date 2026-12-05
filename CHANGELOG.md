@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_alerts` no longer fails at a point the National Weather Service says is outside its alert area.** Midway Atoll and Wake Island are examples. The tool now says that NWS answered that the point is outside its alert area, that no other official alert source was checked for this answer, and that this is not an all-clear. `get_weather_summary` shows the same answer in place of `## alerts (unavailable)`. The logs no longer record a security event for it. Other NOAA errors are unchanged.
+
 ## [1.69.3] - 2026-12-05
 
 Some National Weather Service alerts are named for the kind of message, not the hazard. A Special Weather Statement can be about fog, a thunderstorm or anything else. Before this release, at the default detail level, such an alert showed only its name, severity and times, so the reader could not tell what the hazard was without asking for full detail.

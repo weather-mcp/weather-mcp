@@ -140,16 +140,25 @@ If this persists, check:
 ```
 
 #### Invalid Point (400 error)
+
+`get_alerts` sends every request for Puerto Rico, Guam, the Northern Mariana
+Islands, the US Virgin Islands and American Samoa to NOAA, and NOAA decides
+which points it accepts. At a point that NWS answers is outside its alert area
+(for example Midway Atoll, Wake Island or Farallon de Pajaros), NWS refuses the
+request with `Parameter "point" is invalid: out of bounds`. That refusal is not
+an error result. `get_alerts` and the alerts section of `get_weather_summary`
+show a not-covered answer instead:
+
 ```
-NOAA API Error: Parameter "point" is invalid: out of bounds
+The National Weather Service answered that this point is outside its alert area. No other official alert source was checked for this answer.
+
+⚠️ **This is not an all-clear.** This answer cannot tell you whether alerts are in effect at this point.
 ```
 
-NOAA rejects a point it does not serve. `get_alerts` sends every request for
-Puerto Rico, Guam, the Northern Mariana Islands, the US Virgin Islands and
-American Samoa to NOAA, and NOAA decides which points it accepts. At a remote
-point it does not accept (for example Farallon de Pajaros, at the north end of
-the Northern Marianas), you get this error. It is an error result, never an
-empty alert list, so it never reads as an all-clear.
+No other source is tried, and the answer is reused for 5 minutes. Any other
+400 from NOAA, with a different detail or on another endpoint, is still the
+`Invalid request parameters` error result. It is never an empty alert list, so
+it never reads as an all-clear.
 
 #### Redirects
 
@@ -881,6 +890,8 @@ warning carrying only the HTTP status and error type — never a URL and never t
 error. It is **not retried**,
 so a slow or dead NOAA alerts endpoint never adds latency to a forecast. Nothing about the failure
 reaches the tool result.
+
+When NWS answers that the alerts point is outside its area, the banner is omitted. A fresh refusal is logged at INFO. A cached refusal adds no log entry.
 
 ### Historical Storm-Report Section Failures
 
