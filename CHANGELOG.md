@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.5] - 2026-12-05
+
 When several `get_river_conditions` requests for places in Canada arrived at once, some of them answered with the US gauge network's "outside coverage" note instead of Canada's own river gauges. The server finds out which country a point is in through a place-lookup service that it may ask only once a second. A request that waited its turn in that queue ran out of time before the answer came, and then went to the US network. Four requests at once lost one; eight lost five.
+
+### Changed
+
+- **A point on the US side near the border is not affected unless the queue is deep.** Detroit, for example, still answers from the US network. Only while several place lookups are already queued can it wait longer, up to the same 15 seconds, before the US gauges are asked.
 
 ### Fixed
 
 - **`get_river_conditions` at a Canadian point now answers from Environment and Climate Change Canada's gauges when several requests arrive at once.** The country check now waits for its own turn in the queue and then gives the answer 3 seconds, as a request that did not queue already got. It never waits more than 15 seconds from the request in total. Measured live with eight requests at once near Toronto: all eight answer from Canada's gauges, the slowest in about 7 seconds.
-- **A point on the US side near the border is not affected unless the queue is deep.** Detroit, for example, still answers from the US network. Only while several place lookups are already queued can it wait longer, up to the same 15 seconds, before the US gauges are asked.
 - **If the place lookup fails after waiting in the queue, the server no longer asks it a second time** for the same request.
 
 ## [1.69.4] - 2026-12-05
@@ -3437,7 +3442,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...HEAD
+[1.69.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.4...v1.69.5
 [1.69.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...v1.69.4
 [1.69.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.2...v1.69.3
 [1.69.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...v1.69.2
