@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.1] - 2026-12-05
+
 At a point in Great Britain, `get_alerts` gives two answers: MeteoAlarm's weather warnings for the whole United Kingdom, then the Environment Agency's flood warnings near the point. The MeteoAlarm part ended with "✅ No active weather alerts for United Kingdom" even when a flood warning was in force in the section below, so a reader who stopped at the tick could miss it. Each answer now names its own source.
 
 ### Changed
@@ -3399,7 +3401,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...HEAD
+[1.69.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...v1.69.1
 [1.69.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.68.0...v1.69.0
 [1.68.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.67.0...v1.68.0
 [1.67.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.66.0...v1.67.0
