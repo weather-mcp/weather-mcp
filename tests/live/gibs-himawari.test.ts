@@ -16,7 +16,8 @@
  * 2. The Tokyo z5 tile at the URL `buildTileUrl` makes is a 256×256 PNG with
  *    imagery (alpha > 0) around the tile point.
  * 3. The same layer's z5 tile at an off-disk point (Cape Town, which
- *    `satelliteFor` sends to GOES-East and which no disk sees) is fully
+ *    no disk sees; the URL is built from the Himawari layer, not the picker,
+ *    which would pick GOES-East there) is fully
  *    transparent.
  *
  * Per G9, a case skips (logs and passes) only on a classified transport
@@ -42,6 +43,9 @@ const TILE_MAX_BYTES = 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 60_000;
 /** The default time may lag by GIBS's ~40 minute processing delay plus publishing; 3 hours is a frozen layer. */
 const MAX_DEFAULT_AGE_MS = 3 * 60 * 60 * 1000;
+
+/** A default time slightly ahead of this machine's clock is skew; more is malformed. */
+const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 const HIMAWARI = SATELLITE_LAYERS['Himawari-9'];
 
@@ -128,6 +132,9 @@ function readHimawariCapabilities(xml: string): HimawariCapabilities {
   if (roots.length !== 1 || Array.isArray(parsed[roots[0]])) {
     throw new Error(`Capabilities document does not have exactly one root (${roots.join(',')})`);
   }
+  if (roots[0] !== 'Capabilities') {
+    throw new Error(`Capabilities document root is ${roots[0]}, not Capabilities`);
+  }
   const root = parsed[roots[0]];
   const contents = isPlainObject(root) ? root['Contents'] : undefined;
   const layers = isPlainObject(contents) && Array.isArray(contents['Layer']) ? (contents['Layer'] as unknown[]) : [];
@@ -151,9 +158,14 @@ function readHimawariCapabilities(xml: string): HimawariCapabilities {
   return { layerCount: matches.length, matrixSets, defaultTime };
 }
 
-/** The 256×256 tile at the Himawari z5 URL for a point, and the point's pixel inside it. */
+/**
+ * The Himawari z5 tile URL for a point, built from the Himawari layer directly
+ * (never the satellite picker, which sends an off-disk point to GOES-East),
+ * and the point's pixel inside the tile.
+ */
 function himawariTileAt(latitude: number, longitude: number): { url: string; px: number; py: number } {
-  const url = gibsService.getSatelliteImagery(latitude, longitude)[0].url;
+  const url = gibsService.buildTileUrl(HIMAWARI, latitude, longitude, SATELLITE_TILE_ZOOM);
+  expect(url).toContain(`${HIMAWARI.name}/default/GoogleMapsCompatible_Level6/${SATELLITE_TILE_ZOOM}/`);
   const { gx, gy } = latLonToGlobalPixel(latitude, longitude, SATELLITE_TILE_ZOOM);
   return { url, px: Math.floor(gx) % 256, py: Math.floor(gy) % 256 };
 }
@@ -171,6 +183,7 @@ describe('GIBS Himawari-9 layer — live', () => {
 
     const ageMs = Date.now() - Date.parse(String(caps.defaultTime));
     expect(Number.isFinite(ageMs)).toBe(true);
+    expect(ageMs).toBeGreaterThanOrEqual(-MAX_CLOCK_SKEW_MS);
     expect(ageMs).toBeLessThan(MAX_DEFAULT_AGE_MS);
     console.log(`\n=== Live Himawari capabilities === default time ${caps.defaultTime}, age ${Math.round(ageMs / 60000)} min, matrix sets ${caps.matrixSets.join(',')}`);
   });
