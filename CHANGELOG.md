@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+Some National Weather Service alerts are named for the kind of message, not the hazard. A Special Weather Statement can be about fog, a thunderstorm or anything else. Before this release, at the default detail level, such an alert showed only its name, severity and times, so the reader could not tell what the hazard was without asking for full detail.
 
-- **`get_alerts` and `get_weather_summary` now name the hazard of a generic NWS alert.** A Special Weather Statement about fog, for example, now shows its hazard below `detail: "full"`. The line uses NWS's own headline, or else the first sentence of the description, labelled as an excerpt. Other alerts are unchanged.
+### Changed
+
+- **A generic NWS alert now names its hazard at `summary` and `standard` detail.** This covers six alert types: Special Weather Statement, Short Term Forecast, Hazardous Weather Outlook, Marine Weather Statement, Severe Weather Statement and Hydrologic Outlook. The alert gets one line under its headline. The line reads **Hazard:** with NWS's own short headline, for example "AREAS OF DENSE FOG POSSIBLE TONIGHT". When NWS publishes none, it reads **From the description:** with the first sentence of the description, up to 200 characters. An alert with neither gets no line. `get_weather_summary` shows the same line in its alerts section.
+- **Full detail and other alerts are unchanged.** At `detail: "full"` the whole description already shows, so no line is added. Alerts whose name already says the hazard, such as a Flood Watch, look exactly as before.
 
 ## [1.69.2] - 2026-12-05
 
