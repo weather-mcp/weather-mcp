@@ -185,4 +185,20 @@ describe('refusals', () => {
     const error = refusal('severe_weather_briefing', { location: `${SENTINEL}${BEL}` });
     expect(error.message).not.toContain(SENTINEL);
   });
+
+  it('instructions say a no-warnings line speaks only for its own source', () => {
+    expect(SERVER_INSTRUCTIONS).toContain(
+      ' An answer may list more than one source; a no-warnings line speaks only for its own source.'
+    );
+    expect(Buffer.byteLength(SERVER_INSTRUCTIONS, 'utf8')).toBeLessThanOrEqual(700);
+  });
+
+  it.each([
+    ['severe_weather_briefing', { location: 'Paris' }],
+    ['trip_weather_check', { destination: 'Paris' }],
+  ])('%s carries the per-source rule', (name, args) => {
+    expect(text(name, args)).toContain(
+      "When get_alerts lists more than one source, report each source's answer: an all-clear from one source is not an all-clear from the others."
+    );
+  });
 });
