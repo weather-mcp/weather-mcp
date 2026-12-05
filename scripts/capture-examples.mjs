@@ -228,6 +228,20 @@ const EXAMPLES = [
         tool: 'get_current_conditions',
         args: { latitude: 41.8781, longitude: -87.6298, include_normals: true },
       },
+      {
+        id: 'dc-observed',
+        tool: 'get_historical_weather',
+        // A closed week with snow at a US point: the archive answer, then the
+        // official daily station record from RCC ACIS. limit keeps the hourly
+        // archive block short; a finalised range reads the same on every capture.
+        args: {
+          latitude: 38.8951,
+          longitude: -77.0364,
+          start_date: '2025-01-05',
+          end_date: '2025-01-11',
+          limit: 24,
+        },
+      },
     ],
   },
   {

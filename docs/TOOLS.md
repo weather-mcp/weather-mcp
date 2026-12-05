@@ -768,6 +768,41 @@ local storm reports (tornado, damaging wind, hail) near the point:
 - No section for a point outside the US, a saved or geocoded place whose country is known and is
   not the US, a range over seven days, or a date before 2011-10-01. No request is made then.
 
+**Observed station record (automatic, US):** For a point in the US states or Puerto Rico, the
+response ends, after the storm reports, with the official daily climate record of a nearby station
+from RCC ACIS: the station's daily high, low, precipitation, snowfall and snow depth. It appears on
+both the Open-Meteo archive path and the recent NOAA path, for any range the tool accepts.
+
+- **Station.** The nearest station within 25 km (15.5 mi) whose daily temperature record covers at
+  least 80 % of the range's days. When no temperature station qualifies, the nearest station whose
+  precipitation record does, and the section says `*This station reports precipitation only.*` and
+  shows no High or Low column. Only days before today (UTC) count. The heading and the line below it
+  name the station, its distance and its elevation in your units, for example
+  `## Observed at WASHINGTON REAGAN NATIONAL AIRPORT (official daily record)` and
+  `*3.3 mi from the point, elevation 13ft; official daily climate record via RCC ACIS.*`
+- **Rows.** One table row per day for ranges up to 31 days. A longer range shows
+  `Daily rows are shown for ranges up to 31 days.` and the totals only. Precipitation follows your
+  precipitation unit; snowfall and snow depth read in inches, or centimetres when the precipitation
+  unit is millimetres. A value the station did not report reads `missing` and a trace reads `trace`;
+  neither is shown as 0. A day whose precipitation or snowfall the station reported in a later
+  total reads `in a later total`, and the day carrying that total says
+  `(accumulated over <k> days)`.
+- **Totals.** Always shown, for example
+  `**Totals:** precipitation 2.08 in (plus trace) · snowfall 0.0 in over 6 of 7 days · warmest high 71°F (Nov 23) · coldest low 36°F (Nov 25)`.
+  An amount or extreme with days missing says `over N of M days`; an element the station did not
+  report on any day reads `not reported`.
+- **Recent days.** Days at the end of the range that fall within the past week and have nothing
+  reported yet are left out of the rows and totals, and the section ends with
+  `The station's record runs to <date>.` An unreported run that ends an older range stays as
+  `missing` rows.
+- **No section** outside the US states and Puerto Rico, for a saved or geocoded place whose known
+  country is not one NWS serves, for a range that is only today or later, when no station within
+  25 km qualifies, when every shown day is `missing`, when the tool call has too little time left,
+  or when ACIS fails. The section's absence asserts nothing; the answer above it is unchanged.
+  ACIS gets two requests (the station list for the place and range, then the station's days), each
+  capped at 5 s and not retried. A range that ended more than 7 days ago is cached for good; a
+  more recent one for 1 hour.
+
 ### 5. get_weather_summary
 Get a combined weather overview for a location in a single call.
 
