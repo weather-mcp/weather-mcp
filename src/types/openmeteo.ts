@@ -770,10 +770,19 @@ export interface ClimateNormals {
   tempHigh: number;
   /** Normal low temperature in °F */
   tempLow: number;
-  /** Normal precipitation in inches */
-  precipitation: number;
+  /**
+   * Normal precipitation in inches. `null` only for an ACIS station whose
+   * precipitation normal is missing: the section then omits the line.
+   */
+  precipitation: number | null;
   /** Source of normals data */
-  source: 'NCEI' | 'Open-Meteo';
+  source: 'NCEI' | 'Open-Meteo' | 'ACIS';
+  /** The station the normals are for; set only when `source` is `'ACIS'`. */
+  station?: {
+    name: string;
+    distanceKm: number;
+    elevationFt?: number;
+  };
   /** Month (1-12) */
   month: number;
   /** Day of month (1-31) */
