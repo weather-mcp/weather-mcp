@@ -7,6 +7,7 @@
  *   1. GET /id/stations?lat&long&dist&parameter=level   — station list
  *   2. GET /id/stations/{ref}?_view=full                — single station detail
  *   3. GET /data/readings?latest&parameter=level         — national bulk latest readings
+ *   4. GET /id/floods?lat&long&dist                     — flood warnings and alerts at a point
  */
 
 /**
@@ -149,3 +150,35 @@ export type EAStationDetailResponse = EAResponse<EAStation>;
 
 /** Response from `/data/readings?latest&parameter=level`. */
 export type EABulkReadingsResponse = EAResponse<EABulkReadingItem>;
+
+/**
+ * The `floodArea` object inlined on a flood-warning item (`/id/floods`). Only the fields the
+ * server reads are modelled; `@id`, `polygon` (a URL to a 0.1-1.2 MB GeoJSON) and `envelope` are
+ * deliberately left out. Captured 2026-12-04 (`tests/fixtures/ea-floods-*-20261204.json`).
+ */
+export interface EAFloodArea {
+  notation?: string | null;
+  county?: string | null;
+  riverOrSea?: string | null;
+}
+
+/**
+ * One item of `/id/floods`. `severityLevel` is 1 Severe Flood Warning, 2 Flood Warning, 3 Flood
+ * Alert, 4 Warning no longer in force. Every time is a wall-clock string with no zone
+ * (`2026-12-04T09:07:00`); EA's reference does not state the zone. The parser
+ * (`src/utils/eaFloodWarnings.ts`) reads the body as `unknown` and narrows each field; this type
+ * documents the shape only.
+ */
+export interface EAFloodItem {
+  description?: string | null;
+  eaAreaName?: string | null;
+  severity?: string | null;
+  message?: string | null;
+  floodAreaID?: string | null;
+  timeRaised?: string | null;
+  timeMessageChanged?: string | null;
+  timeSeverityChanged?: string | null;
+  severityLevel?: number | null;
+  isTidal?: boolean | null;
+  floodArea?: EAFloodArea | null;
+}

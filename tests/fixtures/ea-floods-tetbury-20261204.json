@@ -1,0 +1,48 @@
+{ 
+  "@context" : "http://environment.data.gov.uk/flood-monitoring/meta/context.jsonld" ,
+  "meta" : { 
+    "publisher" : "Environment Agency" ,
+    "licence" : "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" ,
+    "documentation" : "http://environment.data.gov.uk/flood-monitoring/doc/reference" ,
+    "version" : "0.9" ,
+    "comment" : "Status: Beta service" ,
+    "hasFormat" : [ "http://environment.data.gov.uk/flood-monitoring/id/floods.csv?lat=51.638&long=-2.159&dist=0", "http://environment.data.gov.uk/flood-monitoring/id/floods.rdf?lat=51.638&long=-2.159&dist=0", "http://environment.data.gov.uk/flood-monitoring/id/floods.ttl?lat=51.638&long=-2.159&dist=0", "http://environment.data.gov.uk/flood-monitoring/id/floods.html?lat=51.638&long=-2.159&dist=0" ]
+  }
+   ,
+  "items" : [ { 
+    "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floods/112WAFTUBA" ,
+    "description" : "Upper Bristol Avon area" ,
+    "eaAreaName" : "Wessex" ,
+    "eaRegionName" : "No longer used" ,
+    "floodArea" : { 
+      "@id" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTUBA" ,
+      "county" : "Gloucestershire, South Gloucestershire, Wiltshire" ,
+      "envelope" : { 
+        "lowerCorner" : { 
+          "lx" : 378505 ,
+          "ly" : 164486
+        }
+         ,
+        "upperCorner" : { 
+          "ux" : 409975 ,
+          "uy" : 195825
+        }
+      }
+       ,
+      "notation" : "112WAFTUBA" ,
+      "polygon" : "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTUBA/polygon" ,
+      "riverOrSea" : "Bristol River Avon"
+    }
+     ,
+    "floodAreaID" : "112WAFTUBA" ,
+    "isTidal" : false ,
+    "message" : "High river levels may lead to flooding today (04/12/26). Areas most at risk include low lying areas in Tetbury, Badminton, Brook End at Luckington, Corsham, Lacock and the road at Reybridge. We are closely monitoring the situation and will issue further alerts and warnings if required. Please avoid using low lying footpaths and any bridges near local watercourses. This message will be updated by 09:30AM on 05 December 2026 or as the situation changes.\n" ,
+    "severity" : "Flood alert" ,
+    "severityLevel" : 3 ,
+    "timeMessageChanged" : "2026-12-04T09:07:00" ,
+    "timeRaised" : "2026-12-04T09:07:30" ,
+    "timeSeverityChanged" : "2026-11-28T20:56:00"
+  }
+   ]
+}
+
