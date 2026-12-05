@@ -57,6 +57,8 @@ src/
 │   │                                #   office-candidate pre-filter, one note per failed product, never rejects
 │   ├── spcOutlookLine.ts            # get_forecast's automatic SPC line (Marginal or above, in range); positive-assertion-only,
 │   │                                #   silent omit + one log line per failed day (the SPC client's when it logged it), never rejects; not in the summary
+│   ├── cpcOutlookSection.ts         # get_forecast's NOAA CPC 6-10 / 8-14 day outlook section: country not-us or outside the CPC boxes → no request;
+│   │                                #   "equal chances" only with country us; four layers concurrent, a failed one "not available"; budget skip at 10 s; never rejects
 │   ├── stormReportsSection.ts       # get_historical_weather's SPC storm-report section (US, ≤ 7 report days, 25 mi): per-day failure /
 │   │                                #   not-published lines, never rejects
 │   ├── observedDaysSection.ts       # get_historical_weather's RCC ACIS observed station-days section (isInUS and an NWS country code or none):
