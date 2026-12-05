@@ -9123,6 +9123,47 @@ has `data`, not `error`.
 
 ---
 
+## G222 — An inner deadline can settle while the handler's fallback waits on the same parked fake
+
+**Trigger:** a fake-timer handler test parks a dependency (a promise that never resolves, or resolves late) and expects the
+whole handler to settle when an inner deadline fires.
+
+**Rule:** trace the post-deadline fallback before choosing fixtures. If it reads the parked dependency again, give that call its
+own finite answer or choose a fixture that skips the second read. For a timer-backed late answer, assert settlement at the
+deadline, then advance the test's own timer to drain the late answer before counting outstanding timers.
+
+**Why:** `get_river_conditions`' Canada arm settles on its deadline, but an empty NWPS list makes the handler call
+`resolveCountryCode` a second time with no deadline, so a test parked at Toronto with no NWPS gauge never settles. The existing
+Toronto lock dodges it with an in-radius gauge.
+
+**Verify:** the test's handler promise settles under `advanceTimersByTime`, and `getTimerCount()` is 0 at the end.
+
+**Evidence:** 2026-12-05, canada-arm-queue-deadline plan review (codex R1); T2 cases b-d.
+
+**Status:** active. Lint candidate: no.
+
+---
+
+## G223 — A fake that reports at t = 0 cannot tell "measured from the call" from "measured from the report"
+
+**Trigger:** a deadline or budget is re-armed from a callback (a queue-wait observer, a progress hook) that the real code fires
+some time after the clock it is measured from started.
+
+**Rule:** at least one test fires the callback after the clock has advanced, and asserts the deadline lands where "from the
+start" puts it, not where "from the callback" would.
+
+**Why:** in canada-arm-queue-deadline T2 every fake reported its queue wait synchronously at t = 0, so a mutant that re-armed at
+`target` from the report time (not `target - elapsed`) survived cases a-g. Case e4 (report 1 s after the call, wait 2 s,
+deadline 5 s from the call) killed it.
+
+**Verify:** mutate the re-arm to ignore elapsed time; one test goes red.
+
+**Evidence:** 2026-12-05, canada-arm-queue-deadline T2 mutation M6.
+
+**Status:** active. Lint candidate: no.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
