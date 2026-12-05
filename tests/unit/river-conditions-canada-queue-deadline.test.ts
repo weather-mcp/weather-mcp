@@ -6,13 +6,15 @@
  * past `CANADA_ARM_LOOKUP_DEADLINE_CAP_MS` from the call.
  *
  * Cases a-f drive the real handler with a `reverseCountry` fake that takes the observer as its
- * third argument and calls it synchronously, under fake `Date`, `setTimeout` and `clearTimeout`,
- * start → advance → await (G133). Case g drives four concurrent cold calls through a real
- * `NominatimService` and `RequestSpacer` whose clock is the faked `Date` and whose sleep is the
- * faked `setTimeout` (G155), built before the fake timers are installed (G133).
+ * third argument and calls it synchronously, under fake `Date`, `performance`, `setTimeout` and
+ * `clearTimeout`, start → advance → await (G133). The handler measures elapsed time with
+ * `performance.now` (diff review codex-B1). Cases g-i drive a real `NominatimService` and
+ * `RequestSpacer` whose clock is the faked `Date` and whose sleep is the faked `setTimeout` (G155),
+ * built before the fake timers are installed (G133).
  *
  * Timeout cases give NWPS one in-radius gauge so its empty branch never looks the country up a
- * second time with no deadline (plan rev 1, codex-R1).
+ * second time with no deadline (plan rev 1, codex-R1). Boundary rows b and d use the design's
+ * literal 3,000 and 15,000 ms, not the exported constants (G160, diff review codex-M1).
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -155,8 +157,13 @@ afterEach(() => {
 });
 
 describe('the Canada arm deadline runs from the lookup slot (fake reverseCountry)', () => {
+  it('the exported deadlines equal the design literals (3 s flat, 15 s cap)', () => {
+    expect(CANADA_ARM_LOOKUP_DEADLINE_MS).toBe(3_000);
+    expect(CANADA_ARM_LOOKUP_DEADLINE_CAP_MS).toBe(15_000);
+  });
+
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(FROZEN_NOW);
   });
 
@@ -183,9 +190,11 @@ describe('the Canada arm deadline runs from the lookup slot (fake reverseCountry
     fakes.nominatim = fake.service;
 
     const { state, pending } = startCall({ ...TORONTO }, fakes);
-    await vi.advanceTimersByTimeAsync(CANADA_ARM_LOOKUP_DEADLINE_MS - 1);
+    await vi.advanceTimersByTimeAsync(2_999);
     expect(state.settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1 + MARGIN_MS);
+    expect(fakes.noaa.getNWPSGaugesInBoundingBox).not.toHaveBeenCalled();
+    // The deadline tick itself (3,000 ms) starts NWPS and settles the call.
+    await vi.advanceTimersByTimeAsync(1);
     expect(state.settled).toBe(true);
     const result = await pending;
 
@@ -213,14 +222,15 @@ describe('the Canada arm deadline runs from the lookup slot (fake reverseCountry
   });
 
   it('d. a queue wait past the cap yields at exactly the cap, not before', async () => {
-    expect(CANADA_ARM_LOOKUP_DEADLINE_CAP_MS).toBe(15_000);
     const fakes = buildFakes();
     fakes.nominatim = queuedNominatim({ reports: [20_000], answerAfterMs: null }).service;
 
     const { state, pending } = startCall({ ...TORONTO }, fakes);
-    await vi.advanceTimersByTimeAsync(CANADA_ARM_LOOKUP_DEADLINE_CAP_MS - 1);
+    await vi.advanceTimersByTimeAsync(14_999);
     expect(state.settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1 + MARGIN_MS);
+    expect(fakes.noaa.getNWPSGaugesInBoundingBox).not.toHaveBeenCalled();
+    // The cap tick itself (15,000 ms) starts NWPS and settles the call.
+    await vi.advanceTimersByTimeAsync(1);
     expect(state.settled).toBe(true);
     await pending;
 
@@ -289,6 +299,28 @@ describe('the Canada arm deadline runs from the lookup slot (fake reverseCountry
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('e5. a civil-clock step between the call and the report does not move the deadline (codex-B1)', async () => {
+    const fakes = buildFakes();
+    const fake = queuedNominatim({ answerAfterMs: null });
+    fakes.nominatim = fake.service;
+
+    const { state, pending } = startCall({ ...TORONTO }, fakes);
+    await vi.advanceTimersByTimeAsync(1_000);
+    // Civil time jumps 60 s forward; the monotonic clock and the timers do not.
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(fake.observers).toHaveLength(1);
+    fake.observers[0](2_000);
+    // Still 5 s from the call by the monotonic clock: not settled at 4,999 ms, settled at 5,000 ms.
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(state.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state.settled).toBe(true);
+    await pending;
+
+    routedNwps(fakes);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('f. the deadline log line: queued carries deadlineMs and queueWaitMs, unqueued exactly { deadlineMs: 3000 }', async () => {
     const info = vi.spyOn(logger, 'info');
     const deadlineFields = () => info.mock.calls.filter(c => c[0] === DEADLINE_LOG).map(c => c[1]);
@@ -332,7 +364,7 @@ describe('four concurrent cold calls through the real NominatimService and space
         );
       });
 
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(FROZEN_NOW);
     const t0 = Date.now();
 
@@ -353,6 +385,87 @@ describe('four concurrent cold calls through the real NominatimService and space
     expect(routes).toEqual(['eccc', 'eccc', 'eccc', 'eccc']);
     expect(get).toHaveBeenCalledTimes(4);
     expect(requestTimes.map(t => t - t0)).toEqual([0, 1_000, 2_000, 3_000]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  /** A real service whose every reverse request fails 200 ms after it starts. */
+  function failingNominatim() {
+    const spacer = new RequestSpacer(NOMINATIM_MIN_INTERVAL_MS, {
+      now: () => Date.now(),
+      sleep: (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+    });
+    const nominatim = new NominatimService({ spacer });
+    const requestTimes: number[] = [];
+    const get = vi
+      .spyOn((nominatim as unknown as { client: AxiosInstance }).client, 'get')
+      .mockImplementation(() => {
+        requestTimes.push(Date.now());
+        return new Promise((_resolve, reject) =>
+          setTimeout(() => reject(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })), 200)
+        );
+      });
+    return { spacer, nominatim, get, requestTimes };
+  }
+
+  /** What NWPS renders for an empty list at TORONTO when the country lookup failed: the isInUS fallback. */
+  const TORONTO_EMPTY_FAILED_LOOKUP =
+    '# River Conditions Report\n\n' +
+    '**Location:** 43.6500, -79.3800\n' +
+    '**Search Radius:** 50 km (31.1 miles)\n\n' +
+    'ℹ️ **No river gauges found within 50 km**\n\n' +
+    'Try expanding the search radius or choosing a location closer to rivers or streams.\n\n' +
+    '**Tip:** River gauges are typically located along major rivers and waterways.\n' +
+    '\n---\n' +
+    '*Data source: NOAA National Water Prediction Service (NWPS)*\n' +
+    '*River conditions are updated hourly. Always consult official sources for critical decisions.*\n';
+
+  it('h. a lookup queued 4 s that fails 0.2 s after its slot, NWPS empty: one reverse request, failed-join text (codex-B2)', async () => {
+    const { spacer, nominatim, get, requestTimes } = failingNominatim();
+
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(FROZEN_NOW);
+    const t0 = Date.now();
+    // Four other requests hold the slots at 0, 1, 2 and 3 s, so this lookup is reported a 4 s wait.
+    for (let i = 0; i < 4; i++) void spacer.reserve();
+
+    const fakes: Fakes = { ...buildFakes([]), nominatim };
+    const { state, pending } = startCall({ ...TORONTO }, fakes);
+    await vi.advanceTimersByTimeAsync(4_199);
+    expect(state.settled).toBe(false);
+    expect(fakes.noaa.getNWPSGaugesInBoundingBox).not.toHaveBeenCalled();
+    // The failure at 4.2 s routes to NWPS; its empty list renders with no second lookup.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state.settled).toBe(true);
+    const result = await pending;
+    // Long enough for a second request at the next slot (5 s) to start and fail.
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    routedNwps(fakes);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(requestTimes.map(t => t - t0)).toEqual([4_000]);
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).toBe(TORONTO_EMPTY_FAILED_LOOKUP);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('i. control: an unqueued lookup that fails, NWPS empty, still asks again (request count unchanged)', async () => {
+    const { nominatim, get, requestTimes } = failingNominatim();
+
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(FROZEN_NOW);
+    const t0 = Date.now();
+
+    const fakes: Fakes = { ...buildFakes([]), nominatim };
+    const { state, pending } = startCall({ ...TORONTO }, fakes);
+    // First request at 0 fails at 0.2 s; the empty branch asks again at the next slot (1 s), which fails at 1.2 s.
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(state.settled).toBe(true);
+    const result = await pending;
+
+    routedNwps(fakes);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(requestTimes.map(t => t - t0)).toEqual([0, 1_000]);
+    expect(result.content[0].text).toBe(TORONTO_EMPTY_FAILED_LOOKUP);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -12,6 +12,7 @@ import { NominatimService, NOMINATIM_MIN_INTERVAL_MS } from '../../src/services/
 import { RequestSpacer } from '../../src/utils/requestSpacer.js';
 import { runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { resolveCountryCode } from '../../src/utils/locationResolver.js';
+import { logger } from '../../src/utils/logger.js';
 
 const MUNICH = { lat: 48.1372, lon: 11.5755 };
 const PARIS = { lat: 48.8566, lon: 2.3522 };
@@ -64,17 +65,28 @@ describe('reverseCountry queue-wait observer', () => {
     expect(observer).not.toHaveBeenCalled();
   });
 
-  it('b. three lookups started together see none, one and two intervals', async () => {
-    const { spacer, drain, flush } = makeSpacer();
+  it('b. three lookups see none, one and two intervals, raw and fractional; the log rounds', async () => {
+    const { spacer, clock, drain, flush } = makeSpacer();
     const svc = new NominatimService({ spacer });
     const get = stubGet(svc).mockResolvedValue(REVERSE_DE);
+    const info = vi.spyOn(logger, 'info');
     const seen: Array<number[]> = [[], [], []];
     const points = [MUNICH, PARIS, ROME];
-    const lookups = points.map((p, i) =>
-      svc.reverseCountry(p.lat, p.lon, (ms) => seen[i].push(ms))
-    );
-    await flush();
-    expect(seen).toEqual([[], [NOMINATIM_MIN_INTERVAL_MS], [2 * NOMINATIM_MIN_INTERVAL_MS]]);
+    // Each lookup reserves in a microtask after the call (sharedPull), so flush between starts and
+    // move the clock by a fraction: the second reserves at 10,000.5, the third at 10,000.75.
+    const lookups: Array<Promise<string | null>> = [];
+    for (const [i, p] of points.entries()) {
+      lookups.push(svc.reverseCountry(p.lat, p.lon, (ms) => seen[i].push(ms)));
+      await flush();
+      clock.t += i === 0 ? 0.5 : 0.25;
+    }
+    // Raw waits: slots at 11,000 and 12,000.
+    expect(seen).toEqual([[], [999.5], [1_999.25]]);
+    // The log field alone is rounded to whole ms.
+    const waitLogs = info.mock.calls
+      .filter((c) => c[0] === 'Rate limiting: waiting before next request')
+      .map((c) => (c[1] as { waitTimeMs: number }).waitTimeMs);
+    expect(waitLogs).toEqual([1_000, 1_999]);
     await drain();
     await expect(Promise.all(lookups)).resolves.toEqual(['de', 'de', 'de']);
     expect(get).toHaveBeenCalledTimes(3);
