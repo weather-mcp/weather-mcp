@@ -78,6 +78,7 @@ import type { EnvironmentAgencyService } from '../services/environmentAgency.js'
 import {
   formatEaFloodSection,
   EA_FLOOD_FOOTER,
+  EA_FLOOD_MATCH_DIST_KM,
   type EaFloodList
 } from '../utils/eaFloodWarnings.js';
 import { wasLogged } from '../utils/loggedFailure.js';
@@ -539,7 +540,7 @@ async function handleMeteoAlarmAlerts(
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n`;
   if (floods !== undefined) {
     output += `\n## Weather warnings — MeteoAlarm${feed?.service ? ` (${feed.service})` : ''}\n\n`;
-    output += `**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect ${place}. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within 1 km of the point, in their own section below.\n\n`;
+    output += `**Coverage note:** MeteoAlarm warnings are matched at country level — regional filtering is not yet available — so the warnings in this section may not affect ${place}. Flood warnings from the Environment Agency (England only) are matched separately to flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point, in their own section below.\n\n`;
   } else {
     output += `**Coverage note:** European alerts are matched at country level — regional filtering is not yet available. Warnings below may not affect ${place}.\n\n`;
   }

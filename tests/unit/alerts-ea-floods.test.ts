@@ -32,7 +32,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
-import { parseEaFloods, type EaFlood, type EaFloodList } from '../../src/utils/eaFloodWarnings.js';
+import { parseEaFloods, EA_FLOOD_MATCH_DIST_KM, type EaFlood, type EaFloodList } from '../../src/utils/eaFloodWarnings.js';
 import { markLogged } from '../../src/utils/loggedFailure.js';
 import { logger } from '../../src/utils/logger.js';
 
@@ -527,8 +527,11 @@ describe('get_alerts gb with the EA section: the MeteoAlarm head names its sourc
 
   it('the coverage note matches what the EA section says of itself (1 km, England only)', async () => {
     const text = textOf(await callAlerts({ ea: eaFake(async () => ({ items: [], unreadable: 0 })) }));
-    expect(UK_NOTE_EA).toContain('flood areas within 1 km of the point');
-    expect(UK_NOTE_EA).toContain('Environment Agency (England only)');
+    // Read the rendered coverage note, not the test constant, so a drift in either the radius or the
+    // jurisdiction of the shipped note goes red here.
+    const note = text.split('\n').find((line) => line.startsWith('**Coverage note:**')) ?? '';
+    expect(note).toContain(`flood areas within ${EA_FLOOD_MATCH_DIST_KM} km of the point`);
+    expect(note).toContain('Environment Agency (England only)');
     expect(text).toContain('*Flood areas within 1 km of this point, as matched by the Environment Agency.');
     expect(text).toContain('The Environment Agency covers England only;');
   });
