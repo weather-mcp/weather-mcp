@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.2] - 2026-12-05
+
 The national alert feeds of Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Indonesia and Mexico are read through one strict parser. That parser had two gaps that could turn a real answer into a wrong one. In the first, blank entries in a feed's list could push a real warning past the 200-entry limit, so the warning was never shown. In the second, a feed that reported an error one level down in its header was read as a feed with no warnings. No live feed showed either shape when this release was tested, and today's answers are unchanged.
 
 ### Fixed
@@ -3408,7 +3410,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.2...HEAD
+[1.69.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...v1.69.2
 [1.69.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...v1.69.1
 [1.69.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.68.0...v1.69.0
 [1.68.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.67.0...v1.68.0
