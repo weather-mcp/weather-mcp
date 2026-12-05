@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.63.1] - 2026-12-04
+
+Argentina's weather service began linking its heat-wave warnings from a new web address that the server did not accept, so an active heat warning in Argentina was reported as "could not be loaded" instead of being shown. This patch fetches those warnings from SMN's main address, which serves the same documents.
+
+### Fixed
+
+- **Argentina's heat-wave warnings, which SMN now links on `forms.smn.gob.ar`, load again;** they are fetched from `ssl.smn.gob.ar`, which serves the same documents, and `forms.` is not added to the feed allowlist. A link on any other unlisted host is still refused and disclosed as "could not be loaded — not an all-clear". (`src/utils/capParse.ts`, `src/services/nationalCap.ts`)
+
 ## [1.63.0] - 2026-12-04
 
 The NOAA daily forecast said how likely rain was but not how much. NWS publishes a forecast liquid amount in the grid data the forecast already reads, so each daily period now shows it. Hourly output, the Open-Meteo path and `get_weather_summary` are unchanged.
@@ -3330,7 +3338,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.1...HEAD
+[1.63.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.0...v1.63.1
 [1.63.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.62.0...v1.63.0
 [1.62.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.4...v1.62.0
 [1.61.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.3...v1.61.4

@@ -266,6 +266,15 @@ export interface NationalCapFeed {
    * it. Default: off, so every other feed refuses `http:` exactly as before.
    */
   upgradeHttpLinks?: boolean;
+  /**
+   * Per-feed link host alias. A feed-supplied `http:` or `https:` URL whose host is exactly a key
+   * (written as the whole authority: no userinfo, no port, no trailing dot) is fetched from the
+   * value host over `https:`, with path, query and fragment unchanged. `isAllowedFeedUrl` then runs
+   * on the result unchanged and stays the only gate, so a value must be on `allowedHosts`. A key
+   * host is never fetched and is never on `allowedHosts`. The quiet-envelope check does not read
+   * it. Independent of `upgradeHttpLinks`. Default: off, so every other feed is unchanged.
+   */
+  linkHostAliases?: Readonly<Record<string, string>>;
 }
 
 /** Result of fetching and parsing a national CAP feed. */

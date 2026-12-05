@@ -613,6 +613,46 @@ export function isAllowedFeedUrl(
 }
 
 const HTTP_SCHEME = /^http:\/\//i;
+const HTTP_OR_HTTPS_SCHEME = /^https?:\/\//i;
+
+/**
+ * The `linkHostAliases` step of `upgradeFeedLink`: the rewritten URL, or `undefined` when the
+ * step does not apply. A string edit of scheme and authority only (G145); the own-key test keeps
+ * `constructor` and its siblings from reading `Object.prototype` (G117). Pure; never throws.
+ */
+function aliasFeedLinkHost(
+  url: string,
+  aliases: Readonly<Record<string, string>> | undefined
+): string | undefined {
+  if (aliases === undefined) {
+    return undefined;
+  }
+  const scheme = HTTP_OR_HTTPS_SCHEME.exec(url);
+  if (scheme === null) {
+    return undefined;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  const prefixLength = scheme[0].length;
+  const rest = url.slice(prefixLength);
+  const end = rest.search(/[/?#]/);
+  const authority = end === -1 ? rest : rest.slice(0, end);
+  // The authority as written must be the bare hostname: userinfo (`@`), any port (`:`, `:80`
+  // included, which the parser drops), a trailing dot, percent-encoding, a backslash or stripped
+  // whitespace all leave it unequal. No IPv6 literal is a key, so a bracketed hostname never
+  // matches (G109) — the safe direction.
+  if (authority.toLowerCase() !== parsed.hostname) {
+    return undefined;
+  }
+  if (!Object.prototype.hasOwnProperty.call(aliases, parsed.hostname)) {
+    return undefined;
+  }
+  return 'https://' + aliases[parsed.hostname] + url.slice(prefixLength + authority.length);
+}
 
 /**
  * Opt-in `http:` → `https:` upgrade for a feed's own links, run before
@@ -626,11 +666,22 @@ const HTTP_SCHEME = /^http:\/\//i;
  * `http://host:443/…` would come back with no port and pass the port ban. A URL
  * with any explicit port (`:80`, `:443`, `:8080`) is returned as given, so the
  * `https:`-only rule refuses it. Nothing else is canonicalised (G145).
+ *
+ * Before that, and whether or not `upgradeHttpLinks` is set, a feed's `linkHostAliases` applies:
+ * an `http:` or `https:` URL whose authority as written equals its parsed hostname (so no
+ * userinfo, no port of any value, no trailing dot or encoding) and whose hostname is an own key
+ * of the map becomes `https://<value>` plus the rest of the string as given. Comparing the written
+ * authority, not `parsed.port`, keeps a default port such as `:80` from being erased; a URL that
+ * fails the test is returned unchanged, and the allowlist refuses it.
  */
 export function upgradeFeedLink(
   url: string,
-  feed: Pick<NationalCapFeed, 'allowedHosts' | 'upgradeHttpLinks'>
+  feed: Pick<NationalCapFeed, 'allowedHosts' | 'upgradeHttpLinks' | 'linkHostAliases'>
 ): string {
+  const aliased = aliasFeedLinkHost(url, feed.linkHostAliases);
+  if (aliased !== undefined) {
+    return aliased;
+  }
   if (feed.upgradeHttpLinks !== true) {
     return url;
   }

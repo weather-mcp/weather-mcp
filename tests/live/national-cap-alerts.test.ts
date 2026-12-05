@@ -34,9 +34,10 @@
  * week holds about 60 documents behind the default 6-way fan-out (about 10 s by the probe's 7.0 s for
  * 45). A gate that trips logs a skip and leaves the uncapped run to a scratch driver.
  *
- * **SMN (Argentina).** Its index is windowed to 7 days and carries one raw `http://www3.smn.gob.ar/…`
- * item, which the feed's `upgradeHttpLinks` rewrites to https. The https and allowlist checks therefore
- * run on `upgradeFeedLink(documentUrl, feed)`, the URL the service fetches; any other http link fails.
+ * **SMN (Argentina).** Its index is not windowed. It carries raw `http://www3.smn.gob.ar/…` links, which
+ * the feed's `upgradeHttpLinks` rewrites to https, and `forms.smn.gob.ar` links, which its
+ * `linkHostAliases` fetches from `ssl.smn.gob.ar`. Every entry runs through `upgradeFeedLink` and then
+ * the allowlist, as the service does; a refused entry is logged by host and counted, never failed (G33).
  *
  * **Freshness (G72).** The Atom index's top-level stamp is generated per
  * request and proves nothing. The Mexico test reads the newest entry
@@ -106,7 +107,19 @@ const MX_SMOKE_MAX_ENTRIES = 40;
 const CAP_SMOKE_MAX_ENTRIES = { co: 20, sa: 60, nz: 20, br: 60, ar: 40 } as const;
 // br is windowed (7 days): its gate counts windowed entries. About 60 documents at fan-out 6,
 // about 10 s by the probe's 7.0 s for 45.
-// ar is windowed (7 days): 11 entries measured on 2026-12-04; the gate counts windowed entries.
+// ar has no `indexMaxAgeDays`: the gate counts every indexed entry (97 on 2026-12-05).
+
+/**
+ * The host of a published link, for a log line only. Total: a link the publisher wrote that does not
+ * parse must not throw out of the log and fail the suite (G33).
+ */
+function hostForLog(link: string): string {
+  try {
+    return new URL(link).host;
+  } catch {
+    return '<unparseable>';
+  }
+}
 
 type IndexSmokeResult = Awaited<ReturnType<NationalCapService['getIndex']>>;
 
@@ -175,18 +188,21 @@ describe('National CAP alerts — live index smoke (tolerant of network flake)',
           for (const entry of result.entries) {
             expect(typeof entry.identifier).toBe('string');
             expect(entry.identifier.length).toBeGreaterThan(0);
-            // The URL the service fetches: SMN's index carries a raw `http://www3.smn.gob.ar/…`
-            // item that the feed's `upgradeHttpLinks` rewrites to https. Any other http link
-            // (another host, another feed) still fails here.
-            const fetched = upgradeFeedLink(entry.documentUrl, feed);
-            expect(fetched.startsWith('https://')).toBe(true);
           }
 
           if (cc === 'ar') {
             const upgraded = result.entries.filter(entry => entry.documentUrl.startsWith('http://')).length;
+            const aliasMap = feed.linkHostAliases ?? {};
+            const aliased = result.entries.filter(entry =>
+              Object.prototype.hasOwnProperty.call(aliasMap, hostForLog(entry.documentUrl))
+            ).length;
+            const aliasPairs = Object.entries(aliasMap)
+              .map(([from, to]) => `${from} \u2192 ${to}`)
+              .join(', ');
             console.log(
               `National CAP index (ar): ${upgraded}/${result.entries.length} entries carried a raw ` +
-                'http:// link, upgraded to https before the allowlist test (the www3 path).'
+                `http:// link, ${aliased}/${result.entries.length} named an aliased host (${aliasPairs}), ` +
+                'before the allowlist test.'
             );
           }
 
@@ -212,7 +228,7 @@ describe('National CAP alerts — live index smoke (tolerant of network flake)',
             entry => !isAllowedFeedUrl(upgradeFeedLink(entry.documentUrl, feed), feed)
           );
           if (rejected.length > 0) {
-            const hosts = [...new Set(rejected.map(entry => new URL(entry.documentUrl).host))];
+            const hosts = [...new Set(rejected.map(entry => hostForLog(entry.documentUrl)))];
             console.warn(
               `National CAP index (${cc}): ${rejected.length}/${result.entries.length} ` +
                 `document URLs are outside the feed allowlist [${hosts.join(', ')}] — ` +
