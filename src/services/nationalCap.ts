@@ -60,7 +60,8 @@
  * envelope without the full quiet envelope the live feed carries (RSS
  * channel title and an https link on a listed host; Atom id, updated and
  * title), and counts a non-element member
- * (`<entry/>`, `<item/>`) unavailable rather than dropping it (G4).
+ * (`<entry/>`, `<item/>`) unavailable rather than dropping it, outside the
+ * item cap so it never takes a real warning's slot (G4, G8).
  *
  * **HTML index fallback (IN).** A feed may set `htmlIndexFallback: 'sachet'`. Its index body is
  * then read as HTML by `parseSachetHtmlIndex` when it is an HTML page, and by `parseCapIndex` when
@@ -128,7 +129,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable) is set on `co`, `sa`, `nz`, `br`, `ar` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap) is set on `co`, `sa`, `nz`, `br`, `ar` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -610,8 +611,10 @@ export class NationalCapService {
 
   /**
    * Parse one index body: the SACHET HTML reader when the feed sets `htmlIndexFallback: 'sachet'`
-   * and the body is HTML, else `parseCapIndex` with the feed's options exactly as without the field
-   * (`unpaired` is then 0). `html` says which branch ran. Synchronous, and called right after the
+   * and the body is HTML, else `parseCapIndex` with the feed's options exactly as without the field.
+   * `unpaired` counts the index members neither branch could list: on the HTML branch the entry
+   * links the reader could not read, on the RSS or Atom branch the non-element members a strict or
+   * windowed parse counted (`nonElementCount`, else 0). `html` says which branch ran. Synchronous, and called right after the
    * index `await` with none between, so the `indexOptions` clock read happens with the parse (G20).
    *
    * A parse failure throws a fixed sentence naming the feed's publisher, never an empty list (G4):
@@ -636,8 +639,12 @@ export class NationalCapService {
         });
         return { entries, trimmed, unpaired, html: true };
       }
-      const { entries, trimmed } = parseCapIndex(body, feed.indexKind, this.indexOptions(feed));
-      return { entries, trimmed, unpaired: 0, html: false };
+      const { entries, trimmed, nonElementCount } = parseCapIndex(
+        body,
+        feed.indexKind,
+        this.indexOptions(feed)
+      );
+      return { entries, trimmed, unpaired: nonElementCount ?? 0, html: false };
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
       const reason =
@@ -785,9 +792,11 @@ export class NationalCapService {
    * exposed for the live integration smoke and for diagnostics, deliberately
    * not on the `getWarnings` path.
    *
-   * `dropped` counts the entries normalisation dropped plus, on the HTML branch, the entry links
-   * the reader could not read (`unpaired`). `indexFormat: 'html'` is present only when the body
-   * was read as HTML (`htmlIndexFallback`); on an RSS or Atom body the key is absent.
+   * `dropped` counts the entries normalisation dropped plus the index members `parseIndex` could
+   * not list (`unpaired`): on the HTML branch the entry links the reader could not read, on the RSS
+   * or Atom branch the non-element members of a strict or windowed index. `indexFormat: 'html'`
+   * is present only when the body was read as HTML (`htmlIndexFallback`); on an RSS or Atom body
+   * the key is absent.
    *
    * A body that cannot be parsed throws the same publisher-named sentence a refresh does
    * (`parseIndex`).
@@ -941,19 +950,31 @@ export class NationalCapService {
       // The window is read from the clock now, after the index arrived. Entries it drops never
       // reach `normalizeIndexEntries`, so they are never counted unavailable; the cap (and its
       // warn) applies to what the window leaves. An HTML index (`htmlIndexFallback`) has no window;
-      // its unreadable entry links (`unpaired`) are counted unavailable.
+      // its unreadable entry links (`unpaired`) are counted unavailable. On an RSS or Atom index,
+      // `unpaired` is the non-element members a strict or windowed parse counted outside the cap,
+      // also counted unavailable. Each branch warns under its own fixed reason (G123).
       const {
         entries: rawEntries,
         trimmed: indexTrimmed,
-        unpaired
+        unpaired,
+        html
       } = this.parseIndex(indexXml, feed, countryCode);
       if (unpaired > 0) {
-        logger.warn('National CAP HTML index entries not read', {
-          country: countryCode,
-          count: unpaired,
-          reason: 'html-index-unpaired',
-          securityEvent: true
-        });
+        if (html) {
+          logger.warn('National CAP HTML index entries not read', {
+            country: countryCode,
+            count: unpaired,
+            reason: 'html-index-unpaired',
+            securityEvent: true
+          });
+        } else {
+          logger.warn('National CAP index members not read', {
+            country: countryCode,
+            count: unpaired,
+            reason: 'non-element-member',
+            securityEvent: true
+          });
+        }
       }
       if (indexTrimmed) {
         logger.warn('National CAP index trimmed to the item cap', {
@@ -1372,7 +1393,8 @@ interface RefreshProgress {
   settled: Set<number>;
   entryCount: number;
   /**
-   * Entries dropped at the index (normalisation drops plus SACHET HTML unpaired links) plus
+   * Entries dropped at the index (normalisation drops plus `parseIndex`'s `unpaired`: SACHET HTML
+   * links it could not read, or a strict or windowed index's non-element members) plus
    * documents that settled `unusable`, `refused` or `unreachable`. Unsettled documents are added
    * by `refreshView`, not here.
    */

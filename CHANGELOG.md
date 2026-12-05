@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.2] - 2026-12-05
+
+The national alert feeds of Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Indonesia and Mexico are read through one strict parser. That parser had two gaps that could turn a real answer into a wrong one. In the first, blank entries in a feed's list could push a real warning past the 200-entry limit, so the warning was never shown. In the second, a feed that reported an error one level down in its header was read as a feed with no warnings. No live feed showed either shape when this release was tested, and today's answers are unchanged.
+
+### Fixed
+
+- **A blank entry in a national alert feed can no longer push a real warning out of the list.** Entries that carry no content (an empty item, a text-only item, or one with only attributes) no longer count toward the 200-entry limit. They are reported in the "could not be read" count, as before. A warning listed after 200 of them is now shown.
+- **A national alert feed that reports an error inside its header is refused, not read as "no warnings".** An error anywhere in the feed's header now makes the answer say the feed could not be read. Before, an error one level down was missed and the page showed ✅. An error inside a single entry still affects only that entry.
+
 ## [1.69.1] - 2026-12-05
 
 At a point in Great Britain, `get_alerts` gives two answers: MeteoAlarm's weather warnings for the whole United Kingdom, then the Environment Agency's flood warnings near the point. The MeteoAlarm part ended with "✅ No active weather alerts for United Kingdom" even when a flood warning was in force in the section below, so a reader who stopped at the tick could miss it. Each answer now names its own source.
@@ -3401,7 +3410,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.2...HEAD
+[1.69.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.1...v1.69.2
 [1.69.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.0...v1.69.1
 [1.69.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.68.0...v1.69.0
 [1.68.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.67.0...v1.68.0

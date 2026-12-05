@@ -71,6 +71,12 @@ import type {
 export const MAX_DOCUMENT_BYTES = 2_000_000;
 /** Maximum number of entries kept from one feed index. */
 export const MAX_INDEX_ITEMS = 200;
+/**
+ * Deepest envelope-metadata key the strict and windowed index paths read when they look for an
+ * `error` element (`assertNoEnvelopeError`). Depth 1 is a direct key of the walked object. The live
+ * strict and windowed envelopes reach depth 2-3; deeper nesting is refused, never skipped.
+ */
+export const MAX_ENVELOPE_METADATA_DEPTH = 8;
 /** Maximum number of polygon rings kept for one warning's geometry. */
 export const MAX_RINGS_PER_WARNING = 256;
 /** Maximum number of coordinate pairs kept for one polygon ring. */
@@ -326,9 +332,12 @@ function isoDatePartRoundTrips(text: string): boolean {
  *
  * `strict` (opt-in, per feed) applies the checked-member rules of a windowed
  * Atom index (`parseCheckedMembers`) to an unwindowed Atom index and to RSS:
- * an envelope-level `error` element throws, an envelope with no member list
+ * an `error` element anywhere in the envelope metadata, to depth
+ * `MAX_ENVELOPE_METADATA_DEPTH` (8), throws; deeper nesting throws; an envelope with no member list
  * must carry the full quiet envelope or throw, and a present non-object member is
- * kept as an empty entry so `normalizeIndexEntries` counts it unavailable.
+ * never listed: it is counted in `nonElementCount`, outside the item cap, and the
+ * service counts it unavailable. The key is present only when the count is above 0,
+ * and only on the strict and windowed paths.
  * The full quiet envelope is what the live strict feeds carry: an RSS channel
  * with a non-blank `title` and a `link` that is `https:` on a host in
  * `quietLinkHosts`; an Atom feed with non-blank `id`, `updated` and `title`.
@@ -342,7 +351,7 @@ export function parseCapIndex(
   xml: string,
   kind: 'rss' | 'atom',
   options: { notBeforeMs?: number; maxBytes?: number; strict?: boolean; quietLinkHosts?: readonly string[] } = {}
-): { entries: CapIndexEntry[]; trimmed: boolean } {
+): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number } {
   const parsed = parseXml(xml, options.maxBytes);
   const notBeforeMs = options.notBeforeMs;
   const windowed = typeof notBeforeMs === 'number' && Number.isFinite(notBeforeMs);
@@ -385,10 +394,10 @@ export function parseCapIndex(
       throw new Error('Alert feed index has an unexpected shape');
     }
     if (strict) {
-      // A channel-level (or rss-level) error element is a status body, not a quiet feed (G4).
-      if ('error' in rss || 'error' in rss.channel) {
-        throw new Error('Alert feed index has an unexpected shape');
-      }
+      // An error element anywhere in the rss or channel metadata is a status body, not a quiet
+      // feed (G4). The channel is walked on its own, so the rss walk skips it; members are not walked.
+      assertNoEnvelopeError(rss, 'channel');
+      assertNoEnvelopeError(rss.channel, 'item');
       const quietLinkHosts = options.quietLinkHosts ?? [];
       return parseCheckedMembers(
         rss.channel,
@@ -410,10 +419,10 @@ export function parseCapIndex(
     throw new Error('Alert feed index has an unexpected shape');
   }
   const feed = parsed.feed;
-  // A windowed (Mexico) or strict feed must not read a feed-level error element as an
-  // empty list: a maintenance envelope would render an all-clear (G4).
-  if ((windowed || strict) && 'error' in feed) {
-    throw new Error('Alert feed index has an unexpected shape');
+  // A windowed (Mexico) or strict feed must not read an error element anywhere in its metadata
+  // as an empty list: a maintenance envelope would render an all-clear (G4).
+  if (windowed || strict) {
+    assertNoEnvelopeError(feed, 'entry');
   }
   if (windowed || strict) {
     return parseCheckedMembers(
@@ -465,6 +474,62 @@ function hasAtomFeedMetadata(feed: RawRecord): boolean {
 }
 
 /**
+ * A compact-parser key that is not a child element: `#text` (text content), `@_…` (an attribute)
+ * or `?…` (a processing instruction). The one skip set shared by the envelope-error walk and the
+ * checked member partition. Pure.
+ */
+function isNonElementKey(key: string): boolean {
+  return key === '#text' || key.startsWith('@_') || key.startsWith('?');
+}
+
+/**
+ * A member that is an element with structure: a plain object with at least one child-element key.
+ * `<item xml:lang="en"/>` parses to `{ '@_lang': 'en' }` and an attributed text member to
+ * `{ '#text': …, '@_lang': … }`; both are plain objects but carry no field, so they are not
+ * elements here and are counted with the scalar placeholders (G8). Pure.
+ */
+function isStructuredMember(value: unknown): value is RawRecord {
+  return isPlainObject(value) && Object.keys(value).some(key => !isNonElementKey(key));
+}
+
+/**
+ * Throw the index shape error when an envelope's metadata carries an `error` element at any depth up
+ * to `MAX_ENVELOPE_METADATA_DEPTH`, or nests an element deeper than that (refused, never skipped).
+ * `memberKey` (`item` / `entry`), and `channel` on the rss root, are not walked: an `error` inside
+ * one member is that member's problem, not a status body for the whole feed.
+ *
+ * Depth 1 is a direct key of `envelope`; a plain object's keys sit one level below it; an array's
+ * elements sit at the array's own depth. Keys named `#text` and keys starting `@_` (attributes) or
+ * `?` (processing instructions) are skipped before the depth test and the name test, so an
+ * attributed text leaf at the bound passes and an `error` attribute is not an element. The name
+ * match is exact and case-sensitive; `removeNSPrefix` has already turned `x:error` into `error`.
+ * Text is never searched, so wording such as "error in previous issue" passes. Pure, synchronous.
+ */
+function assertNoEnvelopeError(envelope: RawRecord, memberKey: string): void {
+  const walkKeys = (node: RawRecord, depth: number, skipKey?: string): void => {
+    for (const key of Object.keys(node)) {
+      if (key === skipKey || isNonElementKey(key)) {
+        continue;
+      }
+      if (depth > MAX_ENVELOPE_METADATA_DEPTH || key === 'error') {
+        throw new Error('Alert feed index has an unexpected shape');
+      }
+      walkValue(node[key], depth + 1);
+    }
+  };
+  const walkValue = (value: unknown, depth: number): void => {
+    if (Array.isArray(value)) {
+      for (const element of value) {
+        walkValue(element, depth);
+      }
+    } else if (isPlainObject(value)) {
+      walkKeys(value, depth);
+    }
+  };
+  walkKeys(envelope, 1, memberKey);
+}
+
+/**
  * Strict Atom quiet envelope: non-blank `id`, `updated` **and** `title`, as the live IDEAM feed
  * carries. A status body that keeps only the feed's title, or drops its `updated`, is refused (G4).
  */
@@ -508,11 +573,15 @@ function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]
  * - An envelope with no member element is a quiet feed only when `isQuiet` accepts it: the full
  *   quiet envelope for a strict feed, any one metadata field for a windowed Atom feed. Anything
  *   less, such as a maintenance status, throws.
- * - A present member that is not an element object (`<entry/>`, `<item/>`, text) becomes an
- *   empty index entry. It has no stamp, so the window keeps it, and `normalizeIndexEntries` drops
- *   it and counts it unavailable.
+ * - A present member that is not an element with a child field (`<entry/>`, `<item/>`, text, or an
+ *   attribute-only or attributed-text member such as `<item xml:lang="en"/>`) is counted, not
+ *   listed: `nonElementCount`, returned only when above 0, which the service counts unavailable.
+ *   The window and the item cap apply to element members only, so a non-element can never take a
+ *   cap slot from a real warning. The count has no cap of its own (a capped count would understate
+ *   what could not be read, G8); the parser's byte ceiling bounds it.
  * - Members whose every one aged out of the window leave the same empty list, so `isQuiet` must
- *   accept the envelope there too, or the parse throws. A window that keeps one entry is unchanged.
+ *   accept the envelope there too, or the parse throws. A list that keeps one element, or holds a
+ *   non-element, is not that empty answer: it is unchanged.
  */
 function parseCheckedMembers(
   envelope: RawRecord,
@@ -520,7 +589,7 @@ function parseCheckedMembers(
   isQuiet: (envelope: RawRecord) => boolean,
   toEntry: (member: RawRecord) => CapIndexEntry,
   inWindow: (stamp: unknown) => boolean
-): { entries: CapIndexEntry[]; trimmed: boolean } {
+): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number } {
   if (!(memberKey in envelope)) {
     if (!isQuiet(envelope)) {
       throw new Error('Alert feed index has an unexpected shape');
@@ -530,16 +599,19 @@ function parseCheckedMembers(
   const stampKey = memberKey === 'entry' ? 'updated' : 'pubDate';
   const value = envelope[memberKey];
   const members: unknown[] = Array.isArray(value) ? value : [value];
-  const rawEntries = members.filter(member => !isPlainObject(member) || inWindow(member[stampKey]));
+  const elements = members.filter(isStructuredMember);
+  const nonElementCount = members.length - elements.length;
+  const kept = elements.filter(member => inWindow(member[stampKey]));
   // The window emptied the list: every member was an element and aged out. That is the same empty
   // answer as a member-less envelope, so it needs the same quiet envelope; one stale item must not
-  // let a maintenance or foreign channel past the check (G4).
-  if (rawEntries.length === 0 && !isQuiet(envelope)) {
+  // let a maintenance or foreign channel past the check (G4). A non-element member is not aged out:
+  // it is counted unavailable, so the list is not that empty answer.
+  if (kept.length === 0 && nonElementCount === 0 && !isQuiet(envelope)) {
     throw new Error('Alert feed index has an unexpected shape');
   }
-  const { items, trimmed } = capIndexItems(rawEntries);
-  const entries: CapIndexEntry[] = items.map(member => (isPlainObject(member) ? toEntry(member) : {}));
-  return { entries, trimmed };
+  const { items, trimmed } = capIndexItems(kept);
+  const entries: CapIndexEntry[] = items.map(toEntry);
+  return nonElementCount > 0 ? { entries, trimmed, nonElementCount } : { entries, trimmed };
 }
 
 /**
