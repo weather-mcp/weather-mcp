@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+When several `get_river_conditions` requests for places in Canada arrived at once, some of them answered with the US gauge network's "outside coverage" note instead of Canada's own river gauges. The server finds out which country a point is in through a place-lookup service that it may ask only once a second. A request that waited its turn in that queue ran out of time before the answer came, and then went to the US network. Four requests at once lost one; eight lost five.
+
 ### Fixed
 
-- **`get_river_conditions` at a Canadian point now answers from Environment and Climate Change Canada's gauges when several requests arrive at once.** Before, a request that waited in the one-per-second place-lookup queue could miss its 3-second country check and fall to the US gauge network, which reported the point as outside its coverage.
+- **`get_river_conditions` at a Canadian point now answers from Environment and Climate Change Canada's gauges when several requests arrive at once.** The country check now waits for its own turn in the queue and then gives the answer 3 seconds, as a request that did not queue already got. It never waits more than 15 seconds from the request in total. Measured live with eight requests at once near Toronto: all eight answer from Canada's gauges, the slowest in about 7 seconds.
+- **A point on the US side near the border is not affected unless the queue is deep.** Detroit, for example, still answers from the US network. Only while several place lookups are already queued can it wait longer, up to the same 15 seconds, before the US gauges are asked.
+- **If the place lookup fails after waiting in the queue, the server no longer asks it a second time** for the same request.
 
 ## [1.69.4] - 2026-12-05
 
