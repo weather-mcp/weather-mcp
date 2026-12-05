@@ -9078,7 +9078,8 @@ still names the same site.
 after it on the same tool budget.
 
 **Rule:** cap each request of the new step below the request timeout, and skip the step when
-`remainingToolBudgetMs()` cannot cover its worst case plus one `MIN_RETRY_ATTEMPT_MS`. Set the cap from measured
+`remainingToolBudgetMs()` cannot cover its worst case plus one `MIN_RETRY_ATTEMPT_MS` for the fallback **and one for every
+section that runs after it** (the records line). Set the cap from measured
 latency (time several cold requests), never from a guess: a cap below the upstream's tail turns a slow answer
 into a silent fallback.
 
@@ -9092,7 +9093,8 @@ or more cold requests and compare with the cap.
 
 **Evidence:** 2026-12-05, acis-normals. Plan review codex-R1 found the uncapped ACIS step; the 2.5 s cap then cut a
 2.71 s MultiStnData answer (measured 1.17 / 0.21 / 0.21 / 2.71 s) and sent two live reads to Open-Meteo; `3ba6beb3`
-raised it to 5 s (skip at 15 s left).
+raised it to 5 s. Diff review codex-B1 then found the 15 s reserve covered the fallback but not the
+records line after it; `27c6af5c` reserves both (skip at 20 s left).
 
 **Status:** active. Lint candidate: no.
 
