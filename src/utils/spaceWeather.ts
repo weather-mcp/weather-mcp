@@ -343,7 +343,7 @@ export function kpOutlookDays(rows: KpRow[], nowMs: number): OutlookDay[] {
   return days;
 }
 
-const G_WORDS: Record<string, string> = {
+export const G_WORDS: Record<string, string> = {
   '1': 'G1 (Minor)',
   '2': 'G2 (Moderate)',
   '3': 'G3 (Strong)',
@@ -490,7 +490,7 @@ const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** `Tue Dec 1` from a `YYYY-MM-DD` key, through fixed English tables (G75). */
-function formatDayLabel(date: string): string {
+export function formatDayLabel(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return `${DAY_NAMES[dow]} ${MONTH_NAMES[m - 1]} ${d}`;

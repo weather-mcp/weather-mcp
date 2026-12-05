@@ -188,6 +188,7 @@ src/
 │   ├── droughtMonitor.ts    # US Drought Monitor: Census county-FIPS parse, USDM cumulative-row parse (by field name, non-increasing D0-D4, 16-row cap refuses), 35-day window, worst category from categorical display values (derived from cumulative), 28-day trend, 14-day staleness, the drought line (pure)
 │   ├── snowpack.ts          # SNOTEL: superset box, station-list parse by field name (cap; a trimmed list names no site), nearest site within 25 km, 8-day window, WTEQ/SNWD parse by elementCode (latest usable day), season gate, section copy (pure)
 │   ├── spaceWeather.ts      # NOAA SWPC: OVATION grid parse (cap refuses, cells validated, 255 = no value), nearest 1° cell across 0/360, Kp rows by field name (now = latest non-predicted block containing now; complete predicted UTC days), scales classified by shape, NOAA G words, section copy (pure)
+│   ├── swpcAlerts.ts        # NOAA SWPC message log (alerts.json): header lines by name (code, serial, Issue Time via a month table), kind by code prefix, watch day list with year rollover, cap refuses (G8), zero usable refuses (G4); in effect computed per call: warnings by validity window with extension supersession and cancellation, latest watch only, unreadable watch/warning named, ALT/SUM of the last 24 h; section copy (pure)
 │   ├── strikeBuffer.ts      # Blitzortung message parser (size, JSON, typed coordinates/time, future skew) and the bounded strike buffer (pure)
 │   └── version.ts
 ├── config/

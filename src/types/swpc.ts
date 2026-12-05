@@ -41,3 +41,15 @@ export interface SwpcScalesEntry {
   S?: { Scale?: string | null; Text?: string | null; Prob?: string | null } | null;
   G?: { Scale?: string | null; Text?: string | null } | null;
 }
+
+/**
+ * One entry of `GET /products/alerts.json`: a 30-day log of every SWPC message, newest first.
+ * Verified live 2026-12-05 (51 entries, `.devdocs/reports/row-185-swpc-probe-2026-12-04/`).
+ * `message` is the whole bulletin, header lines CRLF and body LF; `utils/swpcAlerts.ts` reads
+ * it by line name. `issue_datetime` is not read.
+ */
+export interface SwpcAlertEntry {
+  product_id?: string | null;
+  issue_datetime?: string | null;
+  message?: string | null;
+}
