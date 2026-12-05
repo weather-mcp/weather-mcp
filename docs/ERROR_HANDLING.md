@@ -594,9 +594,10 @@ and code, never the station identifier or a coordinate.
 
 ### Space Weather (SWPC): Per-Section Failures
 
-`get_space_weather` reads three global files from the NOAA Space Weather Prediction Center: the
-OVATION aurora grid, the planetary Kp file and the NOAA scales file. It requests all three together,
-and each request makes **one attempt and never retries**. A failure in one file is shown in the
+`get_space_weather` reads four global files from the NOAA Space Weather Prediction Center: the
+OVATION aurora grid, the planetary Kp file, the NOAA scales file and the SWPC message log of
+watches and warnings. It requests all four together, and each request makes **one attempt and
+never retries**. A failure in one file is shown in the
 sections that use it, and the other sections still render. `get_weather_summary` does not reach
 this tool.
 
@@ -606,8 +607,8 @@ A failed section keeps its heading and renders one line:
 Could not be retrieved (<reason>) — not an all-clear.
 ```
 
-`<reason>` is one of these fixed messages, where `<file>` is `aurora grid`, `Kp index` or
-`space weather scales`. None of them carries a URL or the upstream's text:
+`<reason>` is one of these fixed messages, where `<file>` is `aurora grid`, `Kp index`,
+`space weather scales` or `watches and warnings`. None of them carries a URL or the upstream's text:
 
 ```
 SWPC <file> request timed out
@@ -622,6 +623,7 @@ SWPC <file> unreachable
 SWPC aurora grid is not usable
 SWPC Kp index is not usable
 SWPC space weather scales is not usable
+SWPC watches and warnings is not usable
 ```
 
 The `is not usable` messages mean an HTTP 200 whose body the server could not read. That body is
@@ -633,11 +635,15 @@ Which file feeds which line:
 - **Kp file failed:** the `**Planetary Kp:**` line carries the failure, and the whole
   `## 3-Day Kp Outlook (UTC days)` section is one failure line.
 - **Scales file failed:** the `**NOAA geomagnetic storm scale:**` line and each outlook day's
-  `NOAA forecast scale:` clause carry the failure.
+  `NOAA forecast scale:` clause carry the failure. The radio blackout and solar radiation storm
+  scale lines and each day's radio blackout and solar radiation storm chances are left out: the
+  G line's failure is the one failure line for the file.
 - **Both failed:** `## Geomagnetic Activity Now` is one failure line, naming both reasons when they
   differ.
 - **Aurora grid failed:** `## Aurora at <place>` is one failure line. The cloud-cover line is not
   shown with it.
+- **Message log failed:** `## SWPC Watches and Warnings` is one failure line. It never reads
+  "none in effect" in place of the failure.
 
 **A missing value is stated, never shown as 0 or as quiet.** When the Kp file has no observed or
 estimated row for the current 3-hour period (for example, a file that stopped updating):
@@ -653,12 +659,28 @@ NOAA's OVATION grid has no value for this cell — not an all-clear.
 ```
 
 When the Kp file holds no complete predicted UTC day, the outlook says
-`NOAA's file holds no complete predicted UTC day right now.` A scale that NOAA does not publish
-reads `not published`.
+`NOAA's file holds no complete predicted UTC day right now.` A scale or a chance that NOAA does not
+publish reads `not published`.
 
-**When the reply is an error result.** `isError: true` is set only when all three files failed,
-because the reply is then nothing but failure lines. With one or two failed files, the reply is a
-normal answer and the flag is absent. A location that cannot be resolved is an error result, as in
+**An unreadable watch or warning is named, never dropped.** The message log can parse while one
+watch or warning message in it cannot be read (for example, no readable serial number, issue time
+or validity). A message with no readable code at all is treated the same way. Each one is listed
+under its own heading, and the list is not an all-clear:
+
+```
+**Could not be read** — whether these are in effect is unknown; not an all-clear:
+- SWPC message WARK04, serial 5462, issued 2026-12-04 23:13Z
+```
+
+While an unreadable message of a kind is listed, that kind does not read `none in effect`. When an
+unreadable watch message is newer than the newest readable watch, the watch line adds that a newer
+watch message could not be read and may supersede it. A log that is not a list, holds more
+than 600 messages, or has no message with a readable code, serial number and issue time is refused
+whole (`SWPC watches and warnings is not usable`).
+
+**When the reply is an error result.** `isError: true` is set only when all four files failed,
+because the reply is then nothing but failure lines. With one to three failed files, the reply is a
+normal answer with the remaining sections, and the flag is absent. A location that cannot be resolved is an error result, as in
 every other tool. By default the stderr log line for a failure carries the file, the status and the
 error code, never a coordinate or a place name.
 
