@@ -80,14 +80,16 @@ const GEOMAGNETIC_OK = [
   '## Geomagnetic Activity Now',
   '',
   '**Planetary Kp:** 1.33 (estimated, 3-hour period from 2026-11-30 18:00Z)',
-  '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)'
+  '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)',
+  '**NOAA radio blackout scale:** below R1 (none) (as of 2026-11-30 20:44Z)',
+  '**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-11-30 20:44Z)'
 ].join('\n');
 
 const OUTLOOK_OK = [
   '## 3-Day Kp Outlook (UTC days)',
   '',
-  '- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none)',
-  '- **Wed Dec 2:** max Kp 1.67 · NOAA forecast scale: below G1 (none)'
+  '- **Tue Dec 1:** max Kp 1.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%',
+  '- **Wed Dec 2:** max Kp 1.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 5%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%'
 ].join('\n');
 
 const FAIRBANKS_AURORA = (label: string) =>
@@ -234,7 +236,9 @@ describe('get_space_weather — one input fails', () => {
           '## Geomagnetic Activity Now',
           '',
           '**Planetary Kp:** Could not be retrieved (SWPC Kp index unavailable (server error)) — not an all-clear.',
-          '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)'
+          '**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-11-30 20:44Z)',
+          '**NOAA radio blackout scale:** below R1 (none) (as of 2026-11-30 20:44Z)',
+          '**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-11-30 20:44Z)'
         ].join('\n'),
         '## 3-Day Kp Outlook (UTC days)\n\nCould not be retrieved (SWPC Kp index unavailable (server error)) — not an all-clear.',
         FAIRBANKS_AURORA('64.84, -147.72'),

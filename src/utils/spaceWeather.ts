@@ -52,12 +52,29 @@ export interface KpRow {
   noaaScale: string | undefined;
 }
 
+/** The R block of a scales entry: the observed scale, or the forecast chances. */
+export interface RadioScale {
+  scale?: string;
+  text?: string;
+  minorProb?: number;
+  majorProb?: number;
+}
+
+/** The S block of a scales entry: the observed scale, or the forecast chance. */
+export interface SolarScale {
+  scale?: string;
+  text?: string;
+  prob?: number;
+}
+
 export interface GScale {
   dateStamp: string;
   timeStamp: string;
   /** `"0"`..`"5"`; undefined when the entry's G block is unusable. */
   scale: string | undefined;
   text: string | undefined;
+  radio: RadioScale;
+  solar: SolarScale;
 }
 
 export interface SwpcScales {
@@ -373,6 +390,27 @@ function nonNullString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
+/** `Scale` `^[0-5]$` and `Text` letters and spaces (1-40) are accepted as a pair, else neither. */
+function readScalePair(block: Record<string, unknown>): { scale?: string; text?: string } {
+  const sc = block['Scale'];
+  const tx = block['Text'];
+  if (typeof sc === 'string' && /^[0-5]$/.test(sc) && typeof tx === 'string' && /^[A-Za-z ]{1,40}$/.test(tx)) {
+    return { scale: sc, text: tx };
+  }
+  return {};
+}
+
+/** A probability the file carries as a string of 1-3 digits, at most 100; else the key is absent. */
+function pickProb<K extends string>(key: K, value: unknown): { [P in K]?: number } {
+  if (typeof value === 'string' && /^\d{1,3}$/.test(value)) {
+    const n = Number(value);
+    if (n <= 100) {
+      return { [key]: n } as { [P in K]?: number };
+    }
+  }
+  return {};
+}
+
 /**
  * Each value of the object is classified by field shape; keys are never read. Forecast
  * entries carry a non-null `S.Prob` or `R.MinorProb`; observed entries carry non-null
@@ -408,8 +446,9 @@ export function parseScales(body: unknown): SwpcScales {
     ) {
       continue;
     }
-    const isForecast = nonNullString(s['Prob']) || nonNullString(r['MinorProb']);
-    const isObserved = !isForecast && nonNullString(s['Scale']) && nonNullString(r['Scale']);
+    const isForecast =
+      nonNullString(s['Prob']) || nonNullString(r['MinorProb']) || nonNullString(r['MajorProb']);
+    const isObserved = !isForecast && (nonNullString(s['Scale']) || nonNullString(r['Scale']));
     if (!isForecast && !isObserved) continue;
 
     const g = entry['G'];
@@ -423,7 +462,9 @@ export function parseScales(body: unknown): SwpcScales {
         text = gt;
       }
     }
-    const parsed: GScale = { dateStamp, timeStamp, scale, text };
+    const radio: RadioScale = { ...readScalePair(r), ...pickProb('minorProb', r['MinorProb']), ...pickProb('majorProb', r['MajorProb']) };
+    const solar: SolarScale = { ...readScalePair(s), ...pickProb('prob', s['Prob']) };
+    const parsed: GScale = { dateStamp, timeStamp, scale, text, radio, solar };
     usable += 1;
     const stamp = `${dateStamp}T${timeStamp}`;
     if (isForecast) {
@@ -478,6 +519,32 @@ function formatPublishedG(g: GScale | undefined): string {
   return g.scale === '0' ? 'below G1 (none)' : `G${g.scale} (${g.text})`;
 }
 
+function formatPublishedRadio(g: GScale | undefined): string {
+  const r = g?.radio;
+  if (r?.scale === undefined || r.text === undefined) {
+    return 'not published';
+  }
+  return r.scale === '0' ? 'below R1 (none)' : `R${r.scale} (${r.text})`;
+}
+
+function formatPublishedSolar(g: GScale | undefined): string {
+  const sl = g?.solar;
+  if (sl?.scale === undefined || sl.text === undefined) {
+    return 'not published';
+  }
+  return sl.scale === '0' ? 'below S1 (none)' : `S${sl.scale} (${sl.text})`;
+}
+
+/** The forecast chances of one day, or undefined when none of the three is published. */
+function formatChances(g: GScale | undefined): string | undefined {
+  if (g === undefined) return undefined;
+  const { minorProb, majorProb } = g.radio;
+  const { prob } = g.solar;
+  if (minorProb === undefined && majorProb === undefined && prob === undefined) return undefined;
+  const pct = (v: number | undefined): string => (v === undefined ? 'not published' : `${v}%`);
+  return ` · radio blackout chance: R1-R2 ${pct(minorProb)}, R3 or greater ${pct(majorProb)} · solar radiation storm chance: S1 or greater ${pct(prob)}`;
+}
+
 const GEOMAGNETIC_HEADING = 'Geomagnetic Activity Now';
 const OUTLOOK_HEADING = '3-Day Kp Outlook (UTC days)';
 
@@ -525,6 +592,10 @@ export function formatGeomagneticSection(
     const asOf = g === undefined ? '' : ` (as of ${g.dateStamp} ${g.timeStamp.slice(0, 5)}Z)`;
     const text = formatPublishedG(g);
     lines.push(`**NOAA geomagnetic storm scale:** ${text}${text === 'not published' ? '' : asOf}`);
+    const radioText = formatPublishedRadio(g);
+    lines.push(`**NOAA radio blackout scale:** ${radioText}${radioText === 'not published' ? '' : asOf}`);
+    const solarText = formatPublishedSolar(g);
+    lines.push(`**NOAA solar radiation storm scale:** ${solarText}${solarText === 'not published' ? '' : asOf}`);
   }
   return `## ${GEOMAGNETIC_HEADING}\n\n${lines.join('\n')}`;
 }
@@ -539,10 +610,10 @@ export function formatOutlookSection(days: Part<OutlookDay[]>, scales: Part<Swpc
   const lines = days.value.map((day) => {
     const words = gWordsForRow(day.maxRow);
     const suffix = words === undefined ? '' : ` — ${words}`;
-    const scaleText = scales.ok
-      ? formatPublishedG(scales.value.forecastByDate.get(day.date))
-      : failureLine(scales.reason);
-    return `- **${formatDayLabel(day.date)}:** max Kp ${day.maxKp.toFixed(2)}${suffix} · NOAA forecast scale: ${scaleText}`;
+    const entry = scales.ok ? scales.value.forecastByDate.get(day.date) : undefined;
+    const scaleText = scales.ok ? formatPublishedG(entry) : failureLine(scales.reason);
+    const chances = formatChances(entry) ?? '';
+    return `- **${formatDayLabel(day.date)}:** max Kp ${day.maxKp.toFixed(2)}${suffix} · NOAA forecast scale: ${scaleText}${chances}`;
   });
   return `## ${OUTLOOK_HEADING}\n\n${lines.join('\n')}`;
 }
