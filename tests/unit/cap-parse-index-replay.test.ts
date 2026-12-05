@@ -22,6 +22,9 @@ interface Run {
   identifiers: string[];
   documentUrls: string[];
   dropped: number;
+  /** Per normalized entry; `null` where the entry has none. Both feed the document version token. */
+  published: Array<string | null>;
+  author: Array<string | null>;
 }
 type Expected = Record<string, { unwindowed: Run; windowed?: Run }>;
 
@@ -52,11 +55,15 @@ function run(cc: string, windowed: boolean): Run {
     nonElementCount: parsed.nonElementCount ?? 0,
     identifiers: normalized.entries.map(e => e.identifier),
     documentUrls: normalized.entries.map(e => e.documentUrl),
-    dropped: normalized.dropped
+    dropped: normalized.dropped,
+    published: normalized.entries.map(e => e.published ?? null),
+    author: normalized.entries.map(e => e.author ?? null)
   };
 }
 
 const FEEDS = ['id', 'mx', 'co', 'sa', 'nz', 'br', 'ar'];
+/** The windowed cases, fixed: removing a feed's window fails the suite rather than dropping its case. */
+const WINDOWED_FEEDS = ['mx', 'br'];
 
 describe('captured national CAP index bodies (2026-12-05)', () => {
   it('has an expected entry for every captured feed', () => {
@@ -67,13 +74,19 @@ describe('captured national CAP index bodies (2026-12-05)', () => {
     it(`${cc}: unwindowed parse matches the main-generated answer`, () => {
       expect(run(cc, false)).toEqual(expected[cc]!.unwindowed);
     });
-    if (hasIndexWindow(NATIONAL_CAP_FEEDS[cc])) {
-      it(`${cc}: windowed parse (anchored at 2026-12-05T00:00:00Z) matches`, () => {
-        expect(expected[cc]!.windowed).toBeDefined();
-        expect(run(cc, true)).toEqual(expected[cc]!.windowed);
-      });
-    }
   }
+
+  for (const cc of WINDOWED_FEEDS) {
+    it(`${cc}: windowed parse (anchored at 2026-12-05T00:00:00Z) matches`, () => {
+      expect(hasIndexWindow(NATIONAL_CAP_FEEDS[cc])).toBe(true);
+      expect(expected[cc]!.windowed).toBeDefined();
+      expect(run(cc, true)).toEqual(expected[cc]!.windowed);
+    });
+  }
+
+  it('records a windowed answer for exactly the fixed windowed feeds', () => {
+    expect(FEEDS.filter(cc => expected[cc]!.windowed !== undefined)).toEqual(WINDOWED_FEEDS);
+  });
 
   it('keeps the design table counts', () => {
     const n = (cc: string): number => expected[cc]!.unwindowed.identifiers.length;
