@@ -88,6 +88,16 @@ describe('parseNormalsStationList', () => {
     }
   });
 
+  it('refuses a body with an error key before reading data', () => {
+    for (const body of [
+      { error: 'x', data: [] },
+      { error: 'temporary backend failure', data: [entry('S1', -105, 40)] },
+      { error: null, data: [] }
+    ]) {
+      expect(() => parseNormalsStationList(body)).toThrow('Malformed ACIS MultiStnData response');
+    }
+  });
+
   it('skips nested bad slots without throwing', () => {
     const body = {
       data: [
@@ -179,9 +189,30 @@ describe('parseNormalsTable', () => {
     for (const body of [null, 'x', [], { data: {} }, {}]) {
       expect(() => parseNormalsTable(body)).toThrow('Malformed ACIS StnData response');
     }
-    const rows = Array.from({ length: ACIS_NORMALS_MAX_ROWS + 1 }, () => ['2024-07-01', '1', '1', '1']);
-    expect(() => parseNormalsTable({ data: rows })).toThrow('ACIS StnData response exceeds row cap');
     expect(() => parseNormalsTable({ error: 'no data available' })).toThrow('ACIS has no normals for this station');
+  });
+
+  // Literal 400 / 401 (G160): one valid row, the rest skipped, so only the cap decides.
+  it('accepts exactly 400 rows and refuses 401', () => {
+    const rows = (n: number): unknown[] => [
+      ['2024-07-04', '90', '70', '0'],
+      ...Array.from({ length: n - 1 }, () => ['2023-07-01', '1', '1', '1'])
+    ];
+    expect(rows(400)).toHaveLength(400);
+    expect(normalsSlot(parseNormalsTable({ data: rows(400) }), 7, 4)?.tempHigh).toBe(90);
+    expect(() => parseNormalsTable({ data: rows(401) })).toThrow('ACIS StnData response exceeds row cap');
+    expect(ACIS_NORMALS_MAX_ROWS).toBe(400);
+  });
+
+  it('refuses any other error body, even beside a usable data array', () => {
+    for (const body of [
+      { error: 'temporary backend failure', data: [['2024-12-04', '48', '22', '0.02']] },
+      { error: 'no data available', data: [['2024-12-04', '48', '22', '0.02']] },
+      { error: 'x', data: [] },
+      { error: null, data: [['2024-12-04', '48', '22', '0.02']] }
+    ]) {
+      expect(() => parseNormalsTable(body)).toThrow('Malformed ACIS StnData response');
+    }
   });
 
   it('skips rows with a wrong year, a bad date or a non-array shape', () => {

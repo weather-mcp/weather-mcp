@@ -19,7 +19,6 @@ vi.mock('axios', () => ({
 import { AcisService } from '../../src/services/acis.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import {
-  ACIS_NORMALS_ELEMS,
   ACIS_NORMALS_REQUEST_TIMEOUT_MS,
   buildNormalsBbox,
   normalsSlot
@@ -53,7 +52,11 @@ describe('AcisService normals', () => {
       expect(body).toEqual({
         bbox: buildNormalsBbox(40.01, -105.28),
         date: '2024-07-01',
-        elems: ACIS_NORMALS_ELEMS,
+        elems: [
+          { name: 'maxt', normal: '1' },
+          { name: 'mint', normal: '1' },
+          { name: 'pcpn', normal: '1' }
+        ],
         meta: 'name,sids,ll,elev'
       });
       expect(config).toEqual({ timeout: ACIS_NORMALS_REQUEST_TIMEOUT_MS });
@@ -91,6 +94,16 @@ describe('AcisService normals', () => {
       expect(mockPost).toHaveBeenCalledTimes(2);
     });
 
+    it('does not cache a 200 error envelope carrying an empty list; the next call re-requests', async () => {
+      mockPost.mockResolvedValueOnce({ data: { error: 'x', data: [] } });
+      await expect(service.findNormalsStations(40.015, -105.27)).rejects.toThrow('Malformed ACIS MultiStnData response');
+      mockPost.mockResolvedValueOnce({ data: STATIONS });
+      const list = await service.findNormalsStations(40.015, -105.27);
+      expect(list.length).toBeGreaterThan(0);
+      expect(mockPost).toHaveBeenCalledTimes(2);
+      expect(mockPost.mock.calls.map(c => c[0])).toEqual(['/MultiStnData', '/MultiStnData']);
+    });
+
     it('throws fixed text on an empty-string body', async () => {
       mockPost.mockResolvedValue({ data: '' });
       await expect(service.findNormalsStations(42.1, -100.1)).rejects.toThrow('Malformed ACIS MultiStnData response');
@@ -120,7 +133,11 @@ describe('AcisService normals', () => {
         sid: '050848 2',
         sdate: '2024-01-01',
         edate: '2024-12-31',
-        elems: ACIS_NORMALS_ELEMS
+        elems: [
+          { name: 'maxt', normal: '1' },
+          { name: 'mint', normal: '1' },
+          { name: 'pcpn', normal: '1' }
+        ]
       });
       expect(config).toEqual({ timeout: ACIS_NORMALS_REQUEST_TIMEOUT_MS });
       expect(normalsSlot(table, 12, 4)).toMatchObject({ tempHigh: 48, tempLow: 22 });
@@ -151,6 +168,17 @@ describe('AcisService normals', () => {
       mockPost.mockResolvedValueOnce({ data: TABLE });
       await service.getNormalsTable('z 1');
       expect(mockPost).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not cache a 200 error envelope beside usable rows; the next call re-requests', async () => {
+      mockPost.mockResolvedValueOnce({
+        data: { error: 'temporary backend failure', data: [['2024-12-04', '48', '22', '0.02']] }
+      });
+      await expect(service.getNormalsTable('e 1')).rejects.toThrow('Malformed ACIS StnData response');
+      mockPost.mockResolvedValueOnce({ data: TABLE });
+      const table = await service.getNormalsTable('e 1');
+      expect(normalsSlot(table, 12, 4)).toMatchObject({ tempHigh: 48, tempLow: 22 });
+      expect(mockPost).toHaveBeenCalledTimes(2);
     });
 
     it('writes nothing when the cache is disabled', async () => {

@@ -475,11 +475,14 @@ export function getDateComponents(iso: string, timeZone: string): { month: numbe
 }
 
 /**
- * The least tool budget the ACIS step may start with: its two requests at their
- * own cap, plus one attempt's worth left for the Open-Meteo fallback. With less,
- * the step is skipped, so a slow ACIS cannot spend the budget the fallback needs.
+ * The least tool budget the ACIS step may start with: 20,000 ms. That is its two
+ * requests at their own cap (2 × 5,000 ms), plus one attempt's worth
+ * (`MIN_RETRY_ATTEMPT_MS`, 5,000 ms) for the Open-Meteo fallback, plus one more
+ * for the records request that every caller makes after the normals section
+ * (`getRecordsLine`). With less, the step is skipped, so a slow ACIS cannot spend
+ * the budget the fallback and the records line need (G220).
  */
-const ACIS_NORMALS_MIN_BUDGET_MS = 2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + MIN_RETRY_ATTEMPT_MS;
+const ACIS_NORMALS_MIN_BUDGET_MS = 2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + 2 * MIN_RETRY_ATTEMPT_MS;
 
 /**
  * The ACIS step: the nearest qualifying station within the radius, measured from
@@ -615,8 +618,8 @@ export async function getClimateNormals(
   }
 
   // RCC ACIS station normals: keyless, US only. Skipped when the tool budget
-  // left could not cover both ACIS requests and still leave Open-Meteo a full
-  // attempt.
+  // left could not cover both ACIS requests and still leave Open-Meteo and the
+  // records request a full attempt each.
   let acisRan = false;
   if (acisService && isInUS(latitude, longitude)) {
     const remaining = remainingToolBudgetMs();

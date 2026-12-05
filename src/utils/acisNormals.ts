@@ -157,7 +157,9 @@ function parseCandidate(entry: unknown): AcisNormalsCandidate | null {
  * cap the whole list is refused: it decides "nearest".
  */
 export function parseNormalsStationList(body: unknown): AcisNormalsCandidate[] {
-  if (!isRecord(body) || !Array.isArray(body.data)) {
+  // An `error` key is a fault whatever else the body carries: refused before `data` is read,
+  // so an error envelope with an empty list is never cached as "no station here" (G4).
+  if (!isRecord(body) || Object.prototype.hasOwnProperty.call(body, 'error') || !Array.isArray(body.data)) {
     throw new Error('Malformed ACIS MultiStnData response');
   }
   if (body.data.length > ACIS_NORMALS_MAX_STATIONS) {
@@ -204,7 +206,8 @@ export function parseNormalsTable(body: unknown): AcisNormalsTable {
   if (isNoDataAnswer(body)) {
     throw new Error('ACIS has no normals for this station');
   }
-  if (!isRecord(body) || !Array.isArray(body.data)) {
+  // Any other `error` key is a fault too, even beside a usable `data` array (G4).
+  if (!isRecord(body) || Object.prototype.hasOwnProperty.call(body, 'error') || !Array.isArray(body.data)) {
     throw new Error('Malformed ACIS StnData response');
   }
   if (body.data.length > ACIS_NORMALS_MAX_ROWS) {

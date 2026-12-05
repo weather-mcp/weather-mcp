@@ -274,13 +274,14 @@ describe('ACIS is not consulted', () => {
 
 // --- the tool budget ----------------------------------------------------------
 
-const MIN_BUDGET_MS = 2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + MIN_RETRY_ATTEMPT_MS;
+// The admission threshold is 20,000 ms: two ACIS requests at 5 s, one 5 s attempt for the
+// Open-Meteo fallback, one for the records request. Boundary rows use literals (G160).
 
 describe('the ACIS step under the tool budget', () => {
   it('is skipped when the remainder is exactly the minimum', async () => {
     const acis = acisFake();
     const om = omFake();
-    const text = await runWithToolBudget(MIN_BUDGET_MS, () => render(om, undefined, acis), { now: () => 1_000 });
+    const text = await runWithToolBudget(20_000, () => render(om, undefined, acis), { now: () => 1_000 });
     expect(acis.findNormalsStations).not.toHaveBeenCalled();
     expect(text).toBe(OM_SECTION);
     expect(messages('info')).toContain('Skipping ACIS climate normals; too little tool budget left');
@@ -289,7 +290,7 @@ describe('the ACIS step under the tool budget', () => {
 
   it('runs when the remainder is one millisecond above the minimum', async () => {
     const acis = acisFake();
-    const text = await runWithToolBudget(MIN_BUDGET_MS + 1, () => render(omFake(), undefined, acis), { now: () => 1_000 });
+    const text = await runWithToolBudget(20_001, () => render(omFake(), undefined, acis), { now: () => 1_000 });
     expect(acis.findNormalsStations).toHaveBeenCalledTimes(1);
     expect(text).toBe(ACIS_SECTION_IMPERIAL);
   });
@@ -342,7 +343,7 @@ describe('the ACIS step under the tool budget', () => {
       };
 
       // The handler's order: the normals section, then the records line.
-      const pending = runWithToolBudget(MIN_BUDGET_MS + 1, async () => {
+      const pending = runWithToolBudget(20_001, async () => {
         const section = await render(om, undefined, service);
         const recordsLine = await getRecordsLine(service, BOULDER.latitude, BOULDER.longitude, DEC, DAY);
         return composeClimateSection(section, recordsLine);
@@ -361,5 +362,106 @@ describe('the ACIS step under the tool budget', () => {
       );
       expect(messages('warn')).toContain('ACIS climate normals failed, falling back to Open-Meteo');
     });
+
+    // B1 / G220 at the transport: every request goes through the real AcisService (axios
+    // mocked), the real sharedPull and the real budget. The normals POSTs hang to the timeout
+    // their own config carries; Open-Meteo takes its whole 5 s attempt. The records StnMeta and
+    // StnData POSTs must then still start with at least 5 s of the tool budget left.
+    const RECORDS_STNMETA_BODY = {
+      meta: [{
+        name: 'BOULDER',
+        sids: ['050848 2', 'BOUthr 9'],
+        ll: [-105.2667, 39.9919],
+        valid_daterange: [['1893-01-01', '2026-12-03'], ['1893-01-01', '2026-12-03']]
+      }]
+    };
+    const RECORDS_STNDATA_BODY = {
+      smry: [
+        Array.from({ length: 366 }, () => ['75', '1939-12-04']),
+        Array.from({ length: 366 }, () => ['-10', '1972-12-04'])
+      ]
+    };
+    const RECORDS_TEXT =
+      '\n**Records for Dec 4:** High 75°F (1939) · Low -10°F (1972) — records since 1893\n' +
+      'Records: NOAA Regional Climate Centers (ACIS)\n';
+
+    interface Sent { kind: string; at: number; remaining: number | undefined; config: unknown }
+
+    /**
+     * The handler's order under one tool budget. Each normals POST takes the whole timeout its
+     * own config carries: the station list answers at that instant, the table never answers and
+     * rejects at it. Open-Meteo takes its whole 5 s attempt. The records POSTs answer at once.
+     */
+    async function runCascade(budgetMs: number): Promise<{ text: string; sent: Sent[]; omAt: number | undefined }> {
+      const start = Date.now();
+      const sent: Sent[] = [];
+      mockPost.mockImplementation((url: string, body: { sdate?: string }, config?: { timeout?: number }) => {
+        const kind = url === '/StnData' ? (body.sdate === 'por' ? 'records-table' : 'normals-table') : url;
+        sent.push({ kind, at: Date.now() - start, remaining: remainingToolBudgetMs(), config });
+        if (kind === '/StnMeta') return Promise.resolve({ data: RECORDS_STNMETA_BODY });
+        if (kind === 'records-table') return Promise.resolve({ data: RECORDS_STNDATA_BODY });
+        const cap = config?.timeout ?? 30_000;
+        return new Promise((resolve, reject) => {
+          setTimeout(() => {
+            if (kind === '/MultiStnData') {
+              resolve({ data: STATIONS_BODY });
+            } else {
+              reject(Object.assign(new Error(`timeout of ${cap}ms exceeded`), { code: 'ECONNABORTED' }));
+            }
+          }, cap);
+        });
+      });
+      const service = new AcisService();
+      let omAt: number | undefined;
+      const om = {
+        getClimateNormals: vi.fn(() => {
+          omAt = Date.now() - start;
+          return new Promise(resolve => setTimeout(() => resolve(OM_NORMALS), 5_000));
+        })
+      };
+      const pending = runWithToolBudget(budgetMs, async () => {
+        const section = await render(om as unknown as ReturnType<typeof omFake>, undefined, service);
+        const recordsLine = await getRecordsLine(service, BOULDER.latitude, BOULDER.longitude, DEC, DAY);
+        return composeClimateSection(section, recordsLine);
+      }, { now: () => Date.now() });
+      await vi.advanceTimersByTimeAsync(30_000);
+      return { text: await pending, sent, omAt };
+    }
+
+    it('admitted at 20,001 ms: both normals POSTs hang to 5 s, and the records POSTs start with 5 s left', async () => {
+      const { text, sent, omAt } = await runCascade(20_001);
+
+      expect(sent.map(r => [r.kind, r.at])).toEqual([
+        ['/MultiStnData', 0],
+        ['normals-table', 5_000],
+        ['/StnMeta', 15_000],
+        ['records-table', 15_000]
+      ]);
+      expect(sent[0]!.config).toEqual({ timeout: 5_000 });
+      expect(sent[1]!.config).toEqual({ timeout: 5_000 });
+      expect(omAt).toBe(10_000);
+      for (const r of sent.slice(2)) {
+        expect(r.remaining).toBeGreaterThanOrEqual(5_000);
+        // The records requests keep the client's own timeout: no per-request override.
+        expect(r.config).toBeUndefined();
+      }
+      expect(text).toBe(`${OM_SECTION}${RECORDS_TEXT}`);
+    });
+
+    // Under the old 15 s threshold these budgets admitted ACIS, and the records POSTs started
+    // with 2 s and 5 s left after two hung normals POSTs and a 5 s Open-Meteo attempt.
+    for (const budgetMs of [17_000, 20_000]) {
+      it(`skipped at ${budgetMs} ms: no normals POST, and the records POSTs start with 5 s left`, async () => {
+        const { text, sent, omAt } = await runCascade(budgetMs);
+        expect(sent.map(r => r.kind)).toEqual(['/StnMeta', 'records-table']);
+        expect(omAt).toBe(0);
+        for (const r of sent) {
+          expect(r.at).toBe(5_000);
+          expect(r.remaining).toBeGreaterThanOrEqual(5_000);
+          expect(r.config).toBeUndefined();
+        }
+        expect(text).toBe(`${OM_SECTION}${RECORDS_TEXT}`);
+      });
+    }
   });
 });
