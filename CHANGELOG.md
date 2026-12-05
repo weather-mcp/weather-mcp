@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The national alert feeds of Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Indonesia and Mexico are read through one strict parser. That parser had two gaps that could turn a real answer into a wrong one. In the first, blank entries in a feed's list could push a real warning past the 200-entry limit, so the warning was never shown. In the second, a feed that reported an error one level down in its header was read as a feed with no warnings. No live feed showed either shape when this release was tested, and today's answers are unchanged.
+
 ### Fixed
 
-- **Two parsing gaps in the national alert feeds of Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Indonesia and Mexico are closed.** An empty entry in a feed's index no longer counts toward the 200-entry limit, so it can no longer push a real warning out of the list. Such an entry is counted as "could not be read". A status reply that reports an error one level down in the feed's header is now refused. It was read as a feed with no warnings.
+- **A blank entry in a national alert feed can no longer push a real warning out of the list.** Entries that carry no content (an empty item, a text-only item, or one with only attributes) no longer count toward the 200-entry limit. They are reported in the "could not be read" count, as before. A warning listed after 200 of them is now shown.
+- **A national alert feed that reports an error inside its header is refused, not read as "no warnings".** An error anywhere in the feed's header now makes the answer say the feed could not be read. Before, an error one level down was missed and the page showed ✅. An error inside a single entry still affects only that entry.
 
 ## [1.69.1] - 2026-12-05
 
