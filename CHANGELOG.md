@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.64.0] - 2026-12-04
+
+`get_space_weather` reported only one of NOAA's three space weather scales, the geomagnetic storm scale, and none of the watches and warnings NOAA's Space Weather Prediction Center issues. A radio operator or a pilot could not see a radio blackout, and nobody could see a storm watch for the days ahead. This release adds the radio blackout and solar radiation storm scales, and a section listing the SWPC watches and warnings in effect now.
+
 ### Added
 
 - **`get_space_weather` shows NOAA's radio blackout and solar radiation storm scales.** It showed only the geomagnetic storm scale (G), though NOAA's scales file, which it already reads, also publishes the radio blackout (R) and solar radiation storm (S) scales. `## Geomagnetic Activity Now` now has a line for each, after the G line, from the same entry and with the same time, for example `**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-05 00:55Z)`. Each day of the outlook adds NOAA's published chances for that date: `radio blackout chance: R1-R2 20%, R3 or greater 5% · solar radiation storm chance: S1 or greater 1%`. A value NOAA does not publish reads `not published`. When the scales file fails, the G line carries the failure and the R and S lines and chances are left out. It adds no request. (`src/utils/spaceWeather.ts`)
@@ -3343,7 +3347,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.64.0...HEAD
+[1.64.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.1...v1.64.0
 [1.63.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.63.0...v1.63.1
 [1.63.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.62.0...v1.63.0
 [1.62.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.61.4...v1.62.0
