@@ -481,4 +481,4 @@ Contributions are welcome — this is a single-maintainer project and issues, PR
 
 ---
 
-*Weather data provided by NOAA (including the Aviation Weather Center), the US Drought Monitor, USDA NRCS SNOTEL, Open-Meteo, MET Norway, USGS, NIFC, RainViewer, and Blitzortung.org. This project is not affiliated with or endorsed by any of these providers. Do not rely on this server as your sole source for safety-critical decisions — always consult official warnings and forecasts.*
+*Weather data provided by NOAA (including the Aviation Weather Center), the US Drought Monitor, USDA NRCS SNOTEL, the Regional Climate Centers (ACIS), Open-Meteo, MET Norway, USGS, NIFC, RainViewer, and Blitzortung.org. This project is not affiliated with or endorsed by any of these providers. Do not rely on this server as your sole source for safety-critical decisions — always consult official warnings and forecasts.*

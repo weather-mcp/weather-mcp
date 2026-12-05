@@ -37,6 +37,7 @@ import {
   remainingToolBudgetMs,
   MIN_RETRY_ATTEMPT_MS
 } from '../../src/utils/toolBudget.js';
+import { ACIS_NORMALS_REQUEST_TIMEOUT_MS } from '../../src/utils/acisNormals.js';
 import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES, type UnitPreferences } from '../../src/config/units.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
@@ -273,7 +274,7 @@ describe('ACIS is not consulted', () => {
 
 // --- the tool budget ----------------------------------------------------------
 
-const MIN_BUDGET_MS = 10_000; // 2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + MIN_RETRY_ATTEMPT_MS
+const MIN_BUDGET_MS = 2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + MIN_RETRY_ATTEMPT_MS;
 
 describe('the ACIS step under the tool budget', () => {
   it('is skipped when the remainder is exactly the minimum', async () => {
@@ -314,9 +315,9 @@ describe('the ACIS step under the tool budget', () => {
       // MultiStnData answers just inside its cap; StnData hits the cap.
       mockPost.mockImplementation((url: string) => new Promise((resolve, reject) => {
         if (url === '/MultiStnData') {
-          setTimeout(() => resolve({ data: STATIONS_BODY }), 2_500);
+          setTimeout(() => resolve({ data: STATIONS_BODY }), ACIS_NORMALS_REQUEST_TIMEOUT_MS);
         } else {
-          setTimeout(() => reject(Object.assign(new Error('timeout of 2500ms exceeded'), { code: 'ECONNABORTED' })), 2_500);
+          setTimeout(() => reject(Object.assign(new Error(`timeout of ${ACIS_NORMALS_REQUEST_TIMEOUT_MS}ms exceeded`), { code: 'ECONNABORTED' })), ACIS_NORMALS_REQUEST_TIMEOUT_MS);
         }
       }));
       const service = new AcisService();
@@ -346,12 +347,12 @@ describe('the ACIS step under the tool budget', () => {
         const recordsLine = await getRecordsLine(service, BOULDER.latitude, BOULDER.longitude, DEC, DAY);
         return composeClimateSection(section, recordsLine);
       }, { now: () => Date.now() });
-      await vi.advanceTimersByTimeAsync(6_000);
+      await vi.advanceTimersByTimeAsync(2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + 1_000);
       const text = await pending;
 
       expect(mockPost.mock.calls.map(c => c[0])).toEqual(['/MultiStnData', '/StnData']);
       expect(om.getClimateNormals).toHaveBeenCalledTimes(1);
-      expect(omStartedAt).toBe(5_000);
+      expect(omStartedAt).toBe(2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS);
       expect(omRemaining).toBeGreaterThan(MIN_RETRY_ATTEMPT_MS);
       expect(findRecords).toHaveBeenCalledTimes(1);
       expect(text).toBe(

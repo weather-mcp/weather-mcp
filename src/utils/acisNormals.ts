@@ -27,8 +27,12 @@ export const ACIS_NORMALS_YEAR = 2024;
 export const ACIS_NORMALS_MAX_STATIONS = 2000;
 /** A leap year is 366 rows; more than this is not the table we asked for. */
 export const ACIS_NORMALS_MAX_ROWS = 400;
-/** Wall-clock cap on each ACIS normals request (the records requests keep their own). */
-export const ACIS_NORMALS_REQUEST_TIMEOUT_MS = 2_500;
+/**
+ * Wall-clock cap on each ACIS normals request (the records requests keep their own).
+ * Measured MultiStnData POSTs took 1.17 s, 0.21 s, 0.21 s and 2.71 s; a 2.5 s cap
+ * failed live reads twice, so the cap leaves headroom over the slowest.
+ */
+export const ACIS_NORMALS_REQUEST_TIMEOUT_MS = 5_000;
 /** The three normal elements, in the order the parsers read `data`. "1" is 1991-2020. */
 export const ACIS_NORMALS_ELEMS = [
   { name: 'maxt', normal: '1' },

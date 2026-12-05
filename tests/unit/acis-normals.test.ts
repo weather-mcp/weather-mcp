@@ -226,6 +226,6 @@ describe('formatAcisNormalsStationLine', () => {
 
 describe('constants', () => {
   it('exports the per-request timeout', () => {
-    expect(ACIS_NORMALS_REQUEST_TIMEOUT_MS).toBe(2500);
+    expect(ACIS_NORMALS_REQUEST_TIMEOUT_MS).toBe(5000);
   });
 });

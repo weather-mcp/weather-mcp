@@ -104,7 +104,7 @@ src/
 │   ├── swpc.ts              # NOAA Space Weather Prediction Center — OVATION aurora grid, planetary Kp (observed/estimated/predicted), NOAA scales and the message log (alerts.json, the parsed 30-day log cached whole); four global files, no coordinate sent; parsed values cached; never retried
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records and NCEI 1991-2020 daily station normals (station list per
-│   │                        #   place, table per station, both on `ttl.normals`, single-flight; 2.5 s cap per request, no retry)
+│   │                        #   place, table per station, both on `ttl.normals`, single-flight; 5 s cap per request, no retry)
 │   ├── ncei.ts              # NCEI climate normals (optional token, US)
 │   ├── aviationWeather.ts   # aviationweather.gov data API — METAR by box (worldwide station obs) and by station, TAF by
 │   │                        #   station and box, stationinfo, PIREP by box, SIGMET and G-AIRMET (fore 0/3/6) world feeds;
