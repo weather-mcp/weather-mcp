@@ -77,7 +77,7 @@ export interface SwpcWarning extends SwpcRecordBase {
   /** Single-line headline; an extension's leading `EXTENDED ` is dropped (the copy says "extended"). */
   headline: string;
   validFromMs: number;
-  /** `Now Valid Until` on an extension, else `Valid To`. */
+  /** `Now Valid Until` on an extension (no fallback), else `Valid To`; never before `validFromMs`. */
   endMs: number;
   /** The serial this extension supersedes, under the same code. */
   extendsSerial?: number;
@@ -206,7 +206,14 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-/** The watch's day list, or undefined when it is missing, empty or names an impossible date. */
+/** Text allowed between and around the day tokens: whitespace and list separators only. */
+const DAY_SEPARATOR = /^[\s,;]*$/;
+
+/**
+ * The watch's day list, or undefined when it is missing, empty, names an impossible date, or
+ * holds any text the day tokens do not cover. The line is consumed whole: a damaged token is not
+ * skipped, because the days left over could all be past and read as "no watch" (G4).
+ */
 function readWatchDays(lines: string[], issueMs: number): SwpcWatchDay[] | undefined {
   const i = lineIndex(lines, DAY_LIST_LINE);
   if (i === -1 || i + 1 >= lines.length) return undefined;
@@ -215,7 +222,11 @@ function readWatchDays(lines: string[], issueMs: number): SwpcWatchDay[] | undef
   const issueYear = issue.getUTCFullYear();
   const issueMonth = issue.getUTCMonth();
   const days: SwpcWatchDay[] = [];
-  for (const match of lines[i + 1].matchAll(pattern)) {
+  const line = lines[i + 1];
+  let consumed = 0;
+  for (const match of line.matchAll(pattern)) {
+    if (!DAY_SEPARATOR.test(line.slice(consumed, match.index))) return undefined;
+    consumed = match.index + match[0].length;
     const month = MONTHS.indexOf(match[1]);
     const day = Number(match[2]);
     const year = month < issueMonth ? issueYear + 1 : issueYear;
@@ -224,6 +235,7 @@ function readWatchDays(lines: string[], issueMs: number): SwpcWatchDay[] | undef
     const level = match[4] === undefined ? 0 : Number(match[4]);
     days.push({ date: `${year}-${pad2(month + 1)}-${pad2(day)}`, level });
   }
+  if (!DAY_SEPARATOR.test(line.slice(consumed))) return undefined;
   return days.length > 0 ? days : undefined;
 }
 
@@ -241,8 +253,13 @@ interface Header {
 function readEntry(lines: string[], header: Header & { serial: number; issueMs: number }, order: number): EntryResult {
   const { code, serial, issueMs } = header;
   const prefix = code.slice(0, 3);
-  const issueIndex = lineIndex(lines, ISSUE_LINE);
-  const headlineRaw = lines.slice(issueIndex + 1).find((line) => line.trim().length > 0)?.trim();
+  // The headline is the first non-blank line after the last header line, whatever their order.
+  const lastHeader = Math.max(
+    lineIndex(lines, CODE_LINE),
+    lineIndex(lines, SERIAL_LINE),
+    lineIndex(lines, ISSUE_LINE)
+  );
+  const headlineRaw = lines.slice(lastHeader + 1).find((line) => line.trim().length > 0)?.trim();
   const base = { code, serial, issueMs, order };
 
   if (prefix === 'ALT' || prefix === 'SUM') {
@@ -280,13 +297,15 @@ function readEntry(lines: string[], header: Header & { serial: number; issueMs: 
   const extended = headlineRaw.startsWith('EXTENDED WARNING:');
   if (!extended && !headlineRaw.startsWith('WARNING:')) return unreadable;
   const validFromMs = timeValue(lines, VALID_FROM_LINE);
-  const endMs = extended
-    ? (timeValue(lines, NOW_VALID_UNTIL_LINE) ?? timeValue(lines, VALID_TO_LINE))
-    : timeValue(lines, VALID_TO_LINE);
+  // An extension's end is `Now Valid Until` only: a corrupt one never falls back to a `Valid To`
+  // beside it. An unreadable extension is not a message, so it supersedes nothing.
+  const endMs = timeValue(lines, extended ? NOW_VALID_UNTIL_LINE : VALID_TO_LINE);
   const extendsSerial = extended ? serialValue(lines, EXTENSION_LINE) : undefined;
   if (validFromMs === undefined || endMs === undefined || (extended && extendsSerial === undefined)) {
     return unreadable;
   }
+  // An inverted window cannot be in effect at any time; named, never silently dropped.
+  if (endMs < validFromMs) return unreadable;
   const headline = singleLineText(extended ? headlineRaw.slice('EXTENDED '.length) : headlineRaw);
   if (headline === undefined) return unreadable;
   return {
