@@ -1021,7 +1021,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_alerts':
             return await withAnalytics('get_alerts', async () =>
-              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService)
+              handleGetAlerts(args, noaaService, locationStore, geocodingService, meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService, jmaService, undefined, environmentAgencyService)
             );
 
           case 'get_historical_weather':
@@ -1034,7 +1034,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
               handleGetWeatherSummary(
                 args, noaaService, openMeteoService, nceiService, locationStore, geocodingService,
                 meteoAlarmService, geoMetService, nominatimService, googleWeatherService, nationalCapService,
-                jmaService, true, metnoService
+                jmaService, true, metnoService, environmentAgencyService
               )
             );
 

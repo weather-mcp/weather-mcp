@@ -35,6 +35,7 @@ import { handleGetForecast } from './forecastHandler.js';
 import { handleGetAlerts } from './alertsHandler.js';
 import { JmaService } from '../services/jma.js';
 import { MetnoService } from '../services/metno.js';
+import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { handleGetAirQuality } from './airQualityHandler.js';
 import { handleGetLightningActivity } from './lightningHandler.js';
 import { resolveCriticalAlertBanner } from './criticalAlertBanner.js';
@@ -195,7 +196,13 @@ export async function handleGetWeatherSummary(
   // here and is forwarded. This is the path a default install actually
   // exercises, so "the summary inherits it through the shared formatter" is the
   // exact assumption G19 exists to refuse.
-  metnoService?: MetnoService
+  metnoService?: MetnoService,
+  // Threaded *down* to `handleGetAlerts`, which reads it only for `gb` points:
+  // the Environment Agency flood warnings section. Left out here, a point in
+  // England would lose the section through the summary while `get_alerts`
+  // still showed it (G19). Trailing and optional, so every pre-existing
+  // 14-argument call site is unchanged.
+  environmentAgencyService?: EnvironmentAgencyService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const typedArgs = (args ?? {}) as WeatherSummaryArgs;
 
@@ -373,7 +380,8 @@ export async function handleGetWeatherSummary(
           sectionResult = await handleGetAlerts(
             subArgs, noaaService, locationStore, geocodingService,
             meteoAlarmService, geoMetService, alertsNominatim, googleWeatherService,
-            nationalCapService, jmaService, alertsKnownCountry
+            nationalCapService, jmaService, alertsKnownCountry,
+            environmentAgencyService
           );
           break;
         case 'air_quality':
