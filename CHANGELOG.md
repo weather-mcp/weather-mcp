@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.14] - 2026-12-06
+
 `get_weather_imagery` with `type: "satellite"` returns the latest GOES or Himawari-9 scan from NASA GIBS. The answer labelled that scan with the time of the request, so a scan taken an hour earlier read as if it were current. A satellite composite said the scan time was not available, but NASA GIBS reports it with every tile.
 
 ### Fixed
@@ -3522,7 +3524,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.13...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...HEAD
+[1.69.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.13...v1.69.14
 [1.69.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.12...v1.69.13
 [1.69.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.11...v1.69.12
 [1.69.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.10...v1.69.11
