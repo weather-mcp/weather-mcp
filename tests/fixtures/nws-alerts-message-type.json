@@ -1,0 +1,234 @@
+{
+  "updated": "2026-12-06T03:32:56+00:00",
+  "features": [
+    {
+      "properties": {
+        "event": "High Wind Watch",
+        "messageType": "Cancel",
+        "severity": "Severe",
+        "urgency": "Past",
+        "certainty": "Observed",
+        "headline": "The High Wind Watch has been replaced. Please see the latest information from NWS Buffalo NY on this developing situation.",
+        "description": "The High Wind Watch has been replaced. Please see the latest information from NWS Buffalo NY on this developing situation.",
+        "instruction": "Avoid being outside in forested areas and around trees. If possible,\nremain in the lower levels of your home during the windstorm, and\navoid windows. Use caution if you must drive.",
+        "areaDesc": "Jefferson",
+        "effective": "2026-12-05T12:44:00-05:00",
+        "expires": "2026-12-05T12:59:06-05:00",
+        "onset": "2026-12-06T19:00:00-05:00",
+        "ends": "2026-12-07T07:00:00-05:00",
+        "response": "Monitor",
+        "senderName": "NWS Buffalo NY",
+        "parameters": {
+          "AWIPSidentifier": [
+            "NPWBUF"
+          ],
+          "WMOidentifier": [
+            "WWUS71 KBUF 051744"
+          ],
+          "NWSheadline": [
+            "HIGH WIND WARNING IN EFFECT FROM 7 PM SUNDAY TO 7 AM EST MONDAY"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "EAS-ORG": [
+            "WXR"
+          ],
+          "VTEC": [
+            "/O.UPG.KBUF.HW.A.0003.261207T0000Z-261207T1200Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-07T07:00:00-05:00"
+          ],
+          "expiredReferences": [
+            "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.fc5fb4eece44ca725bf6eec4a08f166c880aa98e.002.1,2026-12-05T00:07:00-05:00"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": "Gale Warning",
+        "messageType": "Alert",
+        "severity": "Moderate",
+        "urgency": "Expected",
+        "certainty": "Likely",
+        "headline": "Gale Warning issued December 5 at 10:28PM EST until December 7 at 7:00AM EST by NWS Grand Rapids MI",
+        "description": "* WHAT...Northwest gales to 35 knots with gusts up to 40 knots\nand waves of 7 to 10 feet are expected to develop Sunday night.\n\n* WHERE...St Joseph to Manistee.\n\n* WHEN...From 7 PM Sunday to 7 AM EST Monday.\n\n* IMPACTS...Strong winds will cause hazardous waves which could\ncapsize or damage vessels and reduce visibility.",
+        "instruction": "Mariners should alter plans to avoid these hazardous conditions.\nRemain in port, seek safe harbor, alter course, and/or secure the\nvessel for hazardous conditions.",
+        "areaDesc": "St Joseph to South Haven MI; South Haven to Holland MI; Holland to Grand Haven MI; Grand Haven to Whitehall MI; Whitehall to Pentwater MI; Pentwater to Manistee MI",
+        "effective": "2026-12-05T22:28:00-05:00",
+        "expires": "2026-12-06T06:30:00-05:00",
+        "onset": "2026-12-06T19:00:00-05:00",
+        "ends": "2026-12-07T07:00:00-05:00",
+        "response": "Avoid",
+        "senderName": "NWS Grand Rapids MI",
+        "parameters": {
+          "AWIPSidentifier": [
+            "MWWGRR"
+          ],
+          "WMOidentifier": [
+            "WHUS73 KGRR 060328"
+          ],
+          "NWSheadline": [
+            "GALE WARNING REMAINS IN EFFECT FROM 7 PM SUNDAY TO 7 AM EST MONDAY"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "VTEC": [
+            "/O.CON.KGRR.GL.W.0016.261207T0000Z-261207T1200Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-07T07:00:00-05:00"
+          ],
+          "expiredReferences": [
+            "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.df803e9c6018367464fe6fd4e8768d1d760d9003.001.2,2026-12-05T13:58:00-05:00"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": "Small Craft Advisory",
+        "messageType": "Update",
+        "severity": "Minor",
+        "urgency": "Expected",
+        "certainty": "Likely",
+        "headline": "Small Craft Advisory issued December 5 at 9:49PM EST until December 6 at 7:00AM EST by NWS Buffalo NY",
+        "description": "* WHAT...For the Small Craft Advisory, northeast to east winds 15\nto 20 knots and waves up to 4 feet. For the Gale Warning,\nsouthwest to west winds to 35 knots and waves 10 to 13 feet\nexpected.\n\n* WHERE...The nearshore waters of Lake America from Hamlin Beach\nto Sodus Bay.\n\n* WHEN...For the Small Craft Advisory, until 7 AM EST Sunday.\nFor the Gale Warning, from 4 PM Sunday to 10 PM EST Monday.\n\n* IMPACTS...Strong winds will cause hazardous waves which could\ncapsize or damage vessels and reduce visibility.",
+        "instruction": "Mariners should alter plans to avoid these hazardous conditions.\nRemain in port, seek safe harbor, alter course, and/or secure the\nvessel for hazardous conditions.",
+        "areaDesc": "Hamlin Beach to Sodus Bay NY",
+        "effective": "2026-12-05T21:49:00-05:00",
+        "expires": "2026-12-06T06:00:00-05:00",
+        "onset": "2026-12-05T21:49:00-05:00",
+        "ends": "2026-12-06T07:00:00-05:00",
+        "response": "Avoid",
+        "senderName": "NWS Buffalo NY",
+        "parameters": {
+          "AWIPSidentifier": [
+            "MWWBUF"
+          ],
+          "WMOidentifier": [
+            "WHUS71 KBUF 060249"
+          ],
+          "NWSheadline": [
+            "SMALL CRAFT ADVISORY REMAINS IN EFFECT UNTIL 7 AM EST SUNDAY... ...GALE WARNING REMAINS IN EFFECT FROM 4 PM SUNDAY TO 10 PM EST MONDAY"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "VTEC": [
+            "/O.CON.KBUF.SC.Y.0092.000000T0000Z-261206T1200Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-06T07:00:00-05:00"
+          ],
+          "expiredReferences": [
+            "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.8d93a1e918240447336a44a9945e76bb97caea42.003.1,2026-12-05T09:48:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.4f75cd2675ed12ab06d4def9879551dde5e10d11.003.1,2026-12-05T02:43:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.35947100a9571aa4bec0aa047fd144ee802f5a6c.004.1,2026-12-04T22:01:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.e2060dcfbd8737e2534f79aa0cd22b182b32dc61.004.1,2026-12-04T10:02:00-05:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.abe5850e2ccded4f93bf1172b1f26ccabb5b7760.004.1,2026-12-04T02:47:00-05:00"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": "Tornado Warning",
+        "messageType": "Cancel",
+        "severity": "Minor",
+        "urgency": "Past",
+        "certainty": "Observed",
+        "headline": "The Tornado Warning has been cancelled.",
+        "description": "The Tornado Warning has been cancelled and is no longer in effect.",
+        "instruction": null,
+        "areaDesc": "McIntosh, OK",
+        "effective": "2026-12-05T21:32:00-06:00",
+        "expires": "2026-12-05T21:47:16-06:00",
+        "onset": "2026-12-05T21:32:00-06:00",
+        "ends": "2026-12-05T22:00:00-06:00",
+        "response": "AllClear",
+        "senderName": "NWS Tulsa OK",
+        "parameters": {
+          "AWIPSidentifier": [
+            "SVSTSA"
+          ],
+          "WMOidentifier": [
+            "WWUS54 KTSA 060332"
+          ],
+          "NWSheadline": [
+            "THE TORNADO WARNING FOR WEST CENTRAL MCINTOSH COUNTY IS CANCELLED"
+          ],
+          "eventMotionDescription": [
+            "2026-12-06T03:31:00-00:00...storm...222DEG...36KT...35.33,-96.18"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "EAS-ORG": [
+            "WXR"
+          ],
+          "VTEC": [
+            "/O.CAN.KTSA.TO.W.0068.000000T0000Z-261206T0400Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-05T22:00:00-06:00"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "event": "High Wind Watch",
+        "messageType": "Cancel",
+        "severity": "Severe",
+        "urgency": "Past",
+        "certainty": "Observed",
+        "headline": "The High Wind Watch has been replaced. Please see the latest information from NWS Buffalo NY on this developing situation.",
+        "description": "The High Wind Watch has been replaced. Please see the latest information from NWS Buffalo NY on this developing situation.",
+        "instruction": "Avoid being outside in forested areas and around trees. If possible,\nremain in the lower levels of your home during the windstorm, and\navoid windows. Use caution if you must drive.",
+        "areaDesc": "Chautauqua; Southern Erie",
+        "effective": "2026-12-05T12:44:00-05:00",
+        "expires": "2026-12-05T12:59:06-05:00",
+        "onset": "2026-12-06T13:00:00-05:00",
+        "ends": "2026-12-07T01:00:00-05:00",
+        "response": "Monitor",
+        "senderName": "NWS Buffalo NY",
+        "parameters": {
+          "AWIPSidentifier": [
+            "NPWBUF"
+          ],
+          "WMOidentifier": [
+            "WWUS71 KBUF 051744"
+          ],
+          "NWSheadline": [
+            "HIGH WIND WARNING IN EFFECT FROM 1 PM SUNDAY TO 4 AM EST MONDAY"
+          ],
+          "BLOCKCHANNEL": [
+            "EAS",
+            "NWEM",
+            "CMAS"
+          ],
+          "EAS-ORG": [
+            "WXR"
+          ],
+          "VTEC": [
+            "/O.UPG.KBUF.HW.A.0003.261206T1800Z-261207T0600Z/"
+          ],
+          "eventEndingTime": [
+            "2026-12-07T01:00:00-05:00"
+          ],
+          "expiredReferences": [
+            "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.fc5fb4eece44ca725bf6eec4a08f166c880aa98e.001.1,2026-12-05T00:07:00-05:00"
+          ]
+        }
+      }
+    }
+  ]
+}
