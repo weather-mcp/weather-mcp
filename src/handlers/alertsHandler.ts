@@ -75,6 +75,7 @@ import { MAX_INDEX_ITEMS } from '../utils/capParse.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
+import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
 import { nwsOutOfBoundsAlertsText } from '../utils/nwsOutOfBounds.js';
 import type { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import {
@@ -271,6 +272,12 @@ export async function handleGetAlerts(
  * description's first sentence, else none. At `full` the description renders
  * instead.
  *
+ * A cancellation or an update is labelled at every detail level, decided by `messageType` alone
+ * (never `response` or `urgency`, G77): a cancellation takes the ✖️ marker in place of the severity
+ * marker, ` — cancelled` and a one-line note, and sorts after every live alert; an update takes
+ * ` (update)`. With `active_only: false` the header counts all alerts, not "active" ones, and names
+ * how many are cancellations.
+ *
  * A point NWS answers is outside its alert area gets a not-covered answer that
  * is not an all-clear and not an error: NWS is the authority on what it serves
  * (no box decides it, `nwsJurisdiction.ts`), so no other source is tried.
@@ -327,11 +334,24 @@ async function handleNoaaAlerts(
   }
   output += `\n`;
 
+  // One label per alert, decided by messageType alone (G77).
+  const labels = alerts.map(alert => nwsMessageTypeLabel(alert.properties.messageType));
+  const cancelledCount = labels.filter(label => label === 'cancel').length;
+
   if (alerts.length === 0) {
-    output += `✅ **No active weather alerts for this location.**\n\n`;
+    if (active_only) {
+      output += `✅ **No active weather alerts for this location.**\n\n`;
+    } else {
+      output += `✅ **No weather alerts for this location.**\n\n`;
+    }
     output += `The area is currently clear of weather warnings, watches, and advisories.\n\n`;
   } else {
-    output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
+    if (active_only) {
+      output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
+    } else {
+      output += `⚠️ **${alerts.length} alert${alerts.length > 1 ? 's' : ''} found**`;
+      output += cancelledCount > 0 ? ` (${cancelledCount} cancelled)\n\n` : `\n\n`;
+    }
 
     // Sort alerts by severity (Extreme > Severe > Moderate > Minor > Unknown)
     type SeverityLevel = 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown';
@@ -344,16 +364,21 @@ async function handleNoaaAlerts(
     };
 
     // Cache severity values to avoid repeated lookups during sort
-    const alertsWithSeverity = alerts.map(alert => ({
+    // A cancellation carries no hazard, so it sorts after every live alert (stable sort).
+    const alertsWithSeverity = alerts.map((alert, index) => ({
       alert,
-      severityValue: severityOrder[alert.properties.severity as SeverityLevel] ?? 4
+      label: labels[index],
+      cancelled: labels[index] === 'cancel' ? 1 : 0,
+      // Own keys only (G117): a severity of "constructor" would read Object.prototype and sort as NaN.
+      severityValue: typeof alert.properties.severity === 'string' && Object.hasOwn(severityOrder, alert.properties.severity)
+        ? severityOrder[alert.properties.severity as SeverityLevel]
+        : 4
     }));
 
     const sortedAlerts = alertsWithSeverity
-      .sort((a, b) => a.severityValue - b.severityValue)
-      .map(item => item.alert);
+      .sort((a, b) => (a.cancelled - b.cancelled) || (a.severityValue - b.severityValue));
 
-    for (const alert of sortedAlerts) {
+    for (const { alert, label } of sortedAlerts) {
       const props = alert.properties;
 
       // Severity emoji
@@ -362,7 +387,16 @@ async function handleNoaaAlerts(
                             props.severity === 'Moderate' ? '🟡' :
                             props.severity === 'Minor' ? '🔵' : '⚪';
 
-      output += `${severityEmoji} **${singleLineText(props.event) ?? ''}**\n`;
+      const eventText = singleLineText(props.event) ?? '';
+      if (label === 'cancel') {
+        // Not the severity marker: a cancellation's CAP severity is the cancelled alert's (G77).
+        output += `✖️ **${eventText}** — cancelled\n\n`;
+        output += `*This NWS message cancels the alert. It is no longer in effect.*\n`;
+      } else if (label === 'update') {
+        output += `${severityEmoji} **${eventText}** (update)\n`;
+      } else {
+        output += `${severityEmoji} **${eventText}**\n`;
+      }
       output += `\n---\n`;
 
       const headline = singleLineText(props.headline);

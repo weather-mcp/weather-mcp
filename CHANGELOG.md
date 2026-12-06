@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.8] - 2026-12-05
+
+`get_alerts` can list every recent NWS message for a US location, not only the alerts in force, when you set `active_only: false`. NWS sends a cancellation under the same event name as the alert it ends, and often with the same severity. Those cancellations were listed with the severity marker of a live alert, sometimes first in the list, under a count that called them "active". A reader could take a watch that had ended, or had been replaced by a warning, for one still in force.
+
+### Fixed
+
+- **A cancelled NOAA alert no longer looks like a live one.** A cancellation now shows ✖️ in place of the severity marker, ` — cancelled` after the event name, and the line "This NWS message cancels the alert. It is no longer in effect." It is listed after every live alert. When NWS replaced the alert with another, for example a watch upgraded to a warning, the replacing alert is listed above it with its own marker. The default answer (`active_only: true`) and `get_weather_summary` list alerts in force only, so they show no cancellations.
+
+### Changed
+
+- **An NWS update is labelled.** A message that NWS marks as an update to an earlier alert shows ` (update)` after the event name, in `get_alerts` and in the alerts section of `get_weather_summary`. Nothing else in its block changes.
+- **With `active_only: false` the count no longer says "active".** It reads `N alerts found`, followed by `(K cancelled)` when some of them are cancellations. An empty answer reads "No weather alerts for this location." The default answer keeps its wording.
+
 ## [1.69.7] - 2026-12-05
 
 `get_alerts` reads several national warning feeds. Some of them list only recent warnings, so an empty list is normal, and the server checks that an empty answer really is the feed and not an error page. That check covered feeds in Atom format but not feeds in RSS format. An RSS feed of that kind that answered with a maintenance page would have been read as "no warnings in force". No feed the server reads today is of that kind, so no answer changes in this release; the gap is closed before one is added.
@@ -3462,7 +3475,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.7...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.8...HEAD
+[1.69.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.7...v1.69.8
 [1.69.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...v1.69.7
 [1.69.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...v1.69.6
 [1.69.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.4...v1.69.5

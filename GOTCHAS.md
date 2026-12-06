@@ -4634,6 +4634,33 @@ it cannot see this), [G53] (a claim inheriting edges the heuristic was allowed t
 get wrong). Lintable: a test asserting `isCriticalAlert` is false for a
 `Minor/Past/Observed/AllClear` record under a firing event name — worth adding.
 
+**Extension (2026-12-05, nws-alert-message-type) — `AllClear` is not the cancellation's
+signature, and `urgency` guards only the gate legs that test it.**
+
+- *The quadruple above is the common case, not the rule.* A live tally of
+  `/alerts?message_type=cancel&limit=200` on 2026-12-05 gave `Minor/Past/Observed/AllClear` ×171,
+  `Moderate/Past/Observed/Monitor` ×17, `Severe/Past/Observed/Monitor` ×11,
+  `Minor/Past/Observed/Monitor` ×1; at `limit=500` that evening, 41 Severe/Monitor. `urgency: Past`
+  held for all of them; `response` and `severity` did not. Many of the Severe/Monitor ones are VTEC
+  `/O.UPG/` ("The … Watch has been replaced"): the watch is cancelled because a warning or advisory
+  replaced it, so the hazard continues and the record keeps its future Onset/Ends and instructions.
+  To say "this record is a cancellation", test `messageType === 'Cancel'` exactly
+  (`nwsMessageTypeLabel`, `src/utils/nwsMessageType.ts`); never infer it from `response` or
+  `severity`. `get_alerts` with `active_only: false` showed such a cancellation as the **first** block
+  under 🟠 until c3d65356.
+- *A gate with several alternative legs needs the exclusion before every leg.* `isCriticalAlert`
+  returns `bySeverity || byResponse` (`criticalAlert.ts:143-156`); only the severity leg tests
+  urgency. The `response: Evacuate` leg would fire on a `Cancel / Past / Evacuate` record that reached
+  the active feed, and the banner's active total counts raw features, so a `Cancel / Past / Monitor`
+  record inflates it when another record fires. Not observed: the active feed held 0 `Cancel`
+  records on 2026-12-05. Deferred to ROADMAP row 229 (banner messageType exclusion; plan review
+  codex-R2). **Verify:** pass one `Cancel / Past / Evacuate` record and one genuine critical alert
+  through the banner reader; only the genuine one should drive the banner and its count — today the
+  cancellation does.
+
+Evidence: commits ee168362, c3d65356, dcd93e59 (2026-12-05); fixture
+`tests/fixtures/nws-alerts-message-type.json`.
+
 ---
 
 ## G78 — A feature whose failure renders nothing still has an error-handling docs surface, and `## Docs impact` will not name it
