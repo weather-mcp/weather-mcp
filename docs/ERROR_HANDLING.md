@@ -649,7 +649,7 @@ SWPC <file> returned status <N>
 SWPC <file> redirected
 SWPC <file> response too large
 SWPC <file> was empty
-SWPC <file> unreachable
+SWPC <file> request failed unexpectedly
 SWPC aurora grid is not usable
 SWPC Kp index is not usable
 SWPC space weather scales is not usable

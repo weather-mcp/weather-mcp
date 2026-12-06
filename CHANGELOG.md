@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A `get_space_weather` section that fails for an unexpected reason no longer says the service was unreachable.** When a SWPC file fails for a reason other than a timeout, a refused connection or an HTTP answer, the section now reads `request failed unexpectedly` where it read `unreachable`, for example `Could not be retrieved (SWPC Kp index request failed unexpectedly) — not an all-clear.` The wording of every answer from the live service is unchanged.
+- **The live smoke tests of six services skip only on a real transport failure.** The tests for CPC outlooks, SWPC, SNOTEL, the US Drought Monitor, SPC and Environment Agency flood warnings share one classifier helper, and an offline test locks it. A fault in the client itself now fails the test instead of being skipped as a network problem.
+
 ## [1.69.9] - 2026-12-05
 
 `get_space_weather` lists the space weather alerts and summaries that NOAA's Space Weather Prediction Center issued in the last 24 hours. SWPC sometimes cancels an alert it sent, for example a proton event alert issued in error. The cancelled alert still listed as an event that had happened, with the cancellation beside it as one more headline, so a reader could take a retracted event for a real one.
