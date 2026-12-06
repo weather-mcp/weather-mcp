@@ -510,6 +510,11 @@ outlines on either side differed in 45k pixels). Measure the layer under test di
 the window each build fetches for that layer and count its pixels (outline pixels 0 → 7,445 at London),
 then read the images (G11).
 
+2026-12-06 (failed-lookup-border-fallback T4): NWPS answers HTTP 429 (`Rate limit exceeded`, service NOAA,
+on stderr) after about 40 river calls in 15 minutes from one host; the river renders became the error block on one
+side of a pair and then on both, so an identical hash over two error blocks was vacuous. `grep -c 'Found .* river
+gauge'` on both sides before trusting a river match; on a 429, stop and re-run the pair after a backoff.
+
 **Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27**, **2026-12-06** (imagery request-time lines; per-layer pixel counts) (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **extended 2026-12-02** (gibs-tile-failures T3: a GOES GeoColor composite image differs between two processes of the **same** build a minute apart — 38% of pixels base against base — so a satellite image hash cannot be matched by an immediate retry; match the masked text and show the same-build drift instead), **re-run 2026-09-01**
 (openmeteo-nullable-scalar-types T1–T3: the plan told the sweep in advance that
 a probe landing on a wire null would differ from base by exactly the omitted
@@ -9315,7 +9320,15 @@ rendered visibility only. The branch rendered md5 equal to the unstubbed answer 
 list's first entry nulled it showed the 11:45 PM reading at its true 42-minute age. With the list rejected it
 rendered the old answer.
 
-**Status:** active. Lint candidate: no. Related: [G11], [G213].
+**Second shape — a preload that patches a package rather than a built module (2026-12-06, failed-lookup-border-fallback
+T4).** `.claude/scratch/day-run/stub224/nominatim-stub.mjs` patches `axios.create` imported from
+`${STUB_REPO}/node_modules/axios`. A base worktree has its own `node_modules`, and Node caches ESM by resolved file URL,
+so a preload pointed at the primary checkout patches a different `axios` instance and the base server silently calls
+live Nominatim. Pass each server its own `STUB_REPO` (the worktree for base, the checkout for the branch) and set
+`STUB_LOG` on both: the same hit count on both sides (14 `/reverse` hits each for 15 calls, 2026-12-06) is the
+proof that both ran stubbed. Raised by plan-review gemini R1.
+
+**Status:** active. Lint candidate: no. Related: [G11], [G213], [G125], [G10].
 
 ---
 
