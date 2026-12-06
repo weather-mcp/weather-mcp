@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_weather_imagery` with `type: "satellite"` returns the latest GOES or Himawari-9 scan from NASA GIBS. The answer labelled that scan with the time of the request, so a scan taken an hour earlier read as if it were current. A satellite composite said the scan time was not available, but NASA GIBS reports it with every tile.
+
 ### Fixed
 
 - **Satellite imagery shows the scan time GIBS reports.** A `get_weather_imagery` satellite answer (`type: "satellite"`) printed the request time as `**Timestamp:**`, beside a scan that was often 20 to 70 minutes old, and a satellite composite said the tile service does not report the scan time. Both now show the scan time that NASA GIBS reports for the tiles (`layer-time-actual`). The single frame prints `**Scan time:**` with the scan's age in minutes. A composite's credit names its scan time, or the earliest and latest when its tiles come from different scans. Where GIBS does not report the time, the answer says so. The request time stays in the `*Generated:*` footer. Radar answers are unchanged.
