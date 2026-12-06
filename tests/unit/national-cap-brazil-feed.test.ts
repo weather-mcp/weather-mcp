@@ -319,8 +319,9 @@ describe('Brazil national CAP feed (the shipped INMET map entry)', () => {
       await expect(serviceFor(noQuiet).getWarnings('br')).rejects.toThrow('INMET alert feed index has an unexpected shape');
     });
 
-    it('mutation row: without strictIndexShape the <error> envelope would not be refused', async () => {
-      route(index('', CHANNEL_HEAD + '<error>maintenance</error>\n'));
+    it('mutation row: without strictIndexShape a titled channel with a foreign link would not be refused', async () => {
+      const head = CHANNEL_HEAD.replace('https://avisos.inmet.gov.br', 'https://evil.example');
+      route(index('', head));
       const lax: NationalCapFeed = { ...NATIONAL_CAP_FEEDS.br, strictIndexShape: undefined };
       const result = await serviceFor(lax).getWarnings('br');
       expect(result.warnings).toEqual([]);
