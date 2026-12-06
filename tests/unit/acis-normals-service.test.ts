@@ -195,3 +195,62 @@ describe('AcisService normals', () => {
     });
   });
 });
+
+describe('AcisService getNormalsTable reply station check', () => {
+  const savedEnabled = CacheConfig.enabled;
+  const withMeta = (meta: unknown): { data: unknown } => ({
+    data: { ...(TABLE as Record<string, unknown>), meta }
+  });
+  const withoutMeta = (): { data: unknown } => {
+    const copy = { ...(TABLE as Record<string, unknown>) };
+    delete copy.meta;
+    return { data: copy };
+  };
+  let service: AcisService;
+
+  beforeEach(() => {
+    mockPost.mockReset();
+    (CacheConfig as { enabled: boolean }).enabled = true;
+    service = new AcisService();
+  });
+  afterEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = savedEnabled;
+  });
+
+  it('requests meta sids in the StnData body', async () => {
+    mockPost.mockResolvedValue({ data: TABLE });
+    await service.getNormalsTable('050848 2');
+    expect((mockPost.mock.calls[0][1] as Record<string, unknown>).meta).toBe('sids');
+  });
+
+  it('accepts a sid the fixture lists', async () => {
+    mockPost.mockResolvedValue({ data: TABLE });
+    await expect(service.getNormalsTable('USC00050848 6')).resolves.toBeDefined();
+  });
+
+  it('accepts a matching id part under a different type suffix', async () => {
+    mockPost.mockResolvedValue(withMeta({ sids: ['050848 7'] }));
+    await expect(service.getNormalsTable('050848 2')).resolves.toBeDefined();
+  });
+
+  it('rejects a mismatching reply with the fixed text, names no sid, and caches nothing', async () => {
+    mockPost.mockResolvedValueOnce(withMeta({ sids: ['999999 2'] }));
+    mockPost.mockResolvedValueOnce({ data: TABLE });
+    const err = await service.getNormalsTable('050848 2').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe('ACIS station mismatch');
+    expect((err as Error).message).not.toContain('050848');
+    await expect(service.getNormalsTable('050848 2')).resolves.toBeDefined();
+    expect(mockPost).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['meta missing', (): { data: unknown } => withoutMeta()],
+    ['meta empty', (): { data: unknown } => withMeta({})],
+    ['sids a string', (): { data: unknown } => withMeta({ sids: '999999 2' })],
+    ['sids an object', (): { data: unknown } => withMeta({ sids: { a: '999999 2' } })]
+  ])('accepts when %s', async (_name, make) => {
+    mockPost.mockResolvedValue(make());
+    await expect(service.getNormalsTable('050848 2')).resolves.toBeDefined();
+  });
+});
