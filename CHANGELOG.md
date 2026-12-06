@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+In the US, the daily temperature records and station normals (`include_normals` on `get_forecast` and `get_current_conditions`) and the official daily station record in `get_historical_weather` come from RCC ACIS, requested by station id. The server took each answer to be for the station it asked about and cached it under that station, without reading which station the answer named. An answer for a different station would have been shown, and kept for later calls, under the wrong station's name.
+
 ### Fixed
 
-- **US records, normals and observed station days are checked against the station that answered.** The server asks RCC ACIS for one station's data by its id. It now also asks ACIS to name the station it answered for, and refuses an answer that names a different station before using or caching it. The records line or the observed section is then omitted, and the normals come from the next source, as they do when ACIS fails. No such answer has been seen; every answer for the requested station is unchanged.
+- **US records, normals and observed station days are checked against the station that answered.** Each ACIS answer names the station it is for. The server now reads that name and refuses an answer for a different station before using or caching it. The records line or the observed section is then omitted, and the normals come from Open-Meteo, as they do when ACIS fails. An answer that names no station is still used, so a change in ACIS's answer format cannot turn these sections off. No mismatched answer has been seen; every answer for the requested station is unchanged.
 
 ## [1.69.11] - 2026-12-06
 
