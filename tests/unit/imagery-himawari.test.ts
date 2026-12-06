@@ -21,6 +21,7 @@ vi.mock('axios', () => ({
   },
 }));
 
+const { mockGetScanTime } = vi.hoisted(() => ({ mockGetScanTime: vi.fn() }));
 const { mockGetSatelliteWindow, mockGetBaseWindow } = vi.hoisted(() => ({
   mockGetSatelliteWindow: vi.fn(),
   mockGetBaseWindow: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('../../src/services/basemap.js', async (importOriginal) => {
     basemapService: {
       getSatelliteWindow: (...args: unknown[]) => mockGetSatelliteWindow(...args),
       getBaseWindow: (...args: unknown[]) => mockGetBaseWindow(...args),
+      getScanTime: (...args: unknown[]) => mockGetScanTime(...args),
     },
   };
 });
@@ -105,7 +107,7 @@ const HIMAWARI_BLOCK = [
   '',
   '**Composited map attached:** latest available Himawari-9 clean infrared (Band 13) scan at zoom 5, with coastlines and borders and a marker at the requested location.',
   '',
-  '*Satellite imagery: Himawari-9 (Japan Meteorological Agency) via NASA GIBS, AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. The tile service does not report the scan time, so none is given here.*',
+  '*Satellite imagery: Himawari-9 (Japan Meteorological Agency) via NASA GIBS, AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. The tile service did not report the scan time.*',
   "*Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).*",
 ].join('\n');
 
@@ -121,6 +123,8 @@ beforeEach(() => {
   mockAxiosGet.mockReset();
   mockGetBaseWindow.mockReset();
   mockGetSatelliteWindow.mockReset();
+  mockGetScanTime.mockReset();
+  mockGetScanTime.mockResolvedValue(null);
   answerWith(() => solid(CLOUD));
   warnSpy = vi.spyOn(logger, 'warn');
   cacheSetSpy = vi.spyOn(Cache.prototype, 'set');

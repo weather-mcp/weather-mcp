@@ -52,6 +52,14 @@
  * layers, so caching hard is safe and keeps repeat composites to zero
  * additional GIBS fetches. A layer marked `volatile` uses
  * `CacheConfig.ttl.satelliteTiles` instead.
+ *
+ * A satellite (`volatile`) tile keeps the `layer-time-actual` scan time of the
+ * response it came on beside its buffer, in the same cache entry, so a cached
+ * tile reports the scan it shows (G7); every other tile carries no time.
+ *
+ * Tile fetches never log. `getScanTime` is the one exception: a single-frame answer's scan
+ * time is read with one HEAD on the frame's own tile URL (no retry, no cache, 5 s cap), and a
+ * failure logs its own one line (status or code only, never the URL) and answers null.
  */
 
 import axios, { AxiosInstance } from 'axios';
@@ -71,12 +79,18 @@ import {
   BASEMAP_TILE_MAX_BYTES,
   BASEMAP_TILE_CACHE_MAX_BYTES
 } from '../utils/composite.js';
+import { logger } from '../utils/logger.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { GIBS_SCAN_TIME_HEADER, parseLayerTimeActual, summarizeScanTimes } from '../utils/gibsScanTime.js';
+import type { ScanTimeSummary } from '../utils/gibsScanTime.js';
 import type { GibsLayer, SatelliteLayer } from './gibs.js';
 
 /** WMTS REST base for EPSG:3857 "best" imagery — same endpoint family as `gibs.ts`. */
 const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
+
+/** Cap on the one HEAD that reads a satellite frame's scan time (the deadline adapter clamps it to the tool budget). */
+export const GIBS_SCAN_TIME_TIMEOUT_MS = 5_000;
 
 /** Descriptive User-Agent for this service only, per the METAR precedent — does not touch the shared `getUserAgent()`. */
 const BASEMAP_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
@@ -238,13 +252,31 @@ export interface SatelliteWindow {
   readonly outlineDropCause?: OutlineDropCause;
   readonly outlineError?: Error;
   readonly outlinesNotInView?: true;
+  /**
+   * The summary of the satellite tiles' `layer-time-actual` values, one per tile, each from the
+   * response that tile came on, cached or not. Outline tiles never contribute. Absent reads as
+   * `none`.
+   */
+  readonly scanTime?: ScanTimeSummary;
+}
+
+/** One cached tile: the raw buffer and the scan time of the response it came on (`volatile` layers only). */
+interface TileRecord {
+  buffer: Buffer;
+  scanTime: Date | null;
+}
+
+/** An assembled layer window and its tiles' scan times, in address order. */
+interface LayerWindow {
+  image: PNG;
+  scanTimes: (Date | null)[];
 }
 
 type OutlineWindow = { features: PNG } | { features: null; cause: OutlineDropCause };
 
 export class BasemapService {
   private client: AxiosInstance;
-  private cache: Cache<Buffer>;
+  private cache: Cache<TileRecord>;
 
   constructor() {
     this.cache = new Cache(CacheConfig.maxSize);
@@ -260,14 +292,51 @@ export class BasemapService {
   }
 
   /**
+   * Read a satellite frame's `layer-time-actual` scan time with one HEAD on its tile URL.
+   * Never rejects: no retry, no cache. A URL outside GIBS makes no request. A present but
+   * unreadable header logs one info line (no header text); any rejection logs one warn
+   * carrying a status or a code only (never the URL), and the answer is null.
+   */
+  async getScanTime(url: string): Promise<Date | null> {
+    if (typeof url !== 'string' || !url.startsWith(`${GIBS_BASE}/`)) {
+      return null;
+    }
+    try {
+      const response = await this.client.head(url, { timeout: GIBS_SCAN_TIME_TIMEOUT_MS });
+      const headers = (response as { headers?: Record<string, unknown> } | null)?.headers;
+      const raw = headers?.[GIBS_SCAN_TIME_HEADER];
+      const parsed = parseLayerTimeActual(raw, Date.now());
+      if (parsed === null && raw !== undefined && raw !== null && raw !== '') {
+        logger.info('GIBS scan time unreadable', { service: 'GIBS' });
+      }
+      return parsed;
+    } catch (error) {
+      const e = error as { code?: unknown; response?: { status?: unknown } } | null;
+      const status = e?.response?.status;
+      const code = e?.code;
+      if (Number.isInteger(status)) {
+        logger.warn('GIBS scan time unavailable', { service: 'GIBS', status });
+      } else if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)) {
+        logger.warn('GIBS scan time unavailable', { service: 'GIBS', code });
+      } else {
+        logger.warn('GIBS scan time unavailable', { service: 'GIBS' });
+      }
+      return null;
+    }
+  }
+
+  /**
    * Fetch one raw tile buffer, serving from cache when available. Any
    * network/HTTP failure is rethrown as a plain `Error` (garnish precedent —
    * see module doc comment); there is no retry ladder. Every tile's PNG
    * header is checked and its body decoded before it is cached, so a bad tile is never held. Tiles above
-   * `BASEMAP_TILE_CACHE_MAX_BYTES` are used but not cached.
+   * `BASEMAP_TILE_CACHE_MAX_BYTES` are used but not cached. A `volatile` layer's tile carries the
+   * response's `layer-time-actual` time (null when absent or unreadable, silently), stored with
+   * the buffer so a cache hit returns the time of the response that filled it; every other tile,
+   * and the 404 blank tile, carries null.
    * @private
    */
-  private async fetchTile(layer: GibsLayer, z: number, x: number, y: number): Promise<Buffer> {
+  private async fetchTile(layer: GibsLayer, z: number, x: number, y: number): Promise<TileRecord> {
     const cacheKey = `${layer.name}/${z}/${y}/${x}`;
 
     if (CacheConfig.enabled) {
@@ -279,9 +348,14 @@ export class BasemapService {
 
     const url = buildTileUrl(layer, z, x, y);
     let buffer: Buffer;
+    let scanTime: Date | null = null;
     try {
       const response = await this.client.get<ArrayBuffer>(url, { responseType: 'arraybuffer' });
       buffer = Buffer.from(response.data);
+      if (layer.volatile) {
+        const headers = response.headers as Record<string, unknown> | undefined;
+        scanTime = parseLayerTimeActual(headers?.[GIBS_SCAN_TIME_HEADER], Date.now());
+      }
     } catch (error) {
       if (layer.optional && axios.isAxiosError(error) && error.response?.status === 404) {
         // Nothing to draw here (see FEATURES_LAYER) — carry on with a blank
@@ -315,30 +389,37 @@ export class BasemapService {
     if (CacheConfig.enabled && buffer.length <= BASEMAP_TILE_CACHE_MAX_BYTES) {
       this.cache.set(
         cacheKey,
-        buffer,
+        { buffer, scanTime },
         layer.volatile ? CacheConfig.ttl.satelliteTiles : CacheConfig.ttl.basemapTiles
       );
     }
 
-    return buffer;
+    return { buffer, scanTime };
   }
 
   /**
    * Fetch a single layer's tiles covering `window` and assemble them into one
-   * image (uncropped — the caller crops once, after blending).
+   * image (uncropped — the caller crops once, after blending), with each tile's
+   * scan time in address order.
    * @private
    */
   private async fetchLayerWindow(
     layer: GibsLayer,
     tileZ: number,
     window: ReturnType<typeof planTileWindow>
-  ): Promise<PNG> {
+  ): Promise<LayerWindow> {
     const addresses = window.tileYs.flatMap((ty) => window.tileXs.map((tx) => [tx, ty] as const));
-    const buffers = await Promise.all(
+    const tiles = await Promise.all(
       addresses.map(([tx, ty]) => this.fetchTile(layer, tileZ, tx, ty))
     );
 
-    return assembleTiles(buffers, window.tileXs.length, window.tileYs.length, BASE_TILE_PIXELS);
+    const image = assembleTiles(
+      tiles.map((t) => t.buffer),
+      window.tileXs.length,
+      window.tileYs.length,
+      BASE_TILE_PIXELS
+    );
+    return { image, scanTimes: tiles.map((t) => t.scanTime) };
   }
 
   /**
@@ -366,7 +447,7 @@ export class BasemapService {
     const tileZ = z + 1;
     const window = planTileWindow(gx0, gy0, size, BASE_TILE_PIXELS, z);
 
-    const [base, outline] = await Promise.all([
+    const [{ image: base }, outline] = await Promise.all([
       this.fetchLayerWindow(BASE_LAYER, tileZ, window),
       this.fetchOutlineWindow(tileZ, window),
     ]);
@@ -412,7 +493,7 @@ export class BasemapService {
       }
     }
 
-    const buffers = settled.map((r) => (r.status === 'fulfilled' ? r.value : MISSING_OPTIONAL_TILE));
+    const buffers = settled.map((r) => (r.status === 'fulfilled' ? r.value.buffer : MISSING_OPTIONAL_TILE));
     const features = assembleTiles(buffers, window.tileXs.length, window.tileYs.length, BASE_TILE_PIXELS);
     return firstCause === undefined ? { features } : { features: null, cause: firstCause };
   }
@@ -428,7 +509,8 @@ export class BasemapService {
    * `features: null` with `outlineError` and does not reject, so the caller can
    * test coverage before deciding to fail. When the cropped outline window has no pixel with
    * alpha above 0, the result carries `outlinesNotInView` beside the (blank) `features` image.
-   * Nothing is logged here.
+   * `scanTime` summarizes the satellite tiles' scan times on every return (outline tiles never
+   * contribute). Nothing is logged here.
    */
   async getSatelliteWindow(
     layer: SatelliteLayer,
@@ -448,7 +530,7 @@ export class BasemapService {
     // the GeoColor scan is the answer, the outlines only orientation. A GeoColor failure still
     // rejects the whole call. A loud outline failure is carried, not thrown: an off-disk point
     // gets its no-coverage note whatever the outline layer did.
-    const [satellite, outline] = await Promise.all([
+    const [{ image: satellite, scanTimes }, outline] = await Promise.all([
       this.fetchLayerWindow(layer, tileZ, window),
       this.fetchOutlineWindow(tileZ, window).then(
         (result): OutlineWindow | { features: null; error: Error } => result,
@@ -460,15 +542,16 @@ export class BasemapService {
     ]);
 
     const croppedSatellite = cropTo(satellite, window.offsetX, window.offsetY, size, size);
+    const scanTime = summarizeScanTimes(scanTimes);
     if (outline.features !== null) {
       const features = cropTo(outline.features, window.offsetX, window.offsetY, size, size);
       return hasVisiblePixels(features)
-        ? { satellite: croppedSatellite, features }
-        : { satellite: croppedSatellite, features, outlinesNotInView: true };
+        ? { satellite: croppedSatellite, features, scanTime }
+        : { satellite: croppedSatellite, features, outlinesNotInView: true, scanTime };
     }
     return 'error' in outline
-      ? { satellite: croppedSatellite, features: null, outlineError: outline.error }
-      : { satellite: croppedSatellite, features: null, outlineDropCause: outline.cause };
+      ? { satellite: croppedSatellite, features: null, outlineError: outline.error, scanTime }
+      : { satellite: croppedSatellite, features: null, outlineDropCause: outline.cause, scanTime };
   }
 }
 

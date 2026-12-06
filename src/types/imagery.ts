@@ -58,6 +58,15 @@ export interface ImageryFrame {
   url: string;
   timestamp: Date;
   description?: string;
+  /**
+   * Satellite frames only: the `layer-time-actual` instant from one HEAD made
+   * for this answer on the frame's own URL, or `null` when the tile service did
+   * not report one (or the HEAD failed). Absent on radar frames and on a
+   * satellite frame no handler asked about; the formatter then says the time was
+   * not reported. It labels that response only — a later fetch of the same
+   * `default` URL may show a different scan.
+   */
+  scanTime?: Date | null;
 }
 
 /**

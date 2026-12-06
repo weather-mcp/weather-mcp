@@ -13,7 +13,9 @@
  * night). Himawari has no GeoColor on GIBS; Band 13 is the one Himawari layer
  * with data day and night, so it is served at every hour. Tile URLs are
  * constructed directly (no network call needed); the caller's renderer fetches
- * the tiles.
+ * the tiles. The handler asks `BasemapService.getScanTime` for the frame's
+ * `layer-time-actual` scan time with one HEAD per answer; this module stays
+ * free of any network client.
  *
  * Only the latest frame is served (via the WMTS "default" time). GIBS sub-daily
  * snapshots are published at irregular timestamps, so guessing fixed
@@ -133,6 +135,7 @@ export class GibsService {
     return [
       {
         url: this.buildTileUrl(layer, latitude, longitude, DEFAULT_ZOOM),
+        // Request time, kept for the ImageryFrame type; never printed for satellite.
         timestamp: new Date(),
         description: sat === 'Himawari-9'
           ? 'Himawari-9 clean infrared (Band 13) satellite (latest)'

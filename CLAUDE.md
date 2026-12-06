@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.69.13 (Production Ready)
+- **Version:** 1.69.14 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -118,7 +118,7 @@ src/
 │   │                        #   garnish calls (station METAR, PIREP) never retried
 │   ├── blitzortung.ts       # Blitzortung MQTT lightning
 │   ├── rainviewer.ts        # RainViewer radar tiles
-│   ├── gibs.ts / basemap.ts # NASA GIBS tiles; `gibs.ts` owns the shared satellite selector (`satelliteFor`, nearest sub-point: GOES-East, GOES-West, Himawari-9) and layer table (`SATELLITE_LAYERS`, each row with its matrix set and max zoom); base-map and satellite window fetch + stitch for composites
+│   ├── gibs.ts / basemap.ts # NASA GIBS tiles; `gibs.ts` owns the shared satellite selector (`satelliteFor`, nearest sub-point: GOES-East, GOES-West, Himawari-9) and layer table (`SATELLITE_LAYERS`, each row with its matrix set and max zoom); base-map and satellite window fetch + stitch for composites; scan time from `layer-time-actual`, one HEAD for the single frame, stored with each satellite tile and composite
 │   └── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
 ├── types/                   # One file per upstream response shape (all optional fields for 3rd-party JSON)
 │   ├── jma.ts               # JMA Atom index + VPWW53 warning document (JMA H27 schema, not CAP)
@@ -178,6 +178,7 @@ src/
 │   ├── nwsHeatRisk.ts       # NWS gridpoint HeatRisk (0-4): level at an instant (1-4 only, else null), NWS's own level names and wording, the HeatRisk line (pure)
 │   ├── firmsHotspots.ts / metarStation.ts / riverDischarge.ts  # FIRMS parse+cluster; METAR picker; GloFAS cell snap (pure)
 │   ├── tafForecast.ts       # TAF airport pick (tier-accepted, nearest by distance), spherical-cap search box shared with PIREPs (every longitude when the cap reaches a pole; one or two slices at ±180°), forecast-group decode by field name (pure)
+│   ├── gibsScanTime.ts      # NASA GIBS `layer-time-actual` scan time: exact `YYYY-MM-DDTHH:MM:SSZ` read by components, round-tripped, 5-minute future skew; window summary (single / range / none); the single-frame line and composite sentence (pure)
 │   ├── zuluTime.ts          # `YYYY-MM-DD HH:MMZ` and range formatting from getUTC* accessors; non-finite → undefined (pure)
 │   ├── aviationHazards.ts   # SIGMET / G-AIRMET containment at a point: validity before geometry, named untestable list, GD2 snapshot + cycle-change rule, antimeridian rings, G-AIRMET domain superset box, altitude text, hazard glosses (pure)
 │   ├── pilotReports.ts      # PIREP selection: radius and age filter, newest first, cap and remainder, two-slice search box at ±180° (pure)
@@ -896,15 +897,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.69.13 — Production Ready ✅
-- **Test Coverage:** 12,592 tests, 100% pass rate
+- **Version:** 1.69.14 — Production Ready ✅
+- **Test Coverage:** 12,682 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.69.14:** Satellite images show the scan time GIBS reports
 - **New in v1.69.13:** Composite maps draw coastlines and borders again
 - **New in v1.69.12:** ACIS replies are checked against the requested station
-- **New in v1.69.11:** A nulled NOAA latest observation falls back to the newest usable reading
 
 ## Useful References
 
@@ -927,7 +928,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-06 (v1.69.13)
+**Last Updated:** 2026-12-06 (v1.69.14)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
