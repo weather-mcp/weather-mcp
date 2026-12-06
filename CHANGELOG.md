@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A NOAA station whose latest observation arrives empty no longer gives a near-empty answer.** When NOAA's latest observation for a station has no temperature, dewpoint, wind or pressure, `get_current_conditions` and the current section of `get_weather_summary` now read the station's recent observation list. They show the newest real reading, with that reading's own time and age. If the list also fails or holds no usable reading, the answer is the same as before. Every other answer is unchanged.
+
 ## [1.69.10] - 2026-12-06
 
 `get_space_weather` reads four files from NOAA's Space Weather Prediction Center, and a section whose file could not be read says why and that it is not an all-clear. A file that failed for a reason inside the server, not a timeout, a refused connection or an answer from NOAA, still gave the reason as `unreachable`. That pointed a reader at NOAA or at their own network when neither was at fault.
