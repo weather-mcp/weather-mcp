@@ -697,8 +697,19 @@ const EA_SOURCE_LINE =
  * which gauges are listed, which are counted in the "found N gauges" line, or
  * which are considered. A bound that trims a set used for exclusion is exactly
  * how a defensive limit fabricates an all-clear.
+ *
+ * Each of these requests runs on its own cap, `EA_STATION_DETAIL_TIMEOUT_MS`
+ * (src/services/environmentAgency.ts), so the fan-out costs at most one cap.
  */
 const EA_DETAIL_FAN_OUT = 5;
+
+/**
+ * The band slot's text for a fan-out gauge whose typical-range lookup
+ * **rejected** (timeout, transport, error status). Says the range was not
+ * retrieved; never reads as "within" or "normal".
+ */
+const EA_TYPICAL_RANGE_NOT_RETRIEVED =
+  "not checked — the Environment Agency's typical range for this gauge could not be retrieved";
 
 /**
  * Default search radius for the EA path, in km. Deliberately smaller than the
@@ -842,12 +853,20 @@ async function formatEARiverConditions(
   output += `📊 **Found ${withReadings.length} river gauge${withReadings.length > 1 ? 's' : ''}**\n\n`;
 
   // The typical range is GARNISH inside a contract. It is fetched for at most
-  // EA_DETAIL_FAN_OUT of the *displayed* gauges, in parallel, in one try/catch
-  // with no retries — a failure here must add no latency and must never fail
-  // the request. A gauge without a range renders its level and says nothing
-  // more; it is still listed and still counted.
+  // EA_DETAIL_FAN_OUT of the *displayed* gauges, in parallel, with no retries,
+  // each on its own capped request (EA_STATION_DETAIL_TIMEOUT_MS in
+  // environmentAgency.ts), and it never fails the request. A **rejected** fetch
+  // is stated on that gauge ("not checked — … could not be retrieved"), so a
+  // failure never reads as "nothing to compare". A `null` answer (no range
+  // published) and a non-comparable measure stay silent, so silence still
+  // means "none published" or "not comparable". Every gauge is still listed
+  // and still counted.
   const enrichTargets = gaugesToShow.slice(0, EA_DETAIL_FAN_OUT);
   const thresholdsByRef = new Map<string, EAStationThresholds>();
+  // Refs whose detail fetch rejected on this call. Per call, filled inside the
+  // Promise.all callbacks; read only after it settles (G20). No log here: the
+  // service already logged the failed request (operation, status, code).
+  const detailFailedRefs = new Set<string>();
   await Promise.all(
     enrichTargets.map(async ({ station }) => {
       const ref = station.notation ?? station.stationReference;
@@ -860,8 +879,9 @@ async function formatEARiverConditions(
           thresholdsByRef.set(ref, thresholds);
         }
       } catch {
-        // Garnish: degrade to no range for this gauge, silently and without
-        // retrying. The level itself is already in hand.
+        // Garnish: degrade to no range for this gauge, without retrying. The
+        // level itself is already in hand; the render states the failure.
+        detailFailedRefs.add(ref);
       }
     })
   );
@@ -923,6 +943,11 @@ async function formatEARiverConditions(
         output += `- **Typical range:** from ${low.formatted}\n`;
       }
       output += `- **Against typical range:** ${band.description}\n`;
+    } else if (!thresholds && ref && detailFailedRefs.has(ref) && selected.qualifier === 'Stage') {
+      // The lookup failed for a gauge whose level would have been compared
+      // (`bandRiverLevel` compares only a `Stage` measure). Say so in the
+      // band's slot, so "could not check" never looks like "nothing to check".
+      output += `- **Against typical range:** ${EA_TYPICAL_RANGE_NOT_RETRIEVED}\n`;
     }
     output += `\n`;
   }

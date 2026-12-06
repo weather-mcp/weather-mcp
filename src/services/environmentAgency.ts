@@ -15,10 +15,11 @@
  * **propagates** with a fixed sanitized message; it must never degrade to an
  * empty gauge list, because an empty gauge list reads as "no flooding here".
  * The *typical range* alone is garnish **within** that contract: a station
- * whose detail fetch fails renders its level without a range, with no retry.
- * That request runs on its own cap (`EA_STATION_DETAIL_TIMEOUT_MS`), so a hung
- * detail fetch cannot hold the answer for the whole tool budget. (What the
- * caller is told about a failed lookup is the handler's concern.)
+ * whose detail fetch fails renders its level with no range, with no retry, and
+ * the handler states on that gauge that the range could not be retrieved. A
+ * station that publishes no range (`null`) stays silent. The request runs on
+ * its own cap (`EA_STATION_DETAIL_TIMEOUT_MS`), so a hung detail fetch cannot
+ * hold the answer for the whole tool budget.
  *
  * **G7 — the threshold projection, and why it is the sharpest rule here.**
  * `/id/stations/{ref}?_view=full` returns the 24-hour-stable `stageScale`
