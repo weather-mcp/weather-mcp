@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_wildfire_info` and `get_river_conditions` ask OpenStreetMap which country a point is in, and pick the wildfire or river authority from the answer. When that lookup failed, the server fell back to rough boxes drawn around the United States. Those boxes also hold Toronto, Montreal, Vancouver and Tijuana. At such a point the US authority found nothing, because it does not cover the point, and the empty answer was shown as an all-clear. An empty answer now says that coverage could not be confirmed.
+
 ### Fixed
 
-- **A failed country lookup no longer gives a US all-clear near the border.** `get_wildfire_info` and `get_river_conditions` ask OpenStreetMap which country a point is in. When that lookup failed, a point inside the rough US boxes, such as Toronto, was answered by the US authority as if it were in the US. An empty NIFC answer read "No active wildfires found" and "The area is currently clear", and an empty NWPS answer read "No river gauges found" with advice to try a wider radius. Neither authority covers Toronto. The answer now says that coverage could not be confirmed and that an empty answer is not an all-clear, and it names the global source: `source: "firms"` for wildfires, `source: "openmeteo"` for rivers. Fires or gauges that are found still show as before, and answers when the lookup works are unchanged.
+- **A failed country lookup no longer gives a US all-clear near the border.** `get_wildfire_info` and `get_river_conditions` ask OpenStreetMap which country a point is in. When that lookup failed, a point inside the rough US boxes, such as Toronto, was answered by the US authority as if it were in the US. An empty NIFC answer read "No active wildfires found" and "The area is currently clear", and an empty NWPS answer read "No river gauges found" with advice to try a wider radius. Neither authority covers Toronto. The answer now says that coverage could not be confirmed and that an empty answer is not an all-clear, and it names the global source: `source: "firms"` for wildfires, `source: "openmeteo"` for rivers. The answer still comes from NIFC or NWPS, and it is not marked as an error. A US point also gets this wording while the lookup is down, with the line "If this location is in the United States …" that keeps the usual reading. Fires or gauges that are found still show as before, and answers when the lookup works are unchanged.
 
 ## [1.69.16] - 2026-12-06
 
