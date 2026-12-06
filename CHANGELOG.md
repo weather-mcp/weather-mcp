@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An unreadable country code from the country lookup is no longer remembered as "no country".** For a coordinate-only request, the country lookup behind `get_alerts`, `get_wildfire_info`, `get_river_conditions` and `get_weather_summary` now accepts only a two-letter country code (trimmed, any case). An unreadable code takes the tool's existing fallback path. The server discards the unreadable answer and can request the country again, instead of remembering it permanently as "no country". No live answer has been seen to be affected. (`src/services/nominatim.ts`)
+
 ## [1.69.17] - 2026-12-06
 
 `get_wildfire_info` and `get_river_conditions` ask OpenStreetMap which country a point is in, and pick the wildfire or river authority from the answer. When that lookup failed, the server fell back to rough boxes drawn around the United States. Those boxes also hold Toronto, Montreal, Vancouver and Tijuana. At such a point the US authority found nothing, because it does not cover the point, and the empty answer was shown as an all-clear. An empty answer now says that coverage could not be confirmed.
