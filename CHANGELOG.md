@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **JMA warnings decode numeric character references.** The JMA Atom index and warning-document parsers now decode numeric character references (`&#x8B66;`, `&#35686;`) with the CAP XML decoder, in one pass. A reference to an invalid code point stays as literal text; the parser's default decoder dropped some of those silently. Text decoded this way still goes through the same single-line render guards. (`src/utils/jmaParse.ts`, `src/utils/capParse.ts`)
+
 ## [1.69.14] - 2026-12-06
 
 `get_weather_imagery` with `type: "satellite"` returns the latest GOES or Himawari-9 scan from NASA GIBS. The answer labelled that scan with the time of the request, so a scan taken an hour earlier read as if it were current. A satellite composite said the scan time was not available, but NASA GIBS reports it with every tile.
