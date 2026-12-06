@@ -89,7 +89,7 @@ src/
 │   ├── nationalCap.ts       # National CAP feeds — NDMA SACHET (IN), PAGASA (PH), BMKG (ID), SMN-CONAGUA (MX), INMET (BR), SMN (AR), IDEAM (CO), NCM (SA), MetService (NZ); per-feed index age window ahead of the item cap; per-feed ring and size bounds and document fan-out; opt-in strict index shape; opt-in https upgrade of a feed's own links (AR); per-feed link host alias to a listed host (AR: `forms.` → `ssl.smn.gob.ar`), the allowlist still the only gate; first XML upstream; HTML index fallback (IN)
 │   ├── googleWeather.ts     # Google Weather publicAlerts — optional keyed global alerts fallback
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
-│   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges; flood warnings at a point (`/id/floods`, EA's own 1 km area filter, `alerts` TTL, parsed projection cached) (keyless, OGL v3)
+│   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (station detail on its own 30 s cap; a failed fetch is stated on its gauge); flood warnings at a point (`/id/floods`, EA's own 1 km area filter, `alerts` TTL, parsed projection cached) (keyless, OGL v3)
 │   ├── ecccHydrometric.ts   # ECCC hydrometric (GeoMet OGC API) — the national active real-time station list in one request (`properties=` cut to the parsed fields) and the latest reading per station; contract, no retry; station list cached whole under one key (never a reading), readings on their own clock, fan-out 4; keyless
 │   ├── jma.ts               # JMA disaster-prevention XML — Japanese warnings; conditional index revalidation
 │   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files and daily storm-report CSVs (whole file cached; no
@@ -895,7 +895,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.69.5 — Production Ready ✅
-- **Test Coverage:** 12,184 tests, 100% pass rate
+- **Test Coverage:** 12,199 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

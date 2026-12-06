@@ -1172,7 +1172,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 - `forecast_days` (optional): Discharge forecast days, 1-210 (default: 7). Global model path only; ignored for US gauge data
 - `detail` (optional): `"summary"`, `"standard"` (default), or `"full"`
   - US path: `full` shows up to 25 nearest gauges (instead of 5), up to 25 historic crests per gauge (instead of 3), and each gauge's multi-point NWPS forecast series where one exists
-  - Great Britain path: `full` shows up to 25 nearest gauges (instead of 5). Published typical ranges are fetched for the **nearest 5 only** at every detail level, and the report says so — the remaining gauges are listed and counted in full, just without a range
+  - Great Britain path: `full` shows up to 25 nearest gauges (instead of 5). Published typical ranges are fetched for the **nearest 5 only** at every detail level, and the report says so — the remaining gauges are listed and counted in full, just without a range. A typical range that could not be retrieved for one of the nearest 5 is stated on that gauge rather than silently left out
   - Canada path: `full` shows up to 25 nearest stations (instead of 5), each with its own latest reading
   - Global path: `full` adds the min/max ensemble envelope and the full requested day range (lower levels cap the forecast at 7 days)
 
@@ -1211,7 +1211,7 @@ Monitor river levels and flood status worldwide — NOAA gauge observations in t
 **Returns (Great Britain — Environment Agency):**
 - Nearest river gauges with their **observed** level, updated every 15 minutes
 - The basis of every level, in words: `m`/`mASD` readings are heights above the gauge datum, while `mAOD` readings are a water-surface **elevation above Ordnance Datum, not river depth**. Roughly a third of gauges publish only in mAOD, so the distinction is stated on every reading rather than left to the unit label
-- The gauge's published **typical range**, where one exists, and a plain position report against it (below / within / above). This is a normal-conditions reference, **not a flood category** — the Environment Agency publishes no action/minor/moderate/major equivalent on this API and `typicalRangeHigh` is not a flood threshold
+- The gauge's published **typical range**, where one exists, and a plain position report against it (below / within / above). When the Environment Agency does not answer the typical-range request for a gauge, that gauge says so: `Against typical range: not checked — the Environment Agency's typical range for this gauge could not be retrieved`. A gauge that publishes no range still shows none, with no line. This is a normal-conditions reference, **not a flood category** — the Environment Agency publishes no action/minor/moderate/major equivalent on this API and `typicalRangeHigh` is not a flood threshold
 - Observation age per gauge, so a stale gauge discloses itself rather than reading as current
 - Distance to each gauge, and the count of every river gauge found — not just the ones displayed
 - **No forecast.** This API publishes observations only; use `source: "openmeteo"` for a modeled forecast

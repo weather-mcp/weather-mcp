@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Great Britain river answer no longer drops a gauge's typical-range comparison without a word when the Environment Agency is slow.** The gauge now says `Against typical range: not checked — the Environment Agency's typical range for this gauge could not be retrieved`, so "could not check" no longer looks the same as "this gauge publishes no range". The level still shows, and the answer is not an error. The range request waits at most 30 seconds, the same as before at default settings.
+
 ## [1.69.5] - 2026-12-05
 
 When several `get_river_conditions` requests for places in Canada arrived at once, some of them answered with the US gauge network's "outside coverage" note instead of Canada's own river gauges. The server finds out which country a point is in through a place-lookup service that it may ask only once a second. A request that waited its turn in that queue ran out of time before the answer came, and then went to the US network. Four requests at once lost one; eight lost five.
