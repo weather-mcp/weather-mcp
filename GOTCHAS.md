@@ -9254,6 +9254,34 @@ is true for the shipped map. Any other key skips national CAP and reaches the Go
 
 ---
 
+## G226 — A rare upstream shape is proven through the built server with a preload, not by waiting for it live
+
+**Trigger:** a fix for an upstream answer that a live sample cannot reproduce on demand (a nulled body, a
+one-off error shape), where G11 still asks for the rendered text through `dist/`.
+
+**Rule:** start the built server with `NODE_OPTIONS=--import <preload>`. The preload imports the same
+`dist/services/<svc>.js` the server loads (an absolute path resolves to the same module instance) and wraps the
+service class's prototype method: call the real method, then rewrite its answer into the rare shape. Run three
+modes: the rare shape with the real fallback, the rare shape with the fallback degraded too, and the same preload
+against the base build. The first mode should match the unstubbed answer when the fallback reaches the same data,
+which is the strongest proof the substitute renders as a real answer would.
+
+**Why:** unit fakes prove the branch logic but not the wiring through the factory, the cache and the render. A
+live sample can show the shape zero times in fifty (0/48 stations on 2026-12-05), so a "no nulled body seen"
+live read proves only byte-identity, not the new path.
+
+**Verify:** the preload's own log shows the real value it replaced, and the base build under the same preload
+shows the old symptom.
+
+**Evidence:** 2026-12-06, noaa-nulled-latest-observation T3 (`b0035a9c`): nulling KMDW's `latest` on base
+rendered visibility only. The branch rendered md5 equal to the unstubbed answer with the real list. With the
+list's first entry nulled it showed the 11:45 PM reading at its true 42-minute age. With the list rejected it
+rendered the old answer.
+
+**Status:** active. Lint candidate: no. Related: [G11], [G213].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
