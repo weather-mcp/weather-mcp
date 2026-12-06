@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.69.8 (Production Ready)
+- **Version:** 1.69.9 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -204,7 +204,7 @@ src/
 │   ├── droughtMonitor.ts    # US Drought Monitor: Census county-FIPS parse, USDM cumulative-row parse (by field name, non-increasing D0-D4, 16-row cap refuses), 35-day window, worst category from categorical display values (derived from cumulative), 28-day trend, 14-day staleness, the drought line (pure)
 │   ├── snowpack.ts          # SNOTEL: superset box, station-list parse by field name (cap; a trimmed list names no site), nearest site within 25 km, 8-day window, WTEQ/SNWD parse by elementCode (latest usable day), season gate, section copy (pure)
 │   ├── spaceWeather.ts      # NOAA SWPC: OVATION grid parse (cap refuses, cells validated, 255 = no value), nearest 1° cell across 0/360, Kp rows by field name (now = latest non-predicted block containing now; complete predicted UTC days), scales classified by shape, R and S scales and probabilities (letters-only text, probability ≤ 100), NOAA G words, section copy (pure)
-│   ├── swpcAlerts.ts        # NOAA SWPC message log (alerts.json): header lines by name (code, serial, Issue Time via a month table), kind by code prefix, watch day list with year rollover, cap refuses (G8), zero usable refuses (G4); in effect computed per call: warnings by validity window with extension supersession and cancellation, latest watch only, unreadable watch/warning named, ALT/SUM of the last 24 h; section copy (pure)
+│   ├── swpcAlerts.ts        # NOAA SWPC message log (alerts.json): header lines by name (code, serial, Issue Time via a month table), kind by code prefix, watch day list with year rollover, cap refuses (G8), zero usable refuses (G4); in effect computed per call: warnings by validity window with extension supersession and cancellation, latest watch only, unreadable watch/warning named, ALT/SUM of the last 24 h less any a same-code cancel names by serial (the cancel lists as `Cancelled:`); section copy (pure)
 │   ├── strikeBuffer.ts      # Blitzortung message parser (size, JSON, typed coordinates/time, future skew) and the bounded strike buffer (pure)
 │   └── version.ts
 ├── config/
@@ -895,15 +895,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.69.8 — Production Ready ✅
-- **Test Coverage:** 12,305 tests, 100% pass rate
+- **Version:** 1.69.9 — Production Ready ✅
+- **Test Coverage:** 12,325 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.69.9:** Cancelled SWPC alerts are retracted
 - **New in v1.69.8:** NOAA alert cancellations and updates are labelled
 - **New in v1.69.7:** Windowed RSS alert feeds are checked like Atom ones
-- **New in v1.69.6:** A failed GB typical-range lookup is stated on its gauge
 
 ## Useful References
 
@@ -926,7 +926,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-05 (v1.69.8)
+**Last Updated:** 2026-12-05 (v1.69.9)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

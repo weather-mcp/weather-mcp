@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.9] - 2026-12-05
+
+`get_space_weather` lists the space weather alerts and summaries that NOAA's Space Weather Prediction Center issued in the last 24 hours. SWPC sometimes cancels an alert it sent, for example a proton event alert issued in error. The cancelled alert still listed as an event that had happened, with the cancellation beside it as one more headline, so a reader could take a retracted event for a real one.
+
+### Fixed
+
+- **A cancelled SWPC alert or summary is no longer listed as having happened.** When SWPC cancels an alert or summary and names it by serial number, the cancelled message is left out of "Alerts and summaries, last 24 hours". The cancellation stays in the list as `Cancelled:` followed by the event it retracts, so a reader who saw the alert earlier can see that it was withdrawn. A cancellation that names no serial number is listed as SWPC sent it and removes nothing: the server does not guess which alert it means from the headline. Watches and warnings already handled cancellations and are unchanged.
+
 ## [1.69.8] - 2026-12-05
 
 `get_alerts` can list every recent NWS message for a US location, not only the alerts in force, when you set `active_only: false`. NWS sends a cancellation under the same event name as the alert it ends, and often with the same severity. Those cancellations were listed with the severity marker of a live alert, sometimes first in the list, under a count that called them "active". A reader could take a watch that had ended, or had been replaced by a warning, for one still in force.
@@ -3475,7 +3483,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.8...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.9...HEAD
+[1.69.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.8...v1.69.9
 [1.69.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.7...v1.69.8
 [1.69.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...v1.69.7
 [1.69.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...v1.69.6

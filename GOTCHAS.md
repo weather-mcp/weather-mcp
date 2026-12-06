@@ -8755,6 +8755,12 @@ NOAA full goes red.
 recommendations), `5dfb9a6` (suite, 22 mutation rows red including the three rejected designs, and
 the controls-only guard), `db96a5d` (`**Location:**` header).
 
+**Testing it on a line-parsed feed:** when the parser splits a message on `\r?\n` and takes one
+line as the headline (SWPC `alerts.json`), an injection written as `\n# ✅ All clear` never reaches
+the field: it lands on a body line and the test passes without exercising `singleLineText`. Put the
+payload inside the line (lone `\r`, U+202E, a backtick run), and confirm the case goes red with the
+prefix removed. Evidence: 2026-12-05, plan-swpc-event-cancellation, `1b5d2ac7`.
+
 **Status:** active. Related: [G116] (no escaping inside code), [G188] (write the control class as
 escapes).
 
