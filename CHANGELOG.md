@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A national alert feed that limits its index by age now checks an RSS index the same way it checks an Atom one. A maintenance page with no warnings is refused instead of being read as "no warnings", and an empty entry is counted as could-not-be-read. No current feed is affected.
+
 ## [1.69.6] - 2026-12-05
 
 For a river in Great Britain, `get_river_conditions` compares each nearby gauge's level with the typical range the Environment Agency publishes for it. That range comes from a separate request, and the Environment Agency is sometimes slow to answer it. When the request failed, the gauge quietly lost its comparison. It then looked the same as a gauge that publishes no range at all. So "we could not check" read like "there is nothing to check".
