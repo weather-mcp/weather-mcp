@@ -152,7 +152,7 @@ function decodeXmlReferences(text: string): string {
  * guard 4 refuses every DOCTYPE, so a document can declare no entity, and one that reached the
  * parser would stay literal rather than expand.
  */
-const XML_REFERENCE_DECODER = {
+export const XML_REFERENCE_DECODER = {
   setExternalEntities: (): void => undefined,
   addInputEntities: (): void => undefined,
   reset: (): void => undefined,
