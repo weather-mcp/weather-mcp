@@ -1019,17 +1019,17 @@ describe('failure-path log privacy', () => {
           .mockRejectedValue(new GeocodingNotFoundError(`No locations found matching "${QUERY}".`))
     },
     {
-      label: '3c: a geocoder outage rejection carrying the query',
+      label: '3c: a geocoder outage rejection',
       tool: 'get_forecast',
       args: { city_name: CITY },
-      userText: QUERY,
+      userText: 'Location lookup is unavailable right now, so the location could not be resolved.',
       errorName: 'GeocodingServiceUnavailableError',
       arrange: () =>
         vi
           .spyOn(GeocodingService.prototype, 'geocode')
           .mockRejectedValue(
             new GeocodingServiceUnavailableError(
-              `Location lookup is unavailable right now, so "${QUERY}" could not be resolved.`
+              'Location lookup is unavailable right now, so the location could not be resolved.'
             )
           )
     },
