@@ -371,7 +371,7 @@ describe('resolveLocationAsync', () => {
       it('reports a geocoding outage as an outage, not as a bad place name', async () => {
         const message = await failWith(
           new GeocodingServiceUnavailableError(
-            'Location lookup is unavailable right now, so "Nonexistentville" could not be resolved.\n\n' +
+            'Location lookup is unavailable right now, so the location could not be resolved.\n\n' +
               'Tried 3 provider(s): Census.gov timed out; Nominatim is unavailable; Open-Meteo timed out\n\n' +
               'Suggestions:\n- Retry in a minute or two\n' +
               '- Pass latitude and longitude directly; that skips location lookup'

@@ -260,8 +260,8 @@ describe('GeocodingService failure attribution', () => {
       // Uncertain query order: all three providers, same as the US order.
       const err = await caught(svc.geocode(QUERY, 1));
       expect(err).toBeInstanceOf(GeocodingServiceUnavailableError);
-      // Positive control: the query is in the first line (user-facing, as today).
-      expect(err.message).toContain(QUERY);
+      // The first line no longer quotes the query (deliberate).
+      expect(err.message).not.toContain(QUERY);
       const tried = triedLine(err.message);
       expect(tried).toContain('Census.gov rate-limited the request');
       expect(tried).not.toContain('SENTINEL');
@@ -360,5 +360,29 @@ describe('GeocodingService failure attribution', () => {
     expect(err).toBeInstanceOf(GeocodingServiceUnavailableError);
     expect(err.message).toContain('Nominatim is unavailable');
     expect(err.message).not.toContain('RAWTEXT');
+  });
+
+  it('10. the outage message never echoes the query, whatever it holds', async () => {
+    const marker = 'Zqecho7731';
+    const run = 'x'.repeat(500);
+    const first = `${marker} ETIMEDOUT`;
+    const second = run;
+    const query = `${first}\n${second}`;
+    const { svc } = serviceWith({
+      census: reject(codeError('ETIMEDOUT')),
+      nominatim: reject(httpError(503)),
+      openmeteo: reject(codeError('ECONNABORTED', 'timeout of 10000ms exceeded')),
+    });
+    const err = await caught(svc.geocode(query, 1));
+
+    expect(err).toBeInstanceOf(GeocodingServiceUnavailableError);
+    for (const text of [err.message, formatErrorForUser(err)]) {
+      for (const piece of [marker, first, second, run, query]) {
+        expect(text).not.toContain(piece);
+      }
+    }
+    expect(err.message.startsWith('Location lookup is unavailable right now, so the location could not be resolved.\n\n')).toBe(true);
+    expect(triedLine(err.message)).toMatch(/^Tried 3 provider\(s\): .+/);
+    expect(err.message).toContain('Suggestions:\n- Retry in a minute or two\n- Pass latitude and longitude directly; that skips location lookup');
   });
 });

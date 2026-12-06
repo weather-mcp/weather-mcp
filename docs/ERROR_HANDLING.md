@@ -1628,7 +1628,7 @@ back something that could not be read. Nothing looked at your place name, so thi
 spelling advice:
 
 ```
-Error: Location lookup is unavailable right now, so "Springfield, IL" could not be resolved.
+Error: Location lookup is unavailable right now, so the location could not be resolved.
 
 Tried 3 provider(s): Census.gov timed out; Nominatim rate-limited the request; Open-Meteo rate-limited the request
 
@@ -1667,7 +1667,7 @@ lookup service fails, the error says the lookup failed, not that the name is wro
 ```
 Error: Could not resolve WEATHER_DEFAULT_LOCATION="Springfield, IL". It is not a saved location alias or a "lat,lon" pair, so it has to be geocoded, and geocoding failed:
 
-Location lookup is unavailable right now, so "Springfield, IL" could not be resolved.
+Location lookup is unavailable right now, so the location could not be resolved.
 
 Tried 3 provider(s): Census.gov is unavailable; Nominatim is unavailable; Open-Meteo is unavailable
 

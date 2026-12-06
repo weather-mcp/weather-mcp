@@ -569,7 +569,7 @@ export class GeocodingService {
     // Every provider failed: nothing looked at the query, so give no spelling advice.
     if (!answered) {
       throw new GeocodingServiceUnavailableError(
-        `Location lookup is unavailable right now, so "${query}" could not be resolved.\n\n` +
+        `Location lookup is unavailable right now, so the location could not be resolved.\n\n` +
         `${tried}\n\n` +
         `Suggestions:\n` +
         `- Retry in a minute or two\n` +
