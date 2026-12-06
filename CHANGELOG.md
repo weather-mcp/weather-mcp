@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.7] - 2026-12-05
+
 `get_alerts` reads several national warning feeds. Some of them list only recent warnings, so an empty list is normal, and the server checks that an empty answer really is the feed and not an error page. That check covered feeds in Atom format but not feeds in RSS format. An RSS feed of that kind that answered with a maintenance page would have been read as "no warnings in force". No feed the server reads today is of that kind, so no answer changes in this release; the gap is closed before one is added.
 
 ### Fixed
@@ -3460,7 +3462,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.7...HEAD
+[1.69.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...v1.69.7
 [1.69.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...v1.69.6
 [1.69.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.4...v1.69.5
 [1.69.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...v1.69.4
