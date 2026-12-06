@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.13] - 2026-12-06
+
 `get_weather_imagery` with `composite: true` returns a finished radar or satellite map. The documentation, and the line under every satellite map, said the map showed coastlines and borders. The NASA GIBS outline layer behind them had started serving empty tiles, so every composite came back without a single line. A satellite scan with no outlines is hard to place on the globe.
 
 ### Fixed
@@ -3514,7 +3516,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.12...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.13...HEAD
+[1.69.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.12...v1.69.13
 [1.69.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.11...v1.69.12
 [1.69.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.10...v1.69.11
 [1.69.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.9...v1.69.10
