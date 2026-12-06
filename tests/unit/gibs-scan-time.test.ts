@@ -131,3 +131,30 @@ describe('compositeScanTimeSentence', () => {
     expect(compositeScanTimeSentence(undefined)).toBe('The tile service did not report the scan time.');
   });
 });
+
+describe('non-finite inputs (diff review F5)', () => {
+  const BAD = new Date(Number.NaN);
+  const NOT_REPORTED_LINE = '**Scan time:** not reported by the tile service';
+  const NOT_REPORTED_SENTENCE = 'The tile service did not report the scan time.';
+
+  it('parseLayerTimeActual refuses a non-finite now', () => {
+    expect(parseLayerTimeActual('2099-01-01T00:00:00Z', Number.NaN)).toBeNull();
+    expect(parseLayerTimeActual('2026-12-06T08:10:00Z', Number.POSITIVE_INFINITY)).toBeNull();
+  });
+
+  it('summarizeScanTimes treats an Invalid Date entry as no time', () => {
+    expect(summarizeScanTimes([BAD, T1])).toEqual({ kind: 'none' });
+    expect(summarizeScanTimes([T1, BAD])).toEqual({ kind: 'none' });
+  });
+
+  it('singleFrameScanTimeLine reads an Invalid Date as not reported', () => {
+    expect(singleFrameScanTimeLine(BAD, T2)).toBe(NOT_REPORTED_LINE);
+    expect(singleFrameScanTimeLine(T1, BAD)).toBe(NOT_REPORTED_LINE);
+  });
+
+  it('compositeScanTimeSentence reads an Invalid Date as not reported', () => {
+    expect(compositeScanTimeSentence({ kind: 'single', at: BAD })).toBe(NOT_REPORTED_SENTENCE);
+    expect(compositeScanTimeSentence({ kind: 'range', earliest: BAD, latest: T2 })).toBe(NOT_REPORTED_SENTENCE);
+    expect(compositeScanTimeSentence({ kind: 'range', earliest: T1, latest: BAD })).toBe(NOT_REPORTED_SENTENCE);
+  });
+});

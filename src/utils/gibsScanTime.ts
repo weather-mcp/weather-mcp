@@ -16,6 +16,7 @@ export const GIBS_SCAN_TIME_HEADER = 'layer-time-actual';
 export const SCAN_TIME_FUTURE_SKEW_MS = 5 * 60_000;
 export const SCAN_TIME_MAX_CHARS = 64;
 
+const NOT_REPORTED_SENTENCE = 'The tile service did not report the scan time.';
 const SCAN_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
 
 /**
@@ -24,7 +25,7 @@ const SCAN_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
  * or lies more than five minutes after `nowMs`.
  */
 export function parseLayerTimeActual(value: unknown, nowMs: number): Date | null {
-  if (typeof value !== 'string' || value.length > SCAN_TIME_MAX_CHARS) {
+  if (typeof value !== 'string' || value.length > SCAN_TIME_MAX_CHARS || !Number.isFinite(nowMs)) {
     return null;
   }
   const match = SCAN_TIME_PATTERN.exec(value);
@@ -72,7 +73,7 @@ export function summarizeScanTimes(times: readonly (Date | null)[]): ScanTimeSum
   }
   const known: Date[] = [];
   for (const time of times) {
-    if (time === null) {
+    if (time === null || !Number.isFinite(time.getTime())) {
       return { kind: 'none' };
     }
     known.push(time);
@@ -91,7 +92,7 @@ export function summarizeScanTimes(times: readonly (Date | null)[]): ScanTimeSum
 
 /** The single-frame `**Scan time:**` line. */
 export function singleFrameScanTimeLine(at: Date | null | undefined, renderedAt: Date): string {
-  if (at === null || at === undefined) {
+  if (at === null || at === undefined || !Number.isFinite(at.getTime()) || !Number.isFinite(renderedAt.getTime())) {
     return '**Scan time:** not reported by the tile service';
   }
   const minutes = Math.max(0, Math.floor((renderedAt.getTime() - at.getTime()) / 60_000));
@@ -101,7 +102,14 @@ export function singleFrameScanTimeLine(at: Date | null | undefined, renderedAt:
 /** The composite credit-line sentence for a window's scan time summary. */
 export function compositeScanTimeSentence(summary: ScanTimeSummary | undefined): string {
   if (summary === undefined || summary.kind === 'none') {
-    return 'The tile service did not report the scan time.';
+    return NOT_REPORTED_SENTENCE;
+  }
+  const finite = (d: Date): boolean => Number.isFinite(d.getTime());
+  if (
+    (summary.kind === 'single' && !finite(summary.at)) ||
+    (summary.kind === 'range' && !(finite(summary.earliest) && finite(summary.latest)))
+  ) {
+    return NOT_REPORTED_SENTENCE;
   }
   if (summary.kind === 'single') {
     return `Scan time ${summary.at.toISOString()}.`;

@@ -50,10 +50,19 @@ describe('BasemapService.getScanTime', () => {
     ['absent header', { headers: {} }],
     ['no headers object', {}],
     ['empty header', { headers: { 'layer-time-actual': '' } }],
-    ['future time', { headers: { 'layer-time-actual': new Date(Date.now() + 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z') } }],
-  ])('%s gives null with no warn', async (_n, response) => {
+  ])('%s gives null with no warn and no info', async (_n, response) => {
     head.mockResolvedValue(response);
     expect(await service.getScanTime(URL_OK)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('future time gives null with one info and no warn', async () => {
+    const future = new Date(Date.now() + 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    head.mockResolvedValue({ headers: { 'layer-time-actual': future } });
+    expect(await service.getScanTime(URL_OK)).toBeNull();
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledWith('GIBS scan time unreadable', { service: 'GIBS' });
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -70,6 +79,9 @@ describe('BasemapService.getScanTime', () => {
     ['302', { isAxiosError: true, message: 'x', response: { status: 302 } }, { service: 'GIBS', status: 302 }],
     ['ECONNABORTED', { isAxiosError: true, code: 'ECONNABORTED', message: 'x' }, { service: 'GIBS', code: 'ECONNABORTED' }],
     ['ECONNREFUSED', { isAxiosError: true, code: 'ECONNREFUSED', message: 'x' }, { service: 'GIBS', code: 'ECONNREFUSED' }],
+    ['lowercase code', { isAxiosError: true, code: 'econnaborted', message: 'x' }, { service: 'GIBS' }],
+    ['URL-bearing code', { isAxiosError: true, code: 'https://gibs.earthdata.nasa.gov/5/12/7.png', message: 'x' }, { service: 'GIBS' }],
+    ['NaN status', { isAxiosError: true, message: 'x', response: { status: Number.NaN } }, { service: 'GIBS' }],
     ['TypeError', new TypeError('boom https://gibs.earthdata.nasa.gov/5/12/7.png'), { service: 'GIBS' }],
   ])('%s gives null, one warn, no retry, no URL', async (_n, err, fields) => {
     head.mockRejectedValue(err);

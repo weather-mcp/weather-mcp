@@ -61,6 +61,7 @@ function noisy(): Buffer {
 
 const SAT_TILE = solid([0, 200, 0, 255]);
 const CLEAR_TILE = solid([0, 0, 0, 0]);
+const DRAWN_TILE = solid([255, 255, 255, 255]);
 
 const NOW = Date.UTC(2026, 11, 6, 9, 0, 0);
 const A = '2026-12-06T08:10:00Z';
@@ -74,7 +75,7 @@ type HeaderSpec = string | undefined | null;
  * Route every request by URL. A satellite tile answers with `sat(url)` as its
  * `layer-time-actual` header; an outline tile carries `outlineTime` (if any).
  */
-function route(sat: (u: string) => HeaderSpec, outlineTime?: string): void {
+function route(sat: (u: string) => HeaderSpec, outlineTime?: string, outlineTile: Buffer = DRAWN_TILE): void {
   mockGet.mockImplementation((u: string) => {
     if (u.includes(`/${LAYER.name}/`)) {
       const value = sat(u);
@@ -87,7 +88,7 @@ function route(sat: (u: string) => HeaderSpec, outlineTime?: string): void {
     }
     if (u.includes(`/${FEATURES}/`)) {
       return Promise.resolve({
-        data: CLEAR_TILE,
+        data: outlineTile,
         status: 200,
         headers: outlineTime === undefined ? {} : { 'layer-time-actual': outlineTime },
       });
@@ -126,6 +127,19 @@ describe('BasemapService satellite scan time', () => {
     route((u) => (u === odd ? C : A));
     const out = await fetchWindow(new BasemapService());
     expect(out.scanTime).toEqual({ kind: 'range', earliest: new Date(A), latest: new Date(C) });
+  });
+
+  it('keeps the scan time on the drawn-outlines return and on the outlines-not-in-view return', async () => {
+    route(() => A);
+    const drawn = await fetchWindow(new BasemapService());
+    expect(drawn.features).not.toBeNull();
+    expect(drawn.outlinesNotInView).toBeUndefined();
+    expect(drawn.scanTime).toEqual({ kind: 'single', at: new Date(A) });
+
+    route(() => B, undefined, CLEAR_TILE);
+    const clear = await fetchWindow(new BasemapService());
+    expect(clear.outlinesNotInView).toBe(true);
+    expect(clear.scanTime).toEqual({ kind: 'single', at: new Date(B) });
   });
 
   it('gives a range across three distinct times in a non-uniform window', async () => {

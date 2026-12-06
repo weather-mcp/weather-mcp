@@ -314,7 +314,7 @@ export class BasemapService {
       const e = error as { code?: unknown; response?: { status?: unknown } } | null;
       const status = e?.response?.status;
       const code = e?.code;
-      if (typeof status === 'number') {
+      if (Number.isInteger(status)) {
         logger.warn('GIBS scan time unavailable', { service: 'GIBS', status });
       } else if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)) {
         logger.warn('GIBS scan time unavailable', { service: 'GIBS', code });

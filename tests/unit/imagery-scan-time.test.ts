@@ -377,6 +377,27 @@ describe('satellite composite cache keeps the scan time of the PNG it stores (G7
     );
   });
 
+  it('an outline-dropped composite names its scan time and is not cached', async () => {
+    (CacheConfig as { enabled: boolean }).enabled = true;
+    const p = goesAt(23);
+    mockGetScanTime.mockResolvedValue(SCAN_A);
+    mockGetSatelliteWindow.mockImplementation(() =>
+      Promise.resolve({
+        satellite: solid([10, 150, 60, 255]),
+        features: null,
+        outlineDropCause: { layer: 'Reference_Features', status: 503 },
+        scanTime: { kind: 'single', at: SCAN_A },
+      })
+    );
+
+    const first = creditLine(textOf(await imagery(p, 'satellite', true)));
+    const second = creditLine(textOf(await imagery(p, 'satellite', true)));
+
+    expect(first).toContain('Scan time 2026-12-06T08:10:00.000Z.');
+    expect(second).toContain('Scan time 2026-12-06T08:10:00.000Z.');
+    expect(mockGetSatelliteWindow).toHaveBeenCalledTimes(2);
+  });
+
   it('with the cache off, the second call re-fetches and carries the new time', async () => {
     (CacheConfig as { enabled: boolean }).enabled = false;
     const p = goesAt(22);
