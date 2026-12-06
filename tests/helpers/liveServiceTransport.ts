@@ -1,6 +1,8 @@
 /**
  * Transport-failure classifiers for the live smoke tests of the weather and fire services
- * (GOTCHAS G9). Sibling of `liveAlertTransport.ts`, which covers the alert feeds.
+ * (GOTCHAS G9): Open-Meteo, NOAA, ACIS, FIRMS, AviationWeather, RainViewer, the Environment
+ * Agency flood warnings, the CPC outlooks, SWPC, SNOTEL, the US Drought Monitor (with its Census
+ * county lookup) and the SPC. Sibling of `liveAlertTransport.ts`, which covers the alert feeds.
  *
  * A live smoke test may skip (log and pass) only when the upstream could not be reached or
  * answered with a server-side fault. Anything else — a 4xx, an unexpected body shape, an
@@ -13,7 +15,11 @@
  * text that happens to contain a transport phrase.
  *
  * There is one function per service, not one shared union: each service's vocabulary differs,
- * and a union would accept each service's text for the others.
+ * and a union would accept each service's text for the others. The one exception is
+ * `isDirectAxiosTransportFailure`, which classifies a raw axios error from a test's own direct
+ * request (no service mapper in between) by its status and code, not by message text.
+ * `fanOutFailureToThrow` is not a classifier: it picks which failure of a fan-out to throw, using
+ * the service's own classifier.
  *
  * Some classifiers also read `userMessage`. `ServiceUnavailableError.message` is one fixed
  * string per class, and for RainViewer (every failure, shape and 4xx included) and
@@ -113,4 +119,159 @@ export function isRainViewerTransportFailure(err: unknown): boolean {
     return false;
   }
   return RAINVIEWER_TRANSPORT_DETAILS.has(detail) || RAINVIEWER_SERVER_ERROR.test(detail);
+}
+
+const EA_FLOOD_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
+  'Environment Agency flood-monitoring request timed out',
+  'Unable to connect to the Environment Agency flood-monitoring API',
+  'Environment Agency flood-monitoring rate limit exceeded',
+]);
+const EA_FLOOD_SERVER_ERROR = /^Environment Agency flood-monitoring server error \(status 5\d\d\)$/;
+
+const CPC_OUTLOOK_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
+  'CPC outlook request timed out',
+  'Unable to connect to the CPC outlook service',
+]);
+const CPC_OUTLOOK_THROTTLE_OR_SERVER_ERROR = /^CPC outlook returned status (429|5\d\d)$/;
+
+const SWPC_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
+  'SWPC aurora grid request timed out',
+  'SWPC Kp index request timed out',
+  'SWPC space weather scales request timed out',
+  'SWPC watches and warnings request timed out',
+  'Unable to connect to SWPC',
+  'SWPC rate limit reached',
+  'SWPC aurora grid unavailable (server error)',
+  'SWPC Kp index unavailable (server error)',
+  'SWPC space weather scales unavailable (server error)',
+  'SWPC watches and warnings unavailable (server error)',
+]);
+
+const SNOTEL_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
+  'SNOTEL request timed out',
+  'Unable to connect to SNOTEL',
+]);
+const SNOTEL_THROTTLE_OR_SERVER_ERROR = /^SNOTEL returned status (429|5\d\d)$/;
+
+const USDM_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
+  'Census county lookup request timed out',
+  'Unable to connect to Census county lookup',
+  'US Drought Monitor request timed out',
+  'Unable to connect to US Drought Monitor',
+]);
+const USDM_THROTTLE_OR_SERVER_ERROR =
+  /^(Census county lookup|US Drought Monitor) returned status (429|5\d\d)$/;
+
+const SPC_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
+  'SPC outlook request timed out',
+  'SPC storm reports request timed out',
+  'Unable to connect to the SPC',
+]);
+const SPC_THROTTLE_OR_SERVER_ERROR = /^SPC (outlook|storm reports) returned status (429|5\d\d)$/;
+
+/** An Error whose message is in `messages` or matches `pattern` exactly. */
+function matchesExactly(err: unknown, messages: ReadonlySet<string>, pattern?: RegExp): boolean {
+  if (!(err instanceof Error)) {
+    return false;
+  }
+  return messages.has(err.message) || (pattern !== undefined && pattern.test(err.message));
+}
+
+/**
+ * Environment Agency flood warnings: timeout, connection failure (the service's own two-code
+ * list, ENOTFOUND and ECONNREFUSED), 429 and 5xx only.
+ */
+export function isEnvironmentAgencyFloodTransportFailure(err: unknown): boolean {
+  return matchesExactly(err, EA_FLOOD_TRANSPORT_MESSAGES, EA_FLOOD_SERVER_ERROR);
+}
+
+/** CPC 6-10 / 8-14 day outlooks: timeout, connection failure, 429 and 5xx only. */
+export function isCpcOutlookTransportFailure(err: unknown): boolean {
+  return matchesExactly(err, CPC_OUTLOOK_TRANSPORT_MESSAGES, CPC_OUTLOOK_THROTTLE_OR_SERVER_ERROR);
+}
+
+/** NOAA SWPC (all four products): timeout, connection failure, 429 and 5xx only. */
+export function isSwpcTransportFailure(err: unknown): boolean {
+  return matchesExactly(err, SWPC_TRANSPORT_MESSAGES);
+}
+
+/** USDA NRCS SNOTEL: timeout, connection failure, 429 and 5xx only. */
+export function isSnotelTransportFailure(err: unknown): boolean {
+  return matchesExactly(err, SNOTEL_TRANSPORT_MESSAGES, SNOTEL_THROTTLE_OR_SERVER_ERROR);
+}
+
+/** US Drought Monitor and its Census county lookup: timeout, connection failure, 429 and 5xx only. */
+export function isUsdmTransportFailure(err: unknown): boolean {
+  return matchesExactly(err, USDM_TRANSPORT_MESSAGES, USDM_THROTTLE_OR_SERVER_ERROR);
+}
+
+/** SPC outlooks and storm reports: timeout, connection failure, 429 and 5xx only. */
+export function isSpcTransportFailure(err: unknown): boolean {
+  return matchesExactly(err, SPC_TRANSPORT_MESSAGES, SPC_THROTTLE_OR_SERVER_ERROR);
+}
+
+const DIRECT_AXIOS_TIMEOUT_CODES: ReadonlySet<string> = new Set([
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'ERR_CANCELED',
+]);
+
+/**
+ * Copied from `CONNECTION_FAILURE_CODES` (`src/utils/connectionFailure.ts`), because this module
+ * imports nothing from `src/`. The lock asserts this copy covers every code there (G138).
+ */
+const DIRECT_AXIOS_CONNECTION_CODES: ReadonlySet<string> = new Set([
+  'ENOTFOUND',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EAI_AGAIN',
+  'EPIPE',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+]);
+
+/**
+ * A raw axios error from a live test's own direct request (the CPC freshness check, the EA national
+ * sample). This is the one classifier here that is not per service: no service mapper stands
+ * between the request and the test, so there is no fixed message to match.
+ *
+ * Only an axios error (`isAxiosError === true`) can qualify. The response is checked before the
+ * code: with a response, only 429 and 500-599 are transport. Without one, only a timeout code or a
+ * connection-failure code is. `ERR_BAD_OPTION`, an axios error with no code, and anything else are
+ * refused.
+ */
+export function isDirectAxiosTransportFailure(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const candidate = err as { isAxiosError?: unknown; response?: unknown; code?: unknown };
+  if (candidate.isAxiosError !== true) {
+    return false;
+  }
+  if (candidate.response !== undefined && candidate.response !== null) {
+    const status = (candidate.response as { status?: unknown }).status;
+    return (
+      typeof status === 'number' &&
+      Number.isInteger(status) &&
+      (status === 429 || (status >= 500 && status <= 599))
+    );
+  }
+  const code = candidate.code;
+  return (
+    typeof code === 'string' &&
+    (DIRECT_AXIOS_TIMEOUT_CODES.has(code) || DIRECT_AXIOS_CONNECTION_CODES.has(code))
+  );
+}
+
+/**
+ * The failure a live test over a fan-out should throw (G9's fan-out clause): the first one the
+ * service's classifier refuses, else the first failure (every one is transport, so the caller's
+ * catch skips on it), else `undefined` when nothing failed. Throwing only the first failure would
+ * let a skippable 503 on one request hide a 404 or a shape error on another.
+ */
+export function fanOutFailureToThrow(
+  failures: readonly unknown[],
+  isTransport: (err: unknown) => boolean
+): unknown {
+  return failures.find((err) => !isTransport(err)) ?? failures[0];
 }

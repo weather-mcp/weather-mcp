@@ -102,7 +102,7 @@ function toSwpcError(error: unknown, product: Product): Error {
       return new Error('Unable to connect to SWPC');
     }
   }
-  return new Error(`SWPC ${product} unreachable`);
+  return new Error(`SWPC ${product} request failed unexpectedly`);
 }
 
 export class SwpcService {

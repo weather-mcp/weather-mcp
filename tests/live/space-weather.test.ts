@@ -1,29 +1,19 @@
 import { describe, it, expect } from 'vitest';
+import axios from 'axios';
+import {
+  isDirectAxiosTransportFailure,
+  isSwpcTransportFailure
+} from '../helpers/liveServiceTransport.js';
 import { SwpcService } from '../../src/services/swpc.js';
 import { OVATION_MAX_CELLS, OVATION_NO_VALUE } from '../../src/utils/spaceWeather.js';
 import { parseSwpcAlerts } from '../../src/utils/swpcAlerts.js';
 
 /**
  * Live NOAA SWPC files (never in `npm test`). Read with `--reporter=verbose --silent=false`
- * (G175) and require the POSITIVE CONTROL lines. Skips only on the service's own fixed
- * transport strings; rethrows everything else (G9).
+ * (G175) and require the POSITIVE CONTROL lines. Skips only on `isSwpcTransportFailure` (the
+ * service) or `isDirectAxiosTransportFailure` (the raw-body probe), both in
+ * `tests/helpers/liveServiceTransport.ts`; rethrows everything else (G9).
  */
-const TRANSPORT = new Set([
-  'SWPC aurora grid request timed out',
-  'SWPC Kp index request timed out',
-  'SWPC space weather scales request timed out',
-  'SWPC watches and warnings request timed out',
-  'Unable to connect to SWPC',
-  'SWPC rate limit reached',
-  'SWPC aurora grid unavailable (server error)',
-  'SWPC Kp index unavailable (server error)',
-  'SWPC space weather scales unavailable (server error)',
-  'SWPC watches and warnings unavailable (server error)'
-]);
-
-function isTransport(err: unknown): boolean {
-  return err instanceof Error && TRANSPORT.has(err.message);
-}
 
 describe('Live NOAA SWPC', () => {
   const swpc = new SwpcService();
@@ -33,7 +23,7 @@ describe('Live NOAA SWPC', () => {
     try {
       grid = await swpc.getAuroraGrid();
     } catch (err) {
-      if (!isTransport(err)) throw err;
+      if (!isSwpcTransportFailure(err)) throw err;
       console.warn(`Live SWPC aurora grid: transport failure, skipped (${(err as Error).message})`);
       return;
     }
@@ -56,7 +46,7 @@ describe('Live NOAA SWPC', () => {
     try {
       rows = await swpc.getKpRows();
     } catch (err) {
-      if (!isTransport(err)) throw err;
+      if (!isSwpcTransportFailure(err)) throw err;
       console.warn(`Live SWPC Kp: transport failure, skipped (${(err as Error).message})`);
       return;
     }
@@ -71,7 +61,7 @@ describe('Live NOAA SWPC', () => {
     try {
       scales = await swpc.getScales();
     } catch (err) {
-      if (!isTransport(err)) throw err;
+      if (!isSwpcTransportFailure(err)) throw err;
       console.warn(`Live SWPC scales: transport failure, skipped (${(err as Error).message})`);
       return;
     }
@@ -85,7 +75,7 @@ describe('Live NOAA SWPC', () => {
     try {
       log = await swpc.getAlerts();
     } catch (err) {
-      if (!isTransport(err)) throw err;
+      if (!isSwpcTransportFailure(err)) throw err;
       console.warn(`Live SWPC alerts: transport failure, skipped (${(err as Error).message})`);
       return;
     }
@@ -95,19 +85,28 @@ describe('Live NOAA SWPC', () => {
     expect(Date.now() - log.newestIssueMs).toBeLessThan(30 * 24 * 60 * 60 * 1000);
     // Completeness (G9): the same raw body, parsed here, must account for every row.
     let bytes = 'n/a';
+    let raw: unknown;
     try {
-      const res = await fetch('https://services.swpc.noaa.gov/products/alerts.json');
-      const buf = await res.arrayBuffer();
-      bytes = `${buf.byteLength} B`;
-      const raw: unknown = JSON.parse(new TextDecoder().decode(buf));
+      const res = await axios.get<ArrayBuffer>('https://services.swpc.noaa.gov/products/alerts.json', {
+        responseType: 'arraybuffer',
+        timeout: 30_000,
+        maxRedirects: 0
+      });
+      bytes = `${res.data.byteLength} B`;
+      raw = JSON.parse(new TextDecoder().decode(res.data));
+    } catch (err) {
+      if (!isDirectAxiosTransportFailure(err)) throw err;
+      const e = err as { response?: { status?: number }; code?: string; message?: string };
+      console.warn(
+        `Live SWPC alerts: raw body unavailable for the count check (${e.response?.status ?? e.code ?? 'no code'}): ${e.message ?? ''}`
+      );
+    }
+    if (raw !== undefined) {
       expect(Array.isArray(raw)).toBe(true);
       const rows = (raw as unknown[]).length;
       const same = parseSwpcAlerts(raw);
       expect(same.messages.length + same.ignored + same.unreadable.length).toBe(rows);
       expect(same.messages.length).toBeGreaterThan(0);
-    } catch (err) {
-      if (!isTransport(err)) throw err;
-      console.warn(`Live SWPC alerts: raw body unavailable for the count check (${(err as Error).message})`);
     }
     console.log(
       `Live SWPC alerts POSITIVE CONTROL: ${bytes}, ${log.messages.length} messages, ${log.ignored} ignored, ${log.unreadable.length} unreadable, newest ${new Date(log.newestIssueMs).toISOString()}`

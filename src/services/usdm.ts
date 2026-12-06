@@ -79,7 +79,7 @@ function toUsdmError(service: UpstreamName, error: unknown): Error {
       if (status >= 300 && status < 400) {
         return new Error(`${label} redirected`);
       }
-      return new Error(`${label} is not available`);
+      return new Error(`${label} returned status ${status}`);
     }
     if (
       error.code === 'ECONNABORTED' ||
@@ -92,7 +92,7 @@ function toUsdmError(service: UpstreamName, error: unknown): Error {
       return new Error(`Unable to connect to ${label}`);
     }
   }
-  return new Error(`${label} is not available`);
+  return new Error(`${label} request failed unexpectedly`);
 }
 
 export class UsdmService {

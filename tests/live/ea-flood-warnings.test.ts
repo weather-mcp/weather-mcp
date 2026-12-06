@@ -3,8 +3,9 @@
  * `npx vitest run --project live tests/live/ea-flood-warnings.test.ts --reporter=verbose --silent=false`
  * (G175: without those flags the console lines below are hidden).
  *
- * G9: a test skips (logs and passes) only on the service's own fixed transport strings or an
- * axios transport code; anything else is rethrown, and every `expect` runs after the try/catch.
+ * G9: a test skips (logs and passes) only on `isEnvironmentAgencyFloodTransportFailure` (the service)
+ * or `isDirectAxiosTransportFailure` (the direct national request), both in
+ * `tests/helpers/liveServiceTransport.ts`; anything else is rethrown, and every `expect` runs after the try/catch.
  * An empty list is a valid answer and is reported, not failed.
  *
  * The national fetch is a "national shape sample": it checks that the whole national list still
@@ -12,29 +13,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import axios from 'axios';
+import {
+  isDirectAxiosTransportFailure,
+  isEnvironmentAgencyFloodTransportFailure
+} from '../helpers/liveServiceTransport.js';
 import { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import { parseEaFloods, inForceFloods, type EaFloodList } from '../../src/utils/eaFloodWarnings.js';
-
-const SERVICE_TRANSPORT_MESSAGES: ReadonlySet<string> = new Set([
-  'Environment Agency flood-monitoring request timed out',
-  'Unable to connect to the Environment Agency flood-monitoring API',
-  'Environment Agency flood-monitoring rate limit exceeded'
-]);
-const SERVICE_SERVER_ERROR = /^Environment Agency flood-monitoring server error \(status 5\d\d\)$/;
-const AXIOS_TRANSPORT_CODES: ReadonlySet<string> = new Set([
-  'ECONNABORTED', 'ETIMEDOUT', 'ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'ERR_CANCELED'
-]);
-
-function isServiceTransportFailure(err: unknown): boolean {
-  return err instanceof Error && (SERVICE_TRANSPORT_MESSAGES.has(err.message) || SERVICE_SERVER_ERROR.test(err.message));
-}
-
-function isAxiosTransportFailure(err: unknown): boolean {
-  const code = (err as { code?: unknown } | null)?.code;
-  const status = (err as { response?: { status?: unknown } } | null)?.response?.status;
-  return (typeof code === 'string' && AXIOS_TRANSPORT_CODES.has(code)) ||
-    (typeof status === 'number' && (status === 429 || status >= 500));
-}
 
 const POINTS: ReadonlyArray<[string, number, number]> = [
   ['London', 51.5074, -0.1278],
@@ -54,7 +38,7 @@ describe('Live Environment Agency flood warnings', () => {
       try {
         list = await service.getFloodWarnings(lat, lon);
       } catch (err) {
-        if (!isServiceTransportFailure(err)) throw err;
+        if (!isEnvironmentAgencyFloodTransportFailure(err)) throw err;
         console.log(`Live EA floods ${name}: skipped, transport failure (${(err as Error).message})`);
       }
       if (list !== undefined) {
@@ -78,8 +62,11 @@ describe('Live Environment Agency flood warnings', () => {
       });
       list = parseEaFloods(response.data);
     } catch (err) {
-      if (!isAxiosTransportFailure(err)) throw err;
-      console.log(`Live EA floods national: skipped, transport failure (${(err as { code?: string }).code ?? 'status'})`);
+      if (!isDirectAxiosTransportFailure(err)) throw err;
+      const e = err as { response?: { status?: number }; code?: string; message?: string };
+      console.log(
+        `Live EA floods national: skipped, transport failure (${e.response?.status ?? e.code ?? 'no code'}): ${e.message ?? ''}`
+      );
     }
     if (list !== undefined) {
       console.log(`Live EA floods national shape sample: ${summarise(list)}`);

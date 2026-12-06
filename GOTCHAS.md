@@ -328,7 +328,13 @@ and `tests/live/international-alerts.test.ts`, and (since 2026-11-30) for
 `metar`, `imagery-composite` and `aviation-weather` under `tests/live/`; `global-wildfire`
 has no catch and classifies the handler's rendered `Error details:` line instead. Their
 classifiers are `tests/helpers/liveServiceTransport.ts`, locked offline by
-`tests/unit/live-service-transport.test.ts`.
+`tests/unit/live-service-transport.test.ts`. Since 2026-12-06 the same helper also covers
+`cpc-outlook`, `snotel`, `space-weather`, `spc-storm-reports`, `usdm` and `ea-flood-warnings`.
+
+A service's catch-all fixed message must not reuse its transport wording (`unreachable`,
+`is not available`): a live classifier keyed on text would skip a client fault as a network flake.
+A test's own direct axios request is classified by `isDirectAxiosTransportFailure`
+(`tests/helpers/liveServiceTransport.ts`).
 
 **Evidence:** 2026-08-23 (`2d564ef`) — the shape being avoided is
 `tests/integration/international-alerts.test.ts:299-325`, which puts its
@@ -360,6 +366,15 @@ The diff review then found two more vacuous passes the first verdict allowed: a 
 as transport (now `refused`, marked at `toFeedError`, `2e7acec`), and an index whose every entry was
 dropped before the document stage. **A definitive refusal and a dropped entry are failures to read,
 not transport and not quiet.**
+Extended 2026-12-06 (live-transport-classifiers, `3a275efb`, `8e0a310c`, `0882d12b`): five garnish
+services' catch-all text had reused `unreachable` or `is not available`, the words their live
+classifiers skipped on. Each now says `request failed unexpectedly`, non-3xx HTTP answers say
+`returned status <N>`, and six live tests classify through the shared helper.
+**Widening a classifier re-opens the fan-out clause** (`8dbfc8aa`, diff-review gemini F-1): adding
+429/5xx to CPC's set let a 503 on the first of the service's four layers skip the test and hide a 404
+on another, because `pointLayers` threw only the first failed layer. A fan-out test throws
+`fanOutFailureToThrow(failures, classifier)` (`tests/helpers/liveServiceTransport.ts`): the first
+refused failure, else the first. When you widen a classifier, grep its live file for a fan-out.
 
 **Status:** active.
 

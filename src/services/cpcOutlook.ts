@@ -116,7 +116,7 @@ export class CpcOutlookService {
         return new Error('Unable to connect to the CPC outlook service');
       }
     }
-    return new Error('CPC outlook unreachable');
+    return new Error('CPC outlook request failed unexpectedly');
   }
 
   /** Log, map and mark a request failure. Shared by the request catch and the spent-budget answer. */

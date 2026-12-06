@@ -228,12 +228,12 @@ describe('SnotelService failures', () => {
   const cases: Array<[string, unknown, string]> = [
     ['oversize', axiosErr('ERR_BAD_RESPONSE', { status: 200, message: 'maxContentLength size of 4194304 exceeded' }), 'SNOTEL response too large'],
     ['3xx', axiosErr(undefined, { status: 302 }), 'SNOTEL redirected'],
-    ['404', axiosErr('ERR_BAD_REQUEST', { status: 404 }), 'SNOTEL is not available'],
-    ['500', axiosErr('ERR_BAD_RESPONSE', { status: 500 }), 'SNOTEL is not available'],
+    ['404', axiosErr('ERR_BAD_REQUEST', { status: 404 }), 'SNOTEL returned status 404'],
+    ['500', axiosErr('ERR_BAD_RESPONSE', { status: 500 }), 'SNOTEL returned status 500'],
     ['ECONNABORTED', axiosErr('ECONNABORTED'), 'SNOTEL request timed out'],
     ['ETIMEDOUT', axiosErr('ETIMEDOUT'), 'SNOTEL request timed out'],
     ['ECONNREFUSED', axiosErr('ECONNREFUSED'), 'Unable to connect to SNOTEL'],
-    ['unknown', axiosErr('EWHATEVER'), 'SNOTEL is not available']
+    ['unknown', axiosErr('EWHATEVER'), 'SNOTEL request failed unexpectedly']
   ];
 
   for (const method of ['stations', 'data'] as const) {

@@ -229,13 +229,13 @@ describe('UsdmService transport failures', () => {
   const cases: Array<[string, unknown, string, string]> = [
     ['oversize', axiosErr('ERR_BAD_RESPONSE', { message: 'maxContentLength size of 65536 exceeded' }), 'response too large', 'ERR_BAD_RESPONSE'],
     ['302', axiosErr('ERR_BAD_REQUEST', { status: 302 }), 'redirected', 'ERR_BAD_REQUEST'],
-    ['500', axiosErr('ERR_BAD_RESPONSE', { status: 500 }), 'is not available', 'ERR_BAD_RESPONSE'],
-    ['404', axiosErr('ERR_BAD_REQUEST', { status: 404 }), 'is not available', 'ERR_BAD_REQUEST'],
+    ['500', axiosErr('ERR_BAD_RESPONSE', { status: 500 }), 'returned status 500', 'ERR_BAD_RESPONSE'],
+    ['404', axiosErr('ERR_BAD_REQUEST', { status: 404 }), 'returned status 404', 'ERR_BAD_REQUEST'],
     ['ECONNABORTED', axiosErr('ECONNABORTED'), 'request timed out', 'ECONNABORTED'],
     ['ETIMEDOUT', axiosErr('ETIMEDOUT'), 'request timed out', 'ETIMEDOUT'],
     ['ERR_CANCELED', axiosErr('ERR_CANCELED'), 'request timed out', 'ERR_CANCELED'],
-    ['unknown code', axiosErr('EWHATEVER'), 'is not available', 'EWHATEVER'],
-    ['non-object', 'boom', 'is not available', undefined as unknown as string]
+    ['unknown code', axiosErr('EWHATEVER'), 'request failed unexpectedly', 'EWHATEVER'],
+    ['non-object', 'boom', 'request failed unexpectedly', undefined as unknown as string]
   ];
   for (const code of CONNECTION_FAILURE_CODES) {
     cases.push([code, axiosErr(code), 'connect', code]);

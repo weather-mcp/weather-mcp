@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import axios from 'axios';
+import {
+  fanOutFailureToThrow,
+  isCpcOutlookTransportFailure,
+  isDirectAxiosTransportFailure
+} from '../helpers/liveServiceTransport.js';
 import { CpcOutlookService } from '../../src/services/cpcOutlook.js';
 import {
   CPC_OUTLOOK_LAYERS,
@@ -12,19 +17,11 @@ import {
 /**
  * Live CPC 6-10 and 8-14 day outlooks (never in `npm test`). Read with
  * `--reporter=verbose --silent=false` (G175) and require the POSITIVE CONTROL lines.
- * Skips only on the service's own fixed transport strings; rethrows everything else (G9).
- * The freshness check is a test-only direct request: a frozen layer answers 200 with a
- * well-formed body, so only the clock tells it apart (G72).
+ * Skips only on the classifiers in `tests/helpers/liveServiceTransport.ts`; rethrows everything else (G9).
+ * The service tests use `isCpcOutlookTransportFailure`. The freshness check is a test-only
+ * direct request (no service mapper), so it uses `isDirectAxiosTransportFailure`: a frozen
+ * layer answers 200 with a well-formed body, so only the clock tells it apart (G72).
  */
-const TRANSPORT = new Set([
-  'CPC outlook request timed out',
-  'Unable to connect to the CPC outlook service',
-  'CPC outlook unreachable'
-]);
-
-function isTransport(err: unknown): boolean {
-  return err instanceof Error && TRANSPORT.has(err.message);
-}
 
 const DAY_MS = 86_400_000;
 const BASE_URL = 'https://mapservices.weather.noaa.gov';
@@ -32,12 +29,25 @@ const BASE_URL = 'https://mapservices.weather.noaa.gov';
 const KANSAS_CITY = { lat: 39.1, lon: -94.58 };
 const LONDON = { lat: 51.5, lon: -0.12 };
 
-/** The point's four layers in order; throws the first failed layer's error. */
+/** The window and variable order the service must answer in. */
+const EXPECTED_ORDER = CPC_OUTLOOK_LAYERS.map((l) => `${l.window} ${l.variable}`);
+
+/**
+ * The point's four layers in order. When any layer failed, it throws the first failure the CPC
+ * classifier refuses, else the first (all transport) failure, so a skippable 503 on one layer
+ * cannot hide a 404 or a shape error on another (G9 fan-out clause). A wrong order throws a plain
+ * Error, which no classifier accepts, so it is rethrown and fails the test (G9).
+ */
 async function pointLayers(service: CpcOutlookService, lat: number, lon: number): Promise<CpcOutlookLayer[]> {
   const results = await service.getOutlook(lat, lon);
-  expect(results.map((r) => `${r.window} ${r.variable}`)).toEqual(
-    CPC_OUTLOOK_LAYERS.map((l) => `${l.window} ${l.variable}`)
-  );
+  const order = results.map((r) => `${r.window} ${r.variable}`);
+  if (order.join('|') !== EXPECTED_ORDER.join('|')) {
+    throw new Error(`CPC outlook layer order changed: ${order.join(' | ')}`);
+  }
+  const failures = results.flatMap((r) => ('error' in r ? [r.error] : []));
+  if (failures.length > 0) {
+    throw fanOutFailureToThrow(failures, isCpcOutlookTransportFailure);
+  }
   return results.map((r) => {
     if ('error' in r) throw r.error;
     return r.layer;
@@ -62,7 +72,7 @@ describe('Live CPC extended outlooks', () => {
       const layers = await pointLayers(service, KANSAS_CITY.lat, KANSAS_CITY.lon);
       CPC_OUTLOOK_LAYERS.forEach((l, i) => answers.push({ key: `${l.window} ${l.variable}`, layer: layers[i] }));
     } catch (err) {
-      if (!isTransport(err)) throw err;
+      if (!isCpcOutlookTransportFailure(err)) throw err;
       console.warn(`Live CPC outlook: transport failure, skipped (${(err as Error).message})`);
       return;
     }
@@ -85,7 +95,7 @@ describe('Live CPC extended outlooks', () => {
     try {
       answers.push(...(await pointLayers(service, LONDON.lat, LONDON.lon)));
     } catch (err) {
-      if (!isTransport(err)) throw err;
+      if (!isCpcOutlookTransportFailure(err)) throw err;
       console.warn(`Live CPC outlook: transport failure, skipped (${(err as Error).message})`);
       return;
     }
@@ -122,10 +132,13 @@ describe('Live CPC extended outlooks', () => {
         }
       }
     } catch (err) {
-      // axios errors with no HTTP answer are transport; a status or a shape error is a finding (G9).
-      const e = err as { isAxiosError?: boolean; response?: unknown; code?: string };
-      if (!(e.isAxiosError === true && e.response === undefined)) throw err;
-      console.warn(`Live CPC outlook freshness: transport failure, skipped (${e.code ?? 'no code'})`);
+      // A timeout, a connection failure, a 429 or a 5xx is transport; any other status, a bad option
+      // or a shape error is a finding (G9).
+      if (!isDirectAxiosTransportFailure(err)) throw err;
+      const e = err as { response?: { status?: number }; code?: string; message?: string };
+      console.warn(
+        `Live CPC outlook freshness: transport failure, skipped (${e.response?.status ?? e.code ?? 'no code'}): ${e.message ?? ''}`
+      );
       return;
     }
     expect(newest).toHaveLength(4);

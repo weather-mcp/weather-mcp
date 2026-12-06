@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.10] - 2026-12-06
+
+`get_space_weather` reads four files from NOAA's Space Weather Prediction Center, and a section whose file could not be read says why and that it is not an all-clear. A file that failed for a reason inside the server, not a timeout, a refused connection or an answer from NOAA, still gave the reason as `unreachable`. That pointed a reader at NOAA or at their own network when neither was at fault.
+
+### Changed
+
+- **A `get_space_weather` section that fails for an unexpected reason no longer says the service was unreachable.** When a SWPC file fails for a reason other than a timeout, a refused connection or an HTTP answer, the section now reads `request failed unexpectedly` where it read `unreachable`, for example `Could not be retrieved (SWPC Kp index request failed unexpectedly) — not an all-clear.` The wording of every answer from the live service is unchanged.
+- **The project's own checks against the live services are stricter.** The live tests for the CPC outlooks, SWPC, SNOTEL, the US Drought Monitor, SPC storm reports and Environment Agency flood warnings now skip only when the service could not be reached or answered with a server error. A fault in the server's own request now fails the test instead of being skipped as a network problem. No answer a tool gives changes: the CPC outlook, snowpack, drought and storm-report sections fail exactly as before.
+
 ## [1.69.9] - 2026-12-05
 
 `get_space_weather` lists the space weather alerts and summaries that NOAA's Space Weather Prediction Center issued in the last 24 hours. SWPC sometimes cancels an alert it sent, for example a proton event alert issued in error. The cancelled alert still listed as an event that had happened, with the cancellation beside it as one more headline, so a reader could take a retracted event for a real one.
@@ -3483,7 +3492,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.10...HEAD
+[1.69.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.9...v1.69.10
 [1.69.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.8...v1.69.9
 [1.69.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.7...v1.69.8
 [1.69.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...v1.69.7

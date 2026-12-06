@@ -12,13 +12,21 @@
 
 import { describe, it, expect } from 'vitest';
 import type { AxiosInstance } from 'axios';
+import axios, { AxiosError } from 'axios';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { NOAAService } from '../../src/services/noaa.js';
 import { AcisService } from '../../src/services/acis.js';
 import { FIRMSService } from '../../src/services/firms.js';
 import { AviationWeatherService } from '../../src/services/aviationWeather.js';
 import { RainViewerService } from '../../src/services/rainviewer.js';
+import { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
+import { CpcOutlookService } from '../../src/services/cpcOutlook.js';
+import { SwpcService } from '../../src/services/swpc.js';
+import { SnotelService } from '../../src/services/snotel.js';
+import { UsdmService } from '../../src/services/usdm.js';
+import { SpcService } from '../../src/services/spc.js';
 import { FIRMS_PRODUCTS } from '../../src/utils/firmsProducts.js';
+import { CONNECTION_FAILURE_CODES } from '../../src/utils/connectionFailure.js';
 import { stubAdapter, type Answer } from '../helpers/stubAdapter.js';
 import {
   isOpenMeteoTransportFailure,
@@ -27,6 +35,14 @@ import {
   isFirmsTransportFailure,
   isAviationWeatherTransportFailure,
   isRainViewerTransportFailure,
+  isEnvironmentAgencyFloodTransportFailure,
+  isCpcOutlookTransportFailure,
+  isSwpcTransportFailure,
+  isSnotelTransportFailure,
+  isUsdmTransportFailure,
+  isSpcTransportFailure,
+  isDirectAxiosTransportFailure,
+  fanOutFailureToThrow,
 } from '../helpers/liveServiceTransport.js';
 
 type Reply = Answer | { rejectWith: string };
@@ -306,6 +322,361 @@ describe('RainViewer rethrows a non-Error rejection unchanged', () => {
   });
 });
 
+// ---- six more services: EA flood warnings, CPC outlooks, SWPC, SNOTEL, USDM, SPC ----
+//
+// Same seam and same controls as above: the real service, `stubAdapter` (or a non-Error
+// rejection) on its private client, a fresh service per row so no cache answers, the exact
+// message and the request count asserted before the classifier is read (G70, G103).
+//
+// 429 is a skip on purpose, in every classifier below: a throttle is "could not be reached"
+// (G9), as it already is for NOAA, Open-Meteo, ACIS, FIRMS, AviationWeather and RainViewer.
+// The contract 4xx (403, 404) is a regression.
+
+/** Install a stub (or a non-Error rejection) on `client`; returns the request counter. */
+function installReply(client: AxiosInstance, reply: Reply): () => number {
+  if ('rejectWith' in reply) {
+    const value = reply.rejectWith;
+    let calls = 0;
+    client.defaults.adapter = () => {
+      calls += 1;
+      return Promise.reject(value);
+    };
+    return () => calls;
+  }
+  const recorded = stubAdapter(client, reply);
+  return () => recorded.length;
+}
+
+async function checkCountedRow(
+  capture: (reply: Reply) => Promise<Captured>,
+  classify: (err: unknown) => boolean,
+  row: Row,
+  requests: number,
+): Promise<void> {
+  const captured = await capture(row.reply);
+  expect(captured.error).toBeInstanceOf(Error);
+  expect((captured.error as Error).message).toBe(row.message);
+  expect(captured.requests).toBe(requests);
+  expect(classify(captured.error)).toBe(row.transport);
+}
+
+const captureEaFloods = (reply: Reply): Promise<Captured> => {
+  const svc = new EnvironmentAgencyService();
+  return drive(privateClient(svc), reply, () => svc.getFloodWarnings(51.5074, -0.1278));
+};
+
+/**
+ * `getOutlook` resolves: four layer results, each `{ layer }` or `{ error }`. Every layer must
+ * fail here, and the first one's error is the one under test. One request per layer.
+ */
+const captureCpcOutlook = async (reply: Reply): Promise<Captured> => {
+  const svc = new CpcOutlookService();
+  const count = installReply(privateClient(svc), reply);
+  const results = await svc.getOutlook(39.1, -94.58);
+  expect(results).toHaveLength(4);
+  expect(results.every((r) => 'error' in r), 'every layer must fail').toBe(true);
+  const first = results[0]!;
+  return { error: 'error' in first ? first.error : undefined, requests: count() };
+};
+
+const CPC_OUTLOOK_REQUESTS = 4;
+
+const captureSwpc =
+  (call: (svc: SwpcService) => Promise<unknown>) =>
+  (reply: Reply): Promise<Captured> => {
+    const svc = new SwpcService();
+    return drive(privateClient(svc), reply, () => call(svc));
+  };
+
+const captureSwpcKp = captureSwpc((svc) => svc.getKpRows());
+const captureSwpcAurora = captureSwpc((svc) => svc.getAuroraGrid());
+const captureSwpcScales = captureSwpc((svc) => svc.getScales());
+const captureSwpcAlerts = captureSwpc((svc) => svc.getAlerts());
+
+const captureSnotelSite = (reply: Reply): Promise<Captured> => {
+  const svc = new SnotelService();
+  return drive(privateClient(svc), reply, () => svc.getSiteData('415:CO:SNTL'));
+};
+
+const captureSnotelStations = (reply: Reply): Promise<Captured> => {
+  const svc = new SnotelService();
+  return drive(privateClient(svc), reply, () => svc.getStations());
+};
+
+const USDM_NOW_MS = Date.UTC(2026, 0, 15, 12);
+
+const captureUsdmRows = (reply: Reply): Promise<Captured> => {
+  const svc = new UsdmService();
+  return drive(privateClient(svc, 'usdmClient'), reply, () => svc.getCountyRows('17031', USDM_NOW_MS));
+};
+
+const captureCensusCounty = (reply: Reply): Promise<Captured> => {
+  const svc = new UsdmService();
+  return drive(privateClient(svc, 'censusClient'), reply, () => svc.getCountyFips(41.8781, -87.6298));
+};
+
+const captureSpcOutlook = (reply: Reply): Promise<Captured> => {
+  const svc = new SpcService();
+  return drive(privateClient(svc), reply, () => svc.getDayOutlook(1));
+};
+
+const captureSpcReports = (reply: Reply): Promise<Captured> => {
+  const svc = new SpcService();
+  return drive(privateClient(svc), reply, () => svc.getStormReports('2025-04-02'));
+};
+
+const NOT_AN_ERROR: Reply = { rejectWith: 'not an error' };
+
+const EA = 'Environment Agency flood-monitoring';
+const EA_UNKNOWN = `Unknown error occurred while contacting the ${EA} API`;
+
+const EA_FLOOD_ROWS: Row[] = [
+  { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: `${EA} request timed out`, transport: true },
+  { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: `${EA} request timed out`, transport: true },
+  { label: 'ENOTFOUND', reply: { code: 'ENOTFOUND' }, message: `Unable to connect to the ${EA} API`, transport: true },
+  { label: 'ECONNREFUSED', reply: { code: 'ECONNREFUSED' }, message: `Unable to connect to the ${EA} API`, transport: true },
+  // EA keeps its legacy two-code connection list (ENOTFOUND, ECONNREFUSED; G138), so ECONNRESET
+  // reaches its catch-all and is a regression here. Moving EA onto isConnectionFailureCode is a
+  // deferred roadmap row; when it lands, this row flips to a skip.
+  { label: 'ECONNRESET (catch-all, legacy two-code list)', reply: { code: 'ECONNRESET' }, message: EA_UNKNOWN, transport: false },
+  { label: '429', reply: { status: 429, data: {} }, message: `${EA} rate limit exceeded`, transport: true },
+  { label: '500', reply: { status: 500, data: {} }, message: `${EA} server error (status 500)`, transport: true },
+  { label: '503', reply: { status: 503, data: {} }, message: `${EA} server error (status 503)`, transport: true },
+  { label: '403 (regression)', reply: { status: 403, data: {} }, message: `${EA} returned status 403`, transport: false },
+  { label: '404 (regression)', reply: { status: 404, data: {} }, message: `${EA} returned status 404`, transport: false },
+  { label: '301 (regression)', reply: { status: 301, data: '' }, message: `${EA} returned status 301`, transport: false },
+  { label: 'ERR_BAD_OPTION (catch-all)', reply: { code: 'ERR_BAD_OPTION' }, message: EA_UNKNOWN, transport: false },
+  { label: 'non-Error rejection (catch-all)', reply: NOT_AN_ERROR, message: EA_UNKNOWN, transport: false },
+];
+
+interface GarnishTexts {
+  timeout: string;
+  connect: string;
+  /** The `<prefix>` of `<prefix> returned status N`, `<prefix> redirected` and the catch-all. */
+  prefix: string;
+  /** False where a 404 is answered before the mapper (SPC storm reports: not-published). */
+  has404Row: boolean;
+}
+
+/** The shared row table of the garnish mappers that T1 gave a status text and a catch-all. */
+function garnishRows(t: GarnishTexts): Row[] {
+  const status = (n: number): string => `${t.prefix} returned status ${n}`;
+  const unexpected = `${t.prefix} request failed unexpectedly`;
+  const rows: Row[] = [
+    { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: t.timeout, transport: true },
+    { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: t.timeout, transport: true },
+    { label: 'ECONNREFUSED', reply: { code: 'ECONNREFUSED' }, message: t.connect, transport: true },
+    { label: 'ECONNRESET', reply: { code: 'ECONNRESET' }, message: t.connect, transport: true },
+    { label: '429', reply: { status: 429, data: '' }, message: status(429), transport: true },
+    { label: '500', reply: { status: 500, data: '' }, message: status(500), transport: true },
+    { label: '503', reply: { status: 503, data: '' }, message: status(503), transport: true },
+    { label: '403 (regression)', reply: { status: 403, data: '' }, message: status(403), transport: false },
+  ];
+  if (t.has404Row) {
+    rows.push({ label: '404 (regression)', reply: { status: 404, data: '' }, message: status(404), transport: false });
+  }
+  rows.push(
+    { label: '301 (regression)', reply: { status: 301, data: '' }, message: `${t.prefix} redirected`, transport: false },
+    { label: 'ERR_BAD_OPTION (catch-all)', reply: { code: 'ERR_BAD_OPTION' }, message: unexpected, transport: false },
+    { label: 'non-Error rejection (catch-all)', reply: NOT_AN_ERROR, message: unexpected, transport: false },
+  );
+  return rows;
+}
+
+const CPC_OUTLOOK_ROWS = garnishRows({
+  timeout: 'CPC outlook request timed out',
+  connect: 'Unable to connect to the CPC outlook service',
+  prefix: 'CPC outlook',
+  has404Row: true,
+});
+
+const SNOTEL_ROWS = garnishRows({
+  timeout: 'SNOTEL request timed out',
+  connect: 'Unable to connect to SNOTEL',
+  prefix: 'SNOTEL',
+  has404Row: true,
+});
+
+const USDM_ROWS = garnishRows({
+  timeout: 'US Drought Monitor request timed out',
+  connect: 'Unable to connect to US Drought Monitor',
+  prefix: 'US Drought Monitor',
+  has404Row: true,
+});
+
+const CENSUS_ROWS = garnishRows({
+  timeout: 'Census county lookup request timed out',
+  connect: 'Unable to connect to Census county lookup',
+  prefix: 'Census county lookup',
+  has404Row: true,
+});
+
+const SPC_OUTLOOK_ROWS = garnishRows({
+  timeout: 'SPC outlook request timed out',
+  connect: 'Unable to connect to the SPC',
+  prefix: 'SPC outlook',
+  has404Row: true,
+});
+
+// A 404 on a report day is not-published, answered before the mapper; 403 is the 4xx row.
+const SPC_REPORTS_ROWS = garnishRows({
+  timeout: 'SPC storm reports request timed out',
+  connect: 'Unable to connect to the SPC',
+  prefix: 'SPC storm reports',
+  has404Row: false,
+});
+
+// SWPC splits 429 and 5xx into fixed texts of its own, so its rows are written out.
+const SWPC_KP_ROWS: Row[] = [
+  { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: 'SWPC Kp index request timed out', transport: true },
+  { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: 'SWPC Kp index request timed out', transport: true },
+  { label: 'ECONNREFUSED', reply: { code: 'ECONNREFUSED' }, message: 'Unable to connect to SWPC', transport: true },
+  { label: 'ECONNRESET', reply: { code: 'ECONNRESET' }, message: 'Unable to connect to SWPC', transport: true },
+  { label: '429', reply: { status: 429, data: '' }, message: 'SWPC rate limit reached', transport: true },
+  { label: '500', reply: { status: 500, data: '' }, message: 'SWPC Kp index unavailable (server error)', transport: true },
+  { label: '503', reply: { status: 503, data: '' }, message: 'SWPC Kp index unavailable (server error)', transport: true },
+  { label: '403 (regression)', reply: { status: 403, data: '' }, message: 'SWPC Kp index returned status 403', transport: false },
+  { label: '404 (regression)', reply: { status: 404, data: '' }, message: 'SWPC Kp index returned status 404', transport: false },
+  { label: '301 (regression)', reply: { status: 301, data: '' }, message: 'SWPC Kp index redirected', transport: false },
+  { label: 'ERR_BAD_OPTION (catch-all)', reply: { code: 'ERR_BAD_OPTION' }, message: 'SWPC Kp index request failed unexpectedly', transport: false },
+  { label: 'non-Error rejection (catch-all)', reply: NOT_AN_ERROR, message: 'SWPC Kp index request failed unexpectedly', transport: false },
+];
+
+/** Timeout and 503 per remaining product, so every product's texts are pinned. */
+const SWPC_PRODUCT_ROWS: Array<[string, (reply: Reply) => Promise<Captured>, Row]> = [
+  ['aurora grid', captureSwpcAurora, { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: 'SWPC aurora grid request timed out', transport: true }],
+  ['aurora grid', captureSwpcAurora, { label: '503', reply: { status: 503, data: '' }, message: 'SWPC aurora grid unavailable (server error)', transport: true }],
+  ['scales', captureSwpcScales, { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: 'SWPC space weather scales request timed out', transport: true }],
+  ['scales', captureSwpcScales, { label: '503', reply: { status: 503, data: '' }, message: 'SWPC space weather scales unavailable (server error)', transport: true }],
+  ['alerts', captureSwpcAlerts, { label: 'ECONNABORTED', reply: { code: 'ECONNABORTED' }, message: 'SWPC watches and warnings request timed out', transport: true }],
+  ['alerts', captureSwpcAlerts, { label: '503', reply: { status: 503, data: '' }, message: 'SWPC watches and warnings unavailable (server error)', transport: true }],
+];
+
+describe('Environment Agency flood warnings transport classifier (real service, stubbed adapter)', () => {
+  it.each(EA_FLOOD_ROWS)('$label', async (row) => {
+    await checkRow(captureEaFloods, isEnvironmentAgencyFloodTransportFailure, row);
+  });
+});
+
+describe('CPC outlook transport classifier (real service, stubbed adapter)', () => {
+  it.each(CPC_OUTLOOK_ROWS)('$label', async (row) => {
+    await checkCountedRow(captureCpcOutlook, isCpcOutlookTransportFailure, row, CPC_OUTLOOK_REQUESTS);
+  });
+});
+
+describe('SWPC transport classifier (real service, stubbed adapter)', () => {
+  it.each(SWPC_KP_ROWS)('Kp index: $label', async (row) => {
+    await checkRow(captureSwpcKp, isSwpcTransportFailure, row);
+  });
+
+  it.each(SWPC_PRODUCT_ROWS)('%s: %#', async (_product, capture, row) => {
+    await checkRow(capture, isSwpcTransportFailure, row);
+  });
+});
+
+describe('SNOTEL transport classifier (real service, stubbed adapter)', () => {
+  it.each(SNOTEL_ROWS)('site data: $label', async (row) => {
+    await checkRow(captureSnotelSite, isSnotelTransportFailure, row);
+  });
+
+  it.each(SNOTEL_ROWS)('station list: $label', async (row) => {
+    await checkRow(captureSnotelStations, isSnotelTransportFailure, row);
+  });
+});
+
+describe('USDM transport classifier (real service, stubbed adapter)', () => {
+  it.each(USDM_ROWS)('county rows: $label', async (row) => {
+    await checkRow(captureUsdmRows, isUsdmTransportFailure, row);
+  });
+
+  it.each(CENSUS_ROWS)('Census county lookup: $label', async (row) => {
+    await checkRow(captureCensusCounty, isUsdmTransportFailure, row);
+  });
+});
+
+describe('SPC transport classifier (real service, stubbed adapter)', () => {
+  it.each(SPC_OUTLOOK_ROWS)('day outlook: $label', async (row) => {
+    await checkRow(captureSpcOutlook, isSpcTransportFailure, row);
+  });
+
+  it.each(SPC_REPORTS_ROWS)('storm reports: $label', async (row) => {
+    await checkRow(captureSpcReports, isSpcTransportFailure, row);
+  });
+});
+
+// ---- the direct-axios classifier (a test's own request, no service mapper) ----
+
+/** A real axios error from a real instance, through axios's own `settle` (G70). */
+async function directAxiosError(reply: Answer): Promise<unknown> {
+  const client = axios.create({ maxRedirects: 0 });
+  const recorded = stubAdapter(client, reply);
+  const error = await client.get('https://example.invalid/x').then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(recorded).toHaveLength(1);
+  expect(error).toBeInstanceOf(AxiosError);
+  return error;
+}
+
+const DIRECT_TIMEOUT_CODES = ['ECONNABORTED', 'ETIMEDOUT', 'ERR_CANCELED'];
+
+describe('direct-axios transport classifier', () => {
+  it.each([...DIRECT_TIMEOUT_CODES, ...CONNECTION_FAILURE_CODES])('code %s is transport', async (code) => {
+    const error = await directAxiosError({ code });
+    expect((error as AxiosError).code).toBe(code);
+    expect(isDirectAxiosTransportFailure(error)).toBe(true);
+  });
+
+  it('covers every code in CONNECTION_FAILURE_CODES (G138: the copy must not drift)', () => {
+    expect(CONNECTION_FAILURE_CODES.size).toBeGreaterThan(0);
+    for (const code of CONNECTION_FAILURE_CODES) {
+      expect(isDirectAxiosTransportFailure(new AxiosError('x', code)), code).toBe(true);
+    }
+  });
+
+  it('ERR_BAD_OPTION is a regression', async () => {
+    const error = await directAxiosError({ code: 'ERR_BAD_OPTION' });
+    expect(isDirectAxiosTransportFailure(error)).toBe(false);
+  });
+
+  it('an axios error with no code is a regression', () => {
+    const error = new AxiosError('no code');
+    expect(error.code).toBeUndefined();
+    expect(isDirectAxiosTransportFailure(error)).toBe(false);
+  });
+
+  it.each([
+    ['a plain Error with a transport code', Object.assign(new Error('connect ECONNRESET'), { code: 'ECONNRESET' })],
+    ['a plain object with isAxiosError and a code', { isAxiosError: 'true', code: 'ECONNRESET' }],
+    ['a bare string', 'ECONNRESET'],
+    ['undefined', undefined],
+    ['null', null],
+  ])('a non-axios value is refused: %s', (_label, value) => {
+    expect(isDirectAxiosTransportFailure(value)).toBe(false);
+  });
+
+  it.each([429, 500, 503])('response %i is transport', async (status) => {
+    const error = await directAxiosError({ status, data: '' });
+    expect((error as AxiosError).response?.status).toBe(status);
+    expect(isDirectAxiosTransportFailure(error)).toBe(true);
+  });
+
+  it.each([301, 400, 403, 404, 499, 600])('response %i is a regression', async (status) => {
+    const error = await directAxiosError({ status, data: '' });
+    expect((error as AxiosError).response?.status).toBe(status);
+    expect(isDirectAxiosTransportFailure(error)).toBe(false);
+  });
+
+  it('a response wins over a transport code: 400 with ECONNRESET is a regression', async () => {
+    const answered = (await directAxiosError({ status: 400, data: '' })) as AxiosError;
+    const mixed = new AxiosError('mixed', 'ECONNRESET', answered.config, answered.request, answered.response);
+    expect(mixed.response?.status).toBe(400);
+    expect(mixed.code).toBe('ECONNRESET');
+    expect(isDirectAxiosTransportFailure(mixed)).toBe(false);
+  });
+});
+
 const CLASSIFIERS: Array<[string, (err: unknown) => boolean]> = [
   ['Open-Meteo', isOpenMeteoTransportFailure],
   ['NOAA', isNoaaTransportFailure],
@@ -313,6 +684,12 @@ const CLASSIFIERS: Array<[string, (err: unknown) => boolean]> = [
   ['FIRMS', isFirmsTransportFailure],
   ['AviationWeather', isAviationWeatherTransportFailure],
   ['RainViewer', isRainViewerTransportFailure],
+  ['EA floods', isEnvironmentAgencyFloodTransportFailure],
+  ['CPC outlook', isCpcOutlookTransportFailure],
+  ['SWPC', isSwpcTransportFailure],
+  ['SNOTEL', isSnotelTransportFailure],
+  ['USDM', isUsdmTransportFailure],
+  ['SPC', isSpcTransportFailure],
 ];
 
 describe('classifiers refuse what is not a service transport error', () => {
@@ -357,6 +734,36 @@ describe('classifiers refuse what is not a service transport error', () => {
       ['FIRMS', FIRMS_ROWS.filter((r) => r.transport).map((r) => captureFirms(r.reply))],
       ['AviationWeather', AVIATION_ROWS.filter((r) => r.transport).map((r) => captureAviation(r.reply))],
       ['RainViewer', RAINVIEWER_ROWS.filter((r) => r.transport).map((r) => captureRainViewer(r.reply))],
+      ['EA floods', EA_FLOOD_ROWS.filter((r) => r.transport).map((r) => captureEaFloods(r.reply))],
+      ['CPC outlook', CPC_OUTLOOK_ROWS.filter((r) => r.transport).map((r) => captureCpcOutlook(r.reply))],
+      [
+        'SWPC',
+        [
+          ...SWPC_KP_ROWS.filter((r) => r.transport).map((r) => captureSwpcKp(r.reply)),
+          ...SWPC_PRODUCT_ROWS.map(([, capture, r]) => capture(r.reply)),
+        ],
+      ],
+      [
+        'SNOTEL',
+        [
+          ...SNOTEL_ROWS.filter((r) => r.transport).map((r) => captureSnotelSite(r.reply)),
+          ...SNOTEL_ROWS.filter((r) => r.transport).map((r) => captureSnotelStations(r.reply)),
+        ],
+      ],
+      [
+        'USDM',
+        [
+          ...USDM_ROWS.filter((r) => r.transport).map((r) => captureUsdmRows(r.reply)),
+          ...CENSUS_ROWS.filter((r) => r.transport).map((r) => captureCensusCounty(r.reply)),
+        ],
+      ],
+      [
+        'SPC',
+        [
+          ...SPC_OUTLOOK_ROWS.filter((r) => r.transport).map((r) => captureSpcOutlook(r.reply)),
+          ...SPC_REPORTS_ROWS.filter((r) => r.transport).map((r) => captureSpcReports(r.reply)),
+        ],
+      ],
     ];
     for (const [owner, pending] of groups) {
       const captured = await Promise.all(pending);
@@ -399,5 +806,83 @@ describe('classifiers refuse what is not a service transport error', () => {
     expect(
       isAviationWeatherTransportFailure(new Error('AviationWeather API request failed with status 429 ')),
     ).toBe(false);
+  });
+});
+
+describe('exact match only: the six newer classifiers', () => {
+  it.each([
+    ['EA: transport text plus a suffix', `${EA} request timed out.`, isEnvironmentAgencyFloodTransportFailure],
+    ['EA: status 600 is not a server error', `${EA} server error (status 600)`, isEnvironmentAgencyFloodTransportFailure],
+    ['EA: status 499 is not a server error', `${EA} server error (status 499)`, isEnvironmentAgencyFloodTransportFailure],
+    ['CPC: transport text plus a suffix', 'CPC outlook returned status 503 (retry 2)', isCpcOutlookTransportFailure],
+    ['CPC: case folded', 'cpc outlook request timed out', isCpcOutlookTransportFailure],
+    ['CPC: status 600 is not a server error', 'CPC outlook returned status 600', isCpcOutlookTransportFailure],
+    ['CPC: status 499 is not a server error', 'CPC outlook returned status 499', isCpcOutlookTransportFailure],
+    ['CPC: the catch-all is not transport', 'CPC outlook request failed unexpectedly', isCpcOutlookTransportFailure],
+    ['SWPC: padded', ' SWPC rate limit reached', isSwpcTransportFailure],
+    ['SWPC: case folded', 'swpc kp index request timed out', isSwpcTransportFailure],
+    ['SWPC: an unknown product', 'SWPC solar wind request timed out', isSwpcTransportFailure],
+    ['SNOTEL: transport text plus a suffix', 'SNOTEL returned status 429 ', isSnotelTransportFailure],
+    ['SNOTEL: case folded', 'snotel request timed out', isSnotelTransportFailure],
+    ['SNOTEL: status 600 is not a server error', 'SNOTEL returned status 600', isSnotelTransportFailure],
+    ['SNOTEL: status 499 is not a server error', 'SNOTEL returned status 499', isSnotelTransportFailure],
+    ['SNOTEL: the pre-T1 catch-all is not transport', 'SNOTEL is not available', isSnotelTransportFailure],
+    ['USDM: transport text plus a suffix', 'US Drought Monitor returned status 500!', isUsdmTransportFailure],
+    ['USDM: case folded', 'census county lookup request timed out', isUsdmTransportFailure],
+    ['USDM: status 600 is not a server error', 'US Drought Monitor returned status 600', isUsdmTransportFailure],
+    ['USDM: status 499 is not a server error', 'Census county lookup returned status 499', isUsdmTransportFailure],
+    ['USDM: an unknown label', 'US Drought returned status 503', isUsdmTransportFailure],
+    ['SPC: transport text plus a suffix', 'SPC outlook returned status 503.', isSpcTransportFailure],
+    ['SPC: case folded', 'unable to connect to the spc', isSpcTransportFailure],
+    ['SPC: status 600 is not a server error', 'SPC storm reports returned status 600', isSpcTransportFailure],
+    ['SPC: status 499 is not a server error', 'SPC outlook returned status 499', isSpcTransportFailure],
+    ['SPC: an unknown product', 'SPC watches returned status 503', isSpcTransportFailure],
+  ])('%s', (_label, message, classify) => {
+    expect(classify(new Error(message))).toBe(false);
+  });
+
+  it.each([
+    ['EA', `${EA} server error (status 599)`, isEnvironmentAgencyFloodTransportFailure],
+    ['CPC', 'CPC outlook returned status 599', isCpcOutlookTransportFailure],
+    ['SNOTEL', 'SNOTEL returned status 599', isSnotelTransportFailure],
+    ['USDM', 'Census county lookup returned status 599', isUsdmTransportFailure],
+    ['SPC', 'SPC storm reports returned status 599', isSpcTransportFailure],
+  ])('%s: the pattern itself still matches 599 (non-vacuity)', (_label, message, classify) => {
+    expect(classify(new Error(message))).toBe(true);
+  });
+});
+
+// G9 fan-out clause: a test over a fan-out (CPC's four layers) classifies every rejection, so a
+// skippable failure on one layer cannot hide a contract failure on another.
+describe('fanOutFailureToThrow: every rejection of a fan-out is classified', () => {
+  const transport503 = new Error('CPC outlook returned status 503');
+  const timedOut = new Error('CPC outlook request timed out');
+  const contract404 = new Error('CPC outlook returned status 404');
+  const shape = new Error('Malformed CPC outlook response');
+
+  it('returns undefined when nothing failed', () => {
+    expect(fanOutFailureToThrow([], isCpcOutlookTransportFailure)).toBeUndefined();
+  });
+
+  it('a transport failure on the first layer does not hide a 404 on a later one', () => {
+    expect(fanOutFailureToThrow([transport503, contract404], isCpcOutlookTransportFailure)).toBe(contract404);
+  });
+
+  it('a transport failure on the first layer does not hide a shape error on a later one', () => {
+    expect(fanOutFailureToThrow([timedOut, transport503, shape], isCpcOutlookTransportFailure)).toBe(shape);
+  });
+
+  it('the first refused failure wins when several are refused', () => {
+    expect(fanOutFailureToThrow([shape, contract404], isCpcOutlookTransportFailure)).toBe(shape);
+  });
+
+  it('when every failure is transport, the first is returned (and the caller skips on it)', () => {
+    const picked = fanOutFailureToThrow([timedOut, transport503], isCpcOutlookTransportFailure);
+    expect(picked).toBe(timedOut);
+    expect(isCpcOutlookTransportFailure(picked)).toBe(true);
+  });
+
+  it('a non-Error rejection is refused, so it is the one returned', () => {
+    expect(fanOutFailureToThrow([transport503, 'not an error'], isCpcOutlookTransportFailure)).toBe('not an error');
   });
 });

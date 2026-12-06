@@ -332,7 +332,8 @@ describe('CpcOutlookService failures', () => {
     [axiosErr('ECONNABORTED'), 'CPC outlook request timed out'],
     [axiosErr('ETIMEDOUT'), 'CPC outlook request timed out'],
     [axiosErr('ECONNREFUSED'), 'Unable to connect to the CPC outlook service'],
-    [axiosErr(undefined), 'CPC outlook unreachable']
+    [axiosErr(undefined), 'CPC outlook request failed unexpectedly'],
+    [axiosErr('ERR_BAD_OPTION'), 'CPC outlook request failed unexpectedly']
   ])('maps a request failure to fixed text, once, never retried (%#)', async (err, text) => {
     const h = harness(only610T(() => Promise.reject(err)));
     const results = await h.service.getOutlook(40, -100);
