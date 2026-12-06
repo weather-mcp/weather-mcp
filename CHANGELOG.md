@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_space_weather` lists the space weather alerts and summaries that NOAA's Space Weather Prediction Center issued in the last 24 hours. SWPC sometimes cancels an alert it sent, for example a proton event alert issued in error. The cancelled alert still listed as an event that had happened, with the cancellation beside it as one more headline, so a reader could take a retracted event for a real one.
+
 ### Fixed
 
-- **A cancelled SWPC alert no longer lists as having happened.** In `get_space_weather`, an alert or summary that SWPC retracted, for example a proton event it cancelled, used to list under "Alerts and summaries, last 24 hours" beside its own cancellation. The retracted message is now left out, and the cancellation lists as "Cancelled: …". A cancellation with no readable serial number lists as an ordinary message and removes nothing.
+- **A cancelled SWPC alert or summary is no longer listed as having happened.** When SWPC cancels an alert or summary and names it by serial number, the cancelled message is left out of "Alerts and summaries, last 24 hours". The cancellation stays in the list as `Cancelled:` followed by the event it retracts, so a reader who saw the alert earlier can see that it was withdrawn. A cancellation that names no serial number is listed as SWPC sent it and removes nothing: the server does not guess which alert it means from the headline. Watches and warnings already handled cancellations and are unchanged.
 
 ## [1.69.8] - 2026-12-05
 
