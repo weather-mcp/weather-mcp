@@ -152,6 +152,10 @@ describe('NominatimService.reverseCountry — malformed country code', () => {
 
   it.each([
     ['a JSON null body', null],
+    ['a boolean false body', false],
+    ['a number 0 body', 0],
+    ['a string body', 'gb'],
+    ['an array body', ['gb']],
     ['an array address', { address: [] }],
     ['a string address', { address: 'GB' }],
     ['a boolean address', { address: false }]
@@ -161,6 +165,17 @@ describe('NominatimService.reverseCountry — malformed country code', () => {
 
     await expectMalformed(service.reverseCountry(LAT, LON));
     await expectMalformed(service.reverseCountry(LAT, LON));
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('4c: a malformed body is not cached, so a later valid answer resolves', async () => {
+    mockGet
+      .mockImplementationOnce(() => jsonResponse(false))
+      .mockImplementationOnce(() => jsonResponse({ address: { country_code: 'gb' } }));
+    const service = makeService();
+
+    await expectMalformed(service.reverseCountry(LAT, LON));
+    expect(await service.reverseCountry(LAT, LON)).toBe('gb');
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 

@@ -90,14 +90,14 @@ function describeValueType(value: unknown): string {
  * - `error` truthy, `address` missing or null, or `country_code` undefined, null or `''`:
  *   no country (`null`), a result.
  * - a `country_code` string that trims and lowercases to two letters: that code.
- * - a null or undefined body, a present `address` that is not a non-array object, or any other
+ * - a body that is not a non-array object (null, undefined, a boolean, a number, a string, an
+ *   array), a present `address` that is not a non-array object, or any other
  *   `country_code` (wrong length, digits, whitespace only, a number, an object, a boolean):
  *   malformed. One fixed warn with the value's type only (never the value, never the point),
- *   then a fixed `ServiceUnavailableError`. A whole-body string or array has no `address` and
- *   reads as no country, as before.
+ *   then a fixed `ServiceUnavailableError`.
  */
 function classifyReverseAnswer(body: unknown): string | null {
-  if (body === null || body === undefined) {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     logger.warn('Nominatim reverse answer has a malformed body', {
       service: 'Nominatim',
       valueType: describeValueType(body),
@@ -350,7 +350,8 @@ export class NominatimService {
    *   point has no resolvable country (e.g. open ocean). Both are cached.
    * @throws ServiceUnavailableError with a fixed message when the answer is present but
    *   unreadable (a country code that is not two letters, a non-string code, a non-object
-   *   `address`, or a null body). That answer is not cached, so the next call asks again.
+   *   `address`, or a body that is not a non-array object). That answer is not cached, so the
+   *   next call asks again.
    */
   async reverseCountry(
     latitude: number,
