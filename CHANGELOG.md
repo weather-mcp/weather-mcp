@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.18] - 2026-12-06
+
+`get_alerts`, `get_wildfire_info`, `get_river_conditions` and `get_weather_summary` ask OpenStreetMap which country a point is in. The server took the country code in the answer as given and kept it until restart. An answer it could not read, such as `usa` in place of `us`, was routed as an unknown country: at Seattle, alerts read "not yet available for USA" and wildfires came from the satellite source. An unreadable answer is now treated as a failed lookup, and the server asks again on the next request.
+
+### Fixed
+
+- **An unreadable country code from the country lookup is no longer remembered.** For a request by coordinates, `get_alerts`, `get_wildfire_info`, `get_river_conditions` and `get_weather_summary` ask OpenStreetMap which country the point is in. The server now accepts only a two-letter country code, trimmed and in any case, so `" US "` reads as the United States. Any other answer, such as `usa`, a number, or an address it cannot read, counts as a failed lookup. The tool then answers as it does when the lookup is down, and the server asks again on the next request. Before, such an answer was kept until the server restarted. It could send a US point to the satellite wildfire source, and an unreadable address at Toronto gave a US "No active wildfires found" all-clear. No live answer in these shapes has been seen. When the lookup returns a normal code, or no country at all, answers are unchanged.
+
 ## [1.69.17] - 2026-12-06
 
 `get_wildfire_info` and `get_river_conditions` ask OpenStreetMap which country a point is in, and pick the wildfire or river authority from the answer. When that lookup failed, the server fell back to rough boxes drawn around the United States. Those boxes also hold Toronto, Montreal, Vancouver and Tijuana. At such a point the US authority found nothing, because it does not cover the point, and the empty answer was shown as an all-clear. An empty answer now says that coverage could not be confirmed.
@@ -3548,7 +3556,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.18...HEAD
+[1.69.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...v1.69.18
 [1.69.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...v1.69.17
 [1.69.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.15...v1.69.16
 [1.69.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...v1.69.15

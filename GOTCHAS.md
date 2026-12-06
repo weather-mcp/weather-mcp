@@ -9404,6 +9404,34 @@ in `src/` that sets `processEntities: true`. Related: [G3], [G116].
 
 ---
 
+## G229 — Moving an input onto an existing failure path inherits that path's own wrong answers
+
+**Trigger:** a change turns a class of upstream answer that used to produce a value (or an empty result) into a
+thrown failure, so every consumer now takes its existing "lookup failed" fallback for it.
+
+**Rule:** read the fallback's rendered output, through `dist/`, at a point on each edge of the fallback's own
+predicate (a bounding box that is wider than the jurisdiction), for every consumer, before claiming the new input
+"takes the existing fallback". Trace the failure flag through each provider return and any composite tool: a
+reader-facing note may render on one route and not another. Record any wrong answer the fallback gives as its own
+finding, since it is reached today by real failures (timeouts, rate limits) too.
+
+**Why:** the fallback was judged for rare outages, not as the normal route for a new class of input. The
+`isInUS` box contains southern Canada, so a failed country lookup at Toronto answers wildfire from NIFC with "✅
+No active wildfires … currently clear" and rivers from NWPS with "No river gauges found" and no coverage note.
+Unit tests of the classifier and a byte-identical live run both pass over it.
+
+**Verify:** a stubbed failing lookup (a loopback `/reverse` via `NODE_OPTIONS=--import`, G226) at a box-edge point
+outside the jurisdiction, every consumer tool, base and branch.
+
+**Evidence:** 2026-12-06, reverse-country-normalised T2 (`512e3679`): a stubbed `usa` and a stubbed 629 rendered
+the same NIFC all-clear at Toronto on both builds; base had sent `usa` to FIRMS. Roadmap row 238. Review
+candidate from codex (plan review): the lookup-failure flag reaches only the render paths that receive it
+(`alertsHandler.ts:222-224`, `wildfireHandler.ts:326-328`, `riverConditionsHandler.ts:536-550`).
+
+**Status:** active. The Toronto all-clear itself was closed by row 238 (v1.69.17): an empty NIFC / NWPS answer after a
+failed lookup inside the box now says coverage could not be confirmed. The rule stands for the next fallback.
+Lint candidate: no. Related: [G53], [G226], [G19], [G46].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

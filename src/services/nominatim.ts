@@ -51,6 +51,12 @@ const NOMINATIM_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 /** The fixed user-facing sentence of an oversize Nominatim answer. */
 const NOMINATIM_TOO_LARGE_MESSAGE = 'Nominatim response too large';
 
+/** The fixed user-facing sentence of a `/reverse` answer whose country code this server cannot read. */
+const NOMINATIM_MALFORMED_COUNTRY_MESSAGE = 'Nominatim returned a country code this server cannot read.';
+
+/** A well-formed country code once trimmed and lowercased: ISO 3166-1 alpha-2. */
+const COUNTRY_CODE_PATTERN = /^[a-z]{2}$/;
+
 const NOMINATIM_HELP_LINKS = [
   'https://nominatim.org/release-docs/latest/api/Search/',
   'https://wiki.openstreetmap.org/wiki/Nominatim'
@@ -69,6 +75,73 @@ export type QueueWaitObserver = (waitMs: number) => void;
  * with code `ECONNABORTED` and no response).
  */
 type NominatimFailure = Error & Pick<AxiosError, 'code' | 'response'>;
+
+/** A value's kind for the malformed-answer warn: never the value itself. */
+function describeValueType(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+}
+
+/**
+ * Classify a fulfilled `/reverse` body, read as `unknown` (G197: the interceptor sanitizes
+ * failures only, so a 200 reaches here with whatever types the upstream sent).
+ *
+ * - `error` truthy, `address` missing or null, or `country_code` undefined, null or `''`:
+ *   no country (`null`), a result.
+ * - a `country_code` string that trims and lowercases to two letters: that code.
+ * - a body that is not a non-array object (null, undefined, a boolean, a number, a string, an
+ *   array), a present `address` that is not a non-array object, or any other
+ *   `country_code` (wrong length, digits, whitespace only, a number, an object, a boolean):
+ *   malformed. One fixed warn with the value's type only (never the value, never the point),
+ *   then a fixed `ServiceUnavailableError`.
+ */
+function classifyReverseAnswer(body: unknown): string | null {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    logger.warn('Nominatim reverse answer has a malformed body', {
+      service: 'Nominatim',
+      valueType: describeValueType(body),
+      securityEvent: true
+    });
+    throw new ServiceUnavailableError('Nominatim', NOMINATIM_MALFORMED_COUNTRY_MESSAGE);
+  }
+
+  const record = body as { error?: unknown; address?: unknown };
+  if (record.error) {
+    return null;
+  }
+
+  const address = record.address;
+  if (address === undefined || address === null) {
+    return null;
+  }
+  if (typeof address !== 'object' || Array.isArray(address)) {
+    logger.warn('Nominatim reverse answer has a malformed address', {
+      service: 'Nominatim',
+      valueType: describeValueType(address),
+      securityEvent: true
+    });
+    throw new ServiceUnavailableError('Nominatim', NOMINATIM_MALFORMED_COUNTRY_MESSAGE);
+  }
+
+  const raw = (address as { country_code?: unknown }).country_code;
+  if (raw === undefined || raw === null || raw === '') {
+    return null;
+  }
+  if (typeof raw === 'string') {
+    const code = raw.trim().toLowerCase();
+    if (COUNTRY_CODE_PATTERN.test(code)) {
+      return code;
+    }
+  }
+
+  logger.warn('Nominatim reverse answer has a malformed country code', {
+    service: 'Nominatim',
+    valueType: typeof raw,
+    securityEvent: true
+  });
+  throw new ServiceUnavailableError('Nominatim', NOMINATIM_MALFORMED_COUNTRY_MESSAGE);
+}
 
 export interface NominatimServiceConfig {
   baseURL?: string;
@@ -273,8 +346,12 @@ export class NominatimService {
    * @param onQueueWait - Optional observer of this lookup's rate-limit queue wait; see
    *   `QueueWaitObserver`. A caller that joins another caller's in-flight pull for the
    *   same point has its observer dropped.
-   * @returns Lowercased ISO 3166-1 alpha-2 country code, or `null` if the
-   *   point has no resolvable country (e.g. open ocean).
+   * @returns Lowercased ISO 3166-1 alpha-2 country code (trimmed), or `null` if the
+   *   point has no resolvable country (e.g. open ocean). Both are cached.
+   * @throws ServiceUnavailableError with a fixed message when the answer is present but
+   *   unreadable (a country code that is not two letters, a non-string code, a non-object
+   *   `address`, or a body that is not a non-array object). That answer is not cached, so the
+   *   next call asks again.
    */
   async reverseCountry(
     latitude: number,
@@ -343,12 +420,9 @@ export class NominatimService {
 
     logger.info('Nominatim reverse geocoding request', redactCoordinatesForLogging(latitude, longitude));
     const response = await this.client.get<NominatimReverseResponse>('/reverse', { params });
-    const data = response.data;
 
-    const countryCode: string | null =
-      !data.error && data.address?.country_code
-        ? data.address.country_code.toLowerCase()
-        : null;
+    // Synchronous, before the cache write: a malformed answer throws here and is never cached (G7).
+    const countryCode = classifyReverseAnswer(response.data as unknown);
 
     if (CacheConfig.enabled) {
       this.cache.set(cacheKey, countryCode, CacheConfig.ttl.reverseCountry);
