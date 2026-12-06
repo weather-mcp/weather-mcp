@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Lookup errors no longer repeat the place name.** When every location-lookup service fails, the error no longer copies the place name you typed. A long or multi-line name no longer lands in the error, and a name that contains a network word such as `ETIMEDOUT` is no longer reworded there. The rest of the error is unchanged.
+
 ## [1.69.15] - 2026-12-06
 
 `get_alerts` in Japan reads the warning bulletins of the Japan Meteorological Agency (JMA). XML lets a publisher write any character as a number, such as `&#x8B66;` for 警. The server left those numbers as they were. A warning name written that way showed as code and lost its English gloss, and a lifted warning written that way was shown as still in force. JMA writes its text directly today, so no live answer has been affected.
