@@ -225,6 +225,21 @@ describe('NOAA cancellation sort (G13)', () => {
   });
 });
 
+describe('NOAA severity lookup reads own keys only (G117)', () => {
+  it('a severity of "constructor" sorts as Unknown, after Severe and Minor live alerts', async () => {
+    const severe = relabel(JEFFERSON_CANCEL, 'Alert');
+    const minor = relabel(SCA_UPDATE, 'Alert');
+    const odd = relabel(GALE_ALERT, 'Alert');
+    odd.properties.severity = 'constructor';
+    const text = await render([minor, odd, severe]);
+    expect(eventLines(text)).toEqual([
+      '🟠 **High Wind Watch**',
+      '🔵 **Small Craft Advisory**',
+      '⚪ **Gale Warning**',
+    ]);
+  });
+});
+
 describe('NOAA update block', () => {
   for (const detail of DETAILS) {
     it(`an update carries " (update)" and its usual marker, nothing else changed, at ${detail}`, async () => {

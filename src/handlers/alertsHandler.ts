@@ -369,7 +369,10 @@ async function handleNoaaAlerts(
       alert,
       label: labels[index],
       cancelled: labels[index] === 'cancel' ? 1 : 0,
-      severityValue: severityOrder[alert.properties.severity as SeverityLevel] ?? 4
+      // Own keys only (G117): a severity of "constructor" would read Object.prototype and sort as NaN.
+      severityValue: typeof alert.properties.severity === 'string' && Object.hasOwn(severityOrder, alert.properties.severity)
+        ? severityOrder[alert.properties.severity as SeverityLevel]
+        : 4
     }));
 
     const sortedAlerts = alertsWithSeverity
