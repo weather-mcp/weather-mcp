@@ -11,10 +11,12 @@
  *     `src/services/gibs.ts` carry their own (Level7 for GOES GeoColor, Level6
  *     for Himawari-9), and neither applies here — a wrong matrix set
  *     returns HTTP 400 `InvalidParameterValue TILEMATRIXSET` (verified
- *     live). `OSM_Land_Water_Map` uses `GoogleMapsCompatible_Level9`;
- *     `Reference_Features_15m` uses `GoogleMapsCompatible_Level13`. Each
- *     layer therefore carries its own matrix set constant below rather than
- *     sharing one.
+ *     live). `OSM_Land_Water_Map` and `Reference_Features` both use
+ *     `GoogleMapsCompatible_Level9`, which serves z <= 9. The radar outline tile
+ *     zoom is 7 and the satellite one is 5, so Level9 covers every zoom used
+ *     (verified live 2026-12-06: z3-z9 draw, z10 answers 400). `Reference_Features_15m`
+ *     serves 334-byte transparent tiles and is not used. Each layer still carries
+ *     its own matrix set constant below rather than sharing one.
  *   - **WMTS REST path order is `{z}/{row=y}/{col=x}`** — y before x — same
  *     convention as `gibs.ts`.
  *   - Output is a window **centered on the requested coordinates**, not a
@@ -62,6 +64,7 @@ import {
   cropTo,
   flattenOpaque,
   blendOnto,
+  hasVisiblePixels,
   encodePng,
   planTileWindow,
   assertTileHeader,
@@ -97,8 +100,8 @@ export const BASE_LAYER: GibsLayer = {
  * returns 400, which must never silently render a map without its outlines.
  */
 export const FEATURES_LAYER: GibsLayer = {
-  name: 'Reference_Features_15m',
-  matrixSet: 'GoogleMapsCompatible_Level13',
+  name: 'Reference_Features',
+  matrixSet: 'GoogleMapsCompatible_Level9',
   optional: true,
 };
 
@@ -211,10 +214,14 @@ function droppableOutlineCause(error: unknown, layerName: string): OutlineDropCa
 /**
  * A base-map window. `outlinesDropped` and `outlineDropCause` are present only when the outline
  * layer was dropped; the flag is kept beside the cause for callers that read only the flag.
+ * `outlinesNotInView` is present only when the outline layer was fetched and has no pixel with
+ * alpha > 0 inside the cropped window, so the map draws no outline (G53); it is never present
+ * with `outlinesDropped`.
  */
 export type BaseWindow = PNG & {
   readonly outlinesDropped?: true;
   readonly outlineDropCause?: OutlineDropCause;
+  readonly outlinesNotInView?: true;
 };
 
 /**
@@ -222,12 +229,15 @@ export type BaseWindow = PNG & {
  * of the two keys says why: `outlineDropCause` for an upstream failure (render without outlines),
  * `outlineError` for any other failure (the fixed-text `Error`; the caller decides whether to
  * fail, after testing coverage). Neither key is present when `features` is an image.
+ * `outlinesNotInView` is present only when `features` is an image with no pixel whose alpha is
+ * above 0 (the outline layer drew nothing in this window, G53); never with the other two keys.
  */
 export interface SatelliteWindow {
   readonly satellite: PNG;
   readonly features: PNG | null;
   readonly outlineDropCause?: OutlineDropCause;
   readonly outlineError?: Error;
+  readonly outlinesNotInView?: true;
 }
 
 type OutlineWindow = { features: PNG } | { features: null; cause: OutlineDropCause };
@@ -347,6 +357,10 @@ export class BasemapService {
    * upstream (5xx, timeout, connection): then the whole overlay is dropped and the
    * base map is returned tagged `outlinesDropped` with its `outlineDropCause`. No
    * log line here: the handler logs the drop once the composite is served.
+   *
+   * When the outline layer was fetched but draws no pixel inside the cropped window (open
+   * ocean, a polar row of 404 blank tiles), the result is tagged `outlinesNotInView`. The test
+   * reads the crop, not the assembled tiles: a stroke outside the window draws nothing on the map.
    */
   async getBaseWindow(z: number, gx0: number, gy0: number, size: number): Promise<BaseWindow> {
     const tileZ = z + 1;
@@ -362,9 +376,12 @@ export class BasemapService {
       const cropped = cropTo(base, window.offsetX, window.offsetY, size, size);
       return Object.assign(cropped, { outlinesDropped: true as const, outlineDropCause: outline.cause });
     }
+    // Test before blending (blendOnto mutates only the base); the returned pixels are unchanged.
+    const outlinesInView = hasVisiblePixels(cropTo(outline.features, window.offsetX, window.offsetY, size, size));
     blendOnto(base, outline.features);
 
-    return cropTo(base, window.offsetX, window.offsetY, size, size);
+    const cropped = cropTo(base, window.offsetX, window.offsetY, size, size);
+    return outlinesInView ? cropped : Object.assign(cropped, { outlinesNotInView: true as const });
   }
 
   /**
@@ -409,7 +426,9 @@ export class BasemapService {
    * the radar drop rule (`fetchOutlineWindow`): an upstream failure gives
    * `features: null` with `outlineDropCause`; any other outline failure gives
    * `features: null` with `outlineError` and does not reject, so the caller can
-   * test coverage before deciding to fail. Nothing is logged here.
+   * test coverage before deciding to fail. When the cropped outline window has no pixel with
+   * alpha above 0, the result carries `outlinesNotInView` beside the (blank) `features` image.
+   * Nothing is logged here.
    */
   async getSatelliteWindow(
     layer: SatelliteLayer,
@@ -425,7 +444,7 @@ export class BasemapService {
     const window = planTileWindow(gx0, gy0, size, BASE_TILE_PIXELS, z);
 
     // The coastline overlay is best-effort here: GIBS answers intermittent 5xx for
-    // Reference_Features_15m at this zoom (2026-11-30: most of nine tiles failing at once), and
+    // its outline layer at this zoom (2026-11-30, then Reference_Features_15m: most of nine tiles failing at once), and
     // the GeoColor scan is the answer, the outlines only orientation. A GeoColor failure still
     // rejects the whole call. A loud outline failure is carried, not thrown: an off-disk point
     // gets its no-coverage note whatever the outline layer did.
@@ -442,7 +461,10 @@ export class BasemapService {
 
     const croppedSatellite = cropTo(satellite, window.offsetX, window.offsetY, size, size);
     if (outline.features !== null) {
-      return { satellite: croppedSatellite, features: cropTo(outline.features, window.offsetX, window.offsetY, size, size) };
+      const features = cropTo(outline.features, window.offsetX, window.offsetY, size, size);
+      return hasVisiblePixels(features)
+        ? { satellite: croppedSatellite, features }
+        : { satellite: croppedSatellite, features, outlinesNotInView: true };
     }
     return 'error' in outline
       ? { satellite: croppedSatellite, features: null, outlineError: outline.error }

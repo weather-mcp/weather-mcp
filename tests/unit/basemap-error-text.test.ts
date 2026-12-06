@@ -25,7 +25,7 @@ function solidTile(size: number, rgba: [number, number, number, number]): Buffer
 
 const VALID_TILE = solidTile(256, [40, 90, 180, 255]);
 const BASE = 'OSM_Land_Water_Map';
-const FEATURES = 'Reference_Features_15m';
+const FEATURES = 'Reference_Features';
 
 const FORBIDDEN: Array<string | RegExp> = [
   'maxContentLength',

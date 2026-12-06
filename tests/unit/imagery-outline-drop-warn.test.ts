@@ -77,7 +77,7 @@ const NOW = new Date('2024-06-01T12:00:00Z');
 const MIAMI = { latitude: 25.7617, longitude: -80.1918 };
 /** Mid-Atlantic, east of the GOES-East disk edge at tile scale: the stubbed GeoColor window is transparent there anyway. */
 const OFF_DISK = { latitude: 20, longitude: -30 };
-const FEATURES = 'Reference_Features_15m';
+const FEATURES = 'Reference_Features';
 
 const DROP_RADAR = 'GIBS outline layer unavailable; base map rendered without it';
 const DROP_SATELLITE = 'Satellite coastline overlay unavailable; composite rendered without it';

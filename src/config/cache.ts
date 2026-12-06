@@ -205,7 +205,7 @@ export const CacheConfig = {
     // is not found is never cached.
     aviationStationInfo: 24 * HOUR,
 
-    // NASA GIBS basemap tiles (OSM_Land_Water_Map, Reference_Features_15m),
+    // NASA GIBS basemap tiles (OSM_Land_Water_Map, Reference_Features),
     // cached individually by raw tile buffer. These are near-static
     // reference layers — land/water boundaries and coastline/border outlines
     // don't move on any timescale that matters to a weather query — so cache

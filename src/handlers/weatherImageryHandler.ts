@@ -43,6 +43,20 @@ import {
   RADAR_TILE_MAX_BYTES
 } from '../utils/composite.js';
 
+/**
+ * What a composite's outline layer (coastlines and borders) contributed:
+ * - `drawn`: the layer was fetched and has lines in view (or the window carries no tag);
+ * - `none-in-view`: the layer was fetched and draws nothing inside the window (open ocean);
+ * - `dropped`: the layer could not be retrieved and is left out.
+ */
+type OutlineState = 'drawn' | 'none-in-view' | 'dropped';
+
+/** The outline states a cached composite can carry: a dropped one is never cached. */
+type CachedOutlineState = Exclude<OutlineState, 'dropped'>;
+
+/** The sentence appended when the outline layer drew nothing inside the window. */
+const OUTLINES_NONE_IN_VIEW_SENTENCE = 'The outline layer drew no lines in this view.';
+
 interface WeatherImageryArgs {
   latitude?: number;
   longitude?: number;
@@ -65,8 +79,15 @@ interface WeatherImageryArgs {
  * the satellite WMTS `default` time is the latest scan and moves about every 10
  * minutes. The entry count is fixed, so the cache holds at most
  * `COMPOSITE_CACHE_BYTE_BUDGET` bytes whatever `CACHE_MAX_SIZE` is.
+ *
+ * Each entry stores the encoded PNG with its outline state, so a hit says what
+ * the cached map shows: a map whose outline layer drew nothing in view is
+ * re-served with that sentence, never as "with coastlines". A map whose outline
+ * layer was dropped is never stored, so the next call can get the full one.
  */
-const compositeCache = new Cache<Buffer>(COMPOSITE_CACHE_MAX_ENTRIES);
+const compositeCache = new Cache<{ png: Buffer; outlines: CachedOutlineState }>(
+  COMPOSITE_CACHE_MAX_ENTRIES
+);
 
 /** Descriptive User-Agent for overlay tile fetches, matching the basemap service. */
 const COMPOSITE_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
@@ -233,7 +254,7 @@ async function fetchRadarWindow(
  * pole, where the window is clamped to the edge of the projection).
  *
  * The base map's outline layer is best-effort: when GIBS cannot serve it, the
- * composite is still returned (`coastlines: false`) but is not cached. The drop
+ * composite is still returned (`outlines: 'dropped'`) but is not cached. The drop
  * is logged here, once, only after every fetch has resolved and the encode has
  * passed its cap, so the log never says a map was rendered when it was not.
  *
@@ -244,7 +265,7 @@ async function renderComposite(
   frame: ImageryFrame,
   latitude: number,
   longitude: number
-): Promise<{ base64: string; zoom: number; coastlines: boolean }> {
+): Promise<{ base64: string; zoom: number; outlines: OutlineState }> {
   const tile = parseRadarTileUrl(frame.url);
   if (!tile) {
     throw new Error('Radar frame URL does not carry a parseable /512/{z}/{x}/{y}/ tile address');
@@ -266,7 +287,7 @@ async function renderComposite(
   if (CacheConfig.enabled) {
     const cached = compositeCache.get(cacheKey);
     if (cached) {
-      return { base64: cached.toString('base64'), zoom: z, coastlines: true };
+      return { base64: cached.png.toString('base64'), zoom: z, outlines: cached.outlines };
     }
   }
 
@@ -275,8 +296,13 @@ async function renderComposite(
     fetchRadarWindow(frame.url, z, gx0, gy0, COMPOSITE_SIZE)
   ]);
 
-  // A bare PNG (no flag) reads as "outlines present".
-  const coastlines = composited.outlinesDropped !== true;
+  // A bare PNG (no tag) reads as "outlines drawn".
+  const outlines: OutlineState =
+    composited.outlinesDropped === true
+      ? 'dropped'
+      : composited.outlinesNotInView === true
+        ? 'none-in-view'
+        : 'drawn';
 
   blendOnto(composited, overlay);
   drawMarker(composited, markerX, markerY);
@@ -288,7 +314,7 @@ async function renderComposite(
     );
   }
 
-  if (!coastlines) {
+  if (outlines === 'dropped') {
     logger.warn('GIBS outline layer unavailable; base map rendered without it', {
       service: 'GIBS',
       ...outlineDropFields(composited.outlineDropCause),
@@ -296,11 +322,11 @@ async function renderComposite(
   }
 
   // A composite without its outlines is not cached, so the next call can get the full one.
-  if (CacheConfig.enabled && coastlines) {
-    compositeCache.set(cacheKey, encoded, CacheConfig.ttl.compositeImage);
+  if (CacheConfig.enabled && outlines !== 'dropped') {
+    compositeCache.set(cacheKey, { png: encoded, outlines }, CacheConfig.ttl.compositeImage);
   }
 
-  return { base64: encoded.toString('base64'), zoom: z, coastlines };
+  return { base64: encoded.toString('base64'), zoom: z, outlines };
 }
 
 /** Lines describing an attached composite, including the required attributions. */
@@ -308,11 +334,14 @@ function compositeAttachmentLines(
   frame: ImageryFrame,
   zoom: number,
   animated: boolean,
-  coastlines = true
+  outlines: OutlineState
 ): string {
-  const outlineNote = coastlines
-    ? ''
-    : ' Coastlines and borders are left out: the outline layer could not be retrieved.';
+  const outlineNote =
+    outlines === 'drawn'
+      ? ''
+      : outlines === 'none-in-view'
+        ? ` ${OUTLINES_NONE_IN_VIEW_SENTENCE}`
+        : ' Coastlines and borders are left out: the outline layer could not be retrieved.';
   const lines = [
     '',
     `**Composited map attached:** radar frame ${frame.timestamp.toISOString()} at zoom ${zoom}, rendered over a NASA GIBS base map with a marker at the requested location.${outlineNote}`
@@ -355,12 +384,12 @@ function clampMarkerToImage(value: number): number {
 }
 
 type SatelliteCompositeResult =
-  | { kind: 'image'; base64: string; satellite: GibsSatellite; coastlines: boolean }
+  | { kind: 'image'; base64: string; satellite: GibsSatellite; outlines: OutlineState }
   | { kind: 'no-coverage' };
 
 /**
  * Composite the latest satellite scan (GOES GeoColor, or Himawari-9 clean
- * infrared) with coastlines and borders and mark the requested location,
+ * infrared) with its outline layer (coastlines and borders) and mark the requested location,
  * returning the PNG as base64 — or `no-coverage` when the raw satellite
  * window carries no imagery around the marker (off-disk is
  * transparent; opaque black is a real night reading, so only alpha counts).
@@ -395,7 +424,7 @@ async function renderSatelliteComposite(
   if (CacheConfig.enabled) {
     const cached = compositeCache.get(cacheKey);
     if (cached) {
-      return { kind: 'image', base64: cached.toString('base64'), satellite, coastlines: true };
+      return { kind: 'image', base64: cached.png.toString('base64'), satellite, outlines: cached.outlines };
     }
   }
 
@@ -409,7 +438,13 @@ async function renderSatelliteComposite(
 
   const composited = opaqueCanvas(COMPOSITE_SIZE);
   blendOnto(composited, window.satellite);
-  const coastlines = window.features !== null;
+  // `features` is null only on an upstream drop (`outlineDropCause`); a bare window reads as drawn.
+  const outlines: OutlineState =
+    window.features === null
+      ? 'dropped'
+      : window.outlinesNotInView === true
+        ? 'none-in-view'
+        : 'drawn';
   if (window.features !== null) {
     blendOnto(composited, window.features);
   }
@@ -422,7 +457,7 @@ async function renderSatelliteComposite(
     );
   }
 
-  if (!coastlines) {
+  if (outlines === 'dropped') {
     logger.warn('Satellite coastline overlay unavailable; composite rendered without it', {
       service: 'GIBS',
       ...outlineDropFields(window.outlineDropCause),
@@ -430,19 +465,22 @@ async function renderSatelliteComposite(
   }
 
   // A composite without its outlines is not cached, so the next call can get the full one.
-  if (CacheConfig.enabled && coastlines) {
-    compositeCache.set(cacheKey, encoded, CacheConfig.ttl.satelliteTiles);
+  if (CacheConfig.enabled && outlines !== 'dropped') {
+    compositeCache.set(cacheKey, { png: encoded, outlines }, CacheConfig.ttl.satelliteTiles);
   }
 
-  return { kind: 'image', base64: encoded.toString('base64'), satellite, coastlines };
+  return { kind: 'image', base64: encoded.toString('base64'), satellite, outlines };
 }
 
 /** Lines describing an attached satellite composite, including the required attributions. */
-function satelliteAttachmentLines(satellite: GibsSatellite, coastlines: boolean): string {
+function satelliteAttachmentLines(satellite: GibsSatellite, outlineState: OutlineState): string {
   const himawari = satellite === 'Himawari-9';
-  const outlines = coastlines
-    ? 'with coastlines and borders and a marker at the requested location.'
-    : 'with a marker at the requested location. Coastlines and borders are left out: the outline layer could not be retrieved.';
+  const outlines =
+    outlineState === 'drawn'
+      ? 'with coastlines and borders and a marker at the requested location.'
+      : outlineState === 'none-in-view'
+        ? `with a marker at the requested location. ${OUTLINES_NONE_IN_VIEW_SENTENCE}`
+        : 'with a marker at the requested location. Coastlines and borders are left out: the outline layer could not be retrieved.';
   return [
     '',
     himawari
@@ -495,7 +533,7 @@ export async function handleGetWeatherImagery(
         if (rendered.kind === 'no-coverage') {
           formatted += SATELLITE_NO_COVERAGE_NOTE;
         } else {
-          formatted += satelliteAttachmentLines(rendered.satellite, rendered.coastlines);
+          formatted += satelliteAttachmentLines(rendered.satellite, rendered.outlines);
           content.push({ type: 'image', data: rendered.base64, mimeType: 'image/png' });
         }
       } catch (error) {
@@ -511,12 +549,12 @@ export async function handleGetWeatherImagery(
         formatted += COMPOSITE_UNAVAILABLE_NOTE;
       } else {
         try {
-          const { base64, zoom, coastlines } = await renderComposite(
+          const { base64, zoom, outlines } = await renderComposite(
             frame,
             resolved.latitude,
             resolved.longitude
           );
-          formatted += compositeAttachmentLines(frame, zoom, result.animated, coastlines);
+          formatted += compositeAttachmentLines(frame, zoom, result.animated, outlines);
           content.push({ type: 'image', data: base64, mimeType: 'image/png' });
         } catch (error) {
           logger.warn('Composite imagery unavailable, returning URL-based output', {

@@ -32,8 +32,8 @@ import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
 
 const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
-const FEATURES = 'Reference_Features_15m';
-const FEATURES_SET = 'GoogleMapsCompatible_Level13';
+const FEATURES = 'Reference_Features';
+const FEATURES_SET = 'GoogleMapsCompatible_Level9';
 const GEOCOLOR_SET = 'GoogleMapsCompatible_Level7';
 const LAYER = SATELLITE_LAYERS['GOES-East'];
 

@@ -20,6 +20,7 @@ import {
   parseRadarTileUrl,
   buildRadarTileUrl,
   encodePng,
+  hasVisiblePixels,
   MAX_COMPOSITE_BYTES,
   type PNG as CompositePNG,
 } from '../../src/utils/composite.js';
@@ -441,6 +442,51 @@ describe('composite utilities', () => {
       expect(decoded.width).toBe(512);
       expect(decoded.height).toBe(512);
       expect(encoded.length).toBeLessThan(MAX_COMPOSITE_BYTES);
+    });
+  });
+
+  describe('hasVisiblePixels', () => {
+    const blank = (w: number, h: number): PNG => {
+      const p = new PNG({ width: w, height: h });
+      p.data.fill(0);
+      return p;
+    };
+
+    it('is false for a fully transparent 512x512 image', () => {
+      expect(hasVisiblePixels(blank(512, 512))).toBe(false);
+    });
+
+    it('is true for one alpha-1 pixel at (0,0)', () => {
+      const p = blank(512, 512);
+      p.data[3] = 1;
+      expect(hasVisiblePixels(p)).toBe(true);
+    });
+
+    it('is true for one alpha-1 pixel at the last pixel', () => {
+      const p = blank(512, 512);
+      p.data[(511 * 512 + 511) * 4 + 3] = 1;
+      expect(hasVisiblePixels(p)).toBe(true);
+    });
+
+    it('is false for a pixel with RGB 255 and alpha 0', () => {
+      const p = blank(512, 512);
+      const i = (200 * 512 + 300) * 4;
+      p.data[i] = 255;
+      p.data[i + 1] = 255;
+      p.data[i + 2] = 255;
+      expect(hasVisiblePixels(p)).toBe(false);
+    });
+
+    it('is true for a 1x1 opaque image', () => {
+      const p = blank(1, 1);
+      p.data.set([10, 20, 30, 255]);
+      expect(hasVisiblePixels(p)).toBe(true);
+    });
+
+    it('is false for a 0x0 image without throwing', () => {
+      const p = new PNG({ width: 0, height: 0 });
+      expect(() => hasVisiblePixels(p)).not.toThrow();
+      expect(hasVisiblePixels(p)).toBe(false);
     });
   });
 });

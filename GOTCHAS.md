@@ -501,7 +501,16 @@ both systems: `get_wildfire_info` (`100 km (62.1 miles)`, NIFC and FIRMS) and th
 Before counting the metric half of the matrix as coverage, diff imperial against metric on one side:
 an identical pair means the axis was not exercised, and a unit change on that path needs a probe that
 reaches a unit-dependent line (the Open-Meteo and EA river paths read `resolveUnitPreferences`).
-**Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27** (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **extended 2026-12-02** (gibs-tile-failures T3: a GOES GeoColor composite image differs between two processes of the **same** build a minute apart — 38% of pixels base against base — so a satellite image hash cannot be matched by an immediate retry; match the masked text and show the same-build drift instead), **re-run 2026-09-01**
+**Imagery output has request-time lines and image bytes no hash can compare, 2026-12-06**
+(composite-outline-layer T5; plan-review codex R2). Every `get_weather_imagery` reply prints
+`*Generated:*` at request time, and a satellite reply prints `**Timestamp:**` at request time, so the
+text never matches raw even back to back: mask both and pair radar by frame URL. For the image, a
+whole-PNG pixel diff of a satellite composite is dominated by scan drift (an open-ocean map with no
+outlines on either side differed in 45k pixels). Measure the layer under test directly instead: decode
+the window each build fetches for that layer and count its pixels (outline pixels 0 → 7,445 at London),
+then read the images (G11).
+
+**Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27**, **2026-12-06** (imagery request-time lines; per-layer pixel counts) (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **extended 2026-12-02** (gibs-tile-failures T3: a GOES GeoColor composite image differs between two processes of the **same** build a minute apart — 38% of pixels base against base — so a satellite image hash cannot be matched by an immediate retry; match the masked text and show the same-build drift instead), **re-run 2026-09-01**
 (openmeteo-nullable-scalar-types T1–T3: the plan told the sweep in advance that
 a probe landing on a wire null would differ from base by exactly the omitted
 line and to record that as the fix, not drift — Sydney Heads (two `Peak Period`
@@ -4407,6 +4416,15 @@ can be ahead of the clock: INMET's item `pubDate` is the CAP onset, so the newes
 freshness check reads the newest *parseable* stamp, counts the unknown ones, treats a future onset as fresh, and
 logs "freshness unconfirmed" when none parses — it never asserts (`tests/live/national-cap-alerts.test.ts`).
 ---
+
+**Evidence, third instance — imagery (2026-12-06, composite-outline-layer, `8e102a9c`):** GIBS
+`Reference_Features_15m` (the composite outline layer) answered every tile 200 with a 334-byte fully
+transparent PNG, so every composite blended nothing and still said "with coastlines and borders". The
+imagery form of this trap: a decorative layer cannot be checked by status or byte size alone (a genuine
+tile wholly inside one state is also 334 bytes — Phoenix `7/51/24` on both `Reference_Features` and
+the `Coastlines` control), so the sibling-layer control is what separates "blank layer" from "nothing
+here". The shipped in-field check is a pixel test on the cropped window (`hasVisiblePixels`,
+`src/utils/composite.ts`), and the claim follows it (`e36b4837`, `8312e0fe`).
 
 ## G73 — The docs task runs before the diff-review fixes land, so the shipped docs describe the pre-fix behaviour and no gate reads prose
 
