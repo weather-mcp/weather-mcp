@@ -121,11 +121,15 @@ describe('JMA numeric character references', () => {
   });
 
   it('decodes in a single pass: &amp;#225; stays the text &#225;', () => {
-    expect(oneKind('&amp;#225;').areas[0].kinds[0].name).toBe('&#225;');
+    const doc = oneKind('&amp;#225;', '&amp;#225;');
+    expect(doc.areas[0].name).toBe('&#225;');
+    expect(doc.areas[0].kinds[0].name).toBe('&#225;');
   });
 
   it.each(['&#0;', '&#xD800;', '&#x110000;', '&#x1;'])('keeps the invalid reference %s literal', ref => {
-    expect(oneKind(`a${ref}b`).areas[0].kinds[0].name).toBe(`a${ref}b`);
+    const doc = oneKind(`a${ref}b`, `a${ref}b`);
+    expect(doc.areas[0].name).toBe(`a${ref}b`);
+    expect(doc.areas[0].kinds[0].name).toBe(`a${ref}b`);
   });
 
   it('still decodes predefined entities', () => {
@@ -142,8 +146,12 @@ describe('JMA numeric character references', () => {
     expect(result.entries[0].officeCode).toBe('180000');
   });
 
-  it('shares the one decoder with capParse', () => {
-    expect(typeof XML_REFERENCE_DECODER.decode).toBe('function');
-    expect(XML_REFERENCE_DECODER.decode('&#x8B66;')).toBe('警');
-  });
+  // The parser is module-private, so its options cannot be read. This proves behaviour, not identity:
+  // the JMA parser decodes every input exactly as the exported CAP decoder does.
+  it.each(['&#x8B66;', '&#35686;', '&#0;', '&#xD800;', '&#x110000;', '&#x1;', '&amp;#225;', 'a&amp;b&lt;c'])(
+    'decodes %s exactly as the exported CAP decoder does',
+    ref => {
+      expect(oneKind(ref).areas[0].kinds[0].name).toBe(XML_REFERENCE_DECODER.decode(ref));
+    }
+  );
 });
