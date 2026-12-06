@@ -68,7 +68,7 @@ function stubBasemap(
     const url = args[0] as string;
     const layer = url.includes('OSM_Land_Water_Map')
       ? 'base'
-      : url.includes('Reference_Features_15m')
+      : url.includes('Reference_Features')
         ? 'features'
         : undefined;
     if (!layer) throw new Error(`Unexpected GIBS URL in stub: ${url}`);

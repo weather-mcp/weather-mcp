@@ -1,6 +1,6 @@
 /**
  * The radar base map keeps the base layer when the outline layer
- * (Reference_Features_15m) fails upstream: a 5xx, a timeout or a connection
+ * (Reference_Features) fails upstream: a 5xx, a timeout or a connection
  * failure drops the whole overlay, and the result is tagged `outlinesDropped`
  * with its `outlineDropCause`. Any other failure still rejects. The service
  * never logs the drop: it returns the cause, and the handler warns once the
@@ -33,7 +33,7 @@ const GREEN: [number, number, number, number] = [0, 200, 0, 255];
 const BASE_TILE = solidTile(BLUE);
 const GREEN_TILE = solidTile(GREEN);
 const BASE = 'OSM_Land_Water_Map';
-const FEATURES = 'Reference_Features_15m';
+const FEATURES = 'Reference_Features';
 
 // Window gx0=8704, gy0=13824, size 512 at z=6 -> a 2x2 grid of tile-zoom-7 tiles.
 // Tile URLs end /{y}/{x}.png. TL = 54/34, TR = 54/35, BR = 55/35.

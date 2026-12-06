@@ -22,8 +22,8 @@ import { SATELLITE_LAYERS } from '../../src/services/gibs.js';
 import { CacheConfig } from '../../src/config/cache.js';
 
 const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
-const FEATURES = 'Reference_Features_15m';
-const FEATURES_SET = 'GoogleMapsCompatible_Level13';
+const FEATURES = 'Reference_Features';
+const FEATURES_SET = 'GoogleMapsCompatible_Level9';
 const GEOCOLOR_SET = 'GoogleMapsCompatible_Level7';
 
 const Z = 4;
@@ -148,7 +148,7 @@ describe('BasemapService.getSatelliteWindow', () => {
   });
 
   for (const sat of ['GOES-East', 'GOES-West'] as const) {
-    it(`requests ${sat} GeoColor at Level7 and features at Level13, y before x`, async () => {
+    it(`requests ${sat} GeoColor at Level7 and features at Level9, y before x`, async () => {
       const layer = SATELLITE_LAYERS[sat];
       route(layer.name, solid(OPAQUE_GREEN));
       await new BasemapService().getSatelliteWindow(layer, Z, WIN.gx0, WIN.gy0, WIN.size);
@@ -303,7 +303,7 @@ describe('BasemapService.getSatelliteWindow (Himawari-9)', () => {
     expect(layer).toEqual({ name: HIMAWARI, matrixSet: HIMAWARI_SET, maxZoom: 6, volatile: true });
   });
 
-  it('requests the Himawari layer at Level6 and features at Level13, y before x, cached at satelliteTiles', async () => {
+  it('requests the Himawari layer at Level6 and features at Level9, y before x, cached at satelliteTiles', async () => {
     const layer = SATELLITE_LAYERS['Himawari-9'];
     route(layer.name, solid(OPAQUE_GREEN));
     const service = new BasemapService();

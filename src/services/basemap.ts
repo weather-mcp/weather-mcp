@@ -11,10 +11,12 @@
  *     `src/services/gibs.ts` carry their own (Level7 for GOES GeoColor, Level6
  *     for Himawari-9), and neither applies here — a wrong matrix set
  *     returns HTTP 400 `InvalidParameterValue TILEMATRIXSET` (verified
- *     live). `OSM_Land_Water_Map` uses `GoogleMapsCompatible_Level9`;
- *     `Reference_Features_15m` uses `GoogleMapsCompatible_Level13`. Each
- *     layer therefore carries its own matrix set constant below rather than
- *     sharing one.
+ *     live). `OSM_Land_Water_Map` and `Reference_Features` both use
+ *     `GoogleMapsCompatible_Level9`, which serves z <= 9. The radar outline tile
+ *     zoom is 7 and the satellite one is 5, so Level9 covers every zoom used
+ *     (verified live 2026-12-06: z3-z9 draw, z10 answers 400). `Reference_Features_15m`
+ *     serves 334-byte transparent tiles and is not used. Each layer still carries
+ *     its own matrix set constant below rather than sharing one.
  *   - **WMTS REST path order is `{z}/{row=y}/{col=x}`** — y before x — same
  *     convention as `gibs.ts`.
  *   - Output is a window **centered on the requested coordinates**, not a
@@ -97,8 +99,8 @@ export const BASE_LAYER: GibsLayer = {
  * returns 400, which must never silently render a map without its outlines.
  */
 export const FEATURES_LAYER: GibsLayer = {
-  name: 'Reference_Features_15m',
-  matrixSet: 'GoogleMapsCompatible_Level13',
+  name: 'Reference_Features',
+  matrixSet: 'GoogleMapsCompatible_Level9',
   optional: true,
 };
 
@@ -425,7 +427,7 @@ export class BasemapService {
     const window = planTileWindow(gx0, gy0, size, BASE_TILE_PIXELS, z);
 
     // The coastline overlay is best-effort here: GIBS answers intermittent 5xx for
-    // Reference_Features_15m at this zoom (2026-11-30: most of nine tiles failing at once), and
+    // its outline layer at this zoom (2026-11-30, then Reference_Features_15m: most of nine tiles failing at once), and
     // the GeoColor scan is the answer, the outlines only orientation. A GeoColor failure still
     // rejects the whole call. A loud outline failure is carried, not thrown: an off-disk point
     // gets its no-coverage note whatever the outline layer did.

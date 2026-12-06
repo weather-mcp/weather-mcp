@@ -28,8 +28,8 @@ import { CacheConfig } from '../../src/config/cache.js';
 const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
 const BASE_NAME = 'OSM_Land_Water_Map';
 const BASE_SET = 'GoogleMapsCompatible_Level9';
-const FEATURES_NAME = 'Reference_Features_15m';
-const FEATURES_SET = 'GoogleMapsCompatible_Level13';
+const FEATURES_NAME = 'Reference_Features';
+const FEATURES_SET = 'GoogleMapsCompatible_Level9';
 const GEOCOLOR_SET = 'GoogleMapsCompatible_Level7';
 
 function crc32(data: Buffer): number {
@@ -171,7 +171,7 @@ describe('an undecodable GIBS tile is refused before it is cached', () => {
       caught = e;
     }
     expect(caught).toBeInstanceOf(Error);
-    expect((caught as Error).message).toBe('GIBS basemap tile undecodable (Reference_Features_15m)');
+    expect((caught as Error).message).toBe('GIBS basemap tile undecodable (Reference_Features)');
     expect(caught).not.toHaveProperty('outlinesDropped');
     expect(countOf(badUrl)).toBe(1);
   });

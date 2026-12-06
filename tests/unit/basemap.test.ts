@@ -51,8 +51,8 @@ function getPixel(png: PNG, x: number, y: number): [number, number, number, numb
 const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
 const BASE_LAYER_NAME = 'OSM_Land_Water_Map';
 const BASE_MATRIX_SET = 'GoogleMapsCompatible_Level9';
-const FEATURES_LAYER_NAME = 'Reference_Features_15m';
-const FEATURES_MATRIX_SET = 'GoogleMapsCompatible_Level13';
+const FEATURES_LAYER_NAME = 'Reference_Features';
+const FEATURES_MATRIX_SET = 'GoogleMapsCompatible_Level9';
 
 /** Build the expected WMTS REST URL — path order is {z}/{row=y}/{col=x}. */
 function tileUrl(layer: string, matrixSet: string, z: number, x: number, y: number): string {
@@ -293,7 +293,7 @@ describe('BasemapService', () => {
     });
 
     it('tolerates a 404 on the optional features layer, rendering the base map without outlines', async () => {
-      // GIBS serves no Reference_Features_15m tile where there is nothing to
+      // GIBS serves no Reference_Features tile where there is nothing to
       // draw (observed live at extreme polar rows). Losing decorative
       // outlines must not cost the whole map.
       const map = buildTileMap(CHILDREN_2X2, 0);
@@ -378,7 +378,7 @@ describe('BasemapService', () => {
 
       await expect(
         service.getBaseWindow(Z, WINDOW_2X2.gx0, WINDOW_2X2.gy0, WINDOW_2X2.size)
-      ).rejects.toThrow(/Reference_Features_15m/);
+      ).rejects.toThrow(/Reference_Features/);
     });
 
     it('throws a plain Error, not a custom ApiError subclass', async () => {
