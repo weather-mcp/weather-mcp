@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Satellite imagery shows the scan time GIBS reports.** A `get_weather_imagery` satellite answer (`type: "satellite"`) printed the request time as `**Timestamp:**`, beside a scan that was often 20 to 70 minutes old, and a satellite composite said the tile service does not report the scan time. Both now show the scan time that NASA GIBS reports for the tiles (`layer-time-actual`). The single frame prints `**Scan time:**` with the scan's age in minutes. A composite's credit names its scan time, or the earliest and latest when its tiles come from different scans. Where GIBS does not report the time, the answer says so. The request time stays in the `*Generated:*` footer. Radar answers are unchanged.
+
 ## [1.69.13] - 2026-12-06
 
 `get_weather_imagery` with `composite: true` returns a finished radar or satellite map. The documentation, and the line under every satellite map, said the map showed coastlines and borders. The NASA GIBS outline layer behind them had started serving empty tiles, so every composite came back without a single line. A satellite scan with no outlines is hard to place on the globe.

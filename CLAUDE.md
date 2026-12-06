@@ -118,7 +118,7 @@ src/
 │   │                        #   garnish calls (station METAR, PIREP) never retried
 │   ├── blitzortung.ts       # Blitzortung MQTT lightning
 │   ├── rainviewer.ts        # RainViewer radar tiles
-│   ├── gibs.ts / basemap.ts # NASA GIBS tiles; `gibs.ts` owns the shared satellite selector (`satelliteFor`, nearest sub-point: GOES-East, GOES-West, Himawari-9) and layer table (`SATELLITE_LAYERS`, each row with its matrix set and max zoom); base-map and satellite window fetch + stitch for composites
+│   ├── gibs.ts / basemap.ts # NASA GIBS tiles; `gibs.ts` owns the shared satellite selector (`satelliteFor`, nearest sub-point: GOES-East, GOES-West, Himawari-9) and layer table (`SATELLITE_LAYERS`, each row with its matrix set and max zoom); base-map and satellite window fetch + stitch for composites; scan time from `layer-time-actual`, one HEAD for the single frame, stored with each satellite tile and composite
 │   └── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
 ├── types/                   # One file per upstream response shape (all optional fields for 3rd-party JSON)
 │   ├── jma.ts               # JMA Atom index + VPWW53 warning document (JMA H27 schema, not CAP)
