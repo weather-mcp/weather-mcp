@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A failed country lookup no longer gives a US all-clear near the border.** `get_wildfire_info` and `get_river_conditions` ask OpenStreetMap which country a point is in. When that lookup failed, a point inside the rough US boxes, such as Toronto, was answered by the US authority as if it were in the US. An empty NIFC answer read "No active wildfires found" and "The area is currently clear", and an empty NWPS answer read "No river gauges found" with advice to try a wider radius. Neither authority covers Toronto. The answer now says that coverage could not be confirmed and that an empty answer is not an all-clear, and it names the global source: `source: "firms"` for wildfires, `source: "openmeteo"` for rivers. Fires or gauges that are found still show as before, and answers when the lookup works are unchanged.
+
 ## [1.69.16] - 2026-12-06
 
 Every tool that takes a place name (`city_name`, or `location_query` on `save_location`) looks it up with Census.gov, Nominatim and Open-Meteo. When all three were down, the error repeated the place name word for word. A long name came back whole, a name with line breaks broke the error's layout, and a name that contained a network word such as `ETIMEDOUT` came back reworded. The place name was yours to begin with, so the error now leaves it out.
