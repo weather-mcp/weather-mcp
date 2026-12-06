@@ -34,6 +34,7 @@ vi.mock('../../src/services/rainviewer.js', () => ({
   },
 }));
 
+const { mockGetScanTime } = vi.hoisted(() => ({ mockGetScanTime: vi.fn() }));
 const { mockGetSatelliteWindow, mockGetBaseWindow } = vi.hoisted(() => ({
   mockGetSatelliteWindow: vi.fn(),
   mockGetBaseWindow: vi.fn(),
@@ -45,6 +46,7 @@ vi.mock('../../src/services/basemap.js', async (importOriginal) => {
     basemapService: {
       getSatelliteWindow: (...args: unknown[]) => mockGetSatelliteWindow(...args),
       getBaseWindow: (...args: unknown[]) => mockGetBaseWindow(...args),
+      getScanTime: (...args: unknown[]) => mockGetScanTime(...args),
     },
   };
 });
@@ -157,6 +159,8 @@ beforeEach(() => {
   mockGetPrecipitationRadar.mockReset();
   mockGetBaseWindow.mockReset();
   mockGetSatelliteWindow.mockReset();
+  mockGetScanTime.mockReset();
+  mockGetScanTime.mockResolvedValue(null);
   warnSpy = vi.spyOn(logger, 'warn');
 });
 

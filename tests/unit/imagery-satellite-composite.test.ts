@@ -36,6 +36,7 @@ vi.mock('../../src/services/rainviewer.js', () => ({
   },
 }));
 
+const { mockGetScanTime } = vi.hoisted(() => ({ mockGetScanTime: vi.fn() }));
 const { mockGetSatelliteWindow, mockGetBaseWindow } = vi.hoisted(() => ({
   mockGetSatelliteWindow: vi.fn(),
   mockGetBaseWindow: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock('../../src/services/basemap.js', async (importOriginal) => {
     basemapService: {
       getSatelliteWindow: (...args: unknown[]) => mockGetSatelliteWindow(...args),
       getBaseWindow: (...args: unknown[]) => mockGetBaseWindow(...args),
+      getScanTime: (...args: unknown[]) => mockGetScanTime(...args),
     },
   };
 });
@@ -171,7 +173,7 @@ function attachmentBlock(sat: 'GOES-East' | 'GOES-West'): string {
     '',
     `**Composited map attached:** latest available ${sat} GeoColor scan at zoom 5, with coastlines and borders and a marker at the requested location.`,
     '',
-    `*Satellite imagery: NOAA ${sat} ABI GeoColor. The tile service does not report the scan time, so none is given here.*`,
+    `*Satellite imagery: NOAA ${sat} ABI GeoColor. The tile service did not report the scan time.*`,
     "*Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).*",
   ].join('\n');
 }
@@ -205,6 +207,8 @@ beforeEach(() => {
   mockGetPrecipitationRadar.mockReset();
   mockGetBaseWindow.mockReset();
   mockGetSatelliteWindow.mockReset();
+  mockGetScanTime.mockReset();
+  mockGetScanTime.mockResolvedValue(null);
   mockEncodePng.mockClear();
   answerWith(() => solid(CLOUD));
   warnSpy = vi.spyOn(logger, 'warn');

@@ -24,6 +24,7 @@ import { ValidationError } from '../errors/ApiError.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { VERSION } from '../utils/version.js';
+import { singleFrameScanTimeLine, compositeScanTimeSentence, type ScanTimeSummary } from '../utils/gibsScanTime.js';
 import {
   PNG,
   parseRadarTileUrl,
@@ -84,8 +85,11 @@ interface WeatherImageryArgs {
  * the cached map shows: a map whose outline layer drew nothing in view is
  * re-served with that sentence, never as "with coastlines". A map whose outline
  * layer was dropped is never stored, so the next call can get the full one.
+ * A satellite entry also stores the scan time its tiles reported, so a hit
+ * names the scan of the PNG it serves, never a later one (G7). Radar entries
+ * carry no scan time.
  */
-const compositeCache = new Cache<{ png: Buffer; outlines: CachedOutlineState }>(
+const compositeCache = new Cache<{ png: Buffer; outlines: CachedOutlineState; scanTime?: ScanTimeSummary }>(
   COMPOSITE_CACHE_MAX_ENTRIES
 );
 
@@ -384,7 +388,7 @@ function clampMarkerToImage(value: number): number {
 }
 
 type SatelliteCompositeResult =
-  | { kind: 'image'; base64: string; satellite: GibsSatellite; outlines: OutlineState }
+  | { kind: 'image'; base64: string; satellite: GibsSatellite; outlines: OutlineState; scanTime: ScanTimeSummary }
   | { kind: 'no-coverage' };
 
 /**
@@ -424,7 +428,13 @@ async function renderSatelliteComposite(
   if (CacheConfig.enabled) {
     const cached = compositeCache.get(cacheKey);
     if (cached) {
-      return { kind: 'image', base64: cached.png.toString('base64'), satellite, outlines: cached.outlines };
+      return {
+        kind: 'image',
+        base64: cached.png.toString('base64'),
+        satellite,
+        outlines: cached.outlines,
+        scanTime: cached.scanTime ?? { kind: 'none' },
+      };
     }
   }
 
@@ -464,16 +474,28 @@ async function renderSatelliteComposite(
     });
   }
 
+  // The scan time of the tiles in this PNG, stored with it so a hit names the same scan (G7).
+  const scanTime: ScanTimeSummary = window.scanTime ?? { kind: 'none' };
+
   // A composite without its outlines is not cached, so the next call can get the full one.
   if (CacheConfig.enabled && outlines !== 'dropped') {
-    compositeCache.set(cacheKey, { png: encoded, outlines }, CacheConfig.ttl.satelliteTiles);
+    compositeCache.set(cacheKey, { png: encoded, outlines, scanTime }, CacheConfig.ttl.satelliteTiles);
   }
 
-  return { kind: 'image', base64: encoded.toString('base64'), satellite, outlines };
+  return { kind: 'image', base64: encoded.toString('base64'), satellite, outlines, scanTime };
 }
 
+/** A satellite composite's outcome, settled into a value so it can wait beside the scan-time HEAD. */
+type SatelliteCompositeOutcome =
+  | { ok: true; rendered: SatelliteCompositeResult }
+  | { ok: false; error: unknown };
+
 /** Lines describing an attached satellite composite, including the required attributions. */
-function satelliteAttachmentLines(satellite: GibsSatellite, outlineState: OutlineState): string {
+function satelliteAttachmentLines(
+  satellite: GibsSatellite,
+  outlineState: OutlineState,
+  scanTime: ScanTimeSummary
+): string {
   const himawari = satellite === 'Himawari-9';
   const outlines =
     outlineState === 'drawn'
@@ -488,8 +510,8 @@ function satelliteAttachmentLines(satellite: GibsSatellite, outlineState: Outlin
       : `**Composited map attached:** latest available ${satellite} GeoColor scan at zoom ${SATELLITE_TILE_ZOOM}, ${outlines}`,
     '',
     himawari
-      ? '*Satellite imagery: Himawari-9 (Japan Meteorological Agency) via NASA GIBS, AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. The tile service does not report the scan time, so none is given here.*'
-      : `*Satellite imagery: NOAA ${satellite} ABI GeoColor. The tile service does not report the scan time, so none is given here.*`,
+      ? `*Satellite imagery: Himawari-9 (Japan Meteorological Agency) via NASA GIBS, AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. ${compositeScanTimeSentence(scanTime)}*`
+      : `*Satellite imagery: NOAA ${satellite} ABI GeoColor. ${compositeScanTimeSentence(scanTime)}*`,
     GIBS_ATTRIBUTION
   ].join('\n');
 }
@@ -523,20 +545,41 @@ export async function handleGetWeatherImagery(
     composite: typedArgs.composite
   });
 
-  let formatted = formatWeatherImageryResponse(result, detail);
+  // Satellite: the composite and the frame's scan-time HEAD start together, so neither waits on
+  // the other inside the one tool budget (G200). The composite's outcome is settled into a value
+  // at once, so an early rejection is never unhandled while the HEAD is awaited.
+  let satelliteComposite: Promise<SatelliteCompositeOutcome> | undefined;
+  let answer = result;
+  if (result.type === 'satellite') {
+    if (typedArgs.composite === true) {
+      satelliteComposite = renderSatelliteComposite(resolved.latitude, resolved.longitude).then(
+        (rendered): SatelliteCompositeOutcome => ({ ok: true, rendered }),
+        (error: unknown): SatelliteCompositeOutcome => ({ ok: false, error })
+      );
+    }
+    const [frame, ...rest] = result.frames;
+    if (frame !== undefined) {
+      const scanTime = await basemapService.getScanTime(frame.url).catch(() => null);
+      answer = { ...result, frames: [{ ...frame, scanTime }, ...rest] };
+    }
+  }
+
+  let formatted = formatWeatherImageryResponse(answer, detail);
   const content: ImageryContentBlock[] = [];
 
   if (typedArgs.composite === true) {
-    if (result.type === 'satellite') {
-      try {
-        const rendered = await renderSatelliteComposite(resolved.latitude, resolved.longitude);
+    if (satelliteComposite !== undefined) {
+      const outcome = await satelliteComposite;
+      if (outcome.ok) {
+        const rendered = outcome.rendered;
         if (rendered.kind === 'no-coverage') {
           formatted += SATELLITE_NO_COVERAGE_NOTE;
         } else {
-          formatted += satelliteAttachmentLines(rendered.satellite, rendered.outlines);
+          formatted += satelliteAttachmentLines(rendered.satellite, rendered.outlines, rendered.scanTime);
           content.push({ type: 'image', data: rendered.base64, mimeType: 'image/png' });
         }
-      } catch (error) {
+      } else {
+        const error = outcome.error;
         logger.warn('Composite imagery unavailable, returning URL-based output', {
           error: error instanceof Error ? error.message : String(error)
         });
@@ -748,7 +791,13 @@ export function formatWeatherImageryResponse(
     lines.push('## 📸 Current Imagery');
     lines.push('');
     const frame = response.frames[0];
-    lines.push(`**Timestamp:** ${frame.timestamp.toISOString()}`);
+    // A satellite frame's timestamp is the request time, not the image's: print the scan time
+    // the tile service reported for this answer instead (or say it was not reported).
+    lines.push(
+      response.type === 'satellite'
+        ? singleFrameScanTimeLine(frame.scanTime, response.generatedAt)
+        : `**Timestamp:** ${frame.timestamp.toISOString()}`
+    );
     lines.push(formatFrameLine(frame, detail));
     lines.push('');
   } else {
