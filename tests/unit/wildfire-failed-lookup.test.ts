@@ -35,6 +35,8 @@ const TORONTO = { latitude: 43.6532, longitude: -79.3832 };
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 /** Real US point for the positive control. */
 const SACRAMENTO = { latitude: 38.5816, longitude: -121.4944 };
+/** Lake Ontario: open water inside the CONUS box, where the lookup answers with no country. */
+const LAKE_ONTARIO = { latitude: 43.6, longitude: -78.5 };
 /** Outside every isInUS box. */
 const LISBON = { latitude: 38.72, longitude: -9.14 };
 
@@ -293,4 +295,31 @@ describe('get_wildfire_info — controls around the disclosure', () => {
     expect(text).not.toContain('could not be confirmed');
     expect(text).not.toContain('country lookup service was unavailable');
   });
+
+  for (const source of [undefined, 'nifc'] as const) {
+    it(`a lookup that answered no country (open water, Lake Ontario), ${source ?? 'auto'}: today's all-clear, no disclosure`, async () => {
+      const nifc = makeNifcFake();
+      const firms = makeFirmsFake();
+      const nominatim = makeNominatimFake(async () => null);
+
+      const result = await handleGetWildfireInfo(
+        { ...LAKE_ONTARIO, ...(source ? { source } : {}) },
+        nifc.service,
+        emptyStore,
+        emptyGeocoding,
+        firms.service,
+        nominatim.service
+      );
+
+      const text = result.content[0].text;
+      expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+      expect(nifc.queryFirePerimeters).toHaveBeenCalledTimes(1);
+      expect(firms.getDetectionsByRegion).not.toHaveBeenCalled();
+      expect(text).toContain('✅ **No active wildfires found within 100 km**');
+      expect(text).not.toContain('could not be confirmed');
+      expect(text).not.toContain('The country lookup failed');
+      expect(text).not.toContain('country lookup service was unavailable');
+      expect(result).not.toHaveProperty('isError');
+    });
+  }
 });

@@ -23,7 +23,9 @@ import type { AxiosAdapter, AxiosInstance, InternalAxiosRequestConfig } from 'ax
 // Pinned before the static imports evaluate (G61, G26).
 vi.hoisted(() => {
   process.env.WEATHER_DEFAULT_LOCATION = '';
-  process.env.CACHE_ENABLED = 'false';
+  // Caching stays on, so the G7 assertion below ("a failed lookup is never cached")
+  // is real. Every NominatimService here is built fresh per test, so no state leaks.
+  process.env.CACHE_ENABLED = 'true';
 });
 
 import {
@@ -48,6 +50,8 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 const TORONTO = { latitude: 43.65, longitude: -79.38 };
 /** A real US point outside the Canada box: the disclosure must fire there during an outage. */
 const MEMPHIS = { latitude: 35.15, longitude: -90.05 };
+/** Lake Ontario: open water inside the Canada gauge box and the CONUS box, where the lookup answers with no country. */
+const LAKE_ONTARIO = { latitude: 43.6, longitude: -78.5 };
 /** Outside every isInUS box. */
 const ROTTERDAM = { latitude: 51.92, longitude: 4.48 };
 
@@ -366,4 +370,23 @@ describe('get_river_conditions — controls around the unconfirmed disclosure', 
     );
     expect(result).not.toHaveProperty('isError');
   });
+
+  for (const source of [undefined, 'noaa'] as const) {
+    it(`a lookup that answered no country (open water, Lake Ontario), ${source ?? 'auto'}: today's in-coverage advice, no disclosure`, async () => {
+      const fakes = buildFakes();
+      const nominatim = makeNominatimFake(async () => null);
+      fakes.nominatim = nominatim.service;
+
+      const result = await callRiverConditions({ ...LAKE_ONTARIO, ...(source ? { source } : {}) }, fakes);
+      const text = result.content[0].text;
+
+      expect(nominatim.reverseCountry).toHaveBeenCalled();
+      expectOnlyNwpsAsked(fakes);
+      expect(text).toContain(IN_COVERAGE_ADVICE + NWPS_FOOTER);
+      expect(text).not.toContain(UNCONFIRMED_HEADLINE);
+      expect(text).not.toContain('could not be confirmed');
+      expect(text).not.toContain('United States and Puerto Rico only');
+      expect(result).not.toHaveProperty('isError');
+    });
+  }
 });
