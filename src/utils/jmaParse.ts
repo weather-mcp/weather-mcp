@@ -8,9 +8,10 @@
  * constant and every parsing decision, which follow from **field names, never
  * from position**.
  *
- * **This is JMA's own H27 schema, not CAP.** `src/utils/capParse.ts` does not
- * apply and is not called from here. What *is* deliberately reused is its
- * guard sequence and parser configuration, reproduced below with JMA wording,
+ * **This is JMA's own H27 schema, not CAP.** `src/utils/capParse.ts`'s parse
+ * logic does not apply and is not called from here. Its XML reference decoder
+ * is imported and shared (`XML_REFERENCE_DECODER`). Its guard sequence and the
+ * rest of its parser configuration are reproduced below with JMA wording,
  * because the index needs its own byte cap (5.27 MB observed against CAP's
  * 2 MB `MAX_DOCUMENT_BYTES`) and every thrown message must name JMA rather than
  * CAP. The order of the guards is the load-bearing part and is identical:
@@ -49,6 +50,7 @@ import type {
   JmaWarningDocument,
   JmaWarningKind
 } from '../types/jma.js';
+import { XML_REFERENCE_DECODER } from './capParse.js';
 
 /**
  * Maximum accepted byte size of the Atom index.
@@ -108,7 +110,13 @@ export const JMA_CLASS10_WARNING_LEVEL = '一次細分区域';
 /** Tag names `fast-xml-parser` must always coerce to an array, single-or-many. */
 const ARRAY_TAGS = new Set(['entry', 'link', 'Warning', 'Item', 'Kind', 'Area', 'Information']);
 
-/** One `XMLParser`, configured once at module scope — the same options `capParse.ts` uses. */
+/**
+ * One `XMLParser`, configured once at module scope. It shares `capParse.ts`'s reference decoder.
+ * The parser's own decoder handles only the predefined entities. The shared one also decodes
+ * numeric character references (`&#x8B66;`, `&#35686;`), in a single pass, so `&amp;#225;`
+ * becomes the text `&#225;` and is not decoded again. A reference to an invalid code point stays
+ * literal.
+ */
 const parser = new XMLParser({
   removeNSPrefix: true,
   ignoreAttributes: false,
@@ -117,6 +125,7 @@ const parser = new XMLParser({
   parseAttributeValue: false,
   trimValues: true,
   processEntities: true,
+  entityDecoder: XML_REFERENCE_DECODER,
   isArray: (name: string) => ARRAY_TAGS.has(name)
 });
 

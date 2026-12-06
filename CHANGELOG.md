@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.15] - 2026-12-06
+
+`get_alerts` in Japan reads the warning bulletins of the Japan Meteorological Agency (JMA). XML lets a publisher write any character as a number, such as `&#x8B66;` for 警. The server left those numbers as they were. A warning name written that way showed as code and lost its English gloss, and a lifted warning written that way was shown as still in force. JMA writes its text directly today, so no live answer has been affected.
+
+### Fixed
+
+- **JMA warnings read characters written as numbers.** Warning names, statuses, area names and the issuing office in a JMA bulletin now decode decimal and hexadecimal character references (`&#35686;`, `&#x8B66;`), the same way the other national alert feeds already do. A warning whose status is written as a reference for 解除 (lifted) is now treated as lifted, the same as when JMA writes the word itself. A reference to a character that XML does not allow, such as a control character, is shown as the literal text rather than dropped. Decoded text still passes the same checks as before, so it cannot add headings, line breaks or text-direction controls to the answer. Answers for JMA bulletins as JMA publishes them today are unchanged.
+
 ## [1.69.14] - 2026-12-06
 
 `get_weather_imagery` with `type: "satellite"` returns the latest GOES or Himawari-9 scan from NASA GIBS. The answer labelled that scan with the time of the request, so a scan taken an hour earlier read as if it were current. A satellite composite said the scan time was not available, but NASA GIBS reports it with every tile.
@@ -3524,7 +3532,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.15...HEAD
+[1.69.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...v1.69.15
 [1.69.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.13...v1.69.14
 [1.69.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.12...v1.69.13
 [1.69.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.11...v1.69.12
