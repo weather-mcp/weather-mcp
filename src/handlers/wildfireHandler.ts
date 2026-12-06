@@ -259,6 +259,15 @@ export async function handleGetWildfireInfo(
   // NIFC/WFIGS has no coverage at all? Drives the empty-result disclosure
   // instead of an affirmative all-clear (F3/D3).
   let outsideNifcCoverage = false;
+  // Also only meaningful on a NIFC render: the country lookup failed and the
+  // point is inside the isInUS boxes, so NIFC was asked on geography alone.
+  // The boxes are a routing heuristic (G53) and hold Toronto, Vancouver and the
+  // Mexican border cities, so an empty answer here is not evidence of coverage:
+  // a failed lookup is an unknown country, and an unknown country backs no
+  // coverage claim. Drives the "unconfirmed" disclosure instead of the
+  // all-clear. A lookup that succeeded with no country (open water) or an
+  // absent service does not set it.
+  let unconfirmedNifcCoverage = false;
 
   if (source === 'firms') {
     // Explicit override — works anywhere, including the US (satellite
@@ -280,6 +289,9 @@ export async function handleGetWildfireInfo(
     outsideNifcCoverage = countryCode
       ? !NIFC_COVERED_COUNTRIES.has(countryCode)
       : !isInUS(latitude, longitude);
+    // A failed lookup leaves countryCode null, so `outside` is exactly
+    // !isInUS here and the two flags never hold together.
+    unconfirmedNifcCoverage = lookupFailed && isInUS(latitude, longitude);
   } else {
     const { countryCode, lookupFailed } = await resolveCountryCode(
       resolved.country_code,
@@ -301,6 +313,9 @@ export async function handleGetWildfireInfo(
     } else {
       useFirms = !isInUS(latitude, longitude);
     }
+    // Exactly the case where a failed lookup routes auto to NIFC. The isInUS
+    // term is defence in depth: outside the boxes auto routes to FIRMS.
+    unconfirmedNifcCoverage = lookupFailed && isInUS(latitude, longitude);
   }
 
   // A FIRMS route without an injected FIRMSService (test harnesses) falls
@@ -311,7 +326,14 @@ export async function handleGetWildfireInfo(
 
   const { text: output, failed } = useFirms && firmsService
     ? await formatFIRMSWildfire(firmsService, latitude, longitude, radius, dayRange, detail)
-    : await formatNIFCWildfire(nifcService, latitude, longitude, radius, detail, outsideNifcCoverage);
+    : await formatNIFCWildfire(
+      nifcService,
+      latitude,
+      longitude,
+      radius,
+      detail,
+      outsideNifcCoverage ? 'outside' : unconfirmedNifcCoverage ? 'unconfirmed' : 'covered'
+    );
 
   const result = prependLocationLine({
     content: [
@@ -346,12 +368,20 @@ async function formatNIFCWildfire(
   radius: number,
   detail: 'summary' | 'standard' | 'full',
   /**
-   * True only when `source: "nifc"` was forced at a point NIFC does not
-   * cover. Changes the empty-result branch alone (F3/D3): an all-clear must
-   * never stand in for "this authority has no data here". Optional and
-   * trailing so every existing caller and test harness is unaffected.
+   * What the empty-result branch may claim about NIFC coverage at this point.
+   * Changes that branch alone; a non-empty fire list renders the same in
+   * every state, because found fires are true data.
+   * - `'covered'`: the normal all-clear.
+   * - `'outside'`: `source: "nifc"` was forced at a point NIFC does not
+   *   cover (F3/D3): an all-clear must never stand in for "this authority
+   *   has no data here".
+   * - `'unconfirmed'`: the country lookup failed and only the isInUS boxes
+   *   routed here, so the point may be outside NIFC coverage. The empty
+   *   answer is disclosed as unconfirmed, never as an all-clear.
+   * Optional and trailing so every existing caller and test harness keeps
+   * the `'covered'` path by construction.
    */
-  outsideCoverage = false
+  coverage: 'covered' | 'outside' | 'unconfirmed' = 'covered'
 ): Promise<RenderOutcome> {
   // Get timezone for proper time formatting
   const timezone = guessTimezoneFromCoords(latitude, longitude);
@@ -454,7 +484,7 @@ async function formatNIFCWildfire(
       return a.distance - b.distance;
     });
 
-    if (firesWithDistance.length === 0 && outsideCoverage) {
+    if (firesWithDistance.length === 0 && coverage === 'outside') {
       // Forced `source: "nifc"` outside NIFC coverage. An empty result here
       // means "this authority does not track fires at this location", which
       // is emphatically not an all-clear — so no ✅ and no "currently clear"
@@ -466,6 +496,24 @@ async function formatNIFCWildfire(
       output += `all-clear. There may be active fires here that NIFC does not report.\n\n`;
       output += `Use \`source: "firms"\` (or omit \`source\`) for NASA FIRMS satellite fire `;
       output += `detections, which are global.\n`;
+    } else if (firesWithDistance.length === 0 && coverage === 'unconfirmed') {
+      // The country lookup failed and the point sits inside the isInUS boxes,
+      // which also hold southern Canada and the Mexican border cities. NIFC
+      // answers a bounding-box query with an empty list whether or not it
+      // covers the point, so the empty list is not an all-clear: no ✅ and no
+      // "currently clear" sentence. Name the global source only — never
+      // "omit source", which would re-run the same failed routing.
+      output += `**No incidents were returned within ${radius} km, but this location could not be `;
+      output += `confirmed as inside NIFC coverage.**\n\n`;
+      if (response.exceededTransferLimit) {
+        output += `*Results may be incomplete — the fire data service truncated the response.*\n\n`;
+      }
+      output += `The country lookup failed, so the server could not confirm that this point is in `;
+      output += `the United States or a territory NIFC/WFIGS tracks. An empty answer here is not an `;
+      output += `all-clear.\n\n`;
+      output += `If this location is in the United States, no NIFC-tracked incident was found within `;
+      output += `${radius} km. Small fires or very recent ignitions may not yet be included.\n\n`;
+      output += `Use \`source: "firms"\` for NASA FIRMS satellite fire detections, which are global.\n`;
     } else if (firesWithDistance.length === 0) {
       output += `✅ **No active wildfires found within ${radius} km**\n\n`;
       if (response.exceededTransferLimit) {
