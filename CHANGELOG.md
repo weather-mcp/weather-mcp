@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_weather_imagery` with `composite: true` returns a finished radar or satellite map. The documentation, and the line under every satellite map, said the map showed coastlines and borders. The NASA GIBS outline layer behind them had started serving empty tiles, so every composite came back without a single line. A satellite scan with no outlines is hard to place on the globe.
+
 ### Fixed
 
 - **Composite maps draw the coastlines and borders they claim.** A `get_weather_imagery` composite (`composite: true`) said it showed coastlines and borders, but the NASA GIBS outline layer it used served blank tiles, so the map had none. Composites now draw coastlines and national borders from the GIBS `Reference_Features` layer. When that layer draws nothing inside the map (over open ocean, for example), the attachment line says *The outline layer drew no lines in this view.* instead of claiming outlines. A map whose outlines could not be retrieved reads as before.
