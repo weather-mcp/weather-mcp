@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.10] - 2026-12-06
+
 `get_space_weather` reads four files from NOAA's Space Weather Prediction Center, and a section whose file could not be read says why and that it is not an all-clear. A file that failed for a reason inside the server, not a timeout, a refused connection or an answer from NOAA, still gave the reason as `unreachable`. That pointed a reader at NOAA or at their own network when neither was at fault.
 
 ### Changed
@@ -3490,7 +3492,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.10...HEAD
+[1.69.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.9...v1.69.10
 [1.69.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.8...v1.69.9
 [1.69.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.7...v1.69.8
 [1.69.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...v1.69.7
