@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_alerts` reads several national warning feeds. Some of them list only recent warnings, so an empty list is normal, and the server checks that an empty answer really is the feed and not an error page. That check covered feeds in Atom format but not feeds in RSS format. An RSS feed of that kind that answered with a maintenance page would have been read as "no warnings in force". No feed the server reads today is of that kind, so no answer changes in this release; the gap is closed before one is added.
+
 ### Fixed
 
-- A national alert feed that limits its index by age now checks an RSS index the same way it checks an Atom one. A maintenance page with no warnings is refused instead of being read as "no warnings", and an empty entry is counted as could-not-be-read. No current feed is affected.
+- **An RSS alert feed that lists only recent warnings is now checked as an Atom one is.** A maintenance or error page in place of the feed is refused rather than read as "no warnings". An empty entry in the list is counted as one that could not be read, not dropped. A feed with no recent warnings still answers "no warnings" when the page carries the feed's own title, link or description.
 
 ## [1.69.6] - 2026-12-05
 
