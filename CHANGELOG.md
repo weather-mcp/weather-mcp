@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.12] - 2026-12-06
+
 In the US, the daily temperature records and station normals (`include_normals` on `get_forecast` and `get_current_conditions`) and the official daily station record in `get_historical_weather` come from RCC ACIS, requested by station id. The server took each answer to be for the station it asked about and cached it under that station, without reading which station the answer named. An answer for a different station would have been shown, and kept for later calls, under the wrong station's name.
 
 ### Fixed
@@ -3506,7 +3508,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.11...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.12...HEAD
+[1.69.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.11...v1.69.12
 [1.69.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.10...v1.69.11
 [1.69.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.9...v1.69.10
 [1.69.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.8...v1.69.9
