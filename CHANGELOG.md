@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Composite maps draw the coastlines and borders they claim.** A `get_weather_imagery` composite (`composite: true`) said it showed coastlines and borders, but the NASA GIBS outline layer it used served blank tiles, so the map had none. Composites now draw coastlines and national borders from the GIBS `Reference_Features` layer. When that layer draws nothing inside the map (over open ocean, for example), the attachment line says *The outline layer drew no lines in this view.* instead of claiming outlines. A map whose outlines could not be retrieved reads as before.
+
 ## [1.69.12] - 2026-12-06
 
 In the US, the daily temperature records and station normals (`include_normals` on `get_forecast` and `get_current_conditions`) and the official daily station record in `get_historical_weather` come from RCC ACIS, requested by station id. The server took each answer to be for the station it asked about and cached it under that station, without reading which station the answer named. An answer for a different station would have been shown, and kept for later calls, under the wrong station's name.
