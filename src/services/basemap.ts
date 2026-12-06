@@ -56,6 +56,10 @@
  * A satellite (`volatile`) tile keeps the `layer-time-actual` scan time of the
  * response it came on beside its buffer, in the same cache entry, so a cached
  * tile reports the scan it shows (G7); every other tile carries no time.
+ *
+ * Tile fetches never log. `getScanTime` is the one exception: a single-frame answer's scan
+ * time is read with one HEAD on the frame's own tile URL (no retry, no cache, 5 s cap), and a
+ * failure logs its own one line (status or code only, never the URL) and answers null.
  */
 
 import axios, { AxiosInstance } from 'axios';
@@ -75,6 +79,7 @@ import {
   BASEMAP_TILE_MAX_BYTES,
   BASEMAP_TILE_CACHE_MAX_BYTES
 } from '../utils/composite.js';
+import { logger } from '../utils/logger.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { GIBS_SCAN_TIME_HEADER, parseLayerTimeActual, summarizeScanTimes } from '../utils/gibsScanTime.js';
@@ -83,6 +88,9 @@ import type { GibsLayer, SatelliteLayer } from './gibs.js';
 
 /** WMTS REST base for EPSG:3857 "best" imagery — same endpoint family as `gibs.ts`. */
 const GIBS_BASE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
+
+/** Cap on the one HEAD that reads a satellite frame's scan time (the deadline adapter clamps it to the tool budget). */
+export const GIBS_SCAN_TIME_TIMEOUT_MS = 5_000;
 
 /** Descriptive User-Agent for this service only, per the METAR precedent — does not touch the shared `getUserAgent()`. */
 const BASEMAP_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
@@ -281,6 +289,40 @@ export class BasemapService {
       },
       adapter: withRequestDeadline(),
     });
+  }
+
+  /**
+   * Read a satellite frame's `layer-time-actual` scan time with one HEAD on its tile URL.
+   * Never rejects: no retry, no cache. A URL outside GIBS makes no request. A present but
+   * unreadable header logs one info line (no header text); any rejection logs one warn
+   * carrying a status or a code only (never the URL), and the answer is null.
+   */
+  async getScanTime(url: string): Promise<Date | null> {
+    if (typeof url !== 'string' || !url.startsWith(`${GIBS_BASE}/`)) {
+      return null;
+    }
+    try {
+      const response = await this.client.head(url, { timeout: GIBS_SCAN_TIME_TIMEOUT_MS });
+      const headers = (response as { headers?: Record<string, unknown> } | null)?.headers;
+      const raw = headers?.[GIBS_SCAN_TIME_HEADER];
+      const parsed = parseLayerTimeActual(raw, Date.now());
+      if (parsed === null && raw !== undefined && raw !== null && raw !== '') {
+        logger.info('GIBS scan time unreadable', { service: 'GIBS' });
+      }
+      return parsed;
+    } catch (error) {
+      const e = error as { code?: unknown; response?: { status?: unknown } } | null;
+      const status = e?.response?.status;
+      const code = e?.code;
+      if (typeof status === 'number') {
+        logger.warn('GIBS scan time unavailable', { service: 'GIBS', status });
+      } else if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code)) {
+        logger.warn('GIBS scan time unavailable', { service: 'GIBS', code });
+      } else {
+        logger.warn('GIBS scan time unavailable', { service: 'GIBS' });
+      }
+      return null;
+    }
   }
 
   /**
