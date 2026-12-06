@@ -370,6 +370,11 @@ Extended 2026-12-06 (live-transport-classifiers, `3a275efb`, `8e0a310c`, `0882d1
 services' catch-all text had reused `unreachable` or `is not available`, the words their live
 classifiers skipped on. Each now says `request failed unexpectedly`, non-3xx HTTP answers say
 `returned status <N>`, and six live tests classify through the shared helper.
+**Widening a classifier re-opens the fan-out clause** (`8dbfc8aa`, diff-review gemini F-1): adding
+429/5xx to CPC's set let a 503 on the first of the service's four layers skip the test and hide a 404
+on another, because `pointLayers` threw only the first failed layer. A fan-out test throws
+`fanOutFailureToThrow(failures, classifier)` (`tests/helpers/liveServiceTransport.ts`): the first
+refused failure, else the first. When you widen a classifier, grep its live file for a fan-out.
 
 **Status:** active.
 
