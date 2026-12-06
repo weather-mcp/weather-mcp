@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.11] - 2026-12-06
+
 In the US, `get_current_conditions` reads the nearest NOAA weather station's latest observation. NOAA sometimes publishes that observation with its temperature, dewpoint, wind and pressure removed after a quality check, while the station's list of recent observations still holds the real readings. The answer then showed only visibility and cloud cover, from a station that had in fact reported.
 
 ### Fixed
@@ -3498,7 +3500,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.10...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.11...HEAD
+[1.69.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.10...v1.69.11
 [1.69.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.9...v1.69.10
 [1.69.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.8...v1.69.9
 [1.69.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.7...v1.69.8
