@@ -487,7 +487,11 @@ function hasAtomFeedMetadata(feed: RawRecord): boolean {
  */
 function hasRssChannelMetadata(channel: RawRecord): boolean {
   return (
-    hasFeedText(channel.title) || hasFeedText(channel.description) || !!firstLinkText(channel.link)?.trim()
+    hasFeedText(channel.title) ||
+    hasFeedText(channel.description) ||
+    // Any link member counts, not only the first: a whitespace-only first link (`&#32;` or CDATA, which
+    // `trimValues` does not strip) must not hide a later link with text.
+    (Array.isArray(channel.link) ? channel.link.some(hasFeedText) : hasFeedText(channel.link))
   );
 }
 

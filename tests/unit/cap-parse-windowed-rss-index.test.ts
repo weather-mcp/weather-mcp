@@ -155,9 +155,20 @@ describe('windowed RSS, not strict: the member-less quiet rule (any one of title
     ['whitespace-only title', '<title>   </title>'],
     ['whitespace-only link', '<link>   </link>'],
     ['whitespace-only description', '<description>   </description>'],
-    ['an attribute-only <atom:link href> alone', '<atom:link href="https://example.test/feed" rel="self"/>']
+    ['an attribute-only <atom:link href> alone', '<atom:link href="https://example.test/feed" rel="self"/>'],
+    // `trimValues` strips literal spaces before the predicate; these survive it (diff-triage gemini-M1).
+    ['entity-whitespace title', '<title>&#x20;</title>'],
+    ['entity-whitespace link', '<link>&#32;</link>'],
+    ['entity-whitespace description', '<description>&#x20;&#x20;</description>'],
+    ['CDATA-whitespace title', '<title><![CDATA[   ]]></title>'],
+    ['CDATA-whitespace link', '<link><![CDATA[   ]]></link>'],
+    ['CDATA-whitespace description', '<description><![CDATA[   ]]></description>']
   ])('%s refuses', (_name, body) => {
     expectRefused(rss(body));
+  });
+
+  it('a whitespace-only first link does not hide a later link with text (diff-triage codex-M1)', () => {
+    expectWindowed(rss('<ext:link>&#32;</ext:link><link>https://example.test/feed</link>'), HONEST_EMPTY);
   });
 
   it('the no-metadata status variant refuses on the quiet rule', () => {
@@ -168,6 +179,13 @@ describe('windowed RSS, not strict: the member-less quiet rule (any one of title
 describe('windowed RSS, not strict: the window-emptied quiet rule', () => {
   it('every element item aged out under a titled channel is an honest empty', () => {
     expectWindowed(ALL_OLD_TITLED, HONEST_EMPTY);
+  });
+
+  it('every element item aged out under a whitespace-first then real link is an honest empty (codex-M1)', () => {
+    expectWindowed(
+      rss(`<ext:link>&#32;</ext:link><link>https://example.test/feed</link>${item(1, OLD)}`),
+      HONEST_EMPTY
+    );
   });
 
   it('every element item aged out under a channel with no metadata refuses', () => {
