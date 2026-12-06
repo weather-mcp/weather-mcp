@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.17] - 2026-12-06
+
 `get_wildfire_info` and `get_river_conditions` ask OpenStreetMap which country a point is in, and pick the wildfire or river authority from the answer. When that lookup failed, the server fell back to rough boxes drawn around the United States. Those boxes also hold Toronto, Montreal, Vancouver and Tijuana. At such a point the US authority found nothing, because it does not cover the point, and the empty answer was shown as an all-clear. An empty answer now says that coverage could not be confirmed.
 
 ### Fixed
@@ -3546,7 +3548,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...HEAD
+[1.69.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...v1.69.17
 [1.69.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.15...v1.69.16
 [1.69.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...v1.69.15
 [1.69.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.13...v1.69.14
