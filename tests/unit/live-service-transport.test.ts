@@ -42,6 +42,7 @@ import {
   isUsdmTransportFailure,
   isSpcTransportFailure,
   isDirectAxiosTransportFailure,
+  fanOutFailureToThrow,
 } from '../helpers/liveServiceTransport.js';
 
 type Reply = Answer | { rejectWith: string };
@@ -848,5 +849,40 @@ describe('exact match only: the six newer classifiers', () => {
     ['SPC', 'SPC storm reports returned status 599', isSpcTransportFailure],
   ])('%s: the pattern itself still matches 599 (non-vacuity)', (_label, message, classify) => {
     expect(classify(new Error(message))).toBe(true);
+  });
+});
+
+// G9 fan-out clause: a test over a fan-out (CPC's four layers) classifies every rejection, so a
+// skippable failure on one layer cannot hide a contract failure on another.
+describe('fanOutFailureToThrow: every rejection of a fan-out is classified', () => {
+  const transport503 = new Error('CPC outlook returned status 503');
+  const timedOut = new Error('CPC outlook request timed out');
+  const contract404 = new Error('CPC outlook returned status 404');
+  const shape = new Error('Malformed CPC outlook response');
+
+  it('returns undefined when nothing failed', () => {
+    expect(fanOutFailureToThrow([], isCpcOutlookTransportFailure)).toBeUndefined();
+  });
+
+  it('a transport failure on the first layer does not hide a 404 on a later one', () => {
+    expect(fanOutFailureToThrow([transport503, contract404], isCpcOutlookTransportFailure)).toBe(contract404);
+  });
+
+  it('a transport failure on the first layer does not hide a shape error on a later one', () => {
+    expect(fanOutFailureToThrow([timedOut, transport503, shape], isCpcOutlookTransportFailure)).toBe(shape);
+  });
+
+  it('the first refused failure wins when several are refused', () => {
+    expect(fanOutFailureToThrow([shape, contract404], isCpcOutlookTransportFailure)).toBe(shape);
+  });
+
+  it('when every failure is transport, the first is returned (and the caller skips on it)', () => {
+    const picked = fanOutFailureToThrow([timedOut, transport503], isCpcOutlookTransportFailure);
+    expect(picked).toBe(timedOut);
+    expect(isCpcOutlookTransportFailure(picked)).toBe(true);
+  });
+
+  it('a non-Error rejection is refused, so it is the one returned', () => {
+    expect(fanOutFailureToThrow([transport503, 'not an error'], isCpcOutlookTransportFailure)).toBe('not an error');
   });
 });

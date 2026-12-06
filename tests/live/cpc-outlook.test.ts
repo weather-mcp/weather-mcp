@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import axios from 'axios';
 import {
+  fanOutFailureToThrow,
   isCpcOutlookTransportFailure,
   isDirectAxiosTransportFailure
 } from '../helpers/liveServiceTransport.js';
@@ -32,14 +33,20 @@ const LONDON = { lat: 51.5, lon: -0.12 };
 const EXPECTED_ORDER = CPC_OUTLOOK_LAYERS.map((l) => `${l.window} ${l.variable}`);
 
 /**
- * The point's four layers in order; throws the first failed layer's error. A wrong order throws a
- * plain Error, which no classifier accepts, so it is rethrown and fails the test (G9).
+ * The point's four layers in order. When any layer failed, it throws the first failure the CPC
+ * classifier refuses, else the first (all transport) failure, so a skippable 503 on one layer
+ * cannot hide a 404 or a shape error on another (G9 fan-out clause). A wrong order throws a plain
+ * Error, which no classifier accepts, so it is rethrown and fails the test (G9).
  */
 async function pointLayers(service: CpcOutlookService, lat: number, lon: number): Promise<CpcOutlookLayer[]> {
   const results = await service.getOutlook(lat, lon);
   const order = results.map((r) => `${r.window} ${r.variable}`);
   if (order.join('|') !== EXPECTED_ORDER.join('|')) {
     throw new Error(`CPC outlook layer order changed: ${order.join(' | ')}`);
+  }
+  const failures = results.flatMap((r) => ('error' in r ? [r.error] : []));
+  if (failures.length > 0) {
+    throw fanOutFailureToThrow(failures, isCpcOutlookTransportFailure);
   }
   return results.map((r) => {
     if ('error' in r) throw r.error;

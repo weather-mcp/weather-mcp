@@ -18,6 +18,8 @@
  * and a union would accept each service's text for the others. The one exception is
  * `isDirectAxiosTransportFailure`, which classifies a raw axios error from a test's own direct
  * request (no service mapper in between) by its status and code, not by message text.
+ * `fanOutFailureToThrow` is not a classifier: it picks which failure of a fan-out to throw, using
+ * the service's own classifier.
  *
  * Some classifiers also read `userMessage`. `ServiceUnavailableError.message` is one fixed
  * string per class, and for RainViewer (every failure, shape and 4xx included) and
@@ -259,4 +261,17 @@ export function isDirectAxiosTransportFailure(err: unknown): boolean {
     typeof code === 'string' &&
     (DIRECT_AXIOS_TIMEOUT_CODES.has(code) || DIRECT_AXIOS_CONNECTION_CODES.has(code))
   );
+}
+
+/**
+ * The failure a live test over a fan-out should throw (G9's fan-out clause): the first one the
+ * service's classifier refuses, else the first failure (every one is transport, so the caller's
+ * catch skips on it), else `undefined` when nothing failed. Throwing only the first failure would
+ * let a skippable 503 on one request hide a 404 or a shape error on another.
+ */
+export function fanOutFailureToThrow(
+  failures: readonly unknown[],
+  isTransport: (err: unknown) => boolean
+): unknown {
+  return failures.find((err) => !isTransport(err)) ?? failures[0];
 }
