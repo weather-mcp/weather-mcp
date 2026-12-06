@@ -9428,7 +9428,9 @@ the same NIFC all-clear at Toronto on both builds; base had sent `usa` to FIRMS.
 candidate from codex (plan review): the lookup-failure flag reaches only the render paths that receive it
 (`alertsHandler.ts:222-224`, `wildfireHandler.ts:326-328`, `riverConditionsHandler.ts:536-550`).
 
-**Status:** active. Lint candidate: no. Related: [G53], [G226], [G19], [G46].
+**Status:** active. The Toronto all-clear itself was closed by row 238 (v1.69.17): an empty NIFC / NWPS answer after a
+failed lookup inside the box now says coverage could not be confirmed. The rule stands for the next fallback.
+Lint candidate: no. Related: [G53], [G226], [G19], [G46].
 
 ## Graveyard
 
