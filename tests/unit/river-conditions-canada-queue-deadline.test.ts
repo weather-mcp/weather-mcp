@@ -407,14 +407,20 @@ describe('four concurrent cold calls through the real NominatimService and space
     return { spacer, nominatim, get, requestTimes };
   }
 
-  /** What NWPS renders for an empty list at TORONTO when the country lookup failed: the isInUS fallback. */
+  /**
+   * What NWPS renders for an empty list at TORONTO when the country lookup failed: the
+   * unconfirmed-coverage disclosure (row 238), never the in-coverage advice, because a
+   * failed lookup is an unknown country and the isInUS boxes hold Toronto.
+   */
   const TORONTO_EMPTY_FAILED_LOOKUP =
     '# River Conditions Report\n\n' +
     '**Location:** 43.6500, -79.3800\n' +
     '**Search Radius:** 50 km (31.1 miles)\n\n' +
-    'ℹ️ **No river gauges found within 50 km**\n\n' +
-    'Try expanding the search radius or choosing a location closer to rivers or streams.\n\n' +
-    '**Tip:** River gauges are typically located along major rivers and waterways.\n' +
+    '**No gauges were returned within 50 km, but this location could not be confirmed as inside NWPS coverage.**\n\n' +
+    'The country lookup failed, so the server could not confirm that this point is in the United States or Puerto Rico, ' +
+    "where NOAA's National Water Prediction Service gauges rivers. An empty answer here is not an all-clear.\n\n" +
+    'If this location is in the United States, no NWPS gauge is within 50 km, and a larger `radius` may find one.\n\n' +
+    'Use `source: "openmeteo"` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.\n' +
     '\n---\n' +
     '*Data source: NOAA National Water Prediction Service (NWPS)*\n' +
     '*River conditions are updated hourly. Always consult official sources for critical decisions.*\n';
