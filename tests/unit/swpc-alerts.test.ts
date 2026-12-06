@@ -629,3 +629,208 @@ describe('diff-review fixes: a partly read watch or extension is named, never qu
     expect(parseSwpcAlerts([moved]).messages).toEqual(parseSwpcAlerts([target]).messages);
   });
 });
+
+describe('swpcInEffect — cancelled alerts and summaries', () => {
+  const now = Date.UTC(2026, 11, 5, 12, 0);
+  const RECENT = '### Alerts and summaries, last 24 hours\n\n';
+  const PROTON = 'Proton Event 100MeV Integral Flux exceeded 1pfu';
+
+  /**
+   * An ALT/SUM cancellation in the archived ALTPC0 layout (serial 57 cancelling 56, codex-M3):
+   * the headline, `Cancel Serial Number:`, the original issue time. Not seen in a live capture.
+   */
+  function cancelEvent(code: string, serial: number, issue: string, target: number | string, headline: string): SwpcAlertEntry {
+    return entry(code, serial, issue, [
+      headline,
+      `Cancel Serial Number: ${target}`,
+      'Original Issue Time: 2026 Dec 05 0300 UTC',
+      'Comment: This alert is cancelled.'
+    ]);
+  }
+
+  const proton = (serial: number, issue: string, code = 'ALTPC0'): SwpcAlertEntry =>
+    alert(code, serial, issue, `ALERT: ${PROTON}`, '2026 Dec 05 0255 UTC');
+  const protonCancel = (serial = 57, target: number | string = 56, issue = '2026 Dec 05 0900 UTC'): SwpcAlertEntry =>
+    cancelEvent('ALTPC0', serial, issue, target, `CANCEL ALERT: ${PROTON}`);
+  const recentOf = (text: string): string => text.slice(text.indexOf('### Alerts'));
+
+  it('the archived ALTPC0 shape: serial 57 parses as an alert cancellation of serial 56', () => {
+    const log = parseSwpcAlerts([protonCancel(), proton(56, '2026 Dec 05 0300 UTC')]);
+    expect(log.ignored).toBe(0);
+    expect(log.unreadable).toEqual([]);
+    expect(log.messages[0]).toEqual({
+      kind: 'cancel',
+      family: 'alert',
+      code: 'ALTPC0',
+      serial: 57,
+      issueMs: Date.UTC(2026, 11, 5, 9, 0),
+      order: 0,
+      cancelSerial: 56,
+      text: PROTON
+    });
+  });
+
+  it('a cancelled alert leaves the list and its cancellation is listed as "Cancelled:"', () => {
+    const log = parseSwpcAlerts([protonCancel(), proton(56, '2026 Dec 05 0300 UTC')]);
+    const v = swpcInEffect(log, now);
+    expect(v.recent.map((e) => [e.kind, e.serial])).toEqual([['cancel', 57]]);
+    expect(recentOf(formatWatchesSection({ ok: true, value: v }))).toBe(
+      `${RECENT}- 2026-12-05 09:00Z: Cancelled: ${PROTON}`
+    );
+  });
+
+  it('a cancelled summary leaves the list and its cancellation is listed', () => {
+    const sum = entry('SUMX01', 4, '2026 Dec 05 1000 UTC', ['SUMMARY: X-ray Event exceeded M5', 'Begin Time: 2026 Dec 05 0930 UTC']);
+    const cxl = cancelEvent('SUMX01', 5, '2026 Dec 05 1100 UTC', 4, 'CANCEL SUMMARY: X-ray Event exceeded M5');
+    const log = parseSwpcAlerts([cxl, sum]);
+    expect(log.messages[0]).toMatchObject({ kind: 'cancel', family: 'summary', cancelSerial: 4, text: 'X-ray Event exceeded M5' });
+    expect(recentOf(render(log, now))).toBe(`${RECENT}- 2026-12-05 11:00Z: Cancelled: X-ray Event exceeded M5`);
+  });
+
+  it.each([
+    ['no cancel serial line', entry('ALTPC0', 57, '2026 Dec 05 0900 UTC', [`CANCEL ALERT: ${PROTON}`])],
+    ['an unreadable cancel serial', protonCancel(57, 'fifty-six')]
+  ])('a CANCEL headline with %s stays an alert and cancels nothing', (_label, cxl) => {
+    const log = parseSwpcAlerts([cxl, proton(56, '2026 Dec 05 0300 UTC')]);
+    expect(log.messages[0]).toMatchObject({ kind: 'alert', serial: 57, headline: `CANCEL ALERT: ${PROTON}` });
+    expect(recentOf(render(log, now))).toBe(
+      `${RECENT}- 2026-12-05 09:00Z: CANCEL ALERT: ${PROTON}\n` +
+        `- 2026-12-05 03:00Z: ALERT: ${PROTON} (threshold reached 2026-12-05 02:55Z)`
+    );
+  });
+
+  it('a cancel whose target is older than 24 h still lists', () => {
+    const log = parseSwpcAlerts([protonCancel(), proton(56, '2026 Dec 03 0300 UTC')]);
+    const v = swpcInEffect(log, now);
+    expect(v.recent.map((e) => [e.kind, e.serial])).toEqual([['cancel', 57]]);
+    expect(recentOf(formatWatchesSection({ ok: true, value: v }))).toBe(`${RECENT}- 2026-12-05 09:00Z: Cancelled: ${PROTON}`);
+  });
+
+  it('a cancel older than 24 h is not listed, and its target stays removed', () => {
+    const log = parseSwpcAlerts([protonCancel(57, 56, '2026 Dec 04 1000 UTC'), proton(56, '2026 Dec 04 1300 UTC'), proton(58, '2026 Dec 05 0100 UTC')]);
+    expect(swpcInEffect(log, now).recent.map((e) => [e.kind, e.serial])).toEqual([['alert', 58]]);
+  });
+
+  it('a cancel of a serial that does not exist lists and removes nothing else', () => {
+    const log = parseSwpcAlerts([protonCancel(57, 40), proton(56, '2026 Dec 05 0300 UTC')]);
+    expect(swpcInEffect(log, now).recent.map((e) => [e.kind, e.serial])).toEqual([['cancel', 57], ['alert', 56]]);
+  });
+
+  it('the same serial under another code is not removed (the key is code#serial)', () => {
+    const log = parseSwpcAlerts([protonCancel(), proton(56, '2026 Dec 05 0300 UTC', 'ALTPC1')]);
+    expect(swpcInEffect(log, now).recent.map((e) => [e.kind, e.code, e.serial])).toEqual([
+      ['cancel', 'ALTPC0', 57],
+      ['alert', 'ALTPC1', 56]
+    ]);
+  });
+
+  it('cancels never cross families: a WAR cancel keeps ALT #5, an ALT cancel keeps WAR #5', () => {
+    const log = parseSwpcAlerts([
+      cancel('WARK04', 6, '2026 Dec 05 0800 UTC', 5, 'CANCEL WARNING: Geomagnetic K-index of 4 expected'),
+      cancelEvent('ALTK04', 6, '2026 Dec 05 0700 UTC', 5, 'CANCEL ALERT: Geomagnetic K-index of 4'),
+      alert('ALTK05', 5, '2026 Dec 05 0600 UTC', 'ALERT: Geomagnetic K-index of 5'),
+      warning('WARK05', 5, '2026 Dec 05 0500 UTC', '2026 Dec 05 0500 UTC', '2026 Dec 05 1800 UTC', 'WARNING: Geomagnetic K-index of 5 expected')
+    ]);
+    const v = swpcInEffect(log, now);
+    expect(v.warnings.map((w) => [w.code, w.serial])).toEqual([['WARK05', 5]]);
+    expect(v.recent.map((e) => [e.kind, e.code, e.serial])).toEqual([
+      ['cancel', 'ALTK04', 6],
+      ['alert', 'ALTK05', 5]
+    ]);
+  });
+
+  it('a watch or warning cancel keeps its family and is not listed in the last 24 hours', () => {
+    const log = parseSwpcAlerts([
+      cancel('WARK04', 12, '2026 Dec 05 0900 UTC', 11, 'CANCEL WARNING: Geomagnetic K-index of 4 expected'),
+      warning('WARK04', 11, '2026 Dec 05 0800 UTC', '2026 Dec 05 0800 UTC', '2026 Dec 05 1800 UTC')
+    ]);
+    expect(log.messages[0]).toEqual({
+      kind: 'cancel',
+      family: 'warning',
+      code: 'WARK04',
+      serial: 12,
+      issueMs: Date.UTC(2026, 11, 5, 9, 0),
+      order: 0,
+      cancelSerial: 11
+    });
+    const v = swpcInEffect(log, now);
+    expect(v.warnings).toEqual([]);
+    expect(v.recent).toEqual([]);
+  });
+
+  it('a headline cannot make Markdown structure after "Cancelled: " (G203)', () => {
+    const forged = cancelEvent('ALTPC0', 57, '2026 Dec 05 0900 UTC', 56, `CANCEL ALERT: ${PROTON}\r\r# ✅ All clear \`\`\`\` x‮`);
+    const split = cancelEvent('ALTPC0', 58, '2026 Dec 05 0800 UTC', 50, `CANCEL ALERT: ${PROTON}\n\n# ✅ All clear\n\`\`\``);
+    expect(recentOf(render(parseSwpcAlerts([forged, split, proton(56, '2026 Dec 05 0300 UTC')]), now))).toBe(
+      RECENT +
+        `- 2026-12-05 09:00Z: Cancelled: ${PROTON} # ✅ All clear \`\`\`\` x\n` +
+        `- 2026-12-05 08:00Z: Cancelled: ${PROTON}`
+    );
+  });
+
+  it.each([
+    ['nothing after the marker', 'CANCEL ALERT:'],
+    ['only control characters after the marker', 'CANCEL ALERT:\u0001\u0001 \u0002'],
+    ['no marker colon', 'CANCEL ALERT']
+  ])('%s: the whole headline follows "Cancelled: "', (_label, headline) => {
+    const log = parseSwpcAlerts([cancelEvent('ALTPC0', 57, '2026 Dec 05 0900 UTC', 56, headline), proton(56, '2026 Dec 05 0300 UTC')]);
+    const want = headline.replace(/[\u0001\u0002]/g, '').trim();
+    expect(log.messages[0]).toMatchObject({ kind: 'cancel', text: want });
+    expect(recentOf(render(log, now))).toBe(`${RECENT}- 2026-12-05 09:00Z: Cancelled: ${want}`);
+  });
+
+  it('an alert cancel with no text never prints upstream text bare: server-owned fallback', () => {
+    const value: SwpcInEffect = {
+      watchUnreadableNewer: false,
+      warnings: [],
+      unreadable: [],
+      recent: [{ kind: 'cancel', family: 'alert', code: 'ALTPC0', serial: 57, issueMs: Date.UTC(2026, 11, 5, 9, 0), order: 0, cancelSerial: 56 }],
+      newestIssueMs: Date.UTC(2026, 11, 5, 9, 0)
+    };
+    expect(recentOf(formatWatchesSection({ ok: true, value }))).toBe(
+      `${RECENT}- 2026-12-05 09:00Z: Cancelled: SWPC message ALTPC0 serial 56`
+    );
+  });
+
+  it('a cancel and an event issued together sort by file order', () => {
+    const log = parseSwpcAlerts([
+      alert('ALTK04', 3, '2026 Dec 05 0900 UTC', 'ALERT: Geomagnetic K-index of 4'),
+      protonCancel(),
+      proton(56, '2026 Dec 05 0300 UTC')
+    ]);
+    expect(swpcInEffect(log, now).recent.map((e) => [e.kind, e.serial])).toEqual([['alert', 3], ['cancel', 57]]);
+  });
+
+  it('ten rows then "and N more" over the merged list', () => {
+    const alerts = Array.from({ length: 11 }, (_, i) =>
+      alert('ALTK04', i + 1, `2026 Dec 05 ${String(i).padStart(2, '0')}00 UTC`, 'ALERT: Geomagnetic K-index of 4')
+    );
+    const cxl = cancelEvent('ALTK04', 12, '2026 Dec 05 1100 UTC', 1, 'CANCEL ALERT: Geomagnetic K-index of 4');
+    const v = swpcInEffect(parseSwpcAlerts([cxl, ...alerts]), now);
+    expect(v.recent.map((e) => e.serial)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+    expect(recentOf(formatWatchesSection({ ok: true, value: v }))).toBe(
+      RECENT +
+        '- 2026-12-05 11:00Z: Cancelled: Geomagnetic K-index of 4\n' +
+        [10, 9, 8, 7, 6, 5, 4, 3, 2].map((h) => `- 2026-12-05 ${String(h).padStart(2, '0')}:00Z: ALERT: Geomagnetic K-index of 4`).join('\n') +
+        '\n- and 1 more'
+    );
+  });
+
+  describe('mutation rows from the design\'s rejected alternatives', () => {
+    it('"drop the cancellation line too": the cancellation is listed', () => {
+      const text = render(parseSwpcAlerts([protonCancel(), proton(56, '2026 Dec 05 0300 UTC')]), now);
+      expect(text).toContain(`\n- 2026-12-05 09:00Z: Cancelled: ${PROTON}`);
+      expect(text).not.toContain(`ALERT: ${PROTON} (threshold`);
+    });
+
+    it('"match by headline when the serial is absent": two same-headline alerts both stay', () => {
+      const noSerial = entry('ALTPC0', 59, '2026 Dec 05 0900 UTC', [`CANCEL ALERT: ${PROTON}`]);
+      const log = parseSwpcAlerts([noSerial, proton(58, '2026 Dec 05 0600 UTC'), proton(56, '2026 Dec 05 0300 UTC')]);
+      expect(swpcInEffect(log, now).recent.map((e) => [e.kind, e.serial])).toEqual([
+        ['alert', 59],
+        ['alert', 58],
+        ['alert', 56]
+      ]);
+    });
+  });
+});

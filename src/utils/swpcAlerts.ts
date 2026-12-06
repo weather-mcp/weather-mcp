@@ -16,6 +16,12 @@
  * in the section, so an unreadable record never becomes "none in effect". Cancellations
  * (`CANCEL …` with `Cancel Serial Number:`) have not been seen live; they are accepted by those
  * two markers only and matched by the cancelling message's own code (design §3, A3).
+ *
+ * An alert or summary (`ALT…` / `SUM…`) is cancelled by the same two markers: the cancelled
+ * `(code, serial)` leaves the last-24-hours list and the cancellation is listed in its place as
+ * `Cancelled: ` plus its headline after the `CANCEL ALERT:` / `CANCEL SUMMARY:` marker. A `CANCEL`
+ * headline with no readable cancel serial stays an ordinary alert or summary and removes nothing:
+ * the target is never guessed from headline text.
  */
 
 import { singleLineText } from './upstreamText.js';
@@ -63,6 +69,9 @@ const BEGIN_LINE = 'Begin Time:';
 
 export type SwpcMessageFamily = 'watch' | 'warning';
 
+/** What a cancellation can retract; wider than `SwpcMessageFamily`, which unreadable records keep. */
+export type SwpcCancelFamily = SwpcMessageFamily | 'alert' | 'summary';
+
 interface SwpcRecordBase {
   /** The message code, e.g. `WARK04`; a message's identity is `(code, serial)`. */
   code: string;
@@ -97,9 +106,14 @@ export interface SwpcWatch extends SwpcRecordBase {
 
 export interface SwpcCancel extends SwpcRecordBase {
   kind: 'cancel';
-  family: SwpcMessageFamily;
+  family: SwpcCancelFamily;
   /** Removes `(code, cancelSerial)`. */
   cancelSerial: number;
+  /**
+   * Alert and summary cancels only: the single-line headline after the `CANCEL …:` marker (the
+   * whole headline when nothing usable follows it). Rendered after `Cancelled: ` (G203).
+   */
+  text?: string;
 }
 
 export interface SwpcEventDetail {
@@ -148,7 +162,8 @@ export interface SwpcInEffect {
   watchUnreadableNewer: boolean;
   warnings: SwpcWarning[];
   unreadable: SwpcUnreadable[];
-  recent: SwpcEvent[];
+  /** Alerts and summaries not cancelled, and alert/summary cancellations, issued in the last 24 h. */
+  recent: Array<SwpcEvent | SwpcCancel>;
   newestIssueMs: number;
 }
 
@@ -266,6 +281,13 @@ function readEntry(lines: string[], header: Header & { serial: number; issueMs: 
     const headline = singleLineText(headlineRaw);
     if (headline === undefined) return { type: 'ignored' };
     const kind = prefix === 'ALT' ? 'alert' : 'summary';
+    const cancelSerial = headlineRaw?.startsWith('CANCEL') ? serialValue(lines, CANCEL_LINE) : undefined;
+    if (cancelSerial !== undefined) {
+      // `headline` is defined here, so the fallback always yields text.
+      const marker = headline.indexOf(':');
+      const text = (marker === -1 ? undefined : singleLineText(headline.slice(marker + 1))) ?? headline;
+      return { type: 'message', message: { kind: 'cancel', family: kind, ...base, cancelSerial, text } };
+    }
     let detail: SwpcEventDetail | undefined;
     if (lineIndex(lines, THRESHOLD_LINE) !== -1) {
       const ms = timeValue(lines, THRESHOLD_LINE);
@@ -421,9 +443,14 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
   const warnings: SwpcWarning[] = [];
   const watches: SwpcWatch[] = [];
   const events: SwpcEvent[] = [];
+  const cancels: SwpcCancel[] = [];
   for (const m of log.messages) {
-    if (m.kind === 'cancel') cancelled.add(idKey(m.code, m.cancelSerial));
-    else if (m.kind === 'warning') {
+    if (m.kind === 'cancel') {
+      // Keys are `code#serial` under the cancel's own code, so a watch or warning cancel (WAT/WAR)
+      // and an alert or summary cancel (ALT/SUM) can never name each other's messages.
+      cancelled.add(idKey(m.code, m.cancelSerial));
+      if (m.family === 'alert' || m.family === 'summary') cancels.push(m);
+    } else if (m.kind === 'warning') {
       warnings.push(m);
       if (m.extendsSerial !== undefined) superseded.add(idKey(m.code, m.extendsSerial));
     } else if (m.kind === 'watch') watches.push(m);
@@ -461,9 +488,11 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
   const unreadable = log.unreadable.filter((u) => u.family !== 'watch' || watchNotSuperseded(u));
   const watchUnreadableNewer = latest !== undefined && unreadable.some((u) => u.family === 'watch');
 
-  const recent = events
-    .filter((e) => nowMs - SWPC_RECENT_WINDOW_MS < e.issueMs)
-    .sort((a, b) => b.issueMs - a.issueMs || a.order - b.order);
+  const inWindow = (m: SwpcRecordBase): boolean => nowMs - SWPC_RECENT_WINDOW_MS < m.issueMs;
+  const recent = [
+    ...events.filter((e) => !cancelled.has(idKey(e.code, e.serial)) && inWindow(e)),
+    ...cancels.filter(inWindow)
+  ].sort((a, b) => b.issueMs - a.issueMs || a.order - b.order);
 
   return { watch, watchUnreadableNewer, warnings: inEffectWarnings, unreadable, recent, newestIssueMs: log.newestIssueMs };
 }
@@ -544,6 +573,10 @@ export function formatWatchesSection(part: Part<SwpcInEffect>): string {
   let text = `## ${SWPC_WATCHES_HEADING}\n\n${blocks.join('\n\n')}`;
   if (v.recent.length > 0) {
     const items = v.recent.map((e) => {
+      if (e.kind === 'cancel') {
+        // Parse always sets `text` on an alert/summary cancel; the fallback is server-owned text only.
+        return `- ${zulu(e.issueMs)}: Cancelled: ${e.text ?? `SWPC message ${e.code} serial ${e.cancelSerial}`}`;
+      }
       const detail = e.detail === undefined ? '' : ` (${e.detail.label} ${zulu(e.detail.ms)})`;
       return `- ${zulu(e.issueMs)}: ${e.headline}${detail}`;
     });
