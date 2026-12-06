@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **US records, normals and observed station days are checked against the station that answered.** The server asks RCC ACIS for one station's data by its id. It now also asks ACIS to name the station it answered for, and refuses an answer that names a different station before using or caching it. The records line or the observed section is then omitted, and the normals come from the next source, as they do when ACIS fails. No such answer has been seen; every answer for the requested station is unchanged.
+
 ## [1.69.11] - 2026-12-06
 
 In the US, `get_current_conditions` reads the nearest NOAA weather station's latest observation. NOAA sometimes publishes that observation with its temperature, dewpoint, wind and pressure removed after a quality check, while the station's list of recent observations still holds the real readings. The answer then showed only visibility and cloud cover, from a station that had in fact reported.
