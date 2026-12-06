@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.18] - 2026-12-06
+
 `get_alerts`, `get_wildfire_info`, `get_river_conditions` and `get_weather_summary` ask OpenStreetMap which country a point is in. The server took the country code in the answer as given and kept it until restart. An answer it could not read, such as `usa` in place of `us`, was routed as an unknown country: at Seattle, alerts read "not yet available for USA" and wildfires came from the satellite source. An unreadable answer is now treated as a failed lookup, and the server asks again on the next request.
 
 ### Fixed
@@ -3554,7 +3556,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.18...HEAD
+[1.69.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...v1.69.18
 [1.69.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...v1.69.17
 [1.69.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.15...v1.69.16
 [1.69.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...v1.69.15
