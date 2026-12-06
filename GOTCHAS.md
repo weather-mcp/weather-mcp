@@ -272,7 +272,13 @@ comment beside it described the status as "on a 30-minute cache". Before reusing
 a long TTL for a list, check whether any field the render reads is a reading;
 if one is, the list is on the reading's clock (`CacheConfig.ttl.nwpsGaugeStatus`).
 
-**Status:** active, extended 2026-11-10.
+**A test that pins `CACHE_ENABLED='false'` cannot prove "never cached".** `NominatimService` (and every service
+that guards on `CacheConfig.enabled`) skips both the read and the write when the cache is off, so an assertion
+that a failed lookup is asked again passes whether or not the failure is cached. Turn the cache on in that file
+and build the service fresh per test (2026-12-06, failed-lookup-border-fallback `5674bfac`: the diff review's
+mutant M14, caching a rejected lookup, survived until the pin was removed).
+
+**Status:** active, extended 2026-11-10 and 2026-12-06.
 
 ---
 
