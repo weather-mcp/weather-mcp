@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_alerts`, `get_wildfire_info`, `get_river_conditions` and `get_weather_summary` ask OpenStreetMap which country a point is in. The server took the country code in the answer as given and kept it until restart. An answer it could not read, such as `usa` in place of `us`, was routed as an unknown country: at Seattle, alerts read "not yet available for USA" and wildfires came from the satellite source. An unreadable answer is now treated as a failed lookup, and the server asks again on the next request.
+
 ### Fixed
 
-- **An unreadable country code from the country lookup is no longer remembered as "no country".** For a coordinate-only request, the country lookup behind `get_alerts`, `get_wildfire_info`, `get_river_conditions` and `get_weather_summary` now accepts only a two-letter country code (trimmed, any case). An unreadable code takes the tool's existing fallback path. The server discards the unreadable answer and can request the country again, instead of remembering it permanently as "no country". No live answer has been seen to be affected. (`src/services/nominatim.ts`)
+- **An unreadable country code from the country lookup is no longer remembered.** For a request by coordinates, `get_alerts`, `get_wildfire_info`, `get_river_conditions` and `get_weather_summary` ask OpenStreetMap which country the point is in. The server now accepts only a two-letter country code, trimmed and in any case, so `" US "` reads as the United States. Any other answer, such as `usa`, a number, or an address it cannot read, counts as a failed lookup. The tool then answers as it does when the lookup is down, and the server asks again on the next request. Before, such an answer was kept until the server restarted. It could send a US point to the satellite wildfire source, and an unreadable address at Toronto gave a US "No active wildfires found" all-clear. No live answer in these shapes has been seen. When the lookup returns a normal code, or no country at all, answers are unchanged.
 
 ## [1.69.17] - 2026-12-06
 
