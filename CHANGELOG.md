@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+For a river in Great Britain, `get_river_conditions` compares each nearby gauge's level with the typical range the Environment Agency publishes for it. That range comes from a separate request, and the Environment Agency is sometimes slow to answer it. When the request failed, the gauge quietly lost its comparison. It then looked the same as a gauge that publishes no range at all. So "we could not check" read like "there is nothing to check".
+
+### Changed
+
+- **A gauge whose typical range could not be fetched now says so.** In place of the comparison it shows `Against typical range: not checked — the Environment Agency's typical range for this gauge could not be retrieved`. The level is still shown, and the answer is not an error. A gauge that publishes no typical range still shows none, with no line.
+
 ### Fixed
 
-- **A Great Britain river answer no longer drops a gauge's typical-range comparison without a word when the Environment Agency is slow.** The gauge now says `Against typical range: not checked — the Environment Agency's typical range for this gauge could not be retrieved`, so "could not check" no longer looks the same as "this gauge publishes no range". The level still shows, and the answer is not an error. The range request waits at most 30 seconds, the same as before at default settings.
+- **The typical-range request waits at most 30 seconds.** At default settings that is the same wait as before. If you have raised `API_TIMEOUT_MS` above 30 seconds, this one request no longer waits that long.
 
 ## [1.69.5] - 2026-12-05
 
