@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A cancelled SWPC alert no longer lists as having happened.** In `get_space_weather`, an alert or summary that SWPC retracted, for example a proton event it cancelled, used to list under "Alerts and summaries, last 24 hours" beside its own cancellation. The retracted message is now left out, and the cancellation lists as "Cancelled: …". A cancellation with no readable serial number lists as an ordinary message and removes nothing.
+
 ## [1.69.8] - 2026-12-05
 
 `get_alerts` can list every recent NWS message for a US location, not only the alerts in force, when you set `active_only: false`. NWS sends a cancellation under the same event name as the alert it ends, and often with the same severity. Those cancellations were listed with the severity marker of a live alert, sometimes first in the list, under a count that called them "active". A reader could take a watch that had ended, or had been replaced by a warning, for one still in force.
