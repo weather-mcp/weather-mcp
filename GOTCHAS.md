@@ -9185,6 +9185,27 @@ re-times minutes later stayed under 15.2 s: the tail is real but rare, so one pr
 
 ---
 
+## G225 — A handler test with an invented national CAP country key falls through to Google and renders ✅
+
+**Trigger:** writing a `handleGetAlerts` (or summary) test that drives a test-only `NationalCapFeed` through
+the `feeds` constructor option of `NationalCapService`.
+
+**Rule:** key the test feed under a **shipped** country code (`nz`, `br`, …) and stub `reverseCountry` to return
+it. The service accepts any key, but the handler routes to national CAP only when
+`isNationalCapCountry(countryCode)` (`src/services/nationalCap.ts:325`, read at `src/handlers/alertsHandler.ts:230`)
+is true for the shipped map. Any other key skips national CAP and reaches the Google fallback.
+
+**Why:** a refusal test keyed `ww` passed at the service and then, at the handler, rendered the Google path's
+`✅` — the opposite of what the row meant to pin, and green for the wrong reason (G54 class).
+
+**Verify:** the handler row goes red when the parser fix is reverted (the plan's M1); a fake key never does.
+
+**Evidence:** 2026-12-05, windowed-rss-checked-index T2 (`626e736c`), subagent Surprise.
+
+**Status:** active. Lint candidate: no.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
