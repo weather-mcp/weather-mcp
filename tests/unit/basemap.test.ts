@@ -378,7 +378,8 @@ describe('BasemapService', () => {
 
       await expect(
         service.getBaseWindow(Z, WINDOW_2X2.gx0, WINDOW_2X2.gy0, WINDOW_2X2.size)
-      ).rejects.toThrow(/Reference_Features/);
+      ).rejects.toThrow(/^GIBS basemap tile returned status 400 \(Reference_Features\)$/);
+      expect(mockGet.mock.calls.map((call) => call[0])).toContain(badTile);
     });
 
     it('throws a plain Error, not a custom ApiError subclass', async () => {

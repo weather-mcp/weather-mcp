@@ -265,6 +265,9 @@ describe('Composited weather imagery — mocked end-to-end (deterministic)', () 
     expect(text).not.toContain('**Composited map attached:**');
   });
 
+  // The full layer and matrix-set path, so the retired `Reference_Features_15m` (Level13) cannot match.
+  const FEATURES_PATH = '/Reference_Features/default/GoogleMapsCompatible_Level9/';
+
   it('a centered window straddling the GIBS tile grid fetches a multi-tile 2x2-3x3 grid per layer, assembled and cropped correctly', async () => {
     stubRainViewerFeed();
     stubRadarTileFetch();
@@ -274,7 +277,7 @@ describe('Composited weather imagery — mocked end-to-end (deterministic)', () 
       const url = args[0] as string;
       basemapCalls.push(url);
       if (url.includes('OSM_Land_Water_Map')) return { data: BASE_TILE, status: 200 };
-      if (url.includes('Reference_Features')) return { data: FEATURES_TILE, status: 200 };
+      if (url.includes(FEATURES_PATH)) return { data: FEATURES_TILE, status: 200 };
       throw new Error(`Unexpected GIBS tile URL in test stub: ${url}`);
     });
 
@@ -293,7 +296,7 @@ describe('Composited weather imagery — mocked end-to-end (deterministic)', () 
     // Each layer is fetched as a 2x2-3x3 grid (4-9 tiles), not a fixed 4 —
     // the whole point of centering rather than tile-aligning.
     const baseTileFetches = basemapCalls.filter((u) => u.includes('OSM_Land_Water_Map'));
-    const featuresTileFetches = basemapCalls.filter((u) => u.includes('Reference_Features'));
+    const featuresTileFetches = basemapCalls.filter((u) => u.includes(FEATURES_PATH));
     expect(baseTileFetches.length).toBeGreaterThanOrEqual(4);
     expect(baseTileFetches.length).toBeLessThanOrEqual(9);
     expect(featuresTileFetches.length).toBe(baseTileFetches.length);
