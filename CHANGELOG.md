@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.9] - 2026-12-05
+
 `get_space_weather` lists the space weather alerts and summaries that NOAA's Space Weather Prediction Center issued in the last 24 hours. SWPC sometimes cancels an alert it sent, for example a proton event alert issued in error. The cancelled alert still listed as an event that had happened, with the cancellation beside it as one more headline, so a reader could take a retracted event for a real one.
 
 ### Fixed
@@ -3481,7 +3483,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.8...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.9...HEAD
+[1.69.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.8...v1.69.9
 [1.69.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.7...v1.69.8
 [1.69.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...v1.69.7
 [1.69.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...v1.69.6
