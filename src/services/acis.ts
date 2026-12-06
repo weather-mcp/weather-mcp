@@ -262,8 +262,11 @@ export class AcisService {
           smry_only: 1,
           groupby: 'year'
         }
-      ]
+      ],
+      meta: 'sids'
     });
+
+    assertReplyStation(response.data, stationId);
 
     const smry = response.data?.smry;
     if (
@@ -369,10 +372,12 @@ export class AcisService {
             sid: stationId,
             sdate: `${ACIS_NORMALS_YEAR}-01-01`,
             edate: `${ACIS_NORMALS_YEAR}-12-31`,
-            elems: ACIS_NORMALS_ELEMS
+            elems: ACIS_NORMALS_ELEMS,
+            meta: 'sids'
           },
           { timeout: this.normalsTimeoutMs }
         );
+        assertReplyStation(response.data, stationId);
         const table = parseNormalsTable(response.data);
         logger.info('Fetched ACIS normals table', { station: stationId });
         if (CacheConfig.enabled) {
@@ -467,9 +472,10 @@ export class AcisService {
       async () => {
         const response = await this.client.post<unknown>(
           '/StnData',
-          { sid, sdate: start, edate: end, elems: 'maxt,mint,pcpn,snow,snwd' },
+          { sid, sdate: start, edate: end, elems: 'maxt,mint,pcpn,snow,snwd', meta: 'sids' },
           { timeout: this.normalsTimeoutMs }
         );
+        assertReplyStation(response.data, sid);
         const days = parseObservedDays(response.data, start, end);
         logger.info('Fetched ACIS observed days', { count: days.length });
         if (CacheConfig.enabled) {
@@ -543,6 +549,32 @@ function buildBbox(latitude: number, longitude: number, halfExtent: number): str
   const east = longitude + halfExtent;
   const north = latitude + halfExtent;
   return [west, south, east, north].join(',');
+}
+
+/** The id part of an ACIS sid: the text before the first space (`"USW00094846 6"` → `"USW00094846"`). */
+function sidIdPart(sid: string): string {
+  const space = sid.indexOf(' ');
+  return space === -1 ? sid : sid.slice(0, space);
+}
+
+/**
+ * Refuse a `/StnData` reply that names a station other than the one requested (G208): the
+ * request's own `sid` does not prove which station answered. Compares id parts exactly, so the
+ * type suffix on either side is ignored. A reply with no readable `meta.sids` array is accepted,
+ * so one upstream shape change cannot turn every station section off. Pure; fixed text, no sid.
+ *
+ * @throws {Error} `ACIS station mismatch` when `meta.sids` is an array with no matching entry.
+ */
+export function assertReplyStation(data: unknown, requestedSid: string): void {
+  if (!isRecord(data) || !isRecord(data.meta) || !Array.isArray(data.meta.sids)) {
+    return;
+  }
+  const wanted = sidIdPart(requestedSid);
+  const sids: unknown[] = data.meta.sids;
+  if (sids.some(sid => typeof sid === 'string' && sidIdPart(sid) === wanted)) {
+    return;
+  }
+  throw new Error('ACIS station mismatch');
 }
 
 /** A station identifier is "threaded" (stitched, longest-continuous-record) if it contains "thr". */

@@ -26,6 +26,8 @@ const fixture = (name: string): unknown =>
 const STATIONS = fixture('acis-multistn-boulder-smry.json');
 const DCA = fixture('acis-stndata-dca-observed.json');
 const ARBORETUM = fixture('acis-stndata-accumulated.json');
+/** DCA with its `meta` removed: a reply that names no station is accepted for any requested sid. */
+const DCA_NO_META = { ...(DCA as Record<string, unknown>), meta: undefined };
 
 describe('AcisService observed days', () => {
   const savedEnabled = CacheConfig.enabled;
@@ -154,7 +156,8 @@ describe('AcisService observed days', () => {
         sid: 'DCAthr 9',
         sdate: '2026-11-28',
         edate: '2026-12-04',
-        elems: 'maxt,mint,pcpn,snow,snwd'
+        elems: 'maxt,mint,pcpn,snow,snwd',
+        meta: 'sids'
       });
       expect(config).toEqual({ timeout: 5000 });
     });
@@ -177,7 +180,7 @@ describe('AcisService observed days', () => {
     });
 
     it('gives two tuples whose naive colon join collides different keys (G5)', async () => {
-      mockPost.mockResolvedValue({ data: DCA });
+      mockPost.mockResolvedValue({ data: DCA_NO_META });
       await service.getObservedDays('p:q', '2026-11-28', '2026-12-04');
       // naive join of ('p', 'q:2026-11-28', '2026-12-04') equals that of ('p:q', '2026-11-28', '2026-12-04')
       mockPost.mockResolvedValueOnce({ data: { data: [] } });
@@ -199,21 +202,21 @@ describe('AcisService observed days', () => {
 
     it('throws on an error body and caches nothing; the next call re-requests', async () => {
       mockPost.mockResolvedValueOnce({ data: { error: 'no data available' } });
-      await expect(service.getObservedDays('z 1', '2026-11-28', '2026-12-04')).rejects.toThrow('Malformed ACIS StnData response');
+      await expect(service.getObservedDays('DCAthr 9', '2026-11-28', '2026-12-04')).rejects.toThrow('Malformed ACIS StnData response');
       mockPost.mockResolvedValueOnce({ data: DCA });
-      await service.getObservedDays('z 1', '2026-11-28', '2026-12-04');
+      await service.getObservedDays('DCAthr 9', '2026-11-28', '2026-12-04');
       expect(mockPost).toHaveBeenCalledTimes(2);
     });
 
     it('writes nothing when the cache is disabled', async () => {
       (CacheConfig as { enabled: boolean }).enabled = false;
       mockPost.mockResolvedValue({ data: DCA });
-      await service.getObservedDays('w 1', '2026-11-28', '2026-12-04');
-      await service.getObservedDays('w 1', '2026-11-28', '2026-12-04');
+      await service.getObservedDays('DCAthr 9', '2026-11-28', '2026-12-04');
+      await service.getObservedDays('DCAthr 9', '2026-11-28', '2026-12-04');
       expect(mockPost).toHaveBeenCalledTimes(2);
       (CacheConfig as { enabled: boolean }).enabled = true;
-      await service.getObservedDays('w 1', '2026-11-28', '2026-12-04');
-      await service.getObservedDays('w 1', '2026-11-28', '2026-12-04');
+      await service.getObservedDays('DCAthr 9', '2026-11-28', '2026-12-04');
+      await service.getObservedDays('DCAthr 9', '2026-11-28', '2026-12-04');
       expect(mockPost).toHaveBeenCalledTimes(3);
     });
   });
