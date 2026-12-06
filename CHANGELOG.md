@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.16] - 2026-12-06
+
 Every tool that takes a place name (`city_name`, or `location_query` on `save_location`) looks it up with Census.gov, Nominatim and Open-Meteo. When all three were down, the error repeated the place name word for word. A long name came back whole, a name with line breaks broke the error's layout, and a name that contained a network word such as `ETIMEDOUT` came back reworded. The place name was yours to begin with, so the error now leaves it out.
 
 ### Fixed
@@ -3538,7 +3540,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.15...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...HEAD
+[1.69.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.15...v1.69.16
 [1.69.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...v1.69.15
 [1.69.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.13...v1.69.14
 [1.69.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.12...v1.69.13
