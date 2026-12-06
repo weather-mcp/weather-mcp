@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Every tool that takes a place name (`city_name`, or `location_query` on `save_location`) looks it up with Census.gov, Nominatim and Open-Meteo. When all three were down, the error repeated the place name word for word. A long name came back whole, a name with line breaks broke the error's layout, and a name that contained a network word such as `ETIMEDOUT` came back reworded. The place name was yours to begin with, so the error now leaves it out.
+
 ### Fixed
 
 - **Lookup errors no longer repeat the place name.** When every location-lookup service fails, the error no longer copies the place name you typed. A long or multi-line name no longer lands in the error, and a name that contains a network word such as `ETIMEDOUT` is no longer reworded there. The rest of the error is unchanged.
