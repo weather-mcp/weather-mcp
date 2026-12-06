@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_alerts` can list every recent NWS message for a US location, not only the alerts in force, when you set `active_only: false`. NWS sends a cancellation under the same event name as the alert it ends, and often with the same severity. Those cancellations were listed with the severity marker of a live alert, sometimes first in the list, under a count that called them "active". A reader could take a watch that had ended, or had been replaced by a warning, for one still in force.
+
 ### Fixed
 
-- **A cancelled NOAA alert no longer looks like a live one in `get_alerts`.** A cancellation repeats the original's event name and often its severity, so with `active_only: false` a cancelled watch showed the 🟠 Severe marker as if it were in force. A cancellation now shows ✖️, ` — cancelled` and the note "This NWS message cancels the alert. It is no longer in effect.", and is listed last. An update shows ` (update)` after the event name. With `active_only: false` the list is no longer called "active": the count reads `N alerts found`, with `(K cancelled)` when any are cancellations. The default (`active_only: true`) answer is unchanged apart from these labels.
+- **A cancelled NOAA alert no longer looks like a live one.** A cancellation now shows ✖️ in place of the severity marker, ` — cancelled` after the event name, and the line "This NWS message cancels the alert. It is no longer in effect." It is listed after every live alert. When NWS replaced the alert with another, for example a watch upgraded to a warning, the replacing alert is listed above it with its own marker. The default answer (`active_only: true`) and `get_weather_summary` list alerts in force only, so they show no cancellations.
+
+### Changed
+
+- **An NWS update is labelled.** A message that NWS marks as an update to an earlier alert shows ` (update)` after the event name, in `get_alerts` and in the alerts section of `get_weather_summary`. Nothing else in its block changes.
+- **With `active_only: false` the count no longer says "active".** It reads `N alerts found`, followed by `(K cancelled)` when some of them are cancellations. An empty answer reads "No weather alerts for this location." The default answer keeps its wording.
 
 ## [1.69.7] - 2026-12-05
 
