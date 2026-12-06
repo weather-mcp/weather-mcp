@@ -12,7 +12,7 @@
  * Fake `Date`, `performance`, `setTimeout` and `clearTimeout`, installed after the service is built
  * (G133: its cache-cleanup interval stays real). Start, advance, await; never `runAllTimersAsync`.
  * The call is made outside a tool budget, so the only deadline in play is the request's own
- * `timeout`: the cap (20,000 ms, written as a literal) against the 30 s client default.
+ * `timeout`: the cap (30,000 ms, written as a literal) against a 60 s configured client timeout, so the cap binds.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -174,7 +174,7 @@ function startCall() {
 describe('EA detail request deadline through the real seam', () => {
   beforeEach(() => {
     // Built before the fake timers: its cache-cleanup interval stays real (G133).
-    service = new EnvironmentAgencyService();
+    service = new EnvironmentAgencyService({ timeout: 60_000 });
     vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
     // G155: one monotonic clock that moves with the faked Date.
     perfBase = performance.now();
@@ -188,15 +188,15 @@ describe('EA detail request deadline through the real seam', () => {
     innerRef.current = undefined;
   });
 
-  it('a. a hung detail request is unsettled at 19,999 ms and settled by 20,000 ms plus margin, with the stated line', async () => {
+  it('a. a hung detail request is unsettled at 29,999 ms and settled by 30,000 ms plus margin, with the stated line', async () => {
     const seen = installInner(null);
     const state = track(startCall());
 
-    await vi.advanceTimersByTimeAsync(19_999);
+    await vi.advanceTimersByTimeAsync(29_999);
     // G70: the detail request reached the inner adapter, through the real seam.
     expect(seen.other).toEqual(['stations', 'readings']);
     expect(seen.detail).toHaveLength(1);
-    expect(seen.detail[0].timeout).toBe(20_000);
+    expect(seen.detail[0].timeout).toBe(30_000);
     expect(state.settled).toBe(false);
 
     await vi.advanceTimersByTimeAsync(1 + MARGIN_MS);
@@ -212,11 +212,11 @@ describe('EA detail request deadline through the real seam', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('b. a detail answer at 19,000 ms is still served: range and band render', async () => {
-    const seen = installInner(19_000);
+  it('b. a detail answer at 29,000 ms is still served: range and band render', async () => {
+    const seen = installInner(29_000);
     const state = track(startCall());
 
-    await vi.advanceTimersByTimeAsync(18_999);
+    await vi.advanceTimersByTimeAsync(28_999);
     expect(seen.detail).toHaveLength(1);
     expect(state.settled).toBe(false);
 

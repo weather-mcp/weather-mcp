@@ -34,16 +34,22 @@ describe('EA station-detail cap', () => {
     mockGet.mockResolvedValue({ data: { items: [] }, status: 200 });
   });
 
-  it('a. the cap is 20 seconds', () => {
-    expect(EA_STATION_DETAIL_TIMEOUT_MS).toBe(20_000);
+  it('a. the cap is 30 seconds', () => {
+    expect(EA_STATION_DETAIL_TIMEOUT_MS).toBe(30_000);
   });
 
   it('b. the detail request carries the cap and the full view', async () => {
     const service = new EnvironmentAgencyService();
     await service.getStationDetail('L2402');
     const config = lastConfig();
-    expect(config.timeout).toBe(20_000);
+    expect(config.timeout).toBe(30_000);
     expect(config.params).toEqual({ _view: 'full' });
+  });
+
+  it('b2. a longer configured timeout is cut to the cap', async () => {
+    const service = new EnvironmentAgencyService({ timeout: 60_000 });
+    await service.getStationDetail('L2402');
+    expect(lastConfig().timeout).toBe(30_000);
   });
 
   it('c. a shorter configured timeout is kept (the cap never lengthens)', async () => {
