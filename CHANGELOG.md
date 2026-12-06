@@ -7,10 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_space_weather` reads four files from NOAA's Space Weather Prediction Center, and a section whose file could not be read says why and that it is not an all-clear. A file that failed for a reason inside the server, not a timeout, a refused connection or an answer from NOAA, still gave the reason as `unreachable`. That pointed a reader at NOAA or at their own network when neither was at fault.
+
 ### Changed
 
 - **A `get_space_weather` section that fails for an unexpected reason no longer says the service was unreachable.** When a SWPC file fails for a reason other than a timeout, a refused connection or an HTTP answer, the section now reads `request failed unexpectedly` where it read `unreachable`, for example `Could not be retrieved (SWPC Kp index request failed unexpectedly) — not an all-clear.` The wording of every answer from the live service is unchanged.
-- **The live smoke tests of six services skip only on a real transport failure.** The tests for CPC outlooks, SWPC, SNOTEL, the US Drought Monitor, SPC and Environment Agency flood warnings share one classifier helper, and an offline test locks it. A fault in the client itself now fails the test instead of being skipped as a network problem.
+- **The project's own checks against the live services are stricter.** The live tests for the CPC outlooks, SWPC, SNOTEL, the US Drought Monitor, SPC storm reports and Environment Agency flood warnings now skip only when the service could not be reached or answered with a server error. A fault in the server's own request now fails the test instead of being skipped as a network problem. No answer a tool gives changes: the CPC outlook, snowpack, drought and storm-report sections fail exactly as before.
 
 ## [1.69.9] - 2026-12-05
 
