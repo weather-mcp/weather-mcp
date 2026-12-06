@@ -1286,6 +1286,11 @@ included, went red on a TDZ `ReferenceError`. Read *which* rows went red, not ho
 many: a mutation's red set should sit inside the contract it targets, and a red
 row among the controls means the mutant does not run.
 
+**A before-fix control for a fix that a predecessor task already committed is a copy mutation, not a
+stash** (2026-12-06, jma-numeric-references T2, plan-review codex R4). `git stash` saves only the
+changes relative to HEAD, so a fix in HEAD stays on and the "before" run tests the fixed code. Back up
+the file, remove the fix at its call site, run the control, and restore from the copy.
+
 **Status:** active. Lint candidate — a mutation helper that snapshots and restores
 by copy would close it mechanically.
 
@@ -8155,6 +8160,12 @@ https://api.weather.gov/points/39.7400,-104.9900/stations` prints `301` and a `/
 `getStations` builds the gridpoint URL from the cached `/points` answer. Lock:
 `tests/unit/upstream-bounds-core.test.ts` ("asks the canonical gridpoint URL").
 
+**The same rule applies to an absence claim** (2026-12-06, jma-numeric-references, plan-review codex
+R3). The design sampled JMA's short `extra.xml` index and wrote "zero `&#`". The service reads the long
+`extra_l.xml` (`src/services/jma.ts:82`). A feed's windowed variants can hold different bulletins, so
+absence in one says nothing about the other. Take the URL from the request site, and limit the claim to
+the variant you read.
+
 **Status:** active. Lint candidate: none (a URL template's redirect behaviour is upstream state).
 Related: [G10], [G177].
 
@@ -9339,6 +9350,33 @@ value is this trap live.
 `.claude/scratch/satellite-scan-time/gibs-rr.mjs` (scratch, not committed).
 
 **Status:** active. Lint candidate: no. Related: [G7], [G10], [G226].
+
+---
+
+## G228 — `processEntities: true` alone leaves valid numeric references raw and drops invalid ones
+
+**Trigger:** constructing a `fast-xml-parser` `XMLParser` over upstream XML with `processEntities: true`,
+or copying another parser's options and calling them "the same".
+
+**Rule:** pass `entityDecoder: XML_REFERENCE_DECODER` (exported from `src/utils/capParse.ts`) beside
+`processEntities: true`. Without it, the parser's default decoder handles only the five predefined entities. A
+valid numeric reference (`&#x8B66;`) stays literal text, and a reference to an invalid code point (`&#0;`,
+`&#xD800;`, `&#x1;`) is **silently deleted**. The shared decoder decodes numeric references in one pass and
+keeps an invalid one as literal text. A parser that turns entities off on purpose (`tropicalCyclones.ts`, KML)
+says so in a comment.
+
+**Why:** the two defects point in opposite directions, so a test that checks only one passes. A comment that
+says "the same options as capParse" went stale when CAP gained the decoder in v1.61.0 and JMA did not.
+
+**Verify:** `node -e "const {XMLParser}=require('fast-xml-parser');console.log(JSON.stringify(new XMLParser({processEntities:true}).parse('<a>x&#x1;y&#x8B66;z</a>').a))"`
+prints `"xy&#x8B66;z"`.
+
+**Evidence:** 2026-12-06, jma-numeric-references T1/T2 (`2f9e035d`, `64e29693`). The before-fix control
+for `tests/unit/jma-parse-numeric-references.test.ts` failed 7 of 11, including the three invalid-reference
+rows, which came back with the reference removed.
+
+**Status:** active. Lint candidate: yes. A grep test could require `entityDecoder` on every `new XMLParser({`
+in `src/` that sets `processEntities: true`. Related: [G3], [G116].
 
 ---
 
