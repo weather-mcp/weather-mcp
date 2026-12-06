@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A cancelled NOAA alert no longer looks like a live one in `get_alerts`.** A cancellation repeats the original's event name and often its severity, so with `active_only: false` a cancelled watch showed the 🟠 Severe marker as if it were in force. A cancellation now shows ✖️, ` — cancelled` and the note "This NWS message cancels the alert. It is no longer in effect.", and is listed last. An update shows ` (update)` after the event name. With `active_only: false` the list is no longer called "active": the count reads `N alerts found`, with `(K cancelled)` when any are cancellations. The default (`active_only: true`) answer is unchanged apart from these labels.
+
 ## [1.69.7] - 2026-12-05
 
 `get_alerts` reads several national warning feeds. Some of them list only recent warnings, so an empty list is normal, and the server checks that an empty answer really is the feed and not an error page. That check covered feeds in Atom format but not feeds in RSS format. An RSS feed of that kind that answered with a maintenance page would have been read as "no warnings in force". No feed the server reads today is of that kind, so no answer changes in this release; the gap is closed before one is added.
