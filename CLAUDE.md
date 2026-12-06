@@ -133,6 +133,7 @@ src/
 │   ├── upstreamText.ts      # Upstream text in Markdown: fenceRawText (verbatim fence, longest backtick run + 1), singleLineText (control/bidi class → space, whitespace collapsed, backticks kept), the shared control/bidi class (pure)
 │   ├── criticalAlert.ts     # Life-threatening-alert gate, selection, banner copy (pure)
 │   ├── nwsGenericAlert.ts   # NWS generic alert events (closed list of six): the hazard line below full detail — NWSheadline, else the description's first sentence (200-code-point bound, labelled excerpt), else none (pure)
+│   ├── nwsMessageType.ts    # NWS alert messageType → 'cancel' | 'update' label (exact CAP strings; anything else none); a cancellation re-uses its event name (G77) (pure)
 │   ├── nwsJurisdiction.ts   # NWS alert-authority country codes: code-alone and code-plus-territory-box sets; isNwsOfficeCandidate,
 │   │                        #   the deliberately wide pre-filter behind the discussion's "outside the area" sentence (pure)
 │   ├── nwsOutOfBounds.ts    # NWS alerts refusal: an /alerts request answered 400 InvalidParameter "point … out of bounds" (exact type, exact detail; anything else fails closed to the old path) and the not-covered copy (pure)
