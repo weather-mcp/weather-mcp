@@ -70,7 +70,8 @@ import {
 import { isSunUp } from '../utils/astronomy.js';
 import { milesToKm } from '../utils/distance.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
-import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
+import { isObservationCoreEmpty, pickUsableObservation } from '../utils/observationCore.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { UnitPreferences } from '../config/units.js';
 import { DisplayThresholds } from '../config/displayThresholds.js';
@@ -589,6 +590,27 @@ async function formatNOAACurrentConditions(
       obs = await noaaService.getLatestObservation(station.properties.stationIdentifier);
     } catch {
       continue; // Today's behavior: a dead station is silently skipped.
+    }
+    // NWS can answer `observations/latest` 200 with every core field null
+    // (G4). Read the station's recent list once and take its newest usable
+    // entry; on any failure keep the nulled body, today's answer. The list
+    // call is not a station attempt, and the substitute keeps its own
+    // timestamp, so the age below is the reading's true age.
+    if (isObservationCoreEmpty(obs.properties)) {
+      const stationId = station.properties.stationIdentifier;
+      try {
+        const list = await noaaService.getObservations(stationId, undefined, undefined, 3);
+        const usable = pickUsableObservation(list?.features);
+        if (usable) {
+          obs = usable;
+          logger.info('NOAA latest observation nulled; using observation list', { station: stationId });
+        }
+      } catch (error) {
+        logger.info('NOAA observation list failed after nulled latest', {
+          station: stationId,
+          ...describeErrorForLogging(error)
+        });
+      }
     }
     fetched++;
     // Future-dated observations (clock skew) are treated as current.
