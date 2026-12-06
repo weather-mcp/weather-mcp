@@ -15,8 +15,11 @@
  * **propagates** with a fixed sanitized message; it must never degrade to an
  * empty gauge list, because an empty gauge list reads as "no flooding here".
  * The *typical range* alone is garnish **within** that contract: a station
- * whose detail fetch fails renders its level without a range and says nothing
- * more, with no retry and no added latency on failure.
+ * whose detail fetch fails renders its level with no range, with no retry, and
+ * the handler states on that gauge that the range could not be retrieved. A
+ * station that publishes no range (`null`) stays silent. The request runs on
+ * its own cap (`EA_STATION_DETAIL_TIMEOUT_MS`), so a hung detail fetch cannot
+ * hold the answer for the whole tool budget.
  *
  * **G7 — the threshold projection, and why it is the sharpest rule here.**
  * `/id/stations/{ref}?_view=full` returns the 24-hour-stable `stageScale`
@@ -79,6 +82,34 @@ import { parseEaFloods, EA_FLOOD_MATCH_DIST_KM, type EaFloodList } from '../util
 
 /** Base URL for every flood-monitoring endpoint this service reads. */
 const EA_BASE_URL = 'https://environment.data.gov.uk/flood-monitoring';
+
+/**
+ * Cap on the station-detail request (`/id/stations/{ref}?_view=full`), the
+ * typical-range garnish, in ms.
+ *
+ * Basis: measured 2026-12-05 (evidence
+ * `.devdocs/reports/row-222-ea-detail-probe-2026-12-05/`): cold 8.2-14.9 s
+ * single, 9.4-14.9 s at the 5-wide fan-out, warm 0.41-0.45 s. A cold York
+ * call on 2026-12-05 then saw 2 of 5 fan-out requests run past 20 s, so the cap
+ * is 30 s, the default `API_TIMEOUT_MS` (Dan, rev 2): at default settings the
+ * request waits exactly as long as before, and the cap binds only when
+ * `API_TIMEOUT_MS` is raised (up to 120 s). The gain at default is the stated
+ * not-retrieved line, not a shorter wait. Rejected: 20 s (the first build, a
+ * 1.34x margin that the live read broke) and 5 s (the ACIS cap; every cold call
+ * would fail it).
+ *
+ * Latency: for forced EA (`source: "ea"`) with coordinates, the bulk readings
+ * request takes at most `API_TIMEOUT_MS` and this request at most this cap after
+ * it. Routing on `auto` or `city_name` adds its own lookups to that. The tool
+ * budget still bounds the whole wait; no race timer or reserve is added.
+ *
+ * G200: at default settings this moves no deadline; with a raised
+ * `API_TIMEOUT_MS` it moves this one earlier, to 30 s. The only
+ * caller's catch is the handler's garnish catch, which never propagates, so a
+ * cut request degrades to a missing range, never to an error. The effective
+ * value is `Math.min(configured timeout, cap)`: the cap only ever shortens.
+ */
+export const EA_STATION_DETAIL_TIMEOUT_MS = 30_000;
 
 /**
  * Transport-level body bound. Set **deliberately above** the measured
@@ -174,6 +205,8 @@ export class EnvironmentAgencyService {
   private client: AxiosInstance;
   private cache: Cache<unknown>;
   private baseUrl: string;
+  /** Timeout for the station-detail request: the configured one, capped. */
+  private readonly detailTimeoutMs: number;
   /**
    * Concurrent same-key pulls collapse onto one promise, deleted in `finally`
    * so a rejected pull is neither cached nor left behind for the next caller.
@@ -184,6 +217,7 @@ export class EnvironmentAgencyService {
     const { timeout = CacheConfig.apiTimeoutMs, baseUrl = EA_BASE_URL } = config;
 
     this.baseUrl = baseUrl;
+    this.detailTimeoutMs = Math.min(timeout, EA_STATION_DETAIL_TIMEOUT_MS);
     this.cache = new Cache(CacheConfig.maxSize);
 
     this.client = axios.create({
@@ -427,7 +461,7 @@ export class EnvironmentAgencyService {
       try {
         response = await this.client.get<EAStationDetailResponse>(
           `${this.baseUrl}/id/stations/${encodeURIComponent(stationReference)}`,
-          { params: { _view: 'full' } }
+          { params: { _view: 'full' }, timeout: this.detailTimeoutMs }
         );
       } catch (error) {
         this.failRequest('getStationDetail', error);

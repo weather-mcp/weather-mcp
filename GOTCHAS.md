@@ -9164,6 +9164,27 @@ deadline 5 s from the call) killed it.
 
 ---
 
+## G224 — A cap below the client timeout, set from one probe's cold worst case, can be broken by the next cold read
+
+**Trigger:** choosing a per-request cap shorter than `API_TIMEOUT_MS` for a garnish request whose cold latency was measured once
+(a single probe session, one area).
+
+**Rule:** a cap that shortens the default wait needs the cold tail from more than one session and more than one area, and the
+G11 cold read must come before any warm-up. Prefer a cap equal to the default `API_TIMEOUT_MS` when the gain you want is the
+stated failure, not a shorter wait; it then binds only for an operator who raised the timeout.
+
+**Why:** ea-typical-range-failure set 20 s against a measured York cold worst case of 14.9 s (1.34x). The next cold York call
+cut 2 of 5 detail requests at 20 s and rendered "not checked" where `main` would have waited and shown the range. Uncapped
+re-times minutes later stayed under 15.2 s: the tail is real but rare, so one probe does not find it.
+
+**Verify:** the cold read in a fresh process at a point nobody has queried that session; zero cap-length failures.
+
+**Evidence:** 2026-12-05, ea-typical-range-failure T4 HALT; rev 2 raised the cap to 30 s (Dan's call).
+
+**Status:** active. Lint candidate: no.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.6] - 2026-12-05
+
+For a river in Great Britain, `get_river_conditions` compares each nearby gauge's level with the typical range the Environment Agency publishes for it. That range comes from a separate request, and the Environment Agency is sometimes slow to answer it. When the request failed, the gauge quietly lost its comparison. It then looked the same as a gauge that publishes no range at all. So "we could not check" read like "there is nothing to check".
+
+### Changed
+
+- **A gauge whose typical range could not be fetched now says so.** In place of the comparison it shows `Against typical range: not checked — the Environment Agency's typical range for this gauge could not be retrieved`. The level is still shown, and the answer is not an error. A gauge that publishes no typical range still shows none, with no line.
+
+### Fixed
+
+- **The typical-range request waits at most 30 seconds.** At default settings that is the same wait as before. If you have raised `API_TIMEOUT_MS` above 30 seconds, this one request no longer waits that long.
+
 ## [1.69.5] - 2026-12-05
 
 When several `get_river_conditions` requests for places in Canada arrived at once, some of them answered with the US gauge network's "outside coverage" note instead of Canada's own river gauges. The server finds out which country a point is in through a place-lookup service that it may ask only once a second. A request that waited its turn in that queue ran out of time before the answer came, and then went to the US network. Four requests at once lost one; eight lost five.
@@ -3442,7 +3454,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...HEAD
+[1.69.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...v1.69.6
 [1.69.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.4...v1.69.5
 [1.69.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...v1.69.4
 [1.69.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.2...v1.69.3
