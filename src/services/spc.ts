@@ -94,7 +94,6 @@ export class SpcService {
 
   /** Map a request failure to a fixed message. Never includes a URL, a body, or axios text. */
   private toSpcError(error: unknown, product: SpcProduct = 'outlook'): Error {
-    const verb = product === 'outlook' ? 'is' : 'are';
     if (isAxiosLikeError(error)) {
       // Checked before the `response` branch: an oversize rejection carries no `response`.
       if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
@@ -105,7 +104,7 @@ export class SpcService {
         if (status >= 300 && status < 400) {
           return new Error(`SPC ${product} redirected`);
         }
-        return new Error(`SPC ${product} ${verb} not available`);
+        return new Error(`SPC ${product} returned status ${status}`);
       }
       if (
         error.code === 'ECONNABORTED' ||
@@ -118,7 +117,7 @@ export class SpcService {
         return new Error('Unable to connect to the SPC');
       }
     }
-    return new Error(`SPC ${product} ${verb} not available`);
+    return new Error(`SPC ${product} request failed unexpectedly`);
   }
 
   private logFailure(error: unknown): void {

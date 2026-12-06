@@ -49,14 +49,14 @@ describe('SpcService', () => {
   it.each([
     ['oversize', axiosErr('ERR_BAD_RESPONSE', { message: 'maxContentLength size of 1 exceeded' }), 'SPC outlook response too large'],
     ['3xx', axiosErr('ERR_BAD_REQUEST', { status: 302 }), 'SPC outlook redirected'],
-    ['500', axiosErr('ERR_BAD_RESPONSE', { status: 500 }), 'SPC outlook is not available'],
-    ['404', axiosErr('ERR_BAD_REQUEST', { status: 404 }), 'SPC outlook is not available'],
+    ['500', axiosErr('ERR_BAD_RESPONSE', { status: 500 }), 'SPC outlook returned status 500'],
+    ['404', axiosErr('ERR_BAD_REQUEST', { status: 404 }), 'SPC outlook returned status 404'],
     ['ECONNABORTED', axiosErr('ECONNABORTED'), 'SPC outlook request timed out'],
     ['ETIMEDOUT', axiosErr('ETIMEDOUT'), 'SPC outlook request timed out'],
     ['ERR_CANCELED', axiosErr('ERR_CANCELED'), 'SPC outlook request timed out'],
     ['ECONNREFUSED', axiosErr('ECONNREFUSED'), 'Unable to connect to the SPC'],
     ['EHOSTUNREACH', axiosErr('EHOSTUNREACH'), 'Unable to connect to the SPC'],
-    ['unknown', axiosErr('EWHATEVER'), 'SPC outlook is not available']
+    ['unknown', axiosErr('EWHATEVER'), 'SPC outlook request failed unexpectedly']
   ])('maps %s to a fixed text with one request and no leak', async (_n, err, text) => {
     mockGet.mockRejectedValue(err);
     const s = new SpcService();

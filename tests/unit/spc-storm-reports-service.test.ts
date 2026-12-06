@@ -119,12 +119,12 @@ describe('SpcService.getStormReports', () => {
   it.each([
     ['oversize', axiosErr('ERR_BAD_RESPONSE', { message: 'maxContentLength size of 1 exceeded' }), 'SPC storm reports response too large'],
     ['3xx', axiosErr('ERR_BAD_REQUEST', { status: 302 }), 'SPC storm reports redirected'],
-    ['500', axiosErr('ERR_BAD_RESPONSE', { status: 500 }), 'SPC storm reports are not available'],
-    ['403', axiosErr('ERR_BAD_REQUEST', { status: 403 }), 'SPC storm reports are not available'],
+    ['500', axiosErr('ERR_BAD_RESPONSE', { status: 500 }), 'SPC storm reports returned status 500'],
+    ['403', axiosErr('ERR_BAD_REQUEST', { status: 403 }), 'SPC storm reports returned status 403'],
     ['ECONNABORTED', axiosErr('ECONNABORTED'), 'SPC storm reports request timed out'],
     ['ETIMEDOUT', axiosErr('ETIMEDOUT'), 'SPC storm reports request timed out'],
     ['ECONNREFUSED', axiosErr('ECONNREFUSED'), 'Unable to connect to the SPC'],
-    ['unknown', axiosErr('EWHATEVER'), 'SPC storm reports are not available']
+    ['unknown', axiosErr('EWHATEVER'), 'SPC storm reports request failed unexpectedly']
   ])('maps %s to fixed text, one request, one warn, marked logged, no leak', async (_n, err, text) => {
     mockGet.mockRejectedValue(err);
     const s = new SpcService();
@@ -204,6 +204,6 @@ describe('SpcService.getStormReports', () => {
     mockGet.mockRejectedValue(axiosErr('ECONNABORTED'));
     await expect(new SpcService().getDayOutlook(1)).rejects.toThrow(/^SPC outlook request timed out$/);
     mockGet.mockRejectedValue(axiosErr('ERR_BAD_RESPONSE', { status: 500 }));
-    await expect(new SpcService().getDayOutlook(1)).rejects.toThrow(/^SPC outlook is not available$/);
+    await expect(new SpcService().getDayOutlook(1)).rejects.toThrow(/^SPC outlook returned status 500$/);
   });
 });

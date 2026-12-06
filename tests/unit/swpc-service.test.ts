@@ -280,8 +280,8 @@ describe('SwpcService failures', () => {
     ['ETIMEDOUT', axiosErr('ETIMEDOUT'), (p) => `SWPC ${p} request timed out`],
     ['ERR_CANCELED', axiosErr('ERR_CANCELED'), (p) => `SWPC ${p} request timed out`],
     ['ECONNREFUSED', axiosErr('ECONNREFUSED'), () => 'Unable to connect to SWPC'],
-    ['unknown', axiosErr('EWHATEVER'), (p) => `SWPC ${p} unreachable`],
-    ['non-axios', new Error('https://services.swpc.noaa.gov/x secret'), (p) => `SWPC ${p} unreachable`]
+    ['unknown', axiosErr('EWHATEVER'), (p) => `SWPC ${p} request failed unexpectedly`],
+    ['non-axios', new Error('https://services.swpc.noaa.gov/x secret'), (p) => `SWPC ${p} request failed unexpectedly`]
   ];
 
   for (const [method, product] of methods) {

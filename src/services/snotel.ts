@@ -67,7 +67,7 @@ function toSnotelError(error: unknown): Error {
       if (status >= 300 && status < 400) {
         return new Error('SNOTEL redirected');
       }
-      return new Error('SNOTEL is not available');
+      return new Error(`SNOTEL returned status ${status}`);
     }
     if (
       error.code === 'ECONNABORTED' ||
@@ -80,7 +80,7 @@ function toSnotelError(error: unknown): Error {
       return new Error('Unable to connect to SNOTEL');
     }
   }
-  return new Error('SNOTEL is not available');
+  return new Error('SNOTEL request failed unexpectedly');
 }
 
 export class SnotelService {
