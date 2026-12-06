@@ -9375,6 +9375,11 @@ prints `"xy&#x8B66;z"`.
 for `tests/unit/jma-parse-numeric-references.test.ts` failed 7 of 11, including the three invalid-reference
 rows, which came back with the reference removed.
 
+**A test of the shared decoder proves nothing about a parser unless it goes through that parser**
+(2026-12-06, diff-review codex MJR-1). A case that calls `XML_REFERENCE_DECODER.decode` directly passes
+with the option removed. Run each input through the public parse function and compare it with
+`XML_REFERENCE_DECODER.decode(input)` (`c9e3695f`). With the option removed, that table goes red.
+
 **Status:** active. Lint candidate: yes. A grep test could require `entityDecoder` on every `new XMLParser({`
 in `src/` that sets `processEntities: true`. Related: [G3], [G116].
 
