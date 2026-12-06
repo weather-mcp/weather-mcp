@@ -137,7 +137,8 @@ describe('AcisService normals', () => {
           { name: 'maxt', normal: '1' },
           { name: 'mint', normal: '1' },
           { name: 'pcpn', normal: '1' }
-        ]
+        ],
+        meta: 'sids'
       });
       expect(config).toEqual({ timeout: ACIS_NORMALS_REQUEST_TIMEOUT_MS });
       expect(normalsSlot(table, 12, 4)).toMatchObject({ tempHigh: 48, tempLow: 22 });
@@ -146,8 +147,8 @@ describe('AcisService normals', () => {
     it('makes one upstream call for two concurrent cold callers', async () => {
       let release: (v: unknown) => void = () => undefined;
       mockPost.mockReturnValue(new Promise(r => { release = r; }));
-      const a = service.getNormalsTable('x 1');
-      const b = service.getNormalsTable('x 1');
+      const a = service.getNormalsTable('050848 2');
+      const b = service.getNormalsTable('050848 2');
       release({ data: TABLE });
       await Promise.all([a, b]);
       expect(mockPost).toHaveBeenCalledTimes(1);
@@ -155,18 +156,18 @@ describe('AcisService normals', () => {
 
     it('caches the whole table: a second call makes no request', async () => {
       mockPost.mockResolvedValue({ data: TABLE });
-      await service.getNormalsTable('y 1');
-      await service.getNormalsTable('y 1');
+      await service.getNormalsTable('050848 2');
+      await service.getNormalsTable('050848 2');
       expect(mockPost).toHaveBeenCalledTimes(1);
     });
 
     it('does not cache a failure; a "no data" body and an empty body throw fixed text', async () => {
       mockPost.mockResolvedValueOnce({ data: { error: 'no data available' } });
-      await expect(service.getNormalsTable('z 1')).rejects.toThrow('ACIS has no normals for this station');
+      await expect(service.getNormalsTable('050848 2')).rejects.toThrow('ACIS has no normals for this station');
       mockPost.mockResolvedValueOnce({ data: '' });
-      await expect(service.getNormalsTable('z 1')).rejects.toThrow();
+      await expect(service.getNormalsTable('050848 2')).rejects.toThrow();
       mockPost.mockResolvedValueOnce({ data: TABLE });
-      await service.getNormalsTable('z 1');
+      await service.getNormalsTable('050848 2');
       expect(mockPost).toHaveBeenCalledTimes(3);
     });
 
@@ -174,9 +175,9 @@ describe('AcisService normals', () => {
       mockPost.mockResolvedValueOnce({
         data: { error: 'temporary backend failure', data: [['2024-12-04', '48', '22', '0.02']] }
       });
-      await expect(service.getNormalsTable('e 1')).rejects.toThrow('Malformed ACIS StnData response');
+      await expect(service.getNormalsTable('050848 2')).rejects.toThrow('Malformed ACIS StnData response');
       mockPost.mockResolvedValueOnce({ data: TABLE });
-      const table = await service.getNormalsTable('e 1');
+      const table = await service.getNormalsTable('050848 2');
       expect(normalsSlot(table, 12, 4)).toMatchObject({ tempHigh: 48, tempLow: 22 });
       expect(mockPost).toHaveBeenCalledTimes(2);
     });
@@ -184,13 +185,72 @@ describe('AcisService normals', () => {
     it('writes nothing when the cache is disabled', async () => {
       (CacheConfig as { enabled: boolean }).enabled = false;
       mockPost.mockResolvedValue({ data: TABLE });
-      await service.getNormalsTable('w 1');
-      await service.getNormalsTable('w 1');
+      await service.getNormalsTable('050848 2');
+      await service.getNormalsTable('050848 2');
       expect(mockPost).toHaveBeenCalledTimes(2);
       (CacheConfig as { enabled: boolean }).enabled = true;
-      await service.getNormalsTable('w 1');
-      await service.getNormalsTable('w 1');
+      await service.getNormalsTable('050848 2');
+      await service.getNormalsTable('050848 2');
       expect(mockPost).toHaveBeenCalledTimes(3);
     });
+  });
+});
+
+describe('AcisService getNormalsTable reply station check', () => {
+  const savedEnabled = CacheConfig.enabled;
+  const withMeta = (meta: unknown): { data: unknown } => ({
+    data: { ...(TABLE as Record<string, unknown>), meta }
+  });
+  const withoutMeta = (): { data: unknown } => {
+    const copy = { ...(TABLE as Record<string, unknown>) };
+    delete copy.meta;
+    return { data: copy };
+  };
+  let service: AcisService;
+
+  beforeEach(() => {
+    mockPost.mockReset();
+    (CacheConfig as { enabled: boolean }).enabled = true;
+    service = new AcisService();
+  });
+  afterEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = savedEnabled;
+  });
+
+  it('requests meta sids in the StnData body', async () => {
+    mockPost.mockResolvedValue({ data: TABLE });
+    await service.getNormalsTable('050848 2');
+    expect((mockPost.mock.calls[0][1] as Record<string, unknown>).meta).toBe('sids');
+  });
+
+  it('accepts a sid the fixture lists', async () => {
+    mockPost.mockResolvedValue({ data: TABLE });
+    await expect(service.getNormalsTable('USC00050848 6')).resolves.toBeDefined();
+  });
+
+  it('accepts a matching id part under a different type suffix', async () => {
+    mockPost.mockResolvedValue(withMeta({ sids: ['050848 7'] }));
+    await expect(service.getNormalsTable('050848 2')).resolves.toBeDefined();
+  });
+
+  it('rejects a mismatching reply with the fixed text, names no sid, and caches nothing', async () => {
+    mockPost.mockResolvedValueOnce(withMeta({ sids: ['999999 2'] }));
+    mockPost.mockResolvedValueOnce({ data: TABLE });
+    const err = await service.getNormalsTable('050848 2').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe('ACIS station mismatch');
+    expect((err as Error).message).not.toContain('050848');
+    await expect(service.getNormalsTable('050848 2')).resolves.toBeDefined();
+    expect(mockPost).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['meta missing', (): { data: unknown } => withoutMeta()],
+    ['meta empty', (): { data: unknown } => withMeta({})],
+    ['sids a string', (): { data: unknown } => withMeta({ sids: '999999 2' })],
+    ['sids an object', (): { data: unknown } => withMeta({ sids: { a: '999999 2' } })]
+  ])('accepts when %s', async (_name, make) => {
+    mockPost.mockResolvedValue(make());
+    await expect(service.getNormalsTable('050848 2')).resolves.toBeDefined();
   });
 });

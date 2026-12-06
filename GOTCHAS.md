@@ -8873,6 +8873,14 @@ the request's own filter (`STATION_NUMBER=`) does not prove which station a retu
 the row's id against the one requested; and the paging axis must be tested at the radius the schema allows, not
 only at the default. Related: [G8], [G6], [G206].
 
+**Extended 2026-12-06** (`507574ef`, acis-reply-station-check) — the same check applies to a one-station
+answer: ACIS `/StnData` is asked with `meta: 'sids'` and refused when no listed id part (text before the first
+space) equals the requested one; a reply with no readable `meta.sids` is accepted, so an upstream shape change
+cannot turn the sections off. **Adding an identity check to a reply reddens tests that serve live-captured
+fixtures under invented ids** — the captures carry the real metadata (`acis-stndata-*.json` list their own
+`sids`). Request an id the fixture lists, or strip the metadata from a copy where the invented id is the
+point of the test (a cache-key collision case).
+
 ---
 
 ## G209 — Open-Meteo Marine's hourly sea level runs about 36 minutes early, and nothing in the response says so

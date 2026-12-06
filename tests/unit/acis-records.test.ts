@@ -449,3 +449,60 @@ describe('getRecordsLine', () => {
     expect(mockPost.mock.calls.length).toBe(callsAfterFirst);
   });
 });
+
+describe('AcisService getDailyRecords reply station check', () => {
+  const SID = 'USW00014819';
+  const okData = (): Record<string, unknown> => ({
+    smry: [buildSmryTable(), buildSmryTable()]
+  });
+  const reply = (extra: Record<string, unknown>) => ({ data: { ...okData(), ...extra } });
+  const run = (sid = SID) => new AcisService().getDailyRecords(sid, 'X', 1945);
+
+  beforeEach(() => {
+    mockPost.mockReset();
+  });
+
+  it('requests meta sids in the StnData body', async () => {
+    mockPost.mockResolvedValue(reply({ meta: { sids: ['14819 1', 'USW00014819 6'] } }));
+    await run();
+    expect(mockPost.mock.calls[0][0]).toBe('/StnData');
+    expect((mockPost.mock.calls[0][1] as Record<string, unknown>).meta).toBe('sids');
+  });
+
+  it('accepts a reply that lists the requested station', async () => {
+    mockPost.mockResolvedValue(reply({ meta: { sids: ['14819 1', 'USW00014819 6'] } }));
+    await expect(run()).resolves.toBeDefined();
+  });
+
+  it('accepts a matching id part under a different type suffix', async () => {
+    mockPost.mockResolvedValue(reply({ meta: { sids: ['DCAthr 3'] } }));
+    await expect(run('DCAthr 9')).resolves.toBeDefined();
+  });
+
+  it('rejects a mismatching reply with the fixed text, names no sid, and caches nothing', async () => {
+    mockPost.mockResolvedValueOnce(reply({ meta: { sids: ['999999 2'] } }));
+    mockPost.mockResolvedValueOnce(reply({ meta: { sids: ['USW00014819 6'] } }));
+    const service = new AcisService();
+    const err = await service.getDailyRecords(SID, 'X', 1945).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe('ACIS station mismatch');
+    expect((err as Error).message).not.toContain('14819');
+    await expect(service.getDailyRecords(SID, 'X', 1945)).resolves.toBeDefined();
+    expect(mockPost).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks the station before the smry shape', async () => {
+    mockPost.mockResolvedValue({ data: { meta: { sids: ['999999 2'] } } });
+    await expect(run()).rejects.toThrow('ACIS station mismatch');
+  });
+
+  it.each([
+    ['meta missing', {}],
+    ['meta empty', { meta: {} }],
+    ['sids a string', { meta: { sids: '999999 2' } }],
+    ['sids an object', { meta: { sids: { a: '999999 2' } } }]
+  ])('accepts when %s', async (_name, extra) => {
+    mockPost.mockResolvedValue(reply(extra));
+    await expect(run()).resolves.toBeDefined();
+  });
+});
