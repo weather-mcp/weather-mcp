@@ -539,18 +539,29 @@ async function formatNOAARiverConditions(
       // from Detroit. Outside the boxes the answer is already decided whatever the country
       // says, so the lookup is skipped there entirely — Nominatim is rate-limited to
       // 1 req/sec server-wide (design D2, issue #86). Inside the boxes it stays lazy and
-      // local to this branch: the answer only ever chooses between two renderings of an
-      // empty result. `lookupFailed` is deliberately discarded at the one place the call
-      // is still made — the fallback is `isInUS`, exactly what this code did before, so a
-      // note would describe a non-event (design D7). `skipEmptyListLookup`: the
-      // Canada arm's lookup for this point already failed behind a queue, so the
-      // answer is that failure's null, with no second request (codex-B2).
+      // local to this branch: the answer only ever chooses between renderings of an
+      // empty result.
+      //
+      // Design D7 discarded `lookupFailed` here on the ground that the `isInUS` fallback
+      // "describes a non-event". D7 is reversed (row 238): that fallback is exactly the
+      // path that rendered in-coverage advice at Toronto. A failed lookup is an unknown
+      // country, and an unknown country backs no coverage claim, so the result is read
+      // whole. `skipEmptyListLookup` counts as failed too: the Canada arm's lookup for
+      // this point already failed behind a queue, so no second request is made
+      // (codex-B2) and that failure decides. A Canada-arm deadline is not a failure: it
+      // leaves `skipEmptyListLookup` false, so only this re-ask's outcome decides.
       const inUsBoxes = isInUS(latitude, longitude);
-      const countryCode = inUsBoxes && !skipEmptyListLookup
-        ? (await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService)).countryCode
-        : null;
+      const lookup = inUsBoxes && !skipEmptyListLookup
+        ? await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService)
+        : { countryCode: null, lookupFailed: false };
+      const { countryCode } = lookup;
       const outsideCoverage = !inUsBoxes
         || (countryCode !== null && !NWPS_COVERED_COUNTRIES.has(countryCode));
+      // `inUsBoxes` is redundant while `outsideCoverage` is checked first; it stays as
+      // defence in depth so the unconfirmed render can never fire outside the boxes.
+      const lookupFailed = inUsBoxes
+        && countryCode === null
+        && (skipEmptyListLookup === true || lookup.lookupFailed);
 
       if (outsideCoverage) {
         // A successful-but-empty NWPS response outside its coverage. "No gauges" here means
@@ -563,6 +574,20 @@ async function formatNOAARiverConditions(
         output += `coverage.**\n\n`;
         output += `No gauges were returned — but that is an absence of coverage, not an `;
         output += `all-clear. Rivers here may be in flood; NWPS simply does not gauge them.\n\n`;
+        output += `Use \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) `;
+        output += `modeled river discharge, which is global.\n`;
+      } else if (lookupFailed) {
+        // Inside the boxes but with no country: the boxes hold Toronto and Vancouver, so
+        // NWPS's empty list cannot be read as in-coverage advice (G53). Keep the US reading
+        // conditional and name the global source — never "omit source", which on auto
+        // re-runs the same failed routing. A disclosure on an answer, not an error (G45).
+        output += `**No gauges were returned within ${radius} km, but this location could not `;
+        output += `be confirmed as inside NWPS coverage.**\n\n`;
+        output += `The country lookup failed, so the server could not confirm that this point `;
+        output += `is in the United States or Puerto Rico, where NOAA's National Water Prediction `;
+        output += `Service gauges rivers. An empty answer here is not an all-clear.\n\n`;
+        output += `If this location is in the United States, no NWPS gauge is within ${radius} km, `;
+        output += `and a larger \`radius\` may find one.\n\n`;
         output += `Use \`source: "openmeteo"\` for Open-Meteo Flood (GloFAS) `;
         output += `modeled river discharge, which is global.\n`;
       } else {

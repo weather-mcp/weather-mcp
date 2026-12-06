@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.17] - 2026-12-06
+
+`get_wildfire_info` and `get_river_conditions` ask OpenStreetMap which country a point is in, and pick the wildfire or river authority from the answer. When that lookup failed, the server fell back to rough boxes drawn around the United States. Those boxes also hold Toronto, Montreal, Vancouver and Tijuana. At such a point the US authority found nothing, because it does not cover the point, and the empty answer was shown as an all-clear. An empty answer now says that coverage could not be confirmed.
+
+### Fixed
+
+- **A failed country lookup no longer gives a US all-clear near the border.** `get_wildfire_info` and `get_river_conditions` ask OpenStreetMap which country a point is in. When that lookup failed, a point inside the rough US boxes, such as Toronto, was answered by the US authority as if it were in the US. An empty NIFC answer read "No active wildfires found" and "The area is currently clear", and an empty NWPS answer read "No river gauges found" with advice to try a wider radius. Neither authority covers Toronto. The answer now says that coverage could not be confirmed and that an empty answer is not an all-clear, and it names the global source: `source: "firms"` for wildfires, `source: "openmeteo"` for rivers. The answer still comes from NIFC or NWPS, and it is not marked as an error. A US point also gets this wording while the lookup is down, with the line "If this location is in the United States …" that keeps the usual reading. Fires or gauges that are found still show as before, and answers when the lookup works are unchanged.
+
 ## [1.69.16] - 2026-12-06
 
 Every tool that takes a place name (`city_name`, or `location_query` on `save_location`) looks it up with Census.gov, Nominatim and Open-Meteo. When all three were down, the error repeated the place name word for word. A long name came back whole, a name with line breaks broke the error's layout, and a name that contained a network word such as `ETIMEDOUT` came back reworded. The place name was yours to begin with, so the error now leaves it out.
@@ -3540,7 +3548,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...HEAD
+[1.69.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...v1.69.17
 [1.69.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.15...v1.69.16
 [1.69.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...v1.69.15
 [1.69.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.13...v1.69.14
