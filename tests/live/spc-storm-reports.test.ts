@@ -1,21 +1,13 @@
 import { describe, it, expect } from 'vitest';
+import { isSpcTransportFailure } from '../helpers/liveServiceTransport.js';
 import { SpcService } from '../../src/services/spc.js';
 import { selectNearbyReports } from '../../src/utils/stormReports.js';
 
 /**
  * Live SPC storm reports (never in `npm test`). Read with
  * `--reporter=verbose --silent=false` (G175) and require the POSITIVE CONTROL line.
- * Skips only on the service's own fixed transport strings; rethrows everything else (G9).
+ * Skips only on `isSpcTransportFailure` (`tests/helpers/liveServiceTransport.ts`); rethrows everything else (G9).
  */
-const TRANSPORT = new Set([
-  'SPC storm reports request timed out',
-  'Unable to connect to the SPC',
-  'SPC storm reports are not available'
-]);
-
-function isTransport(err: unknown): boolean {
-  return err instanceof Error && TRANSPORT.has(err.message);
-}
 
 describe('Live SPC storm reports', () => {
   const spc = new SpcService();
@@ -25,7 +17,7 @@ describe('Live SPC storm reports', () => {
     try {
       result = await spc.getStormReports('2025-04-02');
     } catch (err) {
-      if (!isTransport(err)) throw err;
+      if (!isSpcTransportFailure(err)) throw err;
       console.warn(`Live SPC storm reports: transport failure, skipped (${(err as Error).message})`);
       return;
     }
@@ -48,7 +40,7 @@ describe('Live SPC storm reports', () => {
     try {
       result = await spc.getStormReports('2010-06-01');
     } catch (err) {
-      if (!isTransport(err)) throw err;
+      if (!isSpcTransportFailure(err)) throw err;
       console.warn(`Live SPC storm reports: transport failure, skipped (${(err as Error).message})`);
       return;
     }
