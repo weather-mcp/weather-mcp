@@ -14,7 +14,7 @@
  *
  * `assembleTiles` intentionally does *not* force opacity the way the capture
  * script's single-purpose `fetchOsmBase` does: the outline layer
- * (`Reference_Features_15m`) is transparent by design, and that transparency
+ * (`Reference_Features`) is transparent by design, and that transparency
  * must survive stitching so `blendOnto` can composite it correctly.
  * Opacity-forcing is the separate, explicit `flattenOpaque`, applied only to
  * the opaque base layer.
@@ -512,6 +512,21 @@ export function hasImageryAround(png: PNG, cx: number, cy: number): boolean {
   }
   if (total === 0) return false;
   return covered >= total * SATELLITE_COVERAGE_MIN_FRACTION;
+}
+
+/**
+ * Whether any pixel of an image has alpha > 0. It decides whether the outline
+ * layer drew anything in the window, so the attachment line claims outlines
+ * only when it did. Alpha byte only; RGB is ignored. A zero-area image is
+ * false (pngjs sets `data` to null for 0x0, so size is checked first).
+ */
+export function hasVisiblePixels(png: PNG): boolean {
+  if (png.width === 0 || png.height === 0) return false;
+  const data = png.data;
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] > 0) return true;
+  }
+  return false;
 }
 
 /** A `size`² PNG with every pixel opaque black. */
