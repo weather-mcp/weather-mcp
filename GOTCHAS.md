@@ -9308,6 +9308,40 @@ rendered the old answer.
 
 ---
 
+## G227 — A GIBS `default` tile URL is not one scan: its servers answer different scans at the same moment
+
+**Trigger:** reading, printing or comparing anything time-dependent about GIBS live imagery
+(`GOES-East_ABI_GeoColor`, `GOES-West_ABI_GeoColor`, `Himawari_AHI_Band13_Clean_Infrared`) at the WMTS
+`default` time — a scan-time line, a composite of several tiles, or a base-vs-branch pixel comparison.
+
+**Rule:** a `layer-time-actual` value labels the one response it came on, and nothing else: not the
+URL, not the layer, not the next fetch. Keep it with the bytes it labels (in the tile cache entry and the
+composite cache entry), summarize a window's tiles as one time only when they all agree, and say "range"
+when they do not. A user-facing time for a URL the client fetches later carries the "as reported when this
+answer was made" qualifier. For a pixel A/B of a satellite composite, do not compare two live runs: record
+every GIBS response on the base run and replay the same bytes and headers on the branch run with a
+`NODE_OPTIONS=--import` preload that wraps `axios.create` (G226's technique); the same preload rewrites the
+header for the absent / garbled / future stubs. An off-disk tile (334-byte transparent PNG) carries no
+`layer-time-actual` at all.
+
+**Why:** on 2026-12-06 six identical GOES-East requests within seconds answered 08:10 five times and 08:40
+once; a Himawari GET said 08:30 between two HEADs saying 08:40. One Kansas composite window of nine tiles
+mixed three scans (08:40, 09:00, 09:10), and the HEAD of a tile said 09:00 while the GET of the same tile in the
+same call said 08:40. Two live base/branch runs back to back differed in 174,016 of 262,144 composite pixels
+(GOES-East) and 29,394 (GOES-West) with no pixel code changed; record/replay gave 0 on all three satellites.
+A "printed time matches a later `curl -I` within one scan interval" check fails for the same reason (20 min
+apart at Kansas), so that check is advisory on GOES.
+
+**Verify:** `curl -sSI` the same GOES tile URL six times in a row and read `layer-time-actual`; more than one
+value is this trap live.
+
+**Evidence:** 2026-12-06, satellite-scan-time T2/T4/T5 (`c4e8119e`, `de625676`, `e8992cdd`); preload at
+`.claude/scratch/satellite-scan-time/gibs-rr.mjs` (scratch, not committed).
+
+**Status:** active. Lint candidate: no. Related: [G7], [G10], [G226].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
