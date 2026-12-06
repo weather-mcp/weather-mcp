@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.15] - 2026-12-06
+
 `get_alerts` in Japan reads the warning bulletins of the Japan Meteorological Agency (JMA). XML lets a publisher write any character as a number, such as `&#x8B66;` for 警. The server left those numbers as they were. A warning name written that way showed as code and lost its English gloss, and a lifted warning written that way was shown as still in force. JMA writes its text directly today, so no live answer has been affected.
 
 ### Fixed
@@ -3530,7 +3532,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.15...HEAD
+[1.69.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.14...v1.69.15
 [1.69.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.13...v1.69.14
 [1.69.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.12...v1.69.13
 [1.69.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.11...v1.69.12
