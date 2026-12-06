@@ -1249,7 +1249,8 @@ range for this gauge could not be retrieved` in place of the comparison. The res
 A gauge that publishes no typical range shows no comparison and no such line.
 
 The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) and the Open-Meteo
-path (elsewhere) also return an error response on failure. A failed ECCC station or reading request
+path (elsewhere) also return an error response on failure. On the Environment Agency path that means a
+failed station-list or readings request; a failed typical-range request does not, as above. A failed ECCC station or reading request
 is never rendered as "no station found".
 
 ### Climate Normals: NCEI Token Rejected
