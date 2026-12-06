@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.6] - 2026-12-05
+
 For a river in Great Britain, `get_river_conditions` compares each nearby gauge's level with the typical range the Environment Agency publishes for it. That range comes from a separate request, and the Environment Agency is sometimes slow to answer it. When the request failed, the gauge quietly lost its comparison. It then looked the same as a gauge that publishes no range at all. So "we could not check" read like "there is nothing to check".
 
 ### Changed
@@ -3452,7 +3454,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...HEAD
+[1.69.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...v1.69.6
 [1.69.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.4...v1.69.5
 [1.69.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...v1.69.4
 [1.69.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.2...v1.69.3
