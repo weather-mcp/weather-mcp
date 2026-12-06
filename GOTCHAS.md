@@ -185,7 +185,7 @@ answer too. A windowed index whose items have all aged out returns the same empt
 so it needs the same envelope check; checking only "member key absent" let a maintenance channel carrying one stale
 item render a nationwide all-clear. `parseCheckedMembers` (`src/utils/capParse.ts`) runs `isQuiet` in both places.
 
-On the strict CAP paths (RSS and Atom) and the windowed Atom path an `error` element is refused at any depth of the envelope metadata (not inside members), and a non-element member is counted outside the item cap so it can never displace a real one (2026-12-05, plan-strict-cap-index-members). A non-element is any member with no child field: `<item/>`, text, and an attribute-only or attributed-text member such as `<item xml:lang="en"/>`, which the compact parser turns into a plain object (diff review codex-B1). A windowed RSS feed without `strictIndexShape` still takes the loose path, with neither check (deferred, codex-M1).
+On the strict CAP paths (RSS and Atom) and the windowed Atom path an `error` element is refused at any depth of the envelope metadata (not inside members), and a non-element member is counted outside the item cap so it can never displace a real one (2026-12-05, plan-strict-cap-index-members). A non-element is any member with no child field: `<item/>`, text, and an attribute-only or attributed-text member such as `<item xml:lang="en"/>`, which the compact parser turns into a plain object (diff review codex-B1). A windowed RSS feed without `strictIndexShape` runs the same checks, with the any-one-field quiet rule (`title`, `link` or `description` text), as windowed Atom has (2026-12-05, plan-windowed-rss-checked-index).
 ---
 
 ## G5 — `Cache.generateKey` joins with an unescaped `:`
@@ -9180,6 +9180,27 @@ re-times minutes later stayed under 15.2 s: the tail is real but rare, so one pr
 **Verify:** the cold read in a fresh process at a point nobody has queried that session; zero cap-length failures.
 
 **Evidence:** 2026-12-05, ea-typical-range-failure T4 HALT; rev 2 raised the cap to 30 s (Dan's call).
+
+**Status:** active. Lint candidate: no.
+
+---
+
+## G225 — A handler test with an invented national CAP country key falls through to Google and renders ✅
+
+**Trigger:** writing a `handleGetAlerts` (or summary) test that drives a test-only `NationalCapFeed` through
+the `feeds` constructor option of `NationalCapService`.
+
+**Rule:** key the test feed under a **shipped** country code (`nz`, `br`, …) and stub `reverseCountry` to return
+it. The service accepts any key, but the handler routes to national CAP only when
+`isNationalCapCountry(countryCode)` (`src/services/nationalCap.ts:325`, read at `src/handlers/alertsHandler.ts:230`)
+is true for the shipped map. Any other key skips national CAP and reaches the Google fallback.
+
+**Why:** a refusal test keyed `ww` passed at the service and then, at the handler, rendered the Google path's
+`✅` — the opposite of what the row meant to pin, and green for the wrong reason (G54 class).
+
+**Verify:** the handler row goes red when the parser fix is reverted (the plan's M1); a fake key never does.
+
+**Evidence:** 2026-12-05, windowed-rss-checked-index T2 (`626e736c`), subagent Surprise.
 
 **Status:** active. Lint candidate: no.
 

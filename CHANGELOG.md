@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.7] - 2026-12-05
+
+`get_alerts` reads several national warning feeds. Some of them list only recent warnings, so an empty list is normal, and the server checks that an empty answer really is the feed and not an error page. That check covered feeds in Atom format but not feeds in RSS format. An RSS feed of that kind that answered with a maintenance page would have been read as "no warnings in force". No feed the server reads today is of that kind, so no answer changes in this release; the gap is closed before one is added.
+
+### Fixed
+
+- **An RSS alert feed that lists only recent warnings is now checked as an Atom one is.** A maintenance or error page in place of the feed is refused rather than read as "no warnings". An empty entry in the list is counted as one that could not be read, not dropped. A feed with no recent warnings still answers "no warnings" when the page carries the feed's own title, link or description.
+
 ## [1.69.6] - 2026-12-05
 
 For a river in Great Britain, `get_river_conditions` compares each nearby gauge's level with the typical range the Environment Agency publishes for it. That range comes from a separate request, and the Environment Agency is sometimes slow to answer it. When the request failed, the gauge quietly lost its comparison. It then looked the same as a gauge that publishes no range at all. So "we could not check" read like "there is nothing to check".
@@ -3454,7 +3462,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.7...HEAD
+[1.69.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.6...v1.69.7
 [1.69.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.5...v1.69.6
 [1.69.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.4...v1.69.5
 [1.69.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.3...v1.69.4

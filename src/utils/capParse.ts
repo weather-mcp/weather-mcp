@@ -330,11 +330,12 @@ function isoDatePartRoundTrips(text: string): boolean {
  * all-clear. A recognised envelope with no `item`/`entry` array is an
  * honest empty and returns normally.
  *
- * `strict` (opt-in, per feed) applies the checked-member rules of a windowed
- * Atom index (`parseCheckedMembers`) to an unwindowed Atom index and to RSS:
+ * A windowed index (a finite `notBeforeMs`), RSS or Atom, takes the checked
+ * member rules of `parseCheckedMembers`; `strict` (opt-in, per feed) applies
+ * them to an unwindowed index too and tightens the quiet envelope. The rules:
  * an `error` element anywhere in the envelope metadata, to depth
  * `MAX_ENVELOPE_METADATA_DEPTH` (8), throws; deeper nesting throws; an envelope with no member list
- * must carry the full quiet envelope or throw, and a present non-object member is
+ * must carry a quiet envelope or throw, and a present non-object member is
  * never listed: it is counted in `nonElementCount`, outside the item cap, and the
  * service counts it unavailable. The key is present only when the count is above 0,
  * and only on the strict and windowed paths.
@@ -344,8 +345,11 @@ function isoDatePartRoundTrips(text: string): boolean {
  * A maintenance body that keeps the feed's title is therefore refused (G4).
  * `quietLinkHosts` is read only under `strict`; absent or empty, no RSS link
  * qualifies and every member-less RSS index throws. It is independent of the
- * age window. Without it, and without a window, the parse is unchanged; a
- * windowed (Mexico) Atom index that is not strict keeps its any-one-field rule.
+ * age window. Without it, and without a window, the parse is unchanged (the
+ * loose path: no envelope walk, non-elements dropped). A windowed index that
+ * is not strict has the any-one-field quiet rule instead: Atom `id`, `updated`
+ * or `title` text (Mexico); RSS channel `title`, `link` or `description` text,
+ * with the link read as text and never checked against a host.
  */
 export function parseCapIndex(
   xml: string,
@@ -393,16 +397,17 @@ export function parseCapIndex(
     if (!isPlainObject(rss.channel)) {
       throw new Error('Alert feed index has an unexpected shape');
     }
-    if (strict) {
-      // An error element anywhere in the rss or channel metadata is a status body, not a quiet
-      // feed (G4). The channel is walked on its own, so the rss walk skips it; members are not walked.
+    // A windowed or strict feed takes the checked path, as Atom does. An error element anywhere in
+    // the rss or channel metadata is a status body, not a quiet feed (G4). The channel is walked on
+    // its own, so the rss walk skips it; members are not walked.
+    if (windowed || strict) {
       assertNoEnvelopeError(rss, 'channel');
       assertNoEnvelopeError(rss.channel, 'item');
       const quietLinkHosts = options.quietLinkHosts ?? [];
       return parseCheckedMembers(
         rss.channel,
         'item',
-        channel => isQuietRssChannel(channel, quietLinkHosts),
+        strict ? channel => isQuietRssChannel(channel, quietLinkHosts) : hasRssChannelMetadata,
         rssIndexEntry,
         inWindow
       );
@@ -419,7 +424,7 @@ export function parseCapIndex(
     throw new Error('Alert feed index has an unexpected shape');
   }
   const feed = parsed.feed;
-  // A windowed (Mexico) or strict feed must not read an error element anywhere in its metadata
+  // A windowed or strict feed must not read an error element anywhere in its metadata
   // as an empty list: a maintenance envelope would render an all-clear (G4).
   if (windowed || strict) {
     assertNoEnvelopeError(feed, 'entry');
@@ -471,6 +476,23 @@ function hasFeedText(value: unknown): boolean {
  */
 function hasAtomFeedMetadata(feed: RawRecord): boolean {
   return hasFeedText(feed.id) || hasFeedText(feed.updated) || hasFeedText(feed.title);
+}
+
+/**
+ * Windowed RSS channel metadata, the RSS twin of `hasAtomFeedMetadata`: non-blank `title`, `link`
+ * or `description` text, any one. The link is read as text only: it is never parsed as a URL and
+ * its scheme and host are not checked, because a feed that is not strict has no quiet link hosts.
+ * An attribute-only link such as `<atom:link href="…"/>` carries no text and does not count. Not
+ * used by a strict feed, which needs `isQuietRssChannel`. Never throws.
+ */
+function hasRssChannelMetadata(channel: RawRecord): boolean {
+  return (
+    hasFeedText(channel.title) ||
+    hasFeedText(channel.description) ||
+    // Any link member counts, not only the first: a whitespace-only first link (`&#32;` or CDATA, which
+    // `trimValues` does not strip) must not hide a later link with text.
+    (Array.isArray(channel.link) ? channel.link.some(hasFeedText) : hasFeedText(channel.link))
+  );
 }
 
 /**
@@ -567,12 +589,13 @@ function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]
 }
 
 /**
- * The checked member list of a windowed (Mexico) or strict index, Atom `entry` or RSS `item`.
+ * The checked member list of a windowed or strict index, Atom `entry` or RSS `item`.
  * Two shapes that would otherwise read as an honest empty are refused or counted, so neither
  * renders an all-clear (G4):
  * - An envelope with no member element is a quiet feed only when `isQuiet` accepts it: the full
- *   quiet envelope for a strict feed, any one metadata field for a windowed Atom feed. Anything
- *   less, such as a maintenance status, throws.
+ *   quiet envelope for a strict feed, any one metadata field for a windowed feed that is not strict
+ *   (`hasAtomFeedMetadata`, `hasRssChannelMetadata`). Anything less, such as a maintenance status,
+ *   throws.
  * - A present member that is not an element with a child field (`<entry/>`, `<item/>`, text, or an
  *   attribute-only or attributed-text member such as `<item xml:lang="en"/>`) is counted, not
  *   listed: `nonElementCount`, returned only when above 0, which the service counts unavailable.

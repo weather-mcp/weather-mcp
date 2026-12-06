@@ -53,6 +53,11 @@
  * publishes 471 entries, newest past position 200) cannot crowd its live
  * entries out. An entry with no readable stamp is kept. A dropped entry is
  * expired by its own stamp, not unread, so it is never counted unavailable.
+ * A windowed index, RSS or Atom, also refuses an envelope-level `error`
+ * element and counts a non-element member unavailable; when the feed is not
+ * strict, a member-less or window-emptied envelope needs only one metadata
+ * field (RSS channel title, link or description text; Atom id, updated or
+ * title), so the window never turns a status body into an all-clear (G4).
  * A feed may also set `maxPointsPerRing` and `maxDocumentBytes`; with neither
  * set (IN, PH, ID) the parse and the request config are exactly the defaults.
  * A feed may set `strictIndexShape: true`, independent of the window: the index
