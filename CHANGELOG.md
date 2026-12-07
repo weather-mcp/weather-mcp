@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.21] - 2026-12-07
+
 For US points, two sections come from RCC ACIS, the NOAA Regional Climate Centers' data service: the nearest-station climate normals that `include_normals` adds, and the official daily station record on `get_historical_weather`. Each one starts by asking ACIS for the stations near the point. When ACIS was busy, that question took longer than the server waited, so the section was missing on one call and present on the next. The server now waits longer when the call has time to spare.
 
 ### Fixed
@@ -3579,7 +3581,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.20...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.21...HEAD
+[1.69.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.20...v1.69.21
 [1.69.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...v1.69.20
 [1.69.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.18...v1.69.19
 [1.69.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...v1.69.18
