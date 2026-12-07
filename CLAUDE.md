@@ -91,6 +91,7 @@ src/
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
 │   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (station detail on its own 30 s cap; a failed fetch is stated on its gauge); flood warnings at a point (`/id/floods`, EA's own 1 km area filter, `alerts` TTL, parsed projection cached) (keyless, OGL v3)
 │   ├── ecccHydrometric.ts   # ECCC hydrometric (GeoMet OGC API) — the national active real-time station list in one request (`properties=` cut to the parsed fields) and the latest reading per station; contract, no retry; station list cached whole under one key (never a reading), readings on their own clock, fan-out 4; keyless
+│   ├── ecccAqhi.ts          # ECCC Air Quality Health Index (GeoMet OGC API) — the community list in one request (cached parsed and unfiltered), the latest observation and the latest period forecast per community (validated raw body cached, age classified at read time); garnish, no retry; a malformed or contradicted-empty body throws and is never cached; keyless
 │   ├── jma.ts               # JMA disaster-prevention XML — Japanese warnings; conditional index revalidation
 │   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files and daily storm-report CSVs (whole file cached; no
 │   │                        #   coordinate sent — containment is tested locally); never retried

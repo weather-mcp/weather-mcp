@@ -44,7 +44,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('Nominatim (OpenStreetMap)', ['nominatim.ts', 'geocoding.ts'], ['nominatim.openstreetmap.org']),
   entry('MET Norway', ['metno.ts'], ['api.met.no']),
   entry('MeteoAlarm', ['meteoalarm.ts'], ['feeds.meteoalarm.org']),
-  entry('MSC GeoMet', ['geomet.ts', 'ecccHydrometric.ts'], ['api.weather.gc.ca']),
+  entry('MSC GeoMet', ['geomet.ts', 'ecccHydrometric.ts', 'ecccAqhi.ts'], ['api.weather.gc.ca']),
   entry('JMA', ['jma.ts'], ['www.data.jma.go.jp']),
   entry(
     'NDMA SACHET, PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM, MetService, INMET and SMN Argentina',
