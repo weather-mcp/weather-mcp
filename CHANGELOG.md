@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.72.0] - 2026-12-07
+
 "Is the soil warm enough to plant?" had no answer here. The server knew the air temperature and the rain, but not the soil, the heat a crop has had or how fast a field dries. The new `get_agricultural_weather` tool gives those numbers for the next 7 days, for any point on Earth.
 
 ### Added
@@ -3618,7 +3620,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.71.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.72.0...HEAD
+[1.72.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.71.0...v1.72.0
 [1.71.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.70.0...v1.71.0
 [1.70.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.22...v1.70.0
 [1.69.22]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.21...v1.69.22
