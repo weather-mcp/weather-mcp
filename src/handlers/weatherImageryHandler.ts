@@ -58,8 +58,12 @@ type OutlineState = 'drawn' | 'none-in-view' | 'dropped';
 /** The outline states a cached composite can carry: a dropped one is never cached. */
 type CachedOutlineState = Exclude<OutlineState, 'dropped'>;
 
-/** The sentence appended when no outline shows in the finished picture (radar and satellite alike). */
-const OUTLINES_NONE_IN_VIEW_SENTENCE = 'No coastlines or borders show in this view.';
+/**
+ * The sentence appended when the outline overlay shows no line in the finished picture (radar and
+ * satellite alike). It denies outlines only: the base layer (land/water map, raw satellite pixels)
+ * can still show a coastline of its own.
+ */
+const OUTLINES_NONE_IN_VIEW_SENTENCE = 'No coastline or border outlines show in this view.';
 
 interface WeatherImageryArgs {
   latitude?: number;

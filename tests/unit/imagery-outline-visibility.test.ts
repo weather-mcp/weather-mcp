@@ -90,13 +90,13 @@ function setPixel(png: PNG, x: number, y: number, rgba: RGBA): void {
   png.data[i + 3] = rgba[3];
 }
 
-const NONE_IN_VIEW = 'No coastlines or borders show in this view.';
+const NONE_IN_VIEW = 'No coastline or border outlines show in this view.';
 const GOES_NONE_LINE =
-  '**Composited map attached:** latest available GOES-East GeoColor scan at zoom 5, with a marker at the requested location. No coastlines or borders show in this view.';
+  '**Composited map attached:** latest available GOES-East GeoColor scan at zoom 5, with a marker at the requested location. No coastline or border outlines show in this view.';
 const GOES_DRAWN_LINE =
   '**Composited map attached:** latest available GOES-East GeoColor scan at zoom 5, with coastlines and borders and a marker at the requested location.';
 const HIMAWARI_NONE_LINE =
-  '**Composited map attached:** latest available Himawari-9 clean infrared (Band 13) scan at zoom 5, with a marker at the requested location. No coastlines or borders show in this view.';
+  '**Composited map attached:** latest available Himawari-9 clean infrared (Band 13) scan at zoom 5, with a marker at the requested location. No coastline or border outlines show in this view.';
 
 /** A distinct point per row (0.5° steps), so every satellite cache key differs. */
 function near(p: { latitude: number; longitude: number }, i: number): { latitude: number; longitude: number } {
@@ -264,6 +264,37 @@ describe('satellite composite: the outline claim follows the finished picture', 
     expect(attachmentLine(result)).toBe(GOES_NONE_LINE);
   });
 
+  it('visible coastline in the satellite pixels with a transparent untagged overlay: the sentence denies outlines only', async () => {
+    answerWith(
+      () => {
+        const png = solid(CLOUD);
+        for (let y = 0; y < SIZE; y++) for (let x = 256; x < SIZE; x++) setPixel(png, x, y, [20, 40, 160, 255]);
+        return png;
+      },
+      () => solid(TRANSPARENT)
+    );
+    const result = await satellite(near(MIAMI, 7));
+
+    expectImage(result);
+    expect(attachmentLine(result).endsWith(` ${NONE_IN_VIEW}`)).toBe(true);
+    expect(attachmentLine(result)).toBe(GOES_NONE_LINE);
+  });
+
+  it('a dark outline stroke over a bright grey scene, far from the marker, reads drawn (darkening counts)', async () => {
+    answerWith(
+      () => solid([200, 200, 200, 255]),
+      () => {
+        const png = solid(TRANSPARENT);
+        for (let x = 40; x < 60; x++) setPixel(png, x, 40, [0, 0, 0, 255]);
+        return png;
+      }
+    );
+    const result = await satellite(near(MIAMI, 8));
+
+    expectImage(result);
+    expect(attachmentLine(result)).toBe(GOES_DRAWN_LINE);
+  });
+
   it('a none-in-view-by-pixels map is cached, and a hit carries the same line', async () => {
     answerWith(() => solid(CLOUD), () => solid(TRANSPARENT));
     const p = near(MIAMI, 6);
@@ -304,5 +335,23 @@ describe('radar composite shares the none-in-view sentence', () => {
         `rendered over a NASA GIBS base map with a marker at the requested location. ${NONE_IN_VIEW}`
       )
     ).toBe(true);
+  });
+
+  it('a land/water edge in the base window near the marker, blank tagged overlay: the sentence denies outlines only', async () => {
+    mockGetPrecipitationRadar.mockResolvedValue([makeFrame('visibility-r2')]);
+    mockGetBaseWindow.mockImplementation(() => {
+      const base = solid([200, 190, 150, 255]);
+      for (let y = 0; y < SIZE; y++) for (let x = 256; x < SIZE; x++) setPixel(base, x, y, [40, 120, 180, 255]);
+      return Promise.resolve(Object.assign(base, { outlinesNotInView: true as const }));
+    });
+    const result = await handleGetWeatherImagery(
+      { ...MIAMI, longitude: MIAMI.longitude + 0.25, type: 'precipitation', composite: true },
+      locationStore,
+      geocodingService
+    );
+
+    expectImage(result);
+    expect(attachmentLine(result).endsWith(` ${NONE_IN_VIEW}`)).toBe(true);
+    expect(NONE_IN_VIEW).toBe('No coastline or border outlines show in this view.');
   });
 });

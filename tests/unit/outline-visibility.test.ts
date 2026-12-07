@@ -5,7 +5,12 @@
  */
 import { describe, it, expect } from 'vitest';
 import { PNG } from 'pngjs';
-import { hasVisibleChangeBeyondMarker, type PNG as CompositePNG } from '../../src/utils/composite.js';
+import {
+  hasVisibleChangeBeyondMarker,
+  OUTLINE_CLEAR_RADIUS_PX,
+  OUTLINE_VISIBLE_DELTA,
+  type PNG as CompositePNG
+} from '../../src/utils/composite.js';
 
 function canvas(size: number, rgb: [number, number, number] = [10, 20, 30], alpha = 255): CompositePNG {
   const png = new PNG({ width: size, height: size });
@@ -29,6 +34,21 @@ const CX = 32;
 const CY = 32;
 
 describe('hasVisibleChangeBeyondMarker', () => {
+  it('pins the design constants beside the literal-built rows', () => {
+    expect(OUTLINE_CLEAR_RADIUS_PX).toBe(8);
+    expect(OUTLINE_VISIBLE_DELTA).toBe(32);
+  });
+
+  it('darkening: exactly 32 in one channel at a far pixel -> true; 31 -> false', () => {
+    const before = canvas(64, [100, 100, 100]);
+    const a = canvas(64, [100, 100, 100]);
+    a.data[(2 * 64 + 2) * 4 + 1] = 100 - 32;
+    expect(hasVisibleChangeBeyondMarker(before, a, CX, CY)).toBe(true);
+    const b = canvas(64, [100, 100, 100]);
+    b.data[(2 * 64 + 2) * 4 + 1] = 100 - 31;
+    expect(hasVisibleChangeBeyondMarker(before, b, CX, CY)).toBe(false);
+  });
+
   it('identical canvases -> false', () => {
     expect(hasVisibleChangeBeyondMarker(canvas(64), canvas(64), CX, CY)).toBe(false);
   });

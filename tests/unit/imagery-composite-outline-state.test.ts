@@ -77,7 +77,7 @@ function solid(rgba: RGBA): PNG {
   return png;
 }
 
-const NONE_IN_VIEW = 'No coastlines or borders show in this view.';
+const NONE_IN_VIEW = 'No coastline or border outlines show in this view.';
 
 // ---------------------------------------------------------------------------
 // Radar
@@ -222,9 +222,9 @@ describe('radar composite whose outline layer draws nothing in view', () => {
 
 describe('satellite composite whose outline layer draws nothing in view', () => {
   const GOES_LINE =
-    '**Composited map attached:** latest available GOES-East GeoColor scan at zoom 5, with a marker at the requested location. No coastlines or borders show in this view.';
+    '**Composited map attached:** latest available GOES-East GeoColor scan at zoom 5, with a marker at the requested location. No coastline or border outlines show in this view.';
   const HIMAWARI_LINE =
-    '**Composited map attached:** latest available Himawari-9 clean infrared (Band 13) scan at zoom 5, with a marker at the requested location. No coastlines or borders show in this view.';
+    '**Composited map attached:** latest available Himawari-9 clean infrared (Band 13) scan at zoom 5, with a marker at the requested location. No coastline or border outlines show in this view.';
 
   it('GOES: the none-in-view wording, image attached, no warn; cached and re-served the same', async () => {
     answerNotInView();
