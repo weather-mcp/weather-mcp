@@ -31,6 +31,7 @@ type Answer = { status: number; data?: unknown };
 type Point = { latitude: number; longitude: number };
 
 const TORONTO: Point = { latitude: 43.6532, longitude: -79.3832 };
+const SEATTLE: Point = { latitude: 47.6062, longitude: -122.3321 };
 
 const LOOKUP_FAILED_NOTE =
   '*Note: the country lookup service was unavailable, so routing fell back to coordinate checks.*';
@@ -131,10 +132,11 @@ const geocoding = {} as GeocodingService;
 function callSummary(
   noaa: NOAAService,
   lookup: { reverseCountry: unknown },
-  google: GoogleWeatherService
+  google: GoogleWeatherService,
+  point: Point = TORONTO
 ): Promise<Awaited<ReturnType<typeof handleGetWeatherSummary>>> {
   return handleGetWeatherSummary(
-    { ...TORONTO, include: ['alerts'] },
+    { ...point, include: ['alerts'] },
     noaa,
     {} as never, // openMeteo — no section uses it
     {} as never, // ncei
@@ -187,6 +189,21 @@ afterEach(() => {
 });
 
 const summaryText = (r: { content: Array<{ text?: string }> }): string => r.content[0]?.text ?? '';
+
+/**
+ * The summary's one alerts section: the text between the header block (ending
+ * `**Includes:** alerts` and its rule) and the composite footer's rule
+ * (`weatherSummaryHandler.ts` frames each section as `trim()` + `\n\n---\n\n`).
+ */
+function alertsSection(summary: string): string {
+  const head = '**Includes:** alerts\n\n---\n\n';
+  const foot = '\n\n---\n\n*Composite summary.';
+  const start = summary.indexOf(head);
+  const end = summary.lastIndexOf(foot);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  return summary.slice(start + head.length, end);
+}
 const lookupWarns = (): number =>
   warnSpy.mock.calls.filter((c) => String(c[0]).includes('Reverse country lookup failed')).length;
 
@@ -201,6 +218,7 @@ describe('get_weather_summary, failed lookup, NWS refuses Toronto (banner on)', 
   it('row 1: keyed - section equals stand-alone, Google once, no banner, banner path live', async () => {
     const { noaa, urls } = refusingNoaa();
     const getAlertsSpy = vi.spyOn(noaa, 'getAlerts');
+    const getStationsSpy = vi.spyOn(noaa, 'getStations');
     const lookup = failingLookup();
     const google = makeGoogle({ keyAvailable: true, alerts: [ONE_GOOGLE_ALERT], covered: true, error: undefined });
     const result = await callSummary(noaa, lookup, google);
@@ -210,6 +228,9 @@ describe('get_weather_summary, failed lookup, NWS refuses Toronto (banner on)', 
     expect(alone).toContain(LOOKUP_FAILED_NOTE);
     expect(alone).toContain(NWS_REFUSED_GOOGLE_NOTE);
     expect(text).toContain(alone);
+    // codex-B1: no station-timezone lookup ahead of (or instead of) the Google fall-through.
+    expect(getStationsSpy).not.toHaveBeenCalled();
+    expect(urls.some((u) => u.startsWith('/points/'))).toBe(false);
     expect(text).toContain(LOOKUP_FAILED_NOTE);
     expect(text).toContain(NWS_REFUSED_GOOGLE_NOTE);
     expect(google.getPublicAlerts).toHaveBeenCalledTimes(1);
@@ -224,7 +245,7 @@ describe('get_weather_summary, failed lookup, NWS refuses Toronto (banner on)', 
   });
 
   it('row 2: keyless - section equals stand-alone (refusal plus lookup note)', async () => {
-    const { noaa } = refusingNoaa();
+    const { noaa, urls } = refusingNoaa();
     const google = makeGoogle({ keyAvailable: false, alerts: [], covered: true, error: undefined });
     const text = summaryText(await callSummary(noaa, failingLookup(), google));
 
@@ -234,6 +255,8 @@ describe('get_weather_summary, failed lookup, NWS refuses Toronto (banner on)', 
     expect(text).toContain(alone);
     expect(google.getPublicAlerts).not.toHaveBeenCalled();
     expect(text).not.toContain('✅');
+    // codex-B1: the refusal render reads no timezone, so no station lookup runs.
+    expect(urls.some((u) => u.startsWith('/points/'))).toBe(false);
   });
 
   it('row 3: keyed, Google rejects - the section is unavailable, never an all-clear', async () => {
@@ -268,5 +291,44 @@ describe('get_weather_summary, failed lookup, NWS refuses Toronto (banner on)', 
     expect(lookup.reverseCountry).toHaveBeenCalledTimes(1);
     expect(lookupWarns()).toBe(1);
     expect(urls.filter((u) => u.startsWith('/alerts/active?point=')).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('row 5: Seattle served after a failed lookup - the station lookup follows the section alerts request', async () => {
+    const noaa = new NOAAService();
+    const order: string[] = [];
+    vi.spyOn(noaa, 'getStations').mockImplementation(async () => {
+      order.push('getStations');
+      return {
+        features: [{ properties: { timeZone: 'America/Los_Angeles' } }],
+      } as unknown as Awaited<ReturnType<NOAAService['getStations']>>;
+    });
+    serveByUrl(clientOf(noaa), (url) => {
+      order.push(url);
+      return {
+        status: 200,
+        data: { type: 'FeatureCollection', updated: '2026-12-05T12:00:00Z', features: [] },
+      };
+    });
+    // Recorded at the method, not the URL: the section's alerts read may be a cache hit.
+    const realGetAlerts = noaa.getAlerts.bind(noaa);
+    const getAlertsSpy = vi.spyOn(noaa, 'getAlerts').mockImplementation(async (...args) => {
+      order.push('getAlerts');
+      return realGetAlerts(...args);
+    });
+    const google = makeGoogle({ keyAvailable: true, alerts: [], covered: true, error: undefined });
+    const text = summaryText(await callSummary(noaa, failingLookup(), google, SEATTLE));
+
+    // Banner and section both read the alerts verdict; the station lookup runs last, for the
+    // served render only (codex-B1). The old order put it between the two.
+    expect(getAlertsSpy).toHaveBeenCalledTimes(2);
+    expect(order.filter((e) => e === 'getAlerts' || e === 'getStations')).toEqual([
+      'getAlerts',
+      'getAlerts',
+      'getStations',
+    ]);
+    expect(order.filter((e) => e === 'getStations')).toHaveLength(1);
+    expect(alertsSection(text)).toContain(LOOKUP_FAILED_NOTE);
+    expect(alertsSection(text)).toContain('No active weather alerts for this location.');
+    expect(google.getPublicAlerts).not.toHaveBeenCalled();
   });
 });

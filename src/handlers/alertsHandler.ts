@@ -325,18 +325,30 @@ async function handleNoaaAlerts(
   const { latitude, longitude } = resolved;
 
   // Get timezone for proper time formatting
-  let timezone = guessTimezoneFromCoords(latitude, longitude); // fallback
-  try {
-    // Try to get timezone from station (preferred)
-    const stations = await noaaService.getStations(latitude, longitude, 0);
-    if (stations.features && stations.features.length > 0) {
-      const stationTimezone = stations.features[0].properties.timeZone;
-      if (stationTimezone) {
-        timezone = stationTimezone;
+  const resolveTimezone = async (): Promise<string> => {
+    let zone = guessTimezoneFromCoords(latitude, longitude); // fallback
+    try {
+      // Try to get timezone from station (preferred)
+      const stations = await noaaService.getStations(latitude, longitude, 0);
+      if (stations.features && stations.features.length > 0) {
+        const stationTimezone = stations.features[0].properties.timeZone;
+        if (stationTimezone) {
+          zone = stationTimezone;
+        }
       }
+    } catch {
+      // Use fallback timezone
     }
-  } catch {
-    // Use fallback timezone
+    return zone;
+  };
+
+  // After a failed country lookup the alerts verdict is read first: a refusal may fall through
+  // to Google, which never reads the station timezone, so the station lookup must not spend that
+  // fallback's tool budget (G220). It runs only for a served collection. Flag absent ⇒ the old
+  // order: station lookup, then alerts.
+  let earlyTimezone: string | undefined;
+  if (reverseLookupFailed !== true) {
+    earlyTimezone = await resolveTimezone();
   }
 
   // Get alerts data. Only NWS's exact out-of-bounds refusal is caught (by class, never by
@@ -374,6 +386,7 @@ async function handleNoaaAlerts(
     }
     throw error;
   }
+  const timezone = earlyTimezone ?? (await resolveTimezone());
   const alerts = alertsData.features;
 
   // Format the alerts for display

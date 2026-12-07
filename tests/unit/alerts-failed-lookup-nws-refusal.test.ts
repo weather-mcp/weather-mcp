@@ -204,10 +204,17 @@ afterEach(() => {
 
 describe('failed country lookup, NWS refuses the point, keyed Google', () => {
   it('row 1: Google answers; both notes in order below the location line', async () => {
-    const { noaa } = refusingNoaa();
+    const { noaa, urls } = refusingNoaa();
+    const stations = vi.spyOn(noaa, 'getStations');
     const google = makeGoogle({ keyAvailable: true, alerts: [ONE_GOOGLE_ALERT], covered: true, error: undefined });
     const result = await callAlerts(noaa, TORONTO, failingLookup(), google, {}, undefined);
     const text = textOf(result);
+
+    // codex-B1: the alerts verdict is read first, and the station-timezone lookup (which only
+    // the served render reads) never runs ahead of the Google fall-through, so it spends none
+    // of Google's tool budget.
+    expect(urls).toEqual(['/alerts/active?point=43.6532,-79.3832']);
+    expect(stations).not.toHaveBeenCalled();
 
     expect(google.getPublicAlerts).toHaveBeenCalledTimes(1);
     expect(text.startsWith('# Weather Alerts\n\n**Location:** 43.6532, -79.3832\n\n')).toBe(true);
@@ -268,9 +275,12 @@ describe('failed country lookup, NWS refuses the point, keyed Google', () => {
 
 describe('failed country lookup, NWS refuses the point, no usable Google', () => {
   it('row 4: keyless renders the refusal with the lookup note and never asks Google', async () => {
-    const { noaa } = refusingNoaa();
+    const { noaa, urls } = refusingNoaa();
     const google = makeGoogle({ keyAvailable: false, alerts: [], covered: true, error: undefined });
     const result = await callAlerts(noaa, TORONTO, failingLookup(), google, {}, undefined);
+
+    // codex-B1: the refusal render reads no timezone, so no station lookup runs.
+    expect(urls.some((u) => u.startsWith('/points/'))).toBe(false);
 
     expect(textOf(result)).toBe(notCoveredText(TORONTO, true));
     expect(google.getPublicAlerts).not.toHaveBeenCalled();
@@ -300,16 +310,27 @@ describe('row 6: a Google failure on the fall-through propagates (contract)', ()
 describe('row 7: failed lookup, NWS serves the point', () => {
   it('the served answer carries the note between the header block and the all-clear; Google is not asked', async () => {
     const noaa = new NOAAService();
-    vi.spyOn(noaa, 'getStations').mockResolvedValue({
-      features: [{ properties: { timeZone: 'America/Los_Angeles' } }],
-    } as unknown as Awaited<ReturnType<NOAAService['getStations']>>);
-    serveByUrl(clientOf(noaa), () => ({
-      status: 200,
-      data: { type: 'FeatureCollection', updated: '2026-12-05T12:00:00Z', features: [] },
-    }));
+    const order: string[] = [];
+    vi.spyOn(noaa, 'getStations').mockImplementation(async () => {
+      order.push('getStations');
+      return {
+        features: [{ properties: { timeZone: 'America/Los_Angeles' } }],
+      } as unknown as Awaited<ReturnType<NOAAService['getStations']>>;
+    });
+    serveByUrl(clientOf(noaa), (url) => {
+      order.push(url);
+      return {
+        status: 200,
+        data: { type: 'FeatureCollection', updated: '2026-12-05T12:00:00Z', features: [] },
+      };
+    });
     const google = makeGoogle({ keyAvailable: true, alerts: [], covered: true, error: undefined });
 
     const result = await callAlerts(noaa, SEATTLE, failingLookup(), google, {}, undefined);
+
+    // codex-B1: after a failed lookup the alerts verdict is read first; the station timezone,
+    // read only by this served render, is fetched after it.
+    expect(order).toEqual(['/alerts/active?point=47.6062,-122.3321', 'getStations']);
 
     expect(textOf(result)).toBe(
       '# Weather Alerts\n\n**Location:** 47.6062, -122.3321\n**Status:** Active alerts only\n' +
@@ -334,11 +355,14 @@ describe('row 8: controls that keep the refusal', () => {
   });
 
   it('Midway, a known country code and a lookup that is never called, keyed: refusal, Google not called', async () => {
-    const { noaa } = refusingNoaa();
+    const { noaa, urls } = refusingNoaa();
     const google = makeGoogle({ keyAvailable: true, alerts: [ONE_GOOGLE_ALERT], covered: true, error: undefined });
     const lookup = failingLookup();
     const result = await callAlerts(noaa, MIDWAY, lookup, google, {}, 'US');
 
+    // No failed lookup ⇒ the old request order: the station lookup, then the alerts request.
+    expect(urls[0]?.startsWith('/points/')).toBe(true);
+    expect(urls[urls.length - 1]?.startsWith('/alerts/active?point=')).toBe(true);
     expect(textOf(result)).toBe(notCoveredText(MIDWAY, false));
     expect(lookup.reverseCountry).not.toHaveBeenCalled();
     expect(google.getPublicAlerts).not.toHaveBeenCalled();
