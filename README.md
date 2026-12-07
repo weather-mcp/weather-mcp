@@ -84,6 +84,7 @@ All 20 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 | `get_wildfire_info` | US: named incidents with containment, size, and safety guidance from the nearest *uncontained* fire. Elsewhere: NASA FIRMS satellite heat detections (VIIRS, near real-time), clustered with distance, bearing, and intensity | 🌍 Global |
 | `get_aviation_weather` | For an airport (ICAO `station`, e.g. `KJFK`) or a point: SIGMETs and G-AIRMETs whose area contains the point, the TAF (the airport's own, or the nearest TAF airport's) raw and decoded, that airport's raw METAR, and pilot reports within 100 nm from the last 3 hours. Always aviation units and UTC; an empty or failed hazard feed is never shown as an all-clear. Not an official flight briefing | 🌍 Global (G-AIRMETs: contiguous US) |
 | `get_space_weather` | The current planetary Kp index and NOAA's geomagnetic storm, radio blackout and solar radiation storm scales, the SWPC watches and warnings in effect, a Kp outlook by UTC day with radio blackout and solar radiation storm chances, and NOAA's OVATION probability of aurora overhead at the point, with whether it is dark there now; a section that could not be retrieved says so and is never shown as quiet; cloud cover is not included | 🌍 Global |
+| `get_agricultural_weather` | The next 7 days for farming at a point: daily growing degree days for corn, soybean, wheat or cotton (or a base you choose), reference evapotranspiration (ET0) and precipitation, and daily mean soil temperature at four depths and soil moisture in five layers; with a planting date, a season-to-date degree-day total. Modelled by DWD ICON for the grid cell, not measured in the field; a grid cell over water or ice says so instead of showing soil | 🌍 Global |
 | `check_service_status` | Checks that NOAA and Open-Meteo are reachable, lists the upstreams it does not check, plus cache statistics | — |
 | `save_location` | Save places as aliases ("home", "cabin") with optional activity tags | — |
 | `list_saved_locations` | List all saved locations | — |
@@ -113,6 +114,7 @@ A prompt is listed only when the tools it uses are enabled. The server also send
 - **Real observations worldwide** — ask for what a station is *actually reporting* and `get_current_conditions` will read the nearest airport's METAR (`source="metar"`): a genuine instrument reading anywhere on earth, with the station, its distance, and the observation age always stated. Outside the US this is the difference between a measurement and a model estimate.
 - **Aviation weather** — ask *"what's the TAF for JFK, and is anyone reporting turbulence?"* and `get_aviation_weather` answers for an airport or any point: SIGMETs and G-AIRMETs whose area contains it, the TAF in raw and decoded form, the airport's METAR, and nearby pilot reports, in knots, statute miles, feet and UTC whatever your unit setting. A hazard feed that failed or could not be checked says so; it is never shown as "none". In the `full` preset. Not an official flight briefing.
 - **Aurora and space weather** — ask *"can I see the northern lights tonight?"* and `get_space_weather` gives NOAA's numbers for any point, in either hemisphere: the current planetary Kp and NOAA's geomagnetic storm, radio blackout and solar radiation storm levels, any SWPC geomagnetic storm watch or warning in effect, the next days' maximum Kp, the chance of aurora overhead at the nearest grid cell, and whether it is dark there now. It does not include cloud cover, and it does not promise you will see anything. In the `full` preset.
+- **Farming and soil** — ask *"is the soil warm enough to plant?"* and `get_agricultural_weather` gives the next 7 days of daily mean soil temperature at four depths and soil moisture in five layers, growing degree days for corn, soybean, wheat or cotton (or a base you choose), and reference evapotranspiration (ET0) with precipitation. Give a planting date up to 366 days back and it adds the season-to-date degree-day total. Everything is modelled (DWD ICON via Open-Meteo) for the grid cell, not measured in your field, and the crop bases are project heuristics, not an official rating. In the `full` preset.
 - **Model agreement** — ask *"how confident is this forecast?"* and `compare_models=true` compares five global models (GFS, ECMWF, ICON, GEM, UKMO) in one request, summarizing where they agree and where they split rather than dumping five forecasts. Spread across models is a proxy for uncertainty, not a guarantee — a tight spread can still be wrong, and the output says so.
 - **Ensemble spread** — the sibling question: *"how confident is the model itself?"* `ensemble_spread=true` summarizes ECMWF ENS's 50 perturbed members — per-day High/Moderate/Low confidence, interquartile temperature bands, and how many members produce rain — instead of one deterministic forecast. Member fractions are raw model output, **not calibrated probabilities**: a confident ensemble can still be wrong, and the output says so. Mutually exclusive with `compare_models`; the two answer different questions.
 - **Saved locations** — save "home", "work", or "cabin" once, then ask *"what's the weather at home?"* Locations persist in `~/.weather-mcp/locations.json` and can be tagged with activities ("boating", "skiing") so the AI highlights what matters to you.
@@ -133,7 +135,7 @@ All free, all public, no authentication required:
 | Source | Provides | Coverage |
 |--------|----------|----------|
 | [NOAA Weather API](https://www.weather.gov/documentation/services-web-api) | US forecasts, current conditions, alerts, fire weather | US |
-| [Open-Meteo](https://open-meteo.com/) | Global forecasts, historical data (1940+), air quality, marine (waves, currents, modelled sea level and sea surface temperature; includes Copernicus Marine Service information), geocoding, climate normals, fire-weather inputs, seasonal outlooks (ECMWF SEAS5) | Global |
+| [Open-Meteo](https://open-meteo.com/) | Global forecasts, historical data (1940+), air quality, marine (waves, currents, modelled sea level and sea surface temperature; includes Copernicus Marine Service information), geocoding, climate normals, fire-weather inputs, seasonal outlooks (ECMWF SEAS5), reference evapotranspiration (ET0), soil temperature and moisture | Global |
 | [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) | Global forecasts, used only when Open-Meteo fails transiently, or when NOAA or Open-Meteo has not answered a forecast by the last seconds of the call (about a nine-day horizon, daily only) — CC BY 4.0 | Global |
 | [NOAA Storm Prediction Center](https://www.spc.noaa.gov/) | Day 1–3 categorical convective outlooks (the `get_forecast` SPC line) and daily preliminary storm reports (the `get_historical_weather` section) | Contiguous US (reports: all US) |
 | [NOAA Climate Prediction Center](https://www.cpc.ncep.noaa.gov/) | ENSO status and synopsis; the 6-10 and 8-14 day temperature and precipitation outlooks (the `get_forecast` CPC section) | ENSO: global context; outlooks: contiguous US, Alaska, Hawaii |
@@ -259,7 +261,7 @@ Control which tools are exposed to reduce context overhead:
 |--------|-------|
 | `basic` (default) | weather_summary, forecast, current_conditions, alerts, search_location, check_service_status |
 | `standard` | basic + historical_weather, air_quality, and saved-location tools |
-| `full` | everything — standard + marine, imagery, lightning, rivers, wildfire, aviation, space weather (same as `all`) |
+| `full` | everything — standard + marine, imagery, lightning, rivers, wildfire, aviation, space weather, agriculture (same as `all`) |
 | `all` | all 20 tools |
 
 **Context cost.** Every MCP client puts the `tools/list` result into model context on
@@ -268,7 +270,7 @@ the built server: `basic` **14,722 bytes** (~3.7k tokens), `standard` **23,686**
 `full`/`all` **40,095** (~10.0k). It scales with the number of **tools**, not the number of
 data sources — adding Japan and India as alert authorities added zero tools and zero bytes.
 
-Each tool also carries a display title ("Weather Forecast") and MCP behaviour hints: 17 tools
+Each tool also carries a display title ("Weather Forecast") and MCP behaviour hints: 18 tools
 are marked read-only, and the two that change saved locations are marked destructive. Clients
 use these to label tools and to decide when to ask before a call.
 
