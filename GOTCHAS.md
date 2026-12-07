@@ -9527,6 +9527,29 @@ radar still classifies by the service's alpha tag, safe only because radar "draw
 about the map, not the point — at Ascension the ring that shows is St Helena's. Lint candidate: no. Related: [G11],
 [G53], [G7].
 
+## G232 — A forecast labelled "Tonight" / "Tomorrow" is relative to its issue time, not to the reader's now
+
+**Trigger:** rendering an upstream forecast whose period labels are relative words (`Tonight`, `Tomorrow`,
+`Tomorrow Night`, `Day 3`) from a bulletin that can still be fresh after the local day has turned.
+
+**Rule:** anchor every relative label to a date derived from the bulletin's **issue** instant in the point's zone,
+never from the clock at read time: `- **Tonight (Sun Dec 6):** …`. Map the period to a day offset from the issued
+local day by the feed's own fixed period meaning, verified on captured issues at each issue hour; a period outside the
+known set renders with no date rather than a guessed one. Pin a test that reads a late-evening issue after local
+midnight.
+
+**Why:** ECCC's AQHI period forecast issued at 22Z carries `period_2` = "Tonight". Read at 06Z the next day, still
+inside the 24 h freshness window, a bare "Tonight" names the night that has already passed and "Tomorrow" names
+today.
+
+**Verify:** a Toronto 22Z AQHI issue read at 06Z the next day renders `Tonight (<issue's local date>)` and
+`Tomorrow (<the next date>)` (`tests/unit/eccc-aqhi.test.ts`).
+
+**Evidence:** 2026-12-07, eccc-aqhi T2 (`34f2e11b`); plan-review codex R3. Period meaning checked on 11Z and 22Z
+captures (`period_1` Today, `2` Tonight, `3` Tomorrow, `4` Tomorrow Night, `5` Day 3).
+
+**Status:** active. `PERIOD_DAY_OFFSET` in `src/utils/ecccAqhi.ts`. Lint candidate: no. Related: [G162], [G203].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
