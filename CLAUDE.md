@@ -82,6 +82,9 @@ src/
 │   ├── spaceWeatherHandler.ts       # get_space_weather: Kp now + NOAA G, R and S scales, SWPC watches and warnings in effect, complete-day Kp outlook
 │   │                                #   with R/S chances, OVATION overhead probability at the nearest cell + darkness;
 │   │                                #   four fetches concurrent, each failure one not-an-all-clear line; isError only when all four fail
+│   ├── agriculturalWeatherHandler.ts  # get_agricultural_weather: validate before any request; ICON forecast (contract, propagates) → daily GDD/ET0/precip
+│   │                                #   table, GDD summary, soil temperature and moisture by depth (water/ice cell → one line); start_date before the local
+│   │                                #   today → archive season total after the forecast (failure = one line, no isError)
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers); an alerts point NWS refuses as out of bounds → not covered (cached on the alerts TTL)
@@ -177,7 +180,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section, the agricultural season total) to skip their own warn (pure)
 │   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast, station-list or observations failure after the point resolved; read only by the get_forecast, get_current_conditions and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
