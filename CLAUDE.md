@@ -109,9 +109,12 @@ src/
 │   ├── swpc.ts              # NOAA Space Weather Prediction Center — OVATION aurora grid, planetary Kp (observed/estimated/predicted), NOAA scales and the message log (alerts.json, the parsed 30-day log cached whole); four global files, no coordinate sent; parsed values cached; never retried
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records and NCEI 1991-2020 daily station normals (station list per
-│   │                        #   place, table per station, both on `ttl.normals`, single-flight; 5 s cap per request, no retry);
+│   │                        #   place, table per station, both on `ttl.normals`, single-flight; no retry);
 │   │                        #   observed station days (coverage list per place and range, days per station, both on
-│   │                        #   `getHistoricalDataTTL(end)`, single-flight; same cap, no retry); the records-station key carries the
+│   │                        #   `getHistoricalDataTTL(end)`, single-flight; no retry); the two `/MultiStnData` station lists take
+│   │                        #   a cap from the caller (5-20 s, what the tool budget spares above the steps after it; a joiner
+│   │                        #   waits no longer than its own cap), the one-station `/StnData` requests 5 s; the normals list asks
+│   │                        #   for the two temperature normals only; the records-station key carries the
 │   │                        #   country class (`us` / `other`) only when a country is known
 │   ├── ncei.ts              # NCEI climate normals (optional token, US)
 │   ├── aviationWeather.ts   # aviationweather.gov data API — METAR by box (worldwide station obs) and by station, TAF by
@@ -173,7 +176,7 @@ src/
 │   ├── timezone.ts          # Local-time formatting, formatObservationAge
 │   ├── timezoneOverrides.ts # Point-override boxes for tz-lookup's date-line defects (AS, Tokelau, St Lawrence Is., Umnak); consulted first by guessTimezoneFromCoords (pure)
 │   ├── normals.ts / records.ts / astronomy.ts        # Climate normals (US cascade, only at an isUsStationPoint: NCEI with a token → RCC ACIS station → Open-Meteo computed; garnish), US records (station filtered to the resolved country's class by ACIS `state`), almanac
-│   ├── acisNormals.ts       # ACIS station normals: MultiStnData station list (by field name, both temperature normals to qualify, cap refuses), nearest within 25 km over the whole list, StnData leap-year table by row date, station line (pure)
+│   ├── acisNormals.ts       # ACIS station normals: MultiStnData station list (by field name, both temperature normals to qualify, cap refuses), nearest within 25 km over the whole list, StnData leap-year table by row date, station line, station-list cap (5-20 s, from the tool budget) (pure)
 │   ├── acisObserved.ts      # ACIS observed station days: MultiStnData smry_only coverage list (counts by field name, cap refuses), nearest temperature station within 25 km at 80 % of the usable days else nearest precipitation-only, StnData rows by expected date (row count and every date checked; T trace, S subsequent, <n>A accumulated, M missing) (pure)
 │   ├── modelComparison.ts / ensembleSpread.ts        # Forecast agreement + member spread (pure)
 │   ├── fireWeather.ts / thermalStress.ts             # Fire indices incl. Fosberg; wind chill, frostbite, WBGT; per-day published wind-chill and WBGT picks (`pickDailyPublishedWindChill`, `pickDailyPublishedWbgt` with `NWS_WBGT_MAX_INTERVAL_MS`) (pure)

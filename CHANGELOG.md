@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A slow RCC ACIS answer no longer drops a station section.** The nearest-station climate normals (`include_normals` on US points, which fell back to Open-Meteo) and the official daily station record on `get_historical_weather` both start with a station search at RCC ACIS. That search was cut off after 5 seconds, and ACIS often takes 14 to 19 seconds when it is busy, so the section showed on one call and not the next. The search now waits up to 20 seconds when the call has time to spare, and still stops in time for the steps after it.
+
 ## [1.69.20] - 2026-12-07
 
 `include_normals` adds climate normals and the date's record high and low to a forecast or current conditions. For the normals, the server looked for a nearby US weather station whenever a point fell inside rough boxes drawn around the United States. Those boxes also hold Toronto, Windsor and Vancouver, so a Canadian city could get a US station's normal from across the border or a lake. The records had the mirror fault: Detroit showed the records of Windsor, Ontario. A place you name now keeps to its own country. The normals for such a place will read differently after the upgrade.
