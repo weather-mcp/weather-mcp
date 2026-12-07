@@ -749,7 +749,8 @@ export async function handleGetForecast(
             sharedPointsPromise,
             thermalStress,
             handoff?.markCore,
-            periodPrecipitation
+            periodPrecipitation,
+            resolved.country_code
           );
         } catch (error) {
           // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
@@ -800,6 +801,7 @@ export async function handleGetForecast(
             prefs,
             detail,
             acisService,
+            countryCode: resolved.country_code,
             thermalStress,
             metnoService,
             requestedSource,
@@ -847,6 +849,7 @@ export async function handleGetForecast(
           prefs,
           detail,
           acisService,
+          countryCode: resolved.country_code,
           thermalStress,
           metnoService,
           requestedSource,
@@ -1029,7 +1032,9 @@ async function formatNOAAForecast(
   // The handoff's core instant (design §2); absent, this is the old path.
   onCore?: () => void,
   // Per-period liquid precipitation amounts on the daily path; the summary never passes it.
-  periodPrecipitation?: boolean
+  periodPrecipitation?: boolean,
+  // The place's resolved country, when it was named; picks the normals and records station country (D3).
+  countryCode?: string
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   const noaaUnits = noaaUnitsParam(prefs);
   // Fetch point data once. It yields both the timezone AND the grid coordinates,
@@ -1352,7 +1357,8 @@ async function formatNOAAForecast(
         day,
         { high: forecastHigh, low: forecastLow },
         prefs,
-        acisService
+        acisService,
+        countryCode
       );
 
       // US temperature records: independent of the normals fetch above (D4/A5)
@@ -1360,7 +1366,7 @@ async function formatNOAAForecast(
       let recordsLine: string | undefined;
       if (isInUS(latitude, longitude) && acisService) {
         try {
-          recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
+          recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs, countryCode);
         } catch {
           // getRecordsLine never throws, but stay defensive per D4 — records
           // must never fail the primary forecast response.
@@ -1510,6 +1516,8 @@ interface OpenMeteoWithMetnoFallbackContext {
   prefs: UnitPreferences;
   detail: DetailLevel;
   acisService: AcisService | undefined;
+  /** The resolved country of a named place; undefined for raw coordinates (D3). */
+  countryCode: string | undefined;
   thermalStress: boolean | undefined;
   metnoService: MetnoService | undefined;
   requestedSource: string;
@@ -1804,6 +1812,7 @@ async function openMeteoWithMetnoFallback(
     prefs,
     detail,
     acisService,
+    countryCode,
     thermalStress,
     metnoService,
     requestedSource,
@@ -1824,7 +1833,8 @@ async function openMeteoWithMetnoFallback(
       detail,
       acisService,
       thermalStress,
-      handoff?.markCore
+      handoff?.markCore,
+      countryCode
     );
     return { result, servedBy: 'openmeteo' };
   } catch (error) {
@@ -1908,7 +1918,8 @@ async function formatOpenMeteoForecast(
   acisService?: AcisService,
   thermalStress?: boolean,
   // The handoff's core instant (design §2); absent, this is the old path.
-  onCore?: () => void
+  onCore?: () => void,
+  countryCode?: string
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Unit labels for output (Open-Meteo returns values already in requested units)
   const tempU = temperatureLabel(prefs);
@@ -2132,7 +2143,8 @@ async function formatOpenMeteoForecast(
         day,
         currentTemps,
         prefs,
-        acisService
+        acisService,
+        countryCode
       );
 
       // US temperature records: independent of the normals fetch above (D4/A5)
@@ -2140,7 +2152,7 @@ async function formatOpenMeteoForecast(
       let recordsLine: string | undefined;
       if (isInUS(latitude, longitude) && acisService) {
         try {
-          recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
+          recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs, countryCode);
         } catch {
           // getRecordsLine never throws, but stay defensive per D4 — records
           // must never fail the primary forecast response.
