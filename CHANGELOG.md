@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.20] - 2026-12-07
+
 `include_normals` adds climate normals and the date's record high and low to a forecast or current conditions. For the normals, the server looked for a nearby US weather station whenever a point fell inside rough boxes drawn around the United States. Those boxes also hold Toronto, Windsor and Vancouver, so a Canadian city could get a US station's normal from across the border or a lake. The records had the mirror fault: Detroit showed the records of Windsor, Ontario. A place you name now keeps to its own country. The normals for such a place will read differently after the upgrade.
 
 ### Changed
@@ -3571,7 +3573,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.20...HEAD
+[1.69.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...v1.69.20
 [1.69.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.18...v1.69.19
 [1.69.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...v1.69.18
 [1.69.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...v1.69.17
