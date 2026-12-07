@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.71.0] - 2026-12-07
+
 `get_marine_conditions` showed a measured water temperature only where an NDBC buoy reported one within 50 km; everywhere else the only figure was the modelled sea surface temperature. NOAA CO-OPS measures water temperature at about 200 tide and harbour stations, from San Francisco Bay to Lake Superior to Guam, and publishes a new reading every six minutes. The observed section now shows the nearest of those readings.
 
 ### Added
@@ -3608,7 +3610,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.70.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.71.0...HEAD
+[1.71.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.70.0...v1.71.0
 [1.70.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.22...v1.70.0
 [1.69.22]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.21...v1.69.22
 [1.69.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.20...v1.69.21
