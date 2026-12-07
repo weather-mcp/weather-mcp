@@ -9,7 +9,8 @@
  * Its absence asserts nothing: the main answer above it stands as it was, and no
  * sentence anywhere says this section checks or covers a place.
  *
- * Gate: `isInUS` **and** a resolved country that NWS serves (`isNwsCountryCode`: `us` and its territories, as the storm section) or none, so a border point that
+ * Gate: `isUsStationPoint` (`nwsJurisdiction.ts`, shared with the normals cascade): `isInUS` **and** a resolved
+ * country that NWS serves (`isNwsCountryCode`: `us` and its territories, as the storm section) or none, so a border point that
  * resolved to Canada never gets a US station. Raw coordinates carry no country, so a
  * point such as Windsor, Ontario still passes on the box alone: the deliberate
  * residual, as in `stormReportsSection.ts` and the SPC outlook line. The section is
@@ -36,8 +37,7 @@ import {
 } from '../utils/acisObserved.js';
 import { ACIS_NORMALS_REQUEST_TIMEOUT_MS } from '../utils/acisNormals.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
-import { isInUS } from '../utils/geography.js';
-import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
+import { isUsStationPoint } from '../utils/nwsJurisdiction.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
@@ -82,10 +82,7 @@ export async function resolveObservedDaysSection(
   prefs: UnitPreferences
 ): Promise<string> {
   try {
-    if (!isInUS(latitude, longitude)) return '';
-    if (typeof countryCode === 'string' && countryCode.length > 0 && !isNwsCountryCode(countryCode.toLowerCase())) {
-      return '';
-    }
+    if (!isUsStationPoint(latitude, longitude, countryCode)) return '';
     const today = todayUtc();
     const usableDays = usableRangeDays(startDate, endDate, today);
     if (usableDays === 0) return '';
