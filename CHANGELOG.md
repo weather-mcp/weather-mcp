@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A point near the US border can now reach the Google alerts fallback when the country lookup is down.** `get_alerts` and `get_weather_summary` ask OpenStreetMap which country a point is in. When that lookup failed, a point inside the rough US boxes, such as one in southern Canada, went to NOAA. The National Weather Service then answered that the point is outside its alert area, and the answer stopped there, even with `GOOGLE_WEATHER_API_KEY` set. Now, with the key set, the Google Weather API is asked, and its answer says that the National Weather Service refused the point. A Google failure there fails the call, as it does on the other Google answers. Without the key, the answer is still the not-covered answer. A point whose country is known, such as Midway or Wake, keeps the not-covered answer. A NOAA alerts answer now also says when the country lookup failed and routing fell back to coordinate checks. Answers when the lookup works are unchanged.
+
 ## [1.69.18] - 2026-12-06
 
 `get_alerts`, `get_wildfire_info`, `get_river_conditions` and `get_weather_summary` ask OpenStreetMap which country a point is in. The server took the country code in the answer as given and kept it until restart. An answer it could not read, such as `usa` in place of `us`, was routed as an unknown country: at Seattle, alerts read "not yet available for USA" and wildfires came from the satellite source. An unreadable answer is now treated as a failed lookup, and the server asks again on the next request.
