@@ -534,9 +534,9 @@ function satelliteAttachmentLines(
  *
  * With `composite: true` the result additionally carries an MCP image content
  * block — the radar overlay rendered onto a base map, or the latest satellite
- * scan (GOES GeoColor or Himawari-9 infrared) with coastlines (see the
- * composite helpers above). A satellite point outside every disk gets a no-coverage note and no image. Requests
- * without `composite` are unaffected: same single text block, same bytes.
+ * scan (GOES GeoColor or Himawari-9 infrared), with coastlines and borders drawn
+ * where they show (see the composite helpers above). A satellite point outside every disk gets a no-coverage note and no image. Requests
+ * without `composite` are unaffected: one text block, no image.
  */
 export async function handleGetWeatherImagery(
   args: unknown,
@@ -709,7 +709,7 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
           animated: false,
           frames,
           generatedAt: new Date(),
-          disclaimer: 'Satellite imagery from NASA GIBS using JMA Himawari-9 AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. Coverage is East Asia, Australia and the western Pacific; locations outside the Himawari disk may appear blank. Shows the latest snapshot only (animation not available for satellite). Imagery has a processing delay of roughly 40 minutes or more.'
+          disclaimer: 'Satellite imagery from NASA GIBS using JMA Himawari-9 AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. Coverage is East Asia, Australia and the western Pacific; locations outside the Himawari disk may appear blank. Shows the latest snapshot only (animation not available for satellite). Imagery is not live: the scan time printed with each image shows its age when the tile service reports it.'
         };
       }
 
@@ -722,7 +722,7 @@ export async function getWeatherImagery(params: WeatherImageryParams): Promise<W
         animated: false,
         frames,
         generatedAt: new Date(),
-        disclaimer: 'Satellite imagery from NASA GIBS using NOAA GOES-East/West ABI GeoColor. Coverage is the Western Hemisphere; locations outside GOES range may appear blank. Shows the latest snapshot only (animation not available for satellite). Imagery has a processing delay of roughly 20-30 minutes.'
+        disclaimer: 'Satellite imagery from NASA GIBS using NOAA GOES-East/West ABI GeoColor. Coverage is the Western Hemisphere; locations outside GOES range may appear blank. Shows the latest snapshot only (animation not available for satellite). Imagery is not live: the scan time printed with each image shows its age when the tile service reports it.'
       };
     }
 
