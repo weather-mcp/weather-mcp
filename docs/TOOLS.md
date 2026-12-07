@@ -806,8 +806,9 @@ both the Open-Meteo archive path and the recent NOAA path, for any range the too
   country is not one NWS serves, for a range that is only today or later, when no station within
   25 km qualifies, when every shown day is `missing`, when the tool call has too little time left,
   or when ACIS fails. The section's absence asserts nothing; the answer above it is unchanged.
-  ACIS gets two requests (the station list for the place and range, then the station's days), each
-  capped at 5 s and not retried. A range that ended more than 7 days ago is cached for good; a
+  ACIS gets two requests: the station list for the place and range, then the station's days. The
+  station search can wait up to 20 seconds when the tool budget and configured API timeout allow it.
+  The station's daily data request is capped at 5 seconds. Neither request is retried. A range that ended more than 7 days ago is cached for good; a
   more recent one for 1 hour.
 
 ### 5. get_weather_summary

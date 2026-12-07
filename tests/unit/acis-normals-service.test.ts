@@ -43,7 +43,7 @@ describe('AcisService normals', () => {
   });
 
   describe('findNormalsStations', () => {
-    it('posts the box around the rounded point with the three normal elements', async () => {
+    it('posts the box around the rounded point with the two temperature normals', async () => {
       mockPost.mockResolvedValue({ data: STATIONS });
       const list = await service.findNormalsStations(40.01234, -105.27891);
       expect(list.length).toBeGreaterThan(0);
@@ -54,8 +54,7 @@ describe('AcisService normals', () => {
         date: '2024-07-01',
         elems: [
           { name: 'maxt', normal: '1' },
-          { name: 'mint', normal: '1' },
-          { name: 'pcpn', normal: '1' }
+          { name: 'mint', normal: '1' }
         ],
         meta: 'name,sids,ll,elev'
       });
@@ -252,5 +251,84 @@ describe('AcisService getNormalsTable reply station check', () => {
   ])('accepts when %s', async (_name, make) => {
     mockPost.mockResolvedValue(make());
     await expect(service.getNormalsTable('050848 2')).resolves.toBeDefined();
+  });
+});
+
+describe('AcisService station-list cap (normals)', () => {
+  const savedEnabled = CacheConfig.enabled;
+
+  beforeEach(() => {
+    mockPost.mockReset();
+    (CacheConfig as { enabled: boolean }).enabled = true;
+  });
+  afterEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = savedEnabled;
+  });
+
+  it.each([
+    [20000, 20000],
+    [12345, 12345],
+    [NaN, 5000],
+    [0, 5000],
+    [-1, 5000]
+  ])('a passed cap of %s sends timeout %s', async (cap, expected) => {
+    mockPost.mockResolvedValue({ data: { data: [] } });
+    await new AcisService().findNormalsStations(40.01, -105.27, cap);
+    expect(mockPost.mock.calls[0][2]).toEqual({ timeout: expected });
+  });
+
+  it('never outruns the client timeout', async () => {
+    mockPost.mockResolvedValue({ data: { data: [] } });
+    await new AcisService({ timeout: 12000 }).findNormalsStations(40.01, -105.27, 20000);
+    expect(mockPost.mock.calls[0][2]).toEqual({ timeout: 12000 });
+    mockPost.mockClear();
+    await new AcisService({ timeout: 1000 }).findNormalsStations(10.5, -100.5, 20000);
+    expect(mockPost.mock.calls[0][2]).toEqual({ timeout: 1000 });
+  });
+
+  it('the cache key ignores the cap', async () => {
+    mockPost.mockResolvedValue({ data: STATIONS });
+    const service = new AcisService();
+    await service.findNormalsStations(40.01, -105.27, 5000);
+    await service.findNormalsStations(40.01, -105.27, 20000);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('the one-station table request keeps the 5 s cap whatever cap the list took', async () => {
+    const service = new AcisService();
+    mockPost.mockResolvedValueOnce({ data: { data: [] } });
+    await service.findNormalsStations(40.01, -105.27, 20000);
+    mockPost.mockResolvedValueOnce({ data: TABLE });
+    await service.getNormalsTable('050848 2');
+    expect(mockPost.mock.calls[1][0]).toBe('/StnData');
+    expect(mockPost.mock.calls[1][2]).toEqual({ timeout: 5000 });
+  });
+
+  it('parses precipitation-only and three-element rows to the same candidates as two-element rows', async () => {
+    const meta = (id: string, lon: number) => ({
+      ll: [lon, 40.0],
+      sids: [`${id} 2`, `USC00${id} 6`],
+      name: `STN ${id}`,
+      elev: 5000
+    });
+    const three = {
+      data: [
+        { meta: meta('111111', -105.2), data: ['46', '17', '0.02'] },
+        { meta: meta('222222', -105.3), data: ['M', 'M', '0.11'] },
+        { meta: meta('333333', -105.4), data: ['48', '22', '0.02'] }
+      ]
+    };
+    const two = {
+      data: [
+        { meta: meta('111111', -105.2), data: ['46', '17'] },
+        { meta: meta('333333', -105.4), data: ['48', '22'] }
+      ]
+    };
+    mockPost.mockResolvedValueOnce({ data: three });
+    const a = await new AcisService().findNormalsStations(40.0, -105.2);
+    mockPost.mockResolvedValueOnce({ data: two });
+    const b = await new AcisService().findNormalsStations(40.0, -105.2);
+    expect(a.length).toBe(2);
+    expect(a).toEqual(b);
   });
 });

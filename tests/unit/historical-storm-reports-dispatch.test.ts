@@ -125,7 +125,7 @@ describe('get_historical_weather storm-report section (dispatch)', () => {
 
     // The ACIS observed section through the same dispatch, after the storm section.
     expect(stationsSpy).toHaveBeenCalledTimes(1);
-    expect(stationsSpy).toHaveBeenCalledWith(NEVADA_MO.latitude, NEVADA_MO.longitude, DAY, DAY);
+    expect(stationsSpy).toHaveBeenCalledWith(NEVADA_MO.latitude, NEVADA_MO.longitude, DAY, DAY, 20_000);
     expect(daysSpy).toHaveBeenCalledTimes(1);
     expect(daysSpy).toHaveBeenCalledWith('235987 2', DAY, DAY);
     expect(text).toContain(OBSERVED);

@@ -281,3 +281,53 @@ describe('AcisService getObservedDays reply station check', () => {
     await expect(call(service)).resolves.toBeDefined();
   });
 });
+
+describe('AcisService station-list cap (observed)', () => {
+  const savedEnabled = CacheConfig.enabled;
+
+  beforeEach(() => {
+    mockPost.mockReset();
+    (CacheConfig as { enabled: boolean }).enabled = true;
+  });
+  afterEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = savedEnabled;
+  });
+
+  it.each([
+    [20000, 20000],
+    [12345, 12345],
+    [NaN, 5000],
+    [0, 5000]
+  ])('a passed cap of %s sends timeout %s', async (cap, expected) => {
+    mockPost.mockResolvedValue({ data: { data: [] } });
+    await new AcisService().findObservedStations(40.01, -105.27, '2026-11-01', '2026-11-30', cap);
+    expect(mockPost.mock.calls[0][2]).toEqual({ timeout: expected });
+  });
+
+  it('never outruns the client timeout', async () => {
+    mockPost.mockResolvedValue({ data: { data: [] } });
+    await new AcisService({ timeout: 12000 }).findObservedStations(40.01, -105.27, '2026-11-01', '2026-11-30', 20000);
+    expect(mockPost.mock.calls[0][2]).toEqual({ timeout: 12000 });
+    mockPost.mockClear();
+    await new AcisService({ timeout: 1000 }).findObservedStations(10.5, -100.5, '2026-11-01', '2026-11-30', 20000);
+    expect(mockPost.mock.calls[0][2]).toEqual({ timeout: 1000 });
+  });
+
+  it('the cache key ignores the cap', async () => {
+    mockPost.mockResolvedValue({ data: STATIONS });
+    const service = new AcisService();
+    await service.findObservedStations(40.01, -105.27, '2026-11-01', '2026-11-30', 5000);
+    await service.findObservedStations(40.01, -105.27, '2026-11-01', '2026-11-30', 20000);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('the one-station days request keeps the 5 s cap whatever cap the list took', async () => {
+    const service = new AcisService();
+    mockPost.mockResolvedValueOnce({ data: { data: [] } });
+    await service.findObservedStations(40.01, -105.27, '2026-11-01', '2026-11-30', 20000);
+    mockPost.mockResolvedValueOnce({ data: DCA });
+    await service.getObservedDays('USW00013743', '2026-11-01', '2026-11-30').catch(() => undefined);
+    expect(mockPost.mock.calls[1][0]).toBe('/StnData');
+    expect(mockPost.mock.calls[1][2]).toEqual({ timeout: 5000 });
+  });
+});

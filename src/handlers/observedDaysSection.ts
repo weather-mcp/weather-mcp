@@ -18,12 +18,15 @@
  * not bind on that edge.
  *
  * Budget (G220): the section starts beside the main lookup, so nothing waits on it
- * until the end, and no section runs after it. Each ACIS request carries its own 5 s
- * cap (the service's `normalsTimeoutMs`). The pick is skipped when the tool budget left
- * cannot cover both requests at their cap plus one `MIN_RETRY_ATTEMPT_MS` (15,000 ms);
- * the day fetch is skipped when it cannot cover one request plus one attempt
- * (10,000 ms). A skip logs one `info`, never a `warn`. No other step's deadline is
- * changed (G200), and no timer is armed here (G201).
+ * until the end, and no section runs after it. The station list takes what the budget
+ * spares above the day step's reserve and a 1 s margin, from a 5 s floor up to a 20 s
+ * ceiling (`acisStationListTimeoutMs`); the day fetch carries its own 5 s cap (the
+ * service's `normalsTimeoutMs`). The pick is skipped when the tool budget left cannot
+ * cover both requests at 5 s plus one `MIN_RETRY_ATTEMPT_MS` (15,000 ms); the day
+ * fetch is skipped when it cannot cover one request plus one attempt (10,000 ms), and a
+ * list that runs to its cap leaves the day fetch admitted. A skip logs one `info`,
+ * never a `warn`. No other step's deadline is changed (G200), and no timer is armed
+ * here (G201).
  */
 
 import type { AcisService } from '../services/acis.js';
@@ -35,13 +38,17 @@ import {
   summarizeObservedDays,
   usableRangeDays
 } from '../utils/acisObserved.js';
-import { ACIS_NORMALS_REQUEST_TIMEOUT_MS } from '../utils/acisNormals.js';
+import { ACIS_NORMALS_REQUEST_TIMEOUT_MS, acisStationListTimeoutMs } from '../utils/acisNormals.js';
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from '../utils/toolBudget.js';
 import { isUsStationPoint } from '../utils/nwsJurisdiction.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 
-/** Both ACIS requests at their cap, plus one attempt's worth: 15,000 ms. */
+/**
+ * Both ACIS requests at their 5 s floor, plus one attempt's worth: 15,000 ms. The gate
+ * counts the station list at its 5 s floor; above the gate the list takes what the day
+ * step's reserve spares, up to 20 s.
+ */
 const OBSERVED_PICK_MIN_BUDGET_MS = 2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + MIN_RETRY_ATTEMPT_MS;
 /** The day request at its cap, plus one attempt's worth: 10,000 ms. */
 const OBSERVED_DAYS_MIN_BUDGET_MS = ACIS_NORMALS_REQUEST_TIMEOUT_MS + MIN_RETRY_ATTEMPT_MS;
@@ -94,7 +101,13 @@ export async function resolveObservedDaysSection(
     const requestedDays = expectedDates(startDate, endDate).length;
 
     if (budgetTooShort('pick', OBSERVED_PICK_MIN_BUDGET_MS, latitude, longitude)) return '';
-    const candidates = await acisService.findObservedStations(latitude, longitude, startDate, end);
+    // Read once, right after the gate and before any await (G20); `undefined` outside a
+    // budget scope keeps the old four-argument call (G93).
+    const listTimeoutMs = acisStationListTimeoutMs(remainingToolBudgetMs(), OBSERVED_DAYS_MIN_BUDGET_MS);
+    const candidates =
+      listTimeoutMs === undefined
+        ? await acisService.findObservedStations(latitude, longitude, startDate, end)
+        : await acisService.findObservedStations(latitude, longitude, startDate, end, listTimeoutMs);
     const selection = selectObservedStation(candidates, latitude, longitude, usableDays);
     if (selection === null) {
       logger.info('No ACIS observed station qualifies; section omitted', {
