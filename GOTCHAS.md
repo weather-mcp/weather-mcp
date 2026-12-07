@@ -388,6 +388,12 @@ classifiers skipped on. Each now says `request failed unexpectedly`, non-3xx HTT
 on another, because `pointLayers` threw only the first failed layer. A fan-out test throws
 `fanOutFailureToThrow(failures, classifier)` (`tests/helpers/liveServiceTransport.ts`): the first
 refused failure, else the first. When you widen a classifier, grep its live file for a fan-out.
+**A live guard that tolerates one station's outage must let a typed empty reach the fallback**
+(extended 2026-12-07, coops-water-temperature, plan-review codex R4, `9702f6f2`). The service answers
+a quiet sensor with a normal `no-data` (or an empty `data` array), not an error, so a first-candidate
+`expect(kind).toBe('data')` fails before the next station is tried. Loop the candidates; a typed
+empty or a reading the selector refuses advances; transport strings skip; parser errors rethrow;
+assert after the loop and name the ids and outcome kinds tried.
 
 **Status:** active.
 
