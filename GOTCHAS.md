@@ -9502,8 +9502,12 @@ any "the map shows X") from one input layer before the layers and the marker are
 
 **Rule:** decide the claim from the finished picture: snapshot the canvas before the layer's blend, blend, and test
 for a visible change (an RGB channel delta, here ≥ 32) outside anything drawn on top afterwards (here a clear radius
-of 8 px round the marker). Alpha > 0, or alpha ≥ 128, in the layer is a superset test: keep it only as a short-circuit
-toward the *weaker* claim. Sweep real points where the claim is marginal and read the images (G11) before you pick
+of 8 px round the marker). Only "no pixel has alpha > 0" may short-circuit toward the *weaker* claim; an alpha ≥ 128
+test is not a superset (an alpha-32 white stroke on black changes a channel by 32). **Scope the sentence to what was
+measured:** a delta of one overlay says nothing about the layers under it, so the denial is "No coastline or border
+outlines show in this view.", never "No coastlines … show" — the base map (OSM land/water, raw GeoColor) can show the
+coast itself, e.g. while `Reference_Features` serves blank 200s (G72). Test both contrast directions (an outline can
+darken as well as brighten). Sweep real points where the claim is marginal and read the images (G11) before you pick
 the thresholds.
 
 **Why:** the outline layer had opaque pixels at Easter Island and Kiritimati, so the reply said "with coastlines and
@@ -9513,10 +9517,10 @@ left 8 pixels at Easter Island; outline pixels touching the marker merge into it
 not enough either.
 
 **Verify:** a live satellite composite at Easter Island (−27.11, −109.35) and Kiritimati (1.87, −157.4) says
-*No coastlines or borders show in this view.*; London says "with coastlines and borders".
+*No coastline or border outlines show in this view.*; London says "with coastlines and borders".
 
 **Evidence:** 2026-12-07, imagery-outline-claims T1/T2/T4 (`1218c76f`, `3f7420fc`, `b00ddebb`); design sweep in
-`.claude/scratch/imagery-outline-claims/` (scratch). Roadmap row 234.
+`.claude/scratch/imagery-outline-claims/` (scratch). Roadmap row 234. Scoped sentence and both-direction rows: diff-review codex B1/M1, 2026-12-07.
 
 **Status:** active. `hasVisibleChangeBeyondMarker` (`src/utils/composite.ts`) applies it to satellite composites;
 radar still classifies by the service's alpha tag, safe only because radar "drawn" says nothing. Note: the claim is
