@@ -8636,6 +8636,12 @@ space-weather plan review `codex-R2`; reproduced on the built dist before the de
 (`.devdocs/qa-shared-pull-budget.md` §2). The design-time repro used a 300 ms budget for the late
 leader and still failed on the fixed code; the production-shaped repro passed.
 
+**A joiner's budget is not its allowance (2026-12-07, acis-multistn-latency, plan review codex-R1):** when the
+shared request takes its transport cap from the leader and a caller computed a shorter cap to keep time for the steps
+after it, the remainder alone lets the joiner wait out the leader's longer cap and spend that reserve. Pass the
+caller's own cap as `sharedPull`'s trailing `waitLimitMs`: the wait is the smaller of the limit and the remainder, and
+the pull still runs on and caches for the leader (`d1b6f3eb`; `tests/unit/acis-station-list-budget.test.ts` joiner rows).
+
 **Status:** active. Related: [G154] (the same rule for the shared MQTT connection), [G171] (a store
 read outside its scope), [G185] (dedupe where no map exists).
 
@@ -9208,6 +9214,15 @@ station-timezone lookup (`/points`, used only to print times) before `getAlerts`
 refusal got what was left, and the path is entered after a failed country lookup that has often already spent 30 s.
 A 25 s `/points` turned a healthy Google answer into a timeout error. Order the decision first: read the verdict that
 picks the branch, then run the display-only step on the branch that uses it (`a5dd33d0`).
+
+**A budget-derived cap, and a cold sibling with serial requests (2026-12-07, acis-multistn-latency):** when the cap
+is computed from the budget (`acisStationListTimeoutMs`: remainder less a reserve less a 1 s margin, 5-20 s) rather than
+fixed, keep the skip gate counting the step at its floor and size the **reserve** for what runs after. Count every
+serial request of a sibling's cold path: the records line is `/StnMeta` then `/StnData`, so it needs two attempts, not
+one (codex-R2; reserve 20,000 ms). Keep the margin: `budgetTooShort` admits only `remaining > minimum`, so a step that
+runs exactly to `remaining − reserve` lands on the next gate and is skipped (`7bb53c10`; mutating the margin to 0 turns
+the observed days-admitted rows red). Under the real `withRequestDeadline` the deadline timer is armed before the inner
+adapter, so a fake answering exactly at the cap loses the tie; a wrapped-mode test answers at cap − 1 ms.
 
 **Status:** active. Lint candidate: no.
 
