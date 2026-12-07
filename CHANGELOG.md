@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+For US points, two sections come from RCC ACIS, the NOAA Regional Climate Centers' data service: the nearest-station climate normals that `include_normals` adds, and the official daily station record on `get_historical_weather`. Each one starts by asking ACIS for the stations near the point. When ACIS was busy, that question took longer than the server waited, so the section was missing on one call and present on the next. The server now waits longer when the call has time to spare.
+
 ### Fixed
 
 - **A slow RCC ACIS answer no longer drops a station section.** The nearest-station climate normals (`include_normals` on US points, which fell back to Open-Meteo) and the official daily station record on `get_historical_weather` both start with a station search at RCC ACIS. That search was cut off after 5 seconds, and ACIS often takes 14 to 19 seconds when it is busy, so the section showed on one call and not the next. The search now waits up to 20 seconds when the call has time to spare, and still stops in time for the steps after it.
