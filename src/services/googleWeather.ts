@@ -8,7 +8,9 @@
  * Colombia / Saudi Arabia / New Zealand / Brazil / Argentina → their national CAP feeds, and Japan → JMA's own disaster-prevention XML
  * feed. **This service is only ever reached
  * from the final "elsewhere" branch — none of those keyless authorities ever
- * contacts Google, key or no key.** See
+ * contacts Google, key or no key** — with one exception: when the country lookup
+ * failed, the bounding-box fallback sent the point to NOAA, and NWS refused it as
+ * outside its alert area, a configured key is asked. See
  * `.devdocs/archive/completed/global-alerts-fallback-plan.md` D1/D2. Without a
  * `GOOGLE_WEATHER_API_KEY`, the elsewhere branch stays byte-identical to
  * today's not-covered message; this service never runs unkeyed.
