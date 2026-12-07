@@ -15,7 +15,8 @@
  *      high/low record table in a single call.
  *
  * The service also serves NCEI 1991-2020 daily station normals (`findNormalsStations`,
- * `getNormalsTable`): the same keyless ACIS host, two more POSTs, garnish, no retry.
+ * `getNormalsTable`): the same keyless ACIS host, two more POSTs, garnish, no retry. The two
+ * station-list POSTs take an optional caller cap; the one-station POSTs keep the 5 s cap.
  *
  * Records are garnish, never load-bearing: this service throws on failure
  * (no station found, malformed response, network error) exactly like NCEI's
@@ -42,6 +43,7 @@ import { sharedPull } from '../utils/sharedPull.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import {
   ACIS_NORMALS_ELEMS,
+  ACIS_NORMALS_LIST_ELEMS,
   ACIS_NORMALS_PROBE_DATE,
   ACIS_NORMALS_REQUEST_TIMEOUT_MS,
   ACIS_NORMALS_YEAR,
@@ -173,6 +175,7 @@ export class AcisService {
   private client: AxiosInstance;
   private cache: Cache<unknown>;
   private readonly normalsTimeoutMs: number;
+  private readonly clientTimeoutMs: number;
   private normalsStationsInFlight = new Map<string, Promise<AcisNormalsCandidate[]>>();
   private normalsTableInFlight = new Map<string, Promise<AcisNormalsTable>>();
   private observedStationsInFlight = new Map<string, Promise<AcisObservedCandidate[]>>();
@@ -186,6 +189,7 @@ export class AcisService {
 
     this.cache = new Cache(CacheConfig.maxSize);
     this.normalsTimeoutMs = Math.min(timeout, ACIS_NORMALS_REQUEST_TIMEOUT_MS);
+    this.clientTimeoutMs = timeout;
 
     this.client = axios.create({
       baseURL,
@@ -366,14 +370,35 @@ export class AcisService {
     return records;
   }
 
+  private validListCap(capMs: number | undefined): capMs is number {
+    return capMs !== undefined && Number.isFinite(capMs) && capMs > 0;
+  }
+
+  /**
+   * The `/MultiStnData` request cap: a finite positive caller cap, never above the client's own
+   * timeout; otherwise the 5 s normals cap. The request deadline still clamps to the tool budget.
+   */
+  private listTimeoutMs(capMs: number | undefined): number {
+    return this.validListCap(capMs)
+      ? Math.min(capMs, this.clientTimeoutMs)
+      : this.normalsTimeoutMs;
+  }
+
   /**
    * The qualifying NCEI-normals stations in the box around the rounded point (both temperature
    * normals published). The whole list is cached, an empty one included: an empty list is the
    * none-here answer. The nearest is picked by the caller from its exact coordinate (G6).
    *
+   * `listTimeoutMs` is the caller's cap on the request in ms (trailing, optional); `undefined`
+   * or an invalid value keeps the 5 s normals cap. A valid cap also bounds this caller's wait.
+   *
    * @throws {Error} Fixed text on any failure; never cached, never retried.
    */
-  async findNormalsStations(latitude: number, longitude: number): Promise<AcisNormalsCandidate[]> {
+  async findNormalsStations(
+    latitude: number,
+    longitude: number,
+    listTimeoutMs?: number
+  ): Promise<AcisNormalsCandidate[]> {
     const lat2 = latitude.toFixed(2);
     const lon2 = longitude.toFixed(2);
     const cacheKey = Cache.generateKey('acis-normals-stations', lat2, lon2);
@@ -384,6 +409,9 @@ export class AcisService {
       }
     }
 
+    const waitLimit: [] | [number] = this.validListCap(listTimeoutMs)
+      ? [this.listTimeoutMs(listTimeoutMs)]
+      : [];
     return sharedPull(
       this.normalsStationsInFlight,
       cacheKey,
@@ -394,10 +422,10 @@ export class AcisService {
           {
             bbox: buildNormalsBbox(Number(lat2), Number(lon2)),
             date: ACIS_NORMALS_PROBE_DATE,
-            elems: ACIS_NORMALS_ELEMS,
+            elems: ACIS_NORMALS_LIST_ELEMS,
             meta: 'name,sids,ll,elev'
           },
-          { timeout: this.normalsTimeoutMs }
+          { timeout: this.listTimeoutMs(listTimeoutMs) }
         );
         // Live probe 2026-12-04: an empty box answers {"data":[]} (none-here); an `error` body is a fault.
         const stations = parseNormalsStationList(response.data);
@@ -412,7 +440,8 @@ export class AcisService {
       },
       () => {
         throw new Error('ACIS request timed out');
-      }
+      },
+      ...waitLimit
     );
   }
 
@@ -465,6 +494,8 @@ export class AcisService {
    * temperatures and precipitation amounts over the range. The whole list is cached, an empty one
    * included; the nearest qualifying station is picked by the caller from its exact coordinate
    * (G6). The cache entry is a reading (counts), so it takes the range's TTL (G7).
+   * `listTimeoutMs` is the caller's cap on the request in ms (trailing, optional); `undefined`
+   * or an invalid value keeps the 5 s normals cap. A valid cap also bounds this caller's wait.
    *
    * @throws {Error} Fixed text on any failure; never cached, never retried.
    */
@@ -472,7 +503,8 @@ export class AcisService {
     latitude: number,
     longitude: number,
     start: string,
-    end: string
+    end: string,
+    listTimeoutMs?: number
   ): Promise<AcisObservedCandidate[]> {
     const lat2 = latitude.toFixed(2);
     const lon2 = longitude.toFixed(2);
@@ -484,6 +516,9 @@ export class AcisService {
       }
     }
 
+    const waitLimit: [] | [number] = this.validListCap(listTimeoutMs)
+      ? [this.listTimeoutMs(listTimeoutMs)]
+      : [];
     return sharedPull(
       this.observedStationsInFlight,
       cacheKey,
@@ -502,7 +537,7 @@ export class AcisService {
             ],
             meta: 'name,sids,ll,elev'
           },
-          { timeout: this.normalsTimeoutMs }
+          { timeout: this.listTimeoutMs(listTimeoutMs) }
         );
         const stations = parseObservedStationList(response.data);
         logger.info('Resolved ACIS observed stations', {
@@ -516,7 +551,8 @@ export class AcisService {
       },
       () => {
         throw new Error('ACIS request timed out');
-      }
+      },
+      ...waitLimit
     );
   }
 

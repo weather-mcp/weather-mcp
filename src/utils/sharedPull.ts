@@ -18,7 +18,9 @@
  *   (`runWithFreshToolBudget`) and publishes it. The read, the lookup and the publish are one
  *   synchronous run (G20). The entry is deleted when the pull settles, identity-guarded.
  * - Outside a tool call (no budget) the caller gets the pull itself and no timer is armed.
- * - Inside one, the caller waits on one ref'd timer (G114) of its remaining budget. When it fires,
+ * - Inside one, the caller waits on one ref'd timer (G114) of its remaining budget, or of an
+ *   optional caller `waitLimitMs` when that is a finite positive number smaller than the
+ *   remainder (the smaller of the two wins). Outside a tool call the limit is ignored. When it fires,
  *   `budgetSpent()` runs in the caller's own async context (timers keep the context that set them,
  *   G171) and settles the caller. The pull keeps running, finishes within its own budget, and
  *   writes its cache; a rejection that arrives after every caller has left is handled.
@@ -43,13 +45,15 @@ export function budgetTimeoutError(): Error & { code: 'ECONNABORTED' } {
 
 /**
  * Join or start the pull for `key` in `inFlight`, and wait on it for no longer than the caller's
- * remaining tool budget. See the module header for the rule.
+ * remaining tool budget, or for `waitLimitMs` when that is finite, positive and smaller. A
+ * missing limit, or no budget scope, keeps the old waits. See the module header for the rule.
  */
 export function sharedPull<T>(
   inFlight: Map<string, Promise<unknown>>,
   key: string,
   start: () => Promise<T>,
-  budgetSpent: () => T
+  budgetSpent: () => T,
+  waitLimitMs?: number
 ): Promise<T> {
   const remaining = remainingToolBudgetMs();
   if (remaining === 0) {
@@ -75,6 +79,10 @@ export function sharedPull<T>(
   }
 
   const shared = pull;
+  const waitMs =
+    waitLimitMs !== undefined && Number.isFinite(waitLimitMs) && waitLimitMs > 0
+      ? Math.min(waitLimitMs, remaining)
+      : remaining;
   return new Promise<T>((resolve, reject) => {
     let settled = false;
     // Ref'd on purpose, G114.
@@ -86,7 +94,7 @@ export function sharedPull<T>(
       } catch (error) {
         reject(error);
       }
-    }, Math.ceil(remaining));
+    }, Math.ceil(waitMs));
     shared.then(
       value => {
         if (settled) return;
