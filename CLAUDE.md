@@ -133,7 +133,8 @@ src/
 │   ├── blitzortung.ts       # Blitzortung MQTT lightning
 │   ├── rainviewer.ts        # RainViewer radar tiles
 │   ├── gibs.ts / basemap.ts # NASA GIBS tiles; `gibs.ts` owns the shared satellite selector (`satelliteFor`, nearest sub-point: GOES-East, GOES-West, Himawari-9) and layer table (`SATELLITE_LAYERS`, each row with its matrix set and max zoom); base-map and satellite window fetch + stitch for composites; scan time from `layer-time-actual`, one HEAD for the single frame, stored with each satellite tile and composite
-│   └── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
+│   ├── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
+│   └── archiveTableStore.ts # Closed-period archive tables on disk (~/.weather-mcp/archive-cache/): one hashed file per entry, enveloped; O_NOFOLLOW read, validated by the kind on read and write; wx 0600 temp + write loop + fsync + rename; fresh dirs 0700; unreadable never replaced; 500 entries / 256 KiB; never throws, logs { kind, reason, code } only; built only by the entries
 ├── types/                   # One file per upstream response shape (all optional fields for 3rd-party JSON)
 │   ├── jma.ts               # JMA Atom index + VPWW53 warning document (JMA H27 schema, not CAP)
 │   ├── snotel.ts            # SNOTEL station-list row and daily data entry (USDA NRCS AWDB)

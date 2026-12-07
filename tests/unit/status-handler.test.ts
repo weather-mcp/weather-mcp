@@ -758,7 +758,7 @@ describe('handleCheckServiceStatus', () => {
   describe('drift guard — src/services/ inventory', () => {
     // Files under src/services/ that make no upstream network call at all.
     // Kept in the test rather than the constant, since it renders nothing.
-    const NO_UPSTREAM_FILES = ['gibs.ts', 'locationStore.ts'];
+    const NO_UPSTREAM_FILES = ['archiveTableStore.ts', 'gibs.ts', 'locationStore.ts'];
 
     // Hosts that appear in src/services/*.ts but are not request targets — docs,
     // issue trackers, sign-up pages, and rendered attribution. Kept in the test
