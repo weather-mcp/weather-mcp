@@ -259,10 +259,14 @@ describe('failed country lookup, NWS refuses the point, keyed Google', () => {
   });
 
   it('row 3: active_only false puts the historical note after both notes', async () => {
-    const { noaa } = refusingNoaa();
+    const { noaa, urls } = refusingNoaa();
     const google = makeGoogle({ keyAvailable: true, alerts: [ONE_GOOGLE_ALERT], covered: true, error: undefined });
     const result = await callAlerts(noaa, TORONTO, failingLookup(), google, { active_only: false }, undefined);
     const text = textOf(result);
+
+    // codex-N1: refusingNoaa answers both alert URLs alike, so pin which one was asked.
+    expect(urls.some((u) => u.startsWith('/alerts?point='))).toBe(true);
+    expect(urls.some((u) => u.startsWith('/alerts/active'))).toBe(false);
 
     const a = text.indexOf(LOOKUP_FAILED_NOTE);
     const b = text.indexOf(NWS_REFUSED_GOOGLE_NOTE);

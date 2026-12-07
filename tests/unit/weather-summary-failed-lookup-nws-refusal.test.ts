@@ -227,7 +227,9 @@ describe('get_weather_summary, failed lookup, NWS refuses Toronto (banner on)', 
     const alone = (await standaloneText(true, undefined)).trim();
     expect(alone).toContain(LOOKUP_FAILED_NOTE);
     expect(alone).toContain(NWS_REFUSED_GOOGLE_NOTE);
-    expect(text).toContain(alone);
+    // codex-M1: the whole section equals the stand-alone text — no appended or duplicated copy.
+    expect(alertsSection(text)).toBe(alone);
+    expect(text).not.toContain('No other official alert source was checked');
     // codex-B1: no station-timezone lookup ahead of (or instead of) the Google fall-through.
     expect(getStationsSpy).not.toHaveBeenCalled();
     expect(urls.some((u) => u.startsWith('/points/'))).toBe(false);
@@ -252,7 +254,8 @@ describe('get_weather_summary, failed lookup, NWS refuses Toronto (banner on)', 
     const alone = (await standaloneText(false, undefined)).trim();
     expect(alone).toContain(LOOKUP_FAILED_NOTE);
     expect(alone).toContain('No other official alert source was checked');
-    expect(text).toContain(alone);
+    // codex-M1: the whole section equals the stand-alone text — no appended or duplicated copy.
+    expect(alertsSection(text)).toBe(alone);
     expect(google.getPublicAlerts).not.toHaveBeenCalled();
     expect(text).not.toContain('✅');
     // codex-B1: the refusal render reads no timezone, so no station lookup runs.
