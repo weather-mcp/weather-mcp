@@ -31,7 +31,7 @@ export interface WeatherImageryParams {
    * alongside the text: for radar/precipitation, the radar overlay composited
    * onto a NASA GIBS base map; for satellite, the latest GOES GeoColor scan
    * (Americas, eastern Pacific) or Himawari-9 infrared scan (East Asia,
-   * Australia, western Pacific) with coastlines and borders (elsewhere a
+   * Australia, western Pacific), outlines drawn where they show (elsewhere a
    * no-coverage note and no image). Either way a location marker, latest
    * frame only — see docs/plans/composited-imagery-plan.md (D1, D3) and
    * .devdocs/plan-satellite-composite.md.

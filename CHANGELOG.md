@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.22] - 2026-12-07
+
+`get_weather_imagery` can return a finished satellite map as an image. Three sentences beside that map said things the picture did not show. A map could say it came "with coastlines and borders" when the only outline was a small island hidden under the location marker. The disclaimers quoted a satellite delay of 20 to 30 minutes, while the scan time printed beside them read about an hour. The text now follows what the image shows and what the scan time says.
+
+### Fixed
+
+- **A satellite composite no longer claims outlines it does not show.** `get_weather_imagery` with `type: "satellite"` and `composite: true` said the map came "with coastlines and borders" whenever the outline layer drew a line anywhere in the window. A small island hidden under the marker, or a dark outline on a dark night scene, still counted. On 2026-12-07 Easter Island and Kiritimati both read "with coastlines and borders" over a map that showed none. The claim now reads the finished picture away from the marker: it says "with coastlines and borders" only when an outline shows there, and otherwise says that none show. The image is unchanged.
+- **One sentence for a map with no outlines in view.** When no coastline or border shows, a radar or satellite composite now says *No coastline or border outlines show in this view.* It said *The outline layer drew no lines in this view.*, which described the layer and not the map. The sentence is about the drawn outlines only: a coastline can still be visible in the picture itself.
+- **The satellite disclaimers no longer quote a delay.** The GOES disclaimer quoted a processing delay of roughly 20-30 minutes, and live reads measured 54 to 64 minutes; the Himawari-9 disclaimer quoted roughly 40 minutes or more. Both satellite disclaimers now end *Imagery is not live: the scan time printed with each image shows its age when the tile service reports it.* The `composite` parameter's description no longer promises coastlines.
+
 ## [1.69.21] - 2026-12-07
 
 For US points, two sections come from RCC ACIS, the NOAA Regional Climate Centers' data service: the nearest-station climate normals that `include_normals` adds, and the official daily station record on `get_historical_weather`. Each one starts by asking ACIS for the stations near the point. When ACIS was busy, that question took longer than the server waited, so the section was missing on one call and present on the next. The server now waits longer when the call has time to spare.
@@ -3581,7 +3591,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.21...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.22...HEAD
+[1.69.22]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.21...v1.69.22
 [1.69.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.20...v1.69.21
 [1.69.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...v1.69.20
 [1.69.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.18...v1.69.19

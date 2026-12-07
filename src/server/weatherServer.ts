@@ -662,7 +662,7 @@ export const TOOL_DEFINITIONS = {
         },
         composite: {
           type: 'boolean' as const,
-          description: 'Return a finished map with a location marker as an MCP image block beside the text: radar over a base map, or the latest geostationary satellite scan with coastlines (Americas, eastern Pacific, East Asia, Australia, western Pacific). Latest frame only; animation stays URL-based. You always receive the image and can describe it; whether it displays inline depends on the client. Default: false',
+          description: 'Return a finished map with a location marker as an MCP image block beside the text: radar over a base map, or the latest geostationary satellite scan (Americas, eastern Pacific, East Asia, Australia, western Pacific). Latest frame only; animation stays URL-based. You always receive the image and can describe it; whether it displays inline depends on the client. Default: false',
           default: false
         },
         ...DETAIL_SCHEMA_PROPERTY

@@ -136,7 +136,14 @@ function limbWindow(n: number): PNG {
   return png;
 }
 
-function answerWith(satellite: () => PNG, features: () => PNG | null = () => solid(TRANSPARENT)): void {
+function answerWith(
+  satellite: () => PNG,
+  features: () => PNG | null = () => {
+    const png = solid(TRANSPARENT);
+    setPixel(png, 100, 100, COASTLINE);
+    return png;
+  }
+): void {
   mockGetSatelliteWindow.mockImplementation(() =>
     Promise.resolve({ satellite: satellite(), features: features() })
   );

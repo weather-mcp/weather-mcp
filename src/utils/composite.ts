@@ -310,6 +310,57 @@ export function drawMarker(png: PNG, px: number, py: number): void {
   for (const [dx, dy] of MARKER_CORE_OFFSETS) setPixel(px + dx, py + dy, MARKER_CORE_RGB);
 }
 
+/** Outline pixels within this distance of the marker centre never back an outline claim. */
+export const OUTLINE_CLEAR_RADIUS_PX = 8;
+/** The smallest RGB channel change that counts as a visible outline pixel. */
+export const OUTLINE_VISIBLE_DELTA = 32;
+
+/**
+ * Decide whether the outline layer visibly changed the finished picture away
+ * from the marker: `before` is the composite without the outline layer, `after`
+ * the same composite with it blended in.
+ *
+ * Pixels within `OUTLINE_CLEAR_RADIUS_PX` of the marker centre are ignored.
+ * Outline pixels that touch the marker merge into its white halo and read as
+ * part of the marker, not as coastline (Easter Island, Kiritimati, 2026-12-07).
+ *
+ * The test is an RGB channel delta, not the outline layer's alpha. A dark
+ * outline over a dark night scene has full alpha and no visible contrast, so
+ * alpha would claim lines the reader cannot see. Alpha is ignored here because
+ * both canvases are opaque.
+ *
+ * True when at least one pixel with squared distance `> OUTLINE_CLEAR_RADIUS_PX²`
+ * from `(cx, cy)` has `max(|Δr|, |Δg|, |Δb|) >= OUTLINE_VISIBLE_DELTA`. One
+ * pixel suffices. Differing dimensions or a zero-area image give `false`: no
+ * claim is the safe side. Pure, no I/O.
+ */
+export function hasVisibleChangeBeyondMarker(
+  before: PNG,
+  after: PNG,
+  cx: number,
+  cy: number
+): boolean {
+  if (before.width !== after.width || before.height !== after.height) return false;
+  const { width, height } = before;
+  if (width <= 0 || height <= 0) return false;
+  const clearSq = OUTLINE_CLEAR_RADIUS_PX * OUTLINE_CLEAR_RADIUS_PX;
+  for (let y = 0; y < height; y++) {
+    const dy = y - cy;
+    for (let x = 0; x < width; x++) {
+      const dx = x - cx;
+      if (dx * dx + dy * dy <= clearSq) continue;
+      const i = (y * width + x) * 4;
+      const delta = Math.max(
+        Math.abs(before.data[i]! - after.data[i]!),
+        Math.abs(before.data[i + 1]! - after.data[i + 1]!),
+        Math.abs(before.data[i + 2]! - after.data[i + 2]!)
+      );
+      if (delta >= OUTLINE_VISIBLE_DELTA) return true;
+    }
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------------------
 // Tile geometry
 // ---------------------------------------------------------------------------

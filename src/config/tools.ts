@@ -404,7 +404,9 @@ export const PRESETS = TOOL_PRESETS;
  * 2026-12-05 on the built dist with get_alerts' description naming the Environment Agency flood
  * warnings for points in England (plan-ea-flood-warnings): basic 14,722, standard 23,546, full
  * 37,344 (`all` the same), each 71 bytes longer. Budgets unchanged: `basic` keeps 278 bytes of
- * headroom under 15,000 and `full` keeps 656 under 38,000.
+ * headroom under 15,000 and `full` keeps 656 under 38,000. Re-measured 2026-12-07 on the built dist
+ * with the `composite` description no longer promising coastlines (plan-imagery-outline-claims):
+ * basic 14,722, standard 23,546, full 37,548 (`all` the same, 16 bytes shorter); budgets unchanged.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

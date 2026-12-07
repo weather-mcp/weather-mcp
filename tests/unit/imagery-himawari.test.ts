@@ -66,6 +66,7 @@ function pointAt(i: number): { latitude: number; longitude: number } {
 type RGBA = [number, number, number, number];
 const TRANSPARENT: RGBA = [0, 0, 0, 0];
 const CLOUD: RGBA = [10, 150, 60, 255];
+const COASTLINE: RGBA = [250, 0, 250, 255];
 
 function solid(rgba: RGBA): PNG {
   const png = new PNG({ width: SIZE, height: SIZE });
@@ -78,7 +79,14 @@ function solid(rgba: RGBA): PNG {
   return png;
 }
 
-function answerWith(satellite: () => PNG, features: () => PNG | null = () => solid(TRANSPARENT)): void {
+function answerWith(
+  satellite: () => PNG,
+  features: () => PNG | null = () => {
+    const png = solid(TRANSPARENT);
+    png.data.set(COASTLINE, (100 * SIZE + 100) * 4);
+    return png;
+  }
+): void {
   mockGetSatelliteWindow.mockImplementation(() =>
     Promise.resolve({ satellite: satellite(), features: features() })
   );
@@ -199,7 +207,7 @@ describe('get_weather_imagery Himawari-9 satellite', () => {
     expect(response.coverage).toBe('East Asia, Australia and the western Pacific');
     expect(response.source).toBe('NASA GIBS (JMA Himawari-9 AHI clean infrared, Band 13)');
     expect(response.disclaimer).toBe(
-      'Satellite imagery from NASA GIBS using JMA Himawari-9 AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. Coverage is East Asia, Australia and the western Pacific; locations outside the Himawari disk may appear blank. Shows the latest snapshot only (animation not available for satellite). Imagery has a processing delay of roughly 40 minutes or more.'
+      'Satellite imagery from NASA GIBS using JMA Himawari-9 AHI clean infrared (Band 13). It shows cloud-top temperature: grey where warmer than about −20 °C (colder is brighter), with a colour scale for the coldest, tallest cloud tops; it is not true colour. Coverage is East Asia, Australia and the western Pacific; locations outside the Himawari disk may appear blank. Shows the latest snapshot only (animation not available for satellite). Imagery is not live: the scan time printed with each image shows its age when the tile service reports it.'
     );
     const text = formatWeatherImageryResponse(response, 'standard');
     expect(response.frames[0].description).toBe('Himawari-9 clean infrared (Band 13) satellite (latest)');
