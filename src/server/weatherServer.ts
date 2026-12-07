@@ -850,8 +850,8 @@ export const TOOL_DEFINITIONS = {
         temperature_unit: UNIT_SCHEMA_PROPERTIES.temperature_unit,
         precipitation_unit: UNIT_SCHEMA_PROPERTIES.precipitation_unit,
         start_year: {
-          type: 'number' as const,
-          description: 'First year of the trend, 1950 to 30 years before the last complete year.',
+          type: 'integer' as const,
+          description: 'First year of the trend, 1950 to 29 years before the last complete year.',
           minimum: 1950,
           default: 1950
         }

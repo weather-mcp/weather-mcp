@@ -245,7 +245,7 @@ describe('get_climate_trend — dispatch under ENABLED_TOOLS=all', () => {
       { type?: string; minimum?: number; default?: unknown }
     >;
     expect(Object.keys(properties).sort()).toEqual(PROPERTY_NAMES);
-    expect(properties.start_year?.type).toBe('number');
+    expect(properties.start_year?.type).toBe('integer');
     expect(properties.start_year?.minimum).toBe(1950);
     expect(properties.start_year?.default).toBe(1950);
     expect(tool?.inputSchema.required).toEqual([]);

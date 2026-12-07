@@ -430,9 +430,9 @@ export const PRESETS = TOOL_PRESETS;
  * carries the tool), full 40,095 (`all` the same). `full` raised from 38,000 to 41,000 on purpose,
  * leaving 905 bytes of headroom.
  * Re-measured 2026-12-07 on the built dist with get_climate_trend (plan-observed-climate-trend),
- * whose definition is 1,597 bytes: basic 14,722 and standard 23,686 unchanged (neither preset
- * carries the tool), full 41,693 (`all` the same). `full` raised from 41,000 to 42,000 on purpose,
- * leaving 307 bytes of headroom.
+ * whose definition is 1,598 bytes: basic 14,722 and standard 23,686 unchanged (neither preset
+ * carries the tool), full 41,694 (`all` the same). `full` raised from 41,000 to 42,000 on purpose,
+ * leaving 306 bytes of headroom.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
