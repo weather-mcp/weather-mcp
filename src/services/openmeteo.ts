@@ -33,7 +33,7 @@ import { markLogged } from '../utils/loggedFailure.js';
 import { computeNormalsTable, getNormalsTableCacheKey, type NormalsTable } from '../utils/normals.js';
 import { getUserAgent } from '../utils/version.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
-import { UnitPreferences, IMPERIAL_PREFERENCES } from '../config/units.js';
+import { UnitPreferences, IMPERIAL_PREFERENCES, METRIC_PREFERENCES } from '../config/units.js';
 import { openMeteoUnitParams } from '../utils/unitFormat.js';
 import { SEA_LEVEL_PAST_HOURS, SEA_LEVEL_FORECAST_HOURS } from '../utils/modelledTide.js';
 import { COMPARISON_MODELS } from '../utils/modelComparison.js';
@@ -45,6 +45,17 @@ import {
   type NowcastModel
 } from '../utils/nowcast.js';
 import { isSeasonalNotCovered } from '../utils/seasonalOutlook.js';
+import {
+  AGRI_FORECAST_DAYS,
+  AgricultureShapeError,
+  AgricultureUnitError,
+  SOIL_MOISTURE_LAYERS,
+  SOIL_TEMPERATURE_DEPTHS,
+  parseAgriculturalForecast,
+  seasonDaysFromArchive,
+  type AgriculturalForecast
+} from '../utils/agriculture.js';
+import type { DegreeDayInput } from '../utils/degreeDays.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { backoffFitsToolBudget, markSkippedBackoff } from '../utils/toolBudget.js';
 import {
@@ -55,6 +66,17 @@ import {
   ApiError,
   isRetryableError
 } from '../errors/ApiError.js';
+
+/** Fixed-text mapping of an agriculture parse refusal; any other error propagates unchanged. */
+function mapAgricultureRefusal(error: unknown, subject: string): unknown {
+  if (error instanceof AgricultureUnitError) {
+    return new DataNotFoundError('OpenMeteo', `${subject} is not in the expected units`);
+  }
+  if (error instanceof AgricultureShapeError) {
+    return new DataNotFoundError('OpenMeteo', `${subject} is not usable at this location`);
+  }
+  return error;
+}
 
 /**
  * Compact signature of the unit preferences that affect an Open-Meteo request,
@@ -917,6 +939,95 @@ export class OpenMeteoService {
     }
 
     return fetchSolar();
+  }
+
+  /**
+   * Get the ICON agricultural forecast (soil temperature and moisture by depth,
+   * ET0, daily extremes and precipitation) for `get_agricultural_weather`.
+   *
+   * Contract: the request goes through the retry ladder and a refused body
+   * fails the call. No unit parameter is sent (the parser requires metric
+   * units). The parsed object is cached, never the raw body, so a refused 200
+   * is never cached; the key carries no unit signature.
+   */
+  async getAgriculturalForecast(latitude: number, longitude: number): Promise<AgriculturalForecast> {
+    validateLatitude(latitude);
+    validateLongitude(longitude);
+
+    const params: Record<string, string | number> = {
+      latitude,
+      longitude,
+      models: 'icon_seamless',
+      forecast_days: AGRI_FORECAST_DAYS,
+      timezone: 'auto',
+      daily: 'temperature_2m_max,temperature_2m_min,et0_fao_evapotranspiration,precipitation_sum',
+      hourly: [
+        ...SOIL_TEMPERATURE_DEPTHS.map(d => `soil_temperature_${d}`),
+        ...SOIL_MOISTURE_LAYERS.map(l => `soil_moisture_${l}`)
+      ].join(',')
+    };
+
+    const fetchForecast = async (): Promise<AgriculturalForecast> => {
+      const body = await this.makeRequestToForecast<unknown>('/forecast', params);
+      try {
+        return parseAgriculturalForecast(body);
+      } catch (error) {
+        throw mapAgricultureRefusal(error, 'Agricultural forecast data');
+      }
+    };
+
+    if (CacheConfig.enabled) {
+      const cacheKey = Cache.generateKey('openmeteo-agriculture', latitude, longitude);
+      const cached = this.cache.get(cacheKey);
+      if (cached) {
+        return cached as AgriculturalForecast;
+      }
+      const parsed = await fetchForecast();
+      this.cache.set(cacheKey, parsed, CacheConfig.ttl.forecast);
+      return parsed;
+    }
+
+    return fetchForecast();
+  }
+
+  /**
+   * Get the daily max and min for an agricultural season, one row per date of
+   * the inclusive range, from the archive. The request is the one
+   * `getHistoricalWeather(..., false, METRIC_PREFERENCES)` sends; the parsed
+   * array is cached (never the raw body) on the historical TTL of the range end.
+   */
+  async getAgriculturalSeasonDays(
+    latitude: number,
+    longitude: number,
+    startDate: string,
+    endDate: string
+  ): Promise<DegreeDayInput[]> {
+    validateLatitude(latitude);
+    validateLongitude(longitude);
+
+    const params = this.buildHistoricalParams(latitude, longitude, startDate, endDate, false, METRIC_PREFERENCES);
+
+    const fetchDays = async (): Promise<DegreeDayInput[]> => {
+      const body = await this.makeRequest<unknown>('/archive', params);
+      try {
+        return seasonDaysFromArchive(body, startDate, endDate);
+      } catch (error) {
+        throw mapAgricultureRefusal(error, 'Agricultural archive data');
+      }
+    };
+
+    if (CacheConfig.enabled) {
+      const cacheKey = Cache.generateKey('openmeteo-agriculture-archive', latitude, longitude, startDate, endDate);
+      const cached = this.cache.get(cacheKey);
+      if (cached) {
+        return cached as DegreeDayInput[];
+      }
+      const days = await fetchDays();
+      this.cache.set(cacheKey, days, getHistoricalDataTTL(endDate));
+      return days;
+    }
+
+    return fetchDays();
   }
 
   /**
