@@ -1002,6 +1002,14 @@ step 1, so a saved point routes the same in both tools whatever the reverse look
 location still routes the same on a base before that fix and after it, because live the lookup agrees. A difference
 needs a lookup that answers no country or disagrees: prove it in the unit rows
 (`tests/unit/weather-summary-known-country.test.ts`) and say so in the QA record.
+
+**Banner-gated summary paths (2026-12-06, plan-lookup-failed-alerts-fallthrough T3):** `handleGetWeatherSummary`'s
+`criticalAlertBanner` argument (13th, positional) gates both the banner and the shared country-lookup stand-in
+(`weatherSummaryHandler.ts:281-289`, `:310`); production passes `true` (`weatherServer.ts:1039`). A summary test that
+omits it exercises neither, and still passes. The obvious proofs that the banner ran do not tell the two cases apart:
+the alerts section itself makes an `/alerts/active` request and calls the lookup once. **Prove it with a count only the
+banner moves** — `getAlerts` called twice (banner, then section) — and run the test once with the argument `false` to
+see it go red. Measured: a subagent's four rows passed with the banner off until the count was added (`93c3a7a7`).
 ---
 
 ## G20 — Never introduce an `await` between a synchronous guard flag and the check that reads it
