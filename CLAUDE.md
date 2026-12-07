@@ -545,6 +545,9 @@ if (series.values.length > maxEntries) {
 # Cache Configuration
 CACHE_ENABLED=true              # Enable/disable caching (default: true); true/false/1/0, any case — anything else
                                # warns and stays on. false reaches every service cache
+WEATHER_ARCHIVE_DISK_CACHE=true # Keep the Open-Meteo normals table on disk in ~/.weather-mcp/archive-cache/ (default: true;
+                               # read in src/config/cache.ts as `diskEnabled`); true/false/1/0, any case — anything else warns and
+                               # stays on. CACHE_ENABLED=false also turns it off. Files hold 2 dp keys: the directory records places asked about
 CACHE_MAX_SIZE=1000            # Max entries per cache (100-10000, default: 1000; a whole number, else warn + default);
                                # the composite-map cache is fixed at 32 entries, the storm-report cache at 64, and GIBS base-map and satellite tiles above 32 KiB are not cached
 
@@ -653,12 +656,14 @@ via `src/utils/unitFormat.ts`.
 - **SWPC OVATION aurora grid (`swpcAurora`):** 5 minutes (parsed grid cached whole; NOAA refreshes the nowcast every few minutes)
 - **SWPC planetary Kp and NOAA scales (`swpcKp`, `swpcScales`):** 15 minutes (parsed files cached whole; Kp periods are 3 hours)
 - **SWPC message log (`swpcAlerts`):** 5 minutes (the parsed 30-day log cached whole; in effect computed per call)
-- Newer entries (normals, Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
+- **Climate normals (`normals`):** Infinity (the 1991-2020 period is closed); the whole table per location, also kept on disk through `ArchiveTableStore` (Open-Meteo computed normals only, complete 1991-2020 bodies only; NCEI and ACIS are memory only)
+- Newer entries (Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
 
 ### Cache Implementation
 
 - **Algorithm:** at max size, expired entries are swept first; a live entry is evicted (LRU) only if the cache is still full. `stats.evictions` counts live evictions only
 - **Size limits:** Configurable max size (default 1000 entries)
+- **Archive disk layer** (`src/services/archiveTableStore.ts`, `~/.weather-mcp/archive-cache/`): closed-period archive tables (today the normals table) survive a restart. **A disk entry is read only when it validates; an unreadable one is never replaced; the store is built only by the two entries, so no test or imported service reaches the real home directory.** An invalid entry is a miss and the next write replaces it. Bounds: 500 entries (oldest removed), 256 KiB per file; no expiry. Attached only when `CacheConfig.enabled` and `CacheConfig.diskEnabled` are both true (`WEATHER_ARCHIVE_DISK_CACHE`)
 - **Automatic cleanup:** Every 5 minutes
 - **Graceful shutdown:** on stdin EOF, transport close, SIGTERM or SIGINT — one bounded, idempotent run (`src/server/shutdown.ts`); housekeeping timers are `unref()`'d, so they never hold the process; the analytics flush runs under its own deadline inside that budget and never sets the exit code. The HTTP entry (`src/http.ts`) uses the same coordinator with **SIGTERM and SIGINT only** — never stdin, which is at EOF from the first tick in a container started without `-i` — and its first step stops accepting connections (`server.close()`, forced after 400 ms). **Errors nothing caught** (`src/server/processGuards.ts`, both entries): an unhandled rejection is logged (class and code) and the process keeps running; an uncaught exception is logged, takes the same run, and exits 1 even when every step completes
 
@@ -922,7 +927,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.72.0 — Production Ready ✅
-- **Test Coverage:** 13,366 tests, 100% pass rate
+- **Test Coverage:** 13,462 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

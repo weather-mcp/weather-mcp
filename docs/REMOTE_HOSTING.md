@@ -182,6 +182,13 @@ Every authenticated caller uses the same saved-location store, `~/.weather-mcp/l
 the account that runs the server. A location one caller saves, another can read and remove. Only
 give access to people who should share that list.
 
+The climate-normals disk cache is shared the same way. When a caller asks for `include_normals` and
+the server computes them from the Open-Meteo archive, it keeps that location's table in
+`~/.weather-mcp/archive-cache/` of the same account. Each file holds the coordinates rounded to 2
+decimal places (about 1 km), so the directory records every remote caller's normals locations on
+the host. To remove the record, delete the directory. To stop it, set
+`WEATHER_ARCHIVE_DISK_CACHE=false`.
+
 ## What a remote caller sees when something fails
 
 Remote callers never receive a path on the server or the text of a runtime error:

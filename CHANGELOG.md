@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Climate normals are kept on disk.** When `include_normals` computes normals from the Open-Meteo archive, the server now keeps that location's 1991-2020 table in `~/.weather-mcp/archive-cache/`, one file of about 38 KB per location. A new session reads the table from there and does not fetch it again. Before, every new session paid for it again: the archive allows 10,000 weighted units a day per IP, and one table costs about 235. The NCEI and RCC ACIS normals are not stored. Only a complete table is written, and a file is used only when it validates; a file that fails is fetched again and replaced. A file the server cannot read is ignored and never overwritten. The 1991-2020 period is closed, so the files do not expire. At most 500 are kept, the oldest removed first. The server creates the directory `0700` and each file `0600`. Each file holds the coordinates rounded to 2 decimal places (about 1 km), so the directory records which places normals were asked for; on `weather-mcp-http` that is every remote caller's places, on the host. To remove the record, delete the directory. To turn the cache off, set `WEATHER_ARCHIVE_DISK_CACHE=false` (`true`/`false`/`1`/`0`, any case; any other value warns on stderr and leaves it on). `CACHE_ENABLED=false` also turns it off. The answer is the same text whether the table came from disk or from the archive.
+
 ## [1.72.0] - 2026-12-07
 
 "Is the soil warm enough to plant?" had no answer here. The server knew the air temperature and the rain, but not the soil, the heat a crop has had or how fast a field dries. The new `get_agricultural_weather` tool gives those numbers for the next 7 days, for any point on Earth.

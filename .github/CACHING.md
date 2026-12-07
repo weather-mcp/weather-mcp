@@ -189,7 +189,7 @@ Entries are automatically removed when:
 
 ### Manual Cache Clearing
 
-Currently, there is no user-facing tool to clear the cache. The cache is automatically cleared when the server restarts.
+Currently, there is no user-facing tool to clear the cache. The in-memory cache is cleared when the server restarts. The climate-normals tables on disk are not; delete `~/.weather-mcp/archive-cache/` to clear them (see [Climate-Normals Table on Disk](#climate-normals-table-on-disk)).
 
 For development/debugging, you can modify the services to expose cache clearing:
 
@@ -200,7 +200,11 @@ openMeteoService.clearCache();
 
 ## Future Enhancements
 
-### Persistent Cache (Future Consideration)
+### Climate-Normals Table on Disk
+
+One table is already kept on disk. When `include_normals` computes normals from the Open-Meteo archive, the server writes that location's 1991-2020 table to `~/.weather-mcp/archive-cache/`. A new session reads it from there and does not fetch it again. The archive allows 10,000 weighted units a day per IP, and one table costs about 235, so before this every new session paid that cost again. Only complete tables are written. A file is read only when it validates. The period is closed, so the files do not expire. Set `WEATHER_ARCHIVE_DISK_CACHE=false` to turn it off; `CACHE_ENABLED=false` also turns it off. See `SECURITY.md` for what the directory records.
+
+### Shared Persistent Cache (Future Consideration)
 
 For larger-scale deployments with multiple server instances, consider implementing a persistent cache layer:
 
