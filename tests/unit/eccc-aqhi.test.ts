@@ -10,6 +10,8 @@ import {
   aqhiCategory,
   aqhiSectionHasContent,
   assertAqhiCommunityEnvelope,
+  assertAqhiForecastBody,
+  assertAqhiObservationBody,
   formatAqhiSection,
   formatAqhiValue,
   nearestAqhiCommunity,
@@ -144,6 +146,18 @@ describe('assertAqhiCommunityEnvelope', () => {
     expect(assertAqhiCommunityEnvelope({ type: FEATURE_COLLECTION, features: many.slice(0, 10) })).toHaveLength(10);
   });
 
+  it.each([
+    ['string numberMatched', { numberMatched: '1' }],
+    ['string numberReturned', { numberReturned: '0' }],
+    ['negative count', { numberMatched: -1 }],
+    ['fractional count', { numberReturned: 1.5 }],
+    ['null count', { numberMatched: null }],
+  ])('throws on a present count that is not a non-negative integer: %s', (_n, counts) => {
+    expect(() => assertAqhiCommunityEnvelope({ type: FEATURE_COLLECTION, features: [], ...counts })).toThrow(
+      'ECCC AQHI returned an unusable response'
+    );
+  });
+
   it('accepts the Montreal 0/0 capture as an honest empty', () => {
     expect(assertAqhiCommunityEnvelope(fixture('eccc-aqhi-observation-EHHUN.json'))).toEqual([]);
   });
@@ -194,6 +208,14 @@ describe('parseAqhiStations', () => {
     expect(stations.map((s) => s.id).sort()).toEqual(['AAAAA', 'BBBBB']);
     expect(stations.find((s) => s.id === 'BBBBB')?.latitude).toBe(51);
   });
+
+  it.each([['string', '134'], ['negative', -1], ['fractional', 1.5]])(
+    'throws on a present %s numberMatched',
+    (_n, matched) => {
+      const rows = [row('AAAAA', 'A', -100, 50)];
+      expect(() => parseAqhiStations(list(rows, { numberMatched: matched }))).toThrow();
+    }
+  );
 
   it('throws when numberMatched exceeds the features returned (G8)', () => {
     const rows = [row('AAAAA', 'A', -100, 50)];
@@ -273,6 +295,32 @@ describe('nearestAqhiCommunity', () => {
   });
 });
 
+describe('structural assertions (the pre-cache check)', () => {
+  it('assertAqhiObservationBody accepts the live bodies and the honest empty', () => {
+    expect(() => assertAqhiObservationBody(fixture('eccc-aqhi-observation-FAFFD.json'), 'FAFFD')).not.toThrow();
+    expect(() => assertAqhiObservationBody(fixture('eccc-aqhi-observation-EHHUN.json'), 'EHHUN')).not.toThrow();
+  });
+
+  it('assertAqhiObservationBody ignores age but throws on a wrong id, a null feature and a string aqhi', () => {
+    expect(() => assertAqhiObservationBody(fixture('eccc-aqhi-observation-FAFFD.json'), 'OTHER')).toThrow();
+    expect(() => assertAqhiObservationBody(obsBody([null as never]), 'FAFFD')).toThrow();
+    expect(() => assertAqhiObservationBody(obsBody([obsRow({ aqhi: '10+' })]), 'FAFFD')).toThrow();
+    expect(() => assertAqhiObservationBody(obsBody([obsRow({ observation_datetime: '2001-01-01T00:00:00Z' })]), 'FAFFD')).not.toThrow();
+  });
+
+  it('assertAqhiForecastBody accepts live bodies and throws on a null period or no period', () => {
+    expect(() => assertAqhiForecastBody(fixture('eccc-aqhi-forecast-FAFFD.json'), 'FAFFD')).not.toThrow();
+    expect(() => assertAqhiForecastBody(fixture('eccc-aqhi-forecast-FAFFD.json'), 'OTHER')).toThrow();
+    const body = JSON.parse(JSON.stringify(fixture('eccc-aqhi-forecast-FAFFD.json'))) as {
+      features: Array<{ properties: { forecast_period: Record<string, unknown> } }>;
+    };
+    body.features[0].properties.forecast_period.period_2 = null;
+    expect(() => assertAqhiForecastBody(body, 'FAFFD')).toThrow();
+    body.features[0].properties.forecast_period = {};
+    expect(() => assertAqhiForecastBody(body, 'FAFFD')).toThrow();
+  });
+});
+
 describe('parseAqhiObservation', () => {
   it('parses the captured Barrie body', () => {
     vi.useFakeTimers();
@@ -288,6 +336,11 @@ describe('parseAqhiObservation', () => {
 
   it('classifies the captured Montreal 0/0 body as none', () => {
     expect(parseAqhiObservation(fixture('eccc-aqhi-observation-EHHUN.json'), 'EHHUN', OBS_NOW)).toEqual({ state: 'none' });
+  });
+
+  it('an impossible calendar date (2026-02-30) is failed, not rolled into March', () => {
+    const row = obsRow({ observation_datetime: '2026-02-30T22:00:00Z' });
+    expect(parseAqhiObservation(obsBody([row]), 'FAFFD', Date.parse('2026-03-02T22:30:00Z'))).toEqual({ state: 'failed' });
   });
 
   it('a wrong location_id is failed', () => {
@@ -362,6 +415,14 @@ describe('parseAqhiPeriodForecast', () => {
       expect(part.forecast.amended).toBe(false);
       expect(part.forecast.issuedAt).toBe(ISO_FC);
     }
+  });
+
+  it('an impossible calendar date in publication_datetime is failed', () => {
+    const body = JSON.parse(JSON.stringify(fixture('eccc-aqhi-forecast-FAFFD.json'))) as {
+      features: Array<{ properties: Record<string, unknown> }>;
+    };
+    body.features[0].properties.publication_datetime = '2026-02-30T22:00:00Z';
+    expect(parseAqhiPeriodForecast(body, 'FAFFD', Date.parse('2026-03-02T23:00:00Z'))).toEqual({ state: 'failed' });
   });
 
   it('parses the captured 11Z body (periods 1-4)', () => {

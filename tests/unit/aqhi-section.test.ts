@@ -120,9 +120,6 @@ const sectionWarns = (): unknown[][] => warnSpy.mock.calls.filter(call => call[0
 const sectionInfos = (): unknown[][] =>
   infoSpy.mock.calls.filter(call => typeof call[0] === 'string' && call[0].startsWith('AQHI section omitted'));
 
-/** Every logger argument of every test, for the privacy sweep. */
-const loggedArgs: unknown[] = [];
-
 beforeEach(() => {
   warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   infoSpy = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
@@ -131,10 +128,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const level of ['debug', 'info', 'warn', 'error'] as const) {
-    const spy = logger[level] as unknown as MockInstance;
-    loggedArgs.push(...spy.mock.calls);
-  }
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -450,11 +443,26 @@ describe('buildAqhiSection — the wait (S10)', () => {
 });
 
 describe('buildAqhiSection — log privacy', () => {
-  it('no logged argument carries a coordinate, a community name or a community id', () => {
-    const text = JSON.stringify(loggedArgs);
+  it('no logged argument carries a coordinate, a community name or a community id', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const timeout = Object.assign(new Error('ECCC AQHI request timed out near Toronto 43.67,-79.39 FCWYG'), {
+      code: 'ECONNABORTED',
+    });
+    const service = fakeService({
+      observation: async () => {
+        throw timeout;
+      },
+      forecast: async () => {
+        throw new Error('ECCC AQHI returned status 500');
+      },
+    });
+    expect(await build(service, undefined, TORONTO, 'ca')).toBe('');
+    expect(sectionWarns()).toHaveLength(1);
+    const own = [warnSpy, infoSpy].flatMap(spy => spy.mock.calls);
+    expect(own.length).toBeGreaterThan(0);
+    const text = JSON.stringify(own);
     for (const needle of ['43.67', '-79.39', '45.51', '-73.65', 'Toronto', 'Montr', 'FCWYG', 'EHHUN']) {
       expect(text).not.toContain(needle);
     }
-    expect(loggedArgs.length).toBeGreaterThan(0);
   });
 });

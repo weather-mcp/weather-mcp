@@ -40,6 +40,8 @@ import {
   AQHI_STATION_LIST_LIMIT,
   AQHI_UNUSABLE_MESSAGE,
   assertAqhiCommunityEnvelope,
+  assertAqhiObservationBody,
+  assertAqhiForecastBody,
   parseAqhiStations,
   type AqhiCommunity
 } from '../utils/ecccAqhi.js';
@@ -252,7 +254,9 @@ export class EcccAqhiService {
     ttlMs: number,
     path: string,
     params: Record<string, unknown>,
-    operation: string
+    operation: string,
+    locationId: string,
+    assertBody: (body: unknown, locationId: string) => void
   ): Promise<unknown> {
     return this.pull<unknown>(cacheKey, ttlMs, async () => {
       let response;
@@ -264,6 +268,8 @@ export class EcccAqhiService {
 
       try {
         assertAqhiCommunityEnvelope(response.data);
+        // Structural validation before the cache write (G7); age is judged at read time.
+        assertBody(response.data, locationId);
       } catch {
         this.failUnusable(operation, response.status);
       }
@@ -278,7 +284,9 @@ export class EcccAqhiService {
       CacheConfig.ttl.aqhiObservation,
       '/collections/aqhi-observations-realtime/items',
       { f: 'json', location_id: locationId, latest: true },
-      'getLatestObservation'
+      'getLatestObservation',
+      locationId,
+      assertAqhiObservationBody
     );
   }
 
@@ -298,7 +306,9 @@ export class EcccAqhiService {
         sortby: '-publication_datetime',
         limit: 1
       },
-      'getLatestPeriodForecast'
+      'getLatestPeriodForecast',
+      locationId,
+      assertAqhiForecastBody
     );
   }
 }

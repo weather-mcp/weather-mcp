@@ -135,8 +135,15 @@ function positiveCount(value: unknown): boolean {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
+/** A count the upstream may omit; present, it must be a non-negative integer number. */
+function validCount(value: unknown): boolean {
+  return value === undefined || (typeof value === 'number' && Number.isInteger(value) && value >= 0);
+}
+
 function stampMs(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ZONED_STAMP.test(value)) return undefined;
+  // Date.parse rolls 2026-02-30 into March; Luxon refuses an impossible calendar date.
+  if (!DateTime.fromISO(value, { setZone: true }).isValid) return undefined;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
 }
@@ -167,6 +174,7 @@ export function assertAqhiCommunityEnvelope(
   const features = body.features;
   if (!Array.isArray(features)) throw unusable();
   if (features.length > maxFeatures) throw unusable();
+  if (!validCount(body.numberMatched) || !validCount(body.numberReturned)) throw unusable();
   if (features.length === 0 && (positiveCount(body.numberMatched) || positiveCount(body.numberReturned))) {
     throw unusable();
   }
@@ -210,8 +218,9 @@ export function parseAqhiStations(body: unknown): { stations: AqhiCommunity[]; d
   const features = (body as EcccAqhiFeatureCollection<EcccAqhiStationFeature>).features;
   if (!Array.isArray(features)) throw unusable();
   if (features.length > AQHI_STATION_LIST_LIMIT) throw unusable();
+  if (!validCount(body.numberMatched) || !validCount(body.numberReturned)) throw unusable();
   const matched = body.numberMatched;
-  if (typeof matched === 'number' && Number.isFinite(matched) && matched > features.length) throw unusable();
+  if (typeof matched === 'number' && matched > features.length) throw unusable();
 
   const stations: AqhiCommunity[] = [];
   let dropped = 0;
@@ -294,18 +303,37 @@ function freshness(ms: number, now: number, maxAgeHours: number): 'value' | 'sta
  * `stale`. Never throws.
  */
 export function parseAqhiObservation(body: unknown, requestedId: string, now: number): AqhiObservationPart {
-  const rows = communityRows(body, requestedId);
-  if (rows === 'none' || rows === 'failed') return { state: rows };
-  const newest = newestRow(rows, 'observation_datetime');
-  if (newest === undefined) return { state: 'failed' };
-  const aqhi = newest.row.aqhi;
-  if (typeof aqhi !== 'number' || !Number.isFinite(aqhi)) return { state: 'failed' };
-  const state = freshness(newest.ms, now, AQHI_OBSERVATION_MAX_AGE_HOURS);
+  const read = readObservation(body, requestedId);
+  if (read === 'none' || read === 'failed') return { state: read };
+  const state = freshness(read.ms, now, AQHI_OBSERVATION_MAX_AGE_HOURS);
   if (state === 'failed') return { state: 'failed' };
+  return { state, observation: read.observation };
+}
+
+/** Structural part of the observation classifier (no clock). */
+function readObservation(
+  body: unknown,
+  requestedId: string
+): 'none' | 'failed' | { ms: number; observation: AqhiObservation } {
+  const rows = communityRows(body, requestedId);
+  if (rows === 'none' || rows === 'failed') return rows;
+  const newest = newestRow(rows, 'observation_datetime');
+  if (newest === undefined) return 'failed';
+  const aqhi = newest.row.aqhi;
+  if (typeof aqhi !== 'number' || !Number.isFinite(aqhi)) return 'failed';
   const observation: AqhiObservation = { aqhi, observedAt: newest.row.observation_datetime as string };
   const note = singleLineText(newest.row.special_notes_en);
   if (note !== undefined) observation.note = note;
-  return { state, observation };
+  return { ms: newest.ms, observation };
+}
+
+/**
+ * Throw the fixed unusable error unless the body is structurally an observation answer for
+ * `requestedId` (or an honest empty). Age is not checked: freshness is read-time. The service calls
+ * this before the cache write, so a malformed 200 is never cached (G7).
+ */
+export function assertAqhiObservationBody(body: unknown, requestedId: string): void {
+  if (readObservation(body, requestedId) === 'failed') throw unusable();
 }
 
 /**
@@ -315,12 +343,24 @@ export function parseAqhiObservation(body: unknown, requestedId: string, now: nu
  * number or no period at all makes the part `failed`; more than 24 hours old is `stale`. Never throws.
  */
 export function parseAqhiPeriodForecast(body: unknown, requestedId: string, now: number): AqhiForecastPart {
+  const read = readForecast(body, requestedId);
+  if (read === 'none' || read === 'failed') return { state: read };
+  const state = freshness(read.ms, now, AQHI_FORECAST_MAX_AGE_HOURS);
+  if (state === 'failed') return { state: 'failed' };
+  return { state, forecast: read.forecast };
+}
+
+/** Structural part of the forecast classifier (no clock). */
+function readForecast(
+  body: unknown,
+  requestedId: string
+): 'none' | 'failed' | { ms: number; forecast: AqhiForecast } {
   const rows = communityRows(body, requestedId);
-  if (rows === 'none' || rows === 'failed') return { state: rows };
+  if (rows === 'none' || rows === 'failed') return rows;
   const newest = newestRow(rows, 'publication_datetime');
-  if (newest === undefined) return { state: 'failed' };
+  if (newest === undefined) return 'failed';
   const periodsRaw = newest.row.forecast_period;
-  if (!isRecord(periodsRaw)) return { state: 'failed' };
+  if (!isRecord(periodsRaw)) return 'failed';
 
   const periods: AqhiPeriod[] = [];
   const seen = new Set<number>();
@@ -328,26 +368,28 @@ export function parseAqhiPeriodForecast(body: unknown, requestedId: string, now:
     const match = PERIOD_KEY.exec(key);
     if (match === null) continue;
     const n = Number(match[1]);
-    if (!Number.isSafeInteger(n) || seen.has(n)) return { state: 'failed' };
+    if (!Number.isSafeInteger(n) || seen.has(n)) return 'failed';
     seen.add(n);
-    if (!isRecord(entry)) return { state: 'failed' };
+    if (!isRecord(entry)) return 'failed';
     const aqhi = entry.aqhi;
-    if (typeof aqhi !== 'number' || !Number.isFinite(aqhi)) return { state: 'failed' };
+    if (typeof aqhi !== 'number' || !Number.isFinite(aqhi)) return 'failed';
     periods.push({ n, label: singleLineText(entry.forecast_period_en) ?? `Period ${n}`, aqhi });
   }
-  if (periods.length === 0) return { state: 'failed' };
+  if (periods.length === 0) return 'failed';
   periods.sort((a, b) => a.n - b.n);
-
-  const state = freshness(newest.ms, now, AQHI_FORECAST_MAX_AGE_HOURS);
-  if (state === 'failed') return { state: 'failed' };
   return {
-    state,
+    ms: newest.ms,
     forecast: {
       issuedAt: newest.row.publication_datetime as string,
       amended: newest.row.forecast_type === 'amendment',
       periods,
     },
   };
+}
+
+/** Structural forecast check, as `assertAqhiObservationBody`. */
+export function assertAqhiForecastBody(body: unknown, requestedId: string): void {
+  if (readForecast(body, requestedId) === 'failed') throw unusable();
 }
 
 // ---------------------------------------------------------------------------

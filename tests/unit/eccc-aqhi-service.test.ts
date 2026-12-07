@@ -126,6 +126,32 @@ describe('EcccAqhiService', () => {
     });
   });
 
+  describe('cache expiry (M3)', () => {
+    const MIN = 60_000;
+    const HOUR = 60 * MIN;
+
+    async function expiry(
+      ttl: number,
+      call: (service: EcccAqhiService) => Promise<unknown>,
+      data: unknown
+    ): Promise<void> {
+      mockGet.mockImplementation(() => ok(data));
+      const service = new EcccAqhiService();
+      await call(service);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date(Date.parse('2026-12-07T03:50:00Z') + ttl - 1));
+      await call(service);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date(Date.parse('2026-12-07T03:50:00Z') + ttl + 1));
+      await call(service);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    }
+
+    it('station list expires at 24 h', () => expiry(24 * HOUR, s => s.getStations(), STATIONS));
+    it('observation expires at 15 min', () => expiry(15 * MIN, s => s.getLatestObservation('FAFFD'), OBS_FAFFD));
+    it('forecast expires at 30 min', () => expiry(30 * MIN, s => s.getLatestPeriodForecast('FAFFD'), FCST_FAFFD));
+  });
+
   describe('caching', () => {
     it('caches the list once and re-reads it, under the documented key and TTL clock', async () => {
       mockGet.mockImplementation(() => ok(STATIONS));
@@ -207,6 +233,43 @@ describe('EcccAqhiService', () => {
       mockGet.mockImplementation(() => ok(OBS_FAFFD));
       await service.getLatestObservation('FAFFD');
       expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('a structurally malformed 200 is never cached; the next call re-requests and gets the healthy body (B1)', async () => {
+      const cases: Array<[string, unknown]> = [
+        ['null feature', { type: 'FeatureCollection', features: [null], numberMatched: 1, numberReturned: 1 }],
+        ['wrong location_id', { ...(OBS_FAFFD as Record<string, unknown>), features: (OBS_FAFFD as { features: Array<Record<string, unknown>> }).features.map(f => ({ ...f, properties: { ...(f.properties as object), location_id: 'OTHER' } })) }],
+        ['string aqhi', { ...(OBS_FAFFD as Record<string, unknown>), features: (OBS_FAFFD as { features: Array<Record<string, unknown>> }).features.map(f => ({ ...f, properties: { ...(f.properties as object), aqhi: '10+' } })) }],
+      ];
+      for (const [, bad] of cases) {
+        mockGet.mockReset();
+        const service = new EcccAqhiService();
+        mockGet.mockImplementationOnce(() => ok(bad));
+        await expect(service.getLatestObservation('FAFFD')).rejects.toThrow(AQHI_UNUSABLE_MESSAGE);
+        expect(cacheOf(service).get(Cache.generateKey('eccc-aqhi', 'observation', 'FAFFD'))).toBeUndefined();
+        mockGet.mockImplementation(() => ok(OBS_FAFFD));
+        await expect(service.getLatestObservation('FAFFD')).resolves.toEqual(OBS_FAFFD);
+        expect(mockGet).toHaveBeenCalledTimes(2);
+      }
+    });
+
+    it('a forecast with a null period is never cached (B1)', async () => {
+      const bad = JSON.parse(JSON.stringify(FCST_FAFFD)) as { features: Array<{ properties: { forecast_period: Record<string, unknown> } }> };
+      bad.features[0].properties.forecast_period.period_2 = null;
+      const service = new EcccAqhiService();
+      mockGet.mockImplementationOnce(() => ok(bad));
+      await expect(service.getLatestPeriodForecast('FAFFD')).rejects.toThrow(AQHI_UNUSABLE_MESSAGE);
+      mockGet.mockImplementation(() => ok(FCST_FAFFD));
+      await expect(service.getLatestPeriodForecast('FAFFD')).resolves.toEqual(FCST_FAFFD);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('a string count is unusable on a station list and a per-community page (M2)', async () => {
+      const service = new EcccAqhiService();
+      mockGet.mockImplementation(() => ok({ ...(STATIONS as Record<string, unknown>), numberMatched: '134' }));
+      await expect(service.getStations()).rejects.toThrow(AQHI_UNUSABLE_MESSAGE);
+      mockGet.mockImplementation(() => ok({ type: 'FeatureCollection', features: [], numberMatched: '1' }));
+      await expect(service.getLatestObservation('FAFFD')).rejects.toThrow(AQHI_UNUSABLE_MESSAGE);
     });
 
     it('a contradicted empty page throws and is not cached (R1)', async () => {
