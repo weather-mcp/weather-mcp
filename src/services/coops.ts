@@ -20,6 +20,9 @@
  *   to the mapper.
  * - `CACHE_ENABLED` gates every read and every write (G169); same-key
  *   concurrent pulls share one request either way (G185).
+ * - Water temperature: the `type=watertemp&expand=sensors` index (cached whole with a per-row
+ *   sensor state, G6) and the `water_temperature` `date=latest` product (own 2,000-row cap, read
+ *   by `classifyWaterTempBody`; `data` and `no-data` cached, `error` and `unusable` throw).
  */
 
 import axios, { AxiosInstance } from 'axios';
@@ -42,6 +45,13 @@ import {
   type CoopsDatum,
   type StationIndex,
 } from '../utils/tides.js';
+import {
+  WATER_TEMP_MAX_ROWS,
+  classifyWaterTempBody,
+  parseWaterTempStationIndex,
+  type WaterTempBodyOutcome,
+  type WaterTempStationIndex,
+} from '../utils/coopsWaterTemp.js';
 
 export interface CoopsServiceConfig {
   timeout?: number;
@@ -49,6 +59,9 @@ export interface CoopsServiceConfig {
 
 /** The answers a datagetter call can return. `error` and `unusable` are thrown instead. */
 export type CoopsDataOutcome = Exclude<CoopsBodyOutcome, { kind: 'error' } | { kind: 'unusable' }>;
+
+/** The answers a water-temperature datagetter call can return. `error` and `unusable` are thrown instead. */
+export type WaterTempDataOutcome = Exclude<WaterTempBodyOutcome, { kind: 'error' } | { kind: 'unusable' }>;
 
 const COOPS_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
 const DATAGETTER_PATH = '/api/prod/datagetter';
@@ -98,11 +111,17 @@ export class CoopsService {
   private dataCache: Cache<CoopsDataOutcome>;
   private indexInFlight = new Map<string, Promise<StationIndex>>();
   private dataInFlight = new Map<string, Promise<CoopsDataOutcome>>();
+  private waterTempIndexCache: Cache<WaterTempStationIndex>;
+  private waterTempCache: Cache<WaterTempDataOutcome>;
+  private waterTempIndexInFlight = new Map<string, Promise<WaterTempStationIndex>>();
+  private waterTempInFlight = new Map<string, Promise<WaterTempDataOutcome>>();
 
   constructor(config: CoopsServiceConfig = {}) {
     const { timeout = CacheConfig.apiTimeoutMs } = config;
     this.indexCache = new Cache(CacheConfig.maxSize);
     this.dataCache = new Cache(CacheConfig.maxSize);
+    this.waterTempIndexCache = new Cache(CacheConfig.maxSize);
+    this.waterTempCache = new Cache(CacheConfig.maxSize);
     this.client = axios.create({
       baseURL: 'https://api.tidesandcurrents.noaa.gov',
       timeout,
@@ -294,6 +313,80 @@ export class CoopsService {
     );
   }
 
+  /**
+   * The water-temperature station index (`type=watertemp&expand=sensors`), cached whole with each
+   * row's sensor state (G6). A trimmed index is returned uncached (G8).
+   */
+  async getWaterTempStations(): Promise<WaterTempStationIndex> {
+    const cacheKey = Cache.generateKey('coops', 'stations', 'watertemp');
+    const cached = CacheConfig.enabled ? this.waterTempIndexCache.get(cacheKey) : undefined;
+    if (cached !== undefined) {
+      return cached;
+    }
+    return sharedPull(
+      this.waterTempIndexInFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<WaterTempStationIndex> => {
+          const body = await this.request(STATIONS_PATH, { type: 'watertemp', expand: 'sensors' });
+          const index = parseWaterTempStationIndex(body);
+          if (index.trimmed) {
+            logger.warn('CO-OPS station index trimmed to the row cap', {
+              service: 'CO-OPS',
+              maxRows: COOPS_INDEX_MAX_ROWS,
+              securityEvent: true,
+            });
+            return index;
+          }
+          if (
+            index.stations.length > 0 &&
+            index.stations.every((s) => s.waterTempSensor === 'unknown')
+          ) {
+            logger.warn('CO-OPS water-temperature index carries no sensor state; using it unfiltered', {
+              service: 'CO-OPS',
+            });
+          }
+          if (CacheConfig.enabled) {
+            this.waterTempIndexCache.set(cacheKey, index, CacheConfig.ttl.tideStationIndex);
+          }
+          return index;
+        })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
+  }
+
+  /** The latest observed water temperature for `stationId` (`product=water_temperature`, metric, GMT, no datum). */
+  async getLatestWaterTemperature(stationId: string): Promise<WaterTempDataOutcome> {
+    const id = this.checkStationId(stationId);
+    const cacheKey = Cache.generateKey('coops', 'wt', id);
+    const cached = CacheConfig.enabled ? this.waterTempCache.get(cacheKey) : undefined;
+    if (cached !== undefined) {
+      return cached;
+    }
+    return sharedPull(
+      this.waterTempInFlight,
+      cacheKey,
+      () =>
+        (async (): Promise<WaterTempDataOutcome> => {
+          const body = await this.request(DATAGETTER_PATH, {
+            product: 'water_temperature',
+            date: 'latest',
+            station: id,
+            units: 'metric',
+            time_zone: 'gmt',
+            format: 'json',
+            application: 'weather-mcp',
+          });
+          const outcome = this.acceptWaterTempOutcome(classifyWaterTempBody(body, id));
+          if (CacheConfig.enabled) {
+            this.waterTempCache.set(cacheKey, outcome, CacheConfig.ttl.waterLevelLatest);
+          }
+          return outcome;
+        })(),
+      () => this.failRequest(budgetTimeoutError())
+    );
+  }
+
   private checkStationId(stationId: string): string {
     if (!STATION_ID_PATTERN.test(stationId)) {
       throw new Error('CO-OPS station id is not valid');
@@ -313,6 +406,30 @@ export class CoopsService {
         logger.warn('CO-OPS data array exceeds the entry cap', {
           service: 'CO-OPS',
           maxEntries: PREDICTIONS_MAX,
+          securityEvent: true,
+        });
+      } else {
+        logger.warn('CO-OPS answer was not in the expected shape', {
+          service: 'CO-OPS',
+          reason: outcome.reason,
+        });
+      }
+      throw new Error('CO-OPS answer was not in the expected shape');
+    }
+    return outcome;
+  }
+
+  /** As `acceptOutcome`, for the water-temperature body: throw (fixed text, uncached) for `error` and `unusable`. */
+  private acceptWaterTempOutcome(outcome: WaterTempBodyOutcome): WaterTempDataOutcome {
+    if (outcome.kind === 'error') {
+      logger.warn('CO-OPS answered with an error', { service: 'CO-OPS' });
+      throw new Error('CO-OPS answered with an error');
+    }
+    if (outcome.kind === 'unusable') {
+      if (outcome.reason === 'trimmed') {
+        logger.warn('CO-OPS data array exceeds the entry cap', {
+          service: 'CO-OPS',
+          maxEntries: WATER_TEMP_MAX_ROWS,
           securityEvent: true,
         });
       } else {
