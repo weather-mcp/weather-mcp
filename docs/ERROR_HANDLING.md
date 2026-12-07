@@ -155,7 +155,10 @@ The National Weather Service answered that this point is outside its alert area.
 ⚠️ **This is not an all-clear.** This answer cannot tell you whether alerts are in effect at this point.
 ```
 
-No other source is tried, and the answer is reused for 5 minutes. Any other
+No other source is tried, and the answer is reused for 5 minutes. The one
+exception is a point that reached NOAA because the country lookup failed: then,
+when `GOOGLE_WEATHER_API_KEY` is set, the Google Weather API is asked, and its
+answer says that the National Weather Service refused the point. Any other
 400 from NOAA, with a different detail or on another endpoint, is still the
 `Invalid request parameters` error result. It is never an empty alert list, so
 it never reads as an all-clear.
@@ -436,7 +439,8 @@ still fails `get_alerts` with its message above, whatever the Environment Agency
 ### Google Weather (Elsewhere) Errors
 
 With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless authorities, and
-the alerts section of `get_weather_summary` there, read the Google Weather API. No call is retried.
+the alerts section of `get_weather_summary` there, read the Google Weather API. So does a point
+that NWS refused after a failed country lookup (see Invalid Point above). No call is retried.
 A place Google does not cover is not an error: it renders "No alert coverage for this location",
 which says it is not an all-clear. A 200 answer that is not the alerts list (a maintenance page, a
 gateway's error object, an empty body, an answer with a region code and no alert list, or an alert

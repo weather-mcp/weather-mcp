@@ -30,7 +30,10 @@ exhaustive.
 **The US, Canada, Europe, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia, New Zealand, and Japan never contact
 Google, key or no key.** Those are jurisdictional authorities and stay first
 choice; the Google fallback fires only on the branch that would otherwise
-return "alerts are not yet available for this region".
+return "alerts are not yet available for this region". One exception: when the
+country lookup fails, a point inside the US coordinate boxes goes to NOAA. If
+NWS then answers that the point is outside its alert area, Google is asked, and
+the answer says that NWS refused the point.
 
 ## Before you start — the honest caveat
 

@@ -22,8 +22,11 @@
  * The branch order is the invariant: a US (including its territories), Canadian, MeteoAlarm-country,
  * national-CAP-country, or Japanese request never contacts Google, key or no
  * key — those
- * are jurisdictional authorities and stay first-choice. Without a key the
- * elsewhere branch is byte-identical to before the fallback existed.
+ * are jurisdictional authorities and stay first-choice. One exception: when the
+ * country lookup failed, the bounding-box fallback sent the point to NOAA, and NWS
+ * refused it as outside its alert area, a configured Google key is asked — the
+ * country is unknown and the refused point is most likely across a border. Without
+ * a key the elsewhere branch is byte-identical to before the fallback existed.
  *
  * Country resolution order: a `country_code` already carried by the resolved
  * location (saved location or geocoded city_name), else a cached
@@ -102,6 +105,20 @@ type HandlerResult = { content: Array<{ type: string; text: string }> };
 /** Display caps for the international renderers (country feeds routinely carry 50+ warnings). */
 const STANDARD_DISPLAY_CAP = 10;
 const FULL_DISPLAY_CAP = 25;
+
+/**
+ * The one-line note every arm renders when a real country lookup failed and routing fell back to
+ * the bounding boxes (the NOAA, Google and not-covered arms; each site keeps its own newlines).
+ */
+const LOOKUP_FAILED_NOTE =
+  '*Note: the country lookup service was unavailable, so routing fell back to coordinate checks.*';
+
+/**
+ * The Google answer after the NOAA arm's fall-through names which source refused and which one
+ * answered. Never contains the refusal copy's "No other official alert source was checked".
+ */
+const NWS_REFUSED_GOOGLE_NOTE =
+  '*Note: the National Weather Service answered that this point is outside its alert area, so the Google Weather API was asked instead.*';
 
 /**
  * A multi-line upstream prose field worth rendering: a string with something left once controls,
@@ -220,7 +237,16 @@ export async function handleGetAlerts(
   }
 
   if (!countryCode && (isInUS(latitude, longitude) || isInNwsTerritory(latitude, longitude))) {
-    return handleNoaaAlerts(resolved, noaaService, active_only, detail);
+    // The only route by which the failed-lookup flag reaches NOAA: the code arm above has a
+    // country, so its flag is always false.
+    return handleNoaaAlerts(
+      resolved,
+      noaaService,
+      active_only,
+      detail,
+      reverseLookupFailed,
+      googleWeatherService
+    );
   }
 
   // 3b. National CAP feeds (India, the Philippines, Indonesia, Mexico, Colombia,
@@ -280,29 +306,49 @@ export async function handleGetAlerts(
  *
  * A point NWS answers is outside its alert area gets a not-covered answer that
  * is not an all-clear and not an error: NWS is the authority on what it serves
- * (no box decides it, `nwsJurisdiction.ts`), so no other source is tried.
+ * (no box decides it, `nwsJurisdiction.ts`), so no other source is tried — except
+ * that after a failed country lookup (`reverseLookupFailed`) a configured Google
+ * key is asked, and its answer names the refusal. NWS still decides coverage; no
+ * box does. A Google failure there propagates (contract).
+ *
+ * When `reverseLookupFailed` is true, both the served answer and the refusal carry
+ * the lookup-failed note. Both trailing parameters absent ⇒ the old path.
  */
 async function handleNoaaAlerts(
   resolved: ResolvedLocation,
   noaaService: NOAAService,
   active_only: boolean,
-  detail: Detail
+  detail: Detail,
+  reverseLookupFailed?: boolean,
+  googleWeatherService?: GoogleWeatherService
 ): Promise<HandlerResult> {
   const { latitude, longitude } = resolved;
 
   // Get timezone for proper time formatting
-  let timezone = guessTimezoneFromCoords(latitude, longitude); // fallback
-  try {
-    // Try to get timezone from station (preferred)
-    const stations = await noaaService.getStations(latitude, longitude, 0);
-    if (stations.features && stations.features.length > 0) {
-      const stationTimezone = stations.features[0].properties.timeZone;
-      if (stationTimezone) {
-        timezone = stationTimezone;
+  const resolveTimezone = async (): Promise<string> => {
+    let zone = guessTimezoneFromCoords(latitude, longitude); // fallback
+    try {
+      // Try to get timezone from station (preferred)
+      const stations = await noaaService.getStations(latitude, longitude, 0);
+      if (stations.features && stations.features.length > 0) {
+        const stationTimezone = stations.features[0].properties.timeZone;
+        if (stationTimezone) {
+          zone = stationTimezone;
+        }
       }
+    } catch {
+      // Use fallback timezone
     }
-  } catch {
-    // Use fallback timezone
+    return zone;
+  };
+
+  // After a failed country lookup the alerts verdict is read first: a refusal may fall through
+  // to Google, which never reads the station timezone, so the station lookup must not spend that
+  // fallback's tool budget (G220). It runs only for a served collection. Flag absent ⇒ the old
+  // order: station lookup, then alerts.
+  let earlyTimezone: string | undefined;
+  if (reverseLookupFailed !== true) {
+    earlyTimezone = await resolveTimezone();
   }
 
   // Get alerts data. Only NWS's exact out-of-bounds refusal is caught (by class, never by
@@ -312,10 +358,27 @@ async function handleNoaaAlerts(
     alertsData = await noaaService.getAlerts(latitude, longitude, active_only);
   } catch (error) {
     if (error instanceof NwsAlertsPointOutOfBoundsError) {
+      // The early return keeps Google unreachable, except after a failed country lookup with a
+      // key: the country is unknown and the refused point is most likely across a border. No
+      // `try`: a Google failure propagates, as on the Google arm (contract).
+      if (reverseLookupFailed === true && googleWeatherService?.isKeyAvailable()) {
+        return handleGoogleAlerts(
+          resolved,
+          googleWeatherService,
+          null,
+          active_only,
+          detail,
+          true,
+          true
+        );
+      }
       // A coverage answer, not an error (no `isError`) and not an all-clear. No `**Status:**`
-      // or `**Updated:**` line: no collection arrived. The early return keeps Google unreachable.
+      // or `**Updated:**` line: no collection arrived.
       let refused = `# Weather Alerts\n\n`;
       refused += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n\n`;
+      if (reverseLookupFailed === true) {
+        refused += `${LOOKUP_FAILED_NOTE}\n\n`;
+      }
       refused += `${nwsOutOfBoundsAlertsText()}\n\n`;
       refused += `---\n`;
       refused += `*Data source: NOAA National Weather Service*\n`;
@@ -323,6 +386,7 @@ async function handleNoaaAlerts(
     }
     throw error;
   }
+  const timezone = earlyTimezone ?? (await resolveTimezone());
   const alerts = alertsData.features;
 
   // Format the alerts for display
@@ -333,6 +397,9 @@ async function handleNoaaAlerts(
     output += `**Updated:** ${formatInTimezoneWithZone(alertsData.updated, timezone)}\n`;
   }
   output += `\n`;
+  if (reverseLookupFailed === true) {
+    output += `${LOOKUP_FAILED_NOTE}\n\n`;
+  }
 
   // One label per alert, decided by messageType alone (G77).
   const labels = alerts.map(alert => nwsMessageTypeLabel(alert.properties.messageType));
@@ -1672,6 +1739,10 @@ function formatGoogleAlertTime(
  * sanitized message, exactly as a GeoMet or MeteoAlarm failure surfaces today.
  * A silent "✅ no alerts" produced by a failed fetch would be a dangerous lie
  * on safety data.
+ *
+ * `nwsRefused` is set only by the NOAA arm's fall-through (a failed country lookup,
+ * then an NWS out-of-bounds refusal): the answer then says NWS refused the point
+ * and Google was asked instead. Absent ⇒ the old render.
  */
 async function handleGoogleAlerts(
   resolved: ResolvedLocation,
@@ -1679,7 +1750,8 @@ async function handleGoogleAlerts(
   countryCode: string | null,
   active_only: boolean,
   detail: Detail,
-  reverseLookupFailed: boolean
+  reverseLookupFailed: boolean,
+  nwsRefused?: boolean
 ): Promise<HandlerResult> {
   const { alerts, covered } = await googleWeatherService.getPublicAlerts(
     resolved.latitude,
@@ -1692,7 +1764,11 @@ async function handleGoogleAlerts(
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
 
   if (reverseLookupFailed) {
-    output += `*Note: the country lookup service was unavailable, so routing fell back to coordinate checks.*\n\n`;
+    output += `${LOOKUP_FAILED_NOTE}\n\n`;
+  }
+
+  if (nwsRefused === true) {
+    output += `${NWS_REFUSED_GOOGLE_NOTE}\n\n`;
   }
 
   if (!active_only) {
@@ -1894,7 +1970,7 @@ function notCoveredResult(
   output += `matched to your point by warning area.\n`;
 
   if (reverseLookupFailed) {
-    output += `\n*Note: the country lookup service was unavailable, so routing fell back to coordinate checks.*\n`;
+    output += `\n${LOOKUP_FAILED_NOTE}\n`;
   }
 
   return prependLocationLine({

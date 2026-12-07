@@ -1002,6 +1002,14 @@ step 1, so a saved point routes the same in both tools whatever the reverse look
 location still routes the same on a base before that fix and after it, because live the lookup agrees. A difference
 needs a lookup that answers no country or disagrees: prove it in the unit rows
 (`tests/unit/weather-summary-known-country.test.ts`) and say so in the QA record.
+
+**Banner-gated summary paths (2026-12-06, plan-lookup-failed-alerts-fallthrough T3):** `handleGetWeatherSummary`'s
+`criticalAlertBanner` argument (13th, positional) gates both the banner and the shared country-lookup stand-in
+(`weatherSummaryHandler.ts:281-289`, `:310`); production passes `true` (`weatherServer.ts:1039`). A summary test that
+omits it exercises neither, and still passes. The obvious proofs that the banner ran do not tell the two cases apart:
+the alerts section itself makes an `/alerts/active` request and calls the lookup once. **Prove it with a count only the
+banner moves** — `getAlerts` called twice (banner, then section) — and run the test once with the argument `false` to
+see it go red. Measured: a subagent's four rows passed with the banner off until the count was added (`93c3a7a7`).
 ---
 
 ## G20 — Never introduce an `await` between a synchronous guard flag and the check that reads it
@@ -9193,6 +9201,13 @@ or more cold requests and compare with the cap.
 2.71 s MultiStnData answer (measured 1.17 / 0.21 / 0.21 / 2.71 s) and sent two live reads to Open-Meteo; `3ba6beb3`
 raised it to 5 s. Diff review codex-B1 then found the 15 s reserve covered the fallback but not the
 records line after it; `27c6af5c` reserves both (skip at 20 s left).
+
+**The reverse case — a new fallback behind an old display-only step (2026-12-06, lookup-failed-alerts-fallthrough,
+codex-B1):** adding a fallback *after* an existing step inherits that step's spend. `handleNoaaAlerts` awaited the
+station-timezone lookup (`/points`, used only to print times) before `getAlerts`; the new Google fall-through on an NWS
+refusal got what was left, and the path is entered after a failed country lookup that has often already spent 30 s.
+A 25 s `/points` turned a healthy Google answer into a timeout error. Order the decision first: read the verdict that
+picks the branch, then run the display-only step on the branch that uses it (`a5dd33d0`).
 
 **Status:** active. Lint candidate: no.
 
