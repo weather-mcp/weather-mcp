@@ -16,8 +16,9 @@
  * historical storm-report section, the historical observed station-days section,
  * the forecast CPC 6-10 / 8-14 day outlook section,
  * the current-conditions drought line, the
- * current-conditions snowpack section, the get_space_weather sections and the
- * get_alerts Environment Agency flood warnings section. A
+ * current-conditions snowpack section, the get_space_weather sections, the
+ * get_alerts Environment Agency flood warnings section and the get_air_quality
+ * ECCC AQHI section. A
  * contract path never does: it propagates the error whatever the mark says.
  */
 
