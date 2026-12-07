@@ -492,12 +492,24 @@ export function getDateComponents(iso: string, timeZone: string): { month: numbe
  */
 const ACIS_NORMALS_MIN_BUDGET_MS = 2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + 2 * MIN_RETRY_ATTEMPT_MS;
 /**
- * What must remain after the ACIS station list: 20,000 ms. The normals table at its
- * cap (5,000 ms), one Open-Meteo attempt, the records station pick (`/StnMeta`) and
- * the records table (`/StnData`), one `MIN_RETRY_ATTEMPT_MS` each. The wider-box
- * station retry and slower records reads still share the remainder.
+ * The records station pick (`/StnMeta`) at its measured tail: 10,000 ms. Live cold
+ * `/StnMeta` reads took p50 4.14 s, max 8.62 s (n = 20, 2026-12-07); a cold pick can
+ * also be two serial reads (an empty first box, then the wider one).
  */
-const ACIS_NORMALS_LIST_RESERVE_MS = ACIS_NORMALS_REQUEST_TIMEOUT_MS + 3 * MIN_RETRY_ATTEMPT_MS; // 20,000
+const ACIS_RECORDS_STATION_PICK_RESERVE_MS = 10_000;
+/**
+ * What must remain after the ACIS station list: 25,000 ms. The normals table at its
+ * cap (5,000 ms), one Open-Meteo attempt (5,000 ms), the records station pick
+ * (`/StnMeta`, `ACIS_RECORDS_STATION_PICK_RESERVE_MS`) and the records table
+ * (`/StnData`, 5,000 ms). Reads slower than that still share the remainder. From
+ * 46,000 ms left the list takes its 20 s ceiling; up to 31,000 ms left it keeps the
+ * 5 s floor, as before the cap was budget-aware.
+ */
+const ACIS_NORMALS_LIST_RESERVE_MS =
+  ACIS_NORMALS_REQUEST_TIMEOUT_MS +
+  MIN_RETRY_ATTEMPT_MS +
+  ACIS_RECORDS_STATION_PICK_RESERVE_MS +
+  MIN_RETRY_ATTEMPT_MS; // 25,000
 
 /**
  * The ACIS step: the nearest qualifying station within the radius, measured from

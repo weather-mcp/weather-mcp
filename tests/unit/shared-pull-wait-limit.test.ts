@@ -94,12 +94,19 @@ describe('sharedPull wait limit', () => {
     );
     await vi.advanceTimersByTimeAsync(7_999);
     expect(call.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(call.error).toBeInstanceOf(TimedOut);
+    expect(call.at! - t0).toBe(8_000);
   });
 
   it('outside a budget the limit is ignored and the pull itself is returned', async () => {
     const map = new Map<string, Promise<unknown>>();
     const upstream = deferred<string>();
-    const call = track(sharedPull(map, 'k', () => upstream.promise, spent, 100));
+    const returned = sharedPull(map, 'k', () => upstream.promise, spent, 100);
+    // The very promise stored under the key, not a wrapper around it.
+    expect(map.get('k')).toBeDefined();
+    expect(returned).toBe(map.get('k'));
+    const call = track(returned);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(call.settled).toBe(false);
     upstream.resolve('answer');

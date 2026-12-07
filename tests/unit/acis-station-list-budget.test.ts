@@ -3,7 +3,8 @@
  * (plan-acis-multistn-latency T3). The normals cascade (`src/utils/normals.ts`) and the
  * observed section (`src/handlers/observedDaysSection.ts`) compute the `/MultiStnData` cap
  * from the budget left at their gate: `acisStationListTimeoutMs(remaining, reserve)`, with
- * reserve 20,000 ms (normals) and 10,000 ms (observed).
+ * reserve 25,000 ms (normals: table, Open-Meteo, a 10 s records station pick, records table)
+ * and 10,000 ms (observed).
  *
  * G220 is the acceptance: a list that runs to its computed cap leaves every later step
  * admitted with its own attempt. Every row runs under the real `runWithToolBudget` with fake
@@ -266,7 +267,9 @@ async function rawObserved(
 }
 
 describe('the cap the station-list POST carries', () => {
-  const normalsRows: Array<[number, number]> = [[20_001, 5_000], [30_000, 9_000], [55_000, 20_000]];
+  const normalsRows: Array<[number, number]> = [
+    [20_001, 5_000], [30_000, 5_000], [31_000, 5_000], [31_001, 5_001], [40_000, 14_000], [45_999, 19_999], [46_000, 20_000], [55_000, 20_000]
+  ];
   for (const [budgetMs, cap] of normalsRows) {
     it(`normals at ${budgetMs} ms left: { timeout: ${cap} }`, async () => {
       const { sent } = await rawNormalsCascade(budgetMs);
@@ -287,7 +290,8 @@ describe('the cap the station-list POST carries', () => {
 
 describe('normals: a list that runs to its cap leaves the table, Open-Meteo and the records admitted (G220)', () => {
   const rows: Array<{ budgetMs: number; cap: number }> = [
-    { budgetMs: 30_000, cap: 9_000 },
+    { budgetMs: 30_000, cap: 5_000 },
+    { budgetMs: 40_000, cap: 14_000 },
     { budgetMs: 55_000, cap: 20_000 }
   ];
   for (const { budgetMs, cap } of rows) {
@@ -348,6 +352,68 @@ describe('normals: a list that runs to its cap leaves the table, Open-Meteo and 
       for (const r of sent.slice(2)) {
         expect(r.remaining).toBeGreaterThanOrEqual(5_000);
       }
+      expect(text).toBe(`${OM_SECTION}${RECORDS_TEXT}`);
+    });
+  }
+
+  // codex-B1: the records station pick at its measured tail. Entry with 30,000 ms left on a
+  // 55,000 ms budget, the real deadline wrapper; the list answers 1 ms inside its cap (the
+  // 5 s floor here), the normals table hangs its whole 5 s, Open-Meteo takes 5 s.
+  const EMPTY_STNMETA_BODY = { meta: [] };
+  const schedules: Array<{ name: string; meta: Array<[number, unknown]>; tableMs: number; sent: Array<[string, number]> }> = [
+    {
+      name: 'slow metadata: /StnMeta 8,620 ms, records /StnData 4,000 ms',
+      meta: [[8_620, RECORDS_STNMETA_BODY]],
+      tableMs: 4_000,
+      sent: [['/MultiStnData', 0], ['normals-table', 4_999], ['/StnMeta', 14_999], ['records-table', 23_619]]
+    },
+    {
+      name: 'empty then wider box: /StnMeta 4,000 ms twice, records /StnData 4,000 ms',
+      meta: [[4_000, EMPTY_STNMETA_BODY], [4_000, RECORDS_STNMETA_BODY]],
+      tableMs: 4_000,
+      sent: [
+        ['/MultiStnData', 0], ['normals-table', 4_999], ['/StnMeta', 14_999], ['/StnMeta', 18_999], ['records-table', 22_999]
+      ]
+    }
+  ];
+  for (const schedule of schedules) {
+    it(`wrapped, 30,000 ms left, ${schedule.name}: the records line renders`, async () => {
+      mode.wrapped = true;
+      let entry = 0;
+      const sent: Sent[] = [];
+      let metaCalls = 0;
+      innerRef.current = (config: InternalAxiosRequestConfig) => {
+        const body = JSON.parse(config.data as string) as { sdate?: string };
+        const kind = normalsKind(config.url ?? '', body);
+        sent.push({ kind, at: Date.now() - entry, remaining: remainingToolBudgetMs(), config: config.timeout });
+        if (kind === '/MultiStnData') {
+          return new Promise(resolve => setTimeout(() => resolve(respond(config, STATIONS_BODY)), (config.timeout ?? 0) - 1));
+        }
+        if (kind === 'normals-table') return new Promise(() => undefined);
+        if (kind === '/StnMeta') {
+          const [delayMs, answer] = schedule.meta[metaCalls++]!;
+          return new Promise(resolve => setTimeout(() => resolve(respond(config, answer)), delayMs));
+        }
+        return new Promise(resolve => setTimeout(() => resolve(respond(config, RECORDS_STNDATA_BODY)), schedule.tableMs));
+      };
+      const service = new AcisService();
+      let om: ReturnType<typeof slowOm> | undefined;
+      let entered: number | undefined;
+      const pending = runWithToolBudget(55_000, async () => {
+        await sleep(25_000);
+        entry = Date.now();
+        entered = remainingToolBudgetMs();
+        om = slowOm(entry);
+        return normalsThenRecords(om.om, service);
+      }, clock);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const text = await pending;
+
+      expect(entered).toBe(30_000);
+      expect(sent.map(r => [r.kind, r.at])).toEqual(schedule.sent);
+      expect(sent[0]!.config).toBe(5_000);
+      expect(om!.at()).toBe(9_999);
+      expect(sent.at(-1)!.remaining).toBeGreaterThanOrEqual(schedule.tableMs);
       expect(text).toBe(`${OM_SECTION}${RECORDS_TEXT}`);
     });
   }
@@ -414,7 +480,8 @@ describe('a short-budget joiner waits no longer than its own cap (codex-R1)', ()
       [BOULDER.latitude, BOULDER.longitude, 5_000]
     ]);
 
-    // The joiner entered with 25,000 ms, left at its 5 s cap, and kept its 20 s reserve.
+    // The joiner entered with 25,000 ms and left at the 5 s floor with 20,000 ms: what the
+    // 5 s list it had before the cap was budget-aware would have left it.
     expect(joinerEntered).toBe(25_000);
     expect(joinerOm.at()).toBe(35_000);
     expect(joinerOm.left()).toBe(20_000);
