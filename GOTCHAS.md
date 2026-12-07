@@ -8640,7 +8640,9 @@ leader and still failed on the fixed code; the production-shaped repro passed.
 shared request takes its transport cap from the leader and a caller computed a shorter cap to keep time for the steps
 after it, the remainder alone lets the joiner wait out the leader's longer cap and spend that reserve. Pass the
 caller's own cap as `sharedPull`'s trailing `waitLimitMs`: the wait is the smaller of the limit and the remainder, and
-the pull still runs on and caches for the leader (`d1b6f3eb`; `tests/unit/acis-station-list-budget.test.ts` joiner rows).
+the pull still runs on and caches for the leader (`d1b6f3eb`; `tests/unit/acis-station-list-budget.test.ts` joiner rows). Outside a
+scope the limit is ignored and the caller gets the pull itself, so an unscoped joiner waits for the leader's cap
+(diff review codex-M1, deferred as ROADMAP row 244; no production path today).
 
 **Status:** active. Related: [G154] (the same rule for the shared MQTT connection), [G171] (a store
 read outside its scope), [G185] (dedupe where no map exists).
@@ -9219,7 +9221,7 @@ picks the branch, then run the display-only step on the branch that uses it (`a5
 is computed from the budget (`acisStationListTimeoutMs`: remainder less a reserve less a 1 s margin, 5-20 s) rather than
 fixed, keep the skip gate counting the step at its floor and size the **reserve** for what runs after. Count every
 serial request of a sibling's cold path: the records line is `/StnMeta` then `/StnData`, so it needs two attempts, not
-one (codex-R2; reserve 20,000 ms). Keep the margin: `budgetTooShort` admits only `remaining > minimum`, so a step that
+one (codex-R2), and count the station pick at its measured tail, not one attempt: `/StnMeta` max 8.62 s, and an empty first box adds a second `/StnMeta` (diff review codex-B1; reserve 25,000 ms). Keep the margin: `budgetTooShort` admits only `remaining > minimum`, so a step that
 runs exactly to `remaining − reserve` lands on the next gate and is skipped (`7bb53c10`; mutating the margin to 0 turns
 the observed days-admitted rows red). Under the real `withRequestDeadline` the deadline timer is armed before the inner
 adapter, so a fake answering exactly at the cap loses the tie; a wrapped-mode test answers at cap − 1 ms.
