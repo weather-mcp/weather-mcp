@@ -96,7 +96,7 @@ function unitError(): AgricultureUnitError {
 // ---------------------------------------------------------------------------
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const HOUR_STAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const HOUR_STAMP_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 const DAY_MS = 86_400_000;
 
 function utcMsOfDate(date: string): number | null {
@@ -542,8 +542,10 @@ function gddSection(input: AgriculturalReportInput): string {
       const from = forecast.dates.findIndex(d => d >= season.startDate);
       const slice = from === -1 ? [] : forecast.dates.map((_, i) => i).filter(i => i >= from);
       const result = gddDays(slice.map(i => ({ max: forecast.tMaxC[i], min: forecast.tMinC[i] })), rule);
+      // The day count is part of the line: a null day is named, never read as 0 (G56).
+      const total = result.usedDays === 0 ? 'not available' : `${whole(result.cooling)} ${unit}`;
       lines.push(
-        `**Since ${monthDay(season.startDate)} (forecast days only):** ${whole(result.cooling)} ${unit} through ${monthDay(lastDate)}.`
+        `**Since ${monthDay(season.startDate)} (forecast days only):** ${total} through ${monthDay(lastDate)} (${result.usedDays} of ${result.totalDays} days).`
       );
       break;
     }

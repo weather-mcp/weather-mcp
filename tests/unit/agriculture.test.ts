@@ -215,6 +215,13 @@ describe('parseAgriculturalForecast', () => {
     expect(() => forecast(make(201))).toThrow(AgricultureShapeError);
   });
 
+  it('refuses an hour stamp whose hour or minute is out of range (diff-review DR-1a)', () => {
+    for (const bad of ['2026-12-07T24:00', '2026-12-07T99:99', '2026-12-07T12:60']) {
+      expect(() => forecast(b => { (section(b, 'hourly')['time'] as string[])[3] = bad; })).toThrow(AgricultureShapeError);
+    }
+    expect(forecast(b => { (section(b, 'hourly')['time'] as string[])[3] = '2026-12-07T23:59'; }).hourlyTime[3]).toBe('2026-12-07T23:59');
+  });
+
   it('refuses a series one shorter than its time axis', () => {
     expect(() => forecast(b => { (section(b, 'hourly')['soil_temperature_6cm'] as unknown[]).pop(); })).toThrow(AgricultureShapeError);
     expect(() => forecast(b => { (section(b, 'daily')['precipitation_sum'] as unknown[]).pop(); })).toThrow(AgricultureShapeError);
@@ -262,11 +269,9 @@ describe('parseAgriculturalForecast', () => {
   });
 
   it('error messages carry no body text', () => {
-    try {
-      forecast(b => { (section(b, 'daily')['temperature_2m_max'] as unknown[])[0] = 'SECRET-TEXT'; });
-    } catch (e) {
-      expect((e as Error).message).not.toContain('SECRET-TEXT');
-    }
+    const run = (): unknown => forecast(b => { (section(b, 'daily')['temperature_2m_max'] as unknown[])[0] = 'SECRET-TEXT'; });
+    expect(run).toThrow(AgricultureShapeError);
+    expect(run).not.toThrow(/SECRET-TEXT/);
   });
 });
 
@@ -598,9 +603,24 @@ describe('formatAgriculturalReport copy', () => {
   it('a season that starts on a forecast day', () => {
     const text = report({ crop: 'corn', season: { kind: 'forecast-days-only', startDate: '2026-12-10' } });
     expect(text).toContain(
-      `- **Next 7 days:** 63 °F-days (7 of 7 days).\n- **Since Dec 10 (forecast days only):** 36 °F-days through Dec 13.\n\n## Soil Temperature`
+      `- **Next 7 days:** 63 °F-days (7 of 7 days).\n- **Since Dec 10 (forecast days only):** 36 °F-days through Dec 13 (4 of 4 days).\n\n## Soil Temperature`
     );
     expect(text).not.toContain('Projected');
+  });
+
+  it('a forecast-only season names its null days and says not available when none is usable (diff-review DR-2)', () => {
+    const nulled = forecast(b => {
+      const d = section(b, 'daily');
+      for (const k of ['temperature_2m_max', 'temperature_2m_min']) {
+        const s = d[k] as (number | null)[];
+        s[5] = null;
+        s[6] = null;
+      }
+    });
+    const partial = report({ forecast: nulled, crop: 'corn', season: { kind: 'forecast-days-only', startDate: '2026-12-10' } });
+    expect(partial).toContain('- **Since Dec 10 (forecast days only):** 18 °F-days through Dec 13 (2 of 4 days).\n');
+    const none = report({ forecast: nulled, crop: 'corn', season: { kind: 'forecast-days-only', startDate: '2026-12-12' } });
+    expect(none).toContain('- **Since Dec 12 (forecast days only):** not available through Dec 13 (0 of 2 days).\n');
   });
 
   it('the season failure line', () => {

@@ -272,7 +272,7 @@ describe('get_agricultural_weather handler', () => {
         '',
         BASE_LINE,
         NEXT_7_LINE,
-        '- **Since Dec 7 (forecast days only):** 0 °F-days through Dec 13.'
+        '- **Since Dec 7 (forecast days only):** 0 °F-days through Dec 13 (7 of 7 days).'
       ].join('\n')
     );
   });
