@@ -85,6 +85,7 @@ import { handleGetWildfireInfo } from '../handlers/wildfireHandler.js';
 import { handleGetAviationWeather } from '../handlers/aviationWeatherHandler.js';
 import { handleGetSpaceWeather } from '../handlers/spaceWeatherHandler.js';
 import { handleGetAgriculturalWeather } from '../handlers/agriculturalWeatherHandler.js';
+import { handleGetClimateTrend } from '../handlers/climateTrendHandler.js';
 import { handleGetWeatherSummary } from '../handlers/weatherSummaryHandler.js';
 import {
   handleSaveLocation,
@@ -837,6 +838,28 @@ export const TOOL_DEFINITIONS = {
     }
   },
 
+  get_climate_trend: {
+    name: 'get_climate_trend' as const,
+    ...TOOL_METADATA.get_climate_trend,
+    description: 'Get the observed change per decade in annual mean temperature and annual precipitation at a point, from 1950 to the last complete year, with a 90 % range. Use this when asked whether it has got warmer or wetter here. The data is ERA5 reanalysis for the grid cell, not a station record, and never a projection.',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        ...LOCATION_SCHEMA_PROPERTIES,
+        units: UNIT_SCHEMA_PROPERTIES.units,
+        temperature_unit: UNIT_SCHEMA_PROPERTIES.temperature_unit,
+        precipitation_unit: UNIT_SCHEMA_PROPERTIES.precipitation_unit,
+        start_year: {
+          type: 'number' as const,
+          description: 'First year of the trend, 1950 to 30 years before the last complete year.',
+          minimum: 1950,
+          default: 1950
+        }
+      },
+      required: []
+    }
+  },
+
   save_location: {
     name: 'save_location' as const,
     ...TOOL_METADATA.save_location,
@@ -1135,6 +1158,11 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
           case 'get_agricultural_weather':
             return await withAnalytics('get_agricultural_weather', async () =>
               handleGetAgriculturalWeather(args, openMeteoService, locationStore, geocodingService)
+            );
+
+          case 'get_climate_trend':
+            return await withAnalytics('get_climate_trend', async () =>
+              handleGetClimateTrend(args, openMeteoService, locationStore, geocodingService)
             );
 
           case 'save_location':

@@ -1,7 +1,7 @@
 /**
  * Parity lock for the four hand-maintained tool-name surfaces in this server.
  *
- * There are four places that must all agree on the same twenty tool names:
+ * There are four places that must all agree on the same twenty-one tool names:
  * `TOOL_DEFINITIONS` (feeds `ListTools`), the `switch (name)` dispatch in
  * `CallToolRequestSchema` (feeds `CallToolRequest`), the `ToolName` type, and
  * the runtime membership list. T1 collapsed the type and the runtime list into

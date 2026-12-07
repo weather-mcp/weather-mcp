@@ -147,7 +147,7 @@ describe('tools/list byte budget', () => {
       .toBeLessThanOrEqual(TOOLS_LIST_BYTE_BUDGET.full);
   });
 
-  it('all payload (same 20 tools, different order) stays within TOOLS_LIST_BYTE_BUDGET.full', () => {
+  it('all payload (same 21 tools, different order) stays within TOOLS_LIST_BYTE_BUDGET.full', () => {
     const size = payloadBytes(PRESETS.all);
     expect(size, `all tools/list payload is ${size} bytes, budget is ${TOOLS_LIST_BYTE_BUDGET.full}`)
       .toBeLessThanOrEqual(TOOLS_LIST_BYTE_BUDGET.full);
@@ -312,6 +312,16 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
       wind_speed_unit: ['kmh', 'kn', 'mph', 'ms'],
     },
     defaults: {},
+  },
+  get_climate_trend: {
+    params: ['city_name', 'latitude', 'location_name', 'longitude', 'precipitation_unit', 'start_year', 'temperature_unit', 'units'],
+    required: [],
+    enums: {
+      precipitation_unit: ['inch', 'mm'],
+      temperature_unit: ['C', 'F'],
+      units: ['imperial', 'metric'],
+    },
+    defaults: { start_year: 1950 },
   },
   get_air_quality: {
     params: ['city_name', 'forecast', 'forecast_days', 'latitude', 'location_name', 'longitude'],
@@ -555,7 +565,7 @@ function deriveFingerprint(def: ToolDefinitionShape): FingerprintEntry {
 describe('tools/list shape fingerprint (vs main b699bce)', () => {
   const expectedNames = Object.keys(EXPECTED_FINGERPRINT_FROM_MAIN).sort();
 
-  it('the fingerprint file covers exactly the 20 registered tool names', () => {
+  it('the fingerprint file covers exactly the 21 registered tool names', () => {
     const actualNames = Object.keys(DEFS).sort();
     expect(actualNames).toEqual(expectedNames);
   });
