@@ -28,16 +28,63 @@ export const ACIS_NORMALS_MAX_STATIONS = 2000;
 /** A leap year is 366 rows; more than this is not the table we asked for. */
 export const ACIS_NORMALS_MAX_ROWS = 400;
 /**
- * Wall-clock cap on each ACIS normals request (the records requests keep their own).
+ * Wall-clock cap on the one-station `/StnData` requests (the normals table and the
+ * observed days; the records requests keep their own), and the floor of the
+ * station-list cap below.
  * Measured MultiStnData POSTs took 1.17 s, 0.21 s, 0.21 s and 2.71 s; a 2.5 s cap
  * failed live reads twice, so the cap leaves headroom over the slowest.
  */
 export const ACIS_NORMALS_REQUEST_TIMEOUT_MS = 5_000;
+/**
+ * Ceiling of the station-list (`/MultiStnData`) cap. The measured maximum was 18.98 s
+ * (n = 120, 2026-12-07); the tail is bimodal, so only a ceiling near 20 s catches the
+ * slow mode.
+ */
+export const ACIS_STATION_LIST_MAX_TIMEOUT_MS = 20_000;
+/**
+ * Keeps a list that runs to its cap strictly above the next step's skip gate
+ * (`budgetTooShort` admits only `remaining > minimum`).
+ */
+export const ACIS_STATION_LIST_CAP_MARGIN_MS = 1_000;
+/**
+ * The station-list request cap: the budget left, less the reserve the later steps need
+ * and the margin, floored at `ACIS_NORMALS_REQUEST_TIMEOUT_MS` and capped at
+ * `ACIS_STATION_LIST_MAX_TIMEOUT_MS`. `undefined` (no budget scope) returns `undefined`,
+ * so the caller keeps its old cap. A non-finite remainder returns the floor.
+ */
+export function acisStationListTimeoutMs(
+  remainingMs: number | undefined,
+  reserveMs: number
+): number | undefined {
+  if (remainingMs === undefined) {
+    return undefined;
+  }
+  if (!Number.isFinite(remainingMs)) {
+    return ACIS_NORMALS_REQUEST_TIMEOUT_MS;
+  }
+  return Math.min(
+    ACIS_STATION_LIST_MAX_TIMEOUT_MS,
+    Math.max(
+      ACIS_NORMALS_REQUEST_TIMEOUT_MS,
+      Math.floor(remainingMs - reserveMs - ACIS_STATION_LIST_CAP_MARGIN_MS)
+    )
+  );
+}
 /** The three normal elements, in the order the parsers read `data`. "1" is 1991-2020. */
 export const ACIS_NORMALS_ELEMS = [
   { name: 'maxt', normal: '1' },
   { name: 'mint', normal: '1' },
   { name: 'pcpn', normal: '1' }
+] as const;
+/**
+ * The station-list pick needs only the temperature normals, kept in positions 0 and 1
+ * as `ACIS_NORMALS_ELEMS` has them. Live, the answer drops precipitation-only stations
+ * and the parsed candidate set was identical in 40/40 pairs. The table request keeps
+ * all three (`ACIS_NORMALS_ELEMS`).
+ */
+export const ACIS_NORMALS_LIST_ELEMS = [
+  { name: 'maxt', normal: '1' },
+  { name: 'mint', normal: '1' }
 ] as const;
 
 const FEET_TO_METERS = 0.3048;
