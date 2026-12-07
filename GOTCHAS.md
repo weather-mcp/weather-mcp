@@ -278,7 +278,14 @@ that a failed lookup is asked again passes whether or not the failure is cached.
 and build the service fresh per test (2026-12-06, failed-lookup-border-fallback `5674bfac`: the diff review's
 mutant M14, caching a rejected lookup, survived until the pin was removed).
 
-**Status:** active, extended 2026-11-10 and 2026-12-06.
+**A cached body is validated as deeply as its reader validates it, before the write.** When a service caches a raw
+body and a pure classifier reads it later, an envelope check alone at write time caches every body the classifier
+will refuse (a null feature, a wrong id, a null nested slot), and the reader then fails on every call for the whole
+TTL. Export the classifier's structural half (no clock) and run it before `cache.set`; leave only the age rules at
+read time (2026-12-07, eccc-aqhi `ab39347c`, diff-review codex B1: `assertAqhiObservationBody` /
+`assertAqhiForecastBody` in `src/utils/ecccAqhi.ts`).
+
+**Status:** active, extended 2026-11-10, 2026-12-06 and 2026-12-07.
 
 ---
 
