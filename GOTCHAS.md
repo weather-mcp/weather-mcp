@@ -9202,6 +9202,13 @@ or more cold requests and compare with the cap.
 raised it to 5 s. Diff review codex-B1 then found the 15 s reserve covered the fallback but not the
 records line after it; `27c6af5c` reserves both (skip at 20 s left).
 
+**The reverse case — a new fallback behind an old display-only step (2026-12-06, lookup-failed-alerts-fallthrough,
+codex-B1):** adding a fallback *after* an existing step inherits that step's spend. `handleNoaaAlerts` awaited the
+station-timezone lookup (`/points`, used only to print times) before `getAlerts`; the new Google fall-through on an NWS
+refusal got what was left, and the path is entered after a failed country lookup that has often already spent 30 s.
+A 25 s `/points` turned a healthy Google answer into a timeout error. Order the decision first: read the verdict that
+picks the branch, then run the display-only step on the branch that uses it (`a5dd33d0`).
+
 **Status:** active. Lint candidate: no.
 
 ---
