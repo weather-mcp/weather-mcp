@@ -69,6 +69,9 @@ function buildOpenMeteoFake(extra: Record<string, unknown> = {}) {
   };
 }
 
+/** The line `formatNormals` renders for the Open-Meteo normals fake (`source: 'Open-Meteo'`). */
+const OM_NORMALS_SOURCE = '*Source: Open-Meteo*';
+
 const nceiFake = { isAvailable: vi.fn().mockReturnValue(false) };
 
 /** How the place reaches the handler: its args plus the services that resolve it. */
@@ -187,33 +190,37 @@ function buildNoaaCurrentFake(stations: unknown) {
   };
 }
 
-type Runner = (place: Place, acis: AcisFake) => Promise<string>;
+type OmFake = ReturnType<typeof buildOpenMeteoFake>;
+type RunResult = { text: string; om: OmFake };
+type Runner = (place: Place, acis: AcisFake) => Promise<RunResult>;
 
 const metar: Runner = async (place, acis) => {
+  const om = buildOpenMeteoFake();
   const aviation = { getMetarsInBoundingBox: vi.fn().mockResolvedValue([buildMetar()]) };
   const result = await handleGetCurrentConditions(
     { ...place.args, source: 'metar', include_normals: true },
     {} as unknown as NOAAService,
-    buildOpenMeteoFake() as unknown as OpenMeteoService,
+    om as unknown as OpenMeteoService,
     nceiFake as unknown as NCEIService,
     place.store, place.geocoder,
     acis as unknown as AcisService,
     aviation as unknown as AviationWeatherService
   );
-  return textOf(result);
+  return { text: textOf(result), om };
 };
 
 const noaaCurrent: Runner = async (place, acis) => {
+  const om = buildOpenMeteoFake();
   const noaa = buildNoaaCurrentFake(vi.fn().mockResolvedValue(buildNoaaStations()));
   const result = await handleGetCurrentConditions(
     { ...place.args, source: 'noaa', include_normals: true },
     noaa as unknown as NOAAService,
-    buildOpenMeteoFake() as unknown as OpenMeteoService,
+    om as unknown as OpenMeteoService,
     nceiFake as unknown as NCEIService,
     place.store, place.geocoder,
     acis as unknown as AcisService
   );
-  return textOf(result);
+  return { text: textOf(result), om };
 };
 
 const openMeteoCurrent: Runner = async (place, acis) => {
@@ -228,7 +235,7 @@ const openMeteoCurrent: Runner = async (place, acis) => {
     place.store, place.geocoder,
     acis as unknown as AcisService
   );
-  return textOf(result);
+  return { text: textOf(result), om };
 };
 
 /** `source: 'auto'` with NOAA refusing the point: the `:299` Open-Meteo fallback arm. */
@@ -247,7 +254,7 @@ const noaaRejectCurrent: Runner = async (place, acis) => {
     place.store, place.geocoder,
     acis as unknown as AcisService
   );
-  return textOf(result);
+  return { text: textOf(result), om };
 };
 
 function buildNoaaForecastFake(pointData: unknown) {
@@ -271,18 +278,19 @@ function buildNoaaForecastFake(pointData: unknown) {
 
 /** `source: 'auto'` at a US-box point: NOAA serves it. */
 const noaaForecast: Runner = async (place, acis) => {
+  const om = buildOpenMeteoFake();
   const noaa = buildNoaaForecastFake(vi.fn().mockResolvedValue({
     properties: { gridId: 'DTX', gridX: 1, gridY: 1, timeZone: 'America/Detroit' },
   }));
   const result = await handleGetForecast(
     { ...place.args, source: 'auto', include_normals: true },
     noaa as unknown as NOAAService,
-    buildOpenMeteoFake() as unknown as OpenMeteoService,
+    om as unknown as OpenMeteoService,
     place.store, place.geocoder,
     nceiFake as unknown as NCEIService,
     acis as unknown as AcisService
   );
-  return textOf(result);
+  return { text: textOf(result), om };
 };
 
 const openMeteoForecast: Runner = async (place, acis) => {
@@ -297,7 +305,7 @@ const openMeteoForecast: Runner = async (place, acis) => {
     nceiFake as unknown as NCEIService,
     acis as unknown as AcisService
   );
-  return textOf(result);
+  return { text: textOf(result), om };
 };
 
 /** `source: 'auto'`, NOAA refusing the point (the `:790` literal in `handleGetForecast`). */
@@ -316,7 +324,7 @@ const noaaRejectForecast: Runner = async (place, acis) => {
     nceiFake as unknown as NCEIService,
     acis as unknown as AcisService
   );
-  return textOf(result);
+  return { text: textOf(result), om };
 };
 
 const PATHS = [
@@ -333,7 +341,9 @@ describe.each(PATHS)('%s', (name, run) => {
   it("'ca': Open-Meteo normals, and 'ca' reaches the records station", async () => {
     pinClock();
     const acis = buildAcisFake();
-    await run(cityPlace(city('ca'), 'ca'), acis);
+    const { text, om } = await run(cityPlace(city('ca'), 'ca'), acis);
+    expect(om.getClimateNormals).toHaveBeenCalledTimes(1);
+    expect(text).toContain(OM_NORMALS_SOURCE);
     expect(acis.findNormalsStations).not.toHaveBeenCalled();
     expect(acis.findRecordsStation).toHaveBeenCalledTimes(1);
     expect(acis.findRecordsStation.mock.calls[0]).toContain('ca');
@@ -363,7 +373,9 @@ describe('a saved location carrying country_code CA', () => {
   it("get_current_conditions Open-Meteo: 'CA' skips ACIS normals and reaches the records station", async () => {
     pinClock();
     const acis = buildAcisFake();
-    await openMeteoCurrent(savedPlace('CA'), acis);
+    const { text, om } = await openMeteoCurrent(savedPlace('CA'), acis);
+    expect(om.getClimateNormals).toHaveBeenCalledTimes(1);
+    expect(text).toContain(OM_NORMALS_SOURCE);
     expect(acis.findNormalsStations).not.toHaveBeenCalled();
     expect(acis.findRecordsStation).toHaveBeenCalledTimes(1);
     expect(acis.findRecordsStation.mock.calls[0]).toContainEqual(expect.stringMatching(/^ca$/i));
@@ -374,8 +386,10 @@ describe('the Open-Meteo fallback arms after NOAA refuses the point', () => {
   it("get_current_conditions (:299 arm): 'ca' reaches ACIS", async () => {
     pinClock();
     const acis = buildAcisFake();
-    const text = await noaaRejectCurrent(cityPlace('Windsor current reject ca', 'ca'), acis);
+    const { text, om } = await noaaRejectCurrent(cityPlace('Windsor current reject ca', 'ca'), acis);
     expect(text).toContain('NOAA does not cover this location');
+    expect(om.getClimateNormals).toHaveBeenCalledTimes(1);
+    expect(text).toContain(OM_NORMALS_SOURCE);
     expect(acis.findNormalsStations).not.toHaveBeenCalled();
     expect(acis.findRecordsStation).toHaveBeenCalledTimes(1);
     expect(acis.findRecordsStation.mock.calls[0]).toContain('ca');
@@ -384,8 +398,10 @@ describe('the Open-Meteo fallback arms after NOAA refuses the point', () => {
   it("get_forecast (:790 literal): 'ca' reaches ACIS", async () => {
     pinClock();
     const acis = buildAcisFake();
-    const text = await noaaRejectForecast(cityPlace('Windsor forecast reject ca', 'ca'), acis);
+    const { text, om } = await noaaRejectForecast(cityPlace('Windsor forecast reject ca', 'ca'), acis);
     expect(text).toContain('NOAA does not cover this location');
+    expect(om.getClimateNormals).toHaveBeenCalledTimes(1);
+    expect(text).toContain(OM_NORMALS_SOURCE);
     expect(acis.findNormalsStations).not.toHaveBeenCalled();
     expect(acis.findRecordsStation).toHaveBeenCalledTimes(1);
     expect(acis.findRecordsStation.mock.calls[0]).toContain('ca');
@@ -393,9 +409,8 @@ describe('the Open-Meteo fallback arms after NOAA refuses the point', () => {
 });
 
 describe('get_weather_summary (G19)', () => {
-  it("renders no normals or records for a 'ca' city and never touches the ACIS fake", async () => {
+  it('forwards no include_normals: no normals section and no Open-Meteo normals request', async () => {
     pinClock();
-    const acis = buildAcisFake();
     const place = cityPlace('Windsor summary ca', 'ca');
     const om = buildOpenMeteoFake({
       getCurrentConditions: vi.fn().mockResolvedValue(buildOmResponse('2024-07-14T12:00', '2024-07-14')),
@@ -413,7 +428,5 @@ describe('get_weather_summary (G19)', () => {
     expect(text).toContain('TESTWX-3');
     expect(text).not.toContain('Normals');
     expect(om.getClimateNormals).not.toHaveBeenCalled();
-    expect(acis.findNormalsStations).not.toHaveBeenCalled();
-    expect(acis.findRecordsStation).not.toHaveBeenCalled();
   });
 });
