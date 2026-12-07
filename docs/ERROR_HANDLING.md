@@ -999,7 +999,7 @@ product and error class (no office, no coordinate).
 
 ### Marine Observed Water Section
 
-`get_marine_conditions` ends with observed tides, water levels and buoys from NOAA CO-OPS and NDBC
+`get_marine_conditions` ends with observed tides, water levels, water temperature and buoys from NOAA CO-OPS and NDBC
 (see [`get_marine_conditions`](TOOLS.md#9-get_marine_conditions)). The section is extra to the
 marine report, so it **never fails the tool**. It is not silent, though: where it has no station
 in range it prints a coverage line, and that line is a claim. So each part **states its own
@@ -1007,6 +1007,7 @@ failure**:
 
 - `Tide predictions could not be retrieved.`
 - `The current water level could not be retrieved.`
+- `The water temperature could not be retrieved.`
 - `Buoy observations could not be retrieved.`
 
 A part fails when its request times out, cannot connect, answers with an error status, a redirect
@@ -1014,17 +1015,29 @@ or an oversize body, or answers with a body that cannot be read. A CO-OPS **403*
 and a 429 is a rate limit: both show as "could not be retrieved", like any other failure. The
 other parts and the marine report above still render.
 
-**The coverage line needs station lists that were read in full.** It renders only when all three
-parts read their national station list (or the NDBC latest-observations file) successfully and
-found no station in range. A list that failed, or was cut off at its size limit, makes that part a
+The water-temperature part fails when its station list cannot be read, is cut off at its size
+limit, carries an error, lists no station, or states a station count that differs from the list, when the reading request fails, is throttled or answers with an oversize body, or when the
+answer cannot be read: an error answer, a body of the wrong shape, an answer for another station,
+or more than 2,000 readings. It never fails the tool. It makes one request, and no farther station
+is tried.
+
+**The coverage line needs station lists that were read in full.** The coverage line appears only
+when all four parts read their full station lists or buoy file and find no eligible station in
+range. A list that failed, or was cut off at its size limit, makes that part a
 failure line, even when the retained part of the list had a station in range: that station may
 not be the nearest. The coverage line is then never printed.
 
 Not every empty part is a failure. A station with no recent data says
-`Station <name> (<id>) published no recent reading.` A station that refuses the datum (MLLW, or
-LWD in the Great Lakes) leaves its part out with no line. When that refusal sits beside two parts
-with no station in range, the section is left out entirely, because the coverage line would be
-false.
+`Station <name> (<id>) published no recent reading.` For the water temperature, this also covers
+a newest reading that is older than 3 hours, flagged by CO-OPS or outside −5 to 50 °C, and two
+readings at the newest time that differ or include a flagged one: an older reading is never shown
+in its place. A station whose water-temperature sensor CO-OPS marks
+inactive is skipped when the station is chosen, so it never produces this line.
+
+The tide and water-level parts ask for a datum (MLLW, or LWD in the Great Lakes); the water
+temperature has none. If a station refuses the datum, its part is omitted. The observed section is
+omitted only when that refusal leaves every other part with no block to display, because the
+coverage line would be false.
 
 There is **no retry**: each lookup is one request, so a slow or dead upstream adds no repeated
 latency. A failed request is not cached. Each failed part logs one stderr warning that names the

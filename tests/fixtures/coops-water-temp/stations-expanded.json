@@ -1,0 +1,566 @@
+{
+ "count": 5,
+ "units": null,
+ "stations": [
+  {
+   "tidal": true,
+   "greatlakes": false,
+   "shefcode": "VAKF1",
+   "details": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/details.json"
+   },
+   "sensors": {
+    "units": "feet",
+    "sensors": [
+     {
+      "status": 1,
+      "refdatum": "",
+      "sensorID": "A1",
+      "name": "Acoustic WL",
+      "elevation": null,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "Site Elevation",
+      "sensorID": "C1",
+      "name": "Wind",
+      "elevation": 27.85433,
+      "message": "",
+      "dcp": 2
+     },
+     {
+      "status": 1,
+      "refdatum": "Site Elevation",
+      "sensorID": "D1",
+      "name": "Air Temperature",
+      "elevation": 11.67979,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "MLLW",
+      "sensorID": "E1",
+      "name": "Water Temperature",
+      "elevation": -2.3589242,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "MSL",
+      "sensorID": "F1",
+      "name": "Barometric Pressure",
+      "elevation": 13.451445,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "MSL",
+      "sensorID": "site",
+      "name": "site",
+      "elevation": 5.7217855,
+      "message": "",
+      "dcp": 0
+     },
+     {
+      "status": 1,
+      "refdatum": "",
+      "sensorID": "U1",
+      "name": "Tsunami WL",
+      "elevation": null,
+      "message": "",
+      "dcp": 1
+     }
+    ],
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/sensors.json"
+   },
+   "floodlevels": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/floodlevels.json"
+   },
+   "datums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/datums.json"
+   },
+   "supersededdatums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/supersededdatums.json"
+   },
+   "harmonicConstituents": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/harcon.json"
+   },
+   "benchmarks": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/benchmarks.json"
+   },
+   "tidePredOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/tidepredoffsets.json"
+   },
+   "ofsMapOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/ofsmapoffsets.json"
+   },
+   "state": "FL",
+   "timezone": "EST",
+   "timezonecorr": -5,
+   "observedst": true,
+   "stormsurge": false,
+   "nearby": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/nearby.json"
+   },
+   "forecast": false,
+   "outlook": true,
+   "HTFhistorical": true,
+   "HTFmonthly": true,
+   "nonNavigational": false,
+   "inundationdb": true,
+   "id": "8723214",
+   "name": "Virginia Key",
+   "lat": 25.7314,
+   "lng": -80.1618,
+   "affiliations": "NWLORTS,NWLON",
+   "portscode": "mi",
+   "products": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/products.json"
+   },
+   "disclaimers": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/disclaimers.json"
+   },
+   "notices": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/notices.json"
+   },
+   "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214.json",
+   "expand": "details,sensors,floodlevels,datums,harcon,tidepredoffsets,ofsmapoffsets,products,disclaimers,notices",
+   "tideType": "Mixed"
+  },
+  {
+   "tidal": true,
+   "greatlakes": false,
+   "shefcode": "RCMC1",
+   "details": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/details.json"
+   },
+   "sensors": {
+    "units": "feet",
+    "sensors": [
+     {
+      "status": 1,
+      "refdatum": "",
+      "sensorID": "A1",
+      "name": "Acoustic WL",
+      "elevation": null,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "Site Elevation",
+      "sensorID": "C1",
+      "name": "Wind",
+      "elevation": 23.451443,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "Site Elevation",
+      "sensorID": "D1",
+      "name": "Air Temperature",
+      "elevation": 21.187664,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "MLLW",
+      "sensorID": "E1",
+      "name": "Water Temperature",
+      "elevation": -4.1469812,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "MSL",
+      "sensorID": "F1",
+      "name": "Barometric Pressure",
+      "elevation": 14.835956,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "MSL",
+      "sensorID": "site",
+      "name": "site",
+      "elevation": 9.34055,
+      "message": "",
+      "dcp": 0
+     },
+     {
+      "status": 1,
+      "refdatum": "",
+      "sensorID": "U1",
+      "name": "Tsunami WL",
+      "elevation": null,
+      "message": "",
+      "dcp": 1
+     }
+    ],
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/sensors.json"
+   },
+   "floodlevels": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/floodlevels.json"
+   },
+   "datums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/datums.json"
+   },
+   "supersededdatums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/supersededdatums.json"
+   },
+   "harmonicConstituents": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/harcon.json"
+   },
+   "benchmarks": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/benchmarks.json"
+   },
+   "tidePredOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/tidepredoffsets.json"
+   },
+   "ofsMapOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/ofsmapoffsets.json"
+   },
+   "state": "CA",
+   "timezone": "PST",
+   "timezonecorr": -8,
+   "observedst": true,
+   "stormsurge": false,
+   "nearby": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/nearby.json"
+   },
+   "forecast": true,
+   "outlook": false,
+   "HTFhistorical": false,
+   "HTFmonthly": false,
+   "nonNavigational": false,
+   "inundationdb": true,
+   "id": "9414863",
+   "name": "Richmond",
+   "lat": 37.9283,
+   "lng": -122.4,
+   "affiliations": "PORTS",
+   "portscode": "sf",
+   "products": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/products.json"
+   },
+   "disclaimers": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/disclaimers.json"
+   },
+   "notices": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863/notices.json"
+   },
+   "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414863.json",
+   "expand": "details,sensors,floodlevels,datums,harcon,tidepredoffsets,ofsmapoffsets,products,disclaimers,notices",
+   "tideType": "Mixed"
+  },
+  {
+   "tidal": true,
+   "greatlakes": false,
+   "shefcode": "FTPC1",
+   "details": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/details.json"
+   },
+   "sensors": {
+    "units": "feet",
+    "sensors": [
+     {
+      "status": 1,
+      "refdatum": "Site Elevation",
+      "sensorID": "C1",
+      "name": "Wind",
+      "elevation": 24.163385,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "Site Elevation",
+      "sensorID": "D1",
+      "name": "Air Temperature",
+      "elevation": 21.072834,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 0,
+      "refdatum": "MLLW",
+      "sensorID": "E1",
+      "name": "Water Temperature",
+      "elevation": -3.7782383,
+      "message": "2025-12-10 22:23:00&Suspect Data - Data failed to meet QC standards - under review.",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "MSL",
+      "sensorID": "F1",
+      "name": "Barometric Pressure",
+      "elevation": 15.292648,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "MSL",
+      "sensorID": "site",
+      "name": "site",
+      "elevation": 8.78018,
+      "message": "",
+      "dcp": 0
+     },
+     {
+      "status": 1,
+      "refdatum": "",
+      "sensorID": "U1",
+      "name": "Tsunami WL",
+      "elevation": null,
+      "message": "",
+      "dcp": 3
+     },
+     {
+      "status": 1,
+      "refdatum": "",
+      "sensorID": "Y1",
+      "name": "Microwave WL",
+      "elevation": null,
+      "message": "",
+      "dcp": 3
+     }
+    ],
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/sensors.json"
+   },
+   "floodlevels": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/floodlevels.json"
+   },
+   "datums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/datums.json"
+   },
+   "supersededdatums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/supersededdatums.json"
+   },
+   "harmonicConstituents": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/harcon.json"
+   },
+   "benchmarks": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/benchmarks.json"
+   },
+   "tidePredOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/tidepredoffsets.json"
+   },
+   "ofsMapOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/ofsmapoffsets.json"
+   },
+   "state": "CA",
+   "timezone": "PST",
+   "timezonecorr": -8,
+   "observedst": true,
+   "stormsurge": false,
+   "nearby": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/nearby.json"
+   },
+   "forecast": true,
+   "outlook": true,
+   "HTFhistorical": true,
+   "HTFmonthly": false,
+   "nonNavigational": false,
+   "inundationdb": true,
+   "id": "9414290",
+   "name": "San Francisco",
+   "lat": 37.806305,
+   "lng": -122.46589,
+   "affiliations": "NWLON,NWLORTS,PORTS",
+   "portscode": "sf",
+   "products": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/products.json"
+   },
+   "disclaimers": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/disclaimers.json"
+   },
+   "notices": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290/notices.json"
+   },
+   "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9414290.json",
+   "expand": "details,sensors,floodlevels,datums,harcon,tidepredoffsets,ofsmapoffsets,products,disclaimers,notices",
+   "tideType": "Mixed"
+  },
+  {
+   "tidal": true,
+   "greatlakes": false,
+   "shefcode": "EBSW1",
+   "details": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/details.json"
+   },
+   "sensors": {
+    "units": "feet",
+    "sensors": [
+     {
+      "status": 1,
+      "refdatum": "MSL",
+      "sensorID": "F1",
+      "name": "Barometric Pressure",
+      "elevation": 18.2221,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "MSL",
+      "sensorID": "site",
+      "name": "site",
+      "elevation": 12.480629,
+      "message": "",
+      "dcp": 0
+     },
+     {
+      "status": 1,
+      "refdatum": "",
+      "sensorID": "U1",
+      "name": "Tsunami WL",
+      "elevation": null,
+      "message": "",
+      "dcp": 1
+     },
+     {
+      "status": 1,
+      "refdatum": "",
+      "sensorID": "Y1",
+      "name": "Microwave WL",
+      "elevation": null,
+      "message": "",
+      "dcp": 1
+     }
+    ],
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/sensors.json"
+   },
+   "floodlevels": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/floodlevels.json"
+   },
+   "datums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/datums.json"
+   },
+   "supersededdatums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/supersededdatums.json"
+   },
+   "harmonicConstituents": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/harcon.json"
+   },
+   "benchmarks": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/benchmarks.json"
+   },
+   "tidePredOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/tidepredoffsets.json"
+   },
+   "ofsMapOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/ofsmapoffsets.json"
+   },
+   "state": "WA",
+   "timezone": "PST",
+   "timezonecorr": -8,
+   "observedst": true,
+   "stormsurge": false,
+   "nearby": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/nearby.json"
+   },
+   "forecast": true,
+   "outlook": true,
+   "HTFhistorical": true,
+   "HTFmonthly": true,
+   "nonNavigational": false,
+   "inundationdb": true,
+   "id": "9447130",
+   "name": "Seattle",
+   "lat": 47.60264,
+   "lng": -122.3393,
+   "affiliations": "NWLON",
+   "portscode": null,
+   "products": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/products.json"
+   },
+   "disclaimers": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/disclaimers.json"
+   },
+   "notices": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130/notices.json"
+   },
+   "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9447130.json",
+   "expand": "details,sensors,floodlevels,datums,harcon,tidepredoffsets,ofsmapoffsets,products,disclaimers,notices",
+   "tideType": "Mixed"
+  },
+  {
+   "tidal": true,
+   "greatlakes": false,
+   "shefcode": "",
+   "details": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/details.json"
+   },
+   "sensors": {
+    "units": "feet",
+    "sensors": null,
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/sensors.json"
+   },
+   "floodlevels": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/floodlevels.json"
+   },
+   "datums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/datums.json"
+   },
+   "supersededdatums": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/supersededdatums.json"
+   },
+   "harmonicConstituents": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/harcon.json"
+   },
+   "benchmarks": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/benchmarks.json"
+   },
+   "tidePredOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/tidepredoffsets.json"
+   },
+   "ofsMapOffsets": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/ofsmapoffsets.json"
+   },
+   "state": "AK",
+   "timezone": "AKST",
+   "timezonecorr": -9,
+   "observedst": true,
+   "stormsurge": false,
+   "nearby": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/nearby.json"
+   },
+   "forecast": false,
+   "outlook": false,
+   "HTFhistorical": false,
+   "HTFmonthly": false,
+   "nonNavigational": false,
+   "inundationdb": false,
+   "id": "9452534",
+   "name": "BARTLETT COVE, GLACIER BAY",
+   "lat": 58.456696,
+   "lng": -135.883,
+   "affiliations": null,
+   "portscode": null,
+   "products": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/products.json"
+   },
+   "disclaimers": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/disclaimers.json"
+   },
+   "notices": {
+    "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534/notices.json"
+   },
+   "self": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/9452534.json",
+   "expand": "details,sensors,floodlevels,datums,harcon,tidepredoffsets,ofsmapoffsets,products,disclaimers,notices",
+   "tideType": "Mixed"
+  }
+ ],
+ "self": null
+}

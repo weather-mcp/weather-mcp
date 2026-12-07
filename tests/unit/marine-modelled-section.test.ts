@@ -306,7 +306,7 @@ describe('handler wiring (GD7)', () => {
   it('the dispatch passes openMeteoService in the eighth position (read as text)', () => {
     const source = readFileSync(new URL('../../src/server/weatherServer.ts', import.meta.url), 'utf8');
     expect(source).toContain(
-      'handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService, openMeteoService)'
+      'handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService, openMeteoService, coopsService)'
     );
   });
 });

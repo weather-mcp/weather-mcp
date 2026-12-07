@@ -47,7 +47,7 @@ export const COOPS_FUTURE_SKEW_MS = 5 * 60 * 1000;
  * ` The supported Datum values are: MSL, NAVD` (leading space as published).
  */
 export const COOPS_DATUM_ERROR_PATTERN = /there is no (?:mllw|lwd)\b|supported datum values/i;
-const COOPS_NO_DATA_PATTERN = /no (?:predictions )?data was found/i;
+export const COOPS_NO_DATA_PATTERN = /no (?:predictions )?data was found/i;
 
 // ---------------------------------------------------------------------------
 // Copy (GD3)
