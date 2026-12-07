@@ -4,6 +4,10 @@
  * (Student t, real degrees of freedom). No I/O, no clock read, no config import.
  */
 
+import type { UnitPreferences } from '../config/units.js';
+import { displayValue } from './displayBanding.js';
+import { convertPrecipFromMm, convertTemperatureFromC, precipitationLabel, temperatureLabel } from './unitFormat.js';
+
 export const CLIMATE_TREND_FIRST_YEAR = 1950;
 /** WMO climate-period length. */
 export const CLIMATE_TREND_MIN_YEARS = 30;
@@ -297,4 +301,156 @@ export function fitAnnualTrend(points: readonly { year: number; value: number }[
     range = { low: slopePerYear - t * se, high: slopePerYear + t * se };
   }
   return { n, slopePerYear, mean, r1, nEff, range };
+}
+
+// ---- Report -------------------------------------------------------------------------------------
+
+export interface ClimateTrendReportInput {
+  /** The table's rows, already sliced to year >= startYear. */
+  rows: readonly AnnualClimateRow[];
+  startYear: number;
+  lastYear: number;
+  prefs: UnitPreferences;
+  /** The table's incomplete years (any year; those outside the range are ignored here). */
+  incompleteYears: { temperature: readonly number[]; precipitation: readonly number[] };
+}
+
+const MAX_EXCLUDED_LISTED = 10;
+
+/** Signed fixed-point text of a display value; a display value of 0 prints unsigned. */
+function signed(raw: number, decimals: number): string {
+  const v = displayValue(raw, decimals);
+  if (v === 0) return (0).toFixed(decimals);
+  return `${v > 0 ? '+' : '-'}${Math.abs(v).toFixed(decimals)}`;
+}
+
+function verdictWord(low: number, high: number, up: string, down: string): string {
+  if (low > 0 && high > 0) return up;
+  if (low < 0 && high < 0) return down;
+  return 'no clear trend';
+}
+
+interface VariableView {
+  heading: string;
+  /** Raw per-year slope to the caller's unit, per decade, and the decimals it renders at. */
+  perDecade: (slopePerYear: number) => number;
+  decimals: number;
+  unitLabel: string;
+  meanText: (mean: number) => string;
+  up: string;
+  down: string;
+  /** Share of the period mean, precipitation only. */
+  showShare: boolean;
+}
+
+function renderVariable(
+  view: VariableView,
+  counted: readonly { year: number; value: number }[],
+  excluded: readonly number[]
+): string[] {
+  const lines: string[] = [`## ${view.heading}`, ''];
+  if (counted.length < CLIMATE_TREND_MIN_YEARS) {
+    lines.push(
+      `- **Not enough complete years:** ${counted.length} of the ${CLIMATE_TREND_MIN_YEARS} needed for a trend.`
+    );
+  } else {
+    const fit = fitAnnualTrend(counted);
+    const first = counted[0]?.year as number;
+    const last = counted[counted.length - 1]?.year as number;
+    const d = view.decimals;
+    const rate = view.perDecade(fit.slopePerYear);
+    let trend = `${signed(rate, d)} ${view.unitLabel} per decade`;
+    if (view.showShare && fit.mean > 0) {
+      trend += `, ${signed(((fit.slopePerYear * 10) / fit.mean) * 100, 1)} % of the period mean`;
+    }
+    if (fit.range === null) {
+      lines.push(`- **Trend:** ${trend} — uncertain: strong year-to-year persistence (range withheld).`);
+    } else {
+      const low = view.perDecade(fit.range.low);
+      const high = view.perDecade(fit.range.high);
+      const verdict = verdictWord(displayValue(low, d), displayValue(high, d), view.up, view.down);
+      lines.push(`- **Trend:** ${trend} (90 % range ${signed(low, d)} to ${signed(high, d)}${view.showShare ? ` ${view.unitLabel}` : ''}): ${verdict}.`);
+    }
+    const change = view.perDecade(fit.slopePerYear) / 10 * (last - first);
+    lines.push(`- **Change along the fitted line:** ${signed(change, d)} ${view.unitLabel} over ${first}–${last}.`);
+    lines.push(`- **Period mean:** ${view.meanText(fit.mean)}.`);
+    lines.push(`- **Years counted:** ${counted.length} complete years.`);
+  }
+  if (excluded.length > 0) {
+    const listed = excluded.slice(0, MAX_EXCLUDED_LISTED).join(', ');
+    const more = excluded.length - MAX_EXCLUDED_LISTED;
+    lines.push(
+      `- **Excluded (incomplete data):** ${listed}${more > 0 ? ` and ${more} more` : ''}.`
+    );
+  }
+  return lines;
+}
+
+export function formatClimateTrendReport(input: ClimateTrendReportInput): string {
+  const { rows, startYear, lastYear, prefs, incompleteYears } = input;
+  const inRange = (y: number): boolean => y >= startYear && y <= lastYear;
+  const fahrenheit = prefs.temperature === 'F';
+  const precipDecimals = prefs.precipitation === 'mm' ? 1 : 2;
+  const precipMeanDecimals = prefs.precipitation === 'mm' ? 0 : 1;
+
+  const tempPoints: { year: number; value: number }[] = [];
+  const precipPoints: { year: number; value: number }[] = [];
+  for (const r of rows) {
+    if (!inRange(r.year)) continue;
+    if (r.tempMeanC !== null) tempPoints.push({ year: r.year, value: r.tempMeanC });
+    if (r.precipTotalMm !== null) precipPoints.push({ year: r.year, value: r.precipTotalMm });
+  }
+
+  const temperature = renderVariable(
+    {
+      heading: 'Temperature (annual mean)',
+      // A rate is a difference: x1.8, never +32.
+      perDecade: (slope) => slope * 10 * (fahrenheit ? 1.8 : 1),
+      decimals: 2,
+      unitLabel: temperatureLabel(prefs),
+      meanText: (mean) =>
+        `${displayValue(convertTemperatureFromC(mean, prefs), 1).toFixed(1)} ${temperatureLabel(prefs)}`,
+      up: 'warming',
+      down: 'cooling',
+      showShare: false,
+    },
+    tempPoints,
+    incompleteYears.temperature.filter(inRange)
+  );
+  const precipitation = renderVariable(
+    {
+      heading: 'Precipitation (annual total)',
+      perDecade: (slope) => convertPrecipFromMm(slope * 10, prefs),
+      decimals: precipDecimals,
+      unitLabel: precipitationLabel(prefs),
+      meanText: (mean) =>
+        `${displayValue(convertPrecipFromMm(mean, prefs), precipMeanDecimals).toFixed(precipMeanDecimals)} ${precipitationLabel(prefs)}`,
+      up: 'wetter',
+      down: 'drier',
+      showShare: true,
+    },
+    precipPoints,
+    incompleteYears.precipitation.filter(inRange)
+  );
+
+  const out: string[] = [
+    '# Climate Trend',
+    '',
+    `*Observed trend for the ERA5 grid cell at this point, from annual values over ${startYear}–${lastYear}.*`,
+    '',
+    ...temperature,
+    '',
+    ...precipitation,
+    '',
+    '## About these numbers',
+    '',
+    '- **Source:** ERA5 reanalysis (ECMWF, Copernicus) through Open-Meteo, one grid cell of about 25-30 km. It is a model reconstruction, not a station record; a local station trend can differ (cities, coasts, terrain).',
+    '- **Before 1979:** fewer observations constrain the reanalysis before the satellite era, and changes in the observing system can put steps in a reanalysis series.',
+    '- **Precipitation:** trends in reanalysis precipitation are less reliable than temperature trends.',
+    '- **Method:** ordinary least squares on annual values; the 90 % range allows for year-to-year persistence (lag-1 autocorrelation of the residuals).',
+    '- **Not a projection:** a trend describes the past. It is not a forecast or a projection of future climate.',
+    '',
+    '**Data source:** Open-Meteo Historical Weather API (Reanalysis)',
+  ];
+  return out.join('\n');
 }
