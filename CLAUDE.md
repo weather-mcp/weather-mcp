@@ -85,6 +85,8 @@ src/
 │   ├── agriculturalWeatherHandler.ts  # get_agricultural_weather: validate before any request; ICON forecast (contract, propagates) → daily GDD/ET0/precip
 │   │                                #   table, GDD summary, soil temperature and moisture by depth (water/ice cell → one line); start_date before the local
 │   │                                #   today → archive season total after the forecast (failure = one line, no isError)
+│   ├── climateTrendHandler.ts       # get_climate_trend: start_year validated before any request; one ERA5 archive table (contract, propagates; cached
+│   │                                #   per cell and year), sliced at read time; per-variable trend or not-enough line; fixed disclosures
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers); an alerts point NWS refuses as out of bounds → not covered (cached on the alerts TTL)
