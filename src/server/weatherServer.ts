@@ -57,6 +57,7 @@ import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
+import { EcccAqhiService } from '../services/ecccAqhi.js';
 import { GeocodingService } from '../services/geocoding.js';
 import type { LocationStore } from '../services/locationStore.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
@@ -146,6 +147,7 @@ const environmentAgencyService = new EnvironmentAgencyService();
  * No API key required - Data Server End-use Licence, keyless
  */
 const ecccHydrometricService = new EcccHydrometricService();
+const ecccAqhiService = new EcccAqhiService();
 
 /**
  * Initialize the NCEI service for climate normals (optional)
@@ -1052,7 +1054,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_air_quality':
             return await withAnalytics('get_air_quality', async () =>
-              handleGetAirQuality(args, openMeteoService, locationStore, geocodingService, googlePollenService)
+              handleGetAirQuality(args, openMeteoService, locationStore, geocodingService, googlePollenService, ecccAqhiService, nominatimService)
             );
 
           case 'get_marine_conditions':
