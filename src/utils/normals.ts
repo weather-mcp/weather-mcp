@@ -285,6 +285,42 @@ export function isNormalsTable(value: unknown): value is NormalsTable {
   return true;
 }
 
+/** The 1991-2020 normals period: first and last date and the day count of its full axis. */
+export const NORMALS_PERIOD_FIRST_DAY = '1991-01-01';
+export const NORMALS_PERIOD_LAST_DAY = '2020-12-31';
+export const NORMALS_PERIOD_DAY_COUNT = 10_958;
+
+/**
+ * True when an archive response carries the whole 1991-2020 daily axis (10,958
+ * days, first 1991-01-01, last 2020-12-31) and all three daily arrays have that
+ * length. Gates the disk write: a short or empty body still yields a table for
+ * this call, but never one worth keeping for later processes. Pure; the
+ * structural `isNormalsTable` stays as it is.
+ */
+export function isCompleteNormalsResponse(response: unknown): boolean {
+  if (response === null || typeof response !== 'object') {
+    return false;
+  }
+  const daily = (response as { daily?: unknown }).daily;
+  if (daily === null || typeof daily !== 'object') {
+    return false;
+  }
+  const d = daily as Record<string, unknown>;
+  const time = d.time;
+  if (
+    !Array.isArray(time) ||
+    time.length !== NORMALS_PERIOD_DAY_COUNT ||
+    time[0] !== NORMALS_PERIOD_FIRST_DAY ||
+    time[NORMALS_PERIOD_DAY_COUNT - 1] !== NORMALS_PERIOD_LAST_DAY
+  ) {
+    return false;
+  }
+  return ['temperature_2m_max', 'temperature_2m_min', 'precipitation_sum'].every((name) => {
+    const series = d[name];
+    return Array.isArray(series) && series.length === NORMALS_PERIOD_DAY_COUNT;
+  });
+}
+
 /**
  * The normals table's kind for the archive table store (structurally an
  * `ArchiveTableKind<NormalsTable>`). Bump `version` whenever the 1991-2020
