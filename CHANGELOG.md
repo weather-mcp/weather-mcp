@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.22] - 2026-12-07
+
 `get_weather_imagery` can return a finished satellite map as an image. Three sentences beside that map said things the picture did not show. A map could say it came "with coastlines and borders" when the only outline was a small island hidden under the location marker. The disclaimers quoted a satellite delay of 20 to 30 minutes, while the scan time printed beside them read about an hour. The text now follows what the image shows and what the scan time says.
 
 ### Fixed
@@ -3589,7 +3591,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.21...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.22...HEAD
+[1.69.22]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.21...v1.69.22
 [1.69.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.20...v1.69.21
 [1.69.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...v1.69.20
 [1.69.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.18...v1.69.19
