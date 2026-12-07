@@ -10,6 +10,7 @@ import {
 } from '../../src/utils/tides.js';
 import {
   WATER_TEMP_FAILURE_LINE,
+  WATER_TEMP_INDEX_SHAPE_ERROR,
   WATER_TEMP_MAX_C,
   WATER_TEMP_MAX_ROWS,
   WATER_TEMP_MIN_C,
@@ -21,6 +22,7 @@ import {
   nearestWaterTempStation,
   parseWaterTempStationIndex,
   selectWaterTempReading,
+  waterTempIndexRefusal,
   type WaterTempReading,
   type WaterTempStationRow,
 } from '../../src/utils/coopsWaterTemp.js';
@@ -103,10 +105,39 @@ describe('parseWaterTempStationIndex', () => {
   });
 
   it('throws on an unusable envelope and on a non-empty list with no usable row', () => {
-    expect(() => parseWaterTempStationIndex('<html>')).toThrow();
-    expect(() => parseWaterTempStationIndex({})).toThrow();
-    expect(() => parseWaterTempStationIndex({ stations: [{ id: 'a' }] })).toThrow();
-    expect(parseWaterTempStationIndex({ stations: [] })).toEqual({ stations: [], trimmed: false });
+    const shape = 'CO-OPS station index was not in the expected shape';
+    expect(() => parseWaterTempStationIndex('<html>')).toThrow(shape);
+    expect(() => parseWaterTempStationIndex({})).toThrow(shape);
+    expect(() => parseWaterTempStationIndex({ stations: [{ id: 'a' }] })).toThrow(shape);
+  });
+
+  it('refuses an error key, an empty list and a count that differs from the list (B1)', () => {
+    const one = [{ id: 'a1', lat: 1, lng: 2 }];
+    const cases: Array<[unknown, string]> = [
+      [{ error: { message: 'station index unavailable' }, stations: [], count: 236 }, 'error'],
+      [{ error: { message: 'x' }, stations: one, count: 1 }, 'error'],
+      [{ error: null, stations: one }, 'error'],
+      [{ stations: [] }, 'empty'],
+      [{ stations: [], count: 0 }, 'empty'],
+      [{ stations: one, count: 2 }, 'count'],
+      [{ stations: one, count: 0 }, 'count'],
+    ];
+    for (const [body, reason] of cases) {
+      expect(waterTempIndexRefusal(body)).toBe(reason);
+      expect(() => parseWaterTempStationIndex(body)).toThrow(WATER_TEMP_INDEX_SHAPE_ERROR);
+    }
+    expect(WATER_TEMP_INDEX_SHAPE_ERROR).toBe('CO-OPS station index was not in the expected shape');
+  });
+
+  it('accepts a matching count, a missing count and a non-numeric count', () => {
+    const one = [{ id: 'a1', lat: 1, lng: 2 }];
+    for (const body of [{ stations: one, count: 1 }, { stations: one }, { stations: one, count: '2' }]) {
+      expect(waterTempIndexRefusal(body)).toBeNull();
+      expect(parseWaterTempStationIndex(body).stations.map((s) => s.id)).toEqual(['a1']);
+    }
+    expect(waterTempIndexRefusal('<html>')).toBeNull();
+    expect(waterTempIndexRefusal({})).toBeNull();
+    expect(waterTempIndexRefusal(fixture('stations-expanded.json'))).toBeNull();
   });
 
   it('returns trimmed past the row cap', () => {
@@ -268,6 +299,28 @@ describe('selectWaterTempReading', () => {
     expect(selectWaterTempReading([newer, older], NOW)).toBeNull();
     expect(selectWaterTempReading([older, reading({ timeMs: NOW - 5 * 60000 })], NOW)?.timeMs).toBe(NOW - 5 * 60000);
   });
+
+  it('refuses the newest instant when its rows disagree or any is flagged, in either order (M5)', () => {
+    const t = NOW - 6 * 60000;
+    const clean = reading({ timeMs: t, celsius: 26.9, flags: '0,0,0' });
+    const flagged = reading({ timeMs: t, celsius: 26.9, flags: '0,1,0' });
+    const other = reading({ timeMs: t, celsius: 27.0, flags: '0,0,0' });
+    const older = reading({ timeMs: t - 6 * 60000, celsius: 26.5 });
+    expect(selectWaterTempReading([clean, flagged], NOW)).toBeNull();
+    expect(selectWaterTempReading([flagged, clean], NOW)).toBeNull();
+    expect(selectWaterTempReading([older, clean, other], NOW)).toBeNull();
+    expect(selectWaterTempReading([other, clean, older], NOW)).toBeNull();
+    expect(selectWaterTempReading([clean, { ...flagged, celsius: 51 }], NOW)).toBeNull();
+  });
+
+  it('accepts an agreeing duplicate at the newest instant, in either order', () => {
+    const t = NOW - 6 * 60000;
+    const a = reading({ timeMs: t, celsius: 26.9, flags: '0,0,0' });
+    const b = reading({ timeMs: t, celsius: 26.9, flags: '0, 0,0' });
+    expect(selectWaterTempReading([a, b], NOW)?.celsius).toBe(26.9);
+    expect(selectWaterTempReading([b, a], NOW)?.celsius).toBe(26.9);
+    expect(selectWaterTempReading([reading({ timeMs: t - 60000, celsius: 30 }), a, b], NOW)?.timeMs).toBe(t);
+  });
 });
 
 describe('copy', () => {
@@ -319,6 +372,6 @@ describe('copy', () => {
 
   it('clamps a future reading age to zero minutes', () => {
     const out = formatWaterTempLines(near, reading({ timeMs: NOW + 60000 }), NOW, 'UTC');
-    expect(out.split('\n')[3]).toMatch(/\(.*\)$/);
+    expect(out.split('\n')[3]).toMatch(/ \(just now\)$/);
   });
 });

@@ -7,7 +7,8 @@
  * imports from here, never the reverse.
  *
  * Contract notes (see `.devdocs/plan-coops-water-temperature-impl.md` GD1-GD6):
- * - The index is parsed by `parseStationIndex` unchanged, so its throws and `trimmed` flag hold (G4, G8).
+ * - The index is parsed by `parseStationIndex` unchanged, so its throws and `trimmed` flag hold (G4, G8);
+ *   an `error` key, an empty list or a `count` that disagrees with the list is refused first.
  * - Each row carries a sensor state and the whole set is cached unfiltered; the filter runs at selection (G6).
  *   An explicit `sensors: null` is dead; a missing block (the unexpanded index) fails open.
  * - A datagetter body with an `error` key is never data, even beside a `data` array (G187).
@@ -101,11 +102,33 @@ function sensorStateOf(raw: unknown): WaterTempSensorState {
   return 'none';
 }
 
+/** The fixed text every refused water-temperature index throws (the same text `parseStationIndex` throws). */
+export const WATER_TEMP_INDEX_SHAPE_ERROR = 'CO-OPS station index was not in the expected shape';
+
+/** Why an index body that `parseStationIndex` would accept is still refused as a coverage source. */
+export type WaterTempIndexRefusal = 'error' | 'empty' | 'count';
+
 /**
- * Parse the `type=watertemp&expand=sensors` index. Throws and `trimmed` as `parseStationIndex` does;
- * adds a per-row sensor state. First row per id wins when the raw rows repeat an id.
+ * The envelope rule the station list must pass before it can back a coverage claim (G4, G8): a body
+ * carrying an `error` key, an empty `stations` list, or a numeric `count` that differs from the
+ * list's length is refused. `null` when none applies (an unusable envelope is `parseStationIndex`'s).
+ */
+export function waterTempIndexRefusal(body: unknown): WaterTempIndexRefusal | null {
+  if (!isPlainObject(body)) return null;
+  if ('error' in body) return 'error';
+  if (!Array.isArray(body.stations)) return null;
+  if (body.stations.length === 0) return 'empty';
+  if (typeof body.count === 'number' && body.count !== body.stations.length) return 'count';
+  return null;
+}
+
+/**
+ * Parse the `type=watertemp&expand=sensors` index. Throws and `trimmed` as `parseStationIndex` does,
+ * and throws the same fixed text for a body `waterTempIndexRefusal` refuses; adds a per-row sensor
+ * state. First row per id wins when the raw rows repeat an id.
  */
 export function parseWaterTempStationIndex(body: unknown): WaterTempStationIndex {
+  if (waterTempIndexRefusal(body) !== null) throw new Error(WATER_TEMP_INDEX_SHAPE_ERROR);
   const base = parseStationIndex(body);
   const rawRows = (body as { stations: unknown[] }).stations.slice(0, COOPS_INDEX_MAX_ROWS);
   const rawById = new Map<string, unknown>();
@@ -190,6 +213,7 @@ function flagsAllZero(flags: string | undefined): boolean {
 /**
  * The newest reading when it is fresh (≤ 3 h), not from the future (≤ 5 min ahead), in range
  * (-5..50 °C, inclusive) and unflagged; otherwise `null`. Never reaches back past a bad newest reading.
+ * Several rows at the newest instant count only when every one is unflagged and they agree on the value.
  */
 export function selectWaterTempReading(
   readings: readonly WaterTempReading[],
@@ -200,6 +224,13 @@ export function selectWaterTempReading(
     if (newest === undefined || r.timeMs > newest.timeMs) newest = r;
   }
   if (newest === undefined) return null;
+  // Rows that share the newest instant must agree: a differing value or any flagged row refuses it,
+  // so the answer never depends on wire order.
+  const latest = newest;
+  for (const r of readings) {
+    if (r.timeMs !== latest.timeMs) continue;
+    if (r.celsius !== latest.celsius || !flagsAllZero(r.flags)) return null;
+  }
   if (nowMs - newest.timeMs > WATER_LEVEL_MAX_AGE_HOURS * 3600 * 1000) return null;
   if (newest.timeMs > nowMs + COOPS_FUTURE_SKEW_MS) return null;
   if (newest.celsius < WATER_TEMP_MIN_C || newest.celsius > WATER_TEMP_MAX_C) return null;

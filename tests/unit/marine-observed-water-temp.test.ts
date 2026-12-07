@@ -38,6 +38,7 @@ import {
 } from '../../src/utils/coopsWaterTemp.js';
 import { parseLatestObs, type LatestObs } from '../../src/utils/buoyObs.js';
 import { logger } from '../../src/utils/logger.js';
+import { CoopsService as RealCoopsService } from '../../src/services/coops.js';
 import type { CoopsService, CoopsDataOutcome, WaterTempDataOutcome } from '../../src/services/coops.js';
 import type { NdbcService } from '../../src/services/ndbc.js';
 import type { OpenMeteoMarineResponse } from '../../src/types/openmeteo.js';
@@ -394,6 +395,26 @@ describe('outcomes', () => {
       expect(logged).not.toMatch(BOSTON_DIGITS);
     });
   }
+
+  it('a refused index envelope through the real service is failed, never none-nearby, and the next call recovers (B1)', async () => {
+    const stubs = makeStubs();
+    const service = new RealCoopsService();
+    const get = vi.fn(async (_path: string, cfg: { params: Record<string, string> }) => {
+      if (cfg.params.product !== undefined) {
+        return { data: { data: [{ t: '2026-11-29 05:24', v: '16.2', f: '0,0,0' }] } };
+      }
+      if (get.mock.calls.filter(([, c]) => c.params.product === undefined).length === 1) {
+        throw Object.assign(new Error('HTTP 400'), {
+          response: { status: 400, data: { error: { message: 'station index unavailable' }, stations: [], count: 236 } },
+        });
+      }
+      return { data: { stations: [{ id: '9999901', name: 'Test Reservoir', lat: 39.748, lng: -104.99 }], count: 1 } };
+    });
+    (service as unknown as { client: { get: typeof get } }).client = { get };
+    const call = () => fetchObservedWaterData(DENVER.latitude, DENVER.longitude, coopsOf(stubs), ndbcOf(stubs), NOW, service);
+    expect((await call()).waterTemp).toEqual({ kind: 'failed' });
+    expect((await call()).waterTemp?.kind).toBe('shown');
+  });
 
   it('a trimmed index makes no reading call', async () => {
     const wt = makeWt();

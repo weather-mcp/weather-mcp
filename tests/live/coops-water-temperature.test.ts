@@ -10,12 +10,14 @@
  * body or the flag/range/age rules drifted.
  *
  * G9: skip (log and pass) only on the service's fixed transport strings; rethrow everything else;
- * every expect sits after the try/catch. G187: a typed `no-data`, an empty `data` array or a `null`
+ * every expect sits after the try/catch. Each candidate is tried on its own: a transport failure is
+ * recorded (`id:transport`) and the next candidate runs; the reading test skips only when the index
+ * or every candidate failed in transport. G187: a typed `no-data`, an empty `data` array or a `null`
  * from `selectWaterTempReading` is a normal answer and advances to the next candidate.
  */
 
 import { describe, it, expect } from 'vitest';
-import { CoopsService } from '../../src/services/coops.js';
+import { CoopsService, type WaterTempDataOutcome } from '../../src/services/coops.js';
 import {
   nearestWaterTempStation,
   selectWaterTempReading,
@@ -72,13 +74,11 @@ describe('CO-OPS water temperature (live)', () => {
     const service = new CoopsService();
     const tried: string[] = [];
     let selected: WaterTempReading | undefined;
-    let skipped: string | undefined;
-    let indexRead = false;
+    let indexSkipped: string | undefined;
+    let candidates: string[] = [];
 
     try {
       const index = await service.getWaterTempStations();
-      indexRead = true;
-      const candidates: string[] = [];
       const nearest = nearestWaterTempStation(index.stations, MIAMI_LAT, MIAMI_LON);
       const nearestRow =
         nearest === null ? undefined : index.stations.find((s) => s.id === nearest.station.id);
@@ -91,40 +91,52 @@ describe('CO-OPS water temperature (live)', () => {
           candidates.push(id);
         }
       }
-
-      for (const id of candidates.slice(0, MAX_CANDIDATES)) {
-        const outcome = await service.getLatestWaterTemperature(id);
-        if (outcome.kind === 'no-data') {
-          tried.push(`${id}:no-data`);
-          continue;
-        }
-        if (outcome.readings.length === 0) {
-          tried.push(`${id}:empty`);
-          continue;
-        }
-        const reading = selectWaterTempReading(outcome.readings, Date.now());
-        if (reading === null) {
-          tried.push(`${id}:unselectable`);
-          continue;
-        }
-        tried.push(`${id}:data`);
-        selected = reading;
-        break;
-      }
+      candidates = candidates.slice(0, MAX_CANDIDATES);
     } catch (err) {
       if (!isCoopsTransportFailure(err)) throw err;
-      skipped = (err as Error).message;
+      indexSkipped = (err as Error).message;
     }
 
-    if (skipped !== undefined) {
-      console.log(`CO-OPS water-temperature reading skipped (transport): ${skipped}; tried ${tried.join(', ')}`);
+    // Each candidate on its own: a transport failure is recorded and the next candidate runs; any
+    // other error rethrows at once (G9).
+    let transportFailures = 0;
+    for (const id of candidates) {
+      let outcome: WaterTempDataOutcome;
+      try {
+        outcome = await service.getLatestWaterTemperature(id);
+      } catch (err) {
+        if (!isCoopsTransportFailure(err)) throw err;
+        transportFailures += 1;
+        tried.push(`${id}:transport (${(err as Error).message})`);
+        continue;
+      }
+      if (outcome.kind === 'no-data') {
+        tried.push(`${id}:no-data`);
+        continue;
+      }
+      if (outcome.readings.length === 0) {
+        tried.push(`${id}:empty`);
+        continue;
+      }
+      const reading = selectWaterTempReading(outcome.readings, Date.now());
+      if (reading === null) {
+        tried.push(`${id}:unselectable`);
+        continue;
+      }
+      tried.push(`${id}:data`);
+      selected = reading;
+      break;
     }
-    if (indexRead && skipped === undefined) {
-      console.log(`CO-OPS water-temperature candidates tried: ${tried.join(', ') || '(none)'}`);
-      expect(
-        selected,
-        `no candidate yielded a usable reading; tried: ${tried.join(', ') || '(none)'}`
-      ).toBeDefined();
+
+    const triedText = tried.join(', ') || '(none)';
+    const allTransport = candidates.length > 0 && transportFailures === candidates.length;
+    if (indexSkipped !== undefined) {
+      console.log(`CO-OPS water-temperature reading skipped (index transport): ${indexSkipped}`);
+    } else if (allTransport) {
+      console.log(`CO-OPS water-temperature reading skipped (every candidate a transport failure): tried ${triedText}`);
+    } else {
+      console.log(`CO-OPS water-temperature candidates tried: ${triedText}`);
+      expect(selected, `no candidate yielded a usable reading; tried: ${triedText}`).toBeDefined();
     }
     if (selected !== undefined) {
       console.log(`CO-OPS water temperature: ${selected.celsius} C at ${new Date(selected.timeMs).toISOString()}`);

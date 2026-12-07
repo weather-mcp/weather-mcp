@@ -21,7 +21,7 @@
  * - `CACHE_ENABLED` gates every read and every write (G169); same-key
  *   concurrent pulls share one request either way (G185).
  * - Water temperature: the `type=watertemp&expand=sensors` index (cached whole with a per-row
- *   sensor state, G6) and the `water_temperature` `date=latest` product (own 2,000-row cap, read
+ *   sensor state, G6; an error body, an empty list or a disagreeing count throws, uncached) and the `water_temperature` `date=latest` product (own 2,000-row cap, read
  *   by `classifyWaterTempBody`; `data` and `no-data` cached, `error` and `unusable` throw).
  */
 
@@ -46,9 +46,11 @@ import {
   type StationIndex,
 } from '../utils/tides.js';
 import {
+  WATER_TEMP_INDEX_SHAPE_ERROR,
   WATER_TEMP_MAX_ROWS,
   classifyWaterTempBody,
   parseWaterTempStationIndex,
+  waterTempIndexRefusal,
   type WaterTempBodyOutcome,
   type WaterTempStationIndex,
 } from '../utils/coopsWaterTemp.js';
@@ -315,7 +317,8 @@ export class CoopsService {
 
   /**
    * The water-temperature station index (`type=watertemp&expand=sensors`), cached whole with each
-   * row's sensor state (G6). A trimmed index is returned uncached (G8).
+   * row's sensor state (G6). A trimmed index is returned uncached (G8). A body with an `error` key,
+   * an empty list or a `count` that differs from the list throws fixed text, uncached.
    */
   async getWaterTempStations(): Promise<WaterTempStationIndex> {
     const cacheKey = Cache.generateKey('coops', 'stations', 'watertemp');
@@ -329,6 +332,13 @@ export class CoopsService {
       () =>
         (async (): Promise<WaterTempStationIndex> => {
           const body = await this.request(STATIONS_PATH, { type: 'watertemp', expand: 'sensors' });
+          // Before the parse and the cache write: an error envelope (a 4xx body included), an empty
+          // list or a disagreeing count is a failure, never a coverage miss, and is not cached.
+          const refusal = waterTempIndexRefusal(body);
+          if (refusal !== null) {
+            logger.warn('CO-OPS water-temperature index refused', { service: 'CO-OPS', reason: refusal });
+            throw new Error(WATER_TEMP_INDEX_SHAPE_ERROR);
+          }
           const index = parseWaterTempStationIndex(body);
           if (index.trimmed) {
             logger.warn('CO-OPS station index trimmed to the row cap', {

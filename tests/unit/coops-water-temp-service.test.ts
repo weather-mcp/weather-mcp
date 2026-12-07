@@ -20,6 +20,7 @@ function fixture(name: string): unknown {
 const EXPANDED = fixture('stations-expanded.json');
 const PLAIN = fixture('stations-plain.json');
 const VIRGINIA_KEY = fixture('latest-8723214.json');
+const INDEX_SHAPE = 'CO-OPS station index was not in the expected shape';
 const NO_DATA = { error: { message: 'No data was found. This product may not be offered at this station at the requested time.' } };
 
 function axiosErr(code: string | undefined, opts: { status?: number; data?: unknown } = {}) {
@@ -31,6 +32,12 @@ function axiosErr(code: string | undefined, opts: { status?: number; data?: unkn
 
 function warnCalls(): unknown[][] {
   return (logger.warn as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+}
+
+const LOGGER_LEVELS = ['debug', 'info', 'warn', 'error'] as const;
+
+function allLoggerCalls(): unknown[][] {
+  return LOGGER_LEVELS.flatMap((level) => (logger[level] as unknown as { mock: { calls: unknown[][] } }).mock.calls);
 }
 
 function lastCall(): [string, { params: Record<string, string> }] {
@@ -45,8 +52,7 @@ function rows(n: number): unknown {
 
 beforeEach(() => {
   mockGet.mockReset();
-  vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-  vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  for (const level of LOGGER_LEVELS) vi.spyOn(logger, level).mockImplementation(() => undefined);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -105,10 +111,37 @@ describe('CoopsService.getWaterTempStations', () => {
   it('throws a fixed message for an unusable envelope and does not cache it', async () => {
     mockGet.mockResolvedValue({ status: 200, data: '' });
     const s = new CoopsService();
-    await expect(s.getWaterTempStations()).rejects.toThrow();
-    await expect(s.getWaterTempStations()).rejects.toThrow();
+    await expect(s.getWaterTempStations()).rejects.toThrow(new Error(INDEX_SHAPE));
+    await expect(s.getWaterTempStations()).rejects.toThrow(new Error(INDEX_SHAPE));
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
+
+  const refused: Array<[string, () => void, string]> = [
+    ['a 400 error envelope', () => mockGet.mockRejectedValueOnce(axiosErr(undefined, { status: 400, data: { error: { message: 'station index unavailable' }, stations: [], count: 236 } })), 'error'],
+    ['a 200 error envelope', () => mockGet.mockResolvedValueOnce({ status: 200, data: { error: { message: 'station index unavailable' }, stations: [], count: 236 } }), 'error'],
+    ['a 200 empty list', () => mockGet.mockResolvedValueOnce({ status: 200, data: { stations: [], count: 0 } }), 'empty'],
+    ['a 200 count that differs from the list', () => mockGet.mockResolvedValueOnce({ status: 200, data: { stations: [{ id: '8723214', lat: 25.7314, lng: -80.1618 }], count: 236 } }), 'count'],
+  ];
+  for (const [label, arrange, reason] of refused) {
+    it(`refuses ${label} with fixed text and one warn, uncached, then recovers (B1)`, async () => {
+      arrange();
+      mockGet.mockResolvedValueOnce({ status: 200, data: EXPANDED });
+      const s = new CoopsService();
+      await expect(s.getWaterTempStations()).rejects.toThrow(new Error(INDEX_SHAPE));
+      const refusals = warnCalls().filter((c) => c[0] === 'CO-OPS water-temperature index refused');
+      expect(refusals).toEqual([['CO-OPS water-temperature index refused', { service: 'CO-OPS', reason }]]);
+      const logged = JSON.stringify(warnCalls());
+      expect(logged).not.toContain('8723214');
+      expect(logged).not.toContain('http');
+      expect(logged).not.toMatch(/\d{2}\.\d{2,}/);
+
+      const recovered = await s.getWaterTempStations();
+      expect(recovered.stations.find((r) => r.id === '8723214')?.waterTempSensor).toBe('active');
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      await s.getWaterTempStations();
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+  }
 
   it('requests on every call with the cache disabled and never writes', async () => {
     vi.stubEnv('CACHE_ENABLED', 'false');
@@ -259,8 +292,25 @@ describe('CoopsService water-temperature logging', () => {
     } catch (e) {
       errors.push((e as Error).message);
     }
-    const text = JSON.stringify([warnCalls(), errors]);
-    expect(errors).toHaveLength(3);
+    // An upstream error carrying the station id and the request URL in its own text and body.
+    mockGet.mockRejectedValue(
+      axiosErr(undefined, { status: 500, data: { error: { message: 'https://api.tidesandcurrents.noaa.gov station 8723214 at 25.7314,-80.1618' } } })
+    );
+    for (const call of [() => new CoopsService().getWaterTempStations(), () => new CoopsService().getLatestWaterTemperature('8723214')]) {
+      try {
+        await call();
+      } catch (e) {
+        errors.push((e as Error).message);
+      }
+    }
+    // Every logger level is captured: the positive control shows the capture sees calls at all.
+    const calls = allLoggerCalls();
+    expect(calls.length).toBeGreaterThan(0);
+    // An Error argument (logger.error's channel) is read for its message and stack, which JSON drops.
+    const text = JSON.stringify([calls, errors], (_k, v: unknown) =>
+      v instanceof Error ? { message: v.message, stack: v.stack } : v
+    );
+    expect(errors).toHaveLength(5);
     expect(text).not.toContain('8723214');
     expect(text).not.toContain('http');
     expect(text).not.toMatch(/\d{2}\.\d{2,}/);
