@@ -308,6 +308,25 @@ export const CacheConfig = {
     // little to that and still collapses repeat calls.
     ecccReading: 15 * MINUTE,
 
+    // ECCC AQHI community list (GeoMet aqhi-stations, every AQHI community
+    // nationally, cached whole under one key). Communities are added or renamed
+    // on the order of years. This entry carries community metadata only and
+    // never a reading (G7): the latest observation and the forecast are fetched
+    // and cached at their own entries.
+    aqhiStations: 24 * HOUR,
+
+    // ECCC latest hourly AQHI observation per community (GeoMet
+    // aqhi-observations-realtime). ECCC publishes one reading an hour, so a
+    // 15-minute entry keeps repeat calls cheap without serving a stale hour. The
+    // "none published" null shares this key and TTL.
+    aqhiObservation: 15 * MINUTE,
+
+    // ECCC latest public period forecast per community (GeoMet
+    // aqhi-forecasts-realtime). Forecasts issue twice a day, with amendments in
+    // between; 30 minutes is well inside one issue. The not-published null
+    // shares this key and TTL.
+    aqhiForecast: 30 * MINUTE,
+
     // met.no Locationforecast parse (GET /locationforecast/2.0/complete) —
     // **retention**, not freshness, mirroring jmaIndex above.
     //
