@@ -38,6 +38,7 @@ import {
   drawMarker,
   encodePng,
   hasImageryAround,
+  hasVisibleChangeBeyondMarker,
   opaqueCanvas,
   MAX_COMPOSITE_BYTES,
   COMPOSITE_CACHE_MAX_ENTRIES,
@@ -46,8 +47,10 @@ import {
 
 /**
  * What a composite's outline layer (coastlines and borders) contributed:
- * - `drawn`: the layer was fetched and has lines in view (or the window carries no tag);
- * - `none-in-view`: the layer was fetched and draws nothing inside the window (open ocean);
+ * - `drawn`: satellite — the layer visibly changed the finished picture past the marker's clear
+ *   zone (`hasVisibleChangeBeyondMarker`); radar — the layer was fetched with lines in view;
+ * - `none-in-view`: the layer was fetched and, otherwise, shows nothing (open ocean, or lines
+ *   hidden under the marker or too faint to see); it makes no claim about the geography;
  * - `dropped`: the layer could not be retrieved and is left out.
  */
 type OutlineState = 'drawn' | 'none-in-view' | 'dropped';
@@ -55,8 +58,8 @@ type OutlineState = 'drawn' | 'none-in-view' | 'dropped';
 /** The outline states a cached composite can carry: a dropped one is never cached. */
 type CachedOutlineState = Exclude<OutlineState, 'dropped'>;
 
-/** The sentence appended when the outline layer drew nothing inside the window. */
-const OUTLINES_NONE_IN_VIEW_SENTENCE = 'The outline layer drew no lines in this view.';
+/** The sentence appended when no outline shows in the finished picture (radar and satellite alike). */
+const OUTLINES_NONE_IN_VIEW_SENTENCE = 'No coastlines or borders show in this view.';
 
 interface WeatherImageryArgs {
   latitude?: number;
@@ -82,8 +85,9 @@ interface WeatherImageryArgs {
  * `COMPOSITE_CACHE_BYTE_BUDGET` bytes whatever `CACHE_MAX_SIZE` is.
  *
  * Each entry stores the encoded PNG with its outline state, so a hit says what
- * the cached map shows: a map whose outline layer drew nothing in view is
- * re-served with that sentence, never as "with coastlines". A map whose outline
+ * the cached map shows: a map whose outline layer drew nothing in view, or
+ * whose lines do not show past the marker, is re-served with that sentence,
+ * never as "with coastlines". A map whose outline
  * layer was dropped is never stored, so the next call can get the full one.
  * A satellite entry also stores the scan time its tiles reported, so a hit
  * names the scan of the PNG it serves, never a later one (G7). Radar entries
@@ -448,15 +452,21 @@ async function renderSatelliteComposite(
 
   const composited = opaqueCanvas(COMPOSITE_SIZE);
   blendOnto(composited, window.satellite);
-  // `features` is null only on an upstream drop (`outlineDropCause`); a bare window reads as drawn.
-  const outlines: OutlineState =
-    window.features === null
-      ? 'dropped'
-      : window.outlinesNotInView === true
-        ? 'none-in-view'
-        : 'drawn';
-  if (window.features !== null) {
+  // `features` is null only on an upstream drop (`outlineDropCause`). A tagged window draws nothing
+  // (the tag is a strict superset test); otherwise the pixels decide: the outlines are claimed only
+  // when the blend visibly changed the picture past the marker's clear zone.
+  let outlines: OutlineState;
+  if (window.features === null) {
+    outlines = 'dropped';
+  } else if (window.outlinesNotInView === true) {
     blendOnto(composited, window.features);
+    outlines = 'none-in-view';
+  } else {
+    const beforeOutlines = cropTo(composited, 0, 0, COMPOSITE_SIZE, COMPOSITE_SIZE);
+    blendOnto(composited, window.features);
+    outlines = hasVisibleChangeBeyondMarker(beforeOutlines, composited, markerX, markerY)
+      ? 'drawn'
+      : 'none-in-view';
   }
   drawMarker(composited, markerX, markerY);
 

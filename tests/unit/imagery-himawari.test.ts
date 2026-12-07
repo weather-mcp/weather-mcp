@@ -66,6 +66,7 @@ function pointAt(i: number): { latitude: number; longitude: number } {
 type RGBA = [number, number, number, number];
 const TRANSPARENT: RGBA = [0, 0, 0, 0];
 const CLOUD: RGBA = [10, 150, 60, 255];
+const COASTLINE: RGBA = [250, 0, 250, 255];
 
 function solid(rgba: RGBA): PNG {
   const png = new PNG({ width: SIZE, height: SIZE });
@@ -78,7 +79,14 @@ function solid(rgba: RGBA): PNG {
   return png;
 }
 
-function answerWith(satellite: () => PNG, features: () => PNG | null = () => solid(TRANSPARENT)): void {
+function answerWith(
+  satellite: () => PNG,
+  features: () => PNG | null = () => {
+    const png = solid(TRANSPARENT);
+    png.data.set(COASTLINE, (100 * SIZE + 100) * 4);
+    return png;
+  }
+): void {
   mockGetSatelliteWindow.mockImplementation(() =>
     Promise.resolve({ satellite: satellite(), features: features() })
   );
