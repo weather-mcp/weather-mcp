@@ -44,3 +44,19 @@ describe('assertReplyStation', () => {
     expect(() => assertReplyStation(data, 'X 1')).not.toThrow();
   });
 });
+
+describe('assertReplyStation empty requested id', () => {
+  it('refuses an empty requested sid against an empty entry', () => {
+    expect(() => assertReplyStation(reply(['']), '')).toThrow(/^ACIS station mismatch$/);
+  });
+
+  it('refuses a requested sid with a leading space (empty id part)', () => {
+    expect(() => assertReplyStation(reply(['']), ' X')).toThrow(/^ACIS station mismatch$/);
+    expect(() => assertReplyStation(reply([' Y']), ' X')).toThrow(/^ACIS station mismatch$/);
+  });
+
+  it('still accepts an unreadable shape for an empty requested sid', () => {
+    expect(() => assertReplyStation({}, '')).not.toThrow();
+    expect(() => assertReplyStation({ meta: { sids: 'x' } }, '')).not.toThrow();
+  });
+});

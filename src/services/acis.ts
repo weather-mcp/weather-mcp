@@ -668,13 +668,18 @@ function sidIdPart(sid: string): string {
  * type suffix on either side is ignored. A reply with no readable `meta.sids` array is accepted,
  * so one upstream shape change cannot turn every station section off. Pure; fixed text, no sid.
  *
- * @throws {Error} `ACIS station mismatch` when `meta.sids` is an array with no matching entry.
+ * @throws {Error} `ACIS station mismatch` when `meta.sids` is an array with no matching entry, or
+ *   when the requested sid has an empty id part (`''`, or a leading space) and the reply carries
+ *   a readable `meta.sids`: an empty id never proves which station answered.
  */
 export function assertReplyStation(data: unknown, requestedSid: string): void {
   if (!isRecord(data) || !isRecord(data.meta) || !Array.isArray(data.meta.sids)) {
     return;
   }
   const wanted = sidIdPart(requestedSid);
+  if (wanted === '') {
+    throw new Error('ACIS station mismatch');
+  }
   const sids: unknown[] = data.meta.sids;
   if (sids.some(sid => typeof sid === 'string' && sidIdPart(sid) === wanted)) {
     return;
