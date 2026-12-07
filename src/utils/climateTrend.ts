@@ -131,6 +131,7 @@ export function parseClimateTrendDaily(body: unknown, lastYear: number): AnnualC
   }
 
   const seen = new Set<string>();
+  let validDates = 0;
   const tempSum = new Map<number, number>();
   const tempCount = new Map<number, number>();
   const precSum = new Map<number, number>();
@@ -143,6 +144,7 @@ export function parseClimateTrendDaily(body: unknown, lastYear: number): AnnualC
     const date = slot as string;
     if (seen.has(date)) throw new ClimateTrendShapeError('Climate trend body repeats a date');
     seen.add(date);
+    validDates++;
     const t: unknown = temps[i];
     if (typeof t === 'number' && Number.isFinite(t)) {
       tempSum.set(year, (tempSum.get(year) ?? 0) + t);
@@ -155,6 +157,8 @@ export function parseClimateTrendDaily(body: unknown, lastYear: number): AnnualC
     }
   }
 
+  if (validDates === 0) throw new ClimateTrendShapeError('Climate trend body has no valid dates');
+
   const rows: AnnualClimateRow[] = [];
   const incompleteYears = { temperature: [] as number[], precipitation: [] as number[] };
   for (let year = CLIMATE_TREND_FIRST_YEAR; year <= lastYear; year++) {
@@ -162,9 +166,16 @@ export function parseClimateTrendDaily(body: unknown, lastYear: number): AnnualC
     let tempMeanC: number | null = null;
     let precipTotalMm: number | null = null;
     if ((tempCount.get(year) ?? 0) === need) tempMeanC = (tempSum.get(year) ?? 0) / need;
-    else incompleteYears.temperature.push(year);
+    // An annual sum that overflowed is no annual value (finite days can still sum to Infinity).
+    if (tempMeanC === null || !Number.isFinite(tempMeanC)) {
+      tempMeanC = null;
+      incompleteYears.temperature.push(year);
+    }
     if ((precCount.get(year) ?? 0) === need) precipTotalMm = precSum.get(year) ?? 0;
-    else incompleteYears.precipitation.push(year);
+    if (precipTotalMm === null || !Number.isFinite(precipTotalMm)) {
+      precipTotalMm = null;
+      incompleteYears.precipitation.push(year);
+    }
     rows.push({ year, tempMeanC, precipTotalMm });
   }
   return { lastYear, rows, incompleteYears };

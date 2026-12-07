@@ -29,10 +29,6 @@ function points(key: 'temp_mean_c' | 'precip_total_mm', from: number, skip?: num
     .map((r) => ({ year: r.year, value: r[key] }));
 }
 
-function isLeap(y: number): boolean {
-  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-}
-
 interface Body {
   daily_units?: Record<string, string>;
   daily: Record<string, unknown>;
@@ -175,10 +171,55 @@ describe('parseClimateTrendDaily', () => {
 
   it('counts 2000 as a leap year (366 days) and needs all of them', () => {
     const body = buildBody(2001);
+    const full = parseClimateTrendDaily(body, 2001);
+    expect(full.rows.find((r) => r.year === 2000)?.precipTotalMm).toBe(366);
+    const time = body.daily['time'] as string[];
+    const idx = time.indexOf('2000-06-15');
+    (body.daily['precipitation_sum'] as (number | null)[])[idx] = null;
     const table = parseClimateTrendDaily(body, 2001);
-    expect(table.rows.find((r) => r.year === 2000)?.precipTotalMm).toBe(366);
-    expect(isLeap(2000)).toBe(true);
-    expect(isLeap(1900)).toBe(false);
+    expect(table.incompleteYears.precipitation).toContain(2000);
+    expect(table.incompleteYears.temperature).not.toContain(2000);
+    expect(table.rows.find((r) => r.year === 2000)).toEqual({ year: 2000, tempMeanC: 10, precipTotalMm: null });
+  });
+
+  it('an empty time series is unusable, never empty (G4)', () => {
+    const body: Body = {
+      daily_units: { temperature_2m_mean: '°C', precipitation_sum: 'mm' },
+      daily: { time: [], temperature_2m_mean: [], precipitation_sum: [] },
+    };
+    expect(() => parseClimateTrendDaily(body, 1981)).toThrow(ClimateTrendShapeError);
+  });
+
+  it('a series with no valid in-range date is unusable (G4)', () => {
+    const body: Body = {
+      daily_units: { temperature_2m_mean: '°C', precipitation_sum: 'mm' },
+      daily: {
+        time: ['not-a-date', '1949-12-31', '2999-01-01'],
+        temperature_2m_mean: [1, 2, 3],
+        precipitation_sum: [1, 2, 3],
+      },
+    };
+    expect(() => parseClimateTrendDaily(body, 1981)).toThrow(ClimateTrendShapeError);
+  });
+
+  it('a year whose annual sum overflows is incomplete for that variable only, with no NaN in the fit', () => {
+    const body = buildBody(1981);
+    const time = body.daily['time'] as string[];
+    const precs = body.daily['precipitation_sum'] as number[];
+    time.forEach((d, i) => {
+      if (d.startsWith('1960-')) precs[i] = 1e308;
+    });
+    const table = parseClimateTrendDaily(body, 1981);
+    expect(table.incompleteYears.precipitation).toEqual([1960]);
+    expect(table.incompleteYears.temperature).toEqual([]);
+    expect(table.rows.find((r) => r.year === 1960)).toEqual({ year: 1960, tempMeanC: 10, precipTotalMm: null });
+    const pts = table.rows
+      .filter((r) => r.precipTotalMm !== null)
+      .map((r) => ({ year: r.year, value: r.precipTotalMm as number }));
+    expect(pts).toHaveLength(31);
+    const fit = fitAnnualTrend(pts);
+    expect(JSON.stringify(fit)).not.toContain('NaN');
+    expect(Number.isNaN(fit.slopePerYear)).toBe(false);
   });
 
   it('the day-count cap refuses and is never trimmed (G8)', () => {

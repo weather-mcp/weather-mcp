@@ -192,6 +192,21 @@ describe('OpenMeteoService.getClimateTrendTable', () => {
     expect((err as DataNotFoundError).userMessage).toBe('Climate trend data is not in the expected units');
   });
 
+  it.each([
+    ['an empty time series', { daily_units: { temperature_2m_mean: '°C', precipitation_sum: 'mm' }, daily: { time: [], temperature_2m_mean: [], precipitation_sum: [] } }],
+    ['no valid date', { daily_units: { temperature_2m_mean: '°C', precipitation_sum: 'mm' }, daily: { time: ['x', 'y'], temperature_2m_mean: [1, 2], precipitation_sum: [1, 2] } }],
+  ])('refuses %s, caches nothing and reaches the adapter again', async (_name, data) => {
+    let calls = answerWith(service, 200, data);
+    const err = await service.getClimateTrendTable(LAT, LON, LAST_YEAR).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(DataNotFoundError);
+    expect((err as DataNotFoundError).userMessage).toBe('Climate trend data is not usable at this location');
+    expect(calls).toHaveLength(1);
+    calls = answerWith(service, 200, data);
+    await service.getClimateTrendTable(LAT, LON, LAST_YEAR).catch(() => undefined);
+    expect(calls).toHaveLength(1);
+    expect(inFlight()).toBe(0);
+  });
+
   it('refuses an over-length series with the fixed text', async () => {
     answerWith(service, 200, body(LAST_YEAR, { extra: 1 }));
     const err = await service.getClimateTrendTable(LAT, LON, LAST_YEAR).catch((e: unknown) => e);
