@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.70.0] - 2026-12-07
+
 For a place in Canada, `get_air_quality` gave only a model index on a scale picked by a latitude box. Toronto read the US AQI and Calgary the European EAQI. Neither is the number Canadians are given. Canada publishes its own Air Quality Health Index (AQHI), observed hourly and forecast twice a day for 134 communities. The answer now includes it near those communities.
 
 ### Added
@@ -3600,7 +3602,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.22...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.70.0...HEAD
+[1.70.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.22...v1.70.0
 [1.69.22]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.21...v1.69.22
 [1.69.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.20...v1.69.21
 [1.69.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...v1.69.20
