@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.69.22 (Production Ready)
+- **Version:** 1.70.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -37,7 +37,10 @@ src/
 │   ├── weatherSummaryHandler.ts     # get_weather_summary — composite, fans out to the others
 │   ├── statusHandler.ts
 │   ├── locationHandler.ts           # search_location
-│   ├── airQualityHandler.ts         # get_air_quality (+ CAMS pollen, Google pollen fallback)
+│   ├── airQualityHandler.ts         # get_air_quality (+ CAMS pollen, Google pollen fallback, ECCC AQHI section)
+│   ├── aqhiSection.ts               # get_air_quality's ECCC AQHI section: Canada box → nearest community within 25 km (none → no
+│   │                                #   country lookup) → country `ca` (positive test) → observation + forecast concurrently; garnish,
+│   │                                #   never rejects, one warn per failure nobody logged; one ref'd 6 s wait, expiry → one info and no section
 │   ├── marineConditionsHandler.ts
 │   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level and buoy: three parts fetched
 │   │                                #   concurrently, never rejects; per-part failure line; coverage line only when all three read their lists and found nothing
@@ -91,6 +94,7 @@ src/
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
 │   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (station detail on its own 30 s cap; a failed fetch is stated on its gauge); flood warnings at a point (`/id/floods`, EA's own 1 km area filter, `alerts` TTL, parsed projection cached) (keyless, OGL v3)
 │   ├── ecccHydrometric.ts   # ECCC hydrometric (GeoMet OGC API) — the national active real-time station list in one request (`properties=` cut to the parsed fields) and the latest reading per station; contract, no retry; station list cached whole under one key (never a reading), readings on their own clock, fan-out 4; keyless
+│   ├── ecccAqhi.ts          # ECCC Air Quality Health Index (GeoMet OGC API) — the community list in one request (cached parsed and unfiltered), the latest observation and the latest period forecast per community (validated raw body cached, age classified at read time); garnish, no retry; a malformed or contradicted-empty body throws and is never cached; keyless
 │   ├── jma.ts               # JMA disaster-prevention XML — Japanese warnings; conditional index revalidation
 │   ├── spc.ts               # NOAA Storm Prediction Center categorical day 1-3 outlook files and daily storm-report CSVs (whole file cached; no
 │   │                        #   coordinate sent — containment is tested locally); never retried
@@ -169,7 +173,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section) to skip their own warn (pure)
 │   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast, station-list or observations failure after the point resolved; read only by the get_forecast, get_current_conditions and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
@@ -191,6 +195,7 @@ src/
 │   ├── firePerimeter.ts     # NIFC perimeter distance: zero inside, nearest edge outside, even-odd over all rings (pure)
 │   ├── eaGauges.ts          # EA station filter, measure selection, level banding (pure)
 │   ├── eaFloodWarnings.ts   # EA flood warnings: /id/floods parse by field name (non-object envelope or non-array items refuses, G4; > 200 items refuses, G8; a non-object entry counted unreadable), levels 1-3 in force (unknown level listed first, level 4 never), times as published with no zone (G162), section copy and the EA/OGL attribution (pure)
+│   ├── ecccAqhi.ts          # ECCC AQHI: community list parse by field name (unusable envelope, incomplete list and zero usable rows throw, G4/G8), nearest community within 25 km over the whole list, per-community observation and period-forecast classifiers (`value`/`stale`/`none`/`failed`; id check, newest row by stamp, 3 h / 24 h freshness, contradicted empty and nested nulls fail), the envelope validator the service runs before its cache write, 10+ value and band from the displayed integer, section copy with per-period local dates (pure)
 │   ├── ecccGauges.ts        # ECCC hydrometric: national station list and latest-reading parse by field name (unusable envelope, zero-usable page and unparsable DATETIME throw; an incomplete list keeps no stations, G8), nearest-station select over the whole list with full-set count, reading age and staleness (pure)
 │   ├── capParse.ts / pointInPolygon.ts  # CAP 1.2 XML → records, active filter, per-feed window and bounds, strict index shape, SACHET HTML index reader, feed-URL allowlist; ray-casting point-in-ring with an antimeridian (sign-flip ring) matcher (pure)
 │   ├── capActiveFilter.ts   # CAP lifecycle filter shared by MeteoAlarm and national CAP: status, Cancel, expiry, Update supersession (pure)
@@ -263,7 +268,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 5. **get_weather_summary** - One-call overview: current + forecast + alerts (+ optional air quality, lightning); renders the life-threatening alert banner **once**, above its own header, never once per section
 6. **check_service_status** - Reachability check for NOAA and Open-Meteo — each probe reads its own HTTP status, so a rate limit, an error answer, an empty answer and no answer render apart, and a no-answer on both points at the local network first; names the upstreams it does not probe; cache performance metrics
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
-8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`
+8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`; near a Canadian AQHI community (nearest within 25 km, country `ca`), an automatic `## Air Quality Health Index (Canada)` section between the primary index and UV: ECCC's observed AQHI and its public period forecast (Québec and parts of the North publish no observation and say so; an observation over 3 h or a forecast over 24 h old is stated as such; garnish, silent omit, 6 s section wait; not in the summary)
 9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions and water level (25 km), the nearest NDBC buoy (50 km), each part stating its own failure; worldwide, an automatic modelled section below it — sea surface temperature and the next 48 hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation; tide list omitted where the CO-OPS list renders; garnish, silent omit)
 10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES and Himawari-9 satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan (Americas, eastern Pacific) or Himawari-9 clean infrared scan (East Asia, Australia, western Pacific) (a no-coverage note elsewhere), as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
@@ -624,6 +629,9 @@ via `src/utils/unitFormat.ts`.
 - **EA station detail (typical-range thresholds):** 24 hours (gauge metadata; the threshold projection only — never a reading, see GOTCHAS G7)
 - **ECCC hydrometric station list (`ecccStations`):** 24 hours (the national active real-time list, cached whole under one key; station metadata only, never a reading, G7)
 - **ECCC latest reading per station (`ecccReading`):** 15 minutes (published at 5-minute steps but transmitted in batches)
+- **ECCC AQHI community list (`aqhiStations`):** 24 hours (the whole parsed list under one key; community metadata only, never a reading)
+- **ECCC AQHI latest observation (`aqhiObservation`):** 15 minutes (one reading an hour; the none-published answer shares the key)
+- **ECCC AQHI latest period forecast (`aqhiForecast`):** 30 minutes (issued twice a day, plus amendments; the none-published answer shares the key)
 - **GOES GeoColor and Himawari-9 tiles and satellite composites (`satelliteTiles`):** 10 minutes (the latest scan, republished about every 10 minutes; the tiles carry no freshness header)
 - **Census county lookup (`countyLookup`):** 30 days (a coordinate to a county FIPS, or the not-covered null; county lines change rarely)
 - **US Drought Monitor county rows (`droughtMonitor`):** 6 hours (weekly map; the key carries the UTC date)
@@ -902,15 +910,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.69.22 — Production Ready ✅
-- **Test Coverage:** 12,929 tests, 100% pass rate
+- **Version:** 1.70.0 — Production Ready ✅
+- **Test Coverage:** 13,106 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.70.0:** Canada's official Air Quality Health Index in get_air_quality
 - **New in v1.69.22:** A satellite map no longer claims outlines it does not show
 - **New in v1.69.21:** A slow ACIS station search no longer drops a station section
-- **New in v1.69.20:** A place named in Canada or Mexico no longer gets a US station's normals or records
 
 ## Useful References
 
@@ -933,7 +941,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-07 (v1.69.22)
+**Last Updated:** 2026-12-07 (v1.70.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

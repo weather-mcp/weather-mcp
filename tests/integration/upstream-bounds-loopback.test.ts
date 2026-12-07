@@ -15,6 +15,7 @@ import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { OpenMeteoService, OPENMETEO_MAX_RESPONSE_BYTES } from '../../src/services/openmeteo.js';
 import { NCEIService, NCEI_MAX_RESPONSE_BYTES } from '../../src/services/ncei.js';
 import { EcccHydrometricService, ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES } from '../../src/services/ecccHydrometric.js';
+import { EcccAqhiService, ECCC_AQHI_MAX_RESPONSE_BYTES } from '../../src/services/ecccAqhi.js';
 import { formatErrorForUser, type ApiError } from '../../src/errors/ApiError.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { logger, LogLevel } from '../../src/utils/logger.js';
@@ -27,7 +28,7 @@ const PROXY_VARS = [
 // Synthetic, and spelled so a leak-scan hit on this file is recognisable (G112).
 const NCEI_FIXTURE_TOKEN = 'tk-ncei-hyg-7731';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize';
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize';
 
 interface Fixture {
   server: http.Server;
@@ -100,7 +101,7 @@ beforeAll(async () => {
       res.end();
       return;
     }
-    const size = mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
+    const size = mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(jsonPadded(size));
   });
@@ -203,5 +204,24 @@ describe('upstream response bounds on the real transport', () => {
     expect(origin.hits).toBe(1);
     expect(target.hits).toBe(0);
     expectCleanRender(error, 'ECCC hydrometric returned status 301');
+  });
+
+  it('(i) ECCC AQHI rejects a body one byte over its cap, once', async () => {
+    mode = 'aqhi-oversize';
+    const service = new EcccAqhiService({ baseUrl: origin.url });
+    const error = await rejection(service.getStations());
+    expect(error.message).toBe('ECCC AQHI response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'ECCC AQHI response too large');
+  });
+
+  it('(j) ECCC AQHI does not follow a 301 and ends in the fixed status text', async () => {
+    mode = 'redirect';
+    const service = new EcccAqhiService({ baseUrl: origin.url });
+    const error = await rejection(service.getStations());
+    expect(error.message).toBe('ECCC AQHI returned status 301');
+    expect(origin.hits).toBe(1);
+    expect(target.hits).toBe(0);
+    expectCleanRender(error, 'ECCC AQHI returned status 301');
   });
 });

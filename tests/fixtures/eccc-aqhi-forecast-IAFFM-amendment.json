@@ -1,0 +1,53 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "AQ_FCST-IAFFM-period-202612060431",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -113.217777777778,
+     53.7111111111111
+    ]
+   },
+   "properties": {
+    "id": "AQ_FCST-IAFFM-period-202612060431",
+    "aqhi_type": "AQHI-Forecast-Period",
+    "forecast_type": "amendment",
+    "location_name_en": "Fort Saskatchewan",
+    "location_name_fr": "Fort Saskatchewan",
+    "location_id": "IAFFM",
+    "publication_datetime": "2026-12-06T04:31:00Z",
+    "forecast_period": {
+     "period_2": {
+      "forecast_period_en": "Tonight",
+      "forecast_period_fr": "Ce soir et cette nuit",
+      "aqhi": 4,
+      "aqhi_insmoke": null
+     },
+     "period_3": {
+      "forecast_period_en": "Tomorrow",
+      "forecast_period_fr": "Demain",
+      "aqhi": 2,
+      "aqhi_insmoke": null
+     },
+     "period_4": {
+      "forecast_period_en": "Tomorrow Night",
+      "forecast_period_fr": "Demain soir et nuit",
+      "aqhi": 2,
+      "aqhi_insmoke": null
+     },
+     "period_5": {
+      "forecast_period_en": "Day 3",
+      "forecast_period_fr": "Jour 3",
+      "aqhi": 2,
+      "aqhi_insmoke": null
+     }
+    }
+   }
+  }
+ ],
+ "numberMatched": 6,
+ "numberReturned": 1
+}

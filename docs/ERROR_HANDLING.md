@@ -392,6 +392,23 @@ Unknown error occurred while contacting GeoMet API
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
 fetch is always an error and never an empty "no alerts" answer.
 
+### Canadian AQHI Section Failures
+
+`get_air_quality`'s `## Air Quality Health Index (Canada)` section (ECCC, through the same GeoMet
+host) is garnish. It never fails the call and never makes it an error result, and no ECCC request is
+retried. When the community list or the country lookup fails, when neither the observation nor the
+forecast has anything to show, or when the section has not finished within 6 seconds, **the section
+is omitted silently**. The rest of the air-quality answer is unaffected, and nothing in the result
+says so. The section is a positive assertion only, so its absence says nothing about the air
+quality. When one part fails and the other renders, the failed part reads
+`**Observed:** not available.` or `**Forecast:** not available.` An old part is named, not shown as
+current: `the latest observation, from <time>, is more than 3 hours old.` and
+`the latest forecast, issued <time>, is more than 24 hours old.` Each failed ECCC request is logged
+once to stderr as `ECCC AQHI request failed`, with the status and error code only; a failure the
+client did not log is logged once as `AQHI section omitted`, with the error class and code. An
+expired 6-second wait is logged as one info line; the requests still running finish, and a
+successful answer is cached for the next call.
+
 ### MeteoAlarm (Europe) Errors
 
 `get_alerts` for a point in a MeteoAlarm country, and the alerts section of `get_weather_summary`

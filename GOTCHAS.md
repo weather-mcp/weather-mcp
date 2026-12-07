@@ -278,7 +278,14 @@ that a failed lookup is asked again passes whether or not the failure is cached.
 and build the service fresh per test (2026-12-06, failed-lookup-border-fallback `5674bfac`: the diff review's
 mutant M14, caching a rejected lookup, survived until the pin was removed).
 
-**Status:** active, extended 2026-11-10 and 2026-12-06.
+**A cached body is validated as deeply as its reader validates it, before the write.** When a service caches a raw
+body and a pure classifier reads it later, an envelope check alone at write time caches every body the classifier
+will refuse (a null feature, a wrong id, a null nested slot), and the reader then fails on every call for the whole
+TTL. Export the classifier's structural half (no clock) and run it before `cache.set`; leave only the age rules at
+read time (2026-12-07, eccc-aqhi `ab39347c`, diff-review codex B1: `assertAqhiObservationBody` /
+`assertAqhiForecastBody` in `src/utils/ecccAqhi.ts`).
+
+**Status:** active, extended 2026-11-10, 2026-12-06 and 2026-12-07.
 
 ---
 
@@ -9526,6 +9533,29 @@ not enough either.
 radar still classifies by the service's alpha tag, safe only because radar "drawn" says nothing. Note: the claim is
 about the map, not the point — at Ascension the ring that shows is St Helena's. Lint candidate: no. Related: [G11],
 [G53], [G7].
+
+## G232 — A forecast labelled "Tonight" / "Tomorrow" is relative to its issue time, not to the reader's now
+
+**Trigger:** rendering an upstream forecast whose period labels are relative words (`Tonight`, `Tomorrow`,
+`Tomorrow Night`, `Day 3`) from a bulletin that can still be fresh after the local day has turned.
+
+**Rule:** anchor every relative label to a date derived from the bulletin's **issue** instant in the point's zone,
+never from the clock at read time: `- **Tonight (Sun Dec 6):** …`. Map the period to a day offset from the issued
+local day by the feed's own fixed period meaning, verified on captured issues at each issue hour; a period outside the
+known set renders with no date rather than a guessed one. Pin a test that reads a late-evening issue after local
+midnight.
+
+**Why:** ECCC's AQHI period forecast issued at 22Z carries `period_2` = "Tonight". Read at 06Z the next day, still
+inside the 24 h freshness window, a bare "Tonight" names the night that has already passed and "Tomorrow" names
+today.
+
+**Verify:** a Toronto 22Z AQHI issue read at 06Z the next day renders `Tonight (<issue's local date>)` and
+`Tomorrow (<the next date>)` (`tests/unit/eccc-aqhi.test.ts`).
+
+**Evidence:** 2026-12-07, eccc-aqhi T2 (`34f2e11b`); plan-review codex R3. Period meaning checked on 11Z and 22Z
+captures (`period_1` Today, `2` Tonight, `3` Tomorrow, `4` Tomorrow Night, `5` Day 3).
+
+**Status:** active. `PERIOD_DAY_OFFSET` in `src/utils/ecccAqhi.ts`. Lint candidate: no. Related: [G162], [G203].
 
 ## Graveyard
 

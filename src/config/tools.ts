@@ -407,6 +407,9 @@ export const PRESETS = TOOL_PRESETS;
  * headroom under 15,000 and `full` keeps 656 under 38,000. Re-measured 2026-12-07 on the built dist
  * with the `composite` description no longer promising coastlines (plan-imagery-outline-claims):
  * basic 14,722, standard 23,546, full 37,548 (`all` the same, 16 bytes shorter); budgets unchanged.
+ * Re-measured 2026-12-07 with get_air_quality's description naming the Canadian AQHI (plan-eccc-aqhi):
+ * basic 14,722 unchanged (the tool is not in it), standard 23,686, full 37,688 (`all` the same), each
+ * 140 bytes longer. Budgets unchanged: `full` keeps 312 bytes of headroom under 38,000.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

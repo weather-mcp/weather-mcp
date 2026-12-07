@@ -25,6 +25,9 @@ import type {
 import type { GooglePollenService } from '../services/googlePollen.js';
 import { GooglePollenKeyRejectedError } from '../services/googlePollen.js';
 import type { GooglePollenDailyInfo } from '../types/googlePollen.js';
+import type { EcccAqhiService } from '../services/ecccAqhi.js';
+import type { NominatimService } from '../services/nominatim.js';
+import { buildAqhiSection } from './aqhiSection.js';
 import { logger } from '../utils/logger.js';
 import { formatWallClockDateTime } from '../utils/timezone.js';
 
@@ -80,7 +83,9 @@ export async function handleGetAirQuality(
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
   geocodingService: GeocodingService,
-  googlePollenService?: GooglePollenService
+  googlePollenService?: GooglePollenService,
+  ecccAqhiService?: EcccAqhiService,
+  nominatimService?: NominatimService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AirQualityArgs, locationStore, geocodingService);
@@ -94,6 +99,14 @@ export async function handleGetAirQuality(
   const forecastDays = rawForecastDays === undefined
     ? DEFAULT_FORECAST_DAYS
     : validatePositiveInteger(rawForecastDays, 'forecast_days', 1, MAX_FORECAST_DAYS);
+
+  // ECCC AQHI section (garnish, never rejects, '' = no section). Started after
+  // location validation so a bad input makes no ECCC request, and before the
+  // Open-Meteo await so the two run concurrently. If Open-Meteo throws, the
+  // promise is left running: it never rejects and its wait is bounded.
+  const aqhiPromise = ecccAqhiService
+    ? buildAqhiSection(ecccAqhiService, nominatimService, latitude, longitude, resolved.country_code)
+    : undefined;
 
   // Get air quality data
   const airQualityData = await openMeteoService.getAirQuality(
@@ -141,6 +154,8 @@ export async function handleGetAirQuality(
     }
   }
 
+  const aqhiSection = aqhiPromise ? await aqhiPromise : undefined;
+
   // Format the air quality data for display
   const output = formatAirQuality(
     airQualityData,
@@ -148,7 +163,8 @@ export async function handleGetAirQuality(
     longitude,
     forecast,
     googlePollen,
-    googleKeyRejected
+    googleKeyRejected,
+    aqhiSection
   );
 
   return prependLocationLine({
@@ -170,7 +186,8 @@ function formatAirQuality(
   longitude: number,
   includeForecast: boolean,
   googlePollen?: GooglePollenDailyInfo,
-  googleKeyRejected?: boolean
+  googleKeyRejected?: boolean,
+  aqhiSection?: string
 ): string {
   let output = `# Air Quality Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -220,6 +237,11 @@ function formatAirQuality(
     if (category.cautionaryStatement !== 'None') {
       output += `⚠️ **Caution:** ${category.cautionaryStatement}\n\n`;
     }
+  }
+
+  // ECCC AQHI (Canada), between the primary index and UV; absent when empty
+  if (aqhiSection) {
+    output += `${aqhiSection}\n\n`;
   }
 
   // UV Index

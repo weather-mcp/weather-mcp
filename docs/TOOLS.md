@@ -911,6 +911,33 @@ Provides current air quality conditions using the Open-Meteo Air Quality API wit
 
 The Google fallback fires only when *every* CAMS species comes back empty, so partial European coverage keeps the richer keyless data. It is garnish, never contract: a quota error, timeout, or uncovered country degrades silently to no section and never fails the air-quality call. The one exception is a **rejected key**, which adds a single note (`*Note: GOOGLE_POLLEN_API_KEY was rejected; global pollen data is unavailable.*`) so a misconfiguration isn't hidden forever.
 
+**Canada (ECCC AQHI):** near a Canadian Air Quality Health Index community, the answer gains a `## Air Quality Health Index (Canada)` section from Environment and Climate Change Canada. It sits after the primary AQI block and before the UV index. There is no parameter: it is automatic, and the `forecast` flag does not affect it.
+
+The section is picked in three steps, and each step that fails means no section:
+
+1. The point must be inside a box drawn around Canada. Outside it, no ECCC request and no country lookup is made.
+2. An AQHI community must be within 25 km of the point, measured over ECCC's whole community list. If none is, no country lookup is made (Banff, about 107 km from the nearest community, gets no section).
+3. The place's country must be `ca`. A saved or geocoded location's country code is used as is; otherwise the coordinates go to Nominatim's reverse lookup. A US point near the border, such as Detroit beside Windsor, gets no section. A failed lookup also gets no section.
+
+ECCC is sent the community's id only, never a coordinate. The section shows:
+
+- The community name and its distance from the point, in the configured distance unit.
+- The latest observed AQHI, with its category and local observation time. Some communities, in Québec and parts of the North, publish forecasts but no observations; they show `**Observed:** no observation is published for this community.` An observation more than 3 hours old is not shown as current: the line reads `the latest observation, from <time>, is more than 3 hours old.`
+- ECCC's latest public period forecast (for example Tonight, Tomorrow, Tomorrow Night, Day 3), with each period's date, the issue time, and `amended` when ECCC amended it. A forecast issued more than 24 hours ago is not shown, because its period labels count from the issue time: the line reads `the latest forecast, issued <time>, is more than 24 hours old.`
+- ECCC's special note for the observation, when it publishes one.
+- A part that failed reads `not available.`, and the other part still renders.
+
+Values are rounded to a whole number, and the category comes from the number shown: 1-3 Low, 4-6 Moderate, 7-10 High, above 10 shown as `10+` and Very High Health Risk. Times are in the point's local zone, with its abbreviation where one exists (Whitehorse shows `GMT-7`).
+
+The AQHI is a different scale from the AQI above it, and it is computed from monitoring stations rather than a model, so the two can disagree. The section says so in one line, then ends with the source and the licence line ECCC's terms require, verbatim:
+
+```
+*Source: Environment and Climate Change Canada, Air Quality Health Index.*
+Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.
+```
+
+The section is garnish and a positive assertion only. **Its absence says nothing about the air quality.** It is left out when neither part has anything to show, when the community list or the country lookup fails, or when it has not finished within 6 seconds. It runs at the same time as the main air-quality request. A failure is not retried, never fails the call and never makes it an error result. `get_weather_summary` does not show the AQHI section.
+
 **Examples:**
 ```
 "What's the air quality in Los Angeles?"
@@ -924,6 +951,7 @@ The Google fallback fires only when *every* CAMS species comes back empty, so pa
 - Pollutant concentrations (PM2.5, PM10, O₃, NO₂, SO₂, CO, NH₃)
 - UV Index with sun protection guidance
 - Pollen — CAMS species in grains/m³ for Europe, or a Universal Pollen Index elsewhere when `GOOGLE_POLLEN_API_KEY` is set
+- Near a Canadian AQHI community: ECCC's observed AQHI and its period forecast, in its own section
 - Activity recommendations for sensitive groups
 - Optional 5-day hourly forecast
 

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.70.0] - 2026-12-07
+
+For a place in Canada, `get_air_quality` gave only a model index on a scale picked by a latitude box. Toronto read the US AQI and Calgary the European EAQI. Neither is the number Canadians are given. Canada publishes its own Air Quality Health Index (AQHI), observed hourly and forecast twice a day for 134 communities. The answer now includes it near those communities.
+
+### Added
+
+- **Canada's Air Quality Health Index in `get_air_quality`.** For a point within 25 km of an AQHI community, in Canada, the answer adds a `## Air Quality Health Index (Canada)` section after the main index and before UV. It names the community and its distance. It shows the latest observed AQHI with its category and local time, for example `**Observed:** 2 — Low Health Risk (12/7/2026, 3:00 AM EST)`. It shows Environment and Climate Change Canada's public period forecast with its issue time, for example `- **Tomorrow (Mon Dec 7):** 2 — Low Health Risk`. Values above 10 read `10+` and Very High Health Risk. One line says the AQHI is a different scale from the model index above it and comes from monitoring stations, so the two can differ. The section ends with ECCC's source line and the attribution its Data Server End-use Licence prescribes.
+- **Honest gaps.** Québec and parts of the North publish AQHI forecasts but no observations. There the section reads `**Observed:** no observation is published for this community.` and still shows the forecast. An observation more than 3 hours old, or a forecast issued more than 24 hours ago, is named as such and not shown as current. A part that could not be fetched reads `not available.`
+
+The section adds to the answer and replaces nothing: the main index, pollutants and hourly forecast are unchanged. It does not appear in `get_weather_summary`. It does not appear for Canadian places farther than 25 km from a community, such as Banff, or for US places near the border, such as Detroit. When the community list, the country lookup or both parts fail, or the section takes longer than 6 seconds, it is left out. Its absence says nothing about air quality: Canadian air-quality advisories and statements come through `get_alerts`. ECCC receives only the community's id, never your coordinates. A point near a community whose country is not yet known costs one reverse lookup. The section makes up to three ECCC requests, each capped at 5 seconds and not retried. The community list is cached for 24 hours, observations for 15 minutes and forecasts for 30 minutes.
+
 ## [1.69.22] - 2026-12-07
 
 `get_weather_imagery` can return a finished satellite map as an image. Three sentences beside that map said things the picture did not show. A map could say it came "with coastlines and borders" when the only outline was a small island hidden under the location marker. The disclaimers quoted a satellite delay of 20 to 30 minutes, while the scan time printed beside them read about an hour. The text now follows what the image shows and what the scan time says.
@@ -3591,7 +3602,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.22...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.70.0...HEAD
+[1.70.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.22...v1.70.0
 [1.69.22]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.21...v1.69.22
 [1.69.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.20...v1.69.21
 [1.69.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...v1.69.20

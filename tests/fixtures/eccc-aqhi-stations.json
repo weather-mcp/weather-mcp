@@ -1,0 +1,2018 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "DAFQX",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -65.6283,
+     47.6261
+    ]
+   },
+   "properties": {
+    "location_id": "DAFQX",
+    "location_name_en": "Bathurst"
+   }
+  },
+  {
+   "id": "AADCE",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -55.175272,
+     47.082841
+    ]
+   },
+   "properties": {
+    "location_id": "AADCE",
+    "location_name_en": "Burin"
+   }
+  },
+  {
+   "id": "DAHEI",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -66.683511,
+     47.999336
+    ]
+   },
+   "properties": {
+    "location_id": "DAHEI",
+    "location_name_en": "Campbellton"
+   }
+  },
+  {
+   "id": "BAARG",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -63.1347222222222,
+     46.2402777777778
+    ]
+   },
+   "properties": {
+    "location_id": "BAARG",
+    "location_name_en": "Charlottetown"
+   }
+  },
+  {
+   "id": "AAEOU",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -57.922167,
+     48.9521
+    ]
+   },
+   "properties": {
+    "location_id": "AAEOU",
+    "location_name_en": "Corner Brook"
+   }
+  },
+  {
+   "id": "DALZZ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -68.294444,
+     47.377222
+    ]
+   },
+   "properties": {
+    "location_id": "DALZZ",
+    "location_name_en": "Edmundston"
+   }
+  },
+  {
+   "id": "DAFMJ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -66.666667,
+     45.945278
+    ]
+   },
+   "properties": {
+    "location_id": "DAFMJ",
+    "location_name_en": "Fredericton"
+   }
+  },
+  {
+   "id": "ABYRK",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -55.66,
+     48.93
+    ]
+   },
+   "properties": {
+    "location_id": "ABYRK",
+    "location_name_en": "Grand Falls - Windsor"
+   }
+  },
+  {
+   "id": "CBUCG",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -63.57392,
+     44.64625
+    ]
+   },
+   "properties": {
+    "location_id": "CBUCG",
+    "location_name_en": "Halifax"
+   }
+  },
+  {
+   "id": "CAPHL",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -63.590651,
+     44.647401
+    ]
+   },
+   "properties": {
+    "location_id": "CAPHL",
+    "location_name_en": "Halifax Downtown"
+   }
+  },
+  {
+   "id": "CASWE",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -64.4952777777778,
+     45.0775
+    ]
+   },
+   "properties": {
+    "location_id": "CASWE",
+    "location_name_en": "Kentville"
+   }
+  },
+  {
+   "id": "ABFQA",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -66.9365972,
+     52.9605694
+    ]
+   },
+   "properties": {
+    "location_id": "ABFQA",
+    "location_name_en": "Labrador City"
+   }
+  },
+  {
+   "id": "CATHI",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -63.467261,
+     44.71338
+    ]
+   },
+   "properties": {
+    "location_id": "CATHI",
+    "location_name_en": "Lake Major"
+   }
+  },
+  {
+   "id": "DBEDJ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -65.4666999,
+     47.0041999
+    ]
+   },
+   "properties": {
+    "location_id": "DBEDJ",
+    "location_name_en": "Miramichi"
+   }
+  },
+  {
+   "id": "DADHJ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -64.803056,
+     46.115833
+    ]
+   },
+   "properties": {
+    "location_id": "DADHJ",
+    "location_name_en": "Moncton"
+   }
+  },
+  {
+   "id": "CBDPK",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -62.7091666666667,
+     45.6758333333333
+    ]
+   },
+   "properties": {
+    "location_id": "CBDPK",
+    "location_name_en": "Pictou"
+   }
+  },
+  {
+   "id": "CBELL",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -61.356111,
+     45.6161111
+    ]
+   },
+   "properties": {
+    "location_id": "CBELL",
+    "location_name_en": "Port Hawkesbury"
+   }
+  },
+  {
+   "id": "DAEGW",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -66.0388888888889,
+     45.2591666666667
+    ]
+   },
+   "properties": {
+    "location_id": "DAEGW",
+    "location_name_en": "Saint John"
+   }
+  },
+  {
+   "id": "DAEBC",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -67.058373,
+     45.079907
+    ]
+   },
+   "properties": {
+    "location_id": "DAEBC",
+    "location_name_en": "St. Andrews"
+   }
+  },
+  {
+   "id": "ABEFS",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -52.7252777777778,
+     47.5658333333333
+    ]
+   },
+   "properties": {
+    "location_id": "ABEFS",
+    "location_name_en": "St. John's"
+   }
+  },
+  {
+   "id": "BAEMV",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -62.5833333333333,
+     46.4166666666667
+    ]
+   },
+   "properties": {
+    "location_id": "BAEMV",
+    "location_name_en": "St. Peters Bay"
+   }
+  },
+  {
+   "id": "BADSZ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -64,
+     46.45
+    ]
+   },
+   "properties": {
+    "location_id": "BADSZ",
+    "location_name_en": "Summerside (Wellington)"
+   }
+  },
+  {
+   "id": "CBLGX",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -60.1952777777778,
+     46.1380555555556
+    ]
+   },
+   "properties": {
+    "location_id": "CBLGX",
+    "location_name_en": "Sydney"
+   }
+  },
+  {
+   "id": "EGLTT",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -75.65,
+     45.4833333333333
+    ]
+   },
+   "properties": {
+    "location_id": "EGLTT",
+    "location_name_en": "Gatineau"
+   }
+  },
+  {
+   "id": "EHHUN",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -73.65,
+     45.5166666666667
+    ]
+   },
+   "properties": {
+    "location_id": "EHHUN",
+    "location_name_en": "Montréal"
+   }
+  },
+  {
+   "id": "EHTWR",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -71.2166666666667,
+     46.8166666666667
+    ]
+   },
+   "properties": {
+    "location_id": "EHTWR",
+    "location_name_en": "Quebec"
+   }
+  },
+  {
+   "id": "FAFFD",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.6769699,
+     44.37124
+    ]
+   },
+   "properties": {
+    "location_id": "FAFFD",
+    "location_name_en": "Barrie"
+   }
+  },
+  {
+   "id": "FEVJS",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -77.3697222,
+     44.2566666
+    ]
+   },
+   "properties": {
+    "location_id": "FEVJS",
+    "location_name_en": "Belleville"
+   }
+  },
+  {
+   "id": "FALIF",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.7608333333333,
+     43.6883333333333
+    ]
+   },
+   "properties": {
+    "location_id": "FALIF",
+    "location_name_en": "Brampton"
+   }
+  },
+  {
+   "id": "FALJI",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -80.25749,
+     43.1569444
+    ]
+   },
+   "properties": {
+    "location_id": "FALJI",
+    "location_name_en": "Brantford"
+   }
+  },
+  {
+   "id": "FAMXK",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.8141666666667,
+     43.37
+    ]
+   },
+   "properties": {
+    "location_id": "FAMXK",
+    "location_name_en": "Burlington"
+   }
+  },
+  {
+   "id": "FEUTC",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -82.12876,
+     42.43396
+    ]
+   },
+   "properties": {
+    "location_id": "FEUTC",
+    "location_name_en": "Chatham"
+   }
+  },
+  {
+   "id": "FCCOT",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -74.7263889,
+     45.0263889
+    ]
+   },
+   "properties": {
+    "location_id": "FCCOT",
+    "location_name_en": "Cornwall"
+   }
+  },
+  {
+   "id": "FAZKI",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -78.8927778,
+     45.2447222
+    ]
+   },
+   "properties": {
+    "location_id": "FAZKI",
+    "location_name_en": "Dorset"
+   }
+  },
+  {
+   "id": "FAYJG",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -81.7563889,
+     43.3025
+    ]
+   },
+   "properties": {
+    "location_id": "FAYJG",
+    "location_name_en": "Grand Bend"
+   }
+  },
+  {
+   "id": "FBKKK",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -80.22899,
+     43.53571
+    ]
+   },
+   "properties": {
+    "location_id": "FBKKK",
+    "location_name_en": "Guelph"
+   }
+  },
+  {
+   "id": "FEVNS",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.935,
+     43.242778
+    ]
+   },
+   "properties": {
+    "location_id": "FEVNS",
+    "location_name_en": "Hamilton"
+   }
+  },
+  {
+   "id": "FBLJL",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.8418,
+     43.24504
+    ]
+   },
+   "properties": {
+    "location_id": "FBLJL",
+    "location_name_en": "Hamilton Downtown"
+   }
+  },
+  {
+   "id": "FBLKS",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.82235,
+     43.23039
+    ]
+   },
+   "properties": {
+    "location_id": "FBLKS",
+    "location_name_en": "Hamilton Mountain"
+   }
+  },
+  {
+   "id": "FDCHU",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.9027778,
+     43.2644444
+    ]
+   },
+   "properties": {
+    "location_id": "FDCHU",
+    "location_name_en": "Hamilton West"
+   }
+  },
+  {
+   "id": "FEVJR",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -76.4163888,
+     44.3066666
+    ]
+   },
+   "properties": {
+    "location_id": "FEVJR",
+    "location_name_en": "Kingston"
+   }
+  },
+  {
+   "id": "FEBWC",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -80.4727778,
+     43.4186111
+    ]
+   },
+   "properties": {
+    "location_id": "FEBWC",
+    "location_name_en": "Kitchener"
+   }
+  },
+  {
+   "id": "FCAEN",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -81.2325,
+     42.9674999
+    ]
+   },
+   "properties": {
+    "location_id": "FCAEN",
+    "location_name_en": "London"
+   }
+  },
+  {
+   "id": "FDGEM",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.9177778,
+     43.5055556
+    ]
+   },
+   "properties": {
+    "location_id": "FDGEM",
+    "location_name_en": "Milton"
+   }
+  },
+  {
+   "id": "FEAKO",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.6572222222222,
+     43.5855555555556
+    ]
+   },
+   "properties": {
+    "location_id": "FEAKO",
+    "location_name_en": "Mississauga"
+   }
+  },
+  {
+   "id": "FDGED",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.4583333333333,
+     44.0580555555556
+    ]
+   },
+   "properties": {
+    "location_id": "FDGED",
+    "location_name_en": "Newmarket"
+   }
+  },
+  {
+   "id": "FCFUU",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.459167,
+     46.314444
+    ]
+   },
+   "properties": {
+    "location_id": "FCFUU",
+    "location_name_en": "North Bay"
+   }
+  },
+  {
+   "id": "FCGKZ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.7138888888889,
+     43.4563888888889
+    ]
+   },
+   "properties": {
+    "location_id": "FCGKZ",
+    "location_name_en": "Oakville"
+   }
+  },
+  {
+   "id": "FDMOP",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -78.8572222222222,
+     43.9005555555556
+    ]
+   },
+   "properties": {
+    "location_id": "FDMOP",
+    "location_name_en": "Oshawa"
+   }
+  },
+  {
+   "id": "FEVNT",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -75.6769444444444,
+     45.4344444444445
+    ]
+   },
+   "properties": {
+    "location_id": "FEVNT",
+    "location_name_en": "Ottawa"
+   }
+  },
+  {
+   "id": "FDSUS",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -80.0361111,
+     45.3538889
+    ]
+   },
+   "properties": {
+    "location_id": "FDSUS",
+    "location_name_en": "Parry Sound"
+   }
+  },
+  {
+   "id": "FDGEJ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -78.3333333,
+     44.3011111
+    ]
+   },
+   "properties": {
+    "location_id": "FDGEJ",
+    "location_name_en": "Peterborough"
+   }
+  },
+  {
+   "id": "FCIBD",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -81.2108334,
+     42.6663888
+    ]
+   },
+   "properties": {
+    "location_id": "FCIBD",
+    "location_name_en": "Port Stanley"
+   }
+  },
+  {
+   "id": "FEARV",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -82.3177777,
+     42.9813889
+    ]
+   },
+   "properties": {
+    "location_id": "FEARV",
+    "location_name_en": "Sarnia"
+   }
+  },
+  {
+   "id": "FDZCP",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.3469444,
+     46.5588888
+    ]
+   },
+   "properties": {
+    "location_id": "FDZCP",
+    "location_name_en": "Sault Ste. Marie"
+   }
+  },
+  {
+   "id": "FDJFN",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.2533,
+     43.16544
+    ]
+   },
+   "properties": {
+    "location_id": "FDJFN",
+    "location_name_en": "St. Catharines"
+   }
+  },
+  {
+   "id": "FCTOV",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -80.9775,
+     46.5011111
+    ]
+   },
+   "properties": {
+    "location_id": "FCTOV",
+    "location_name_en": "Sudbury"
+   }
+  },
+  {
+   "id": "FCWFX",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -89.2677778,
+     48.4013889
+    ]
+   },
+   "properties": {
+    "location_id": "FCWFX",
+    "location_name_en": "Thunder Bay"
+   }
+  },
+  {
+   "id": "FCWOV",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -81.5444444,
+     44.2669444
+    ]
+   },
+   "properties": {
+    "location_id": "FCWOV",
+    "location_name_en": "Tiverton"
+   }
+  },
+  {
+   "id": "FEUZB",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.3733333333333,
+     43.7416666666667
+    ]
+   },
+   "properties": {
+    "location_id": "FEUZB",
+    "location_name_en": "Toronto"
+   }
+  },
+  {
+   "id": "FCWYG",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.3969444,
+     43.6758333
+    ]
+   },
+   "properties": {
+    "location_id": "FCWYG",
+    "location_name_en": "Toronto Downtown"
+   }
+  },
+  {
+   "id": "FDQBU",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.2308334,
+     43.7558333
+    ]
+   },
+   "properties": {
+    "location_id": "FDQBU",
+    "location_name_en": "Toronto East"
+   }
+  },
+  {
+   "id": "FDQBX",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.41026,
+     43.76205
+    ]
+   },
+   "properties": {
+    "location_id": "FDQBX",
+    "location_name_en": "Toronto North"
+   }
+  },
+  {
+   "id": "FCKTB",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.56589,
+     43.71823
+    ]
+   },
+   "properties": {
+    "location_id": "FCKTB",
+    "location_name_en": "Toronto West"
+   }
+  },
+  {
+   "id": "FDEGT",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -82.9936111111111,
+     42.3022222222222
+    ]
+   },
+   "properties": {
+    "location_id": "FDEGT",
+    "location_name_en": "Windsor"
+   }
+  },
+  {
+   "id": "FDATE",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -82.99182,
+     42.3081
+    ]
+   },
+   "properties": {
+    "location_id": "FDATE",
+    "location_name_en": "Windsor Downtown"
+   }
+  },
+  {
+   "id": "FCNJT",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -83.0594444,
+     42.2830556
+    ]
+   },
+   "properties": {
+    "location_id": "FCNJT",
+    "location_name_en": "Windsor West"
+   }
+  },
+  {
+   "id": "IAQFR",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -114.0141667,
+     51.2922222
+    ]
+   },
+   "properties": {
+    "location_id": "IAQFR",
+    "location_name_en": "Airdrie"
+   }
+  },
+  {
+   "id": "OATSD",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -94.058333,
+     61.108333
+    ]
+   },
+   "properties": {
+    "location_id": "OATSD",
+    "location_name_en": "Arviat"
+   }
+  },
+  {
+   "id": "GADMZ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -99.9522222222222,
+     49.8469444444444
+    ]
+   },
+   "properties": {
+    "location_id": "GADMZ",
+    "location_name_en": "Brandon"
+   }
+  },
+  {
+   "id": "IAIDN",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -111.895,
+     50.567222
+    ]
+   },
+   "properties": {
+    "location_id": "IAIDN",
+    "location_name_en": "Brooks"
+   }
+  },
+  {
+   "id": "HASIZ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -108.5243083,
+     55.8769833
+    ]
+   },
+   "properties": {
+    "location_id": "HASIZ",
+    "location_name_en": "Buffalo Narrows"
+   }
+  },
+  {
+   "id": "IAKID",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -114.0575,
+     51.0458333333333
+    ]
+   },
+   "properties": {
+    "location_id": "IAKID",
+    "location_name_en": "Calgary"
+   }
+  },
+  {
+   "id": "IAEFD",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -110.166667,
+     54.45
+    ]
+   },
+   "properties": {
+    "location_id": "IAEFD",
+    "location_name_en": "Cold Lake"
+   }
+  },
+  {
+   "id": "IABOA",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -114.9808333,
+     53.2241666
+    ]
+   },
+   "properties": {
+    "location_id": "IABOA",
+    "location_name_en": "Drayton Valley"
+   }
+  },
+  {
+   "id": "IACMP",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -113.490277777778,
+     53.5344444444444
+    ]
+   },
+   "properties": {
+    "location_id": "IACMP",
+    "location_name_en": "Edmonton"
+   }
+  },
+  {
+   "id": "IACMW",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -116.4327778,
+     53.5836111
+    ]
+   },
+   "properties": {
+    "location_id": "IACMW",
+    "location_name_en": "Edson"
+   }
+  },
+  {
+   "id": "HAUQM",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -102.9859847,
+     49.1392833
+    ]
+   },
+   "properties": {
+    "location_id": "HAUQM",
+    "location_name_en": "Estevan"
+   }
+  },
+  {
+   "id": "GAILW",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -101.8641699,
+     54.768056
+    ]
+   },
+   "properties": {
+    "location_id": "GAILW",
+    "location_name_en": "Flin Flon"
+   }
+  },
+  {
+   "id": "IAFEW",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -111.158333333333,
+     58.7144444444444
+    ]
+   },
+   "properties": {
+    "location_id": "IAFEW",
+    "location_name_en": "Fort Chipewyan"
+   }
+  },
+  {
+   "id": "IAFFF",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -111.599722222222,
+     57.1811111111111
+    ]
+   },
+   "properties": {
+    "location_id": "IAFFF",
+    "location_name_en": "Fort McKay"
+   }
+  },
+  {
+   "id": "IAFFI",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -111.380277777778,
+     56.7263888888889
+    ]
+   },
+   "properties": {
+    "location_id": "IAFFI",
+    "location_name_en": "Fort McMurray"
+   }
+  },
+  {
+   "id": "IAFFM",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -113.217777777778,
+     53.7111111111111
+    ]
+   },
+   "properties": {
+    "location_id": "IAFFM",
+    "location_name_en": "Fort Saskatchewan"
+   }
+  },
+  {
+   "id": "LAILM",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -121.3527,
+     61.8609
+    ]
+   },
+   "properties": {
+    "location_id": "LAILM",
+    "location_name_en": "Fort Simpson"
+   }
+  },
+  {
+   "id": "LAILN",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -111.8829,
+     60.0053
+    ]
+   },
+   "properties": {
+    "location_id": "LAILN",
+    "location_name_en": "Fort Smith"
+   }
+  },
+  {
+   "id": "IAFYX",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -114.37,
+     53.3458334
+    ]
+   },
+   "properties": {
+    "location_id": "IAFYX",
+    "location_name_en": "Genesee"
+   }
+  },
+  {
+   "id": "IAHMM",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -118.796111111111,
+     55.1708333333333
+    ]
+   },
+   "properties": {
+    "location_id": "IAHMM",
+    "location_name_en": "Grande Prairie"
+   }
+  },
+  {
+   "id": "IAJWU",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -117.5627778,
+     53.4111111
+    ]
+   },
+   "properties": {
+    "location_id": "IAJWU",
+    "location_name_en": "Hinton"
+   }
+  },
+  {
+   "id": "LALNA",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -133.7297,
+     68.3609
+    ]
+   },
+   "properties": {
+    "location_id": "LALNA",
+    "location_name_en": "Inuvik"
+   }
+  },
+  {
+   "id": "OATRP",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -68.5166666,
+     63.75
+    ]
+   },
+   "properties": {
+    "location_id": "OATRP",
+    "location_name_en": "Iqaluit"
+   }
+  },
+  {
+   "id": "OAUDO",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -115.09333,
+     67.826667
+    ]
+   },
+   "properties": {
+    "location_id": "OAUDO",
+    "location_name_en": "Kugluktuk"
+   }
+  },
+  {
+   "id": "IACGW",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -112.7844444,
+     53.7591666
+    ]
+   },
+   "properties": {
+    "location_id": "IACGW",
+    "location_name_en": "Lamont County"
+   }
+  },
+  {
+   "id": "IADGP",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -112.841944444444,
+     49.6936111111111
+    ]
+   },
+   "properties": {
+    "location_id": "IADGP",
+    "location_name_en": "Lethbridge"
+   }
+  },
+  {
+   "id": "IAIUC",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -110.676666666667,
+     50.0408333333333
+    ]
+   },
+   "properties": {
+    "location_id": "IAIUC",
+    "location_name_en": "Medicine Hat"
+   }
+  },
+  {
+   "id": "LARCU",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -126.8316,
+     65.2811
+    ]
+   },
+   "properties": {
+    "location_id": "LARCU",
+    "location_name_en": "Norman Wells"
+   }
+  },
+  {
+   "id": "HAPNV",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -105.714722,
+     53.216111
+    ]
+   },
+   "properties": {
+    "location_id": "HAPNV",
+    "location_name_en": "Prince Albert"
+   }
+  },
+  {
+   "id": "IAEJS",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -113.810277777778,
+     52.2686111111111
+    ]
+   },
+   "properties": {
+    "location_id": "IAEJS",
+    "location_name_en": "Red Deer"
+   }
+  },
+  {
+   "id": "HAIMP",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -104.606666666667,
+     50.4547222222222
+    ]
+   },
+   "properties": {
+    "location_id": "HAIMP",
+    "location_name_en": "Regina"
+   }
+  },
+  {
+   "id": "HAHJJ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -106.686111111111,
+     52.1397222222222
+    ]
+   },
+   "properties": {
+    "location_id": "HAHJJ",
+    "location_name_en": "Saskatoon"
+   }
+  },
+  {
+   "id": "IAGHN",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -113.6202778,
+     53.6369444
+    ]
+   },
+   "properties": {
+    "location_id": "IAGHN",
+    "location_name_en": "St. Albert"
+   }
+  },
+  {
+   "id": "IACIQ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -113.1438889,
+     53.5522222
+    ]
+   },
+   "properties": {
+    "location_id": "IACIQ",
+    "location_name_en": "Strathcona County"
+   }
+  },
+  {
+   "id": "IAASX",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -113.3283333,
+     53.8297222
+    ]
+   },
+   "properties": {
+    "location_id": "IAASX",
+    "location_name_en": "Sturgeon County"
+   }
+  },
+  {
+   "id": "HAPKT",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -107.81689,
+     50.285833
+    ]
+   },
+   "properties": {
+    "location_id": "HAPKT",
+    "location_name_en": "Swift Current"
+   }
+  },
+  {
+   "id": "GBEIN",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -97.1463888888889,
+     49.8844444444444
+    ]
+   },
+   "properties": {
+    "location_id": "GBEIN",
+    "location_name_en": "Winnipeg"
+   }
+  },
+  {
+   "id": "IANHQ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -111.0788889,
+     55.6311111
+    ]
+   },
+   "properties": {
+    "location_id": "IANHQ",
+    "location_name_en": "Wood Buffalo - south"
+   }
+  },
+  {
+   "id": "LBAMG",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -114.37,
+     62.4536
+    ]
+   },
+   "properties": {
+    "location_id": "LBAMG",
+    "location_name_en": "Yellowknife"
+   }
+  },
+  {
+   "id": "JCAAC",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -117.666667,
+     49.324722
+    ]
+   },
+   "properties": {
+    "location_id": "JCAAC",
+    "location_name_en": "Castlegar"
+   }
+  },
+  {
+   "id": "JABNO",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.25,
+     49.0583333333333
+    ]
+   },
+   "properties": {
+    "location_id": "JABNO",
+    "location_name_en": "Central Fraser Valley"
+   }
+  },
+  {
+   "id": "JAFUV",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -119.483333333333,
+     49.8833333333333
+    ]
+   },
+   "properties": {
+    "location_id": "JAFUV",
+    "location_name_en": "Central Okanagan"
+   }
+  },
+  {
+   "id": "JAHJY",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -124.9833,
+     49.6833
+    ]
+   },
+   "properties": {
+    "location_id": "JAHJY",
+    "location_name_en": "Comox Valley"
+   }
+  },
+  {
+   "id": "JAIQY",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -115.7667,
+     49.5
+    ]
+   },
+   "properties": {
+    "location_id": "JAIQY",
+    "location_name_en": "Cranbrook"
+   }
+  },
+  {
+   "id": "JBBWA",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.7,
+     48.783333
+    ]
+   },
+   "properties": {
+    "location_id": "JBBWA",
+    "location_name_en": "Duncan"
+   }
+  },
+  {
+   "id": "JCVCC",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -121.941666666667,
+     49.175
+    ]
+   },
+   "properties": {
+    "location_id": "JCVCC",
+    "location_name_en": "Eastern Fraser Valley"
+   }
+  },
+  {
+   "id": "JAGPB",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -120.846667,
+     56.2525
+    ]
+   },
+   "properties": {
+    "location_id": "JAGPB",
+    "location_name_en": "Fort St. John"
+   }
+  },
+  {
+   "id": "JAFNW",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -120.327222222222,
+     50.6733333333333
+    ]
+   },
+   "properties": {
+    "location_id": "JAFNW",
+    "location_name_en": "Kamloops"
+   }
+  },
+  {
+   "id": "JCMDB",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -128.652222,
+     54.053333
+    ]
+   },
+   "properties": {
+    "location_id": "JCMDB",
+    "location_name_en": "Kitimat"
+   }
+  },
+  {
+   "id": "JBXHZ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.683333333333,
+     49.2333333333333
+    ]
+   },
+   "properties": {
+    "location_id": "JBXHZ",
+    "location_name_en": "Metro Vancouver - NE"
+   }
+  },
+  {
+   "id": "JBRIK",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.113889,
+     49.261111
+    ]
+   },
+   "properties": {
+    "location_id": "JBRIK",
+    "location_name_en": "Metro Vancouver - NW"
+   }
+  },
+  {
+   "id": "JAZBU",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.75,
+     49.1166666666667
+    ]
+   },
+   "properties": {
+    "location_id": "JAZBU",
+    "location_name_en": "Metro Vancouver - SE"
+   }
+  },
+  {
+   "id": "JBJFI",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.163333,
+     49.163333
+    ]
+   },
+   "properties": {
+    "location_id": "JBJFI",
+    "location_name_en": "Metro Vancouver - SW"
+   }
+  },
+  {
+   "id": "JAQAL",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.933333333333,
+     49.1666666666667
+    ]
+   },
+   "properties": {
+    "location_id": "JAQAL",
+    "location_name_en": "Nanaimo / Parksville"
+   }
+  },
+  {
+   "id": "JBOAP",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -119.266666666667,
+     50.2583333333333
+    ]
+   },
+   "properties": {
+    "location_id": "JBOAP",
+    "location_name_en": "North Okanagan"
+   }
+  },
+  {
+   "id": "JBLVS",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.75,
+     53.9166666666667
+    ]
+   },
+   "properties": {
+    "location_id": "JBLVS",
+    "location_name_en": "Prince George"
+   }
+  },
+  {
+   "id": "JBNTS",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.5,
+     53
+    ]
+   },
+   "properties": {
+    "location_id": "JBNTS",
+    "location_name_en": "Quesnel"
+   }
+  },
+  {
+   "id": "JBMQO",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -127.176111,
+     54.779167
+    ]
+   },
+   "properties": {
+    "location_id": "JBMQO",
+    "location_name_en": "Smithers"
+   }
+  },
+  {
+   "id": "JBHJG",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -119.45,
+     49.0333333333333
+    ]
+   },
+   "properties": {
+    "location_id": "JBHJG",
+    "location_name_en": "South Okanagan"
+   }
+  },
+  {
+   "id": "JBMPJ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -114.885833,
+     49.733333
+    ]
+   },
+   "properties": {
+    "location_id": "JBMPJ",
+    "location_name_en": "Sparwood"
+   }
+  },
+  {
+   "id": "JCVCJ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.133333,
+     49.75
+    ]
+   },
+   "properties": {
+    "location_id": "JCVCJ",
+    "location_name_en": "Squamish"
+   }
+  },
+  {
+   "id": "JBXCK",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -128.599722,
+     54.516389
+    ]
+   },
+   "properties": {
+    "location_id": "JBXCK",
+    "location_name_en": "Terrace"
+   }
+  },
+  {
+   "id": "JBOBQ",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.366666666667,
+     48.4333333333333
+    ]
+   },
+   "properties": {
+    "location_id": "JBOBQ",
+    "location_name_en": "Victoria / Saanich"
+   }
+  },
+  {
+   "id": "JCLMX",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.493333,
+     48.423611
+    ]
+   },
+   "properties": {
+    "location_id": "JCLMX",
+    "location_name_en": "WestShore"
+   }
+  },
+  {
+   "id": "JCJHI",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.966666666667,
+     50.1166666666667
+    ]
+   },
+   "properties": {
+    "location_id": "JCJHI",
+    "location_name_en": "Whistler"
+   }
+  },
+  {
+   "id": "KAHFT",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -135.0808333,
+     60.6961111
+    ]
+   },
+   "properties": {
+    "location_id": "KAHFT",
+    "location_name_en": "Whitehorse"
+   }
+  },
+  {
+   "id": "JBTMB",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.141666666667,
+     52.1416666666667
+    ]
+   },
+   "properties": {
+    "location_id": "JBTMB",
+    "location_name_en": "Williams Lake"
+   }
+  }
+ ],
+ "numberMatched": 134,
+ "numberReturned": 134,
+ "timeStamp": "2026-12-07T03:42:08.570869Z"
+}

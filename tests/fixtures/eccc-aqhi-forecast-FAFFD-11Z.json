@@ -1,0 +1,53 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "AQ_FCST-FAFFD-period-202612061100",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.6769699,
+     44.37124
+    ]
+   },
+   "properties": {
+    "id": "AQ_FCST-FAFFD-period-202612061100",
+    "aqhi_type": "AQHI-Forecast-Period",
+    "forecast_type": "original",
+    "location_name_en": "Barrie",
+    "location_name_fr": "Barrie",
+    "location_id": "FAFFD",
+    "publication_datetime": "2026-12-06T11:00:00Z",
+    "forecast_period": {
+     "period_1": {
+      "forecast_period_en": "Today",
+      "forecast_period_fr": "Aujourd'hui",
+      "aqhi": 2,
+      "aqhi_insmoke": null
+     },
+     "period_2": {
+      "forecast_period_en": "Tonight",
+      "forecast_period_fr": "Ce soir et cette nuit",
+      "aqhi": 2,
+      "aqhi_insmoke": null
+     },
+     "period_3": {
+      "forecast_period_en": "Tomorrow",
+      "forecast_period_fr": "Demain",
+      "aqhi": 2,
+      "aqhi_insmoke": null
+     },
+     "period_4": {
+      "forecast_period_en": "Tomorrow Night",
+      "forecast_period_fr": "Demain soir et nuit",
+      "aqhi": 2,
+      "aqhi_insmoke": null
+     }
+    }
+   }
+  }
+ ],
+ "numberMatched": 6,
+ "numberReturned": 1
+}
