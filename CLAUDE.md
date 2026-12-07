@@ -38,6 +38,9 @@ src/
 │   ├── statusHandler.ts
 │   ├── locationHandler.ts           # search_location
 │   ├── airQualityHandler.ts         # get_air_quality (+ CAMS pollen, Google pollen fallback)
+│   ├── aqhiSection.ts               # get_air_quality's ECCC AQHI section: Canada box → nearest community within 25 km (none → no
+│   │                                #   country lookup) → country `ca` (positive test) → observation + forecast concurrently; garnish,
+│   │                                #   never rejects, one warn per failure nobody logged; one ref'd 6 s wait, expiry → one info and no section
 │   ├── marineConditionsHandler.ts
 │   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level and buoy: three parts fetched
 │   │                                #   concurrently, never rejects; per-part failure line; coverage line only when all three read their lists and found nothing
