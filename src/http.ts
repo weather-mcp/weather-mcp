@@ -29,7 +29,9 @@ import { toolConfig } from './config/tools.js';
 import { parseHttpConfig } from './config/http.js';
 import { describeErrorForLogging, logger, redactUrlForLogging } from './utils/logger.js';
 import { analytics } from './analytics/index.js';
-import { SERVER_VERSION } from './server/weatherServer.js';
+import { SERVER_VERSION, attachArchiveTableStore } from './server/weatherServer.js';
+import { CacheConfig } from './config/cache.js';
+import { ArchiveTableStore, defaultArchiveTableDir } from './services/archiveTableStore.js';
 import { createHttpApp } from './server/httpApp.js';
 import { createTokenVerifier } from './server/tokenVerifier.js';
 import { discoverIssuer } from './server/oauthDiscovery.js';
@@ -128,6 +130,7 @@ async function main(): Promise<void> {
 
   // One store for every authenticated caller (the design's tenancy decision).
   const locationStore = new LocationStore();
+  if (CacheConfig.enabled && CacheConfig.diskEnabled) attachArchiveTableStore(new ArchiveTableStore(defaultArchiveTableDir()));
   const verifier = createTokenVerifier({ issuer: config.issuer, audience: config.publicUrl.href, getKey });
   const app = createHttpApp({ config, verifier, oauthMetadata: discovered.metadata, locationStore });
 

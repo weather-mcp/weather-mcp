@@ -15,7 +15,8 @@ import { CacheConfig } from './config/cache.js';
 import { toolConfig } from './config/tools.js';
 import { logger, LogLevel } from './utils/logger.js';
 import { analytics } from './analytics/index.js';
-import { createWeatherServer, SERVER_VERSION } from './server/weatherServer.js';
+import { createWeatherServer, attachArchiveTableStore, SERVER_VERSION } from './server/weatherServer.js';
+import { ArchiveTableStore, defaultArchiveTableDir } from './services/archiveTableStore.js';
 import { startLightningPrewarm, type LightningPrewarmHandle } from './server/lightningPrewarm.js';
 import { createShutdown, SHUTDOWN_DEADLINE_MS } from './server/shutdown.js';
 import { installProcessGuards } from './server/processGuards.js';
@@ -33,6 +34,8 @@ const ANALYTICS_SHUTDOWN_FLUSH_MS = SHUTDOWN_DEADLINE_MS / 2;
  * No configuration required
  */
 const locationStore = new LocationStore();
+
+if (CacheConfig.enabled && CacheConfig.diskEnabled) attachArchiveTableStore(new ArchiveTableStore(defaultArchiveTableDir()));
 
 const server = createWeatherServer({ locationStore });
 

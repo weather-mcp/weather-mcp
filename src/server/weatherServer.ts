@@ -34,6 +34,7 @@ import {
 import { PROMPT_NAMES, SERVER_INSTRUCTIONS, getPrompt, listPrompts, promptArgNames } from './prompts.js';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
+import type { ArchiveTableStore } from '../services/archiveTableStore.js';
 import { NominatimService, NOMINATIM_MIN_INTERVAL_MS } from '../services/nominatim.js';
 import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
@@ -124,6 +125,14 @@ const noaaService = new NOAAService({
  * No API key required - free for non-commercial use
  */
 const openMeteoService = new OpenMeteoService();
+
+/**
+ * Give the Open-Meteo service its on-disk archive table store. Called by the entries only
+ * (when caching and the disk cache are both enabled); the factory never attaches one.
+ */
+export function attachArchiveTableStore(store: ArchiveTableStore): void {
+  openMeteoService.useArchiveTableStore(store);
+}
 
 // Both Nominatim clients — reverse lookup and geocoding — draw on this one budget.
 // The budget is per process; see nominatim.ts.

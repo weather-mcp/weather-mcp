@@ -209,6 +209,7 @@ const EXAMPLES = [
   },
   {
     file: 'examples/historical-climate.md',
+    scratchHome: true, // chicago-normals writes the archive disk cache; never the real ~/.weather-mcp
     calls: [
       {
         id: 'berlin-1945',
