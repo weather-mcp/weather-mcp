@@ -6,6 +6,8 @@
 import { ApiConstants, FormatConstants } from '../config/displayThresholds.js';
 import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
 import { CallerInputError } from '../errors/ApiError.js';
+import type { UnitPreferences } from '../config/units.js';
+import { AGRI_BASE_MAX_C, AGRI_BASE_MIN_C, CROPS, fahrenheitToCelsius, type Crop } from './agriculture.js';
 
 /**
  * Allowed `source` values, one tuple per tool. Each tuple is read by the
@@ -480,6 +482,75 @@ export function validateHistoricalWeatherParams(args: unknown, now: Date = new D
 
   if (limit !== undefined) {
     result.limit = validatePositiveInteger(limit, 'limit', 1, FormatConstants.maxHistoricalLimit);
+  }
+
+  return result;
+}
+
+const MS_PER_DAY = 86_400_000;
+/** start_date may reach back this many UTC days from today (one season, A1). */
+const AGRI_START_DATE_DAYS_BACK = 366;
+
+/**
+ * Validate get_agricultural_weather's `crop`, `base_temperature` and `start_date`.
+ * Absent (undefined) stays absent. Nothing is coerced: a numeric string is refused.
+ * - crop: one of CROPS, exact match.
+ * - base_temperature: a finite number in the caller's unit (F when prefs.temperature is F,
+ *   else C), converted to C, then AGRI_BASE_MIN_C..AGRI_BASE_MAX_C inclusive. Both ends
+ *   convert exactly ((104 - 32) / 1.8 === 40, (-4 - 32) / 1.8 === -20), so no epsilon.
+ * - start_date: a calendar date within [utcToday - 366, utcToday + 1] from `now` (A1).
+ * @throws {CallerInputError} For a refused crop, base_temperature or start_date value
+ * @throws {Error} For a non-string start_date (validateDateString)
+ */
+export function validateAgriculturalWeatherParams(
+  args: unknown,
+  prefs: UnitPreferences,
+  now: Date
+): { crop?: Crop; baseTemperatureC?: number; startDate?: string } {
+  const record: Record<string, unknown> =
+    typeof args === 'object' && args !== null ? (args as Record<string, unknown>) : {};
+  const result: { crop?: Crop; baseTemperatureC?: number; startDate?: string } = {};
+
+  const crop = record.crop;
+  if (crop !== undefined) {
+    const match = CROPS.find(candidate => candidate === crop);
+    if (match === undefined) {
+      throw new CallerInputError(
+        `Invalid crop "${quoteCallerValueByKind(crop)}". Valid crops: ${CROPS.join(', ')}.`
+      );
+    }
+    result.crop = match;
+  }
+
+  const base = record.base_temperature;
+  if (base !== undefined) {
+    const fahrenheit = prefs.temperature === 'F';
+    const baseC = typeof base === 'number' && Number.isFinite(base)
+      ? (fahrenheit ? fahrenheitToCelsius(base) : base)
+      : undefined;
+    if (baseC === undefined || baseC < AGRI_BASE_MIN_C || baseC > AGRI_BASE_MAX_C) {
+      const range = fahrenheit ? '-4 to 104 \u00b0F' : '-20 to 40 \u00b0C';
+      throw new CallerInputError(
+        `Invalid base_temperature "${quoteCallerValueByKind(base)}". Must be a number from ${range}.`
+      );
+    }
+    result.baseTemperatureC = baseC;
+  }
+
+  const startValue = record.start_date;
+  if (startValue !== undefined) {
+    const startDate = validateDateString(startValue, 'start_date');
+    const startMs = utcDayMs(startDate) as number;
+    const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    if (startMs > todayMs + MS_PER_DAY) {
+      throw new CallerInputError(`Invalid start_date: "${quoteCallerValue(startDate)}" is in the future.`);
+    }
+    if (startMs < todayMs - AGRI_START_DATE_DAYS_BACK * MS_PER_DAY) {
+      throw new CallerInputError(
+        `Invalid start_date: "${quoteCallerValue(startDate)}" is more than 366 days ago (one season).`
+      );
+    }
+    result.startDate = startDate;
   }
 
   return result;
