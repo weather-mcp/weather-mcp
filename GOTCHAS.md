@@ -9447,6 +9447,31 @@ candidate from codex (plan review): the lookup-failure flag reaches only the ren
 failed lookup inside the box now says coverage could not be confirmed. The rule stands for the next fallback.
 Lint candidate: no. Related: [G53], [G226], [G19], [G46].
 
+## G230 — An ACIS station list is not a US list; its only country signal is `state`, and Mexico's is whitespace
+
+**Trigger:** code that picks an RCC ACIS station (`/StnMeta`, `/MultiStnData`) near a border, or that treats an ACIS
+answer as "a US station" because the point passed `isInUS`.
+
+**Rule:** decide a station's country from its ACIS `state` field, requested explicitly in `meta`: a US state, DC or
+territory postal code is US; anything else (a Canadian province, or the blank Mexican value) is not. Trim before you
+compare. Do not use the GHCN id prefix: not every station lists one. Filter on the *station's* country, not only the
+point's: a point gate cannot fix a US point that is handed a foreign station.
+
+**Why:** ACIS serves Environment Canada and Mexican GHCN stations beside US ones. Without a station filter, Detroit
+(us) took its records from WINDSOR RIVERSIDE, ON, and Fort Erie (ca) from BUFFALO NIAGARA INTL, NY. Mexican stations
+carry `state: '  '` (two spaces), not `''` and not a missing key, so an exact `=== ''` test misses them.
+
+**Verify:** live `/StnMeta` with `meta` including `state` over a 0.25° box at Detroit, Fort Erie and Tijuana; every
+station carries the key, Tijuana's `MXN…` stations read two spaces.
+
+**Evidence:** 2026-12-06, us-normals-country-gate T2 (`34450e23`): live probe of six boxes (Detroit MI/ON, Fort Erie
+NY/ON, Tijuana CA/blank, San Juan PR, Honolulu HI, Anchorage AK); fixtures `tests/fixtures/acis-stnmeta-*-state.json`.
+Roadmap row 212.
+
+**Status:** active. `findRecordsStation` applies it (`US_STATION_STATE_CODES`, `src/services/acis.ts`); the ACIS normals
+and observed-days station searches are point-gated by `isUsStationPoint` instead and do not read `state`.
+Lint candidate: no. Related: [G48], [G53].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

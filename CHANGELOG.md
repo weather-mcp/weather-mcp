@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.20] - 2026-12-07
+
+`include_normals` adds climate normals and the date's record high and low to a forecast or current conditions. For the normals, the server looked for a nearby US weather station whenever a point fell inside rough boxes drawn around the United States. Those boxes also hold Toronto, Windsor and Vancouver, so a Canadian city could get a US station's normal from across the border or a lake. The records had the mirror fault: Detroit showed the records of Windsor, Ontario. A place you name now keeps to its own country. The normals for such a place will read differently after the upgrade.
+
+### Changed
+
+- **A Canadian place near the border no longer gets US climate normals and records.** `include_normals` on `get_forecast` and `get_current_conditions` takes US normals from the nearest US weather station. That search used rough boxes drawn around the United States, and those boxes also hold Toronto, Windsor and Vancouver. Windsor read Detroit's station normals, and with an `NCEI_API_TOKEN` Toronto read a New York station's normal from across Lake Ontario. A place given by name (a `city_name` or a saved location) that resolves to another country now gets the Open-Meteo normals, as other places outside the US do. The record high and low now come from a station in the place's own country: Detroit had shown the records of Windsor, Ontario, and Fort Erie, Ontario had shown Buffalo's. A place given by coordinates alone behaves as before.
+
 ## [1.69.19] - 2026-12-06
 
 `get_alerts` and `get_weather_summary` ask OpenStreetMap which country a point is in. When that lookup was down, a point in southern Canada fell back to the rough US boxes and went to NOAA. The National Weather Service answered that the point is outside its alert area, and the answer stopped there, even when a Google Weather key was configured to cover such places. Now that key is asked, and the answer says why.
@@ -3565,7 +3573,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.20...HEAD
+[1.69.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...v1.69.20
 [1.69.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.18...v1.69.19
 [1.69.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...v1.69.18
 [1.69.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...v1.69.17

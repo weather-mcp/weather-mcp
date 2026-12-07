@@ -30,6 +30,7 @@ import {
 import { MIN_RETRY_ATTEMPT_MS, remainingToolBudgetMs } from './toolBudget.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from './logger.js';
 import { isInUS } from './geography.js';
+import { isUsStationPoint } from './nwsJurisdiction.js';
 import { DataNotFoundError } from '../errors/ApiError.js';
 import { MONTH_NAMES } from './records.js';
 /**
@@ -401,6 +402,8 @@ export function formatNormals(
  *   temperatures exist (the METAR path).
  * @param acisService - RCC ACIS service (optional), passed through to
  *   `getClimateNormals`; omitted, the cascade is NCEI then Open-Meteo
+ * @param countryCode - the resolved country, or undefined for raw coordinates;
+ *   passed through to `getClimateNormals`
  * @returns The section markdown, ready to append to the handler's output
  */
 export async function renderNormalsSection(
@@ -412,7 +415,8 @@ export async function renderNormalsSection(
   day: number,
   currentTemps: { high?: number; low?: number },
   prefs: UnitPreferences = IMPERIAL_PREFERENCES,
-  acisService?: AcisService
+  acisService?: AcisService,
+  countryCode?: string
 ): Promise<string> {
   // Declared outside the try so the catch can read it. A rejected NCEI token is
   // the one garnish failure that must reach the user (a configured key is silent
@@ -427,7 +431,8 @@ export async function renderNormalsSection(
       month,
       day,
       outcome,
-      acisService
+      acisService,
+      countryCode
     );
 
     const section = formatNormals(normals, currentTemps, prefs);
@@ -543,8 +548,10 @@ async function getAcisNormals(
  * Get climate normals from the first source that answers.
  *
  * Strategy:
- * 1. If location is in US and NCEI token available, try NCEI first
- * 2. If location is in US and an ACIS service is passed, try RCC ACIS station
+ * 1. If the point may take US station data (`isUsStationPoint`: the `isInUS` box
+ *    and a resolved country NWS serves, or none) and an NCEI token is
+ *    available, try NCEI first
+ * 2. If the same predicate holds and an ACIS service is passed, try RCC ACIS station
  *    normals (skipped when the tool budget left is at most
  *    `ACIS_NORMALS_MIN_BUDGET_MS`)
  * 3. Fall back to Open-Meteo computed normals (always works)
@@ -560,6 +567,8 @@ async function getAcisNormals(
  * @param day - Day of month (1-31)
  * @param outcome - Optional out-parameter; `nceiTokenRejected` is set when NCEI refused the token
  * @param acisService - RCC ACIS service (optional); omitted, the ACIS step never runs
+ * @param countryCode - the resolved country, or undefined for raw coordinates; a
+ *   country NWS does not serve skips the NCEI and ACIS steps
  * @returns Climate normals with source indication
  */
 export async function getClimateNormals(
@@ -570,10 +579,15 @@ export async function getClimateNormals(
   month: number,
   day: number,
   outcome?: { nceiTokenRejected?: boolean },
-  acisService?: AcisService
+  acisService?: AcisService,
+  countryCode?: string
 ): Promise<ClimateNormals> {
-  // Try NCEI if available and location is in US
-  if (nceiService && nceiService.isAvailable() && isInUS(latitude, longitude)) {
+  // The US station sources (NCEI, ACIS) need the box and a resolved country NWS
+  // serves, or none: a place resolved to Canada inside the box is not given a US station.
+  const usStationPoint = isUsStationPoint(latitude, longitude, countryCode);
+
+  // Try NCEI if available and the point may take US station data
+  if (nceiService && nceiService.isAvailable() && usStationPoint) {
     try {
       logger.info('Attempting to fetch climate normals from NCEI', {
         ...redactCoordinatesForLogging(latitude, longitude),
@@ -621,7 +635,7 @@ export async function getClimateNormals(
   // left could not cover both ACIS requests and still leave Open-Meteo and the
   // records request a full attempt each.
   let acisRan = false;
-  if (acisService && isInUS(latitude, longitude)) {
+  if (acisService && usStationPoint) {
     const remaining = remainingToolBudgetMs();
     if (remaining !== undefined && remaining <= ACIS_NORMALS_MIN_BUDGET_MS) {
       logger.info('Skipping ACIS climate normals; too little tool budget left', {
@@ -655,7 +669,9 @@ export async function getClimateNormals(
     day,
     reason: acisRan
       ? 'ACIS fallback'
-      : nceiService && nceiService.isAvailable()
+      : isInUS(latitude, longitude) && !usStationPoint
+        ? 'Resolved country outside US'
+        : nceiService && nceiService.isAvailable()
         ? 'NCEI fallback'
         : !isInUS(latitude, longitude)
           ? 'Location outside US'

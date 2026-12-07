@@ -39,6 +39,7 @@ import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { sharedPull } from '../utils/sharedPull.js';
+import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import {
   ACIS_NORMALS_ELEMS,
   ACIS_NORMALS_PROBE_DATE,
@@ -67,6 +68,58 @@ export interface AcisServiceConfig {
 const ELEMS = 'maxt,mint';
 /** Station metadata fields requested from `/StnMeta`. */
 const META_FIELDS = 'name,sids,ll,valid_daterange';
+/**
+ * The same fields plus `state`, requested only when the point's country is known, so the
+ * no-country request body stays exactly `META_FIELDS`.
+ */
+const META_FIELDS_WITH_STATE = 'name,sids,ll,valid_daterange,state';
+
+/**
+ * ACIS `state` values that mark a station as in the US: the 50 state postal codes, `DC`, and
+ * the territories `PR`, `VI`, `GU`, `AS`, `MP`.
+ *
+ * Live `/StnMeta` probe 2026-12-06 (`meta: name,sids,ll,valid_daterange,state`, 0.25° boxes):
+ * Detroit MI and ON; Fort Erie NY and ON; Tijuana CA and `'  '` (two spaces) on the Mexican
+ * `MXN…` stations; San Juan PR; Honolulu HI; Anchorage AK. Every station in the six boxes carried
+ * the key. A Canadian province code is not in this set; a blank Mexican `state` trims to `''`,
+ * which is not in it either.
+ */
+const US_STATION_STATE_CODES: ReadonlySet<string> = new Set([
+  'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',
+  'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD',
+  'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ',
+  'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC',
+  'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY',
+  'DC', 'PR', 'VI', 'GU', 'AS', 'MP'
+]);
+
+/** The records-station country class of a point: US stations, non-US stations, or no filter. */
+type RecordsCountryClass = 'us' | 'other';
+
+/**
+ * The records-station country class for a resolved country code, trimmed first. A non-string, empty
+ * or whitespace-only code is no country (`undefined`: today's unfiltered pick); a code NWS serves is
+ * `'us'`; any other known code is `'other'`. Pure.
+ */
+function recordsCountryClass(countryCode: string | undefined): RecordsCountryClass | undefined {
+  const code = typeof countryCode === 'string' ? countryCode.trim().toLowerCase() : '';
+  if (code.length === 0) {
+    return undefined;
+  }
+  return isNwsCountryCode(code) ? 'us' : 'other';
+}
+
+/**
+ * True when a `/StnMeta` entry is eligible for the class. A station with no string `state` is
+ * eligible for neither class; a blank `state` is readable and counts as not in the US.
+ */
+function stationMatchesCountryClass(station: unknown, cls: RecordsCountryClass): boolean {
+  if (!isRecord(station) || typeof station.state !== 'string') {
+    return false;
+  }
+  const inUs = US_STATION_STATE_CODES.has(station.state.trim().toUpperCase());
+  return cls === 'us' ? inUs : !inUs;
+}
 
 /** Initial station-search half-extent in degrees. */
 const STATION_SEARCH_DEGREES = 0.25;
@@ -160,17 +213,29 @@ export class AcisService {
    * station identifier. Widens the search bbox once if the initial extent
    * finds no stations.
    *
+   * When the point's country is known, only stations in the same country class are candidates:
+   * a country NWS serves keeps stations whose ACIS `state` is a US state, DC or territory code;
+   * any other country keeps the rest. A station with no readable `state` is then ineligible.
+   * No country keeps today's unfiltered pick, request body and cache key.
+   *
+   * @param countryCode - The resolved country code, or undefined for raw coordinates.
    * @throws {Error} If no station with a usable period of record is found.
    */
-  async findRecordsStation(latitude: number, longitude: number): Promise<AcisStation> {
+  async findRecordsStation(
+    latitude: number,
+    longitude: number,
+    countryCode?: string
+  ): Promise<AcisStation> {
     const redacted = redactCoordinatesForLogging(latitude, longitude);
+    const cls = recordsCountryClass(countryCode);
 
-    // Station identity barely changes; cache hard (30 days, per D4).
-    const cacheKey = Cache.generateKey(
-      'acis-station',
-      latitude.toFixed(2),
-      longitude.toFixed(2)
-    );
+    // Station identity barely changes; cache hard (30 days, per D4). The class is a fixed
+    // literal token (no `:`, never upstream text, G5), appended only when a country is known,
+    // so the no-country key is unchanged. The cached value is the pick for (point, class) and
+    // nothing in it is time-filtered, so caching after the filter is correct here (G6).
+    const cacheKey = cls === undefined
+      ? Cache.generateKey('acis-station', latitude.toFixed(2), longitude.toFixed(2))
+      : Cache.generateKey('acis-station', latitude.toFixed(2), longitude.toFixed(2), cls);
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey) as AcisStation | undefined;
       if (cached) {
@@ -185,7 +250,7 @@ export class AcisService {
       const response = await this.client.post<AcisStnMetaResponse>('/StnMeta', {
         bbox,
         elems: ELEMS,
-        meta: META_FIELDS
+        meta: cls === undefined ? META_FIELDS : META_FIELDS_WITH_STATE
       });
 
       // The body is `unknown` until narrowed: a 200 passes the interceptor untouched, so a
@@ -195,7 +260,10 @@ export class AcisService {
       if (meta !== undefined && meta !== null && !Array.isArray(meta)) {
         throw new Error('Malformed ACIS StnMeta response');
       }
-      const stations: unknown[] = meta ?? [];
+      const listed: unknown[] = meta ?? [];
+      const stations = cls === undefined
+        ? listed
+        : listed.filter(station => stationMatchesCountryClass(station, cls));
       if (stations.length === 0) {
         continue;
       }
@@ -205,7 +273,8 @@ export class AcisService {
         logger.info('Resolved ACIS records station', {
           ...redacted,
           station: best.id,
-          porStartYear: best.porStartYear
+          porStartYear: best.porStartYear,
+          ...(cls === undefined ? {} : { countryClass: cls })
         });
 
         if (CacheConfig.enabled) {

@@ -45,11 +45,13 @@ function fahrenheitToPref(fahrenheit: number, prefs: UnitPreferences): number | 
  * unavailable for any reason.
  *
  * @param acisService - The ACIS client.
- * @param latitude - Latitude (should already be gated to US by the caller).
+ * @param latitude - Latitude. The caller gates on the US box; the country, when known, picks the
+ *   station's country (design D2).
  * @param longitude - Longitude.
  * @param month - Month (1-12).
  * @param day - Day of month (1-31).
  * @param prefs - Unit preferences for temperature display (defaults to imperial).
+ * @param countryCode - The resolved country code, or undefined for raw coordinates (today's pick).
  * @returns The formatted records + attribution lines, or `undefined` on failure.
  */
 export async function getRecordsLine(
@@ -58,12 +60,13 @@ export async function getRecordsLine(
   longitude: number,
   month: number,
   day: number,
-  prefs: UnitPreferences = IMPERIAL_PREFERENCES
+  prefs: UnitPreferences = IMPERIAL_PREFERENCES,
+  countryCode?: string
 ): Promise<string | undefined> {
   const redacted = redactCoordinatesForLogging(latitude, longitude);
 
   try {
-    const station = await acisService.findRecordsStation(latitude, longitude);
+    const station = await acisService.findRecordsStation(latitude, longitude, countryCode);
     const records = await acisService.getDailyRecords(
       station.id,
       station.name,

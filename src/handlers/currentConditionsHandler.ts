@@ -252,7 +252,8 @@ export async function handleGetCurrentConditions(
         includeNormals,
         prefs,
         acisService,
-        droughtPromise
+        droughtPromise,
+        resolved.country_code
       );
     } else if (useNOAA) {
       try {
@@ -266,7 +267,8 @@ export async function handleGetCurrentConditions(
           includeNormals,
           prefs,
           acisService,
-          droughtPromise
+          droughtPromise,
+          resolved.country_code
         );
       } catch (error) {
         // The US bounding boxes overrun the border (Toronto, Vancouver, Windsor
@@ -305,7 +307,8 @@ export async function handleGetCurrentConditions(
             includeNormals,
             prefs,
             acisService,
-            droughtPromise
+            droughtPromise,
+            resolved.country_code
           ),
           productFailure ? NOAA_CURRENT_FAILURE_NOTE : NOAA_FALLBACK_NOTE
         );
@@ -320,7 +323,8 @@ export async function handleGetCurrentConditions(
         includeNormals,
         prefs,
         acisService,
-        droughtPromise
+        droughtPromise,
+        resolved.country_code
       );
     }
   } catch (error) {
@@ -552,7 +556,8 @@ async function formatNOAACurrentConditions(
   includeNormals: boolean,
   prefs: UnitPreferences,
   acisService?: AcisService,
-  droughtLine?: Promise<string>
+  droughtLine?: Promise<string>,
+  countryCode?: string
 ): Promise<string> {
   // One station-list fetch drives the freshness loop, the substitution note,
   // and the timezone — replacing the old getCurrentConditions wrapper call
@@ -1056,7 +1061,8 @@ async function formatNOAACurrentConditions(
       day,
       currentTemps,
       prefs,
-      acisService
+      acisService,
+      countryCode
     );
 
     // US temperature records: independent of the normals fetch above (D4/A5)
@@ -1064,7 +1070,7 @@ async function formatNOAACurrentConditions(
     let recordsLine: string | undefined;
     if (isInUS(latitude, longitude) && acisService) {
       try {
-        recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
+        recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs, countryCode);
       } catch {
         // getRecordsLine never throws, but stay defensive per D4 — records
         // must never fail the primary current-conditions response.
@@ -1249,7 +1255,8 @@ async function formatOpenMeteoCurrentConditions(
   includeNormals: boolean,
   prefs: UnitPreferences,
   acisService?: AcisService,
-  droughtLine?: Promise<string>
+  droughtLine?: Promise<string>,
+  countryCode?: string
 ): Promise<string> {
   const tempU = temperatureLabel(prefs);
   const windU = windSpeedLabel(prefs);
@@ -1421,7 +1428,8 @@ async function formatOpenMeteoCurrentConditions(
       day,
       currentTemps,
       prefs,
-      acisService
+      acisService,
+      countryCode
     );
 
     // US temperature records: independent of the normals fetch above (D4/A5)
@@ -1430,7 +1438,7 @@ async function formatOpenMeteoCurrentConditions(
     let recordsLine: string | undefined;
     if (isInUS(latitude, longitude) && acisService) {
       try {
-        recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
+        recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs, countryCode);
       } catch {
         // getRecordsLine never throws, but stay defensive per D4 — records
         // must never fail the primary current-conditions response.
@@ -1590,7 +1598,8 @@ async function formatMetarCurrentConditions(
   includeNormals: boolean,
   prefs: UnitPreferences,
   acisService?: AcisService,
-  droughtLine?: Promise<string>
+  droughtLine?: Promise<string>,
+  countryCode?: string
 ): Promise<string> {
   // Widen the search only as far as it has to go. Each tier is a superset of
   // the last, so a wider box can only find a nearer or fresher station; the
@@ -1845,7 +1854,8 @@ async function formatMetarCurrentConditions(
       day,
       {},
       prefs,
-      acisService
+      acisService,
+      countryCode
     );
 
     // US temperature records, independent of the normals fetch above — either
@@ -1853,7 +1863,7 @@ async function formatMetarCurrentConditions(
     let recordsLine: string | undefined;
     if (isInUS(latitude, longitude) && acisService) {
       try {
-        recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs);
+        recordsLine = await getRecordsLine(acisService, latitude, longitude, month, day, prefs, countryCode);
       } catch {
         // getRecordsLine never throws, but records must never fail the
         // primary response.

@@ -1,8 +1,9 @@
 import { isInUS } from './geography.js';
 
 /**
- * NWS alert-authority country codes, and the forecast-discussion office
- * candidate (pure; imports only `isInUS` from `geography.ts`).
+ * NWS alert-authority country codes, the forecast-discussion office candidate,
+ * and the US-station point predicate shared by the normals cascade and the
+ * observed station-days section (pure; imports only `isInUS` from `geography.ts`).
  *
  * The code sets have two consumers: the critical-alert banner (`resolveCriticalAlertBanner` in
  * `src/handlers/criticalAlertBanner.ts`) and `get_alerts`'s country router
@@ -72,6 +73,25 @@ export const NWS_CODE_PLUS_BOX: ReadonlySet<string> = new Set(['gu', 'mp', 'vi',
 /** Lower-cased code → true when NWS is the alert authority for that country code, with no geography. */
 export function isNwsCountryCode(code: string): boolean {
   return NWS_CODE_ALONE.has(code) || NWS_CODE_PLUS_BOX.has(code);
+}
+
+/**
+ * True when the point may be given a US station's data (RCC ACIS and NCEI
+ * normals, ACIS observed station days): inside the `isInUS` box, **and** a
+ * resolved country that NWS serves (`isNwsCountryCode`, any case) or none.
+ * The code is trimmed first; an empty or whitespace-only string counts as no country.
+ *
+ * Raw coordinates carry no country, so a border point such as Windsor, Ontario
+ * passes on the box alone: the deliberate residual (no reverse lookup). A place
+ * resolved to Canada inside the box does not pass.
+ */
+export function isUsStationPoint(
+  latitude: number,
+  longitude: number,
+  countryCode: string | undefined
+): boolean {
+  const code = typeof countryCode === 'string' ? countryCode.trim().toLowerCase() : '';
+  return isInUS(latitude, longitude) && (code.length === 0 || isNwsCountryCode(code));
 }
 
 /**
