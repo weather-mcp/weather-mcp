@@ -31,6 +31,18 @@ import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLogg
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import {
+  CLIMATE_TREND_DAILY_VARIABLES,
+  CLIMATE_TREND_FIRST_YEAR,
+  CLIMATE_TREND_MODEL,
+  CLIMATE_TREND_RATE_LIMIT_MESSAGE,
+  ClimateTrendShapeError,
+  ClimateTrendUnitError,
+  getClimateTrendTableCacheKey,
+  parseClimateTrendDaily,
+  roundCoordinate,
+  type AnnualClimateTable,
+} from '../utils/climateTrend.js';
+import {
   computeNormalsTable,
   getNormalsTableCacheKey,
   isCompleteNormalsResponse,
@@ -205,6 +217,9 @@ export class OpenMeteoService {
    * next caller to join.
    */
   private normalsTableInFlight = new Map<string, Promise<NormalsTable>>();
+
+  /** In-flight climate-trend table pulls, keyed by the table cache key; joined only through `sharedPull`. */
+  private climateTrendInFlight = new Map<string, Promise<AnnualClimateTable>>();
 
   constructor(config: OpenMeteoServiceConfig = {}) {
     const {
@@ -2447,6 +2462,104 @@ export class OpenMeteoService {
       this.logNormalsTableFailure(error);
       throw error;
     }
+  }
+
+  /**
+   * The ERA5 annual climate table for a location: one archive request for 1950-01-01 through the end
+   * of `lastYear`, parsed into complete-year rows before anything is cached. Contract: one attempt, no
+   * retry, and every failure propagates with a fixed message.
+   */
+  async getClimateTrendTable(
+    latitude: number,
+    longitude: number,
+    lastYear: number
+  ): Promise<AnnualClimateTable> {
+    validateLatitude(latitude);
+    validateLongitude(longitude);
+    const cacheKey = getClimateTrendTableCacheKey(latitude, longitude, lastYear);
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as AnnualClimateTable | undefined;
+      if (cached) {
+        logger.debug('Climate trend table cache hit', {
+          latitude: roundCoordinate(latitude),
+          longitude: roundCoordinate(longitude),
+        });
+        return cached;
+      }
+    }
+
+    return sharedPull(
+      this.climateTrendInFlight,
+      cacheKey,
+      () => this.fetchClimateTrendTable(latitude, longitude, lastYear, cacheKey),
+      () => {
+        const err = new ServiceUnavailableError('OpenMeteo', budgetTimeoutError());
+        this.logClimateTrendFailure(err);
+        throw err;
+      }
+    );
+  }
+
+  /** One archive request, parsed before it is cached. */
+  private async fetchClimateTrendTable(
+    latitude: number,
+    longitude: number,
+    lastYear: number,
+    cacheKey: string
+  ): Promise<AnnualClimateTable> {
+    const params: Record<string, string | number> = {
+      latitude: roundCoordinate(latitude),
+      longitude: roundCoordinate(longitude),
+      start_date: `${CLIMATE_TREND_FIRST_YEAR}-01-01`,
+      end_date: `${lastYear}-12-31`,
+      daily: CLIMATE_TREND_DAILY_VARIABLES.join(','),
+      models: CLIMATE_TREND_MODEL,
+      timezone: 'GMT',
+    };
+
+    try {
+      let body: unknown;
+      try {
+        body = await this.makeRequest<unknown>('/archive', params, 0);
+      } catch (error) {
+        if (error instanceof RateLimitError) {
+          // handleError already logged the one warn; this only swaps the user text.
+          const limited = new RateLimitError('OpenMeteo', CLIMATE_TREND_RATE_LIMIT_MESSAGE);
+          markLogged(limited);
+          throw limited;
+        }
+        throw error;
+      }
+
+      let table: AnnualClimateTable;
+      try {
+        table = parseClimateTrendDaily(body, lastYear);
+      } catch (error) {
+        if (error instanceof ClimateTrendUnitError) {
+          throw new DataNotFoundError('OpenMeteo', 'Climate trend data is not in the expected units');
+        }
+        if (error instanceof ClimateTrendShapeError) {
+          throw new DataNotFoundError('OpenMeteo', 'Climate trend data is not usable at this location');
+        }
+        throw error;
+      }
+
+      if (CacheConfig.enabled) {
+        const incomplete =
+          table.incompleteYears.temperature.length > 0 || table.incompleteYears.precipitation.length > 0;
+        const ttl = incomplete ? CacheConfig.ttl.recentHistorical : getHistoricalDataTTL(`${lastYear}-12-31`);
+        this.cache.set(cacheKey, table, ttl);
+      }
+      return table;
+    } catch (error) {
+      this.logClimateTrendFailure(error);
+      throw error;
+    }
+  }
+
+  /** The one log line for a failed climate-trend pull; also the spent-budget answer's. */
+  private logClimateTrendFailure(error: unknown): void {
+    logger.error('Failed to fetch climate trend table', undefined, { ...describeErrorForLogging(error) });
   }
 
   /** The one log line for a failed normals pull; also the spent-budget answer's (shared pull). */
