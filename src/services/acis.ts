@@ -97,15 +97,16 @@ const US_STATION_STATE_CODES: ReadonlySet<string> = new Set([
 type RecordsCountryClass = 'us' | 'other';
 
 /**
- * The records-station country class for a resolved country code. A non-string or empty code is
- * no country (`undefined`: today's unfiltered pick); a code NWS serves is `'us'`; any other known
- * code is `'other'`. Pure.
+ * The records-station country class for a resolved country code, trimmed first. A non-string, empty
+ * or whitespace-only code is no country (`undefined`: today's unfiltered pick); a code NWS serves is
+ * `'us'`; any other known code is `'other'`. Pure.
  */
 function recordsCountryClass(countryCode: string | undefined): RecordsCountryClass | undefined {
-  if (typeof countryCode !== 'string' || countryCode.length === 0) {
+  const code = typeof countryCode === 'string' ? countryCode.trim().toLowerCase() : '';
+  if (code.length === 0) {
     return undefined;
   }
-  return isNwsCountryCode(countryCode.toLowerCase()) ? 'us' : 'other';
+  return isNwsCountryCode(code) ? 'us' : 'other';
 }
 
 /**

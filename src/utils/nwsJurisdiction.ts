@@ -79,7 +79,7 @@ export function isNwsCountryCode(code: string): boolean {
  * True when the point may be given a US station's data (RCC ACIS and NCEI
  * normals, ACIS observed station days): inside the `isInUS` box, **and** a
  * resolved country that NWS serves (`isNwsCountryCode`, any case) or none.
- * An empty string counts as no country.
+ * The code is trimmed first; an empty or whitespace-only string counts as no country.
  *
  * Raw coordinates carry no country, so a border point such as Windsor, Ontario
  * passes on the box alone: the deliberate residual (no reverse lookup). A place
@@ -90,12 +90,8 @@ export function isUsStationPoint(
   longitude: number,
   countryCode: string | undefined
 ): boolean {
-  return (
-    isInUS(latitude, longitude) &&
-    (typeof countryCode !== 'string' ||
-      countryCode.length === 0 ||
-      isNwsCountryCode(countryCode.toLowerCase()))
-  );
+  const code = typeof countryCode === 'string' ? countryCode.trim().toLowerCase() : '';
+  return isInUS(latitude, longitude) && (code.length === 0 || isNwsCountryCode(code));
 }
 
 /**

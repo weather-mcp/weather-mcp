@@ -168,6 +168,21 @@ describe('AcisService.findRecordsStation — country class (D2)', () => {
     });
   });
 
+  describe('Detroit with a padded or blank code', () => {
+    beforeEach(() => stubAcis(DETROIT_META, []));
+
+    it("' US ' is trimmed: class us, DETROIT CITY AP", async () => {
+      expect(await pickName(service, DETROIT, ' US ')).toBe('DETROIT CITY AP');
+    });
+
+    it("'  ' is no country: today's pick, body without state, no-country key", async () => {
+      expect(await pickName(service, DETROIT, '  ')).toBe('WINDSOR RIVERSIDE');
+      expect(stnMetaBodies().map(b => b.meta)).toEqual(['name,sids,ll,valid_daterange']);
+      expect(await pickName(service, DETROIT, undefined)).toBe('WINDSOR RIVERSIDE');
+      expect(stnMetaBodies()).toHaveLength(1);
+    });
+  });
+
   describe('Fort Erie (live fixture: NY and ON stations)', () => {
     beforeEach(() => stubAcis(FORT_ERIE_META, []));
 
