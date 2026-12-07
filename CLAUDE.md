@@ -105,6 +105,8 @@ src/
 │   │                        #   If-Modified-Since revalidation, contact-bearing UA, 4-decimal coords
 │   ├── nifc.ts              # NIFC wildfire incidents (US)
 │   ├── coops.ts             # NOAA CO-OPS — tide and water-level station indexes, hi/lo predictions, latest water level;
+│   │                        #   the water-temperature index (`expand=sensors`, cached whole with a per-row sensor state, filtered at
+│   │                        #   selection) and the `water_temperature` `date=latest` product (own 2,000-row cap, no datum);
 │   │                        #   requests name a station id, never a coordinate; no retry; 403 is a throttle
 │   ├── ndbc.ts              # NOAA NDBC — the national latest_obs.txt buoy file, fetched whole; no retry
 │   ├── cpc.ts               # NOAA Climate Prediction Center — the ENSO diagnostic discussion page, raw HTML cached whole (parsed by utils/ensoStatus.ts); never retried; garnish
@@ -271,7 +273,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 6. **check_service_status** - Reachability check for NOAA and Open-Meteo — each probe reads its own HTTP status, so a rate limit, an error answer, an empty answer and no answer render apart, and a no-answer on both points at the local network first; names the upstreams it does not probe; cache performance metrics
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
 8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`; near a Canadian AQHI community (nearest within 25 km, country `ca`), an automatic `## Air Quality Health Index (Canada)` section between the primary index and UV: ECCC's observed AQHI and its public period forecast (Québec and parts of the North publish no observation and say so; an observation over 3 h or a forecast over 24 h old is stated as such; garnish, silent omit, 6 s section wait; not in the summary)
-9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions and water level (25 km), the nearest NDBC buoy (50 km), each part stating its own failure; worldwide, an automatic modelled section below it — sea surface temperature and the next 48 hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation; tide list omitted where the CO-OPS list renders; garnish, silent omit)
+9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions, water level and observed water temperature (25 km; the nearest station with an active sensor), the nearest NDBC buoy (50 km), each part stating its own failure; worldwide, an automatic modelled section below it — sea surface temperature and the next 48 hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation; tide list omitted where the CO-OPS list renders; garnish, silent omit)
 10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES and Himawari-9 satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan (Americas, eastern Pacific) or Himawari-9 clean infrared scan (East Asia, Australia, western Pacific) (a no-coverage note elsewhere), as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
 12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, ECCC hydrometric station readings in Canada (level and discharge, unbanded: ECCC publishes no flood thresholds), Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback
@@ -913,7 +915,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.70.0 — Production Ready ✅
-- **Test Coverage:** 13,106 tests, 100% pass rate
+- **Test Coverage:** 13,192 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

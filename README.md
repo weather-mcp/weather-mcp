@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-13%2C106%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-13%2C192%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 19 tools, zero API keys, zero signup, zero cost.**
@@ -58,7 +58,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 13,106 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 13,192 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 19 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -77,7 +77,7 @@ All 19 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 | `get_weather_summary` | One-call overview combining current conditions, forecast, and alerts (optionally air quality and lightning); a life-threatening NWS alert is surfaced once above the whole summary, not once per section | 🌍 Global |
 | `search_location` | Geocode place names to coordinates ("Paris" → 48.85, 2.35) | 🌍 Global |
 | `get_air_quality` | AQI (US/European scales), pollutants, UV index, health guidance; current pollen levels for European locations (or worldwide with an optional key); optional day-grouped forecast up to 7 days with per-day peak AQI and UV; in Canada, ECCC's official Air Quality Health Index (AQHI), observed and forecast, for the nearest community within 25 km | 🌍 Global |
-| `get_marine_conditions` | Wave height, swell, ocean currents, sea state on WMO Code Table 3700 (Douglas sea scale) with a severity marker and legend — includes Great Lakes and major US bays; forecast up to 16 days. Near US coasts and the Great Lakes, also the observed picture: tide predictions for the next 48 hours, the current water level and the nearest buoy observation (NOAA CO-OPS and NDBC; observed and preliminary, not for navigation). Worldwide, modelled tide windows and sea surface temperature (global ocean, Open-Meteo Marine; not for navigation) | 🌍 Global (observed tides, water levels and buoys: US coasts and Great Lakes; modelled tide windows and sea surface temperature: global ocean) |
+| `get_marine_conditions` | Wave height, swell, ocean currents, sea state on WMO Code Table 3700 (Douglas sea scale) with a severity marker and legend — includes Great Lakes and major US bays; forecast up to 16 days. Near US coasts and the Great Lakes, also the observed picture: tide predictions for the next 48 hours, the current water level, the observed water temperature and the nearest buoy observation (NOAA CO-OPS and NDBC; observed and preliminary, not for navigation). Worldwide, modelled tide windows and sea surface temperature (global ocean, Open-Meteo Marine; not for navigation) | 🌍 Global (observed tides, water levels and buoys: US coasts and Great Lakes; modelled tide windows and sea surface temperature: global ocean) |
 | `get_weather_imagery` | Precipitation radar (static or 2-hour animated loops) + GOES and Himawari-9 satellite imagery; `composite: true` returns a finished radar or satellite map as an image | 🌍 Global |
 | `get_lightning_activity` | Real-time strike detection with 4-level proximity safety assessment | 🌍 Global |
 | `get_river_conditions` | US: NWPS gauge levels, flood stages, streamflow, rise/fall trends, forecast series. Great Britain: Environment Agency observed river levels against each gauge's published typical range. Canada: ECCC hydrometric station levels and discharge, observed and unbanded. Elsewhere: GloFAS modeled discharge snapped to the nearest river channel, with ensemble forecast | 🌍 Global |
@@ -140,7 +140,7 @@ All free, all public, no authentication required:
 | [NOAA SWPC](https://www.swpc.noaa.gov/) | Planetary Kp, NOAA space weather scales, watches and warnings and the OVATION aurora nowcast (get_space_weather) | Global |
 | [NOAA Aviation Weather Center](https://aviationweather.gov/data/api/) | METAR airport observations, TAFs, SIGMETs, G-AIRMETs and pilot reports | Global (G-AIRMETs: contiguous US) |
 | [NOAA NWPS](https://water.noaa.gov/) | River levels, streamflow, flood stages | US |
-| [NOAA CO-OPS Tides & Currents](https://tidesandcurrents.noaa.gov/) | High and low tide predictions and the current observed water level (the `get_marine_conditions` observed section) | US coasts and Great Lakes |
+| [NOAA CO-OPS Tides & Currents](https://tidesandcurrents.noaa.gov/) | High and low tide predictions, the current observed water level and observed water temperature (the `get_marine_conditions` observed section) | US coasts and Great Lakes |
 | [NOAA NDBC](https://www.ndbc.noaa.gov/) | Latest buoy and coastal-station observations: waves, wind, water and air temperature, pressure (the `get_marine_conditions` observed section) | Mainly US waters |
 | [Environment Agency](https://environment.data.gov.uk/flood-monitoring/doc/reference) | Observed river levels from the real-time gauge network, with published typical ranges; flood warnings and alerts in force at a point (England) — Open Government Licence v3 | Great Britain |
 | [ECCC real-time hydrometric data](https://api.weather.gc.ca/collections/hydrometric-realtime) | Observed water level and discharge at ECCC hydrometric stations (river, lake and coastal; readings only, no flood thresholds) — ECCC Data Server End-use Licence | Canada |
@@ -439,7 +439,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 13,106 tests
+npm test && npm run test:live   # Run all 13,192 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```

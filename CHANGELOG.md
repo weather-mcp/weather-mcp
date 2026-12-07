@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Observed water temperature in `get_marine_conditions`.** Near US coasts, the Great Lakes, Alaska, Hawaii, Puerto Rico and the US Virgin Islands, the observed section now has a `### Water temperature` part between the water level and the buoy. It names the nearest NOAA CO-OPS station within 25 km and its distance, and shows the station's newest reading in °F and °C with its time and age, for example `**Water temperature:** 81.1°F (27.3°C)`. CO-OPS marks some water-temperature sensors as inactive; those stations are skipped, so San Francisco gets Richmond's reading rather than a permanent "no recent reading" line. A reading older than 3 hours, flagged by CO-OPS or outside −5 to 50 °C reads `Station <name> (<id>) published no recent reading.`, and an older reading is never shown in its place. A failed lookup reads `The water temperature could not be retrieved.` and never fails the tool. The buoy's water temperature and the modelled sea surface temperature still show: each is labelled with its own place or as modelled. CO-OPS receives only the station id, never your coordinates. The part is one request, not retried; the station list is cached for 24 hours and the reading for 6 minutes.
+
 ## [1.70.0] - 2026-12-07
 
 For a place in Canada, `get_air_quality` gave only a model index on a scale picked by a latitude box. Toronto read the US AQI and Calgary the European EAQI. Neither is the number Canadians are given. Canada publishes its own Air Quality Health Index (AQHI), observed hourly and forecast twice a day for 134 communities. The answer now includes it near those communities.
