@@ -1,6 +1,6 @@
 /**
- * The observed-water section of `get_marine_conditions`: tide predictions, the current water level
- * and the nearest buoy observation (NOAA CO-OPS and NDBC).
+ * The observed-water section of `get_marine_conditions`: tide predictions, the current water level,
+ * the current water temperature and the nearest buoy observation (NOAA CO-OPS and NDBC).
  *
  * Stated garnish (`.devdocs/plan-marine-tides-buoys.md` §2, impl plan GD1-GD3, GD8):
  * - `fetchObservedWaterData` never rejects. Each part runs in its own `try/catch` and resolves to a
@@ -9,7 +9,10 @@
  * - `none-nearby` is a claim and needs a successfully read, untrimmed index. An index failure or a
  *   trimmed index or row set is `failed`, hit or no hit: a station in a retained prefix may not be
  *   the nearest (G8, G47, G53).
- * - The coverage line renders only when all three parts are `none-nearby`.
+ * - The coverage line renders only when tide, water level and buoy are `none-nearby` and the
+ *   water-temperature part is absent or `none-nearby` (plan-coops-water-temperature GD7).
+ * - The water-temperature part runs only when its source is supplied (a trailing optional argument
+ *   that only the dispatch passes), so a caller with four-method CO-OPS stubs never reaches it.
  * - The render needs the handler's timezone, so it runs after the report exists
  *   (`appendObservedSection`).
  *
@@ -36,12 +39,22 @@ import {
   type WaterLevelReading,
 } from '../utils/tides.js';
 import { formatBuoyLines, selectNearestBuoy, type NearestBuoy } from '../utils/buoyObs.js';
+import {
+  formatWaterTempFailureBlock,
+  formatWaterTempLines,
+  formatWaterTempNoRecentBlock,
+  nearestWaterTempStation,
+  selectWaterTempReading,
+  type WaterTempReading,
+} from '../utils/coopsWaterTemp.js';
 
 /** The CO-OPS methods the section calls. */
 export type ObservedCoopsSource = Pick<
   CoopsService,
   'getTideStations' | 'getWaterLevelStations' | 'getTidePredictions' | 'getLatestWaterLevel'
 >;
+/** The CO-OPS water-temperature methods the fourth part calls (GD7). */
+export type ObservedWaterTempSource = Pick<CoopsService, 'getWaterTempStations' | 'getLatestWaterTemperature'>;
 /** The NDBC method the section calls. */
 export type ObservedNdbcSource = Pick<NdbcService, 'getLatestObservations'>;
 
@@ -66,18 +79,25 @@ export type BuoyOutcome =
   | CommonOutcome
   | { kind: 'shown'; near: NearestBuoy };
 
+export type WaterTempOutcome =
+  | CommonOutcome
+  | { kind: 'shown'; near: NearestStation; reading: WaterTempReading }
+  | { kind: 'no-data'; station: CoopsStationRow };
+
 export interface ObservedWaterData {
   /** The instant every part was judged against (window, staleness). */
   nowMs: number;
   tide: TideOutcome;
   waterLevel: WaterLevelOutcome;
   buoy: BuoyOutcome;
+  /** Present only when the water-temperature source was supplied; absent means not requested. */
+  waterTemp?: WaterTempOutcome;
 }
 
 const FAILED = { kind: 'failed' } as const;
 const NONE_NEARBY = { kind: 'none-nearby' } as const;
 
-function logPartFailure(part: ObservedPart): void {
+function logPartFailure(part: ObservedPart | 'waterTemp'): void {
   logger.warn('Observed water section part failed', { part, securityEvent: false });
 }
 
@@ -159,34 +179,71 @@ async function fetchBuoy(
   }
 }
 
+async function fetchWaterTemp(
+  lat: number,
+  lon: number,
+  source: ObservedWaterTempSource,
+  nowMs: number
+): Promise<WaterTempOutcome> {
+  try {
+    const index = await source.getWaterTempStations();
+    if (index.trimmed) {
+      logPartFailure('waterTemp');
+      return FAILED;
+    }
+    const near = nearestWaterTempStation(index.stations, lat, lon);
+    if (near === null) return NONE_NEARBY;
+    // One request: no farther station is tried after a no-data or a failure.
+    const outcome = await source.getLatestWaterTemperature(near.station.id);
+    if (outcome.kind === 'no-data') return { kind: 'no-data', station: near.station };
+    // GD5: a cached answer is judged against this call's clock.
+    const reading = selectWaterTempReading(outcome.readings, nowMs);
+    return reading === null ? { kind: 'no-data', station: near.station } : { kind: 'shown', near, reading };
+  } catch {
+    logPartFailure('waterTemp');
+    return FAILED;
+  }
+}
+
 /**
- * Fetch all three parts concurrently. Never rejects: every part resolves to an outcome (GD2).
+ * Fetch the parts concurrently: three always, the water temperature only when its source is given. Never rejects: every part resolves to an outcome (GD2).
  */
 export async function fetchObservedWaterData(
   lat: number,
   lon: number,
   coops: ObservedCoopsSource,
   ndbc: ObservedNdbcSource,
-  nowMs: number
+  nowMs: number,
+  waterTemp?: ObservedWaterTempSource
 ): Promise<ObservedWaterData> {
-  const [tide, waterLevel, buoy] = await Promise.all([
+  const [tide, waterLevel, buoy, waterTempOutcome] = await Promise.all([
     fetchTide(lat, lon, coops, nowMs),
     fetchWaterLevel(lat, lon, coops),
     fetchBuoy(lat, lon, ndbc, nowMs),
+    waterTemp === undefined ? undefined : fetchWaterTemp(lat, lon, waterTemp, nowMs),
   ]);
-  return { nowMs, tide, waterLevel, buoy };
+  // The key only when the part was requested, so a result compared with toEqual stays exact.
+  return waterTempOutcome === undefined
+    ? { nowMs, tide, waterLevel, buoy }
+    : { nowMs, tide, waterLevel, buoy, waterTemp: waterTempOutcome };
 }
 
 /**
- * Render the section. The coverage line only when all three parts are `none-nearby`; otherwise the
- * heading, the not-for-navigation line and each part that has something to say, in the order tide,
- * water level, buoy. `none-nearby` and `datum-unavailable` render nothing for their part.
+ * Render the section. The coverage line only when tide, water level and buoy are `none-nearby` and
+ * the water temperature is absent or `none-nearby`; otherwise the heading, the not-for-navigation
+ * line and each part that has something to say, in the order tide, water level, water temperature,
+ * buoy. `none-nearby` and `datum-unavailable` render nothing for their part.
  * Returns `''` only when no part has anything to say and the coverage line is not earned (a
  * `datum-unavailable` part beside two `none-nearby` parts).
  */
 export function renderObservedSection(data: ObservedWaterData, timezone: string): string {
-  const { nowMs, tide, waterLevel, buoy } = data;
-  if (tide.kind === 'none-nearby' && waterLevel.kind === 'none-nearby' && buoy.kind === 'none-nearby') {
+  const { nowMs, tide, waterLevel, buoy, waterTemp } = data;
+  if (
+    tide.kind === 'none-nearby' &&
+    waterLevel.kind === 'none-nearby' &&
+    buoy.kind === 'none-nearby' &&
+    (waterTemp === undefined || waterTemp.kind === 'none-nearby')
+  ) {
     return formatObservedSection([], true);
   }
 
@@ -219,6 +276,21 @@ export function renderObservedSection(data: ObservedWaterData, timezone: string)
       break;
     case 'none-nearby':
     case 'datum-unavailable':
+      break;
+  }
+
+  switch (waterTemp?.kind) {
+    case 'shown':
+      blocks.push(formatWaterTempLines(waterTemp.near, waterTemp.reading, nowMs, timezone));
+      break;
+    case 'no-data':
+      blocks.push(formatWaterTempNoRecentBlock(waterTemp.station));
+      break;
+    case 'failed':
+      blocks.push(formatWaterTempFailureBlock());
+      break;
+    case 'none-nearby':
+    case undefined:
       break;
   }
 

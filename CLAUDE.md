@@ -42,8 +42,9 @@ src/
 │   │                                #   country lookup) → country `ca` (positive test) → observation + forecast concurrently; garnish,
 │   │                                #   never rejects, one warn per failure nobody logged; one ref'd 6 s wait, expiry → one info and no section
 │   ├── marineConditionsHandler.ts
-│   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level and buoy: three parts fetched
-│   │                                #   concurrently, never rejects; per-part failure line; coverage line only when all three read their lists and found nothing
+│   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level, water temperature and buoy: four parts fetched
+│   │                                #   concurrently (water temperature only when the dispatch passes its source), never rejects; per-part failure line;
+│   │                                #   coverage line only when all four read their lists and found nothing
 │   ├── modelledWaterSection.ts      # get_marine_conditions modelled SST and high/low tide windows (Open-Meteo Marine), below the observed section on both
 │   │                                #   paths; garnish, never rejects, one warn per failure; tide list omitted when the CO-OPS list renders
 │   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor or Himawari-9
