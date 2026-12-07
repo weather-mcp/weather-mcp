@@ -20,6 +20,8 @@ export interface CoopsStation {
   /** Tide-prediction list only: "R" reference or "S" subordinate. */
   type?: string;
   reference_id?: string;
+  /** Present as an object only on the `expand=sensors` index; its `sensors` is an array, `null`, or absent. */
+  sensors?: unknown;
 }
 
 /** The index envelope. `stations` stays `unknown` until the parser has checked it. */
@@ -57,4 +59,18 @@ export interface CoopsWaterLevelResponse {
 /** An error answer. It arrives as HTTP 200 as well as 400, so it is never assumed to be a failure status. */
 export interface CoopsErrorResponse {
   error?: { message?: string };
+}
+
+/** One sensor of an `expand=sensors` index row. `status` is the number 1 (active) or 0; the parser narrows both. */
+export interface CoopsSensor {
+  name?: unknown;
+  status?: unknown;
+  message?: unknown;
+}
+
+/** One `product=water_temperature` reading. `t` is a UTC wall clock, `v` degrees C (metric), `f` comma-separated 0/1 flags. */
+export interface CoopsWaterTempEntry {
+  t?: string;
+  v?: string;
+  f?: string;
 }
