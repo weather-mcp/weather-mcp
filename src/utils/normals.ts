@@ -23,6 +23,7 @@ import { NceiTokenRejectedError } from '../services/ncei.js';
 import type { AcisService } from '../services/acis.js';
 import {
   ACIS_NORMALS_REQUEST_TIMEOUT_MS,
+  acisStationListTimeoutMs,
   formatAcisNormalsStationLine,
   normalsSlot,
   selectNormalsStation
@@ -485,25 +486,40 @@ export function getDateComponents(iso: string, timeZone: string): { month: numbe
  * (`MIN_RETRY_ATTEMPT_MS`, 5,000 ms) for the Open-Meteo fallback, plus one more
  * for the records request that every caller makes after the normals section
  * (`getRecordsLine`). With less, the step is skipped, so a slow ACIS cannot spend
- * the budget the fallback and the records line need (G220).
+ * the budget the fallback and the records line need (G220). The gate counts the
+ * station list at its 5 s floor; above the gate the list takes what
+ * `ACIS_NORMALS_LIST_RESERVE_MS` spares, up to 20 s (`acisStationListTimeoutMs`).
  */
 const ACIS_NORMALS_MIN_BUDGET_MS = 2 * ACIS_NORMALS_REQUEST_TIMEOUT_MS + 2 * MIN_RETRY_ATTEMPT_MS;
+/**
+ * What must remain after the ACIS station list: 20,000 ms. The normals table at its
+ * cap (5,000 ms), one Open-Meteo attempt, the records station pick (`/StnMeta`) and
+ * the records table (`/StnData`), one `MIN_RETRY_ATTEMPT_MS` each. The wider-box
+ * station retry and slower records reads still share the remainder.
+ */
+const ACIS_NORMALS_LIST_RESERVE_MS = ACIS_NORMALS_REQUEST_TIMEOUT_MS + 3 * MIN_RETRY_ATTEMPT_MS; // 20,000
 
 /**
  * The ACIS step: the nearest qualifying station within the radius, measured from
  * the caller's exact coordinate, and its normal for the date. `null` when there is
  * no station or no normal for the date (one `info`); a throw is the caller's to
  * catch. Both requests run in the caller's context; each is single-flight and
- * cached in the service.
+ * cached in the service. `listTimeoutMs` is the station-list cap the caller computed
+ * from its budget; `undefined` (no budget scope) keeps the service's own cap and the
+ * old two-argument call (G93).
  */
 async function getAcisNormals(
   acisService: AcisService,
   latitude: number,
   longitude: number,
   month: number,
-  day: number
+  day: number,
+  listTimeoutMs?: number
 ): Promise<ClimateNormals | null> {
-  const candidates = await acisService.findNormalsStations(latitude, longitude);
+  const candidates =
+    listTimeoutMs === undefined
+      ? await acisService.findNormalsStations(latitude, longitude)
+      : await acisService.findNormalsStations(latitude, longitude, listTimeoutMs);
   const selection = selectNormalsStation(candidates, latitude, longitude);
   if (selection === null) {
     logger.info('No ACIS normals station within the radius; using Open-Meteo', {
@@ -646,8 +662,10 @@ export async function getClimateNormals(
       });
     } else {
       acisRan = true;
+      // From the same read as the gate, before any await (G20, G195).
+      const listTimeoutMs = acisStationListTimeoutMs(remaining, ACIS_NORMALS_LIST_RESERVE_MS);
       try {
-        const normals = await getAcisNormals(acisService, latitude, longitude, month, day);
+        const normals = await getAcisNormals(acisService, latitude, longitude, month, day, listTimeoutMs);
         if (normals !== null) {
           return normals;
         }
