@@ -516,12 +516,18 @@ outlines on either side differed in 45k pixels). Measure the layer under test di
 the window each build fetches for that layer and count its pixels (outline pixels 0 → 7,445 at London),
 then read the images (G11).
 
+**Satellite since v1.69.14, 2026-12-07** (imagery-outline-claims T4; plan-review codex R2). The satellite
+`**Timestamp:**` line above is gone: a satellite reply prints `**Scan time:** <ISO> (about N min old …)` from a
+HEAD, and a composite's credit prints its own `Scan time …` / `Scan times … to …` sentence. Both move with the
+clock and with GIBS server drift (G227). Mask `*Generated:*`, the scan-time line's time and age, and the credit's
+scan sentence; what remains of a satellite diff is then only the lines the change meant to touch.
+
 2026-12-06 (failed-lookup-border-fallback T4): NWPS answers HTTP 429 (`Rate limit exceeded`, service NOAA,
 on stderr) after about 40 river calls in 15 minutes from one host; the river renders became the error block on one
 side of a pair and then on both, so an identical hash over two error blocks was vacuous. `grep -c 'Found .* river
 gauge'` on both sides before trusting a river match; on a 429, stop and re-run the pair after a backoff.
 
-**Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27**, **2026-12-06** (imagery request-time lines; per-layer pixel counts) (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **extended 2026-12-02** (gibs-tile-failures T3: a GOES GeoColor composite image differs between two processes of the **same** build a minute apart — 38% of pixels base against base — so a satellite image hash cannot be matched by an immediate retry; match the masked text and show the same-build drift instead), **re-run 2026-09-01**
+**Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27**, **2026-12-06** (imagery request-time lines; per-layer pixel counts), **2026-12-07** (satellite scan-time masking) (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **extended 2026-12-02** (gibs-tile-failures T3: a GOES GeoColor composite image differs between two processes of the **same** build a minute apart — 38% of pixels base against base — so a satellite image hash cannot be matched by an immediate retry; match the masked text and show the same-build drift instead), **re-run 2026-09-01**
 (openmeteo-nullable-scalar-types T1–T3: the plan told the sweep in advance that
 a probe landing on a wire null would differ from base by exactly the omitted
 line and to record that as the fix, not drift — Sydney Heads (two `Peak Period`
@@ -9488,6 +9494,34 @@ Roadmap row 212.
 **Status:** active. `findRecordsStation` applies it (`US_STATION_STATE_CODES`, `src/services/acis.ts`); the ACIS normals
 and observed-days station searches are point-gated by `isUsStationPoint` instead and do not read `state`.
 Lint candidate: no. Related: [G48], [G53].
+
+## G231 — A claim about what a composite shows is tested on the finished picture, not on a layer's alpha
+
+**Trigger:** code that decides a sentence about a rendered image ("with coastlines and borders", "no outlines in view",
+any "the map shows X") from one input layer before the layers and the marker are composed.
+
+**Rule:** decide the claim from the finished picture: snapshot the canvas before the layer's blend, blend, and test
+for a visible change (an RGB channel delta, here ≥ 32) outside anything drawn on top afterwards (here a clear radius
+of 8 px round the marker). Alpha > 0, or alpha ≥ 128, in the layer is a superset test: keep it only as a short-circuit
+toward the *weaker* claim. Sweep real points where the claim is marginal and read the images (G11) before you pick
+the thresholds.
+
+**Why:** the outline layer had opaque pixels at Easter Island and Kiritimati, so the reply said "with coastlines and
+borders", but the island sat under the marker and the surviving pixels were dark teal (RGB ≈ 0, 18, 18) on a
+near-black night scene: nothing showed. The roadmap row's own fix (alpha ≥ 128 outside the marker footprint) still
+left 8 pixels at Easter Island; outline pixels touching the marker merge into its halo, so the footprint alone is
+not enough either.
+
+**Verify:** a live satellite composite at Easter Island (−27.11, −109.35) and Kiritimati (1.87, −157.4) says
+*No coastlines or borders show in this view.*; London says "with coastlines and borders".
+
+**Evidence:** 2026-12-07, imagery-outline-claims T1/T2/T4 (`1218c76f`, `3f7420fc`, `b00ddebb`); design sweep in
+`.claude/scratch/imagery-outline-claims/` (scratch). Roadmap row 234.
+
+**Status:** active. `hasVisibleChangeBeyondMarker` (`src/utils/composite.ts`) applies it to satellite composites;
+radar still classifies by the service's alpha tag, safe only because radar "drawn" says nothing. Note: the claim is
+about the map, not the point — at Ascension the ring that shows is St Helena's. Lint candidate: no. Related: [G11],
+[G53], [G7].
 
 ## Graveyard
 
