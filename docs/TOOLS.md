@@ -47,6 +47,10 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 
 20. [get_agricultural_weather](#20-get_agricultural_weather) — Growing degree days, reference evapotranspiration, soil temperature and moisture by depth (modelled), global
 
+**Climate**
+
+21. [get_climate_trend](#21-get_climate_trend) — Observed temperature and precipitation trend per decade since 1950 (ERA5 reanalysis), global
+
 Also in this document:
 - [US Drought Monitor line](#us-drought-monitor-line)
 - [Mountain snowpack section](#mountain-snowpack-section)
@@ -1665,6 +1669,97 @@ The crop bases and caps are project heuristics from common published conventions
 
 **Note:** Data from Open-Meteo (api.open-meteo.com; the season total from archive-api.open-meteo.com), keyless. One forecast request per call, retried on a transient failure like other Open-Meteo forecast requests; at most one archive request after it. The parsed forecast is cached for 2 hours per point. A cached forecast read soon after local midnight can still start at yesterday; the season range then ends the day before that first date, so there is no gap and no overlap. The parsed season days are cached on the historical-data rule; because the range always ends a day or two ago, that is 1 hour.
 
+### 21. get_climate_trend
+The observed trend at any point on Earth: the change per decade in annual mean temperature and in annual total precipitation, from 1950 (or a later `start_year`) to the last complete year, with a 90 % range and a verdict. It answers "has it got warmer here since 1950?" and "is it getting wetter?". It describes the past. It is never a forecast or a projection of future climate.
+
+In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `climate_trend`, `climate` (`ENABLED_TOOLS=basic,+climate`).
+
+**Parameters:**
+- `latitude` / `longitude` (optional): Coordinates of the point
+- `location_name` (optional): Name of a saved location
+- `city_name` (optional): Free-text place name to geocode
+- `start_year` (optional): The first year of the trend. Default 1950, the first ERA5 year. The maximum moves with the clock: it is 29 years before the last complete year, so that every trend has at least 30 years (1996 while the last complete year is 2025)
+- `units`, `temperature_unit`, `precipitation_unit` (optional): As on `get_forecast` (see [Units & Localization](#units--localization)). The temperature unit sets the temperature trend, range and mean. The precipitation unit sets the precipitation trend, range and mean (in: 2 decimals for the trend, 1 for the mean; mm: 1 decimal for the trend, 0 for the mean)
+
+There is no `end_year`, `detail` or `source` parameter. The last year is always the last complete year, which is the previous calendar year in UTC. With no location, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. A name-based request echoes the resolved place in a `**Location:**` line.
+
+**Parameter checks.** `start_year` and the unit parameters are checked before the location is resolved, so a refused value makes no geocode and no request. Each refusal is an error result:
+- out of range: `Invalid start_year: 1997. Must be between 1950 and 1996.`
+- not a whole number: `Invalid start_year: must be an integer, received 1950.5`
+- not a number (a string such as `"1980"`, or `null`): `Invalid start_year: must be a finite number, received string`
+
+**The reply, in this order** (New York City, imperial, the default `start_year`):
+
+```
+# Climate Trend
+
+*Observed trend for the ERA5 grid cell at this point, from annual values over 1950–2025.*
+
+## Temperature (annual mean)
+
+- **Trend:** +0.40 °F per decade (90 % range +0.28 to +0.51): warming.
+- **Change along the fitted line:** +2.98 °F over 1950–2025.
+- **Period mean:** 53.8 °F.
+- **Years counted:** 76 complete years.
+
+## Precipitation (annual total)
+
+- **Trend:** +0.39 in per decade, +0.9 % of the period mean (90 % range -0.23 to +1.02 in): no clear trend.
+- **Change along the fitted line:** +2.96 in over 1950–2025.
+- **Period mean:** 43.4 in.
+- **Years counted:** 76 complete years.
+
+## About these numbers
+
+- **Source:** ERA5 reanalysis (ECMWF, Copernicus) through Open-Meteo, one grid cell of about 25-30 km. It is a model reconstruction, not a station record; a local station trend can differ (cities, coasts, terrain).
+- **Before 1979:** fewer observations constrain the reanalysis before the satellite era, and changes in the observing system can put steps in a reanalysis series.
+- **Precipitation:** trends in reanalysis precipitation are less reliable than temperature trends.
+- **Method:** ordinary least squares on annual values; the 90 % range allows for year-to-year persistence (lag-1 autocorrelation of the residuals).
+- **Not a projection:** a trend describes the past. It is not a forecast or a projection of future climate.
+
+**Data source:** Open-Meteo Historical Weather API (Reanalysis)
+```
+
+- The header names `start_year` and the last complete year. The years after `over` in each section are the first and last years that section counted.
+- **Trend** is the fitted slope per decade. A temperature rate is a difference, so °F is °C × 1.8 with no +32. The precipitation trend also shows the rate as a share of the period mean; the share is left out when the mean is 0. The precipitation range carries its unit; the temperature range does not.
+- **Change along the fitted line** is the slope times the years between the first and last counted year, at the trend's decimals. It is the change of the fitted line, not the difference between the first and the last year.
+- **Period mean** is the mean of the counted annual values.
+- **Excluded years.** A year counts for a variable only when the archive has a value for every day of that year (365 or 366 days). A year that does not is left out of that variable's trend and named in its section: `- **Excluded (incomplete data):** 2025.` Past 10 years, the first 10 are listed, then `and N more`.
+- **Not enough years.** A variable with fewer than 30 counted years keeps its heading and has one line in place of the trend: `- **Not enough complete years:** 29 of the 30 needed for a trend.` The other variable is still fitted. This is an answer, not an error.
+- **Early January.** The last complete year changes on 1 January UTC. For the first days of January the archive may not yet hold the last days of that year. That year is then excluded and named, as above, and at the latest `start_year` the section reads `29 of the 30 needed`. This clears once the archive catches up.
+- The four disclosures and the method line are always present, in that order. Only numbers and years from the archive reach the reply.
+
+**Method.** Ordinary least squares of the annual value against the year, over complete years only. The 90 % range allows for year-to-year persistence: the lag-1 autocorrelation `r1` of the residuals is taken over pairs of counted years exactly one year apart and floored at 0, and the effective number of years is `n × (1 − r1) / (1 + r1)`. The standard error of the slope uses that effective number, and the range is the slope ± the Student t quantile at 0.95 with `n_eff − 2` degrees of freedom, a real number and not rounded down. A trend needs at least 30 counted years. When the effective number of years is below 10, the range is withheld and the line reads `- **Trend:** … per decade — uncertain: strong year-to-year persistence (range withheld).`, with no verdict.
+
+**Verdicts.** The verdict is read from the two range bounds **as displayed**, in your unit: both above 0 gives `warming` or `wetter`, both below 0 gives `cooling` or `drier`, and anything else, a displayed bound of `0.00` included, gives `no clear trend`. So the word always agrees with the numbers on the line. At a rounding edge, imperial and metric can give different verdicts for the same place.
+
+**ERA5, not a station.** The values are ERA5 reanalysis (ECMWF, Copernicus) from the Open-Meteo archive, for a grid cell of about 25-30 km. ERA5 is a model reconstruction constrained by observations. It is not a weather station's record, and a station's own trend can differ, in a city, on a coast or in steep terrain. The four disclosures in the reply say this every time: the source, the years before 1979, the lower reliability of reanalysis precipitation trends, and that a trend is not a projection.
+
+**Request cost and rate limits.** An uncached call is one Open-Meteo archive request for every day from 1 January 1950 to the end of the last complete year, about 27,800 days of two daily variables. Open-Meteo weights a request by its days and variables, so one uncached trend counts as about 397 of the free tier's 600 requests per minute. Two uncached trends (two different places) inside one minute will likely see a rate-limit error. The free tier also allows 5,000 requests an hour and 10,000 a day per IP address, so about 12 uncached trends an hour and 25 a day. That daily allowance is shared with every other archive request from the same address: `get_historical_weather` when it reads the archive, climate normals (`include_normals`), and the season total of `get_agricultural_weather`. A refusal for the daily limit lasts until 00:00 UTC. The tool makes one attempt and never retries. A rate limit is an error result with this text:
+
+```
+Open-Meteo API Error: The Open-Meteo archive refused the request: rate limit reached. A climate trend uses about two thirds of the free per-minute allowance and about 4 % of the daily one. Retry after a minute, or after 00:00 UTC if the daily limit is reached.
+```
+
+A repeat for the same place comes from the cache and costs nothing. The table is cached per 2-decimal coordinate and last year, for all years from 1950, and `start_year` slices it when it is read, so a different `start_year` at the same place is also free.
+
+**Failure posture.** The trend is the answer, so every failure is an error result (`isError: true`) and nothing is cached:
+- a rate limit, as above;
+- a server error, a timeout or a failed connection: the usual Open-Meteo message (see [Error Handling](ERROR_HANDLING.md#open-meteo-api-errors));
+- a body in units other than °C and mm: `Climate trend data is not in the expected units`;
+- a body the server cannot read (no daily block or series, series of different lengths, more days than the range has, a repeated date): `Climate trend data is not usable at this location`.
+
+**Not in this tool:** projections or scenarios, seasonal or monthly trends, other variables (extremes, snow, wind), station records, an end year, years before 1950, and any comparison with a global or national figure. `get_weather_summary` does not reach this tool, and no prompt directs it.
+
+**Examples:**
+```
+"Has it got warmer here since 1950?"                       → location_name: "home"
+"Is Chicago getting wetter?"                               → city_name: "Chicago, Illinois"
+"How fast has Madrid warmed since 1979, in Celsius?"       → city_name: "Madrid", start_year: 1979, units: "metric"
+```
+
+**Note:** Data from the Open-Meteo Historical Weather API (archive-api.open-meteo.com, `models=era5`), keyless. The request sends the coordinate rounded to 2 decimals and asks for daily mean temperature and daily precipitation with no unit parameter, so the archive answers in °C and mm, which the server checks; the server then averages and sums the days into years. The parsed annual table is cached with no expiry once the last complete year ended more than 7 days ago, and for 1 hour before that or when any year in it is incomplete. Concurrent calls for the same place share one request.
+
 ---
 
 ## Forecast heat stress and frostbite
@@ -2026,12 +2121,12 @@ when to ask you before a call.
 
 | Tools | readOnly | destructive | idempotent | openWorld |
 |-------|----------|-------------|------------|-----------|
-| The 14 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
+| The 15 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
 | `list_saved_locations`, `get_saved_location` | yes | — | — | no |
 | `save_location` | no | yes | no | yes |
 | `remove_saved_location` | no | yes | yes | no |
 
-- **18 tools are read-only.** They fetch data and change nothing.
+- **19 tools are read-only.** They fetch data and change nothing.
 - **`save_location` and `remove_saved_location` are the two writers.** Both change
   `~/.weather-mcp/locations.json`, and both are marked destructive: `save_location` can
   overwrite an existing alias's coordinates and clear a field you pass as empty.
@@ -2127,7 +2222,7 @@ get_forecast(location_name="home")
 
 Weather output defaults to **imperial** units and can be switched to **metric** either server-wide (environment variables) or per request (tool parameters). Precedence, highest first: a per-call `*_unit` override → a per-call `units` preset → a per-unit env override → the `WEATHER_UNITS` env default → imperial.
 
-**Per-call parameters** (on `get_forecast`, `get_current_conditions`, `get_historical_weather`, `get_weather_summary`, `get_agricultural_weather`):
+**Per-call parameters** (on `get_forecast`, `get_current_conditions`, `get_historical_weather`, `get_weather_summary`, `get_agricultural_weather`; `get_climate_trend` takes `units`, `temperature_unit` and `precipitation_unit` only):
 
 | Parameter | Values | Applies to |
 |-----------|--------|------------|

@@ -222,8 +222,10 @@ response is unaffected.
 
 ### Open-Meteo API Errors
 
-Each Open-Meteo call retries a rate limit (429), a server error (5xx) or a failed
-connection up to three times with backoff, waiting at most about 7 s in total. A
+Most Open-Meteo calls retry a rate limit (429), a server error (5xx) or a failed
+connection up to three times with backoff, waiting at most about 7 s in total. The
+exception is `get_climate_trend`: its one archive request makes one attempt and never
+retries (see [Climate trend](#climate-trend-get_climate_trend) below). A
 connection that times out while it opens counts as a failed connection and is
 retried; a request that reaches its deadline is not. Near the end of the tool call's budget a retry
 can be skipped (see the budget paragraph under [NOAA API Errors](#noaa-api-errors)). The
@@ -335,6 +337,37 @@ Please retry later or consider:
 
 More info: https://open-meteo.com/en/pricing
 ```
+
+##### Climate trend (`get_climate_trend`)
+
+`get_climate_trend` reads every day since 1950 in one archive request, so it is the
+heaviest Open-Meteo request this server makes. Open-Meteo weights a request by its days and
+variables: one uncached trend counts as about 397 of the free tier's 600 requests per minute.
+A second uncached trend (another place) inside the same minute will likely get a 429. The free
+tier also allows 5,000 requests an hour and 10,000 a day per IP address, so about 12 uncached
+trends an hour and 25 a day. That
+daily allowance is shared with every other archive request from the same address:
+`get_historical_weather` when it reads the archive, climate normals (`include_normals`), and
+the season total of `get_agricultural_weather`. A refusal for the daily limit lasts until
+00:00 UTC.
+
+The request makes one attempt and is never retried. A 429 is an error result with this text:
+
+```
+Open-Meteo API Error: The Open-Meteo archive refused the request: rate limit reached. A climate trend uses about two thirds of the free per-minute allowance and about 4 % of the daily one. Retry after a minute, or after 00:00 UTC if the daily limit is reached.
+```
+
+Wait a minute and ask again, or after 00:00 UTC if the daily limit was reached. Nothing is
+cached from a failed request. A repeat for a place already answered comes from the cache and
+costs nothing, whatever its `start_year`.
+
+The trend is the whole answer, so every other failure is an error result too: a server error,
+a timeout or a failed connection shows the messages in this section, once and without a retry;
+an archive answer in units other than °C and mm shows `Climate trend data is not in the
+expected units`; and an answer the server cannot read shows `Climate trend data is not usable
+at this location`. A variable with fewer than 30 complete years is not an error: its section
+says `Not enough complete years: <n> of the 30 needed for a trend.` and the other variable is
+still shown.
 
 #### Invalid Parameters (400 error)
 ```
