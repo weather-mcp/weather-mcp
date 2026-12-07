@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.19] - 2026-12-06
+
 `get_alerts` and `get_weather_summary` ask OpenStreetMap which country a point is in. When that lookup was down, a point in southern Canada fell back to the rough US boxes and went to NOAA. The National Weather Service answered that the point is outside its alert area, and the answer stopped there, even when a Google Weather key was configured to cover such places. Now that key is asked, and the answer says why.
 
 ### Fixed
@@ -3563,7 +3565,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.18...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.19...HEAD
+[1.69.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.18...v1.69.19
 [1.69.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.17...v1.69.18
 [1.69.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.16...v1.69.17
 [1.69.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.69.15...v1.69.16
