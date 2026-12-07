@@ -187,6 +187,8 @@ export class ArchiveTableStore {
     } catch (error) {
       const code = errnoCode(error);
       if (code === 'ENOENT') {
+        // Gone: a cell deleted or replaced after a mark may be written again.
+        this.unreadable.delete(entryName);
         return undefined;
       }
       // ELOOP (a symlink under O_NOFOLLOW), EACCES, EIO, ENOTDIR, anything else.
@@ -211,6 +213,7 @@ export class ArchiveTableStore {
 
       const max = this.limits.maxEntryBytes;
       if (size > max) {
+        this.unreadable.delete(entryName);
         this.warnOnce(kind.name, 'invalid');
         return undefined;
       }
@@ -231,6 +234,7 @@ export class ArchiveTableStore {
         return undefined;
       }
       if (total > max) {
+        this.unreadable.delete(entryName);
         this.warnOnce(kind.name, 'invalid');
         return undefined;
       }
@@ -322,7 +326,9 @@ export class ArchiveTableStore {
       }
     }
 
-    // 6. Whatever is at the entry name must be a regular file, or nothing.
+    // 6. Guards against something other than a regular file at the entry name
+    //    (a directory, a symlink, a FIFO). A regular file there, whatever its
+    //    mode, is replaced by the rename below.
     const target = join(this.dir, entryName);
     try {
       const stat = lstatSync(target);
@@ -422,7 +428,14 @@ export class ArchiveTableStore {
       if (excess <= 0) {
         break;
       }
-      unlinkSync(join(this.dir, entry.name));
+      try {
+        unlinkSync(join(this.dir, entry.name));
+      } catch (error) {
+        // Another process evicted it first: it is gone, which is the goal.
+        if (errnoCode(error) !== 'ENOENT') {
+          throw error;
+        }
+      }
       excess -= 1;
     }
   }

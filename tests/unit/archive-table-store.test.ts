@@ -26,10 +26,12 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  rmdirSync,
   renameSync,
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   utimesSync,
   writeFileSync,
   writeSync
@@ -50,6 +52,8 @@ vi.mock('fs', async (importOriginal) => {
     ...actual,
     openSync: vi.fn(actual.openSync),
     fstatSync: vi.fn(actual.fstatSync),
+    readdirSync: vi.fn(actual.readdirSync),
+    unlinkSync: vi.fn(actual.unlinkSync),
     renameSync: vi.fn(actual.renameSync),
     fsyncSync: vi.fn(actual.fsyncSync),
     writeSync: vi.fn(actual.writeSync)
@@ -61,6 +65,8 @@ const actualFs = await vi.importActual<typeof import('fs')>('fs');
 function resetFsSpies(): void {
   vi.mocked(openSync).mockReset().mockImplementation(actualFs.openSync);
   vi.mocked(fstatSync).mockReset().mockImplementation(actualFs.fstatSync as typeof fstatSync);
+  vi.mocked(readdirSync).mockReset().mockImplementation(actualFs.readdirSync as typeof readdirSync);
+  vi.mocked(unlinkSync).mockReset().mockImplementation(actualFs.unlinkSync);
   vi.mocked(renameSync).mockReset().mockImplementation(actualFs.renameSync);
   vi.mocked(fsyncSync).mockReset().mockImplementation(actualFs.fsyncSync);
   vi.mocked(writeSync).mockReset().mockImplementation(actualFs.writeSync as typeof writeSync);
@@ -281,6 +287,57 @@ describe('ArchiveTableStore', () => {
       writeRaw(name(), Buffer.alloc(262_145, 0x20));
       expect(new ArchiveTableStore(dir).read(TEST_KIND, KEY)).toBeUndefined();
       expect(reasons()).toEqual(['invalid']);
+    });
+
+    it('a file that grew past the limit after the fstat is invalid (bounded read)', () => {
+      writeRaw(name(), Buffer.alloc(262_145, 0x20));
+      vi.mocked(fstatSync).mockImplementationOnce(
+        () => ({ isFile: () => true, size: 10 }) as unknown as ReturnType<typeof fstatSync>
+      );
+      expect(new ArchiveTableStore(dir).read(TEST_KIND, KEY)).toBeUndefined();
+      expect(reasons()).toEqual(['invalid']);
+    });
+
+    it('a deleted unreadable cell can be written again (ENOENT clears the mark)', () => {
+      mkdirSync(join(dir, name()), { recursive: true });
+      const store = new ArchiveTableStore(dir);
+      expect(store.read(TEST_KIND, KEY)).toBeUndefined();
+      store.write(TEST_KIND, KEY, TABLE);
+      expect(lstatSync(join(dir, name())).isDirectory()).toBe(true);
+
+      rmdirSync(join(dir, name()));
+      expect(store.read(TEST_KIND, KEY)).toBeUndefined();
+      store.write(TEST_KIND, KEY, TABLE);
+      expect(new ArchiveTableStore(dir).read(TEST_KIND, KEY)).toEqual(TABLE);
+    });
+
+    it('a replaced unreadable cell that is oversize can be written again (fstat size)', () => {
+      writeRaw(name(), JSON.stringify(envelope()));
+      vi.mocked(fstatSync).mockImplementationOnce(
+        () => ({ isFile: () => false, size: 0 }) as unknown as ReturnType<typeof fstatSync>
+      );
+      const store = new ArchiveTableStore(dir);
+      expect(store.read(TEST_KIND, KEY)).toBeUndefined();
+      writeRaw(name(), Buffer.alloc(262_145, 0x20));
+      expect(store.read(TEST_KIND, KEY)).toBeUndefined();
+      store.write(TEST_KIND, KEY, TABLE);
+      expect(new ArchiveTableStore(dir).read(TEST_KIND, KEY)).toEqual(TABLE);
+    });
+
+    it('a replaced unreadable cell that grew past the limit can be written again (bounded read)', () => {
+      writeRaw(name(), JSON.stringify(envelope()));
+      vi.mocked(fstatSync).mockImplementationOnce(
+        () => ({ isFile: () => false, size: 0 }) as unknown as ReturnType<typeof fstatSync>
+      );
+      const store = new ArchiveTableStore(dir);
+      expect(store.read(TEST_KIND, KEY)).toBeUndefined();
+      writeRaw(name(), Buffer.alloc(262_145, 0x20));
+      vi.mocked(fstatSync).mockImplementationOnce(
+        () => ({ isFile: () => true, size: 10 }) as unknown as ReturnType<typeof fstatSync>
+      );
+      expect(store.read(TEST_KIND, KEY)).toBeUndefined();
+      store.write(TEST_KIND, KEY, TABLE);
+      expect(new ArchiveTableStore(dir).read(TEST_KIND, KEY)).toEqual(TABLE);
     });
 
     it('bad JSON is invalid', () => {
@@ -526,10 +583,33 @@ describe('ArchiveTableStore', () => {
       const tied = ['a', 'b'].map((k) => entryName('test', 1, k)).sort();
       namesSeen.push(...tied, entryName('test', 1, 'c'));
 
+      // Directory order is descending by name, so only the tie-break picks the victim.
+      const real = actualFs.readdirSync;
+      vi.mocked(readdirSync).mockImplementationOnce(((d: string) =>
+        (real(d) as string[]).slice().sort().reverse()) as unknown as typeof readdirSync);
       store.write(TEST_KIND, 'c', { n: 1 });
 
       // The lower name is the older of two equal mtimes.
       expect(readdirSync(dir).sort()).toEqual([tied[1], entryName('test', 1, 'c')].sort());
+    });
+
+    it('an eviction another process already did (ENOENT) counts as evicted, with no warning', () => {
+      const store = new ArchiveTableStore(dir, { maxEntries: 2, maxEntryBytes: 262_144 });
+      for (const [i, key] of ['a', 'b'].entries()) {
+        store.write(TEST_KIND, key, { n: 1 });
+        const t = hoursAgo(10 - i);
+        utimesSync(join(dir, entryName('test', 1, key)), t, t);
+      }
+      namesSeen.push(entryName('test', 1, 'a'), entryName('test', 1, 'b'), entryName('test', 1, 'c'));
+      vi.mocked(unlinkSync).mockImplementationOnce((path) => {
+        actualFs.unlinkSync(path);
+        throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      });
+      store.write(TEST_KIND, 'c', { n: 1 });
+      expect(reasons()).toEqual([]);
+      expect(readdirSync(dir).sort()).toEqual(
+        ['b', 'c'].map((k) => entryName('test', 1, k)).sort()
+      );
     });
 
     it('the entry just written is never the one evicted', () => {
