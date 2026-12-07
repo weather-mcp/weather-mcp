@@ -1,6 +1,6 @@
 # Tool Reference
 
-Complete reference for all 19 MCP tools provided by the Weather MCP Server.
+Complete reference for all 20 MCP tools provided by the Weather MCP Server.
 
 > **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](../README.md#tool-selection) in the README.
 

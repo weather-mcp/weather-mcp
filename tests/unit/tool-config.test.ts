@@ -94,6 +94,7 @@ describe('Tool Configuration', () => {
       expect(enabled).not.toContain('get_air_quality');
       expect(enabled).not.toContain('get_aviation_weather');
       expect(enabled).not.toContain('get_space_weather');
+      expect(enabled).not.toContain('get_agricultural_weather');
     });
 
     it('should load "standard" preset', async () => {
@@ -116,14 +117,15 @@ describe('Tool Configuration', () => {
       expect(enabled).not.toContain('get_wildfire_info');
       expect(enabled).not.toContain('get_aviation_weather');
       expect(enabled).not.toContain('get_space_weather');
+      expect(enabled).not.toContain('get_agricultural_weather');
     });
 
     it('should load "full" preset', async () => {
       const toolConfig = await createToolConfig('full');
 
       const enabled = toolConfig.getEnabledTools();
-      // v1.11.0: full is the complete set (19 tools since get_space_weather, same membership as "all")
-      expect(enabled).toHaveLength(19);
+      // v1.11.0: full is the complete set (20 tools since get_agricultural_weather, same membership as "all")
+      expect(enabled).toHaveLength(20);
       expect(enabled).toContain('get_weather_summary');
       expect(enabled).toContain('get_historical_weather');
       expect(enabled).toContain('get_air_quality');
@@ -139,8 +141,8 @@ describe('Tool Configuration', () => {
       const toolConfig = await createToolConfig('all');
 
       const enabled = toolConfig.getEnabledTools();
-      // v1.11.0: 16 previous tools + get_weather_summary = 17; + get_aviation_weather = 18; + get_space_weather = 19
-      expect(enabled).toHaveLength(19);
+      // v1.11.0: 16 previous tools + get_weather_summary = 17; + get_aviation_weather = 18; + get_space_weather = 19; + get_agricultural_weather = 20
+      expect(enabled).toHaveLength(20);
       expect(enabled).toContain('get_forecast');
       expect(enabled).toContain('get_current_conditions');
       expect(enabled).toContain('get_alerts');
@@ -237,7 +239,7 @@ describe('Tool Configuration', () => {
       const toolConfig = await createToolConfig('all,-get_marine_conditions');
 
       const enabled = toolConfig.getEnabledTools();
-      expect(enabled).toHaveLength(18); // 19 total tools - 1 removed = 18
+      expect(enabled).toHaveLength(19); // 20 total tools - 1 removed = 19
       expect(enabled).not.toContain('get_marine_conditions');
       expect(enabled).toContain('get_forecast');
       expect(enabled).toContain('get_air_quality');

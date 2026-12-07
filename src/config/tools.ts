@@ -39,6 +39,7 @@ export const TOOL_NAMES = [
   'get_wildfire_info',
   'get_aviation_weather',
   'get_space_weather',
+  'get_agricultural_weather',
   'save_location',
   'list_saved_locations',
   'get_saved_location',
@@ -74,6 +75,7 @@ export const TOOL_METADATA: Record<ToolName, { title: string; annotations: ToolA
   get_wildfire_info: { title: 'Wildfire Info', annotations: { readOnlyHint: true, openWorldHint: true } },
   get_aviation_weather: { title: 'Aviation Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
   get_space_weather: { title: 'Space Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_agricultural_weather: { title: 'Agricultural Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
   // Overwrites an existing alias and clears a field on an explicit "", so not additive-only;
   // geocodes location_query against external services; a repeat call rewrites updated_at.
   save_location: {
@@ -137,6 +139,7 @@ const TOOL_PRESETS: Record<string, ToolName[]> = {
     'get_wildfire_info',
     'get_aviation_weather',
     'get_space_weather',
+    'get_agricultural_weather',
     'search_location',
     'check_service_status',
     'save_location',
@@ -162,6 +165,7 @@ const TOOL_PRESETS: Record<string, ToolName[]> = {
     'get_wildfire_info',
     'get_aviation_weather',
     'get_space_weather',
+    'get_agricultural_weather',
     'save_location',
     'list_saved_locations',
     'get_saved_location',
@@ -209,7 +213,12 @@ const TOOL_ALIASES: Record<string, ToolName> = {
   'aviation': 'get_aviation_weather',
   'space_weather': 'get_space_weather',
   'aurora': 'get_space_weather',
-  'kp': 'get_space_weather'
+  'kp': 'get_space_weather',
+  'agriculture': 'get_agricultural_weather',
+  'agricultural_weather': 'get_agricultural_weather',
+  'farm': 'get_agricultural_weather',
+  'soil': 'get_agricultural_weather',
+  'gdd': 'get_agricultural_weather'
 };
 
 /**
@@ -410,8 +419,12 @@ export const PRESETS = TOOL_PRESETS;
  * Re-measured 2026-12-07 with get_air_quality's description naming the Canadian AQHI (plan-eccc-aqhi):
  * basic 14,722 unchanged (the tool is not in it), standard 23,686, full 37,688 (`all` the same), each
  * 140 bytes longer. Budgets unchanged: `full` keeps 312 bytes of headroom under 38,000.
+ * Re-measured 2026-12-07 on the built dist with get_agricultural_weather (plan-agriculture-tool),
+ * whose definition is 2,406 bytes: basic 14,722 and standard 23,686 unchanged (neither preset
+ * carries the tool), full 40,095 (`all` the same). `full` raised from 38,000 to 41,000 on purpose,
+ * leaving 905 bytes of headroom.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
-  full: 38000,
+  full: 41000,
 };

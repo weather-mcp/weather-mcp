@@ -83,6 +83,7 @@ import { handleGetRiverConditions } from '../handlers/riverConditionsHandler.js'
 import { handleGetWildfireInfo } from '../handlers/wildfireHandler.js';
 import { handleGetAviationWeather } from '../handlers/aviationWeatherHandler.js';
 import { handleGetSpaceWeather } from '../handlers/spaceWeatherHandler.js';
+import { handleGetAgriculturalWeather } from '../handlers/agriculturalWeatherHandler.js';
 import { handleGetWeatherSummary } from '../handlers/weatherSummaryHandler.js';
 import {
   handleSaveLocation,
@@ -800,6 +801,33 @@ export const TOOL_DEFINITIONS = {
     }
   },
 
+  get_agricultural_weather: {
+    name: 'get_agricultural_weather' as const,
+    ...TOOL_METADATA.get_agricultural_weather,
+    description: 'Get agricultural weather for the next 7 days: daily growing degree days (GDD), reference evapotranspiration (ET0) and precipitation, with soil temperature at four depths and soil moisture in five layers. Use this for planting, crop development and irrigation questions. Pass start_date for a season-to-date GDD total. The data is modelled (DWD ICON via Open-Meteo) for the grid cell, not measured in the field.',
+    inputSchema: {
+      type: 'object' as const,
+      properties: {
+        ...LOCATION_SCHEMA_PROPERTIES,
+        ...UNIT_SCHEMA_PROPERTIES,
+        crop: {
+          type: 'string' as const,
+          description: 'Crop for the GDD base and cap (project heuristic).',
+          enum: ['corn', 'soybean', 'wheat', 'cotton']
+        },
+        base_temperature: {
+          type: 'number' as const,
+          description: 'Custom GDD base in the temperature unit; replaces the crop base and drops any cap.'
+        },
+        start_date: {
+          type: 'string' as const,
+          description: 'Planting date YYYY-MM-DD, up to 366 days back, for a season-to-date GDD total.'
+        }
+      },
+      required: []
+    }
+  },
+
   save_location: {
     name: 'save_location' as const,
     ...TOOL_METADATA.save_location,
@@ -1093,6 +1121,11 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
           case 'get_space_weather':
             return await withAnalytics('get_space_weather', async () =>
               handleGetSpaceWeather(args, swpcService, locationStore, geocodingService)
+            );
+
+          case 'get_agricultural_weather':
+            return await withAnalytics('get_agricultural_weather', async () =>
+              handleGetAgriculturalWeather(args, openMeteoService, locationStore, geocodingService)
             );
 
           case 'save_location':
