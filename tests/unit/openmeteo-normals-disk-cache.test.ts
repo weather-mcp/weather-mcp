@@ -92,8 +92,9 @@ describe('isCompleteNormalsResponse', () => {
   });
 
   it('refuses a wrong length, first day or last day', () => {
+    expect(NORMALS_PERIOD_DAY_COUNT).toBe(10_958);
     const short = buildFullResponse();
-    short.daily!.time = short.daily!.time!.slice(0, NORMALS_PERIOD_DAY_COUNT - 1);
+    short.daily!.time = short.daily!.time!.slice(0, 10_957);
     expect(isCompleteNormalsResponse(short)).toBe(false);
 
     const first = buildFullResponse();
@@ -101,7 +102,7 @@ describe('isCompleteNormalsResponse', () => {
     expect(isCompleteNormalsResponse(first)).toBe(false);
 
     const last = buildFullResponse();
-    last.daily!.time![NORMALS_PERIOD_DAY_COUNT - 1] = '2020-12-30';
+    last.daily!.time![10_957] = '2020-12-30';
     expect(isCompleteNormalsResponse(last)).toBe(false);
   });
 

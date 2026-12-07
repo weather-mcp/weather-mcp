@@ -68,8 +68,6 @@ describe('archive table store wiring', () => {
     expect(at).toBeGreaterThan(-1);
     const stmtStart = Math.max(code.lastIndexOf(';', at), code.lastIndexOf('}', at), code.lastIndexOf('{', at));
     const guard = code.slice(stmtStart + 1, at);
-    expect(guard).toMatch(/\bif\s*\(/);
-    expect(guard).toContain('CacheConfig.enabled');
-    expect(guard).toContain('CacheConfig.diskEnabled');
+    expect(guard).toMatch(/\bif\s*\(CacheConfig\.enabled && CacheConfig\.diskEnabled\)\s*$/);
   });
 });
