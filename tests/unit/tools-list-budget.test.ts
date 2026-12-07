@@ -147,7 +147,7 @@ describe('tools/list byte budget', () => {
       .toBeLessThanOrEqual(TOOLS_LIST_BYTE_BUDGET.full);
   });
 
-  it('all payload (same 19 tools, different order) stays within TOOLS_LIST_BYTE_BUDGET.full', () => {
+  it('all payload (same 20 tools, different order) stays within TOOLS_LIST_BYTE_BUDGET.full', () => {
     const size = payloadBytes(PRESETS.all);
     expect(size, `all tools/list payload is ${size} bytes, budget is ${TOOLS_LIST_BYTE_BUDGET.full}`)
       .toBeLessThanOrEqual(TOOLS_LIST_BYTE_BUDGET.full);
@@ -296,6 +296,21 @@ const EXPECTED_FINGERPRINT_FROM_MAIN: Record<string, FingerprintEntry> = {
     params: [],
     required: [],
     enums: {},
+    defaults: {},
+  },
+  get_agricultural_weather: {
+    params: ['base_temperature', 'city_name', 'crop', 'distance_unit', 'latitude', 'location_name', 'longitude', 'precipitation_unit', 'pressure_unit', 'start_date', 'temperature_unit', 'time_format', 'units', 'wind_speed_unit'],
+    required: [],
+    enums: {
+      crop: ['corn', 'cotton', 'soybean', 'wheat'],
+      distance_unit: ['km', 'mi'],
+      precipitation_unit: ['inch', 'mm'],
+      pressure_unit: ['hPa', 'inHg'],
+      temperature_unit: ['C', 'F'],
+      time_format: ['12h', '24h'],
+      units: ['imperial', 'metric'],
+      wind_speed_unit: ['kmh', 'kn', 'mph', 'ms'],
+    },
     defaults: {},
   },
   get_air_quality: {
@@ -540,7 +555,7 @@ function deriveFingerprint(def: ToolDefinitionShape): FingerprintEntry {
 describe('tools/list shape fingerprint (vs main b699bce)', () => {
   const expectedNames = Object.keys(EXPECTED_FINGERPRINT_FROM_MAIN).sort();
 
-  it('the fingerprint file covers exactly the 19 registered tool names', () => {
+  it('the fingerprint file covers exactly the 20 registered tool names', () => {
     const actualNames = Object.keys(DEFS).sort();
     expect(actualNames).toEqual(expectedNames);
   });

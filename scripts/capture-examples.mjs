@@ -306,6 +306,22 @@ const EXAMPLES = [
     ],
   },
   {
+    file: 'examples/agricultural-weather.md',
+    calls: [
+      {
+        id: 'ames',
+        tool: 'get_agricultural_weather',
+        args: { city_name: 'Ames, Iowa', crop: 'corn' },
+        geocoded: true,
+      },
+      {
+        id: 'nairobi',
+        tool: 'get_agricultural_weather',
+        args: { latitude: -1.29, longitude: 36.82, units: 'metric' },
+      },
+    ],
+  },
+  {
     file: 'examples/README.md',
     calls: [{ id: 'service-status', tool: 'check_service_status', args: {} }],
   },

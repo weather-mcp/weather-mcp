@@ -1,6 +1,6 @@
 # Tool Reference
 
-Complete reference for all 19 MCP tools provided by the Weather MCP Server.
+Complete reference for all 20 MCP tools provided by the Weather MCP Server.
 
 > **Note on tool presets:** By default the server exposes the `basic` preset (6 tools, led by `get_weather_summary`). Set `ENABLED_TOOLS=all` to enable everything. See [Tool Selection](../README.md#tool-selection) in the README.
 
@@ -42,6 +42,10 @@ Complete reference for all 19 MCP tools provided by the Weather MCP Server.
 **Space Weather**
 
 19. [get_space_weather](#19-get_space_weather) — Planetary Kp, geomagnetic storm scale and aurora overhead probability, global
+
+**Agriculture**
+
+20. [get_agricultural_weather](#20-get_agricultural_weather) — Growing degree days, reference evapotranspiration, soil temperature and moisture by depth (modelled), global
 
 Also in this document:
 - [US Drought Monitor line](#us-drought-monitor-line)
@@ -1589,6 +1593,78 @@ A captured reply for a northern and a southern point is in [`examples/space-weat
 
 **Note:** Data from the NOAA Space Weather Prediction Center (services.swpc.noaa.gov), keyless. The four files are global: no coordinate is ever sent, and the point lookup and the darkness test run in the server. The OVATION grid and the message log are cached for 5 minutes, and the Kp and scales files for 15 minutes, shared by every location. What is in effect is computed from the cached log on every call.
 
+### 20. get_agricultural_weather
+Agricultural weather for the next 7 days at any point on Earth: daily growing degree days (GDD), reference evapotranspiration (ET0) and precipitation, the daily mean soil temperature at four depths and the daily mean soil moisture in five layers. With a planting date, it adds a season-to-date GDD total. It answers "is the soil warm enough to plant?" and "how much heat has the crop had since planting?". It gives numbers, not a planting, frost, spray or irrigation verdict.
+
+In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `agriculture`, `agricultural_weather`, `farm`, `soil`, `gdd` (`ENABLED_TOOLS=basic,+soil`).
+
+**Parameters:**
+- `latitude` / `longitude` (optional): Coordinates of the point
+- `location_name` (optional): Name of a saved location
+- `city_name` (optional): Free-text place name to geocode
+- `crop` (optional): `corn` | `soybean` | `wheat` | `cotton` — sets the GDD base and cap (table below)
+- `base_temperature` (optional): A custom GDD base, in the call's temperature unit. It replaces the crop's base and drops any cap
+- `start_date` (optional): The planting date, `YYYY-MM-DD`, for a season-to-date GDD total
+- `units`, `temperature_unit`, `precipitation_unit` (optional): As on `get_forecast` (see [Units & Localization](#units--localization)). The temperature unit sets the GDD unit (°F-days or °C-days), the base and the soil temperatures. The precipitation unit sets ET0 and precipitation (in, 2 decimals; mm, 1 decimal), and under `inch` the soil temperature depths also show inches. The other unit parameters are accepted and change nothing here
+
+There is no `days`, `detail` or `source` parameter: the horizon is always 7 days and the model is always ICON. With no location, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. A name-based request echoes the resolved place in a `**Location:**` line.
+
+**Parameter checks.** The parameters are checked before the location is resolved, so a refused value makes no geocode and no request. Each refusal is an error result:
+- `crop` outside the four: `Invalid crop "rice". Valid crops: corn, soybean, wheat, cotton.`
+- `base_temperature` that is not a number, or outside −20 to 40 °C after conversion (−4 to 104 °F): `Invalid base_temperature "200". Must be a number from -4 to 104 °F.`
+- `start_date` that is not a real `YYYY-MM-DD` date, more than one day after today's UTC date (`Invalid start_date: "2026-12-10" is in the future.`), or more than 366 days before it (`… is more than 366 days ago (one season).`). The bounds are checked against the UTC date, because the point's local date is known only after the forecast answers. The one day of slack lets a point already in tomorrow, such as Auckland, send its own local date.
+
+**Crops.** GDD for a day is the mean of the day's high and low minus the base, and 0 when that is negative.
+
+| `crop` | Base | Upper cap | Method |
+|--------|------|-----------|--------|
+| `corn` | 10 °C (50 °F) | 30 °C (86 °F) | Modified: the day's high and low are each held between the base and the cap before the mean |
+| `soybean` | 10 °C (50 °F) | 30 °C (86 °F) | Modified, as corn |
+| `wheat` | 0 °C (32 °F) | none | Simple average |
+| `cotton` | 15.6 °C (60 °F) | none | Simple average |
+| none | 10 °C (50 °F) | none | Simple average (the default base) |
+
+The crop bases and caps are project heuristics from common published conventions, not an official rating, and the answer says so whenever a crop or the default base is used. A `base_temperature` replaces the crop: the base is the custom one, no cap applies, the method is the simple average, the line names `custom base` and not the crop, and the heuristic sentence is left out. The custom base prints as sent, to at most 1 decimal.
+
+**The reply, in this order:**
+
+1. `# Agricultural Weather`, then `*Modelled by DWD ICON via Open-Meteo for the grid cell at this point, not measured in the field; next 7 days.*`
+2. **`## Daily`** — a table, one row per day of the point's next 7 local dates (`Mon Dec 7`): GDD (1 decimal), ET0 and precipitation. The last row, `**7-day total**`, is computed from the unrounded daily values and rounded once (GDD to a whole number), so it can differ from the sum of the displayed rows by a rounding step. A day the model gives no value for prints `—`, is left out of the total, and the total names the days it used, for example `12 (6 of 7 days)`.
+3. **`## Growing Degree Days`**
+   - `**Base:** 50 °F, upper cap 86 °F (corn; modified method: daily high and low held between base and cap). Crop bases and caps are project heuristics from common published conventions, not an official rating.` The method reads `wheat; simple average`, `default base; simple average` or `custom base; simple average` for the other rules. The cap is shown only when there is one.
+   - `**Next 7 days:** 184 °F-days (7 of 7 days).` °F-days are °C-days × 1.8, with no +32.
+   - With a `start_date` before the point's local today (the forecast's first date), the server reads the daily highs and lows from the Open-Meteo archive from `start_date` through the day before the forecast's first date, and adds two list lines:
+     `- **Since Sep 8 (through Dec 6, Open-Meteo archive):** <n> °F-days (<used> of <total> days).` and `- **Projected through Dec 13:** <n> °F-days.` The projection is the season total plus the 7-day total. An archive day with no value is counted as a missing day, never as 0.
+   - With a `start_date` on or after the point's local today, there is no archive request: `- **Since Dec 8 (forecast days only):** 152 °F-days through Dec 13 (6 of 6 days).` sums the forecast days from `start_date` on, names how many of them had usable temperatures (`not available` when none did), and there is no projected line.
+   - When the archive part fails: `- **Since Sep 8:** could not be retrieved from the Open-Meteo archive; the 7-day total above still stands.` and no projected line.
+4. **`## Soil Temperature (daily mean)`** — one row per day, the mean of the day's hourly values at `0 cm (surface)`, `6 cm`, `18 cm` and `54 cm`, as whole degrees (`36°F`). Under `inch` the headers add inches: `6 cm (2 in)`, `18 cm (7 in)`, `54 cm (21 in)`.
+5. **`## Soil Moisture (daily mean, % water by volume)`** — one row per day for the layers `0–1 cm`, `1–3 cm`, `3–9 cm`, `9–27 cm` and `27–81 cm`, as a whole percent of water by volume (`31%`).
+
+   A soil mean is computed only for a local date with at least 24 hourly values, so a day with a missing hour, or a 23-hour day at a spring-forward clock change, prints `—` in that column.
+6. `*ET0 is the FAO-56 reference evapotranspiration of a well-watered grass surface. A crop's water use is ET0 × that crop's coefficient, which is not computed here.*` ET0 is how much water a reference grass surface with ample water would lose to the air. It is not the water your crop uses, and not a deficit or an irrigation amount.
+7. `*Source: Open-Meteo (DWD ICON model)*`
+
+**Water, ice and no data.** When the model's grid cell at the point is water or ice (every soil moisture value in all five layers is exactly 0), both soil sections are replaced by one:
+`## Soil` / `No soil data: the model's grid cell at this point is water or ice. Soil temperatures are not shown, because they would be water-surface or ice temperatures.` The GDD, ET0 and precipitation still render. When the model gives no value at all for one soil section, that section keeps its heading and says `Not available from the model at this point.` It never says water.
+
+**Modelled, not measured.** Every value is from the DWD ICON model (`icon_seamless`) through Open-Meteo, for the model's grid cell. It is not a soil probe, a weather station or a field observation, and the soil can differ from it in your field. The season total is also modelled, from the Open-Meteo archive's reanalysis of the daily high and low.
+
+**Failure posture.**
+- The 7-day forecast is the answer. When it fails, or Open-Meteo returns a body the server cannot read (a series of the wrong length, a missing series, a unit other than °C, mm or m³/m³, other than exactly 7 consecutive dates), the reply is an error (`isError: true`). A refused body is never cached.
+- The season total is a part of the answer. When the archive request fails, or its body does not have exactly one row per date of the range, the reply is the full 7-day answer with the one fixed failure line above, and no `isError`. The line carries no error text.
+
+**Not in this tool:** crop coefficients, crop water use (ETc), a water balance or irrigation advice, planting, frost or spray verdicts, crops other than the four (use `base_temperature`), horizons other than 7 days, models other than ICON, season ET0 or rain totals, start dates more than 366 days back, and measured soil networks. `get_weather_summary` does not reach this tool, and no prompt directs it.
+
+**Examples:**
+```
+"Is the soil warm enough to plant corn in Ames?"            → city_name: "Ames, Iowa", crop: "corn"
+"How many growing degree days since I planted on May 1?"    → crop: "corn", start_date: "2026-05-01"
+"Soil moisture and ET0 in Nairobi, metric"                  → latitude: -1.29, longitude: 36.82, units: "metric"
+"GDD with a base of 41 °F"                                  → base_temperature: 41
+```
+
+**Note:** Data from Open-Meteo (api.open-meteo.com; the season total from archive-api.open-meteo.com), keyless. One forecast request per call, retried on a transient failure like other Open-Meteo forecast requests; at most one archive request after it. The parsed forecast is cached for 2 hours per point. A cached forecast read soon after local midnight can still start at yesterday; the season range then ends the day before that first date, so there is no gap and no overlap. The parsed season days are cached on the historical-data rule; because the range always ends a day or two ago, that is 1 hour.
+
 ---
 
 ## Forecast heat stress and frostbite
@@ -1950,12 +2026,12 @@ when to ask you before a call.
 
 | Tools | readOnly | destructive | idempotent | openWorld |
 |-------|----------|-------------|------------|-----------|
-| The 13 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
+| The 14 weather `get_*` tools, `search_location`, `check_service_status` | yes | — | — | yes |
 | `list_saved_locations`, `get_saved_location` | yes | — | — | no |
 | `save_location` | no | yes | no | yes |
 | `remove_saved_location` | no | yes | yes | no |
 
-- **17 tools are read-only.** They fetch data and change nothing.
+- **18 tools are read-only.** They fetch data and change nothing.
 - **`save_location` and `remove_saved_location` are the two writers.** Both change
   `~/.weather-mcp/locations.json`, and both are marked destructive: `save_location` can
   overwrite an existing alias's coordinates and clear a field you pass as empty.
@@ -2051,7 +2127,7 @@ get_forecast(location_name="home")
 
 Weather output defaults to **imperial** units and can be switched to **metric** either server-wide (environment variables) or per request (tool parameters). Precedence, highest first: a per-call `*_unit` override → a per-call `units` preset → a per-unit env override → the `WEATHER_UNITS` env default → imperial.
 
-**Per-call parameters** (on `get_forecast`, `get_current_conditions`, `get_historical_weather`):
+**Per-call parameters** (on `get_forecast`, `get_current_conditions`, `get_historical_weather`, `get_weather_summary`, `get_agricultural_weather`):
 
 | Parameter | Values | Applies to |
 |-----------|--------|------------|

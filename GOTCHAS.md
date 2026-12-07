@@ -439,6 +439,13 @@ full archive table, and the archive's limit is **hourly**. About 30 such pulls i
 confirm with one two-day `archive-api.open-meteo.com/v1/archive` request, and resume after it
 answers 200. Do not widen the gap between the two spawns of a pair to dodge the limit. A 75 s gap
 drifted an observation-age line (`30 minutes ago` against `31`), which is the first trap again.
+The archive also has a **daily** limit, and once it trips nothing helps until about 00:00 UTC:
+`{"reason":"Daily API request limit exceeded. Please try again tomorrow."}` (HTTP 429) on every archive
+request for the rest of the UTC day, while `api.open-meteo.com` still answers 200 (agriculture-tool,
+2026-12-07, from ~11:00 UTC after a day of batch-run QA). The service's `makeRequest` ladder retries it
+four times (~5 s) before the caller sees it. Plan an archive-dependent live read for early in the UTC
+day, count archive calls across the day's rows, and record an archive-only check as unverified pending
+the reset rather than calling it green on a matching 429.
 
 **Verify:** `.claude/scratch/national-cap-alerts/alerts-sweep.mjs` (gitignored
 scratch) and the md5 table in the archived plan set's implementation notes.
@@ -9562,6 +9569,25 @@ today.
 captures (`period_1` Today, `2` Tonight, `3` Tomorrow, `4` Tomorrow Night, `5` Day 3).
 
 **Status:** active. `PERIOD_DAY_OFFSET` in `src/utils/ecccAqhi.ts`. Lint candidate: no. Related: [G162], [G203].
+
+## G233 — Consecutive prose lines joined by one newline render as one Markdown paragraph
+
+**Trigger:** designing or rendering a block of separate statements (`**Base:** …`, `**Next 7 days:** …`) that a
+plan's copy block shows on consecutive lines.
+
+**Rule:** a line that must stand alone is a list item (`- **Label:** …`), or is separated by a blank line. Never rely
+on a single `\n` between prose lines: Markdown joins them into one paragraph, and the reader sees one run-on line.
+Pin the copy whole in a test so the separator is part of the contract.
+
+**Why:** the agriculture plan's GD3 copy block showed four bold summary lines one per line; the T1 formatter joined
+them with `\n`, which a client renders as one paragraph. Tables and headings were unaffected, so the defect showed
+only in the prose block.
+
+**Verify:** `tests/unit/agriculture.test.ts` pins `- **Base:** …` / `- **Next 7 days:** …` as list items.
+
+**Evidence:** 2026-12-07, agriculture-tool T1 (`eb4fead3`), found by the orchestrator reading the formatter.
+
+**Status:** active. Lint candidate: no (prose shape). Related: [G65].
 
 ## Graveyard
 

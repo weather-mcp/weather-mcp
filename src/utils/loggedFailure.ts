@@ -17,8 +17,8 @@
  * the forecast CPC 6-10 / 8-14 day outlook section,
  * the current-conditions drought line, the
  * current-conditions snowpack section, the get_space_weather sections, the
- * get_alerts Environment Agency flood warnings section and the get_air_quality
- * ECCC AQHI section. A
+ * get_alerts Environment Agency flood warnings section, the get_air_quality
+ * ECCC AQHI section and the get_agricultural_weather season total. A
  * contract path never does: it propagates the error whatever the mark says.
  */
 

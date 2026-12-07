@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.71.0 (Production Ready)
+- **Version:** 1.72.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -82,10 +82,13 @@ src/
 │   ├── spaceWeatherHandler.ts       # get_space_weather: Kp now + NOAA G, R and S scales, SWPC watches and warnings in effect, complete-day Kp outlook
 │   │                                #   with R/S chances, OVATION overhead probability at the nearest cell + darkness;
 │   │                                #   four fetches concurrent, each failure one not-an-all-clear line; isError only when all four fail
+│   ├── agriculturalWeatherHandler.ts  # get_agricultural_weather: validate before any request; ICON forecast (contract, propagates) → daily GDD/ET0/precip
+│   │                                #   table, GDD summary, soil temperature and moisture by depth (water/ice cell → one line); start_date before the local
+│   │                                #   today → archive season total after the forecast (failure = one line, no isError)
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers); an alerts point NWS refuses as out of bounds → not covered (cached on the alerts TTL)
-│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal)
+│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal, agriculture (ICON soil + ET0, contract; archive season days, parsed before caching))
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings
@@ -157,6 +160,7 @@ src/
 │   ├── displayBanding.ts    # displayValue — round to the render site's precision before banding (pure)
 │   ├── observationCore.ts   # NOAA observation core (temperature, dewpoint, wind speed, pressure): all-null predicate for a nulled `latest` body, newest usable pick from the observation list (pure)
 │   ├── degreeDays.ts        # Heating / cooling degree days: (high + low) / 2 per day against 65°F / 18°C, hourly → complete local-date extremes (≥ 24 samples, string-sliced), N-of-M usable days, totals rounded once at render (pure)
+│   ├── agriculture.ts       # get_agricultural_weather: Open-Meteo ICON forecast parse by field name (exact units, caps refuse, G8), GDD on degreeDays.ts (crop table: corn/soybean modified 10-30 °C, wheat 0, cotton 15.6, custom base uncapped; °F-days × 1.8), soil daily means from complete days, all-layer-zero moisture = water or ice, report copy (pure)
 │   ├── solarRadiation.ts    # get_forecast include_solar section: MJ/m² ÷ 3.6 → kWh/m² (= peak sun hours), sunshine of daylight hours, null day "irradiation unavailable", all-null "not covered" text, rows bounded by days (pure)
 │   ├── envBoolean.ts        # parseEnvBoolean — true/false/1/0, any case, else 'invalid'; returns, never warns (pure)
 │   ├── nowcast.ts           # minutely_15 nowcast: model superset boxes, 3-state response classification, quarter bands, hourly-probability pick (pure)
@@ -176,7 +180,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section, the agricultural season total) to skip their own warn (pure)
 │   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast, station-list or observations failure after the point resolved; read only by the get_forecast, get_current_conditions and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
@@ -257,7 +261,7 @@ src/
 9. **The HTTP entry's stage stack is ordered, and the order is the security model.** `src/server/httpApp.ts` builds, in this order: `GET /healthz` (constant body, ahead of host validation so a proxy probe answers) → the SDK's host-header validation → `mcpAuthMetadataRouter` (RFC 9728, unauthenticated) → on the MCP route, every method: access log → missing-token classifier → `requireBearerAuth` → `POST` only: `express.json` with a 256 KB limit → a fresh `Server` and stateless transport per request → any other method 405 → a final error handler, so express never reaches its default handler (which prints `err.stack`). A new middleware goes into that order, or its plan says why
 10. **Prompts are pure text templates.** `src/server/prompts.ts` builds the three MCP prompts and the `instructions` string with no I/O; the factory lists a prompt only when every tool it directs is enabled. A prompt never calls a tool or an upstream, so it runs outside the tool budget, and its wording never says a tool checks, monitors or guarantees alerts (a test locks that)
 
-## Key Features (19 MCP Tools)
+## Key Features (20 MCP Tools)
 
 All location-based tools accept coordinates, a saved `location_name`, or a
 free-text `city_name` (geocoded on demand) — see [Currently Supported Tools](#currently-supported-tools).
@@ -281,6 +285,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 14. **save_location** / 15. **list_saved_locations** / 16. **get_saved_location** / 17. **remove_saved_location** - Saved-location management
 18. **get_aviation_weather** - Aviation weather for an ICAO `station` or a location (never both): SIGMETs and G-AIRMETs whose area contains the point, the TAF (own or nearest, raw + decoded by field name), the TAF airport's raw METAR, PIREPs within 100 nm / 3 h; aviation units and Zulu times whatever the unit settings; hazards are contract (a failed, empty, oversize, cycle-changing or untestable feed is never "none"), METAR and PIREPs garnish; G-AIRMETs contiguous US only; `full`/`all` presets; not reached by `get_weather_summary`
 19. **get_space_weather** - NOAA SWPC space weather at a location: planetary Kp for the current 3-hour period (observed or estimated; an ended or missing period is stated, never quiet) with NOAA's published G, R (radio blackout) and S (solar radiation storm) scales, the SWPC watches and warnings in effect (computed per call from the message log; an unreadable watch or warning is named, never "none in effect"; alerts and summaries of the last 24 h), a max-Kp outlook per complete predicted UTC day with NOAA's forecast G scale and its R1-R2 / R3+ / S1+ probabilities, and the OVATION probability of aurora overhead at the nearest 1° cell with a local darkness line (Sun below −12°); four global files, no coordinate sent, never retried; four independent sections, each failure a "not an all-clear" line, `isError` only when all four files fail; no visibility verdict, cloud cover excluded; UTC times; `full`/`all` presets (aliases `space_weather`, `aurora`, `kp`); not reached by `get_weather_summary`
+20. **get_agricultural_weather** - Agricultural weather for the next 7 days at a point (DWD ICON via Open-Meteo, modelled for the grid cell, contract: a failed or unreadable forecast is an error result): daily GDD, ET0 and precipitation, daily mean soil temperature at four depths and soil moisture in five layers (a mean needs ≥ 24 hourly values for the local date); `crop` (corn/soybean base 10 °C capped 30 °C, modified method; wheat 0 °C; cotton 15.6 °C; none → 10 °C; disclosed as project heuristics) or `base_temperature` (replaces the crop, no cap, −20…40 °C); `start_date` (UTC today − 366 … + 1, checked before any request) adds a season-to-date GDD total from the Open-Meteo archive through the day before the forecast's first date, or the forecast days only when it is not before that date; a failed season part is one fixed line, never `isError`; a grid cell whose soil moisture is all 0 in every layer gets one water-or-ice line instead of the soil tables; `full`/`all` presets (aliases `agriculture`, `agricultural_weather`, `farm`, `soil`, `gdd`); not reached by `get_weather_summary`
 
 ## Development Guidelines
 
@@ -820,6 +825,7 @@ tools use to skip the reverse-geocode lookup.
 - ✅ `get_weather_summary` (composite; resolves once, fans out to the above)
 - ✅ `get_aviation_weather` (or an ICAO `station` instead, never both; the summary does not reach it)
 - ✅ `get_space_weather` (the location picks the aurora grid cell and the darkness line; the summary does not reach it)
+- ✅ `get_agricultural_weather` (the location picks the model grid cell; the summary does not reach it)
 
 ## Common Tasks
 
@@ -914,15 +920,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.71.0 — Production Ready ✅
-- **Test Coverage:** 13,201 tests, 100% pass rate
+- **Version:** 1.72.0 — Production Ready ✅
+- **Test Coverage:** 13,366 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.72.0:** Soil, growing degree days and evapotranspiration in get_agricultural_weather
 - **New in v1.71.0:** Observed CO-OPS water temperature in get_marine_conditions
 - **New in v1.70.0:** Canada's official Air Quality Health Index in get_air_quality
-- **New in v1.69.22:** A satellite map no longer claims outlines it does not show
 
 ## Useful References
 
@@ -945,7 +951,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-07 (v1.71.0)
+**Last Updated:** 2026-12-07 (v1.72.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

@@ -16,12 +16,13 @@ Each file in this folder is a realistic session: a user prompt, the answer **Cla
 | [Wildfire season check-in](./wildfire-awareness.md) | Denver + Athens | US named incidents (containment, distance) vs. global satellite hotspots — plus NOAA's published fire indices vs. a server-computed Fosberg index, each labeled for what it is |
 | [Aviation briefing](./aviation-briefing.md) | JFK + Denver | TAF and METAR for an airport or the nearest one, SIGMETs and G-AIRMETs over the point with honest not-an-all-clear lines, nearby pilot reports, aviation units and UTC times |
 | [Can I see the aurora?](./space-weather.md) | Fairbanks + Hobart | Planetary Kp and NOAA's storm scale, a 3-day Kp outlook, the aurora chance overhead in either hemisphere, and whether it is dark there now |
+| [Is it a good week to plant corn?](./agricultural-weather.md) | Ames, Iowa + Nairobi | Growing degree days against a crop's base, ET0 and precipitation, soil temperature and moisture by depth, in imperial or metric, all modelled |
 | [Reaching into the past](./historical-climate.md) | Berlin 1945 + Chicago | Historical archive back to 1940, climate normals & US record high/low for the date |
 | [Saving your places](./saved-locations-workflow.md) | Lake Tahoe | Save a location once ("cabin"), then ask about it by name |
 
 ## Tool coverage
 
-All 19 tools appear across these examples:
+All 20 tools appear across these examples:
 
 | Tool | Shown in |
 |---|---|
@@ -40,6 +41,7 @@ All 19 tools appear across these examples:
 | `get_wildfire_info` | [wildfire](./wildfire-awareness.md) (both the NIFC and FIRMS paths) |
 | `get_aviation_weather` | [aviation briefing](./aviation-briefing.md) (station and point paths) |
 | `get_space_weather` | [space weather](./space-weather.md) (northern and southern hemispheres) |
+| `get_agricultural_weather` | [agricultural weather](./agricultural-weather.md) (corn in Iowa, metric Nairobi) |
 | `save_location`, `list_saved_locations`, `get_saved_location`, `remove_saved_location` | [saved locations](./saved-locations-workflow.md) |
 
 ## Bonus: are the core weather APIs up?
