@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.14] - 2026-12-08
+
 Some text that reaches an answer can hold invisible characters that change how the text around them displays. The server already replaced or escaped the control, zero-width and bidirectional characters it knows of, but its list left out U+061C ARABIC LETTER MARK, a bidirectional mark like the left-to-right and right-to-left marks it already covered. That character is now treated like those marks everywhere the list is used. Answers whose text holds no U+061C are unchanged.
 
 ### Fixed
@@ -3768,7 +3770,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.13...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.14...HEAD
+[1.74.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.13...v1.74.14
 [1.74.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.12...v1.74.13
 [1.74.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...v1.74.12
 [1.74.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...v1.74.11
