@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.6] - 2026-12-08
+
+The first `get_climate_trend` request for a place reads every day since 1950 in one archive request. Open-Meteo sometimes takes longer than 30 s to answer it, and the request then failed while most of the tool's time was still unused. It now waits for the rest of that time. A refused archive request also stops writing a second, error-level log line.
+
 ### Fixed
 
 - **A slow first `get_climate_trend` request for a place now has the tool call's budget, not the request timeout.** A first request reads every day since 1950 in one archive request, and Open-Meteo can take longer than 30 s to answer it. At the default settings it failed at 30 s with `The Open-Meteo weather service is temporarily unavailable`. It now waits up to the rest of the tool call's budget, 55 s at the default. An answer that arrives in that time renders exactly as a fast one. A request that is still unanswered at the end of the budget gets the same error text as before. A connection that does not open within 5 s still fails at 5 s. Every other Open-Meteo request keeps `API_TIMEOUT_MS`.
@@ -3696,7 +3700,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.6...HEAD
+[1.74.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.5...v1.74.6
 [1.74.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.4...v1.74.5
 [1.74.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.3...v1.74.4
 [1.74.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.2...v1.74.3
