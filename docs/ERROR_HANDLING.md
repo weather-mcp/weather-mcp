@@ -395,7 +395,9 @@ daily allowance is shared with every other archive request from the same address
 the season total of `get_agricultural_weather`. A refusal for the daily limit lasts until
 00:00 UTC.
 
-The request makes one attempt and is never retried. A 429 is an error result with this text:
+The request makes one attempt and is never retried. It waits up to the rest of the tool
+call's budget (55 s at the default), not `API_TIMEOUT_MS`, because a first request for a
+place can be slow. A 429 is an error result with this text:
 
 ```
 Open-Meteo API Error: The Open-Meteo archive refused the request: rate limit reached. A climate trend uses about two thirds of the free per-minute allowance and about 4 % of the daily one. Retry after a minute, within the hour if the hourly limit is reached, or after 00:00 UTC if the daily limit is reached.
