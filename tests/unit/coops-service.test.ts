@@ -135,9 +135,15 @@ describe('CoopsService station indexes', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
-  it('an empty stations array is a valid empty index', async () => {
+  it('an empty stations array is refused, logged and not cached', async () => {
+    // Rewritten on purpose by plan-coops-index-hygiene (T2): an empty list is a failure, not "no station nearby".
     mockGet.mockResolvedValue({ status: 200, data: { count: 0, stations: [] } });
-    await expect(new CoopsService().getTideStations()).resolves.toEqual({ stations: [], trimmed: false });
+    const s = new CoopsService();
+    await expect(s.getTideStations()).rejects.toThrow(/^CO-OPS station index was not in the expected shape$/);
+    expect(logger.warn).toHaveBeenCalledWith('CO-OPS station index refused', { service: 'CO-OPS', reason: 'empty' });
+    expect(sizes(s).index).toBe(0);
+    await expect(s.getTideStations()).rejects.toThrow();
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
   it('R1: a trimmed index logs a securityEvent warn, returns trimmed: true, and is not cached (G8)', async () => {

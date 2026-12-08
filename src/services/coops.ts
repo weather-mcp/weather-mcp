@@ -10,6 +10,8 @@
  * - The indexes are cached whole, station identity only, never a reading (G7).
  *   A trimmed index logs a `securityEvent` warn, is returned with
  *   `trimmed: true` and is not cached (G8: the caller renders the part failed).
+ *   The tide and water-level indexes, like the water-temperature index, throw
+ *   fixed text uncached on an `error` key, an empty list or a disagreeing `count`.
  * - A datagetter body goes through `classifyCoopsBody` (`src/utils/tides.ts`).
  *   `data`, `no-data` and `datum-unavailable` are answers and are cached for the
  *   product's TTL; `error` and `unusable` throw and are not cached.
@@ -38,9 +40,11 @@ import {
   COOPS_INDEX_MAX_ROWS,
   COOPS_MAX_RESPONSE_BYTES,
   PREDICTIONS_MAX,
+  STATION_INDEX_SHAPE_ERROR,
   TIDE_WINDOW_HOURS,
   classifyCoopsBody,
   parseStationIndex,
+  stationIndexRefusal,
   type CoopsBodyOutcome,
   type CoopsDatum,
   type StationIndex,
@@ -220,7 +224,14 @@ export class CoopsService {
       () =>
         (async (): Promise<StationIndex> => {
           const body = await this.request(STATIONS_PATH, { type });
-          // Outside the request `catch`: a refused envelope keeps its own fixed text and is never cached.
+          // The refusal and the parse both sit outside the request `catch`: a refused envelope (a 4xx
+          // error body included), an empty list or a disagreeing count keeps its own fixed text, is a
+          // failure rather than a coverage miss, and is never cached.
+          const refusal = stationIndexRefusal(body);
+          if (refusal !== null) {
+            logger.warn('CO-OPS station index refused', { service: 'CO-OPS', reason: refusal });
+            throw new Error(STATION_INDEX_SHAPE_ERROR);
+          }
           const index = parseStationIndex(body);
           if (index.trimmed) {
             // G8: the pure parser detects the trim; the service is where it is logged.
