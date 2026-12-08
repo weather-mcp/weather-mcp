@@ -909,7 +909,16 @@ Get comprehensive air quality data for any location worldwide.
 *Coordinates not required when `location_name` or `city_name` is provided.
 
 **Description:**
-Provides current air quality conditions using the Open-Meteo Air Quality API with automatic AQI scale selection (US AQI for US locations, European EAQI elsewhere). Includes health recommendations, pollutant concentrations, and UV index. With `forecast=true`, the full forecast range is shown grouped by calendar day — each day gets a dated header with its peak AQI **and peak UV index** (e.g. `— peak US AQI 63 (Moderate) · UV 10 (Very High)`), plus 6-hour period ranges labeled by the period's peak AQI category. Hours already past are skipped; days with no UV data omit the UV clause. The AQI and UV categories are keyed on the figures **as displayed** — the rounded AQI and the one-decimal UV index the report prints — so a number and the category beside it can never disagree.
+Provides current air quality conditions using the Open-Meteo Air Quality API with automatic AQI scale selection (US AQI for US locations, European EAQI elsewhere, Canada included; see **Primary scale** below). Includes health recommendations, pollutant concentrations, and UV index. With `forecast=true`, the full forecast range is shown grouped by calendar day — each day gets a dated header with its peak AQI **and peak UV index** (e.g. `— peak US AQI 63 (Moderate) · UV 10 (Very High)`), plus 6-hour period ranges labeled by the period's peak AQI category. Hours already past are skipped; days with no UV data omit the UV clause. The AQI and UV categories are keyed on the figures **as displayed** — the rounded AQI and the one-decimal UV index the report prints — so a number and the category beside it can never disagree.
+
+**Primary scale.** The primary index is the US AQI for a point inside boxes drawn around the US and its territories, and the European EAQI everywhere else, Canada included. The other scale's value, when Open-Meteo returns one, follows on a secondary line, and the forecast's day and period lines name the primary scale (`US AQI` or `EU AQI`). Two of the US boxes overlap a box drawn around Canada: about 41.6°N to 49°N across the contiguous US, and southeast Alaska with the neighbouring Yukon and British Columbia. Inside that overlap the point's country decides:
+
+- A country of `ca` gives the EAQI, as the rest of Canada has. Toronto, Montréal, Ottawa, Victoria and Whitehorse read the EAQI.
+- Any other country keeps the US AQI. Seattle reads the US AQI.
+- A saved or geocoded location uses its stored country code. When the location supplies no country code (coordinates, or a saved or geocoded place without one), the coordinates, rounded to 4 decimal places, go to Nominatim's reverse lookup. The answer is cached, so with caching on (the default) a point that also needs the AQHI country check below makes one lookup, not two.
+- If the lookup fails, finds no country, or has not answered within 6 seconds, the point keeps the US AQI. The lookup runs at the same time as the air-quality request, and a failure never fails the call.
+
+A point outside the overlap makes no lookup for the scale. In `get_weather_summary`, the air-quality section uses only the country that its location already carries (a saved or geocoded place). A point given there by coordinates makes no lookup and keeps the box's scale, so Toronto by coordinates reads the US AQI in the summary.
 
 **Pollen — three states.** Pollen rides the CAMS *European* model on the same Open-Meteo endpoint, so it has exactly three behaviors:
 
@@ -923,8 +932,8 @@ The Google fallback fires only when *every* CAMS species comes back empty, so pa
 
 The section is picked in three steps, and each step that fails means no section:
 
-1. The point must be inside a box drawn around Canada. Outside it, no ECCC request and no country lookup is made.
-2. An AQHI community must be within 25 km of the point, measured over ECCC's whole community list. If none is, no country lookup is made (Banff, about 107 km from the nearest community, gets no section).
+1. The point must be inside a box drawn around Canada. Outside it, no ECCC request is made, and no country lookup is made for the AQHI section.
+2. An AQHI community must be within 25 km of the point, measured over ECCC's whole community list. If none is, no country lookup is made for the AQHI section (Banff, about 107 km from the nearest community, gets no section).
 3. The place's country must be `ca`. A saved or geocoded location's country code is used as is; otherwise the coordinates go to Nominatim's reverse lookup. A US point near the border, such as Detroit beside Windsor, gets no section. A failed lookup also gets no section.
 
 ECCC is sent the community's id only, never a coordinate. The section shows:
