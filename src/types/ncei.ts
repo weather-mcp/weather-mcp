@@ -17,6 +17,12 @@ export interface NCEIResultMetadata {
 
 /**
  * A weather station as returned by the CDO /stations endpoint.
+ *
+ * Third-party JSON: the service narrows every field at the read site
+ * (`findNearbyStations` in `src/services/ncei.ts`) and never trusts these types.
+ * Live row, 2026-12-07: `{"elevation":1673,"elevationUnit":"METERS","name":"BOULDER, CO US",
+ * "latitude":39.99282,"longitude":-105.26683,"id":"GHCND:USC00050848",…}`
+ * (`tests/fixtures/ncei-stations-boulder-normal-dly.json`).
  */
 export interface NCEIStation {
   id: string; // e.g. "GHCND:USW00024233"
@@ -24,6 +30,7 @@ export interface NCEIStation {
   latitude: number;
   longitude: number;
   elevation?: number;
+  elevationUnit?: string; // "METERS" in every row seen live
   datacoverage?: number; // 0..1 fraction of available data
   mindate?: string; // ISO date
   maxdate?: string; // ISO date
@@ -34,7 +41,8 @@ export interface NCEIStation {
  */
 export interface NCEIStationsResponse {
   metadata?: NCEIResultMetadata;
-  results?: NCEIStation[];
+  /** Each row is narrowed from `unknown` before use. */
+  results?: unknown;
 }
 
 /**
@@ -57,8 +65,16 @@ export interface NCEIDataResponse {
 }
 
 /**
- * A station annotated with its distance (km) from a query point.
+ * A `/stations` row after narrowing, annotated with its distance (km) from the
+ * query point. `name`, `elevation` and `elevationUnit` stay `unknown` until the
+ * station record is built.
  */
-export interface NCEIStationWithDistance extends NCEIStation {
+export interface NCEIStationWithDistance {
+  id: string;
+  latitude: number;
+  longitude: number;
+  name: unknown;
+  elevation: unknown;
+  elevationUnit: unknown;
   distanceKm: number;
 }

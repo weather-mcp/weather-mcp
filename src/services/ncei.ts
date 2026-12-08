@@ -4,7 +4,7 @@
  *
  * Documentation: https://www.ncei.noaa.gov/support/access-data-service-api-user-documentation
  *
- * Provides official NOAA 1991–2020 climate normals for US locations. The CDO API is
+ * Provides NOAA 1981–2010 climate normals (CDO `NORMAL_DLY` / `NORMAL_MLY`) for US locations. The CDO API is
  * station-based (not coordinate-based), so retrieval works in three steps:
  *   1. Find nearby stations that carry daily normals (`NORMAL_DLY`) for the coordinate.
  *   2. For the nearest qualifying station, read the daily high/low temperature normals
@@ -69,6 +69,29 @@ const MISSING_VALUE_THRESHOLD = -100;
  * one month of daily normals). 1 MiB is over 250 times the largest.
  */
 export const NCEI_MAX_RESPONSE_BYTES = 1024 * 1024;
+
+/** Metres to feet, for a station elevation CDO reports in `METERS`. */
+const METERS_PER_FOOT = 0.3048;
+
+/**
+ * The station behind a cached result. Private: the caller's distance is computed per
+ * call from these coordinates and never cached (a 2 dp cache cell spans ~0.8 km, G7).
+ */
+interface NceiStationRecord {
+  /** The row's `name` when it is a string, else `''`; raw, collapsed at render. */
+  name: string;
+  /** Both present only when both are finite. */
+  latitude?: number;
+  longitude?: number;
+  /** Only when the row's elevation is finite and its unit is `METERS`. */
+  elevationFt?: number;
+}
+
+/** What the normals cache holds: the normals without a station, and the station record. */
+interface NceiCachedNormals {
+  normals: ClimateNormals;
+  station: NceiStationRecord;
+}
 
 /** The fixed user-facing sentence of an oversize answer. */
 const NCEI_TOO_LARGE_MESSAGE = 'NCEI response too large';
@@ -210,10 +233,10 @@ export class NCEIService {
       day
     );
     if (CacheConfig.enabled) {
-      const cached = this.cache.get(cacheKey) as ClimateNormals | undefined;
+      const cached = this.cache.get(cacheKey) as NceiCachedNormals | undefined;
       if (cached) {
         logger.info('NCEI climate normals cache hit', { ...redacted, month, day });
-        return cached;
+        return withStation(cached, latitude, longitude);
       }
     }
 
@@ -280,10 +303,11 @@ export class NCEIService {
         distanceKm: Math.round(station.distanceKm)
       });
 
+      const entry: NceiCachedNormals = { normals, station: stationRecord(station) };
       if (CacheConfig.enabled) {
-        this.cache.set(cacheKey, normals, CacheConfig.ttl.normals);
+        this.cache.set(cacheKey, entry, CacheConfig.ttl.normals);
       }
-      return normals;
+      return withStation(entry, latitude, longitude);
     }
 
     throw new DataNotFoundError(
@@ -317,14 +341,21 @@ export class NCEIService {
         }
       });
 
-      const results = response.data?.results ?? [];
-      if (results.length > 0) {
-        return results
-          .map(station => ({
-            ...station,
-            distanceKm: calculateDistance(latitude, longitude, station.latitude, station.longitude)
-          }))
-          .sort((a, b) => a.distanceKm - b.distanceKm);
+      // Third-party JSON: every row is narrowed here (G197). A non-object row, a row with
+      // no string id, or one without finite coordinates is skipped, so no NaN distance
+      // reaches the sort.
+      const rows: unknown = response.data?.results;
+      const stations: NCEIStationWithDistance[] = [];
+      if (Array.isArray(rows)) {
+        for (const row of rows as unknown[]) {
+          const station = narrowStationRow(row, latitude, longitude);
+          if (station) {
+            stations.push(station);
+          }
+        }
+      }
+      if (stations.length > 0) {
+        return stations.sort((a, b) => a.distanceKm - b.distanceKm);
       }
     }
 
@@ -448,6 +479,86 @@ export class NCEIService {
 
     throw new ServiceUnavailableError('NCEI', e.message || 'Unknown error occurred');
   }
+}
+
+/** A finite number, else undefined. */
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * Narrow one `/stations` row from `unknown`. Null for a non-object row, a row without a
+ * string id, or a row whose latitude or longitude is not a finite number.
+ */
+function narrowStationRow(
+  row: unknown,
+  latitude: number,
+  longitude: number
+): NCEIStationWithDistance | null {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+    return null;
+  }
+  const r = row as Record<string, unknown>;
+  const id = r.id;
+  const stationLat = finiteNumber(r.latitude);
+  const stationLon = finiteNumber(r.longitude);
+  if (typeof id !== 'string' || stationLat === undefined || stationLon === undefined) {
+    return null;
+  }
+  const distanceKm = calculateDistance(latitude, longitude, stationLat, stationLon);
+  if (!Number.isFinite(distanceKm)) {
+    return null;
+  }
+  return {
+    id,
+    latitude: stationLat,
+    longitude: stationLon,
+    name: r.name,
+    elevation: r.elevation,
+    elevationUnit: r.elevationUnit,
+    distanceKm
+  };
+}
+
+/** The private station record cached beside the normals. */
+function stationRecord(station: NCEIStationWithDistance): NceiStationRecord {
+  const record: NceiStationRecord = {
+    name: typeof station.name === 'string' ? station.name : ''
+  };
+  const stationLat = finiteNumber(station.latitude);
+  const stationLon = finiteNumber(station.longitude);
+  if (stationLat !== undefined && stationLon !== undefined) {
+    record.latitude = stationLat;
+    record.longitude = stationLon;
+  }
+  const elevation = finiteNumber(station.elevation);
+  if (elevation !== undefined && station.elevationUnit === 'METERS') {
+    const elevationFt = finiteOrNull(elevation / METERS_PER_FOOT);
+    if (elevationFt !== null) {
+      record.elevationFt = elevationFt;
+    }
+  }
+  return record;
+}
+
+/**
+ * A fresh result for this caller: the cached normals plus a `station` whose distance is
+ * measured from the caller's point. The cached entry is never mutated (G7). No `station`
+ * when the record has no coordinates.
+ */
+function withStation(entry: NceiCachedNormals, latitude: number, longitude: number): ClimateNormals {
+  const normals: ClimateNormals = { ...entry.normals };
+  const { name, latitude: stationLat, longitude: stationLon, elevationFt } = entry.station;
+  if (stationLat === undefined || stationLon === undefined) {
+    return normals;
+  }
+  const distanceKm = finiteOrNull(calculateDistance(latitude, longitude, stationLat, stationLon));
+  if (distanceKm === null) {
+    return normals;
+  }
+  normals.station =
+    elevationFt === undefined ? { name, distanceKm } : { name, distanceKm, elevationFt };
+  return normals;
 }
 
 /** Zero-pad a 1-2 digit number to two characters. */

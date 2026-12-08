@@ -158,7 +158,9 @@ describe('NCEI Service', () => {
         precipitation: round2(0.7 / 31), // monthly normal divided by days in July
         source: 'NCEI',
         month: 7,
-        day: 15
+        day: 15,
+        // SEATAC carries coordinates and no elevation; the distance is from the caller's point.
+        station: { name: 'SEATTLE TACOMA AIRPORT, WA US', distanceKm: expect.closeTo(17.434400073048156, 9) }
       });
     });
 
