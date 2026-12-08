@@ -26,7 +26,7 @@ describe('formatNormals NCEI arm', () => {
   it('renders the station line with distance and elevation in ft and m', () => {
     const station = { name: 'CHICAGO MIDWAY', distanceKm: 8, elevationFt: 620 };
     const imp = formatNormals(ncei(station));
-    expect(imp).toContain('*Source: NCEI 1981-2010 station normals*\n**Normals station:** CHICAGO MIDWAY — 5.0 mi away, elevation 620ft\n');
+    expect(imp).toContain('*Source: NCEI 1981-2010 station normals*\n\n**Normals station:** CHICAGO MIDWAY — 5.0 mi away, elevation 620ft\n');
     const met = formatNormals(ncei(station), undefined, METRIC_PREFERENCES);
     expect(met).toContain('**Normals station:** CHICAGO MIDWAY — 8.0 km away, elevation 189m\n');
   });
@@ -56,9 +56,9 @@ describe('formatNormals NCEI arm', () => {
       station: { name: 'X', distanceKm: 8, elevationFt: 620 }
     });
     expect(acis).toContain(
-      '\n*Climate normals based on 1991-2020 data*\n*Source: NCEI 1991-2020 station normals via RCC ACIS*\n**Normals station:** X — '
+      '\n*Climate normals based on 1991-2020 data*\n\n*Source: NCEI 1991-2020 station normals via RCC ACIS*\n\n**Normals station:** X — '
     );
     const om = formatNormals({ ...base, source: 'Open-Meteo' });
-    expect(om.endsWith('\n*Climate normals based on 1991-2020 data*\n*Source: Open-Meteo*\n')).toBe(true);
+    expect(om.endsWith('\n*Climate normals based on 1991-2020 data*\n\n*Source: Open-Meteo*\n')).toBe(true);
   });
 });

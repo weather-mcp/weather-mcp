@@ -47,7 +47,7 @@ const OM_SECTION =
   '**Normal Low:** 18°F\n' +
   '**Normal Precipitation:** 0.05 in\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
-  '*Source: Open-Meteo*\n';
+  '\n*Source: Open-Meteo*\n';
 
 function omFake() {
   return { getClimateNormals: vi.fn(() => Promise.resolve(OM_NORMALS)) };

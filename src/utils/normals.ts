@@ -468,10 +468,10 @@ export function formatNormals(
     : `\n*Climate normals based on 1991-2020 data*\n`;
   if (normals.source === 'ACIS' || isNcei) {
     output += isNcei
-      ? `*Source: NCEI 1981-2010 station normals*\n`
-      : `*Source: NCEI 1991-2020 station normals via RCC ACIS*\n`;
+      ? `\n*Source: NCEI 1981-2010 station normals*\n`
+      : `\n*Source: NCEI 1991-2020 station normals via RCC ACIS*\n`;
     if (normals.station) {
-      output += `${formatAcisNormalsStationLine(
+      output += `\n${formatAcisNormalsStationLine(
         normals.station.name,
         normals.station.distanceKm,
         normals.station.elevationFt,
@@ -479,7 +479,7 @@ export function formatNormals(
       )}\n`;
     }
   } else {
-    output += `*Source: ${normals.source}*\n`;
+    output += `\n*Source: ${normals.source}*\n`;
   }
 
   return output;
@@ -548,7 +548,7 @@ export async function renderNormalsSection(
     }
     const label = normals.source === 'ACIS' ? 'RCC ACIS station' : 'Open-Meteo';
     return outcome.nceiTokenRejected
-      ? `${section}*Note: NCEI_API_TOKEN was rejected; these are ${label} normals.*\n`
+      ? `${section}\n*Note: NCEI_API_TOKEN was rejected; these are ${label} normals.*\n`
       : section;
   } catch (error) {
     const rejectedNote = outcome.nceiTokenRejected ? `*Note: NCEI_API_TOKEN was rejected.*\n` : '';

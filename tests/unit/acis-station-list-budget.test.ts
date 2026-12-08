@@ -84,7 +84,7 @@ const OM_SECTION =
   '**Normal Low:** 18°F\n' +
   '**Normal Precipitation:** 0.05 in\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
-  '*Source: Open-Meteo*\n';
+  '\n*Source: Open-Meteo*\n';
 
 const ACIS_SECTION_IMPERIAL =
   '\n## 📊 Climate Context\n\n' +
@@ -92,8 +92,8 @@ const ACIS_SECTION_IMPERIAL =
   '**Normal Low:** 22°F\n' +
   '**Normal Precipitation:** 0.02 in\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
-  '*Source: NCEI 1991-2020 station normals via RCC ACIS*\n' +
-  '**Normals station:** BOULDER — 1.5 mi away, elevation 5489ft\n';
+  '\n*Source: NCEI 1991-2020 station normals via RCC ACIS*\n' +
+  '\n**Normals station:** BOULDER — 1.5 mi away, elevation 5489ft\n';
 
 const RECORDS_STNMETA_BODY = {
   meta: [{

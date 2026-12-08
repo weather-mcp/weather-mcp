@@ -65,7 +65,7 @@ const OM_SECTION =
   '**Normal Low:** 18°F\n' +
   '**Normal Precipitation:** 0.05 in\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
-  '*Source: Open-Meteo*\n';
+  '\n*Source: Open-Meteo*\n';
 
 const ACIS_SECTION_IMPERIAL =
   '\n## 📊 Climate Context\n\n' +
@@ -73,8 +73,8 @@ const ACIS_SECTION_IMPERIAL =
   '**Normal Low:** 22°F\n' +
   '**Normal Precipitation:** 0.02 in\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
-  '*Source: NCEI 1991-2020 station normals via RCC ACIS*\n' +
-  '**Normals station:** BOULDER — 1.5 mi away, elevation 5489ft\n';
+  '\n*Source: NCEI 1991-2020 station normals via RCC ACIS*\n' +
+  '\n**Normals station:** BOULDER — 1.5 mi away, elevation 5489ft\n';
 
 const ACIS_SECTION_METRIC =
   '\n## 📊 Climate Context\n\n' +
@@ -82,8 +82,8 @@ const ACIS_SECTION_METRIC =
   '**Normal Low:** -6°C\n' +
   '**Normal Precipitation:** 0.5 mm\n' +
   '\n*Climate normals based on 1991-2020 data*\n' +
-  '*Source: NCEI 1991-2020 station normals via RCC ACIS*\n' +
-  '**Normals station:** BOULDER — 2.5 km away, elevation 1673m\n';
+  '\n*Source: NCEI 1991-2020 station normals via RCC ACIS*\n' +
+  '\n**Normals station:** BOULDER — 2.5 km away, elevation 1673m\n';
 
 function omFake() {
   return { getClimateNormals: vi.fn(() => Promise.resolve(OM_NORMALS)) };
@@ -152,7 +152,7 @@ describe('ACIS after NCEI', () => {
     const om = omFake();
     const text = await render(om, nceiFake(() => Promise.reject(new NceiTokenRejectedError())), acisFake());
     expect(text).toBe(
-      `${ACIS_SECTION_IMPERIAL}*Note: NCEI_API_TOKEN was rejected; these are RCC ACIS station normals.*\n`
+      `${ACIS_SECTION_IMPERIAL}\n*Note: NCEI_API_TOKEN was rejected; these are RCC ACIS station normals.*\n`
     );
     expect(om.getClimateNormals).not.toHaveBeenCalled();
   });
