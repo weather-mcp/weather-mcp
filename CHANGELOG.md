@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.11] - 2026-12-08
+
 `get_marine_conditions` reads NOAA's national tide-station lists and picks the nearest station itself. When one of those lists held a row the server could not read, it skipped the row without a word. If the skipped row was the nearest station, the answer showed a farther station as the nearest, or said that no station was nearby. Separately, when a station's newest water-level or water-temperature row had no value, the answer showed the older reading behind it as the latest. Both now say what is known instead. No live answer changes today: the station lists read on 2026-12-08 had no unreadable rows.
 
 ### Fixed
@@ -3739,7 +3741,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...HEAD
+[1.74.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...v1.74.11
 [1.74.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...v1.74.10
 [1.74.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...v1.74.9
 [1.74.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...v1.74.8
