@@ -486,7 +486,9 @@ What's the weather right now in Tokyo?
 - Fire weather (when `include_fire_weather=true`) — a **Fosberg Fire Weather
   Index computed by this server** from the current temperature, humidity, and
   sustained wind, with its category, plus a dryness-context block (vapour-pressure
-  deficit, topsoil moisture) when the model reports those values, then the
+  deficit, topsoil moisture) when the model reports those values. Where the
+  model's grid cell is water or ice (both top soil layers read exactly 0), the
+  topsoil line says so instead of giving a value. Then comes the
   [US Drought Monitor line](#us-drought-monitor-line) when the point is in a US
   county or county-equivalent (for example a US point queried with `source="openmeteo"`)
 - Thermal-stress context in extreme conditions (automatic, see below)

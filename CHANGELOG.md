@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_current_conditions` with `include_fire_weather` no longer calls a lake or the sea "very dry".** On the Open-Meteo path, the dryness context gave a water grid cell's topsoil moisture as `0.00 m³/m³ (very dry)`, because the model reports 0 in every soil layer of a water cell. Where the model's grid cell is water or ice, the topsoil line now says so in place of a value: `- **Topsoil moisture (top 1 cm):** not shown: the model's grid cell at this point is water or ice.` A cell counts as water only when both of the top two soil layers read exactly 0. The vapour-pressure deficit line, the Fosberg index and the footer are unchanged. The request asks Open-Meteo for one more variable (the 1-3 cm soil layer) only when the flag is set; a request without the flag is unchanged.
+
 ## [1.74.3] - 2026-12-08
 
 The observed marine section could say "no station nearby" for a whole day on the strength of a station list nobody had checked. An empty, mismatched or error-carrying list from NOAA's tide service was cached as if it were the real list. It is now treated as a failure, so the section says the part could not be retrieved, and the next call asks again.
