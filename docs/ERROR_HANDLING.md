@@ -232,13 +232,17 @@ response is unaffected.
 ### Open-Meteo API Errors
 
 Most Open-Meteo calls retry a rate limit (429), a server error (5xx) or a failed
-connection up to three times with backoff, waiting at most about 7 s in total. The
+connection up to three times with backoff, waiting at most about 7 s in total. A
+429 that names this server's daily or hourly limit is not retried: no retry inside one
+call can outlast it, so the first refusal is the answer, with its own fixed text (quoted
+under Rate Limiting below). The other
 exception is `get_climate_trend`: its one archive request makes one attempt and never
 retries (see [Climate trend](#climate-trend-get_climate_trend) below). A
 connection that times out while it opens counts as a failed connection and is
 retried; a request that reaches its deadline is not. Near the end of the tool call's budget a retry
 can be skipped (see the budget paragraph under [NOAA API Errors](#noaa-api-errors)). The
-climate-normals pull keeps its own single retry on a rate limit, skipped the same way. Place-name lookups that reach Open-Meteo's geocoder are not retried;
+climate-normals pull keeps its own single retry on a rate limit, skipped the same way, and
+makes no retry on a daily or hourly limit. Place-name lookups that reach Open-Meteo's geocoder are not retried;
 see [Location Lookup Errors](#location-lookup-errors).
 
 `include_normals` on `get_forecast` and `get_current_conditions` is optional
@@ -250,7 +254,7 @@ one line (`ACIS climate normals failed, falling back to Open-Meteo` as a warning
 or an info line when there is no station). ACIS is not retried. So for a US point
 the two notes below appear only when ACIS gave no answer and the archive pull also
 failed. If the archive pull fails, after that one
-retry, the Climate Context section reads `⚠️ Climate normals could not be
+retry (or at once, on a daily or hourly limit), the Climate Context section reads `⚠️ Climate normals could not be
 retrieved right now; try again later.` Nothing is cached, in memory or on disk,
 so the next call tries again. If the 1991-2020 record has too few samples for the
 date, it reads `⚠️ No climate normals for Jul 15 at this location — too few samples
@@ -269,7 +273,8 @@ logged once to stderr with the error class only.
 Open-Meteo failure — a 5xx, a rate limit, a timeout, or a network failure, after
 its own retries are spent — is answered by MET Norway instead, and you get a
 forecast rather than an error. A request that reaches its deadline is not retried, and a
-connection that times out while it opens is retried first. On `auto`, if Open-Meteo has not
+connection that times out while it opens is retried first. A daily or hourly Open-Meteo limit
+goes to MET Norway at once, with no retries first. On `auto`, if Open-Meteo has not
 produced its forecast 8 seconds before the tool's time budget ends, MET Norway starts beside it
 and the first forecast wins; Open-Meteo is not cut, so a late Open-Meteo forecast is still served
 when MET Norway fails. In `get_weather_summary`, an earlier section can
@@ -336,16 +341,41 @@ Check service status:
 ```
 
 #### Rate Limiting (429 error)
-```
-Open-Meteo API rate limit exceeded (10,000 requests/day for non-commercial use).
 
-Please retry later or consider:
-- Reducing request frequency
-- Using daily instead of hourly data for longer periods
-- Upgrading to a commercial plan for higher limits
+A rate limit is an error result. Its text depends on which limit Open-Meteo names.
+The server reads Open-Meteo's reason only to pick the text, and never shows it.
 
-More info: https://open-meteo.com/en/pricing
+This server's daily limit is spent. The answer comes after the first refusal, with no
+retry. The limit resets at 00:00 UTC:
+
 ```
+Open-Meteo API Error: Open-Meteo's daily request limit for this server is reached. It resets at 00:00 UTC.
+
+For more information:
+- https://open-meteo.com/
+```
+
+This server's hourly limit is spent. The answer comes after the first refusal, with no
+retry:
+
+```
+Open-Meteo API Error: Open-Meteo's hourly request limit for this server is reached. Try again in the next hour.
+
+For more information:
+- https://open-meteo.com/
+```
+
+Any other 429, the per-minute limit and a refusal with no reason included, is retried
+as described above. If the retries do not help, the text is:
+
+```
+Open-Meteo API Error: Rate limit exceeded. Please retry in a few seconds.
+
+For more information:
+- https://open-meteo.com/
+```
+
+`get_climate_trend` replaces all three with its own text (below).
 
 ##### Climate trend (`get_climate_trend`)
 
@@ -379,16 +409,23 @@ says `Not enough complete years: <n> of the 30 needed for a trend.` and the othe
 still shown.
 
 #### Invalid Parameters (400 error)
+
+Open-Meteo rejected the request. It is not retried, and `get_forecast` does not fall
+back to MET Norway on it. Open-Meteo's own reason is not shown; the server logs it to
+stderr only with `LOG_PII=true`:
+
 ```
-Open-Meteo API error: Invalid date range
+Open-Meteo API Error: Invalid request parameters
 
 Please verify:
 - Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)
 - Date range is valid (1940 to 5 days ago)
 - Parameters are correctly formatted
-
-API documentation: https://open-meteo.com/en/docs/historical-weather-api
 ```
+
+Any other refused status that is not a rate limit, a server error or a redirect reads
+`Open-Meteo API Error: Request failed`, followed by links to the Open-Meteo
+documentation and issue tracker. The server logs one warning with the status.
 
 #### Connection Issues
 ```
@@ -1909,7 +1946,7 @@ npx vitest run tests/unit/status-handler.test.ts
 
 Potential improvements:
 - Cache status check results for 1-2 minutes to reduce API calls
-- Retry a whole tool response (each upstream call already retries a 429, 5xx or connection failure with exponential backoff)
+- Retry a whole tool response (each upstream call already retries a 429, 5xx or connection failure with exponential backoff; an Open-Meteo daily or hourly limit is not retried)
 - Integration with external status monitoring services
 - Historical uptime tracking and statistics
 - Webhook notifications for status changes

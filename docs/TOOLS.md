@@ -96,7 +96,7 @@ propagating it. The first two answer **opposite** questions:
 | branch | fires when | answered by |
 |---|---|---|
 | NOAA -> Open-Meteo | NOAA says it does not cover this point (a 404 or other 4xx) — a permanent rejection, and the US routing box overruns the border, so Toronto and Vancouver land here; or the point resolved at NOAA and the NOAA forecast request (daily or hourly) then fails with a 404 or other 4xx | Open-Meteo, with a note saying so. After a coverage rejection the note says NOAA does not cover this location; after a forecast-request failure it says `NOAA could not provide its forecast for this location; showing Open-Meteo model data instead.` and makes no coverage claim |
-| Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a request that reaches its deadline is not retried, a connection that times out while it opens is retried first, and a retry the time left cannot fit is skipped, so MET Norway is asked at once). Also, on `auto`, Open-Meteo has not produced its forecast 8 seconds before the tool's time budget ends: MET Norway then starts beside it and the first forecast wins. Open-Meteo is not cut, so if MET Norway fails, a late Open-Meteo forecast is still served. Any Open-Meteo failure in those last 8 seconds waits on MET Norway, which starts then if it has not already. It also applies after a NOAA rejection, so a border city such as Toronto is covered | MET Norway Locationforecast, with a note saying so; after a NOAA rejection, one note names both steps (after a NOAA forecast-request failure, that note says NOAA could not provide its forecast, not that it does not cover the point) |
+| Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a daily or hourly Open-Meteo limit is not retried, so MET Norway is asked at once; a request that reaches its deadline is not retried, a connection that times out while it opens is retried first, and a retry the time left cannot fit is skipped, so MET Norway is asked at once). Also, on `auto`, Open-Meteo has not produced its forecast 8 seconds before the tool's time budget ends: MET Norway then starts beside it and the first forecast wins. Open-Meteo is not cut, so if MET Norway fails, a late Open-Meteo forecast is still served. Any Open-Meteo failure in those last 8 seconds waits on MET Norway, which starts then if it has not already. It also applies after a NOAA rejection, so a border city such as Toronto is covered | MET Norway Locationforecast, with a note saying so; after a NOAA rejection, one note names both steps (after a NOAA forecast-request failure, that note says NOAA could not provide its forecast, not that it does not cover the point) |
 | NOAA -> MET Norway | On `auto`, a NOAA forecast is still loading when the last 8 seconds of the tool's time budget start, for example a slow first lookup of the point followed by a slow forecast request; or NOAA fails after that point. A NOAA retry skipped because its wait would have reached that point (the time left could not fit the wait and the retry) counts as a failure after it. MET Norway starts beside NOAA, and NOAA is not cut. A NOAA timeout or failure earlier in the call still returns the NOAA error | MET Norway Locationforecast, with the note `NOAA did not answer in time; showing MET Norway model data instead.`, if it answers first. If MET Norway fails, you get NOAA's forecast when it arrives, or the NOAA error |
 
 The second branch is new in v1.30.0 and has three properties worth stating
@@ -2284,14 +2284,18 @@ Check service status:
 
 When rate limited:
 ```
-Open-Meteo API rate limit exceeded (10,000 requests/day for non-commercial use).
+Open-Meteo API Error: Rate limit exceeded. Please retry in a few seconds.
 
-Please retry later or consider:
-- Reducing request frequency
-- Using daily instead of hourly data for longer periods
-- Upgrading to a commercial plan for higher limits
+For more information:
+- https://open-meteo.com/
+```
 
-More info: https://open-meteo.com/en/pricing
+When this server's daily or hourly Open-Meteo limit is spent, the first refusal is the answer, with no retry, and the text names when the limit resets:
+```
+Open-Meteo API Error: Open-Meteo's daily request limit for this server is reached. It resets at 00:00 UTC.
+
+For more information:
+- https://open-meteo.com/
 ```
 
 ### Service Status Checking
