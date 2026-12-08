@@ -8390,6 +8390,15 @@ cold NOAA request.
 
 **Evidence:** 2026-11-29, nws-discussion-spc-outlook T5 (`2cd764a`), plan-review codex-R2.
 
+**Extension — an in-flight map coalesces only reads that overlap.** `sharedPull` deletes its entry
+when the pull settles, so a second consumer that reaches the same key **after** the first one
+settled is coalesced only by the cache. With `CACHE_ENABLED=false`, or after a rejected first pull
+(never cached), it makes its own request. A claim of "one request" between two consumers that start
+at different times is a claim about the default cache; write it that way and order its test so the
+first pull settles before the second consumer reads. Evidence: 2026-12-08, canada-primary-aqi T2
+(`get_air_quality`'s scale lookup and the AQHI section's lookup, after its station-list await),
+plan-review codex-R2.
+
 **Status:** active.
 
 ## G186 — A Vitest hook written as an expression arrow returns its value, and a returned function runs as cleanup
