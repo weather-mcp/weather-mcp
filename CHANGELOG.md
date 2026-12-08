@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.10] - 2026-12-08
+
 `weather-mcp-http` showed the server's `WEATHER_DEFAULT_LOCATION` value to every remote caller. The tool list quoted it, and so did the error for a default that could not be resolved. The value is the operator's own text, and it can be a home address. A remote caller now learns that a default exists, but not the text that sets it. The stdio server is unchanged.
 
 ### Fixed
@@ -3731,7 +3733,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...HEAD
+[1.74.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...v1.74.10
 [1.74.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...v1.74.9
 [1.74.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...v1.74.8
 [1.74.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.6...v1.74.7
