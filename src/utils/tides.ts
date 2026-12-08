@@ -93,6 +93,11 @@ export interface StationIndex {
   stations: CoopsStationRow[];
   /** True when the index had more than `COOPS_INDEX_MAX_ROWS` rows; the part must then be a failure line (G8). */
   trimmed: boolean;
+  /**
+   * Rows (inside the cap) that failed the row checks; absent when none. An index with dropped rows is
+   * incomplete, like a trimmed one, and backs no coverage claim (G8).
+   */
+  dropped?: number;
 }
 
 export interface NearestStation {
@@ -192,7 +197,7 @@ export function stationIndexRefusal(body: unknown): StationIndexRefusal | null {
 /**
  * Parse a station-index body by field name. Throws (fixed text) unless the body is a plain object whose
  * `stations` is an array; an empty array is a valid empty index. A row without a string `id` or without
- * finite, in-range `lat`/`lng` is skipped, but a non-empty array with **no** usable row throws: a
+ * finite, in-range `lat`/`lng` is skipped and counted in `dropped` (never silent), but a non-empty array with **no** usable row throws: a
  * filtered-to-empty index is not a verified-empty one, and reading it as empty would print the
  * coverage line (diff-review codex-B1).
  */
@@ -205,13 +210,26 @@ export function parseStationIndex(body: unknown): StationIndex {
   const rows = trimmed ? raw.slice(0, COOPS_INDEX_MAX_ROWS) : raw;
 
   const stations: CoopsStationRow[] = [];
+  let dropped = 0;
   for (const item of rows) {
-    if (!isPlainObject(item)) continue;
+    if (!isPlainObject(item)) {
+      dropped++;
+      continue;
+    }
     const row = item as CoopsStation;
     const { id, lat, lng } = row;
-    if (typeof id !== 'string' || id === '') continue;
-    if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) continue;
-    if (typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180) continue;
+    if (typeof id !== 'string' || id === '') {
+      dropped++;
+      continue;
+    }
+    if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) {
+      dropped++;
+      continue;
+    }
+    if (typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      dropped++;
+      continue;
+    }
     stations.push({
       id,
       name: typeof row.name === 'string' ? row.name : '',
@@ -224,7 +242,15 @@ export function parseStationIndex(body: unknown): StationIndex {
   if (raw.length > 0 && stations.length === 0) {
     throw new Error(STATION_INDEX_SHAPE_ERROR);
   }
-  return { stations, trimmed };
+  return { stations, trimmed, ...(dropped > 0 ? { dropped } : {}) };
+}
+
+/**
+ * A trimmed index, or one that skipped a row, cannot back "no station nearby" and cannot name the
+ * nearest station (G8).
+ */
+export function isIncompleteIndex(index: { trimmed: boolean; dropped?: number }): boolean {
+  return index.trimmed || (index.dropped ?? 0) > 0;
 }
 
 /** The nearest station within `capKm` (inclusive), ties broken by id; `null` when none. */

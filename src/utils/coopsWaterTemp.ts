@@ -7,7 +7,7 @@
  * imports from here, never the reverse.
  *
  * Contract notes (see `.devdocs/plan-coops-water-temperature-impl.md` GD1-GD6):
- * - The index is parsed by `parseStationIndex` unchanged, so its throws and `trimmed` flag hold (G4, G8);
+ * - The index is parsed by `parseStationIndex` unchanged, so its throws, `trimmed` flag and `dropped` count hold (G4, G8);
  *   an `error` key, an empty list or a `count` that disagrees with the list is refused first.
  * - Each row carries a sensor state and the whole set is cached unfiltered; the filter runs at selection (G6).
  *   An explicit `sensors: null` is dead; a missing block (the unexpanded index) fails open.
@@ -66,6 +66,8 @@ export type WaterTempStationRow = CoopsStationRow & { waterTempSensor: WaterTemp
 export interface WaterTempStationIndex {
   stations: WaterTempStationRow[];
   trimmed: boolean;
+  /** As `StationIndex.dropped`: rows that failed the row checks; absent when none. */
+  dropped?: number;
 }
 
 export interface WaterTempReading {
@@ -136,6 +138,7 @@ export function parseWaterTempStationIndex(body: unknown): WaterTempStationIndex
       waterTempSensor: sensorStateOf({ sensors: rawById.get(row.id) }),
     })),
     trimmed: base.trimmed,
+    ...(base.dropped !== undefined ? { dropped: base.dropped } : {}),
   };
 }
 
