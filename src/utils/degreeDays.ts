@@ -17,8 +17,8 @@ import { finiteOrNull } from './finiteSample.js';
 /** Degree-day base per unit system. */
 export const DEGREE_DAY_BASE: { readonly F: 65; readonly C: 18 } = { F: 65, C: 18 };
 
-/** A local date needs at least this many finite hourly samples to count. */
-const HOURS_PER_COMPLETE_DAY = 24;
+/** A local date needs this many distinct hour stamps, each with a finite sample, and no repeated stamp. */
+export const HOURS_PER_COMPLETE_DAY = 24;
 
 export interface DegreeDayInput {
   max: number | null | undefined;
@@ -59,7 +59,9 @@ export function computeDegreeDays(days: readonly DegreeDayInput[], base: number)
 /**
  * Hourly wall-clock samples to one {max, min} per local date, in order of first
  * appearance. Dates are taken by string slice, never by `new Date` (G162). A
- * date with fewer than 24 finite samples is incomplete: {null, null}.
+ * date is complete only with 24 distinct hour stamps that each carry a finite
+ * sample and no stamp repeated (a repeat, even with a null sample, makes the
+ * date incomplete): otherwise {null, null}.
  */
 export function dailyExtremesFromHourly(
   time: readonly string[] | undefined,
@@ -68,29 +70,33 @@ export function dailyExtremesFromHourly(
   if (!time) {
     return [];
   }
-  const byDate = new Map<string, number[]>();
+  const byDate = new Map<string, { samples: number[]; stamps: Set<string>; repeated: boolean }>();
   for (let i = 0; i < time.length; i++) {
     const stamp = time[i];
     if (typeof stamp !== 'string') {
       continue;
     }
     const date = stamp.slice(0, 10);
-    let samples = byDate.get(date);
-    if (!samples) {
-      samples = [];
-      byDate.set(date, samples);
+    let day = byDate.get(date);
+    if (!day) {
+      day = { samples: [], stamps: new Set<string>(), repeated: false };
+      byDate.set(date, day);
     }
+    if (day.stamps.has(stamp)) {
+      day.repeated = true;
+    }
+    day.stamps.add(stamp);
     const value = temps?.[i];
     if (value != null && Number.isFinite(value)) {
-      samples.push(value);
+      day.samples.push(value);
     }
   }
   const out: DegreeDayInput[] = [];
-  for (const samples of byDate.values()) {
-    if (samples.length < HOURS_PER_COMPLETE_DAY) {
+  for (const day of byDate.values()) {
+    if (day.repeated || day.samples.length < HOURS_PER_COMPLETE_DAY) {
       out.push({ max: null, min: null });
     } else {
-      out.push({ max: Math.max(...samples), min: Math.min(...samples) });
+      out.push({ max: Math.max(...day.samples), min: Math.min(...day.samples) });
     }
   }
   return out;
