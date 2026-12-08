@@ -186,7 +186,7 @@ describe('Climate Normals Utilities', () => {
 
       const output = formatNormals(normals);
 
-      expect(output).toContain('*Source: NCEI*');
+      expect(output).toContain('*Source: NCEI 1981-2010 station normals*');
     });
   });
 

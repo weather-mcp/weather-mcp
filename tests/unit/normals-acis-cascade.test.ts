@@ -142,7 +142,7 @@ describe('ACIS after NCEI', () => {
     const acis = acisFake();
     const om = omFake();
     const text = await render(om, nceiFake(() => Promise.resolve({ ...OM_NORMALS, source: 'NCEI' })), acis);
-    expect(text).toContain('*Source: NCEI*\n');
+    expect(text).toContain('*Source: NCEI 1981-2010 station normals*\n');
     expect(acis.findNormalsStations).toHaveBeenCalledTimes(0);
     expect(acis.getNormalsTable).toHaveBeenCalledTimes(0);
     expect(om.getClimateNormals).toHaveBeenCalledTimes(0);
