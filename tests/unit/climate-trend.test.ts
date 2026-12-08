@@ -395,7 +395,7 @@ describe('cache key and constants', () => {
 
   it('the rate-limit message is exact', () => {
     expect(CLIMATE_TREND_RATE_LIMIT_MESSAGE).toBe(
-      'The Open-Meteo archive refused the request: rate limit reached. A climate trend uses about two thirds of the free per-minute allowance and about 4 % of the daily one. Retry after a minute, or after 00:00 UTC if the daily limit is reached.'
+      'The Open-Meteo archive refused the request: rate limit reached. A climate trend uses about two thirds of the free per-minute allowance and about 4 % of the daily one. Retry after a minute, within the hour if the hourly limit is reached, or after 00:00 UTC if the daily limit is reached.'
     );
   });
 });

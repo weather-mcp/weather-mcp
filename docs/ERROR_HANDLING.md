@@ -354,7 +354,7 @@ the season total of `get_agricultural_weather`. A refusal for the daily limit la
 The request makes one attempt and is never retried. A 429 is an error result with this text:
 
 ```
-Open-Meteo API Error: The Open-Meteo archive refused the request: rate limit reached. A climate trend uses about two thirds of the free per-minute allowance and about 4 % of the daily one. Retry after a minute, or after 00:00 UTC if the daily limit is reached.
+Open-Meteo API Error: The Open-Meteo archive refused the request: rate limit reached. A climate trend uses about two thirds of the free per-minute allowance and about 4 % of the daily one. Retry after a minute, within the hour if the hourly limit is reached, or after 00:00 UTC if the daily limit is reached.
 ```
 
 Wait a minute and ask again, or after 00:00 UTC if the daily limit was reached. Nothing is

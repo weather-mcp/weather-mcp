@@ -36,6 +36,9 @@ function readStartYear(args: unknown, lastYear: number): number {
   if (value === undefined) {
     return CLIMATE_TREND_FIRST_YEAR;
   }
+  if (value === null) {
+    throw new Error('Invalid start_year: must be a whole year, received null. Omit start_year to start at the first ERA5 year.');
+  }
   return validatePositiveInteger(value, 'start_year', CLIMATE_TREND_FIRST_YEAR, maxStartYear(lastYear));
 }
 

@@ -225,7 +225,7 @@ describe('get_climate_trend handler', () => {
       ['1949 (before ERA5)', 1949, 'Invalid start_year: 1949. Must be between 1950 and 1996.'],
       ['1950.5 (not an integer)', 1950.5, 'Invalid start_year: must be an integer, received 1950.5'],
       ['"1980" (a string)', '1980', 'Invalid start_year: must be a finite number, received string'],
-      ['null (present, not absent)', null, 'Invalid start_year: must be a finite number, received object']
+      ['null (present, not absent)', null, 'Invalid start_year: must be a whole year, received null. Omit start_year to start at the first ERA5 year.']
     ];
     for (const [label, value, message] of cases) {
       it(label, async () => {
