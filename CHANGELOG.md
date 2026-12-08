@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A day with a repeated hour no longer counts as a complete day in soil averages and degree-day totals.** `get_agricultural_weather` averages each day's hourly soil values, and `get_historical_weather` takes each day's high and low from hourly temperatures for its degree-day line. Both counted a day as complete when it had 24 hourly values, so a day that repeated one hour and lacked another still counted. A day now counts only when it has 24 different hours, each with a value, and no hour repeated. Otherwise the soil tables print `—` for that day, and the degree-day line leaves the day out and counts it: "over N of M days". No live Open-Meteo answer seen so far repeats an hour, so ordinary output is unchanged.
+
 ## [1.74.6] - 2026-12-08
 
 The first `get_climate_trend` request for a place reads every day since 1950 in one archive request. Open-Meteo sometimes takes longer than 30 s to answer it, and the request then failed while most of the tool's time was still unused. It now waits for the rest of that time. A refused archive request also stops writing a second, error-level log line.

@@ -724,9 +724,9 @@ under its header, for example
 - **Base and unit.** 65°F, or 18°C when the temperature unit is Celsius. The totals are in that
   unit's degree-days, so the two are not conversions of each other.
 - **Range.** The totals cover the whole requested range, whatever the hourly `limit` shows.
-- **Missing data.** A day with no high or low, or an hourly date with fewer than 24 readings (such
-  as a range's partial last day), is left out and counted: "over N of M days". With no usable day
-  there is no line.
+- **Missing data.** A day with no high or low, or an hourly date without 24 distinct hours of
+  readings or with a repeated hour (such as a range's partial last day), is left out and counted:
+  "over N of M days". With no usable day there is no line.
 - **Where.** The Open-Meteo branches only. Recent US dates served by NOAA observations show no line,
   and that absence asserts nothing.
 - **Accuracy.** Measured on 2026-11-30: Chicago, January 2026, gave 1,340 against the NWS O'Hare
@@ -1655,7 +1655,7 @@ The crop bases and caps are project heuristics from common published conventions
 4. **`## Soil Temperature (daily mean)`** — one row per day, the mean of the day's hourly values at `0 cm (surface)`, `6 cm`, `18 cm` and `54 cm`, as whole degrees (`36°F`). Under `inch` the headers add inches: `6 cm (2 in)`, `18 cm (7 in)`, `54 cm (21 in)`.
 5. **`## Soil Moisture (daily mean, % water by volume)`** — one row per day for the layers `0–1 cm`, `1–3 cm`, `3–9 cm`, `9–27 cm` and `27–81 cm`, as a whole percent of water by volume (`31%`).
 
-   A soil mean is computed only for a local date with at least 24 hourly values, so a day with a missing hour, or a 23-hour day at a spring-forward clock change, prints `—` in that column.
+   A soil mean is computed only for a local date with 24 distinct hourly values, none repeated, so a day with a missing or repeated hour prints `—` in that column.
 6. `*ET0 is the FAO-56 reference evapotranspiration of a well-watered grass surface. A crop's water use is ET0 × that crop's coefficient, which is not computed here.*` ET0 is how much water a reference grass surface with ample water would lose to the air. It is not the water your crop uses, and not a deficit or an irrigation amount.
 7. `*Source: Open-Meteo (DWD ICON model)*`
 
