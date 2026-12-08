@@ -22,7 +22,7 @@ import type { MetnoDailyAggregate, MetnoDailyForecast } from '../../src/utils/me
 /**
  * Pins the NOAA and Open-Meteo error-mapper table: ETIMEDOUT is unavailability (and still
  * retried), the generic fallback is fixed text, a null error body does not throw a TypeError,
- * and the NOAA thrown errors keep the upstream text while Open-Meteo's carry fixed text. Every row drives the real service through a
+ * and neither NOAA's nor Open-Meteo's thrown errors carry the upstream text. Every row drives the real service through a
  * stub adapter, so the real response interceptor runs (G45, G70). The request count on each
  * row is the positive control that the stub reached the mapper.
  */
@@ -255,7 +255,7 @@ describe('NOAA and Open-Meteo error mapper table', () => {
     });
   });
 
-  describe('thrown text: NOAA keeps the upstream text, Open-Meteo does not (control for the log gate)', () => {
+  describe('thrown text: neither NOAA nor Open-Meteo keeps the upstream text (control for the log gate)', () => {
     // plan-openmeteo-error-classes T1: the Open-Meteo reason is no longer quoted.
     it('Open-Meteo 400 reason is not in the thrown message', async () => {
       const { client, call } = omForecast.make();
@@ -269,12 +269,16 @@ describe('NOAA and Open-Meteo error mapper table', () => {
       expect((result as Error).message).toBe((refResult as Error).message);
     });
 
-    it('NOAA 400 detail is in the thrown message', async () => {
+    it('NOAA 400 detail is not in the thrown message', async () => {
       const { client, call } = noaaPoints.make();
       stubAdapter(client, { status: 400, data: { detail: 'zq-noaa-detail' } });
       const result = await settleRejection(call);
       expect(result).toBeInstanceOf(InvalidLocationError);
-      expect((result as Error).message).toContain('zq-noaa-detail');
+      expect((result as Error).message).not.toContain('zq-noaa-detail');
+      const ref = noaaPoints.make();
+      stubAdapter(ref.client, { status: 400, data: {} });
+      const refResult = await settleRejection(ref.call);
+      expect((result as Error).message).toBe((refResult as Error).message);
     });
 
     it('a non-string Open-Meteo reason takes the fixed fallback, never TypeError', async () => {
@@ -291,7 +295,8 @@ describe('NOAA and Open-Meteo error mapper table', () => {
       stubAdapter(titled.client, { status: 400, data: { detail: { toString: null }, title: 'zq-noaa-title' } });
       const withTitle = await settleRejection(titled.call);
       expect(withTitle).toBeInstanceOf(InvalidLocationError);
-      expect((withTitle as Error).message).toContain('zq-noaa-title');
+      expect((withTitle as Error).message).toBe('Invalid request');
+      expect((withTitle as Error).message).not.toContain('zq-noaa-title');
 
       const bare = noaaPoints.make();
       stubAdapter(bare.client, { status: 404, data: { detail: { toString: null } } });
