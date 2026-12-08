@@ -94,7 +94,7 @@ src/
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings
-│   ├── geomet.ts            # MSC GeoMet — Canadian alerts
+│   ├── geomet.ts            # MSC GeoMet — Canadian alerts; reads to the last page (offset paging, at most 5 pages, never the `next` href); a read that stops short is marked incomplete, cached as incomplete, and never rendered as an all-clear
 │   ├── nationalCap.ts       # National CAP feeds — NDMA SACHET (IN), PAGASA (PH), BMKG (ID), SMN-CONAGUA (MX), INMET (BR), SMN (AR), IDEAM (CO), NCM (SA), MetService (NZ); per-feed index age window ahead of the item cap; per-feed ring and size bounds and document fan-out; opt-in strict index shape; opt-in https upgrade of a feed's own links (AR); per-feed link host alias to a listed host (AR: `forms.` → `ssl.smn.gob.ar`), the allowlist still the only gate; first XML upstream; HTML index fallback (IN)
 │   ├── googleWeather.ts     # Google Weather publicAlerts — optional keyed global alerts fallback
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
@@ -210,7 +210,7 @@ src/
 │   ├── ecccGauges.ts        # ECCC hydrometric: national station list and latest-reading parse by field name (unusable envelope, zero-usable page and unparsable DATETIME throw; an incomplete list keeps no stations, G8), nearest-station select over the whole list with full-set count, reading age and staleness (pure)
 │   ├── capParse.ts / pointInPolygon.ts  # CAP 1.2 XML → records, active filter, per-feed window and bounds, strict index shape, SACHET HTML index reader, feed-URL allowlist; ray-casting point-in-ring with an antimeridian (sign-flip ring) matcher (pure)
 │   ├── capActiveFilter.ts   # CAP lifecycle filter shared by MeteoAlarm and national CAP: status, Cancel, expiry, Update supersession (pure)
-│   ├── jmaParse.ts          # JMA index + warning-document parsers; class10 level selection (pure)
+│   ├── jmaParse.ts          # JMA index + warning-document parsers; class10 level selection (pure); per area, counts the Kind entries it could not read (unreadKinds), and a reader treats that area as unconfirmed
 │   ├── metnoParse.ts        # met.no timeseries → daily across the 1 h/6 h seam; symbol gloss (pure, SI in/SI out)
 │   ├── jmaAreaResolver.ts   # Coordinate → class10 area (pure) + the artifact's one lazy load site
 │   ├── jmaWarningNames.ts   # JMA warning-name English gloss and tier classification (pure)
