@@ -52,16 +52,20 @@ const PULLS = [
   {
     name: 'climate trend',
     failed: 'Failed to fetch climate trend table',
+    // The spent-budget answer throws without logging: the pull may outlive the caller
+    // and logs its own failure once (plan-review codex R2).
+    spentBudgetLines: 0,
     run: (s: OpenMeteoService): Promise<unknown> => s.getClimateTrendTable(LAT, LON, 2025),
   },
   {
     name: 'normals',
     failed: 'Failed to compute climate normals table',
+    spentBudgetLines: 1,
     run: (s: OpenMeteoService): Promise<unknown> => s.getClimateNormals(LAT, LON, 1, 15),
   },
 ];
 
-describe.each(PULLS)('archive pull log-once: $name', ({ name, failed, run }) => {
+describe.each(PULLS)('archive pull log-once: $name', ({ name, failed, spentBudgetLines, run }) => {
   const originalEnabled = CacheConfig.enabled;
   let service: OpenMeteoService;
   let warn: ReturnType<typeof vi.spyOn>;
@@ -119,13 +123,13 @@ describe.each(PULLS)('archive pull log-once: $name', ({ name, failed, run }) => 
     expect(count(error, failed)).toBe(1);
   });
 
-  it(`spent budget (${name} pull's own site): exactly one Failed line`, async () => {
+  it(`spent budget (${name}): ${spentBudgetLines} Failed line(s)`, async () => {
     answerWith(service, { status: 200, data: {} });
     await runWithToolBudget(5, async () => {
       await new Promise(r => setTimeout(r, 20));
       return run(service);
     }).catch(() => undefined);
-    expect(count(error, failed)).toBe(1);
+    expect(count(error, failed)).toBe(spentBudgetLines);
   });
 });
 

@@ -77,7 +77,7 @@ import {
 } from '../utils/agriculture.js';
 import type { DegreeDayInput } from '../utils/degreeDays.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { backoffFitsToolBudget, markSkippedBackoff } from '../utils/toolBudget.js';
+import { backoffFitsToolBudget, markSkippedBackoff, remainingToolBudgetMs } from '../utils/toolBudget.js';
 import {
   RateLimitError,
   ServiceUnavailableError,
@@ -580,14 +580,17 @@ export class OpenMeteoService {
   }
 
   /**
-   * Make request through `withRetry`
+   * Make request through `withRetry`. `timeoutMs`, when given, replaces the client timeout for this request;
+   * the deadline seam still clamps it to the tool budget.
    */
   private async makeRequest<T>(
     url: string,
     params: Record<string, string | number>,
-    maxRetries?: number
+    maxRetries?: number,
+    timeoutMs?: number
   ): Promise<T> {
-    return this.withRetry(() => this.client.get<T>(url, { params }).then(r => r.data), maxRetries);
+    const config = timeoutMs === undefined ? { params } : { params, timeout: timeoutMs };
+    return this.withRetry(() => this.client.get<T>(url, config).then(r => r.data), maxRetries);
   }
 
   /**
@@ -2568,9 +2571,8 @@ export class OpenMeteoService {
       cacheKey,
       () => this.fetchClimateTrendTable(latitude, longitude, lastYear, cacheKey),
       () => {
-        const err = new ServiceUnavailableError('OpenMeteo', budgetTimeoutError());
-        this.logClimateTrendFailure(err);
-        throw err;
+        // Not logged here: the pull runs on and its own catch logs a failure once; the dispatch logs this result.
+        throw new ServiceUnavailableError('OpenMeteo', budgetTimeoutError());
       }
     );
   }
@@ -2595,7 +2597,15 @@ export class OpenMeteoService {
     try {
       let body: unknown;
       try {
-        body = await this.makeRequest<unknown>('/archive', params, 0);
+        // A cold 1950→ pull can take longer than the client timeout; one attempt, so let it use the pull's own
+        // budget (the seam still clamps).
+        const remaining = remainingToolBudgetMs();
+        const clientTimeout = this.client.defaults.timeout;
+        const timeoutMs =
+          remaining !== undefined && typeof clientTimeout === 'number' && remaining > clientTimeout
+            ? remaining
+            : undefined;
+        body = await this.makeRequest<unknown>('/archive', params, 0, timeoutMs);
       } catch (error) {
         if (error instanceof RateLimitError) {
           // handleError already logged the one warn; this only swaps the user text.
@@ -2637,7 +2647,7 @@ export class OpenMeteoService {
     }
   }
 
-  /** The one log line for a failed climate-trend pull, unless the service already logged it; also the spent-budget answer's. */
+  /** The one log line for a failed climate-trend pull, unless the service already logged it. */
   private logClimateTrendFailure(error: unknown): void {
     if (wasLogged(error)) return;
     logger.error('Failed to fetch climate trend table', undefined, { ...describeErrorForLogging(error) });
