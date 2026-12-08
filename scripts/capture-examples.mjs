@@ -243,6 +243,12 @@ const EXAMPLES = [
           limit: 24,
         },
       },
+      {
+        id: 'nyc-trend',
+        tool: 'get_climate_trend',
+        args: { city_name: 'New York, NY' },
+        geocoded: true,
+      },
     ],
   },
   {

@@ -40,6 +40,7 @@ export const TOOL_NAMES = [
   'get_aviation_weather',
   'get_space_weather',
   'get_agricultural_weather',
+  'get_climate_trend',
   'save_location',
   'list_saved_locations',
   'get_saved_location',
@@ -76,6 +77,7 @@ export const TOOL_METADATA: Record<ToolName, { title: string; annotations: ToolA
   get_aviation_weather: { title: 'Aviation Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
   get_space_weather: { title: 'Space Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
   get_agricultural_weather: { title: 'Agricultural Weather', annotations: { readOnlyHint: true, openWorldHint: true } },
+  get_climate_trend: { title: 'Climate Trend', annotations: { readOnlyHint: true, openWorldHint: true } },
   // Overwrites an existing alias and clears a field on an explicit "", so not additive-only;
   // geocodes location_query against external services; a repeat call rewrites updated_at.
   save_location: {
@@ -140,6 +142,7 @@ const TOOL_PRESETS: Record<string, ToolName[]> = {
     'get_aviation_weather',
     'get_space_weather',
     'get_agricultural_weather',
+    'get_climate_trend',
     'search_location',
     'check_service_status',
     'save_location',
@@ -166,6 +169,7 @@ const TOOL_PRESETS: Record<string, ToolName[]> = {
     'get_aviation_weather',
     'get_space_weather',
     'get_agricultural_weather',
+    'get_climate_trend',
     'save_location',
     'list_saved_locations',
     'get_saved_location',
@@ -218,7 +222,9 @@ const TOOL_ALIASES: Record<string, ToolName> = {
   'agricultural_weather': 'get_agricultural_weather',
   'farm': 'get_agricultural_weather',
   'soil': 'get_agricultural_weather',
-  'gdd': 'get_agricultural_weather'
+  'gdd': 'get_agricultural_weather',
+  'climate_trend': 'get_climate_trend',
+  'climate': 'get_climate_trend'
 };
 
 /**
@@ -423,8 +429,12 @@ export const PRESETS = TOOL_PRESETS;
  * whose definition is 2,406 bytes: basic 14,722 and standard 23,686 unchanged (neither preset
  * carries the tool), full 40,095 (`all` the same). `full` raised from 38,000 to 41,000 on purpose,
  * leaving 905 bytes of headroom.
+ * Re-measured 2026-12-07 on the built dist with get_climate_trend (plan-observed-climate-trend),
+ * whose definition is 1,598 bytes: basic 14,722 and standard 23,686 unchanged (neither preset
+ * carries the tool), full 41,694 (`all` the same). `full` raised from 41,000 to 42,000 on purpose,
+ * leaving 306 bytes of headroom.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
-  full: 41000,
+  full: 42000,
 };

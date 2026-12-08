@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.73.0 (Production Ready)
+- **Version:** 1.74.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -85,10 +85,12 @@ src/
 │   ├── agriculturalWeatherHandler.ts  # get_agricultural_weather: validate before any request; ICON forecast (contract, propagates) → daily GDD/ET0/precip
 │   │                                #   table, GDD summary, soil temperature and moisture by depth (water/ice cell → one line); start_date before the local
 │   │                                #   today → archive season total after the forecast (failure = one line, no isError)
+│   ├── climateTrendHandler.ts       # get_climate_trend: start_year validated before any request; one ERA5 archive table (contract, propagates; cached
+│   │                                #   per cell and year), sliced at read time; per-variable trend or not-enough line; fixed disclosures
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers); an alerts point NWS refuses as out of bounds → not covered (cached on the alerts TTL)
-│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal, agriculture (ICON soil + ET0, contract; archive season days, parsed before caching)); normals table persisted through an attached ArchiveTableStore (complete 1991-2020 bodies only)
+│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal, agriculture (ICON soil + ET0, contract; archive season days, parsed before caching), climate trend (ERA5 1950→last year, two daily variables, one attempt, parsed annual table cached)); normals and climate-trend tables persisted through an attached ArchiveTableStore (normals: complete 1991-2020 bodies only; climate trend: every year complete and the last year past the 7-day correction window)
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings
@@ -161,6 +163,7 @@ src/
 │   ├── displayBanding.ts    # displayValue — round to the render site's precision before banding (pure)
 │   ├── observationCore.ts   # NOAA observation core (temperature, dewpoint, wind speed, pressure): all-null predicate for a nulled `latest` body, newest usable pick from the observation list (pure)
 │   ├── degreeDays.ts        # Heating / cooling degree days: (high + low) / 2 per day against 65°F / 18°C, hourly → complete local-date extremes (≥ 24 samples, string-sliced), N-of-M usable days, totals rounded once at render (pure)
+│   ├── climateTrend.ts      # get_climate_trend: ERA5 archive daily parse by field name (cap refuses, G8; exact units), complete-year annual table, OLS with lag-1-adjusted 90 % range (Student t, real df), cache key, `CLIMATE_TREND_TABLE_KIND` + `isAnnualClimateTable` (the archive-store kind; exact fields, one row per year from 1950, incompleteYears exactly the null years) (pure)
 │   ├── agriculture.ts       # get_agricultural_weather: Open-Meteo ICON forecast parse by field name (exact units, caps refuse, G8), GDD on degreeDays.ts (crop table: corn/soybean modified 10-30 °C, wheat 0, cotton 15.6, custom base uncapped; °F-days × 1.8), soil daily means from complete days, all-layer-zero moisture = water or ice, report copy (pure)
 │   ├── solarRadiation.ts    # get_forecast include_solar section: MJ/m² ÷ 3.6 → kWh/m² (= peak sun hours), sunshine of daylight hours, null day "irradiation unavailable", all-null "not covered" text, rows bounded by days (pure)
 │   ├── envBoolean.ts        # parseEnvBoolean — true/false/1/0, any case, else 'invalid'; returns, never warns (pure)
@@ -262,7 +265,7 @@ src/
 9. **The HTTP entry's stage stack is ordered, and the order is the security model.** `src/server/httpApp.ts` builds, in this order: `GET /healthz` (constant body, ahead of host validation so a proxy probe answers) → the SDK's host-header validation → `mcpAuthMetadataRouter` (RFC 9728, unauthenticated) → on the MCP route, every method: access log → missing-token classifier → `requireBearerAuth` → `POST` only: `express.json` with a 256 KB limit → a fresh `Server` and stateless transport per request → any other method 405 → a final error handler, so express never reaches its default handler (which prints `err.stack`). A new middleware goes into that order, or its plan says why
 10. **Prompts are pure text templates.** `src/server/prompts.ts` builds the three MCP prompts and the `instructions` string with no I/O; the factory lists a prompt only when every tool it directs is enabled. A prompt never calls a tool or an upstream, so it runs outside the tool budget, and its wording never says a tool checks, monitors or guarantees alerts (a test locks that)
 
-## Key Features (20 MCP Tools)
+## Key Features (21 MCP Tools)
 
 All location-based tools accept coordinates, a saved `location_name`, or a
 free-text `city_name` (geocoded on demand) — see [Currently Supported Tools](#currently-supported-tools).
@@ -287,6 +290,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 18. **get_aviation_weather** - Aviation weather for an ICAO `station` or a location (never both): SIGMETs and G-AIRMETs whose area contains the point, the TAF (own or nearest, raw + decoded by field name), the TAF airport's raw METAR, PIREPs within 100 nm / 3 h; aviation units and Zulu times whatever the unit settings; hazards are contract (a failed, empty, oversize, cycle-changing or untestable feed is never "none"), METAR and PIREPs garnish; G-AIRMETs contiguous US only; `full`/`all` presets; not reached by `get_weather_summary`
 19. **get_space_weather** - NOAA SWPC space weather at a location: planetary Kp for the current 3-hour period (observed or estimated; an ended or missing period is stated, never quiet) with NOAA's published G, R (radio blackout) and S (solar radiation storm) scales, the SWPC watches and warnings in effect (computed per call from the message log; an unreadable watch or warning is named, never "none in effect"; alerts and summaries of the last 24 h), a max-Kp outlook per complete predicted UTC day with NOAA's forecast G scale and its R1-R2 / R3+ / S1+ probabilities, and the OVATION probability of aurora overhead at the nearest 1° cell with a local darkness line (Sun below −12°); four global files, no coordinate sent, never retried; four independent sections, each failure a "not an all-clear" line, `isError` only when all four files fail; no visibility verdict, cloud cover excluded; UTC times; `full`/`all` presets (aliases `space_weather`, `aurora`, `kp`); not reached by `get_weather_summary`
 20. **get_agricultural_weather** - Agricultural weather for the next 7 days at a point (DWD ICON via Open-Meteo, modelled for the grid cell, contract: a failed or unreadable forecast is an error result): daily GDD, ET0 and precipitation, daily mean soil temperature at four depths and soil moisture in five layers (a mean needs ≥ 24 hourly values for the local date); `crop` (corn/soybean base 10 °C capped 30 °C, modified method; wheat 0 °C; cotton 15.6 °C; none → 10 °C; disclosed as project heuristics) or `base_temperature` (replaces the crop, no cap, −20…40 °C); `start_date` (UTC today − 366 … + 1, checked before any request) adds a season-to-date GDD total from the Open-Meteo archive through the day before the forecast's first date, or the forecast days only when it is not before that date; a failed season part is one fixed line, never `isError`; a grid cell whose soil moisture is all 0 in every layer gets one water-or-ice line instead of the soil tables; `full`/`all` presets (aliases `agriculture`, `agricultural_weather`, `farm`, `soil`, `gdd`); not reached by `get_weather_summary`
+21. **get_climate_trend** - Observed trend per decade in annual mean temperature and annual total precipitation at a point (ERA5 reanalysis via the Open-Meteo archive, one grid cell; contract: any failure is an error result): `start_year` 1950 … last complete year − 29 (the previous UTC year; checked before any request), OLS over complete years only with a lag-1-adjusted 90 % range (Student t, real df), the range withheld below 10 effective years, fewer than 30 counted years → a not-enough line for that variable (not an error); verdict from the displayed bounds; four fixed disclosures (ERA5 not a station, before 1979, reanalysis precipitation, not a projection); one archive request of about 397 of Open-Meteo's 600 per minute (one attempt, never retried; its own rate-limit text); annual table cached per 2 dp cell and last year, sliced by `start_year` at read time, and kept on disk (`ArchiveTableStore`) once every year is complete and the last year is closed; `full`/`all` presets (aliases `climate_trend`, `climate`); not reached by `get_weather_summary`
 
 ## Development Guidelines
 
@@ -545,7 +549,7 @@ if (series.values.length > maxEntries) {
 # Cache Configuration
 CACHE_ENABLED=true              # Enable/disable caching (default: true); true/false/1/0, any case — anything else
                                # warns and stays on. false reaches every service cache
-WEATHER_ARCHIVE_DISK_CACHE=true # Keep the Open-Meteo normals table on disk in ~/.weather-mcp/archive-cache/ (default: true;
+WEATHER_ARCHIVE_DISK_CACHE=true # Keep the Open-Meteo normals and climate-trend tables on disk in ~/.weather-mcp/archive-cache/ (default: true;
                                # read in src/config/cache.ts as `diskEnabled`); true/false/1/0, any case — anything else warns and
                                # stays on. CACHE_ENABLED=false also turns it off. Files hold 2 dp keys: the directory records places asked about
 CACHE_MAX_SIZE=1000            # Max entries per cache (100-10000, default: 1000; a whole number, else warn + default);
@@ -657,13 +661,14 @@ via `src/utils/unitFormat.ts`.
 - **SWPC planetary Kp and NOAA scales (`swpcKp`, `swpcScales`):** 15 minutes (parsed files cached whole; Kp periods are 3 hours)
 - **SWPC message log (`swpcAlerts`):** 5 minutes (the parsed 30-day log cached whole; in effect computed per call)
 - **Climate normals (`normals`):** Infinity (the 1991-2020 period is closed); the whole table per location, also kept on disk through `ArchiveTableStore` (Open-Meteo computed normals only, complete 1991-2020 bodies only; NCEI and ACIS are memory only)
+- **Climate trend annual table (`climate-trend-table`):** the history rule on 31 December of the last complete year, or `recentHistorical` when any year is incomplete; also kept on disk through `ArchiveTableStore` when every year is complete and the last year is closed (the `Infinity` TTL); a disk hit takes the same TTL in memory
 - Newer entries (Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
 
 ### Cache Implementation
 
 - **Algorithm:** at max size, expired entries are swept first; a live entry is evicted (LRU) only if the cache is still full. `stats.evictions` counts live evictions only
 - **Size limits:** Configurable max size (default 1000 entries)
-- **Archive disk layer** (`src/services/archiveTableStore.ts`, `~/.weather-mcp/archive-cache/`): closed-period archive tables (today the normals table) survive a restart. **A disk entry is read only when it validates; an unreadable one is never replaced; the store is built only by the two entries, so no test or imported service reaches the real home directory.** An invalid entry is a miss and the next write replaces it. Bounds: 500 entries (oldest removed), 256 KiB per file; no expiry. Attached only when `CacheConfig.enabled` and `CacheConfig.diskEnabled` are both true (`WEATHER_ARCHIVE_DISK_CACHE`)
+- **Archive disk layer** (`src/services/archiveTableStore.ts`, `~/.weather-mcp/archive-cache/`): closed-period archive tables (the normals and climate-trend tables) survive a restart. **A disk entry is read only when it validates; an unreadable one is never replaced; the store is built only by the two entries, so no test or imported service reaches the real home directory.** An invalid entry is a miss and the next write replaces it. Bounds: 500 entries (oldest removed), 256 KiB per file; no expiry. Attached only when `CacheConfig.enabled` and `CacheConfig.diskEnabled` are both true (`WEATHER_ARCHIVE_DISK_CACHE`)
 - **Automatic cleanup:** Every 5 minutes
 - **Graceful shutdown:** on stdin EOF, transport close, SIGTERM or SIGINT — one bounded, idempotent run (`src/server/shutdown.ts`); housekeeping timers are `unref()`'d, so they never hold the process; the analytics flush runs under its own deadline inside that budget and never sets the exit code. The HTTP entry (`src/http.ts`) uses the same coordinator with **SIGTERM and SIGINT only** — never stdin, which is at EOF from the first tick in a container started without `-i` — and its first step stops accepting connections (`server.close()`, forced after 400 ms). **Errors nothing caught** (`src/server/processGuards.ts`, both entries): an unhandled rejection is logged (class and code) and the process keeps running; an uncaught exception is logged, takes the same run, and exits 1 even when every step completes
 
@@ -832,6 +837,7 @@ tools use to skip the reverse-geocode lookup.
 - ✅ `get_aviation_weather` (or an ICAO `station` instead, never both; the summary does not reach it)
 - ✅ `get_space_weather` (the location picks the aurora grid cell and the darkness line; the summary does not reach it)
 - ✅ `get_agricultural_weather` (the location picks the model grid cell; the summary does not reach it)
+- ✅ `get_climate_trend` (the location picks the ERA5 grid cell; the summary does not reach it)
 
 ## Common Tasks
 
@@ -926,15 +932,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.73.0 — Production Ready ✅
-- **Test Coverage:** 13,467 tests, 100% pass rate
+- **Version:** 1.74.0 — Production Ready ✅
+- **Test Coverage:** 13,605 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.74.0:** Observed climate trends since 1950 in get_climate_trend
 - **New in v1.73.0:** Climate normals kept on disk across sessions
 - **New in v1.72.0:** Soil, growing degree days and evapotranspiration in get_agricultural_weather
-- **New in v1.71.0:** Observed CO-OPS water temperature in get_marine_conditions
 
 ## Useful References
 
@@ -957,7 +963,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-07 (v1.73.0)
+**Last Updated:** 2026-12-07 (v1.74.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

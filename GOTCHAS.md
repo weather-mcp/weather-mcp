@@ -186,6 +186,13 @@ so it needs the same envelope check; checking only "member key absent" let a mai
 item render a nationwide all-clear. `parseCheckedMembers` (`src/utils/capParse.ts`) runs `isQuiet` in both places.
 
 On the strict CAP paths (RSS and Atom) and the windowed Atom path an `error` element is refused at any depth of the envelope metadata (not inside members), and a non-element member is counted outside the item cap so it can never displace a real one (2026-12-05, plan-strict-cap-index-members). A non-element is any member with no child field: `<item/>`, text, and an attribute-only or attributed-text member such as `<item xml:lang="en"/>`, which the compact parser turns into a plain object (diff review codex-B1). A windowed RSS feed without `strictIndexShape` runs the same checks, with the any-one-field quiet rule (`title`, `link` or `description` text), as windowed Atom has (2026-12-05, plan-windowed-rss-checked-index).
+
+**Extension, 2026-12-07 (observed-climate-trend, diff review codex B1/B2, `1f756611`):** a row parser that *skips* bad
+rows can empty a valid-looking envelope on its own. `parseClimateTrendDaily` checked only that the arrays had equal
+lengths, skipped every invalid date, and then built one row per year, so `{"time":[]}` or a body of unparseable dates
+rendered "0 of the 30 needed" as an honest answer and cached it for an hour. Count the rows the parser accepted and
+throw when it is 0. The same parser summed finite daily values into a non-finite annual total (`1e308` × 365): a check
+on each sample does not cover the aggregate, so check the aggregate's finiteness too before it reaches a fit or a cache.
 ---
 
 ## G5 — `Cache.generateKey` joins with an unescaped `:`
@@ -9588,6 +9595,30 @@ only in the prose block.
 **Evidence:** 2026-12-07, agriculture-tool T1 (`eb4fead3`), found by the orchestrator reading the formatter.
 
 **Status:** active. Lint candidate: no (prose shape). Related: [G65].
+
+## G234 — A live test under the live project's `retry: 1` replays a weighted upstream request on any assertion failure
+
+**Trigger:** writing a `tests/live/` test whose one request is expensive against a per-IP quota (Open-Meteo archive:
+a 1950-to-last-year two-variable pull weighs about 397 of 600 a minute and of 10,000 a day).
+
+**Rule:** give such a test `{ retry: 0 }`, check the upstream's rate-limit error **first** and skip with a line that
+says the contract is unverified (never a pass), and count its pull in the run's quota budget, spaced at least 60 s
+from the last uncached call. Never run base and branch live probes of that request at the same time.
+
+**Why:** the live project sets `retry: 1` (`vitest.config.ts`), so a post-fetch assertion failure fires the request
+again inside the same minute, which spends most of the window twice and can push the run into a 429. A 429 swallowed
+by the transport-failure skip reads like an upstream outage, so a suite where the contract was never checked looks
+green.
+
+**Verify:** `tests/live/climate-trend.test.ts` declares `{ retry: 0 }` and checks `RateLimitError` before
+`isOpenMeteoTransportFailure`.
+
+**Evidence:** 2026-12-07, observed-climate-trend plan review codex-R3, landed in T3 (`73d80afb`). The same day the
+archive host answered `Daily API request limit exceeded` from about 13:00 UTC to the 00:00 UTC reset, and the
+agriculture run lost its archive reads to it the day before.
+
+**Status:** active. Lint candidate: maybe (a `tests/live/` file that names the archive host without `retry: 0`).
+Related: [G9], [G175].
 
 ## G235 — `O_NOFOLLOW` without `O_NONBLOCK` blocks on a FIFO before `fstat` can refuse it
 
