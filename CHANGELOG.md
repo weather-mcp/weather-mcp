@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_alerts` could print the ✅ all-clear for a point in Canada or Japan when it had read only part of the official feed. In Canada, GeoMet can split its answer into pages, and only the first page was read. In Japan, a warning entry the server could not read was dropped without a word. Either way, a warning in force could hide behind a "no active alerts" line. Now the whole answer is read where it can be. Where it cannot, the answer says so and is not an all-clear. Complete answers are unchanged.
+
 ### Fixed
 
 - **Canada: `get_alerts` no longer shows an all-clear when it could not read every alert GeoMet lists for the area.** The tool now reads every page GeoMet returns for the area, up to five pages. If the read still stops short, the answer says how many alerts it could read and, when GeoMet gives a total, how many GeoMet lists. With no active alert among those read, it says this is not an all-clear, in place of the ✅ line. Alerts that were read still show, with a note above them that more may be in force. `get_weather_summary` shows the same answer in its alerts section.
