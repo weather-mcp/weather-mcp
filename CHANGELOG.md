@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.5] - 2026-12-08
+
+Two things went wrong when Open-Meteo refused a request. Error results quoted Open-Meteo's own wording, which this server does not control. And a spent daily or hourly limit was retried three more times, spending several seconds of the call before the same refusal came back. Error results now carry fixed text, and a daily or hourly limit is answered at once with the time it resets.
+
 ### Changed
 
 - **Open-Meteo error results no longer quote Open-Meteo's own reason text.** A request Open-Meteo rejects (HTTP 400) reads `Invalid request parameters`, followed by the existing checklist of coordinates, date range and parameters. Any other 4xx status that is not a rate limit reads `Request failed`. Before, both put Open-Meteo's own words in the error, for example `Cannot initialize WeatherVariable from invalid String value …`. The server logs the upstream text to stderr only with `LOG_PII=true`. A refused status of the second kind now logs one warning with the service and the status, where before it logged nothing. A redirect (3xx) keeps its own text, for example `Open-Meteo returned status 302, a redirect this server does not follow.` A `get_weather_summary` section shows the error's short text, not these user texts. For a 400 that is the same fixed text. For any other 4xx it is `Open-Meteo API error (<status>)`, as before.
@@ -3687,7 +3691,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.5...HEAD
+[1.74.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.4...v1.74.5
 [1.74.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.3...v1.74.4
 [1.74.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.2...v1.74.3
 [1.74.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.1...v1.74.2
