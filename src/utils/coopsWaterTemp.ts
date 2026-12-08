@@ -29,8 +29,11 @@ import {
   parseCoopsGmt,
   parseCoopsNumber,
   parseStationIndex,
+  stationIndexRefusal,
   stationLabel,
+  STATION_INDEX_SHAPE_ERROR,
   type CoopsStationRow,
+  type StationIndexRefusal,
   type NearestStation,
 } from './tides.js';
 import { formatInTimezoneWithZone, formatObservationAge } from './timezone.js';
@@ -102,25 +105,14 @@ function sensorStateOf(raw: unknown): WaterTempSensorState {
   return 'none';
 }
 
-/** The fixed text every refused water-temperature index throws (the same text `parseStationIndex` throws). */
-export const WATER_TEMP_INDEX_SHAPE_ERROR = 'CO-OPS station index was not in the expected shape';
+/** The fixed text every refused water-temperature index throws (the shared station-index text). */
+export const WATER_TEMP_INDEX_SHAPE_ERROR = STATION_INDEX_SHAPE_ERROR;
 
 /** Why an index body that `parseStationIndex` would accept is still refused as a coverage source. */
-export type WaterTempIndexRefusal = 'error' | 'empty' | 'count';
+export type WaterTempIndexRefusal = StationIndexRefusal;
 
-/**
- * The envelope rule the station list must pass before it can back a coverage claim (G4, G8): a body
- * carrying an `error` key, an empty `stations` list, or a numeric `count` that differs from the
- * list's length is refused. `null` when none applies (an unusable envelope is `parseStationIndex`'s).
- */
-export function waterTempIndexRefusal(body: unknown): WaterTempIndexRefusal | null {
-  if (!isPlainObject(body)) return null;
-  if ('error' in body) return 'error';
-  if (!Array.isArray(body.stations)) return null;
-  if (body.stations.length === 0) return 'empty';
-  if (typeof body.count === 'number' && body.count !== body.stations.length) return 'count';
-  return null;
-}
+/** The shared station-index envelope rule (G4, G8), kept under its water-temperature name. */
+export const waterTempIndexRefusal = stationIndexRefusal;
 
 /**
  * Parse the `type=watertemp&expand=sensors` index. Throws and `trimmed` as `parseStationIndex` does,

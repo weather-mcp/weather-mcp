@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.74.2 (Production Ready)
+- **Version:** 1.74.3 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -217,8 +217,10 @@ src/
 │   ├── composite.ts         # PNG stitch/blend/marker/encode; satellite coverage test by alpha around the marker; outline visibility past the marker's clear zone (ΔRGB) (pure)
 │   ├── webMercator.ts       # Web-Mercator tile index + clamp latitude, shared by RainViewer and GIBS tile URLs (pure)
 │   ├── airQuality.ts / marine.ts / snow.ts / distance.ts / geohash.ts
-│   ├── tides.ts             # CO-OPS index parse, nearest station within 25 km, datum (MLLW / LWD), body classification,
-│   │                        #   observed-section copy and tide / water-level lines (3 h staleness) (pure)
+│   ├── tides.ts             # CO-OPS index parse, the shared station-index refusal (error key, empty list, count mismatch;
+│   │                        #   applied by the service before cache), nearest station within 25 km, datum (MLLW / LWD), body
+│   │                        #   classification, observed-section copy and tide / water-level lines (3 h staleness), station
+│   │                        #   labels through `singleLineText` (pure)
 │   ├── coopsWaterTemp.ts    # CO-OPS observed water temperature: the `expand=sensors` water-temperature index parsed with a per-row sensor state (active / none / unknown; an explicit `sensors: null` is none, a missing block fails open), nearest non-`none` station within 25 km, `water_temperature` `date=latest` body classification (own 2,000-row cap refuses, station identity check, error beside data never data), newest-reading selection (3 h, 5 min future skew, -5..50 °C, all-zero flags), part copy with `singleLineText` station labels (pure)
 │   ├── modelledTide.ts      # Open-Meteo Marine sea level + SST: parse by field name (120-sample cap refuses, G8), UTC stamps via Date.UTC, high/low extrema (plateau = one, both neighbours finite) with 0.08 m display-value persistence pruning, 0.20 m small-range line, 48 h window, section copy (pure)
 │   ├── buoyObs.ts           # NDBC latest_obs parse by header name, nearest fresh buoy within 50 km / 3 h, buoy lines (pure)
@@ -932,15 +934,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.74.2 — Production Ready ✅
-- **Test Coverage:** 13,726 tests, 100% pass rate
+- **Version:** 1.74.3 — Production Ready ✅
+- **Test Coverage:** 13,753 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.74.3:** A malformed CO-OPS station list is a stated failure, not 'no station nearby'
 - **New in v1.74.2:** Southern Canada's primary AQI is the European index, as the rest of Canada's is
 - **New in v1.74.1:** Climate-context lines name their stations; keyed NCEI normals say 1981-2010
-- **New in v1.74.0:** Observed climate trends since 1950 in get_climate_trend
 
 ## Useful References
 
@@ -963,7 +965,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-08 (v1.74.2)
+**Last Updated:** 2026-12-08 (v1.74.3)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

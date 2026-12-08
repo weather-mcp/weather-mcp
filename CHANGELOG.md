@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.3] - 2026-12-08
+
+The observed marine section could say "no station nearby" for a whole day on the strength of a station list nobody had checked. An empty, mismatched or error-carrying list from NOAA's tide service was cached as if it were the real list. It is now treated as a failure, so the section says the part could not be retrieved, and the next call asks again.
+
+### Fixed
+
+- **A bad CO-OPS tide or water-level station list is now a failure, not "no station nearby".** `get_marine_conditions` reads NOAA's national tide-prediction and water-level station lists to find the nearest station. A list that came back empty was read as "no station nearby" and cached for 24 hours. A list that carried an error or a count that differs from its list was used as it stood. Each of these is now refused: the part says `Tide predictions could not be retrieved.` or `The current water level could not be retrieved.`, the coverage line is not printed in its place, and nothing is cached, so the next call asks again. The water-temperature station list already worked this way.
+- **CO-OPS station names render on one line.** A station name is NOAA's text. A line break, a control character or a direction-override mark in it now becomes a space, and a run of spaces becomes one. One live name changes: NOAA publishes the Kalgin Island tide station as `Kalgin Island (north end),  Cook Inlet` with two spaces, and it now reads with one.
+
 ## [1.74.2] - 2026-12-08
 
 Canada read two different air quality scales, split by a latitude line. Toronto, Montréal, Ottawa and Victoria led with the US AQI because the boxes drawn around the US cover them, while Calgary and Vancouver led with the European index. Near the border, the point's country now decides, so every Canadian point leads with the same scale.
@@ -3662,7 +3671,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.3...HEAD
+[1.74.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.2...v1.74.3
 [1.74.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.1...v1.74.2
 [1.74.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.0...v1.74.1
 [1.74.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.73.0...v1.74.0
