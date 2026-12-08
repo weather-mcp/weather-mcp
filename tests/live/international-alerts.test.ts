@@ -149,7 +149,7 @@ const GERMANY_FEED: MeteoAlarmFeedResponse = {
       alert: makeAlert({
         identifier: 'DE-UPDATE-1',
         msgType: 'Update',
-        references: 'opendata@dwd.de,DE-ORIG-1,2026-08-01T00:00:00+02:00',
+        references: 'https://www.dwd.de/,DE-ORIG-1,2026-08-13T09:20:02+02:00',
         info: [makeInfo({ event: 'Updated Flood Warning' })]
       })
     }

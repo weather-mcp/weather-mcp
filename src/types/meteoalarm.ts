@@ -1,3 +1,5 @@
+import type { CapReference } from '../utils/capActiveFilter.js';
+
 /**
  * Types for the MeteoAlarm country warning feeds
  * (https://feeds.meteoalarm.org/api/v1/warnings/feeds-<country>).
@@ -89,6 +91,10 @@ export interface MeteoAlarmWarning {
   msgType?: string;
   /** Identifiers parsed out of the CAP `references` triples (Updates or Cancellations). */
   references: string[];
+  /** CAP `sender`, when the feed gives a string; part of the message identity. */
+  sender?: string;
+  /** The parsed `references` (`parseCapReferences`): the messages this one cancels or replaces. */
+  referenceIdentities?: CapReference[];
   event?: string;
   /** CAP severity vocabulary: Minor / Moderate / Severe / Extreme. */
   severity?: string;
