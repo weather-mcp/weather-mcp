@@ -456,7 +456,26 @@ export class JmaService {
       } catch (error) {
         this.failRequest('document', 'warning document', error);
       }
-      return parseJmaWarningDocument(typeof response.data === 'string' ? response.data : '');
+      const document = parseJmaWarningDocument(typeof response.data === 'string' ? response.data : '');
+      // Counts only: no office, area code or name (G123). Inside the pull, so
+      // once per parse and never on a cache hit.
+      let areas = 0;
+      let unreadKinds = 0;
+      for (const area of document.areas) {
+        if (area.unreadKinds) {
+          areas += 1;
+          unreadKinds += area.unreadKinds;
+        }
+      }
+      if (areas > 0) {
+        logger.warn('JMA warning document has unreadable kinds', {
+          service: 'JMA',
+          areas,
+          unreadKinds,
+          securityEvent: true
+        });
+      }
+      return document;
     }, 'document', 'warning document');
   }
 

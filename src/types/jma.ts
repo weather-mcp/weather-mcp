@@ -103,6 +103,14 @@ export interface JmaWarningArea {
   name?: string;
   /** Every kind published for this area, including lifted ones. */
   kinds: JmaWarningKind[];
+  /**
+   * Raw `Kind` entries that did not become a parsed kind: non-object entries
+   * (an empty `<Kind/>`, bare text), text the parser could not read into a
+   * name, code or status, and entries past `JMA_MAX_KINDS_PER_AREA`. Absent
+   * when zero. A reader must treat this area's answer as unconfirmed: a
+   * trimmed or unreadable list is never "none" (G8).
+   */
+  unreadKinds?: number;
 }
 
 /**

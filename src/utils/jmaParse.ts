@@ -384,11 +384,32 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
       continue;
     }
 
-    const kinds = asRecordArray(item['Kind'])
-      .slice(0, JMA_MAX_KINDS_PER_AREA)
-      .map(parseKind);
+    // The raw count is taken from the node itself, before `asRecordArray`
+    // discards anything (G159). `Kind` is in ARRAY_TAGS, so a present value is
+    // an array; a stray non-array value counts as one entry.
+    const rawKind = item['Kind'];
+    const rawCount = rawKind === undefined ? 0 : Array.isArray(rawKind) ? rawKind.length : 1;
+    const kinds: JmaWarningKind[] = [];
+    for (const node of asRecordArray(rawKind).slice(0, JMA_MAX_KINDS_PER_AREA)) {
+      const kind = parseKind(node);
+      // An attribute-plus-text `<Kind xml:lang="ja">大雨</Kind>` parses to an object
+      // whose `#text` is non-blank but which carries no name, code or status:
+      // text the parser could not read, so it is counted, not kept. An
+      // attribute-only `<Kind xml:lang="ja"/>` has no text and stays a parsed kind.
+      if (
+        textValue(node) !== undefined &&
+        kind.name === undefined &&
+        kind.code === undefined &&
+        kind.status === undefined
+      ) {
+        continue;
+      }
+      kinds.push(kind);
+    }
+    const unreadKinds = rawCount - kinds.length;
 
     const area: JmaWarningArea = { kinds };
+    if (unreadKinds > 0) area.unreadKinds = unreadKinds;
     const code = textValue(areaNode['Code']);
     const name = textValue(areaNode['Name']);
     if (code !== undefined) area.code = code;
