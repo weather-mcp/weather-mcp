@@ -29,7 +29,7 @@ import {
 } from '../utils/validation.js';
 import { UnitArgs } from '../utils/unitPreferences.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
-import { errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
+import { ApiError, errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { handleGetCurrentConditions } from './currentConditionsHandler.js';
 import { handleGetForecast } from './forecastHandler.js';
 import { handleGetAlerts } from './alertsHandler.js';
@@ -151,6 +151,16 @@ function textOf(result: { content: Array<{ type: string; text: string }> }): str
     .filter(block => block.type === 'text')
     .map(block => block.text)
     .join('\n');
+}
+
+/**
+ * A section line reads the same text a standalone tool shows (`ApiError.userMessage`:
+ * pre-written, no host detail, and no `remoteMessage` exists on any `ApiError`),
+ * without the `<Service> API Error:` prefix and help links. Every other error goes
+ * through `errorTextForCaller`, so a remote caller still gets path-free text.
+ */
+function sectionFailureText(error: unknown): string {
+  return error instanceof ApiError ? error.userMessage : errorTextForCaller(error);
 }
 
 export async function handleGetWeatherSummary(
@@ -402,7 +412,7 @@ export async function handleGetWeatherSummary(
       body += textOf(sectionResult).trim();
       body += `\n\n---\n\n`;
     } catch (error) {
-      const message = errorTextForCaller(error);
+      const message = sectionFailureText(error);
       logger.warn('Weather summary section failed', { section, ...describeErrorForLogging(error) });
       body += `## ${section} (unavailable)\n\n`;
       body += `⚠️ Could not retrieve ${section} data for this location: ${message}\n\n`;

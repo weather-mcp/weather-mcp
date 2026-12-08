@@ -2284,7 +2284,7 @@ Check service status:
 - Report issues: nco.ops@noaa.gov or (301) 683-1518
 ```
 
-When a tool's own error result is a rate limit (a `get_weather_summary` section shows `Rate limit exceeded for Open-Meteo` instead):
+When a tool's own error result is a rate limit (a `get_weather_summary` section shows the same text, without the `Open-Meteo API Error:` prefix and the links, after `Could not retrieve <section> data for this location:`):
 ```
 Open-Meteo API Error: Rate limit exceeded. Please retry in a few seconds.
 

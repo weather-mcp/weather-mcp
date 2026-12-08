@@ -227,11 +227,11 @@ describe('fail-closed: every other 400 keeps today\'s path', () => {
   };
 
   it.each([
-    ['no type', { detail: 'Parameter "point" is invalid: out of bounds' }, 'Parameter "point" is invalid: out of bounds'],
+    ['no type', { detail: 'Parameter "point" is invalid: out of bounds' }, 'Invalid request'],
     [
       'InvalidParameter with another detail',
       { type: 'https://api.weather.gov/problems/InvalidParameter', detail: 'Parameter "point" is invalid' },
-      'Parameter "point" is invalid'
+      'Invalid request'
     ],
     ['an empty body (G111)', '', 'Invalid request']
   ])('alerts 400 with %s → InvalidLocationError, one securityEvent warn, marked', async (_l, data, message) => {
@@ -252,7 +252,7 @@ describe('fail-closed: every other 400 keeps today\'s path', () => {
     const e = await caught(svc.getPointData(MIDWAY.lat, MIDWAY.lon));
     expect(e).toBeInstanceOf(InvalidLocationError);
     expect(e).not.toBeInstanceOf(NwsAlertsPointOutOfBoundsError);
-    expect((e as Error).message).toBe('Parameter "point" is invalid: out of bounds');
+    expect((e as Error).message).toBe('Invalid request');
     expect(requests[0]?.url).toMatch(/^\/points\//);
     expect(wasLogged(e)).toBe(true);
     todayWarn();

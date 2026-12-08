@@ -253,7 +253,8 @@ export class NOAAService {
   /**
    * Handle API errors with retry logic and helpful status information. Every transport message is
    * fixed text; a timeout other than the `ECONNABORTED` deadline is unavailability; the body may be
-   * JSON `null`; upstream text (`detail`) reaches the log only under `LOG_PII`. The thrown errors keep it.
+   * JSON `null`; upstream text (`detail`) reaches the log only under `LOG_PII`. The thrown errors never carry it:
+   * a 404 and any other 4xx throw fixed text, the same text as a body with no `detail`.
    */
   private async handleError(error: AxiosError): Promise<never> {
     // An oversize answer, checked *before* the `response` branch: the rejection carries no `response`
@@ -312,19 +313,19 @@ export class NOAAService {
 
       // 404 errors - location not found
       if (status === 404) {
+        if (isPiiLoggingEnabled() && upstreamText !== undefined) {
+          logger.info('NOAA answered not found', { service: 'NOAA', status: 404, detail: upstreamText });
+        }
         throw new DataNotFoundError(
           'NOAA',
-          `${upstreamText ?? 'Location not found'}\n\n` +
+          `Location not found\n\n` +
           `This location may be outside NOAA's coverage area (US only).`
         );
       }
 
       // Other client errors
       if (status >= 400 && status < 500) {
-        const rejected = new InvalidLocationError(
-          'NOAA',
-          upstreamText ?? 'Invalid request'
-        );
+        const rejected = new InvalidLocationError('NOAA', 'Invalid request');
         this.warnOrRecord(rejected, 'Invalid request parameters', {
           service: 'NOAA',
           status,

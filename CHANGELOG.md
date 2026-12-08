@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.12] - 2026-12-08
+
+When the National Weather Service refused a request, the answer repeated the service's own wording for the refusal. That wording is text this server did not write, and it could replace the server's explanation. NOAA refusals now show this server's own fixed text. Separately, a section of `get_weather_summary` that could not be fetched ended with a short internal message, such as `Rate limit exceeded for NOAA`, where the same error in the tool itself shows a text written for the reader. The summary line now shows that text. Answers that succeed are unchanged.
+
+### Fixed
+
+- **A NOAA refusal shows this server's own text, not the National Weather Service's.** When NOAA answers a request with 404, the answer reads `Location not found` and the sentence that the location may be outside NOAA's coverage area (US only). When NOAA answers with any other 4xx except a rate limit, the answer reads `Invalid request`. These are the texts the server already showed when NOAA sent no detail. The National Weather Service's own detail is written to the log only when `LOG_PII=true`. The same text reaches `get_river_conditions` when the National Water Prediction Service refuses a gauge request. NWS's out-of-bounds answer for an alerts point is still recognised and still gives the not-covered answer.
+- **A failed `get_weather_summary` section ends with the text the tool itself shows for that error.** For a service error, the line `Could not retrieve <section> data for this location:` now ends with the same text the standalone tool shows, without its `API Error:` prefix and help links. For example, a NOAA rate limit reads `Rate limit exceeded. Please retry in a few seconds.`, not `Rate limit exceeded for NOAA`. The text for any other error is unchanged, and a remote caller of `weather-mcp-http` still gets text with no host path.
+
 ## [1.74.11] - 2026-12-08
 
 `get_marine_conditions` reads NOAA's national tide-station lists and picks the nearest station itself. When one of those lists held a row the server could not read, it skipped the row without a word. If the skipped row was the nearest station, the answer showed a farther station as the nearest, or said that no station was nearby. Separately, when a station's newest water-level or water-temperature row had no value, the answer showed the older reading behind it as the latest. Both now say what is known instead. No live answer changes today: the station lists read on 2026-12-08 had no unreadable rows.
@@ -3741,7 +3750,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.12...HEAD
+[1.74.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...v1.74.12
 [1.74.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...v1.74.11
 [1.74.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...v1.74.10
 [1.74.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...v1.74.9
