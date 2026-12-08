@@ -78,7 +78,12 @@ export interface WaterTempReading {
 }
 
 export type WaterTempBodyOutcome =
-  | { kind: 'data'; readings: WaterTempReading[] }
+  | {
+      kind: 'data';
+      readings: WaterTempReading[];
+      /** The newest instant whose row had a time but no usable value; absent when none. */
+      unusableAtMs?: number;
+    }
   | { kind: 'no-data' }
   | { kind: 'error' }
   | { kind: 'unusable'; reason: 'envelope' | 'entries' | 'trimmed' | 'station' };
@@ -183,17 +188,22 @@ export function classifyWaterTempBody(body: unknown, stationId: string): WaterTe
   if (list.length > WATER_TEMP_MAX_ROWS) return { kind: 'unusable', reason: 'trimmed' };
 
   const readings: WaterTempReading[] = [];
+  let unusableAtMs: number | undefined;
   for (const item of list) {
     if (!isPlainObject(item)) continue;
     const e: CoopsWaterTempEntry = item;
     const timeMs = parseCoopsGmt(e.t);
     const celsius = parseCoopsNumber(e.v);
+    if (timeMs !== undefined && celsius === undefined) {
+      unusableAtMs = Math.max(unusableAtMs ?? -Infinity, timeMs);
+      continue;
+    }
     if (timeMs === undefined || celsius === undefined) continue;
     readings.push({ timeMs, celsius, ...(typeof e.f === 'string' ? { flags: e.f } : {}) });
   }
   if (list.length > 0 && readings.length === 0) return { kind: 'unusable', reason: 'entries' };
   readings.sort((a, b) => a.timeMs - b.timeMs);
-  return { kind: 'data', readings };
+  return { kind: 'data', readings, ...(unusableAtMs !== undefined ? { unusableAtMs } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -209,16 +219,19 @@ function flagsAllZero(flags: string | undefined): boolean {
  * The newest reading when it is fresh (≤ 3 h), not from the future (≤ 5 min ahead), in range
  * (-5..50 °C, inclusive) and unflagged; otherwise `null`. Never reaches back past a bad newest reading.
  * Several rows at the newest instant count only when every one is unflagged and they agree on the value.
+ * An unusable row (a time, no value) at or after the newest readable instant refuses it.
  */
 export function selectWaterTempReading(
   readings: readonly WaterTempReading[],
-  nowMs: number
+  nowMs: number,
+  unusableAtMs?: number
 ): WaterTempReading | null {
   let newest: WaterTempReading | undefined;
   for (const r of readings) {
     if (newest === undefined || r.timeMs > newest.timeMs) newest = r;
   }
   if (newest === undefined) return null;
+  if (unusableAtMs !== undefined && unusableAtMs >= newest.timeMs) return null;
   // Rows that share the newest instant must agree: a differing value or any flagged row refuses it,
   // so the answer never depends on wire order.
   const latest = newest;

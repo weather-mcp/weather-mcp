@@ -124,7 +124,13 @@ export type CoopsDatum = 'MLLW' | 'LWD';
 
 export type CoopsBodyOutcome =
   | { kind: 'data'; product: 'predictions'; predictions: TidePrediction[] }
-  | { kind: 'data'; product: 'water_level'; readings: WaterLevelReading[] }
+  | {
+      kind: 'data';
+      product: 'water_level';
+      readings: WaterLevelReading[];
+      /** The newest instant whose row had a time but no usable value; absent when none. */
+      unusableAtMs?: number;
+    }
   | { kind: 'no-data' }
   | { kind: 'datum-unavailable' }
   | { kind: 'error' }
@@ -332,11 +338,18 @@ export function classifyCoopsBody(body: unknown): CoopsBodyOutcome {
     const list: unknown[] = body.data;
     if (list.length > PREDICTIONS_MAX) return { kind: 'unusable', reason: 'trimmed' };
     const readings: WaterLevelReading[] = [];
+    let unusableAtMs: number | undefined;
     for (const item of list) {
       if (!isPlainObject(item)) continue;
       const e = item as CoopsWaterLevelEntry;
       const timeMs = parseCoopsGmt(e.t);
       const feet = parseCoopsNumber(e.v);
+      if (timeMs !== undefined && feet === undefined) {
+        // A row with an instant but no value: remember the newest such instant, so the render
+        // never shows an older reading as the latest behind it.
+        unusableAtMs = Math.max(unusableAtMs ?? -Infinity, timeMs);
+        continue;
+      }
       if (timeMs === undefined || feet === undefined) continue;
       readings.push({
         timeMs,
@@ -346,7 +359,12 @@ export function classifyCoopsBody(body: unknown): CoopsBodyOutcome {
     }
     if (list.length > 0 && readings.length === 0) return { kind: 'unusable', reason: 'entries' };
     readings.sort((a, b) => a.timeMs - b.timeMs);
-    return { kind: 'data', product: 'water_level', readings };
+    return {
+      kind: 'data',
+      product: 'water_level',
+      readings,
+      ...(unusableAtMs !== undefined ? { unusableAtMs } : {}),
+    };
   }
 
   return { kind: 'unusable', reason: 'envelope' };
@@ -446,14 +464,16 @@ export function formatTideLines(
 /**
  * The water-level part: the newest reading, its time and age, the datum, and a preliminary note.
  * No reading, one older than 3 h, or one stamped more than 5 minutes ahead of `nowMs` gives the
- * no-recent-reading line.
+ * no-recent-reading line. So does an unusable row (a time, no value) at or after the newest readable
+ * instant: the older reading is never shown behind it.
  */
 export function formatWaterLevelLines(
   near: NearestStation,
   readings: readonly WaterLevelReading[],
   datum: CoopsDatum,
   nowMs: number,
-  timezone: string
+  timezone: string,
+  unusableAtMs?: number
 ): string {
   let latest: WaterLevelReading | undefined;
   for (const r of readings) {
@@ -461,6 +481,7 @@ export function formatWaterLevelLines(
   }
   if (
     latest === undefined ||
+    (unusableAtMs !== undefined && unusableAtMs >= latest.timeMs) ||
     latest.timeMs > nowMs + COOPS_FUTURE_SKEW_MS ||
     nowMs - latest.timeMs > WATER_LEVEL_MAX_AGE_HOURS * 3600 * 1000
   ) {
