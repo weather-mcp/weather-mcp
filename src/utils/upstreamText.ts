@@ -8,13 +8,13 @@
 
 /**
  * The control and bidi character class, as a regex *source* string for use inside `[...]`: C0
- * and C1 controls, zero-width characters, bidi marks and overrides and isolates, the word
+ * and C1 controls, zero-width characters, bidi marks (U+061C, U+200E, U+200F) and overrides and isolates, the word
  * joiner, and the BOM. It is the one definition. It carries no backtick: `criticalAlert.ts`
  * adds the backtick to its own composed set, and agency text keeps its backticks. Written with
  * `\u` escapes so no invisible character sits in this source.
  */
 export const UNSAFE_TEXT_CHAR_CLASS =
-  String.raw`\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF`;
+  String.raw`\u0000-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF`;
 
 /**
  * `UNSAFE_TEXT_CHAR_CLASS` as a `/g` regex. Use it only with `.replace`: a global regex shares

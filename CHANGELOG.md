@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.14] - 2026-12-08
+
+Some text that reaches an answer can hold invisible characters that change how the text around them displays. The server already replaced or escaped the control, zero-width and bidirectional characters it knows of, but its list left out U+061C ARABIC LETTER MARK, a bidirectional mark like the left-to-right and right-to-left marks it already covered. That character is now treated like those marks everywhere the list is used. Answers whose text holds no U+061C are unchanged.
+
+### Fixed
+
+- **U+061C ARABIC LETTER MARK is treated like the other bidirectional marks.** In single-line fields from upstream sources that use the shared class, such as an alert's event name or sender, the character is now replaced by a space. In the life-threatening alert banner, a U+061C in the event or sender name is now replaced by a space, as the other marks already were. When an error message repeats a value the caller sent, a U+061C in it is now shown as the escape `\u061c`, so it can be seen.
+
+### Changed
+
+- **A saved-location alias that holds U+061C.** `save_location` now refuses such an alias with `alias must not contain control, zero-width or bidirectional characters`, the message it already gives for the other bidirectional marks. An alias already in the saved-locations file is kept: it still resolves, lists and can be removed. `list_saved_locations` and `get_saved_location` now show it outside a code span, with the mark shown as a space, and its usage examples write the mark as `\u061c`, so the alias can be copied into a call.
+
 ## [1.74.13] - 2026-12-08
 
 `get_current_conditions` with `include_fire_weather` computes a Fosberg fire weather index from the model's current temperature, humidity and wind on the Open-Meteo path, which serves points outside the US by default. When one of those values was missing, the fire weather section showed only `Fire weather inputs unavailable for this location.` and dropped the vapour-pressure deficit and topsoil moisture lines, which need none of them. The section now says that the index is unavailable and still shows those lines. Answers where the index can be computed are unchanged.
@@ -3758,7 +3770,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.13...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.14...HEAD
+[1.74.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.13...v1.74.14
 [1.74.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.12...v1.74.13
 [1.74.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...v1.74.12
 [1.74.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...v1.74.11
