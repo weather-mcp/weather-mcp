@@ -316,7 +316,7 @@ get_historical_weather({
 **Claude Code answered** (using `get_current_conditions` with `include_normals: true`):
 
 <!-- answer-2 -->
-Yes, it is **close to normal**. Chicago Midway reported **36°F** at 6:05 PM CST on December 7 (feels like 29°F with the wind), clear, with 75% humidity. The normal for the date is a high of 39°F and a low of 28°F. Those normals are NCEI's official 1991-2020 figures for the Chicago Northerly Island station, 1.9 miles away. So an early-evening reading of 36°F sits between the normal low and the normal high, as it should.
+Yes, it is **close to normal**. Chicago Midway reported **36°F** at 8:55 PM CST on December 7, clear, with 75% humidity. The normal for the date is a high of 39°F and a low of 28°F. Those normals are NCEI's official 1991-2020 figures for the Chicago Northerly Island station, 1.9 miles away. So an evening reading of 36°F sits between the normal low and the normal high, as it should.
 
 For perspective, the books on this date go back to 1928: the **record high is 61°F (1946)** and the record low is -2°F (1936). Tonight is nowhere near either.
 <!-- /answer-2 -->
@@ -341,14 +341,12 @@ get_current_conditions({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KMDW
-**Time:** Dec 7, 2026, 6:05 PM CST (59 minutes ago)
+**Time:** Dec 7, 2026, 8:55 PM CST (1.4 hours ago)
 
 **Conditions:** Clear
 **Temperature:** 36°F
-**Feels Like (Wind Chill):** 29°F
 **Dewpoint:** 28°F
 **Humidity:** 75%
-**Wind:** 8 mph from 230°
 **Pressure:** 30.17 inHg
 **Visibility:** 10.0 miles (clear)
 **Cloud Cover:** Clear at 12500ft
@@ -363,6 +361,9 @@ get_current_conditions({
 **Normals station:** CHICAGO NORTHERLY ISLAND — 1.9 mi away, elevation 583ft
 
 **Records for Dec 7:** High 61°F (1946) · Low -2°F (1936) — records since 1928
+
+**Records station:** CHICAGO MIDWAY AP — 9.2 mi away
+
 Records: NOAA Regional Climate Centers (ACIS)
 
 ---
