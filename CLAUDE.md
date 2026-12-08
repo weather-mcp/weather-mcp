@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.74.6 (Production Ready)
+- **Version:** 1.74.7 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -162,9 +162,9 @@ src/
 │   │                        #   US gate (isInUS or western Aleutians), 7-day / 2011-10-01 day list, 12Z report instant, display-rounded radius selection (G69), TTL pick, oneLine (pure)
 │   ├── displayBanding.ts    # displayValue — round to the render site's precision before banding (pure)
 │   ├── observationCore.ts   # NOAA observation core (temperature, dewpoint, wind speed, pressure): all-null predicate for a nulled `latest` body, newest usable pick from the observation list (pure)
-│   ├── degreeDays.ts        # Heating / cooling degree days: (high + low) / 2 per day against 65°F / 18°C, hourly → complete local-date extremes (≥ 24 samples, string-sliced), N-of-M usable days, totals rounded once at render (pure)
+│   ├── degreeDays.ts        # Heating / cooling degree days: (high + low) / 2 per day against 65°F / 18°C, hourly → complete local-date extremes (24 distinct hours, no repeated stamp, string-sliced), N-of-M usable days, totals rounded once at render (pure)
 │   ├── climateTrend.ts      # get_climate_trend: ERA5 archive daily parse by field name (cap refuses, G8; exact units), complete-year annual table, OLS with lag-1-adjusted 90 % range (Student t, real df), cache key, `CLIMATE_TREND_TABLE_KIND` + `isAnnualClimateTable` (the archive-store kind; exact fields, one row per year from 1950, incompleteYears exactly the null years) (pure)
-│   ├── agriculture.ts       # get_agricultural_weather: Open-Meteo ICON forecast parse by field name (exact units, caps refuse, G8), GDD on degreeDays.ts (crop table: corn/soybean modified 10-30 °C, wheat 0, cotton 15.6, custom base uncapped; °F-days × 1.8), soil daily means from complete days, all-layer-zero moisture = water or ice, report copy (pure)
+│   ├── agriculture.ts       # get_agricultural_weather: Open-Meteo ICON forecast parse by field name (exact units, caps refuse, G8), GDD on degreeDays.ts (crop table: corn/soybean modified 10-30 °C, wheat 0, cotton 15.6, custom base uncapped; °F-days × 1.8), soil daily means from complete days (24 distinct hours), all-layer-zero moisture = water or ice, report copy (pure)
 │   ├── solarRadiation.ts    # get_forecast include_solar section: MJ/m² ÷ 3.6 → kWh/m² (= peak sun hours), sunshine of daylight hours, null day "irradiation unavailable", all-null "not covered" text, rows bounded by days (pure)
 │   ├── envBoolean.ts        # parseEnvBoolean — true/false/1/0, any case, else 'invalid'; returns, never warns (pure)
 │   ├── nowcast.ts           # minutely_15 nowcast: model superset boxes, 3-state response classification, quarter bands, hourly-probability pick (pure)
@@ -291,7 +291,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 14. **save_location** / 15. **list_saved_locations** / 16. **get_saved_location** / 17. **remove_saved_location** - Saved-location management
 18. **get_aviation_weather** - Aviation weather for an ICAO `station` or a location (never both): SIGMETs and G-AIRMETs whose area contains the point, the TAF (own or nearest, raw + decoded by field name), the TAF airport's raw METAR, PIREPs within 100 nm / 3 h; aviation units and Zulu times whatever the unit settings; hazards are contract (a failed, empty, oversize, cycle-changing or untestable feed is never "none"), METAR and PIREPs garnish; G-AIRMETs contiguous US only; `full`/`all` presets; not reached by `get_weather_summary`
 19. **get_space_weather** - NOAA SWPC space weather at a location: planetary Kp for the current 3-hour period (observed or estimated; an ended or missing period is stated, never quiet) with NOAA's published G, R (radio blackout) and S (solar radiation storm) scales, the SWPC watches and warnings in effect (computed per call from the message log; an unreadable watch or warning is named, never "none in effect"; alerts and summaries of the last 24 h), a max-Kp outlook per complete predicted UTC day with NOAA's forecast G scale and its R1-R2 / R3+ / S1+ probabilities, and the OVATION probability of aurora overhead at the nearest 1° cell with a local darkness line (Sun below −12°); four global files, no coordinate sent, never retried; four independent sections, each failure a "not an all-clear" line, `isError` only when all four files fail; no visibility verdict, cloud cover excluded; UTC times; `full`/`all` presets (aliases `space_weather`, `aurora`, `kp`); not reached by `get_weather_summary`
-20. **get_agricultural_weather** - Agricultural weather for the next 7 days at a point (DWD ICON via Open-Meteo, modelled for the grid cell, contract: a failed or unreadable forecast is an error result): daily GDD, ET0 and precipitation, daily mean soil temperature at four depths and soil moisture in five layers (a mean needs ≥ 24 hourly values for the local date); `crop` (corn/soybean base 10 °C capped 30 °C, modified method; wheat 0 °C; cotton 15.6 °C; none → 10 °C; disclosed as project heuristics) or `base_temperature` (replaces the crop, no cap, −20…40 °C); `start_date` (UTC today − 366 … + 1, checked before any request) adds a season-to-date GDD total from the Open-Meteo archive through the day before the forecast's first date, or the forecast days only when it is not before that date; a failed season part is one fixed line, never `isError`; a grid cell whose soil moisture is all 0 in every layer gets one water-or-ice line instead of the soil tables; `full`/`all` presets (aliases `agriculture`, `agricultural_weather`, `farm`, `soil`, `gdd`); not reached by `get_weather_summary`
+20. **get_agricultural_weather** - Agricultural weather for the next 7 days at a point (DWD ICON via Open-Meteo, modelled for the grid cell, contract: a failed or unreadable forecast is an error result): daily GDD, ET0 and precipitation, daily mean soil temperature at four depths and soil moisture in five layers (a mean needs 24 distinct hours, none repeated, for the local date); `crop` (corn/soybean base 10 °C capped 30 °C, modified method; wheat 0 °C; cotton 15.6 °C; none → 10 °C; disclosed as project heuristics) or `base_temperature` (replaces the crop, no cap, −20…40 °C); `start_date` (UTC today − 366 … + 1, checked before any request) adds a season-to-date GDD total from the Open-Meteo archive through the day before the forecast's first date, or the forecast days only when it is not before that date; a failed season part is one fixed line, never `isError`; a grid cell whose soil moisture is all 0 in every layer gets one water-or-ice line instead of the soil tables; `full`/`all` presets (aliases `agriculture`, `agricultural_weather`, `farm`, `soil`, `gdd`); not reached by `get_weather_summary`
 21. **get_climate_trend** - Observed trend per decade in annual mean temperature and annual total precipitation at a point (ERA5 reanalysis via the Open-Meteo archive, one grid cell; contract: any failure is an error result): `start_year` 1950 … last complete year − 29 (the previous UTC year; checked before any request), OLS over complete years only with a lag-1-adjusted 90 % range (Student t, real df), the range withheld below 10 effective years, fewer than 30 counted years → a not-enough line for that variable (not an error); verdict from the displayed bounds; four fixed disclosures (ERA5 not a station, before 1979, reanalysis precipitation, not a projection); one archive request of about 397 of Open-Meteo's 600 per minute (one attempt, never retried; its own rate-limit text); annual table cached per 2 dp cell and last year, sliced by `start_year` at read time, and kept on disk (`ArchiveTableStore`) once every year is complete and the last year is closed; `full`/`all` presets (aliases `climate_trend`, `climate`); not reached by `get_weather_summary`
 
 ## Development Guidelines
@@ -934,15 +934,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.74.6 — Production Ready ✅
-- **Test Coverage:** 13,837 tests, 100% pass rate
+- **Version:** 1.74.7 — Production Ready ✅
+- **Test Coverage:** 13,855 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.74.7:** A day with a repeated hour no longer counts as complete
 - **New in v1.74.6:** A slow first climate-trend request waits for the tool budget; a refused archive pull logs once
 - **New in v1.74.5:** Open-Meteo errors carry fixed text; a daily or hourly limit is not retried
-- **New in v1.74.4:** A lake or the sea is no longer called 'very dry' in fire weather
 
 ## Useful References
 
@@ -965,7 +965,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-08 (v1.74.6)
+**Last Updated:** 2026-12-08 (v1.74.7)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
