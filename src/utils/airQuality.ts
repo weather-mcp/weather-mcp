@@ -2,6 +2,8 @@
  * Air quality utility functions for AQI interpretation and health recommendations
  */
 
+import { isInCanadaGaugeBox } from './geography.js';
+
 /**
  * US AQI health category information
  */
@@ -262,4 +264,27 @@ export function shouldUseUSAQI(latitude: number, longitude: number): boolean {
   const isGuam = latitude >= 13 && latitude <= 14 && longitude >= 144 && longitude <= 145;
 
   return isContiguousUS || isAlaska || isHawaii || isPuertoRico || isUSVirginIslands || isGuam;
+}
+
+/**
+ * Longest wait, in milliseconds, for the country lookup that picks the primary scale
+ * inside the US-Canada overlap. On expiry the box's answer (US AQI) stands.
+ */
+export const AQI_SCALE_LOOKUP_WAIT_MS = 6_000;
+
+/**
+ * True where the US box and the Canada box overlap, so only a country can pick the primary scale.
+ * Routing only: it decides whether a country is needed and is never rendered as a claim (G53).
+ * A supplied country code is consulted only inside this band, never alone outside it (G99).
+ */
+export function aqiScaleNeedsCountry(latitude: number, longitude: number): boolean {
+  return shouldUseUSAQI(latitude, longitude) && isInCanadaGaugeBox(latitude, longitude);
+}
+
+/**
+ * Primary scale for a point inside the overlap: a positive `ca` test gives the EAQI (false);
+ * any other code, null or undefined keeps the box's answer, the US AQI (true).
+ */
+export function primaryAqiIsUsForCountry(countryCode: string | null | undefined): boolean {
+  return countryCode?.toLowerCase() !== 'ca';
 }
