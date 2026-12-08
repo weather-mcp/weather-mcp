@@ -1683,6 +1683,8 @@ In the `full` and `all` presets, not in `basic` or `standard`. Aliases: `climate
 
 There is no `end_year`, `detail` or `source` parameter. The last year is always the last complete year, which is the previous calendar year in UTC. With no location, the server's `WEATHER_DEFAULT_LOCATION` is used, as in every other tool. A name-based request echoes the resolved place in a `**Location:**` line.
 
+A captured reply for New York since 1950 is in [`examples/historical-climate.md`](../examples/historical-climate.md).
+
 **Parameter checks.** `start_year` and the unit parameters are checked before the location is resolved, so a refused value makes no geocode and no request. Each refusal is an error result:
 - out of range: `Invalid start_year: 1997. Must be between 1950 and 1996.`
 - not a whole number: `Invalid start_year: must be an integer, received 1950.5`

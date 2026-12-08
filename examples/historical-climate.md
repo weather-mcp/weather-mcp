@@ -1,6 +1,6 @@
-# Reaching into the past — Berlin 1945, Chicago today, Washington's January snow
+# Reaching into the past — Berlin 1945, Chicago today, Washington's January snow, New York since 1950
 
-The historical archive goes back to 1940, worldwide. And for US locations, current conditions can be framed against 30-year climate normals and all-time records for the date, and a past week comes with the nearest station's official daily record.
+The historical archive goes back to 1940, worldwide. And for US locations, current conditions can be framed against 30-year climate normals and all-time records for the date, and a past week comes with the nearest station's official daily record, and a climate trend says how a place has changed since 1950.
 
 > **You:** What was the weather in Berlin during the Potsdam Conference (July 17 – August 2, 1945)?
 
@@ -316,9 +316,9 @@ get_historical_weather({
 **Claude Code answered** (using `get_current_conditions` with `include_normals: true`):
 
 <!-- answer-2 -->
-Tonight is running **far milder than normal**. Chicago Midway reported **56°F** at 11:25 PM CST on December 4, with 93% humidity, against a normal high of 40°F and a normal low of 29°F for the date. Those normals are NCEI's official 1991-2020 figures for the Chicago Northerly Island station, 1.9 miles away. So late evening is sitting 16 degrees above a typical early-December afternoon high.
+Yes, it is **close to normal**. Chicago Midway reported **36°F** at 6:05 PM CST on December 7 (feels like 29°F with the wind), clear, with 75% humidity. The normal for the date is a high of 39°F and a low of 28°F. Those normals are NCEI's official 1991-2020 figures for the Chicago Northerly Island station, 1.9 miles away. So an early-evening reading of 36°F sits between the normal low and the normal high, as it should.
 
-For perspective, the books on this date go back to 1928: the **record high is 68°F (1998)** and the record low is 7°F (1978). Tonight is well short of the record.
+For perspective, the books on this date go back to 1928: the **record high is 61°F (1946)** and the record low is -2°F (1936). Tonight is nowhere near either.
 <!-- /answer-2 -->
 
 <!-- capture:chicago-normals -->
@@ -341,25 +341,28 @@ get_current_conditions({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KMDW
-**Time:** Dec 4, 2026, 11:25 PM CST (51 minutes ago)
+**Time:** Dec 7, 2026, 6:05 PM CST (59 minutes ago)
 
-**Temperature:** 56°F
-**Dewpoint:** 54°F
-**Humidity:** 93%
-**Wind:** 9 mph from 230°
-**Pressure:** 29.88 inHg
+**Conditions:** Clear
+**Temperature:** 36°F
+**Feels Like (Wind Chill):** 29°F
+**Dewpoint:** 28°F
+**Humidity:** 75%
+**Wind:** 8 mph from 230°
+**Pressure:** 30.17 inHg
 **Visibility:** 10.0 miles (clear)
+**Cloud Cover:** Clear at 12500ft
 
 ## 📊 Climate Context
 
-**Normal High:** 40°F
-**Normal Low:** 29°F
+**Normal High:** 39°F
+**Normal Low:** 28°F
 
 *Climate normals based on 1991-2020 data*
 *Source: NCEI 1991-2020 station normals via RCC ACIS*
 **Normals station:** CHICAGO NORTHERLY ISLAND — 1.9 mi away, elevation 583ft
 
-**Records for Dec 4:** High 68°F (1998) · Low 7°F (1978) — records since 1928
+**Records for Dec 7:** High 61°F (1946) · Low -2°F (1936) — records since 1928
 Records: NOAA Regional Climate Centers (ACIS)
 
 ---
@@ -677,10 +680,73 @@ No storm reports within 25 miles.
 </details>
 <!-- /capture:dc-observed -->
 
+## New York — the long trend
+
+> **You:** Has New York got warmer or wetter since 1950?
+
+**Claude Code answered** (using `get_climate_trend`):
+
+<!-- answer-4 -->
+**Warmer, yes. Wetter, not clearly.** For the grid cell over New York, the annual mean temperature has risen **+0.40°F per decade** from 1950 to 2025, with a 90% range of +0.28 to +0.51°F. That adds up to about **3°F along the fitted line** over the 76 years, on a period mean of 53.8°F.
+
+Annual precipitation shows a slight rise of +0.39 in per decade, but the 90% range (-0.23 to +1.02 in) runs on both sides of zero, so the tool calls it **no clear trend**. Total rainfall and melted snow average 43.4 in a year.
+
+Two cautions from the tool itself. This is a reanalysis model grid cell of about 25-30 km, not a station record, so a local station can differ. And a trend describes the past: it is not a forecast.
+<!-- /answer-4 -->
+
+<!-- capture:nyc-trend -->
+<details>
+<summary>🔍 Tool call & raw server output — <code>get_climate_trend</code></summary>
+
+**Call:**
+
+```js
+get_climate_trend({
+  city_name: "New York, NY"
+})
+```
+
+**The server returned** (verbatim — this is exactly what the MCP client receives):
+
+````markdown
+**Location:** New York, United States (40.7127, -74.0060)
+
+# Climate Trend
+
+*Observed trend for the ERA5 grid cell at this point, from annual values over 1950–2025.*
+
+## Temperature (annual mean)
+
+- **Trend:** +0.40 °F per decade (90 % range +0.28 to +0.51): warming.
+- **Change along the fitted line:** +2.98 °F over 1950–2025.
+- **Period mean:** 53.8 °F.
+- **Years counted:** 76 complete years.
+
+## Precipitation (annual total)
+
+- **Trend:** +0.39 in per decade, +0.9 % of the period mean (90 % range -0.23 to +1.02 in): no clear trend.
+- **Change along the fitted line:** +2.96 in over 1950–2025.
+- **Period mean:** 43.4 in.
+- **Years counted:** 76 complete years.
+
+## About these numbers
+
+- **Source:** ERA5 reanalysis (ECMWF, Copernicus) through Open-Meteo, one grid cell of about 25-30 km. It is a model reconstruction, not a station record; a local station trend can differ (cities, coasts, terrain).
+- **Before 1979:** fewer observations constrain the reanalysis before the satellite era, and changes in the observing system can put steps in a reanalysis series.
+- **Precipitation:** trends in reanalysis precipitation are less reliable than temperature trends.
+- **Method:** ordinary least squares on annual values; the 90 % range allows for year-to-year persistence (lag-1 autocorrelation of the residuals).
+- **Not a projection:** a trend describes the past. It is not a forecast or a projection of future climate.
+
+**Data source:** Open-Meteo Historical Weather API (Reanalysis)
+````
+
+</details>
+<!-- /capture:nyc-trend -->
+
 ---
 
-**Features shown:** `get_historical_weather` — any date from 1940-01-01, up to 366 days per call, anywhere (Open-Meteo archive) · `include_normals` — 30-year normal high/low with departure from normal, plus the US record high/low for the date and the year it was set (NOAA Regional Climate Centers) · the official daily station record for US points — high, low, precipitation, snowfall and snow depth from the nearest qualifying station (RCC ACIS), appended to `get_historical_weather`.
+**Features shown:** `get_historical_weather` — any date from 1940-01-01, up to 366 days per call, anywhere (Open-Meteo archive) · `include_normals` — 30-year normal high/low with departure from normal, plus the US record high/low for the date and the year it was set (NOAA Regional Climate Centers) · the official daily station record for US points — high, low, precipitation, snowfall and snow depth from the nearest qualifying station (RCC ACIS), appended to `get_historical_weather` · `get_climate_trend` — the change per decade in annual mean temperature and annual precipitation since 1950, with a 90 % range and a verdict (ERA5 via Open-Meteo).
 
 <!-- capture-stamp -->
-*Captured 2026-12-05 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-08 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->
