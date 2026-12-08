@@ -33,6 +33,7 @@ import type { EcccAqhiService } from '../services/ecccAqhi.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { buildAqhiSection } from './aqhiSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
+import { wasLogged } from '../utils/loggedFailure.js';
 import { formatWallClockDateTime } from '../utils/timezone.js';
 
 interface AirQualityArgs {
@@ -118,7 +119,7 @@ async function resolvePrimaryScaleIsUs(
     code => primaryAqiIsUsForCountry(code),
     (error: unknown) => {
       // One line per call: a rejection after the wait expired logs nothing.
-      if (!state.expired) {
+      if (!state.expired && !wasLogged(error)) {
         logger.warn('AQI scale country lookup failed; using the coordinate box', {
           service: 'Nominatim',
           ...describeErrorForLogging(error)

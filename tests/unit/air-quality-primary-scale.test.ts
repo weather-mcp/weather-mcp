@@ -192,8 +192,8 @@ describe('handleGetAirQuality — primary scale by country in the overlap', () =
     expect(out).toContain(EAQI_PRIMARY);
     expect(out).toContain(US_SECONDARY);
     expect(out).not.toContain('US Air Quality Index');
-    expect(out).toMatch(/— peak EU AQI \d+/);
-    expect(out).toMatch(/:\*\* EU AQI \d/);
+    expect(out).toContain('— peak EU AQI 29 (Fair)');
+    expect(out).toContain('- **6 AM – 11 AM:** EU AQI 25-29 (Fair)');
     expect(out).not.toContain('US AQI 4');
     expect(nom.reverseCountry).toHaveBeenCalledTimes(1);
     expect(nom.reverseCountry.mock.calls[0]).toEqual([TORONTO.latitude, TORONTO.longitude]);
@@ -321,6 +321,18 @@ describe('handleGetAirQuality — primary scale by country in the overlap', () =
     const out = textOf(await call(TORONTO));
     expect(out).toContain(US_PRIMARY);
     expect(out).toContain(EU_SECONDARY);
+  });
+
+  it('a real NominatimService answering 429 at Seattle: one warn across service and handler, US AQI, no isError', async () => {
+    mockGet.mockReset();
+    mockGet.mockImplementation(() => Promise.reject({ response: { status: 429, data: {} }, message: 'rate limited' }));
+    const nom = new NominatimService();
+    const result = await call(SEATTLE, { nom });
+    expect(Object.keys(result)).not.toContain('isError');
+    expect(textOf(result)).toContain(US_PRIMARY);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(logger.warn).mock.calls[0][0]).toBe('Rate limit exceeded');
   });
 
   it('a point needing both lookups makes one Nominatim request (default cache)', async () => {
