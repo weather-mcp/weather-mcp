@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.8] - 2026-12-08
+
+`get_alerts` could print the ✅ all-clear for a point in Canada or Japan when it had read only part of the official feed. In Canada, GeoMet can split its answer into pages, and only the first page was read. In Japan, a warning entry the server could not read was dropped without a word. Either way, a warning in force could hide behind a "no active alerts" line. Now the whole answer is read where it can be. Where it cannot, the answer says so and is not an all-clear. Complete answers are unchanged.
+
+### Fixed
+
+- **Canada: `get_alerts` no longer shows an all-clear when it could not read every alert GeoMet lists for the area.** The tool now reads every page GeoMet returns for the area, up to five pages. If the read still stops short, the answer says how many alerts it could read and, when GeoMet gives a total, how many GeoMet lists. With no active alert among those read, it says this is not an all-clear, in place of the ✅ line. Alerts that were read still show, with a note above them that more may be in force. `get_weather_summary` shows the same answer in its alerts section.
+- **Japan: a warning entry that could not be read no longer lets its area show as all-clear.** When a JMA bulletin carries a warning entry for the area that the server could not read, the answer says so in a note. If no readable warning is in force there, the area shows as unconfirmed, not with the ✅ line. Readable warnings for the area still show, below the note.
+
 ## [1.74.7] - 2026-12-08
 
 `get_agricultural_weather` averages each day's hourly soil values, and `get_historical_weather` takes each day's high and low from hourly temperatures. Both treated a day as complete once it had 24 hourly values, so a day that repeated one hour and missed another still counted. A day now needs 24 different hours, with none repeated. No answer seen from Open-Meteo repeats an hour, so ordinary output is unchanged.
@@ -3708,7 +3717,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...HEAD
+[1.74.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...v1.74.8
 [1.74.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.6...v1.74.7
 [1.74.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.5...v1.74.6
 [1.74.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.4...v1.74.5

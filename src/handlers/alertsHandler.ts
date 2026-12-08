@@ -46,6 +46,7 @@ import {
   isMeteoAlarmCountry
 } from '../services/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
+import type { GeoMetIncompleteRead } from '../types/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
 import {
@@ -1248,6 +1249,8 @@ async function handleJmaAlerts(
   // so the entries the cap dropped are older than the one used, and a trimmed
   // index cannot be hiding a newer bulletin for this office. `indexUnparsedEntries`
   // is, because an entry whose filename could not be read might be exactly that.
+  // An area whose own warning entries could not all be read is unconfirmed for
+  // that area only (`areaUnconfirmed`, below), never for the whole bulletin.
   const unconfirmed = result.indexStale || result.indexClockUnknown || result.indexUnparsedEntries > 0;
 
   // State 3. Every office publishes this bulletin type continuously, so an
@@ -1275,6 +1278,15 @@ async function handleJmaAlerts(
     return prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
   }
 
+  // Entries the parser kept out of this area's kinds (unreadable, or past the
+  // per-area cap). A trimmed list is never "none" (G8): the note renders on
+  // every branch below, and with nothing active this area is unconfirmed.
+  const unreadHere = matchedArea.unreadKinds ?? 0;
+  if (unreadHere > 0) {
+    output += `*Note: ${unreadHere} warning entr${unreadHere > 1 ? 'ies' : 'y'} for ${label} in this bulletin could not be read and ${unreadHere > 1 ? 'are' : 'is'} not shown.*\n\n`;
+  }
+  const areaUnconfirmed = unconfirmed || unreadHere > 0;
+
   // `解除` means lifted. Rendering a lifted warning as active is a fabricated
   // warning — the mirror image of a fabricated all-clear, and just as wrong.
   // Anything unrecognised counts as active and shows its own status text.
@@ -1287,13 +1299,18 @@ async function handleJmaAlerts(
   const elsewhere = result.document.areas
     .filter(documentArea => documentArea.code !== area.code)
     .reduce((total, documentArea) => total + documentArea.kinds.filter(isJmaKindActive).length, 0);
+  // Unread entries in the other areas make no claim about this one, but they do
+  // stop the ✅ line from saying the whole bulletin is quiet.
+  const unreadElsewhere = result.document.areas.some(
+    documentArea => documentArea.code !== area.code && (documentArea.unreadKinds ?? 0) > 0
+  );
 
   const issued = singleLineText(result.document.reportDateTime);
   // Times render as published, like every other international branch — JMA's
   // licence terms require its content to be reproduced unmodified.
   const issuedPhrase = issued ? ` at ${issued}` : '';
 
-  if (activeKinds.length === 0 && unconfirmed) {
+  if (activeKinds.length === 0 && areaUnconfirmed) {
     // State 5. The bulletin was fetched and names this area, and the area
     // carries nothing — but a caveat above says the feed may not be the
     // current picture. No ✅: an all-clear that its own output contradicts is
@@ -1305,9 +1322,14 @@ async function handleJmaAlerts(
     // carries nothing in force, and nothing above casts doubt on the feed.
     // This is the one branch that earns a ✅.
     output += `✅ **No active weather warnings for ${label}.**\n\n`;
-    output += elsewhere > 0
-      ? `*Checked against the current bulletin from ${office}${issuedPhrase} — ${elsewhere} warning${elsewhere > 1 ? 's' : ''} in force in other areas of that bulletin, none for this one.*\n\n`
-      : `*Checked against the current bulletin from ${office}${issuedPhrase} — no warnings in force in any area of that bulletin.*\n\n`;
+    // With unread entries elsewhere, a positive count is only the count of what could be read.
+    output += elsewhere > 0 && unreadElsewhere
+      ? `*Checked against the current bulletin from ${office}${issuedPhrase} — ${elsewhere} warning${elsewhere > 1 ? 's' : ''} in force in the other areas that could be read, none for this one; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+      : elsewhere > 0
+        ? `*Checked against the current bulletin from ${office}${issuedPhrase} — ${elsewhere} warning${elsewhere > 1 ? 's' : ''} in force in other areas of that bulletin, none for this one.*\n\n`
+        : unreadElsewhere
+          ? `*Checked against the current bulletin from ${office}${issuedPhrase} — none for this area, and none in the other areas that could be read; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+          : `*Checked against the current bulletin from ${office}${issuedPhrase} — no warnings in force in any area of that bulletin.*\n\n`;
   } else {
     output += `⚠️ **${activeKinds.length} active warning${activeKinds.length > 1 ? 's' : ''} for ${label}**\n\n`;
     output += `*Issued by ${office}${issuedPhrase}.*\n\n`;
@@ -1333,7 +1355,9 @@ async function handleJmaAlerts(
         output += remainderNote(remainder, 'warning', detail);
       }
       if (elsewhere > 0) {
-        output += `*${elsewhere} further warning${elsewhere > 1 ? 's' : ''} in force in other areas of the same bulletin, not covering this location.*\n\n`;
+        output += unreadElsewhere
+          ? `*${elsewhere} further warning${elsewhere > 1 ? 's' : ''} in force in the other areas of the same bulletin that could be read, not covering this location; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+          : `*${elsewhere} further warning${elsewhere > 1 ? 's' : ''} in force in other areas of the same bulletin, not covering this location.*\n\n`;
       }
       if (detail !== 'full') {
         output += `*Showing standard detail. Use detail="full" for warning status and JMA codes.*\n\n`;
@@ -1462,9 +1486,46 @@ function geoMetTypeEmoji(alertType: unknown): string {
 }
 
 /**
+ * The unconfirmed pair that replaces the GeoMet ✅ when the read was incomplete
+ * and no active alert was among the features read. Each line is its own paragraph.
+ */
+function geoMetIncompleteEmptyText(incomplete: GeoMetIncompleteRead): string {
+  const n = incomplete.read;
+  const m = incomplete.matched;
+  let text = `ℹ️ **No active alerts were found in the part of the GeoMet feed that could be read.**\n\n`;
+  if (m !== undefined) {
+    text += `*GeoMet lists ${m} alert${m === 1 ? '' : 's'} for this area and ${n === 0 ? 'none' : `only ${n}`} could be read, so an alert in force may be among the rest — this is not an all-clear.*\n\n`;
+  } else if (n === 0) {
+    text += `*GeoMet has alerts for this area that could not be read, so an alert in force may be among them — this is not an all-clear.*\n\n`;
+  } else {
+    text += `*GeoMet has more alerts for this area than the ${n} that could be read, so an alert in force may be among the rest — this is not an all-clear.*\n\n`;
+  }
+  return text;
+}
+
+/**
+ * The note under the GeoMet `⚠️ … found` line when the read was incomplete.
+ * It sits before the summary / list branch, so it renders at every `detail`.
+ */
+function geoMetIncompleteNoteText(incomplete: GeoMetIncompleteRead): string {
+  const n = incomplete.read;
+  const m = incomplete.matched;
+  if (m !== undefined) {
+    const unread = m - n;
+    return `*Note: GeoMet lists ${m} alerts for this area and only ${n} could be read; ${unread} more ${unread === 1 ? 'was' : 'were'} not read, so more alerts may be in force.*\n\n`;
+  }
+  return `*Note: GeoMet has more alerts for this area than the ${n} that could be read, so more alerts may be in force.*\n\n`;
+}
+
+/**
  * MSC GeoMet (Canada) renderer — not CAP-shaped; renders what ECCC provides
  * and invents nothing (no severity/urgency/certainty lines). `alert_text_en`
  * renders verbatim — an ECCC licence term.
+ *
+ * The ✅ all-clear is earned only by a complete, empty read. When the service
+ * marks the read `incomplete` (it stopped short of the whole collection), an
+ * empty list renders as unconfirmed — not an all-clear — and a non-empty list
+ * renders its alerts with one note that the rest were not read.
  */
 async function handleGeoMetAlerts(
   resolved: ResolvedLocation,
@@ -1473,6 +1534,8 @@ async function handleGeoMetAlerts(
   detail: Detail
 ): Promise<HandlerResult> {
   const alerts = await geoMetService.getAlerts(resolved.latitude, resolved.longitude);
+  // Read the marker here: `sorted` below is a spread copy and does not carry it.
+  const incomplete = alerts.incomplete;
 
   let output = `# Weather Alerts — Canada\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
@@ -1482,9 +1545,16 @@ async function handleGeoMetAlerts(
   }
 
   if (alerts.length === 0) {
-    output += `✅ **No active weather alerts for this area.**\n\n`;
+    if (incomplete) {
+      output += geoMetIncompleteEmptyText(incomplete);
+    } else {
+      output += `✅ **No active weather alerts for this area.**\n\n`;
+    }
   } else {
     output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
+    if (incomplete) {
+      output += geoMetIncompleteNoteText(incomplete);
+    }
 
     // Sort by alert_type rank (warning > watch > advisory > statement), then recency.
     const sorted = [...alerts].sort((a, b) => {

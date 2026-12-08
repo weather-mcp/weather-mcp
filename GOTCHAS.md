@@ -9692,6 +9692,39 @@ The two periods differ by tenths of a degree, so nothing looked wrong; README ha
 
 **Status:** active. Lint candidate: no.
 
+## G238 — A paged collection is complete only by every page's signals, never by the last page alone
+
+**Trigger:** reading an OGC API / pygeoapi collection (GeoMet, ECCC hydrometric, ECCC AQHI) or any
+feed that pages with `numberMatched` and a `next` link, where an empty or short answer renders as
+"none" (an all-clear, a no-station line).
+
+**Rule:** keep the largest valid `numberMatched` seen on any page of the read, and call the read
+complete only when the last page has no `next` link **and** that largest count is absent or not
+greater than the features read across all pages. A page that adds no features while the read is
+incomplete stops the read *as incomplete*. A count that disagrees with the features read is
+reported only when it is greater than them. Compute the next offset from the raw rows read; never
+request the upstream `next` href. Count completeness on **distinct** features, so a row repeated across
+pages never satisfies the count. GeoMet's identity is the GeoJSON `id` together with
+`properties.feature_id`: `feature_id` names a warning *area*, and live (2026-12-08) one area carried two
+active alerts, so deduping on it alone hides a real warning.
+
+**Why:** judging completeness on the last page alone lets an empty final page that omits both
+signals erase page 1's shortfall: page 1 says `numberMatched 3` with one feature, page 2 answers
+`features: []` with no count and no link, and the read is cached and rendered as complete. Taking
+the count from the last page alone also yields "M − N more" of zero or less after a capped stop.
+
+**Verify:** `tests/unit/geomet-paging.test.ts` (the rev-1 row "page 2 drops the count" and the
+"later, smaller numberMatched" row).
+
+**Evidence:** 2026-12-08, alert-feed-completeness T1 (`18826f1a`); distinct-feature rule and the
+`feature_id` finding in `afda2810` (diff-review `codex-C1`). Filed as `codex-R3` of that
+plan's review, against the impl plan's last-page rule before any code was written.
+
+**Status:** active. Related: [G4] (a 200 is not data), [G8] (a trimmed list is never "none"),
+[G197] (read `numberMatched` through a finite-number guard).
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
