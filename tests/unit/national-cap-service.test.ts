@@ -506,7 +506,7 @@ describe('NationalCapService', () => {
             sachetDoc({
               identifier: 'UPDATE',
               msgType: 'Update',
-              references: 'sender,ORIGINAL,2026-08-23T00:00:00+00:00',
+              references: 'Test-SDMA,ORIGINAL,2026-08-23T00:00:00+00:00',
               expires: uExpiry,
               headline: 'Updated'
             })
@@ -749,7 +749,7 @@ describe('NationalCapService', () => {
               identifier: finalBareId,
               msgType: 'Update',
               responseType: 'AllClear',
-              references: `PAGASA-DOST,${origBareId},2026-08-20T17:31:20+08:00`
+              references: `PAGASA-DOST,${origBareId},2026-08-23T00:00:00+08:00`
             })
           );
         }
