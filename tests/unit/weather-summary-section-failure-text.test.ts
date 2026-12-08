@@ -106,12 +106,14 @@ describe.each([false, true])('summary section failure text (remote=%s)', remote 
     }
   });
 
-  it('byte identity: a section with no failure renders its heading and no failure block', async () => {
+  it('byte identity: a section with no failure renders the whole report unchanged', async () => {
     currentMock.mockResolvedValue({ content: [{ type: 'text', text: '# Current Weather Conditions\nSunny' }] });
     const text = await summaryText(remote);
-    expect(text).toContain('# Current Weather Conditions\nSunny');
-    expect(text).not.toContain('(unavailable)');
-    expect(text).not.toContain('Could not retrieve');
-    expect(text).toContain('**Includes:** current');
+    // The whole report, byte for byte: a fragment match passes over a one-byte change (diff review codex-C1).
+    expect(text).toBe(
+      '# Weather Summary\n\n**Location:** 47.6062, -122.3321\n\n**Includes:** current\n\n---\n\n' +
+        '# Current Weather Conditions\nSunny\n\n---\n\n' +
+        '*Composite summary. Use the individual tools (get_forecast, get_current_conditions, get_alerts, ...) for deeper detail.*\n'
+    );
   });
 });
