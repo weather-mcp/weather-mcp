@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.13] - 2026-12-08
+
 `get_current_conditions` with `include_fire_weather` computes a Fosberg fire weather index from the model's current temperature, humidity and wind on the Open-Meteo path, which serves points outside the US by default. When one of those values was missing, the fire weather section showed only `Fire weather inputs unavailable for this location.` and dropped the vapour-pressure deficit and topsoil moisture lines, which need none of them. The section now says that the index is unavailable and still shows those lines. Answers where the index can be computed are unchanged.
 
 ### Fixed
@@ -3756,7 +3758,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.12...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.13...HEAD
+[1.74.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.12...v1.74.13
 [1.74.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...v1.74.12
 [1.74.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...v1.74.11
 [1.74.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...v1.74.10
