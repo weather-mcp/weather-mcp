@@ -29,7 +29,7 @@ import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { markLogged } from '../utils/loggedFailure.js';
+import { markLogged, wasLogged } from '../utils/loggedFailure.js';
 import {
   CLIMATE_TREND_DAILY_VARIABLES,
   CLIMATE_TREND_FIRST_YEAR,
@@ -2637,13 +2637,15 @@ export class OpenMeteoService {
     }
   }
 
-  /** The one log line for a failed climate-trend pull; also the spent-budget answer's. */
+  /** The one log line for a failed climate-trend pull, unless the service already logged it; also the spent-budget answer's. */
   private logClimateTrendFailure(error: unknown): void {
+    if (wasLogged(error)) return;
     logger.error('Failed to fetch climate trend table', undefined, { ...describeErrorForLogging(error) });
   }
 
-  /** The one log line for a failed normals pull; also the spent-budget answer's (shared pull). */
+  /** The one log line for a failed normals pull, unless the service already logged it; also the spent-budget answer's (shared pull). */
   private logNormalsTableFailure(error: unknown): void {
+    if (wasLogged(error)) return;
     logger.error('Failed to compute climate normals table', undefined, { ...describeErrorForLogging(error) });
   }
 }
