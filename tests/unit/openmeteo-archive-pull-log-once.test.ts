@@ -89,7 +89,7 @@ describe.each(PULLS)('archive pull log-once: $name', ({ name, failed, spentBudge
     spy.mock.calls.filter((c: unknown[]) => c[0] === msg).length;
 
   it('429 with an empty body: the service warns, no Failed line', async () => {
-    answerWith(service, { status: 429 });
+    answerWith(service, { status: 429, data: '' });
     // Under a 5 s budget the normals retry is skipped, so one attempt and one warn.
     await runWithToolBudget(5_000, () => run(service)).catch(() => undefined);
     expect(count(warn, 'Rate limit exceeded')).toBe(1);
@@ -105,7 +105,7 @@ describe.each(PULLS)('archive pull log-once: $name', ({ name, failed, spentBudge
   });
 
   it('400 with an empty body: one Invalid request warn, no Failed line', async () => {
-    answerWith(service, { status: 400 });
+    answerWith(service, { status: 400, data: '' });
     await run(service).catch(() => undefined);
     expect(count(warn, 'Invalid request parameters')).toBe(1);
     expect(count(error, failed)).toBe(0);

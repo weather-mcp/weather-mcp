@@ -67,7 +67,7 @@ describe('climate-trend archive request timeout', () => {
   });
 
   it('inside a 55 s budget the request carries a timeout above the client timeout, within the budget', async () => {
-    const service = new OpenMeteoService();
+    const service = new OpenMeteoService({ timeout: 30_000 });
     const { adapterConfigs, getConfigs } = record(service);
     await runWithToolBudget(55_000, () => trend(service));
     expect(adapterConfigs).toHaveLength(1);
@@ -78,22 +78,22 @@ describe('climate-trend archive request timeout', () => {
   });
 
   it('outside a budget the request carries no timeout key and the client timeout', async () => {
-    const service = new OpenMeteoService();
+    const service = new OpenMeteoService({ timeout: 30_000 });
     const { adapterConfigs, getConfigs } = record(service);
     await trend(service);
     expect(Object.keys(getConfigs[0])).toEqual(['params']);
-    expect(adapterConfigs[0].timeout).toBe(CacheConfig.apiTimeoutMs);
+    expect(adapterConfigs[0].timeout).toBe(30_000);
   });
 
   it('with a remainder not above the client timeout the request carries no timeout key', async () => {
-    const service = new OpenMeteoService();
+    const service = new OpenMeteoService({ timeout: 30_000 });
     const { getConfigs } = record(service);
     await runWithToolBudget(20_000, () => trend(service));
     expect(Object.keys(getConfigs[0])).toEqual(['params']);
   });
 
   it('normals inside a 55 s budget keep the client timeout', async () => {
-    const service = new OpenMeteoService();
+    const service = new OpenMeteoService({ timeout: 30_000 });
     const { getConfigs } = record(service);
     await runWithToolBudget(55_000, () => service.getClimateNormals(LAT, LON, 1, 15).catch(() => undefined));
     expect(getConfigs.length).toBeGreaterThan(0);
@@ -101,7 +101,7 @@ describe('climate-trend archive request timeout', () => {
   });
 
   it('getHistoricalWeather inside a 55 s budget keeps the client timeout', async () => {
-    const service = new OpenMeteoService();
+    const service = new OpenMeteoService({ timeout: 30_000 });
     const { getConfigs } = record(service);
     await runWithToolBudget(55_000, () =>
       service.getHistoricalWeather(LAT, LON, '2020-01-01', '2020-01-02').catch(() => undefined)
@@ -119,9 +119,9 @@ describe('climate-trend archive request timeout', () => {
 
   it('a late joiner whose budget runs out adds no log line: one Failed to fetch line in total (codex-R2)', async () => {
     (CacheConfig as { enabled: boolean }).enabled = true;
-    const service = new OpenMeteoService();
+    const service = new OpenMeteoService({ timeout: 30_000 });
     const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
-    vi.spyOn(client(service), 'get').mockImplementation(
+    const getSpy = vi.spyOn(client(service), 'get').mockImplementation(
       () =>
         new Promise((_, reject) => {
           setTimeout(() => reject(new ServiceUnavailableError('OpenMeteo', 'archive unavailable')), 8_000);
@@ -139,10 +139,21 @@ describe('climate-trend archive request timeout', () => {
       () => undefined,
       (e: unknown) => e
     );
-    await vi.advanceTimersByTimeAsync(9_000);
-    const [leaderError, joinerError] = await Promise.all([leader, joiner]);
-    expect(leaderError).toBeInstanceOf(ServiceUnavailableError);
+    // At ~6 s the joiner's 5 s budget is spent; the leader's pull (503 at 8 s) is still pending.
+    let leaderSettled = false;
+    void leader.then(() => {
+      leaderSettled = true;
+    });
+    await vi.advanceTimersByTimeAsync(6_000);
+    const joinerError = await joiner;
+    expect(leaderSettled).toBe(false);
+    expect(getSpy).toHaveBeenCalledTimes(1);
     expect(joinerError).toBeInstanceOf(ServiceUnavailableError);
+    expect((joinerError as ServiceUnavailableError).causeCode).toBe('ECONNABORTED');
+    await vi.advanceTimersByTimeAsync(3_000);
+    const leaderError = await leader;
+    expect(leaderError).toBeInstanceOf(ServiceUnavailableError);
+    expect((leaderError as ServiceUnavailableError).causeCode).toBeUndefined();
     const lines = errorSpy.mock.calls.filter(c => c[0] === 'Failed to fetch climate trend table');
     expect(lines).toHaveLength(1);
   });
