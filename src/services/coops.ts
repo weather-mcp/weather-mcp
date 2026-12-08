@@ -8,8 +8,9 @@
  * code }` only, through `logger.warn`.
  *
  * - The indexes are cached whole, station identity only, never a reading (G7).
- *   A trimmed index logs a `securityEvent` warn, is returned with
- *   `trimmed: true` and is not cached (G8: the caller renders the part failed).
+ *   A trimmed index, or one that skipped an unreadable row, logs a
+ *   `securityEvent` warn, is returned as it is and is not cached (G8: the
+ *   caller renders the part failed). The skipped-row warn carries counts only.
  *   The tide and water-level indexes, like the water-temperature index, throw
  *   fixed text uncached on an `error` key, an empty list or a disagreeing `count`.
  * - A datagetter body goes through `classifyCoopsBody` (`src/utils/tides.ts`).
@@ -43,6 +44,7 @@ import {
   STATION_INDEX_SHAPE_ERROR,
   TIDE_WINDOW_HOURS,
   classifyCoopsBody,
+  isIncompleteIndex,
   parseStationIndex,
   stationIndexRefusal,
   type CoopsBodyOutcome,
@@ -240,6 +242,12 @@ export class CoopsService {
               maxRows: COOPS_INDEX_MAX_ROWS,
               securityEvent: true,
             });
+          }
+          if (index.dropped !== undefined) {
+            logger.warn('CO-OPS station index skipped unreadable rows', { service: 'CO-OPS', dropped: index.dropped, rows: index.stations.length + index.dropped, securityEvent: true });
+          }
+          // G8: an incomplete index (trimmed or with a skipped row) is returned, never cached.
+          if (isIncompleteIndex(index)) {
             return index;
           }
           if (CacheConfig.enabled) {
@@ -328,8 +336,9 @@ export class CoopsService {
 
   /**
    * The water-temperature station index (`type=watertemp&expand=sensors`), cached whole with each
-   * row's sensor state (G6). A trimmed index is returned uncached (G8). A body with an `error` key,
-   * an empty list or a `count` that differs from the list throws fixed text, uncached.
+   * row's sensor state (G6). A trimmed index, or one that skipped an unreadable row, is returned
+   * uncached (G8). A body with an `error` key, an empty list or a `count` that differs from the list
+   * throws fixed text, uncached.
    */
   async getWaterTempStations(): Promise<WaterTempStationIndex> {
     const cacheKey = Cache.generateKey('coops', 'stations', 'watertemp');
@@ -357,6 +366,11 @@ export class CoopsService {
               maxRows: COOPS_INDEX_MAX_ROWS,
               securityEvent: true,
             });
+          }
+          if (index.dropped !== undefined) {
+            logger.warn('CO-OPS station index skipped unreadable rows', { service: 'CO-OPS', dropped: index.dropped, rows: index.stations.length + index.dropped, securityEvent: true });
+          }
+          if (isIncompleteIndex(index)) {
             return index;
           }
           if (
