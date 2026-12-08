@@ -219,12 +219,54 @@ describe('JMA unread kinds — another area', () => {
     expect(out).not.toContain('no warnings in force in any area of that bulletin');
   });
 
-  it('unread entries elsewhere do not move the elsewhere count', async () => {
+  it('unread entries elsewhere do not move the elsewhere count, and qualify it as the count that could be read', async () => {
     const jma = makeJmaFake(
       documentOf([
         areaFixture(TOKYO_CODE, { kinds: [] }),
         areaFixture(OTHER_CODE, { kinds: [kindFixture()], unreadKinds: 5 })
       ])
+    );
+    const out = block(await callAlerts(jma));
+
+    expect(out).toBe(
+      `${CLEAR_LINE}\n\n` +
+        `*Checked against the current bulletin from ${OFFICE} at ${ISSUED} — 1 warning in force in the other areas that could be read, none for this one; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+    );
+  });
+
+  it('two readable warnings elsewhere with unread entries: the plural, qualified', async () => {
+    const jma = makeJmaFake(
+      documentOf([
+        areaFixture(TOKYO_CODE, { kinds: [] }),
+        areaFixture(OTHER_CODE, { kinds: [kindFixture(), kindFixture({ name: '洪水警報' })], unreadKinds: 1 })
+      ])
+    );
+    const out = block(await callAlerts(jma));
+
+    expect(out).toBe(
+      `${CLEAR_LINE}\n\n` +
+        `*Checked against the current bulletin from ${OFFICE} at ${ISSUED} — 2 warnings in force in the other areas that could be read, none for this one; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+    );
+  });
+
+  it('a warning here and readable warnings elsewhere with unread entries: the further-warnings line is qualified', async () => {
+    const jma = makeJmaFake(
+      documentOf([
+        areaFixture(TOKYO_CODE, { kinds: [kindFixture()] }),
+        areaFixture(OTHER_CODE, { kinds: [kindFixture()], unreadKinds: 2 })
+      ])
+    );
+    const out = block(await callAlerts(jma));
+
+    expect(out).toContain(
+      '*1 further warning in force in the other areas of the same bulletin that could be read, not covering this location; some warning entries elsewhere in that bulletin could not be read.*\n\n'
+    );
+    expect(out).not.toContain('*1 further warning in force in other areas of the same bulletin, not covering this location.*');
+  });
+
+  it('control: readable warnings elsewhere and nothing unread keep the unqualified sentence', async () => {
+    const jma = makeJmaFake(
+      documentOf([areaFixture(TOKYO_CODE, { kinds: [] }), areaFixture(OTHER_CODE, { kinds: [kindFixture()] })])
     );
     const out = block(await callAlerts(jma));
 

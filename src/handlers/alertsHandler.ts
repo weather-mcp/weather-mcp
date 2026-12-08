@@ -1322,11 +1322,14 @@ async function handleJmaAlerts(
     // carries nothing in force, and nothing above casts doubt on the feed.
     // This is the one branch that earns a ✅.
     output += `✅ **No active weather warnings for ${label}.**\n\n`;
-    output += elsewhere > 0
-      ? `*Checked against the current bulletin from ${office}${issuedPhrase} — ${elsewhere} warning${elsewhere > 1 ? 's' : ''} in force in other areas of that bulletin, none for this one.*\n\n`
-      : unreadElsewhere
-        ? `*Checked against the current bulletin from ${office}${issuedPhrase} — none for this area, and none in the other areas that could be read; some warning entries elsewhere in that bulletin could not be read.*\n\n`
-        : `*Checked against the current bulletin from ${office}${issuedPhrase} — no warnings in force in any area of that bulletin.*\n\n`;
+    // With unread entries elsewhere, a positive count is only the count of what could be read.
+    output += elsewhere > 0 && unreadElsewhere
+      ? `*Checked against the current bulletin from ${office}${issuedPhrase} — ${elsewhere} warning${elsewhere > 1 ? 's' : ''} in force in the other areas that could be read, none for this one; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+      : elsewhere > 0
+        ? `*Checked against the current bulletin from ${office}${issuedPhrase} — ${elsewhere} warning${elsewhere > 1 ? 's' : ''} in force in other areas of that bulletin, none for this one.*\n\n`
+        : unreadElsewhere
+          ? `*Checked against the current bulletin from ${office}${issuedPhrase} — none for this area, and none in the other areas that could be read; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+          : `*Checked against the current bulletin from ${office}${issuedPhrase} — no warnings in force in any area of that bulletin.*\n\n`;
   } else {
     output += `⚠️ **${activeKinds.length} active warning${activeKinds.length > 1 ? 's' : ''} for ${label}**\n\n`;
     output += `*Issued by ${office}${issuedPhrase}.*\n\n`;
@@ -1352,7 +1355,9 @@ async function handleJmaAlerts(
         output += remainderNote(remainder, 'warning', detail);
       }
       if (elsewhere > 0) {
-        output += `*${elsewhere} further warning${elsewhere > 1 ? 's' : ''} in force in other areas of the same bulletin, not covering this location.*\n\n`;
+        output += unreadElsewhere
+          ? `*${elsewhere} further warning${elsewhere > 1 ? 's' : ''} in force in the other areas of the same bulletin that could be read, not covering this location; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+          : `*${elsewhere} further warning${elsewhere > 1 ? 's' : ''} in force in other areas of the same bulletin, not covering this location.*\n\n`;
       }
       if (detail !== 'full') {
         output += `*Showing standard detail. Use detail="full" for warning status and JMA codes.*\n\n`;
