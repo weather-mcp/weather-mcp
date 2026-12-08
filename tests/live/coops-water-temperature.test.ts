@@ -24,6 +24,7 @@ import {
   type WaterTempReading,
   type WaterTempStationIndex,
 } from '../../src/utils/coopsWaterTemp.js';
+import { isIncompleteIndex } from '../../src/utils/tides.js';
 
 const MIAMI_LAT = 25.73;
 const MIAMI_LON = -80.16;
@@ -63,7 +64,7 @@ describe('CO-OPS water temperature (live)', () => {
       console.log(
         `CO-OPS water-temperature index: ${index.stations.length} rows, ${active} active, ${none} none, ${unknown} unknown`
       );
-      expect(index.trimmed).toBe(false);
+      expect(isIncompleteIndex(index)).toBe(false);
       expect(index.stations.length).toBeGreaterThanOrEqual(100);
       expect(active).toBeGreaterThanOrEqual(100);
       expect(none).toBeGreaterThanOrEqual(1);
@@ -118,7 +119,7 @@ describe('CO-OPS water temperature (live)', () => {
         tried.push(`${id}:empty`);
         continue;
       }
-      const reading = selectWaterTempReading(outcome.readings, Date.now());
+      const reading = selectWaterTempReading(outcome.readings, Date.now(), outcome.unusableAtMs);
       if (reading === null) {
         tried.push(`${id}:unselectable`);
         continue;
