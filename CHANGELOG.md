@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.4] - 2026-12-08
+
+Asked for fire weather over a lake or the sea, `get_current_conditions` reported the topsoil there as "very dry". The model returns a soil moisture of zero at a water grid cell, and the server banded that zero as the driest soil. A fire-weather answer should not call water dry. The line now says the cell is water instead of giving a value.
+
 ### Fixed
 
 - **`get_current_conditions` with `include_fire_weather` no longer calls a lake or the sea "very dry".** On the Open-Meteo path, the dryness context gave a water grid cell's topsoil moisture as `0.00 m³/m³ (very dry)`, because the model reports 0 in every soil layer of a water cell. Where the model's grid cell is water or ice, the topsoil line now says so in place of a value: `- **Topsoil moisture (top 1 cm):** not shown: the model's grid cell at this point is water or ice.` A cell counts as water only when both of the top two soil layers read exactly 0. The vapour-pressure deficit line, the Fosberg index and the footer are unchanged. The request asks Open-Meteo for one more variable (the 1-3 cm soil layer) only when the flag is set; a request without the flag is unchanged.
@@ -3675,7 +3679,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.4...HEAD
+[1.74.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.3...v1.74.4
 [1.74.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.2...v1.74.3
 [1.74.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.1...v1.74.2
 [1.74.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.0...v1.74.1
