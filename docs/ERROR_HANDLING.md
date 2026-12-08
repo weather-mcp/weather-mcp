@@ -240,11 +240,13 @@ or an info line when there is no station). ACIS is not retried. So for a US poin
 the two notes below appear only when ACIS gave no answer and the archive pull also
 failed. If the archive pull fails, after that one
 retry, the Climate Context section reads `⚠️ Climate normals could not be
-retrieved right now; try again later.` Nothing is cached, so the next call tries
-again. If the 1991-2020 record has too few samples for the date, it reads
-`⚠️ No climate normals for Jul 15 at this location — too few samples in the
-1991-2020 record.` That answer is cached with the location's normals, so a retry
-will not change it.
+retrieved right now; try again later.` Nothing is cached, in memory or on disk,
+so the next call tries again. If the 1991-2020 record has too few samples for the
+date, it reads `⚠️ No climate normals for Jul 15 at this location — too few samples
+in the 1991-2020 record.` That answer comes from the location's cached normals
+table, which is also kept on disk (`WEATHER_ARCHIVE_DISK_CACHE`), so neither a
+retry nor a new session will change it. A disk copy that fails validation is
+ignored and the table is fetched again; it never fails the tool.
 
 `include_solar` on `get_forecast` is requested context and never fails the tool.
 If its one Open-Meteo request fails, the `## Solar` section reads `*Solar radiation

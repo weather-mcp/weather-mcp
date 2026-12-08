@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.72.0 (Production Ready)
+- **Version:** 1.73.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -88,7 +88,7 @@ src/
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers); an alerts point NWS refuses as out of bounds → not covered (cached on the alerts TTL)
-│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal, agriculture (ICON soil + ET0, contract; archive season days, parsed before caching))
+│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal, agriculture (ICON soil + ET0, contract; archive season days, parsed before caching)); normals table persisted through an attached ArchiveTableStore (complete 1991-2020 bodies only)
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings
@@ -133,7 +133,8 @@ src/
 │   ├── blitzortung.ts       # Blitzortung MQTT lightning
 │   ├── rainviewer.ts        # RainViewer radar tiles
 │   ├── gibs.ts / basemap.ts # NASA GIBS tiles; `gibs.ts` owns the shared satellite selector (`satelliteFor`, nearest sub-point: GOES-East, GOES-West, Himawari-9) and layer table (`SATELLITE_LAYERS`, each row with its matrix set and max zoom); base-map and satellite window fetch + stitch for composites; scan time from `layer-time-actual`, one HEAD for the single frame, stored with each satellite tile and composite
-│   └── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
+│   ├── locationStore.ts     # Saved locations persistence (~/.weather-mcp/locations.json)
+│   └── archiveTableStore.ts # Closed-period archive tables on disk (~/.weather-mcp/archive-cache/): one hashed file per entry, enveloped; O_NOFOLLOW read, validated by the kind on read and write; wx 0600 temp + write loop + fsync + rename; fresh dirs 0700; unreadable never replaced; 500 entries / 256 KiB; never throws, logs { kind, reason, code } only; built only by the entries
 ├── types/                   # One file per upstream response shape (all optional fields for 3rd-party JSON)
 │   ├── jma.ts               # JMA Atom index + VPWW53 warning document (JMA H27 schema, not CAP)
 │   ├── snotel.ts            # SNOTEL station-list row and daily data entry (USDA NRCS AWDB)
@@ -544,6 +545,9 @@ if (series.values.length > maxEntries) {
 # Cache Configuration
 CACHE_ENABLED=true              # Enable/disable caching (default: true); true/false/1/0, any case — anything else
                                # warns and stays on. false reaches every service cache
+WEATHER_ARCHIVE_DISK_CACHE=true # Keep the Open-Meteo normals table on disk in ~/.weather-mcp/archive-cache/ (default: true;
+                               # read in src/config/cache.ts as `diskEnabled`); true/false/1/0, any case — anything else warns and
+                               # stays on. CACHE_ENABLED=false also turns it off. Files hold 2 dp keys: the directory records places asked about
 CACHE_MAX_SIZE=1000            # Max entries per cache (100-10000, default: 1000; a whole number, else warn + default);
                                # the composite-map cache is fixed at 32 entries, the storm-report cache at 64, and GIBS base-map and satellite tiles above 32 KiB are not cached
 
@@ -652,12 +656,14 @@ via `src/utils/unitFormat.ts`.
 - **SWPC OVATION aurora grid (`swpcAurora`):** 5 minutes (parsed grid cached whole; NOAA refreshes the nowcast every few minutes)
 - **SWPC planetary Kp and NOAA scales (`swpcKp`, `swpcScales`):** 15 minutes (parsed files cached whole; Kp periods are 3 hours)
 - **SWPC message log (`swpcAlerts`):** 5 minutes (the parsed 30-day log cached whole; in effect computed per call)
-- Newer entries (normals, Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
+- **Climate normals (`normals`):** Infinity (the 1991-2020 period is closed); the whole table per location, also kept on disk through `ArchiveTableStore` (Open-Meteo computed normals only, complete 1991-2020 bodies only; NCEI and ACIS are memory only)
+- Newer entries (Google pollen, FIRMS, tiles, composites) are documented inline in `CacheConfig`
 
 ### Cache Implementation
 
 - **Algorithm:** at max size, expired entries are swept first; a live entry is evicted (LRU) only if the cache is still full. `stats.evictions` counts live evictions only
 - **Size limits:** Configurable max size (default 1000 entries)
+- **Archive disk layer** (`src/services/archiveTableStore.ts`, `~/.weather-mcp/archive-cache/`): closed-period archive tables (today the normals table) survive a restart. **A disk entry is read only when it validates; an unreadable one is never replaced; the store is built only by the two entries, so no test or imported service reaches the real home directory.** An invalid entry is a miss and the next write replaces it. Bounds: 500 entries (oldest removed), 256 KiB per file; no expiry. Attached only when `CacheConfig.enabled` and `CacheConfig.diskEnabled` are both true (`WEATHER_ARCHIVE_DISK_CACHE`)
 - **Automatic cleanup:** Every 5 minutes
 - **Graceful shutdown:** on stdin EOF, transport close, SIGTERM or SIGINT — one bounded, idempotent run (`src/server/shutdown.ts`); housekeeping timers are `unref()`'d, so they never hold the process; the analytics flush runs under its own deadline inside that budget and never sets the exit code. The HTTP entry (`src/http.ts`) uses the same coordinator with **SIGTERM and SIGINT only** — never stdin, which is at EOF from the first tick in a container started without `-i` — and its first step stops accepting connections (`server.close()`, forced after 400 ms). **Errors nothing caught** (`src/server/processGuards.ts`, both entries): an unhandled rejection is logged (class and code) and the process keeps running; an uncaught exception is logged, takes the same run, and exits 1 even when every step completes
 
@@ -920,15 +926,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.72.0 — Production Ready ✅
-- **Test Coverage:** 13,366 tests, 100% pass rate
+- **Version:** 1.73.0 — Production Ready ✅
+- **Test Coverage:** 13,467 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.73.0:** Climate normals kept on disk across sessions
 - **New in v1.72.0:** Soil, growing degree days and evapotranspiration in get_agricultural_weather
 - **New in v1.71.0:** Observed CO-OPS water temperature in get_marine_conditions
-- **New in v1.70.0:** Canada's official Air Quality Health Index in get_air_quality
 
 ## Useful References
 
@@ -951,7 +957,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-07 (v1.72.0)
+**Last Updated:** 2026-12-07 (v1.73.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

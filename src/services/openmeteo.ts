@@ -30,7 +30,14 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
-import { computeNormalsTable, getNormalsTableCacheKey, type NormalsTable } from '../utils/normals.js';
+import {
+  computeNormalsTable,
+  getNormalsTableCacheKey,
+  isCompleteNormalsResponse,
+  NORMALS_TABLE_KIND,
+  type NormalsTable
+} from '../utils/normals.js';
+import type { ArchiveTableStore } from './archiveTableStore.js';
 import { getUserAgent } from '../utils/version.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { UnitPreferences, IMPERIAL_PREFERENCES, METRIC_PREFERENCES } from '../config/units.js';
@@ -169,6 +176,8 @@ export interface OpenMeteoServiceConfig {
   seasonalURL?: string;
   timeout?: number;
   maxRetries?: number;
+  /** Persists the 1991-2020 normals table across processes. Absent: memory only. */
+  archiveTableStore?: ArchiveTableStore;
 }
 
 export class OpenMeteoService {
@@ -181,6 +190,7 @@ export class OpenMeteoService {
   private seasonalClient: AxiosInstance;
   private maxRetries: number;
   private cache: Cache;
+  private archiveTableStore: ArchiveTableStore | undefined;
 
   /**
    * In-flight climate-normals table pulls, keyed by the table cache key (D3).
@@ -211,10 +221,12 @@ export class OpenMeteoService {
       // The seasonal API (ECMWF SEAS5 monthly anomalies) is its own subdomain.
       seasonalURL = 'https://seasonal-api.open-meteo.com/v1',
       timeout = CacheConfig.apiTimeoutMs,
-      maxRetries = 3
+      maxRetries = 3,
+      archiveTableStore
     } = config;
 
     this.maxRetries = maxRetries;
+    this.archiveTableStore = archiveTableStore;
     this.cache = new Cache(CacheConfig.maxSize);
 
     // Historical weather client
@@ -2309,6 +2321,11 @@ export class OpenMeteoService {
     };
   }
 
+  /** Attach (or detach, with `undefined`) the on-disk store for the normals table. */
+  useArchiveTableStore(store: ArchiveTableStore | undefined): void {
+    this.archiveTableStore = store;
+  }
+
   /**
    * Get the cached full-year normals table for a location, fetching and
    * computing it on a cache miss. Private — `getClimateNormals` is the
@@ -2323,6 +2340,16 @@ export class OpenMeteoService {
         const redacted = redactCoordinatesForLogging(latitude, longitude);
         logger.info('Climate normals table cache hit', { ...redacted });
         return cached;
+      }
+      // Disk read: synchronous, so no await splits it from the return (G20).
+      if (this.archiveTableStore) {
+        const stored = this.archiveTableStore.read(NORMALS_TABLE_KIND, cacheKey);
+        if (stored) {
+          this.cache.set(cacheKey, stored, CacheConfig.ttl.normals);
+          const redacted = redactCoordinatesForLogging(latitude, longitude);
+          logger.info('Climate normals table disk cache hit', { ...redacted });
+          return stored;
+        }
       }
     }
 
@@ -2406,6 +2433,10 @@ export class OpenMeteoService {
 
       if (CacheConfig.enabled) {
         this.cache.set(cacheKey, table, CacheConfig.ttl.normals);
+        // Only a body with the full 1991-2020 axis is worth keeping on disk.
+        if (isCompleteNormalsResponse(response)) {
+          this.archiveTableStore?.write(NORMALS_TABLE_KIND, cacheKey, table);
+        }
       }
 
       const successRedacted = redactCoordinatesForLogging(latitude, longitude);

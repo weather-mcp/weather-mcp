@@ -76,6 +76,12 @@ export const CacheConfig = {
   // Enable/disable caching globally
   enabled: getEnvBoolean('CACHE_ENABLED', true),
 
+  // Keep closed-period archive tables (the climate normals table) on disk under
+  // ~/.weather-mcp/archive-cache, so a second process reads them instead of re-pulling.
+  // Default on; the entries attach the store only when this and `enabled` are both true,
+  // so CACHE_ENABLED=false also bypasses the disk. Set false/0 to opt out.
+  diskEnabled: getEnvBoolean('WEATHER_ARCHIVE_DISK_CACHE', true),
+
   // Maximum number of entries in cache before LRU eviction
   // Min: 100, Max: 10000, Default: 1000
   maxSize: getEnvNumber('CACHE_MAX_SIZE', 1000, 100, 10000),

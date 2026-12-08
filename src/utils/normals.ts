@@ -234,6 +234,104 @@ export function computeNormalsTable(response: OpenMeteoHistoricalResponse): Norm
   return table;
 }
 
+const NORMALS_SLOT_KEYS = ['tempHigh', 'tempLow', 'precipitation', 'sampleCount'];
+const EXPECTED_NORMALS_KEYS: ReadonlySet<string> = new Set(Object.keys(buildEmptyNormalsTable()));
+
+function hasExactKeys(value: object, expected: readonly string[]): boolean {
+  const keys = Object.keys(value);
+  return keys.length === expected.length && expected.every((key) => keys.includes(key));
+}
+
+/**
+ * True when `value` is a normals table in the exact shape `computeNormalsTable`
+ * produces: all 366 `"MM-DD"` keys and no other, each `null` or a slot with
+ * exactly the four slot fields, three finite numbers and a safe-integer
+ * `sampleCount` at or above the slot's minimum. For a table read from outside
+ * the process. Negative precipitation is not refused, as the compute does not.
+ */
+export function isNormalsTable(value: unknown): value is NormalsTable {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  if (!hasExactKeys(value, [...EXPECTED_NORMALS_KEYS])) {
+    return false;
+  }
+  const table = value as Record<string, unknown>;
+  for (const key of EXPECTED_NORMALS_KEYS) {
+    const slot = table[key];
+    if (slot === null) {
+      continue;
+    }
+    if (typeof slot !== 'object' || slot === undefined || Array.isArray(slot)) {
+      return false;
+    }
+    if (!hasExactKeys(slot, NORMALS_SLOT_KEYS)) {
+      return false;
+    }
+    const s = slot as Record<string, unknown>;
+    if (
+      !Number.isFinite(s.tempHigh) ||
+      !Number.isFinite(s.tempLow) ||
+      !Number.isFinite(s.precipitation)
+    ) {
+      return false;
+    }
+    const count = s.sampleCount;
+    const min = key === FEB_29_KEY ? NORMALS_MIN_SAMPLES_FEB29 : NORMALS_MIN_SAMPLES;
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < min) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The 1991-2020 normals period: first and last date and the day count of its full axis. */
+export const NORMALS_PERIOD_FIRST_DAY = '1991-01-01';
+export const NORMALS_PERIOD_LAST_DAY = '2020-12-31';
+export const NORMALS_PERIOD_DAY_COUNT = 10_958;
+
+/**
+ * True when an archive response carries the whole 1991-2020 daily axis (10,958
+ * days, first 1991-01-01, last 2020-12-31) and all three daily arrays have that
+ * length. Gates the disk write: a short or empty body still yields a table for
+ * this call, but never one worth keeping for later processes. Pure; the
+ * structural `isNormalsTable` stays as it is.
+ */
+export function isCompleteNormalsResponse(response: unknown): boolean {
+  if (response === null || typeof response !== 'object') {
+    return false;
+  }
+  const daily = (response as { daily?: unknown }).daily;
+  if (daily === null || typeof daily !== 'object') {
+    return false;
+  }
+  const d = daily as Record<string, unknown>;
+  const time = d.time;
+  if (
+    !Array.isArray(time) ||
+    time.length !== NORMALS_PERIOD_DAY_COUNT ||
+    time[0] !== NORMALS_PERIOD_FIRST_DAY ||
+    time[NORMALS_PERIOD_DAY_COUNT - 1] !== NORMALS_PERIOD_LAST_DAY
+  ) {
+    return false;
+  }
+  return ['temperature_2m_max', 'temperature_2m_min', 'precipitation_sum'].every((name) => {
+    const series = d[name];
+    return Array.isArray(series) && series.length === NORMALS_PERIOD_DAY_COUNT;
+  });
+}
+
+/**
+ * The normals table's kind for the archive table store (structurally an
+ * `ArchiveTableKind<NormalsTable>`). Bump `version` whenever the 1991-2020
+ * request or the table shape changes, so stale files on disk are not read.
+ */
+export const NORMALS_TABLE_KIND = {
+  name: 'normals',
+  version: 1,
+  isValid: isNormalsTable
+} as const;
+
 /**
  * Generate the per-location cache key for a full normals table (D1) — one
  * entry per location instead of up to 366 per-date keys.

@@ -113,7 +113,7 @@ describe('createWeatherServer — factory contract', () => {
     return { client, server };
   }
 
-  it('the entry exports nothing; the factory exports exactly six names', () => {
+  it('the entry exports nothing; the factory exports exactly seven names', () => {
     const entrySource = readFileSync(new URL('../../src/index.ts', import.meta.url), 'utf8');
     const factorySource = readFileSync(
       new URL('../../src/server/weatherServer.ts', import.meta.url),
@@ -137,6 +137,7 @@ describe('createWeatherServer — factory contract', () => {
         'SERVER_VERSION',
         'TOOL_DEFINITIONS',
         'WeatherServerOptions',
+        'attachArchiveTableStore',
         'clearServiceCaches',
         'createWeatherServer',
       ].sort()

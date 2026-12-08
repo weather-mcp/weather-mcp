@@ -6,6 +6,7 @@ We release patches for security vulnerabilities for the following versions:
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 1.73.x   | :white_check_mark: |
 | 1.72.x   | :white_check_mark: |
 | 1.71.x   | :white_check_mark: |
 | 1.70.x   | :white_check_mark: |
@@ -216,10 +217,11 @@ Every tool works with no API key, token or account. Four optional keys (NCEI, NA
 
 **Stays on your machine:**
 
-- **Cache**: Weather responses are cached in memory only. Nothing from the cache is written to disk, and it is gone when the server exits
+- **Cache**: Weather responses are cached in memory, and that cache is gone when the server exits. The one exception is the climate-normals table below
 - **Saved Locations**: Aliases you save are stored in `~/.weather-mcp/locations.json`. On Linux and macOS, the server creates the directory `0700` and the file `0600`, so only your account can read them. A directory or file that already exists keeps its permissions. An install from an earlier version stays as it was until you run `chmod 700 ~/.weather-mcp && chmod 600 ~/.weather-mcp/locations.json`
 - **Logging**: By default the server's stderr log carries no saved names, aliases, geocoding queries or notes, and rounds coordinates to about 1 km. A failed tool call is logged by tool name, error class and argument names, not by its arguments or message. Setting `LOG_PII=true` lifts this for local debugging. The MQTT broker URL's credentials are never logged under any setting
 - **Analytics salt**: Only when analytics is enabled at the `detailed` level, and unless `ANALYTICS_SALT` is set, the server generates a random salt and stores it in `~/.weather-mcp/analytics-salt` (a new file is `0600`, a new directory `0700`). At any other setting no salt is generated and no file is created. The salt is never sent anywhere; it only makes the detailed-level session hash one-way. If the file cannot be written, the server keeps the salt in memory and makes a new one at the next start. An empty salt file is replaced with a new salt. A salt file the server cannot read is left untouched, and the server keeps a new salt in memory for that run. `ANALYTICS_SALT` supplies the salt without creating the file. A file left by an earlier version is unused unless `detailed` is enabled, and you may delete it
+- **Climate-normals tables**: When `include_normals` computes normals from the Open-Meteo archive, the server keeps that location's 1991-2020 table in `~/.weather-mcp/archive-cache/`, one file of about 38 KB per location. The period is closed, so the files do not expire. The server creates the directory `0700` and each file `0600`; a directory that already exists keeps its permissions. Each file is named by a hash, but it holds its key, which includes the coordinates rounded to 2 decimal places (about 1 km). So the directory records which places normals were asked for. At most 500 files are kept, the oldest removed first, and a file over 256 KiB is not used. A file that fails validation is ignored, fetched again and replaced. A file the server cannot read, or a link or other non-file in its place, is ignored and never overwritten. To remove the record, delete the directory. To stop it, set `WEATHER_ARCHIVE_DISK_CACHE=false`; `CACHE_ENABLED=false` also turns it off
 
 **Sent to other services:**
 

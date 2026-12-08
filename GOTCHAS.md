@@ -9589,6 +9589,47 @@ only in the prose block.
 
 **Status:** active. Lint candidate: no (prose shape). Related: [G65].
 
+## G235 — `O_NOFOLLOW` without `O_NONBLOCK` blocks on a FIFO before `fstat` can refuse it
+
+**Trigger:** a synchronous `openSync` for reading a path someone else could have created (a cache entry, a
+file under `~/.weather-mcp/`), followed by an `fstat` `isFile()` check.
+
+**Rule:** open with `constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)`, then
+`fstatSync` and refuse anything that is not a regular file. `O_NONBLOCK` changes nothing for a regular file.
+
+**Why:** POSIX `open(2)` of a FIFO for reading waits for a writer. The `fstat` that would refuse the FIFO runs
+only after the open returns, so a planted FIFO stalls the event loop, and with it every tool call, before any
+check runs. `O_NOFOLLOW` refuses a symlink, not a FIFO.
+
+**Verify:** `tests/unit/archive-table-store.test.ts`, the FIFO row: the mocked `openSync` sees `O_NONBLOCK` in
+its flags. Removing the flag turns that row red (checked 2026-12-07).
+
+**Evidence:** 2026-12-07, archive-disk-cache T1 (`34f97bba`); plan review codex-R1 found the design listed "a
+FIFO" as handled by the post-open `fstat`.
+
+**Status:** active. Lint candidate: no. Related: [G101], [G102].
+
+## G236 — A persisted table derived from a bad upstream body outlives the process that fetched it
+
+**Trigger:** writing a value computed from an upstream response to disk (or any store that survives a restart),
+where the computation tolerates a malformed or empty body by returning a shape-valid "empty" result.
+
+**Rule:** gate the persistent write on the **response**, not only on the derived value's shape. Write only when
+the body is the complete answer the request asked for (for normals: the full 10,958-day 1991-2020 axis and three
+arrays of that length, `isCompleteNormalsResponse`). Keep the in-memory write and the returned value unchanged.
+
+**Why:** `computeNormalsTable` turns `{}` or a truncated body into a valid all-`null` table. In memory that costs
+one process; on disk the transient fault becomes permanent, because the closed-period store has no expiry and the
+table validates on every read.
+
+**Verify:** `tests/unit/openmeteo-normals-disk-cache.test.ts`, the R2 rows: a `{}` and a truncated body leave no
+disk entry, and a later complete body is written and read by a third instance.
+
+**Evidence:** 2026-12-07, archive-disk-cache T3 (`72e34fe7`); plan review codex-R2.
+
+**Status:** active. Applies to row 193's climate-trend table when it adopts the store. Lint candidate: no.
+Related: [G4], [G8].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
