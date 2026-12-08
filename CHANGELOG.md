@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.9] - 2026-12-08
+
 `get_alerts` could hide a live warning in Europe and in the countries with a national alert feed. A cancellation or update names the message it ends by sender, identifier and sent time, but the server matched on the identifier alone. When two issuers used the same identifier, a cancellation from one also hid the other's warning. An update that kept its own identifier also hid itself. Both could end in a false "no active warnings" line. Now a reference ends only the message it names. When the match is not certain, the warning stays on screen.
 
 ### Fixed
@@ -3723,7 +3725,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...HEAD
+[1.74.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...v1.74.9
 [1.74.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...v1.74.8
 [1.74.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.6...v1.74.7
 [1.74.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.5...v1.74.6
