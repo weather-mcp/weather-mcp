@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.0] - 2026-12-07
+
 "Has it got warmer here since 1950?" had no direct answer here. The server could fetch any past day, but it did not turn 76 years of them into a trend or say how sure that trend is. The new `get_climate_trend` tool does, for any point on Earth.
 
 ### Added
@@ -3638,7 +3640,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.73.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.0...HEAD
+[1.74.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.73.0...v1.74.0
 [1.73.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.72.0...v1.73.0
 [1.72.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.71.0...v1.72.0
 [1.71.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.70.0...v1.71.0
