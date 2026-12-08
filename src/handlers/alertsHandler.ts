@@ -1249,6 +1249,8 @@ async function handleJmaAlerts(
   // so the entries the cap dropped are older than the one used, and a trimmed
   // index cannot be hiding a newer bulletin for this office. `indexUnparsedEntries`
   // is, because an entry whose filename could not be read might be exactly that.
+  // An area whose own warning entries could not all be read is unconfirmed for
+  // that area only (`areaUnconfirmed`, below), never for the whole bulletin.
   const unconfirmed = result.indexStale || result.indexClockUnknown || result.indexUnparsedEntries > 0;
 
   // State 3. Every office publishes this bulletin type continuously, so an
@@ -1276,6 +1278,15 @@ async function handleJmaAlerts(
     return prependLocationLine({ content: [{ type: 'text', text: output }] }, resolved);
   }
 
+  // Entries the parser kept out of this area's kinds (unreadable, or past the
+  // per-area cap). A trimmed list is never "none" (G8): the note renders on
+  // every branch below, and with nothing active this area is unconfirmed.
+  const unreadHere = matchedArea.unreadKinds ?? 0;
+  if (unreadHere > 0) {
+    output += `*Note: ${unreadHere} warning entr${unreadHere > 1 ? 'ies' : 'y'} for ${label} in this bulletin could not be read and ${unreadHere > 1 ? 'are' : 'is'} not shown.*\n\n`;
+  }
+  const areaUnconfirmed = unconfirmed || unreadHere > 0;
+
   // `解除` means lifted. Rendering a lifted warning as active is a fabricated
   // warning — the mirror image of a fabricated all-clear, and just as wrong.
   // Anything unrecognised counts as active and shows its own status text.
@@ -1288,13 +1299,18 @@ async function handleJmaAlerts(
   const elsewhere = result.document.areas
     .filter(documentArea => documentArea.code !== area.code)
     .reduce((total, documentArea) => total + documentArea.kinds.filter(isJmaKindActive).length, 0);
+  // Unread entries in the other areas make no claim about this one, but they do
+  // stop the ✅ line from saying the whole bulletin is quiet.
+  const unreadElsewhere = result.document.areas.some(
+    documentArea => documentArea.code !== area.code && (documentArea.unreadKinds ?? 0) > 0
+  );
 
   const issued = singleLineText(result.document.reportDateTime);
   // Times render as published, like every other international branch — JMA's
   // licence terms require its content to be reproduced unmodified.
   const issuedPhrase = issued ? ` at ${issued}` : '';
 
-  if (activeKinds.length === 0 && unconfirmed) {
+  if (activeKinds.length === 0 && areaUnconfirmed) {
     // State 5. The bulletin was fetched and names this area, and the area
     // carries nothing — but a caveat above says the feed may not be the
     // current picture. No ✅: an all-clear that its own output contradicts is
@@ -1308,7 +1324,9 @@ async function handleJmaAlerts(
     output += `✅ **No active weather warnings for ${label}.**\n\n`;
     output += elsewhere > 0
       ? `*Checked against the current bulletin from ${office}${issuedPhrase} — ${elsewhere} warning${elsewhere > 1 ? 's' : ''} in force in other areas of that bulletin, none for this one.*\n\n`
-      : `*Checked against the current bulletin from ${office}${issuedPhrase} — no warnings in force in any area of that bulletin.*\n\n`;
+      : unreadElsewhere
+        ? `*Checked against the current bulletin from ${office}${issuedPhrase} — none for this area, and none in the other areas that could be read; some warning entries elsewhere in that bulletin could not be read.*\n\n`
+        : `*Checked against the current bulletin from ${office}${issuedPhrase} — no warnings in force in any area of that bulletin.*\n\n`;
   } else {
     output += `⚠️ **${activeKinds.length} active warning${activeKinds.length > 1 ? 's' : ''} for ${label}**\n\n`;
     output += `*Issued by ${office}${issuedPhrase}.*\n\n`;
