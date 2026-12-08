@@ -12,12 +12,28 @@
  * and on a cache hit, since a cached feature can cross its own expiry
  * between fetch and a later read).
  *
+ * Completeness: a page is the end of the read only when it carries no `next`
+ * link **and** the largest valid `numberMatched` seen on any page is absent or
+ * not greater than the raw features read so far; either signal alone marks the
+ * read incomplete. While incomplete, the next page is requested with the same
+ * `bbox` and `offset` = raw features read so far — computed here, never taken
+ * from the upstream `next` href — up to `GEOMET_MAX_PAGES` pages, stopping
+ * early on a page that adds no features. A read that stops short returns its
+ * alerts with an `incomplete` marker and is cached as incomplete, never as
+ * complete. Every page passes the same shape check; a failed or wrong-shaped
+ * page fails the call and caches nothing.
+ *
  * Like `acis.ts`, this is not one of the project's original data sources —
  * errors surface as plain, sanitized `Error`s (no `ApiError` union changes).
  */
 
 import axios, { AxiosInstance } from 'axios';
-import type { GeoMetAlertFeature, GeoMetFeatureCollection } from '../types/geomet.js';
+import type {
+  GeoMetAlertFeature,
+  GeoMetAlertList,
+  GeoMetFeatureCollection,
+  GeoMetIncompleteRead
+} from '../types/geomet.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
@@ -43,6 +59,15 @@ const ENDED_STATUS_VALUES = new Set(['ended', 'expired']);
  * 270,899 decoded bytes (the code asks for ±0.25°). ≥ 8×, rounded up to a multiple of 4 MiB.
  */
 const GEOMET_MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Most pages one `getAlerts` read requests: the first page plus at most four more. Measured live
+ * 2026-12-08: one request with no `limit` for all of Canada returned all 130 active features in one
+ * page (no `next` link), so the default page holds at least 130; with `limit=5` the same box answered
+ * `numberMatched 130`, five features and a `next` link. The ±0.25° box holds a handful, so this cap
+ * binds only on a much smaller default page or a storm-day surge, and the read is then marked incomplete.
+ */
+export const GEOMET_MAX_PAGES = 5;
 
 /**
  * Minimal structural shape of an axios-style error, checked without `any`.
@@ -84,12 +109,48 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  */
 function isGeoMetCollection(
   data: unknown
-): data is GeoMetFeatureCollection & { features: GeoMetAlertFeature[] } {
+): data is Record<string, unknown> & { features: GeoMetAlertFeature[] } {
   return (
     isPlainObject(data) &&
     Array.isArray(data.features) &&
     data.features.every(feature => isPlainObject(feature) && isPlainObject(feature.properties))
   );
+}
+
+/**
+ * True when a collection page says more follows: `links` is an array holding a plain object whose
+ * `rel` is the string `'next'`. Any other `links` value is "no next link". The `href` is never read.
+ */
+export function hasNextLink(body: Record<string, unknown>): boolean {
+  const links = body.links;
+  return Array.isArray(links) && links.some(link => isPlainObject(link) && link.rel === 'next');
+}
+
+/**
+ * A page's `numberMatched`, counted only when it is a finite number; any other value reads as
+ * absent (G197). The body is never refused for it.
+ */
+export function countedNumberMatched(body: Record<string, unknown>): number | undefined {
+  const value = body.numberMatched;
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** One page, past the shape check. */
+interface GeoMetPage {
+  features: GeoMetAlertFeature[];
+  numberMatched: number | undefined;
+  next: boolean;
+}
+
+/** The cached value: the raw, unfiltered features of the whole read and its marker when it stopped short (G6). */
+interface GeoMetCachedRead {
+  features: GeoMetAlertFeature[];
+  incomplete?: GeoMetIncompleteRead;
+}
+
+/** Attach a copy of the marker to a filtered list; a complete read stays a plain array. */
+function toAlertList(filtered: GeoMetAlertFeature[], incomplete: GeoMetIncompleteRead | undefined): GeoMetAlertList {
+  return incomplete ? Object.assign(filtered, { incomplete: { ...incomplete } }) : filtered;
 }
 
 /** Build a GeoMet `bbox` string ("minLon,minLat,maxLon,maxLat") around a coordinate. */
@@ -153,7 +214,7 @@ export function filterActiveGeoMetAlerts(
  */
 export class GeoMetService {
   private client: AxiosInstance;
-  private cache: Cache<GeoMetAlertFeature[]>;
+  private cache: Cache<GeoMetCachedRead>;
   private maxRetries: number;
 
   constructor(config: GeoMetServiceConfig = {}) {
@@ -191,8 +252,14 @@ export class GeoMetService {
    * unexpired, non-ended features — expiry filtering is applied both to a
    * fresh fetch and to a cache hit, since raw (unfiltered) results are what
    * gets cached.
+   *
+   * The read pages until it is complete (no `next` link, and no valid `numberMatched` above the raw
+   * features read), up to `GEOMET_MAX_PAGES`, with `offset` computed from the features read — never
+   * the upstream `next` href. A read that stops short (page cap, or a page that adds no features)
+   * returns its alerts with `incomplete` attached and is cached as incomplete; a cache hit re-attaches
+   * it. A complete read returns a plain array.
    */
-  async getAlerts(latitude: number, longitude: number): Promise<GeoMetAlertFeature[]> {
+  async getAlerts(latitude: number, longitude: number): Promise<GeoMetAlertList> {
     const redacted = redactCoordinatesForLogging(latitude, longitude);
 
     const cacheKey = Cache.generateKey(
@@ -205,30 +272,87 @@ export class GeoMetService {
       const cached = this.cache.get(cacheKey);
       if (cached) {
         logger.info('GeoMet alerts cache hit', redacted);
-        return filterActiveGeoMetAlerts(cached);
+        return toAlertList(filterActiveGeoMetAlerts(cached.features), cached.incomplete);
       }
     }
 
     const bbox = buildBbox(latitude, longitude, BBOX_HALF_EXTENT);
-    const data: unknown = await this.makeRequest(bbox);
-    // A 200 whose body is not the verified collection is an error, never an empty list (G4).
-    // Thrown outside `makeRequest`, so it is never retried, and before `cache.set`, so never cached.
+    // Loop state is local to this call: no shared guard flag (G20).
+    const features: GeoMetAlertFeature[] = [];
+    let largestMatched: number | undefined;
+    let lastMatched: number | undefined;
+    let pages = 0;
+    let complete = false;
+    for (;;) {
+      // The first page sends no offset, so its URL is unchanged; a later page's offset is the raw count read.
+      const page = await this.readPage(bbox, redacted, pages === 0 ? undefined : features.length);
+      pages += 1;
+      for (const feature of page.features) {
+        features.push(feature);
+      }
+      lastMatched = page.numberMatched;
+      if (page.numberMatched !== undefined && (largestMatched === undefined || page.numberMatched > largestMatched)) {
+        largestMatched = page.numberMatched;
+      }
+      complete = !page.next && (largestMatched === undefined || largestMatched <= features.length);
+      // Stop on complete, at the page cap, or on a page that added nothing (no progress: the next
+      // offset would repeat this request).
+      if (complete || pages >= GEOMET_MAX_PAGES || page.features.length === 0) {
+        break;
+      }
+    }
+
+    const read = features.length;
+    const incomplete: GeoMetIncompleteRead | undefined = complete
+      ? undefined
+      : largestMatched !== undefined && largestMatched > read
+        ? { matched: largestMatched, read }
+        : { read };
+
+    logger.info('Fetched GeoMet alerts', {
+      ...redacted,
+      numberMatched: lastMatched ?? read,
+      ...(pages > 1 ? { pages } : {})
+    });
+    if (incomplete) {
+      // A read cut short is disclosed on the answer; the service logs it (G8).
+      logger.warn('GeoMet alerts read incomplete', {
+        ...redacted,
+        read,
+        ...(incomplete.matched !== undefined ? { matched: incomplete.matched } : {}),
+        pages,
+        securityEvent: true
+      });
+    }
+
+    if (CacheConfig.enabled) {
+      this.cache.set(cacheKey, incomplete ? { features, incomplete } : { features }, CacheConfig.ttl.alerts);
+    }
+
+    return toAlertList(filterActiveGeoMetAlerts(features), incomplete);
+  }
+
+  /**
+   * Request one page and check its shape. Every page goes through here, so a page that is not the
+   * verified collection is an error, never an empty list (G4). Thrown outside `makeRequest`, so it
+   * is never retried, and before `cache.set`, so never cached.
+   * @private
+   */
+  private async readPage(
+    bbox: string,
+    redacted: { lat: number; lon: number },
+    offset?: number
+  ): Promise<GeoMetPage> {
+    const data: unknown = await this.makeRequest(bbox, 0, offset);
     if (!isGeoMetCollection(data)) {
       logger.warn('GeoMet API returned an unexpected shape', { ...redacted, securityEvent: true });
       throw new GeoMetRequestError('GeoMet API returned an unexpected shape', false);
     }
-    const features = data.features;
-
-    logger.info('Fetched GeoMet alerts', {
-      ...redacted,
-      numberMatched: data.numberMatched ?? features.length
-    });
-
-    if (CacheConfig.enabled) {
-      this.cache.set(cacheKey, features, CacheConfig.ttl.alerts);
-    }
-
-    return filterActiveGeoMetAlerts(features);
+    return {
+      features: data.features,
+      numberMatched: countedNumberMatched(data),
+      next: hasNextLink(data)
+    };
   }
 
   /**
@@ -237,12 +361,15 @@ export class GeoMetService {
    * timeout and any other status are not. The decision is
    * `GeoMetRequestError.transient`, set once in `handleError` — the thrown
    * message is never read. A backoff the tool budget cannot fit is not taken: the ladder ends with the error it holds.
+   * `offset` is absent on the first page, and then the request carries no `offset` key at all; a retry
+   * keeps the offset of the page it retries.
    * @private
    */
-  private async makeRequest(bbox: string, retries = 0): Promise<GeoMetFeatureCollection> {
+  private async makeRequest(bbox: string, retries = 0, offset?: number): Promise<GeoMetFeatureCollection> {
     try {
+      const params = offset === undefined ? { bbox, f: 'json' } : { bbox, f: 'json', offset };
       const response = await this.client.get<GeoMetFeatureCollection>('/collections/weather-alerts/items', {
-        params: { bbox, f: 'json' }
+        params
       });
       return response.data;
     } catch (error) {
@@ -251,7 +378,7 @@ export class GeoMetService {
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
         if (!backoffFitsToolBudget(delay)) throw error;
         await new Promise(resolve => setTimeout(resolve, delay));
-        return this.makeRequest(bbox, retries + 1);
+        return this.makeRequest(bbox, retries + 1, offset);
       }
       throw error;
     }

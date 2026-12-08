@@ -77,4 +77,30 @@ export interface GeoMetFeatureCollection {
    * happy-path empty result (HTTP 200, not an error) — see D4/plan.
    */
   numberMatched?: number;
+  /** Feature count of this page. Typed for completeness; the service does not read it. */
+  numberReturned?: number;
+  /**
+   * OGC API link list. Typed `unknown` because it is read defensively: only a
+   * plain-object member whose `rel` is the string `'next'` counts, and its
+   * `href` is never read (the next offset is computed, never taken from upstream).
+   */
+  links?: unknown;
 }
+
+/**
+ * Set on a `getAlerts` answer whose read stopped short of the whole collection
+ * (a `next` link or a larger `numberMatched` was still outstanding). `read` is
+ * the raw feature count across every page read, before the ended / expiry
+ * filter. `matched` is the largest valid `numberMatched` seen on any page, and
+ * is present only when it is greater than `read`.
+ */
+export interface GeoMetIncompleteRead {
+  matched?: number;
+  read: number;
+}
+
+/**
+ * The active alerts `getAlerts` returns. A plain array means the read was
+ * complete; `incomplete` is attached only when it was not.
+ */
+export type GeoMetAlertList = GeoMetAlertFeature[] & { readonly incomplete?: GeoMetIncompleteRead };
