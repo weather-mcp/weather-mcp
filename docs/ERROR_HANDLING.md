@@ -98,7 +98,12 @@ outright therefore fails fast, rather than at `API_TIMEOUT_MS`. A request sent t
 `HTTPS_PROXY` keeps the full timeout for its connection.
 
 `get_weather_summary` shows each section it could not fetch as
-`## <section> (unavailable)`. A lightning section started with the budget spent
+`## <section> (unavailable)`, followed by the line
+`⚠️ Could not retrieve <section> data for this location: <text>`. For a service
+error, `<text>` is the text the tool itself shows for that error, without the
+`<Service> API Error:` prefix and without the help links. For example, a NOAA rate limit
+reads `Rate limit exceeded. Please retry in a few seconds.` Any other error's text
+is unchanged, and a remote caller (`weather-mcp-http`) still gets text with no host path. A lightning section started with the budget spent
 shows its *Live feed unavailable* note. A spent budget is never an all-clear on
 alerts: the alerts section or tool shows the failure, never
 `No active weather alerts`. An alert feed whose retry was skipped late in the call is no
@@ -129,15 +134,13 @@ The link is the home page of the service that was rate-limited.
 
 #### Geographic Coverage (404 error)
 ```
-NOAA API error: Not Found
+NOAA API Error: Location not found
 
 This location may be outside NOAA's coverage area (US only).
-
-If this persists, check:
-- Planned outages: https://weather-gov.github.io/api/planned-outages
-- Service notices: https://www.weather.gov/notification
-- Report issues: https://weather-gov.github.io/api/reporting-issues
 ```
+
+The text is fixed. The National Weather Service's own wording for the refusal is not
+shown. It is written to the log only when `LOG_PII=true`.
 
 #### Invalid Point (400 error)
 
@@ -159,9 +162,11 @@ No other source is tried, and the answer is reused for 5 minutes. The one
 exception is a point that reached NOAA because the country lookup failed: then,
 when `GOOGLE_WEATHER_API_KEY` is set, the Google Weather API is asked, and its
 answer says that the National Weather Service refused the point. Any other
-400 from NOAA, with a different detail or on another endpoint, is still the
-`Invalid request parameters` error result. It is never an empty alert list, so
-it never reads as an all-clear.
+400 from NOAA, with a different detail or on another endpoint, is still an
+error result, `NOAA API Error: Invalid request`. It is never an empty alert list, so
+it never reads as an all-clear. The same fixed text answers every other 4xx from NOAA
+except a rate limit (429) and a not-found (404). The National Weather Service's own
+detail is not shown. It is written to the log only when `LOG_PII=true`.
 
 #### Redirects
 
@@ -344,9 +349,8 @@ Check service status:
 
 This section shows a tool's own error result for a rate limit. Its text depends on which
 limit Open-Meteo names. The server reads Open-Meteo's reason only to pick the text, and never
-shows it. A `get_weather_summary` section does not show these texts. It shows
-`## <section> (unavailable)` with the error's short text, `Rate limit exceeded for Open-Meteo`,
-for every rate limit. The summary paragraph under [NOAA API Errors](#noaa-api-errors) describes
+shows it. A `get_weather_summary` section shows the same rate-limit text, after the
+summary line's `⚠️ Could not retrieve <section> data for this location:` prefix. The summary paragraph under [NOAA API Errors](#noaa-api-errors) describes
 that section format. A daily or hourly `get_forecast` on `auto` answers from MET Norway
 instead, when MET Norway answers.
 
@@ -1358,6 +1362,10 @@ Error details: NOAA API is currently unavailable
 The response carries `isError: true`, so a client that checks the error flag sees the failure.
 There is no fallback request: the server does not try a larger download in place of the failed one,
 so a rate limit or an outage is reported at once rather than after the call's full deadline.
+
+When NWPS refuses the request, `Error details:` shows this server's fixed NOAA text, never the
+service's own wording: `Location not found` and the coverage sentence for a 404, and
+`Invalid request` for any other 4xx except a rate limit.
 
 An answer that is not a gauge list is the same error result, with the same section and the same
 `isError: true`. This covers an empty body, a maintenance page, an error object, and a list in which
