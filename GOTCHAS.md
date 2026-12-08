@@ -9661,6 +9661,28 @@ disk entry, and a later complete body is written and read by a third instance.
 **Status:** active. Applies to row 193's climate-trend table when it adopts the store. Lint candidate: no.
 Related: [G4], [G8].
 
+## G237 — A dataset's name does not say which normals period it holds: CDO `NORMAL_DLY` is 1981-2010
+
+**Trigger:** labelling the period of climate normals read from an upstream dataset, or adding a normals source.
+
+**Rule:** state the period a dataset actually holds, verified by comparing one station-day against the
+period-specific files NCEI publishes (`data/normals-daily/1981-2010/access/<id>.csv`, and the access service's
+`normals-daily-1991-2020`). Never infer it from the dataset name, its "reference year" or another source's label.
+NCEI's CDO v2 `NORMAL_DLY` / `NORMAL_MLY` (`src/services/ncei.ts`) is the **1981-2010** normals; RCC ACIS station
+normals and the Open-Meteo computed normals are 1991-2020.
+
+**Why:** the keyed NCEI arm shipped labelled "Climate normals based on 1991-2020 data" because one period line served
+every source. CDO's `/datasets/NORMAL_DLY` metadata names no period (`mindate` 2010-01-01, `maxdate` 2010-12-31).
+The two periods differ by tenths of a degree, so nothing looked wrong; README had already hedged that the two services
+"are not guaranteed identical" without knowing why.
+
+**Verify:** `tests/unit/normals-ncei-render.test.ts` asserts no NCEI-arm output contains `1991-2020`.
+
+**Evidence:** 2026-12-08, climate-context-station-lines design: Boulder (`USC00050848`) 07-15 — CDO 88.2/57.6 °F,
+1981-2010 file 88.2/57.6, 1991-2020 dataset 88.4/57.3. Fixed in `6cc3bf85`.
+
+**Status:** active. Lint candidate: no.
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
