@@ -30,6 +30,7 @@ import { CacheConfig } from '../config/cache.js';
 import { logger, redactCoordinatesForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { getUserAgent } from '../utils/version.js';
+import { markLogged } from '../utils/loggedFailure.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import {
@@ -233,13 +234,16 @@ export class NominatimService {
           ...(isPiiLoggingEnabled() ? { error: data.error } : {}),
           securityEvent: true
         });
-        throw new InvalidLocationError(
+        const invalid = new InvalidLocationError(
           'Nominatim',
           `${data.error || 'Invalid request parameters'}\n\n` +
           'Please verify:\n' +
           '- Search query is at least 2 characters\n' +
           '- Query contains valid location information'
         );
+        // Logged above: a degrading caller reads the mark and does not warn again.
+        markLogged(invalid);
+        throw invalid;
       }
 
       // Rate limit error
@@ -248,7 +252,9 @@ export class NominatimService {
           service: 'Nominatim',
           securityEvent: true
         });
-        throw new RateLimitError('Nominatim');
+        const limited = new RateLimitError('Nominatim');
+        markLogged(limited);
+        throw limited;
       }
 
       // Forbidden - usually indicates missing User-Agent or abuse

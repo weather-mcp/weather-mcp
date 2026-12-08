@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.74.1 (Production Ready)
+- **Version:** 1.74.2 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -37,7 +37,7 @@ src/
 │   ├── weatherSummaryHandler.ts     # get_weather_summary — composite, fans out to the others
 │   ├── statusHandler.ts
 │   ├── locationHandler.ts           # search_location
-│   ├── airQualityHandler.ts         # get_air_quality (+ CAMS pollen, Google pollen fallback, ECCC AQHI section)
+│   ├── airQualityHandler.ts         # get_air_quality (+ CAMS pollen, Google pollen fallback, ECCC AQHI section; primary scale by country in the US–Canada overlap, box elsewhere)
 │   ├── aqhiSection.ts               # get_air_quality's ECCC AQHI section: Canada box → nearest community within 25 km (none → no
 │   │                                #   country lookup) → country `ca` (positive test) → observation + forecast concurrently; garnish,
 │   │                                #   never rejects, one warn per failure nobody logged; one ref'd 6 s wait, expiry → one info and no section
@@ -932,15 +932,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.74.1 — Production Ready ✅
-- **Test Coverage:** 13,678 tests, 100% pass rate
+- **Version:** 1.74.2 — Production Ready ✅
+- **Test Coverage:** 13,726 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.74.2:** Southern Canada's primary AQI is the European index, as the rest of Canada's is
 - **New in v1.74.1:** Climate-context lines name their stations; keyed NCEI normals say 1981-2010
 - **New in v1.74.0:** Observed climate trends since 1950 in get_climate_trend
-- **New in v1.73.0:** Climate normals kept on disk across sessions
 
 ## Useful References
 
@@ -963,7 +963,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-08 (v1.74.1)
+**Last Updated:** 2026-12-08 (v1.74.2)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

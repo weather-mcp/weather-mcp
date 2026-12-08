@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.2] - 2026-12-08
+
+Canada read two different air quality scales, split by a latitude line. Toronto, Montréal, Ottawa and Victoria led with the US AQI because the boxes drawn around the US cover them, while Calgary and Vancouver led with the European index. Near the border, the point's country now decides, so every Canadian point leads with the same scale.
+
+### Changed
+
+- **Southern Canada now reads the European AQI as its primary index, as the rest of Canada does.** `get_air_quality` picked the primary scale from boxes drawn around the US, and those boxes also cover Toronto, Montréal, Ottawa, Victoria and Whitehorse, so those cities led with the US AQI. Where the US boxes overlap the box drawn around Canada, the point's country now decides: `ca` gives the European AQI, and any other country keeps the US AQI. For Toronto the primary block now reads `European Air Quality Index`, the US AQI moves to the secondary line, and the forecast lines say `EU AQI`. Points outside the overlap, such as Denver, Calgary and London, are unchanged.
+- **Northern-US points given by coordinates make one country lookup.** A saved or geocoded place uses its stored country code. Otherwise the coordinates, rounded to 4 decimal places, go to Nominatim's reverse lookup, which is cached and shared with the AQHI section's own check. If the lookup fails or takes more than 6 seconds, the point keeps the US AQI, so Seattle's answer is unchanged either way. In `get_weather_summary` the air-quality section makes no lookup: a saved or geocoded place uses its country, and a point given by coordinates keeps the US AQI.
+
 ## [1.74.1] - 2026-12-08
 
 "Where do these normals and records come from?" had no answer in the output. The climate-context lines gave numbers without naming the station behind them, a records line could not say that its station had closed years ago, and normals from NCEI's own service were labelled with the wrong 30-year period.
@@ -3653,7 +3662,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.2...HEAD
+[1.74.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.1...v1.74.2
 [1.74.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.0...v1.74.1
 [1.74.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.73.0...v1.74.0
 [1.73.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.72.0...v1.73.0
