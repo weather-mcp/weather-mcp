@@ -183,7 +183,7 @@ describe('a US point keeps today\'s cascade', () => {
     const text = await render(omFake(), ncei, acis, BOULDER, 'us');
     expect(ncei.getClimateNormals).toHaveBeenCalledTimes(1);
     expect(acis.findNormalsStations).not.toHaveBeenCalled();
-    expect(text).toContain('*Source: NCEI*\n');
+    expect(text).toContain('*Source: NCEI 1981-2010 station normals*\n');
   });
 
   it('Windsor by raw coordinates: ACIS is asked (the deliberate residual)', async () => {

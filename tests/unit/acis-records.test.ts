@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Mock the axios instance used by AcisService so no real network calls are made.
 const { mockPost, mockUse } = vi.hoisted(() => ({
@@ -124,6 +124,108 @@ describe('AcisService', () => {
 
       expect(station.name).toBe(SEATTLE_STATION.name);
       expect(station.porStartYear).toBe(1945);
+    });
+
+    it('should carry the latest end year across range pairs and the station coordinates', async () => {
+      const station = {
+        name: 'MIXED END',
+        sids: ['MIX 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [
+          ['1950-01-01', '2003-05-01'],
+          ['1948-01-01', '2011-02-01']
+        ] as [string, string][]
+      };
+      setupHappyPath({ stations: [station] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.porStartYear).toBe(1948);
+      expect(found.porEndYear).toBe(2011);
+      expect(found.latitude).toBe(47.6);
+      expect(found.longitude).toBe(-122.3);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['non-array', 'x'],
+      ['non-finite', [Number.NaN, 47.6]],
+      ['one coordinate non-number', [-122.3, null]]
+    ])('should carry no coordinates when ll is %s', async (_label, ll) => {
+      const station = {
+        name: 'NO LL',
+        sids: ['NOLL 2'],
+        ll,
+        valid_daterange: [['1950-01-01', '2020-01-01']]
+      };
+      setupHappyPath({ stations: [station] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.porEndYear).toBe(2020);
+      expect(found).not.toHaveProperty('latitude');
+      expect(found).not.toHaveProperty('longitude');
+    });
+
+    it('should skip a reversed valid_daterange pair beside a good pair', async () => {
+      const station = {
+        name: 'REVERSED',
+        sids: ['REV 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [
+          ['2009-01-01', '2003-12-31'],
+          ['1960-01-01', '2001-12-31']
+        ]
+      };
+      setupHappyPath({ stations: [station] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.porStartYear).toBe(1960);
+      expect(found.porEndYear).toBe(2001);
+    });
+
+    it('should treat an all-reversed valid_daterange list as no usable period', async () => {
+      const bad = {
+        name: 'ALL REVERSED',
+        sids: ['REV 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [['2009-01-01', '2003-12-31']]
+      };
+      setupHappyPath({ stations: [bad, SEATTLE_STATION] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.name).toBe(SEATTLE_STATION.name);
+    });
+
+    it.each([
+      ['latitude over 90', [-79.4, 403.65]],
+      ['latitude under -90', [-79.4, -91]],
+      ['longitude over 180', [181, 43.6]],
+      ['longitude under -180', [-180.5, 43.6]]
+    ])('should carry no coordinates when %s', async (_label, ll) => {
+      const station = {
+        name: 'OUT OF RANGE',
+        sids: ['OOR 2'],
+        ll,
+        valid_daterange: [['1950-01-01', '2020-01-01']]
+      };
+      setupHappyPath({ stations: [station] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found).not.toHaveProperty('latitude');
+      expect(found).not.toHaveProperty('longitude');
+    });
+
+    it('should still pick a long closed station over a shorter current one', async () => {
+      const closed = {
+        name: 'CLOSED',
+        sids: ['CLOSED 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [['1900-01-01', '2003-12-31']]
+      };
+      const current = {
+        name: 'CURRENT',
+        sids: ['CUR 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [['1990-01-01', '2026-08-01']]
+      };
+      setupHappyPath({ stations: [current, closed] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.name).toBe('CLOSED');
+      expect(found.porEndYear).toBe(2003);
     });
 
     it('should prefer a threaded ("thr") station id when picking the query id', async () => {
@@ -339,6 +441,13 @@ describe('getRecordsLine', () => {
   beforeEach(() => {
     mockPost.mockReset();
     mockUse.mockClear();
+    // SEATTLE_STATION's data ends 2026-08-01; the clock is pinned so the open/closed period rule
+    // reads it as open whatever year the suite runs in (G67).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-12T18:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('should return the records line and attribution for a normal day', async () => {
@@ -348,7 +457,8 @@ describe('getRecordsLine', () => {
     const line = await getRecordsLine(service, 47.6062, -122.3321, 8, 12);
 
     expect(line).toBe(
-      '**Records for Aug 12:** High 96°F (1977) · Low 49°F (1953) — records since 1945\n' +
+      '**Records for Aug 12:** High 96°F (1977) · Low 49°F (1953) — records since 1945\n\n' +
+      '**Records station:** SEATTLE TACOMA AIRPORT, WA US — 10.8 mi away\n\n' +
       'Records: NOAA Regional Climate Centers (ACIS)'
     );
   });

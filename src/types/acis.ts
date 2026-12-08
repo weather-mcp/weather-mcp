@@ -86,6 +86,11 @@ export interface AcisStation {
   id: string;
   name: string;
   porStartYear: number;
+  /** Calendar year of the latest end across the station's date ranges. */
+  porEndYear?: number;
+  /** Station coordinates from `ll` ([lon, lat]); present only when both are finite. */
+  latitude?: number;
+  longitude?: number;
 }
 
 /**

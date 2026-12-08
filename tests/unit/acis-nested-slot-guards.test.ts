@@ -90,13 +90,13 @@ describe('ACIS StnMeta guards', () => {
   ])('skips a bad station (%s) and selects the good neighbour', async (_label, bad) => {
     answer([...bad, GOOD_STATION]);
     const station = await new AcisService().findRecordsStation(40.1, -100.1);
-    expect(station).toEqual({ id: 'GOOD 6', name: 'GOOD STATION', porStartYear: 1990 });
+    expect(station).toEqual({ id: 'GOOD 6', name: 'GOOD STATION', porStartYear: 1990, porEndYear: 2026 });
   });
 
   it('keeps non-string sids out and falls back to "" for a non-string name', async () => {
     answer([{ name: 42, sids: [7, null, 'KEEP 1'], valid_daterange: GOOD_STATION.valid_daterange }]);
     const station = await new AcisService().findRecordsStation(40.1, -100.1);
-    expect(station).toEqual({ id: 'KEEP 1', name: '', porStartYear: 1990 });
+    expect(station).toEqual({ id: 'KEEP 1', name: '', porStartYear: 1990, porEndYear: 2026 });
   });
 
   it('never dates a station from an epoch built out of a null range start', async () => {
@@ -180,6 +180,7 @@ describe('getRecordsLine over bad nested slots', () => {
 
   afterEach(() => {
     warn.mockRestore();
+    vi.useRealTimers();
   });
 
   function loggedErrors(): string[] {
@@ -209,6 +210,9 @@ describe('getRecordsLine over bad nested slots', () => {
   });
 
   it('renders the surviving side when only one side of the day is bad', async () => {
+    // GOOD_STATION ends 2026-08-01: pin the clock so the period clause stays "since" (G67).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-12T18:00:00Z'));
     answer([GOOD_STATION], [
       smryTable({ [AUG_12_INDEX]: { value: '96' } }),
       smryTable({ [AUG_12_INDEX]: ['49', '1953-08-12'] })

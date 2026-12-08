@@ -65,6 +65,9 @@ interface StationValues {
   monthlyPrecip: number | 'reject';
 }
 
+/** STATION_2 as the result's `station`: no elevation in the row, distance from SEATTLE. */
+const FAR_STATION_RESULT = { name: 'FAR STATION', distanceKm: expect.closeTo(11.604010378347256, 9) };
+
 const VALID: StationValues = { tmax: 76, tmin: 55.7, monthlyPrecip: 0.7 };
 
 function setup(byStation: Record<string, StationValues>, stations: unknown[] = [STATION_1, STATION_2]) {
@@ -157,7 +160,7 @@ describe('NCEIService.getClimateNormals skips a station whose rounded normals ov
 
     const normals = await build().getClimateNormals(SEATTLE.latitude, SEATTLE.longitude, 7, 14);
 
-    expect(normals).toEqual({ tempHigh: 76, tempLow: 55.7, precipitation: 0.02, source: 'NCEI', month: 7, day: 14 });
+    expect(normals).toEqual({ tempHigh: 76, tempLow: 55.7, precipitation: 0.02, source: 'NCEI', month: 7, day: 14, station: FAR_STATION_RESULT });
     expect(dataCalls(STATION_2.id, 'NORMAL_DLY')).toHaveLength(1);
   });
 
@@ -169,7 +172,7 @@ describe('NCEIService.getClimateNormals skips a station whose rounded normals ov
 
     const normals = await build().getClimateNormals(SEATTLE.latitude, SEATTLE.longitude, 7, 14);
 
-    expect(normals).toEqual({ tempHigh: 76, tempLow: 55.7, precipitation: 0.02, source: 'NCEI', month: 7, day: 14 });
+    expect(normals).toEqual({ tempHigh: 76, tempLow: 55.7, precipitation: 0.02, source: 'NCEI', month: 7, day: 14, station: FAR_STATION_RESULT });
     expect(dataCalls(STATION_2.id, 'NORMAL_DLY')).toHaveLength(1);
   });
 
@@ -181,7 +184,7 @@ describe('NCEIService.getClimateNormals skips a station whose rounded normals ov
 
     const normals = await build().getClimateNormals(SEATTLE.latitude, SEATTLE.longitude, 7, 14);
 
-    expect(normals).toEqual({ tempHigh: 76, tempLow: 55.7, precipitation: 0.02, source: 'NCEI', month: 7, day: 14 });
+    expect(normals).toEqual({ tempHigh: 76, tempLow: 55.7, precipitation: 0.02, source: 'NCEI', month: 7, day: 14, station: FAR_STATION_RESULT });
     expect(dataCalls(STATION_1.id, 'NORMAL_MLY')).toHaveLength(1);
     expect(dataCalls(STATION_2.id, 'NORMAL_DLY')).toHaveLength(1);
   });

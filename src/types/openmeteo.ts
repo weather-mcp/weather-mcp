@@ -777,7 +777,7 @@ export interface ClimateNormals {
   precipitation: number | null;
   /** Source of normals data */
   source: 'NCEI' | 'Open-Meteo' | 'ACIS';
-  /** The station the normals are for; set only when `source` is `'ACIS'`. */
+  /** The station the normals are for; set for `'ACIS'` and `'NCEI'`. */
   station?: {
     name: string;
     distanceKm: number;

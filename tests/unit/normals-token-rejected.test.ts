@@ -106,7 +106,7 @@ describe('renderNormalsSection with a rejected NCEI token', () => {
 describe('byte-identity controls (no note)', () => {
   it('(a) NCEI success carries no note', async () => {
     const text = await render(omFake(), nceiFake(() => Promise.resolve({ ...OM_NORMALS, source: 'NCEI' })));
-    expect(text).toContain('*Source: NCEI*');
+    expect(text).toContain('*Source: NCEI 1981-2010 station normals*');
     expect(text).not.toContain('NCEI_API_TOKEN');
   });
 

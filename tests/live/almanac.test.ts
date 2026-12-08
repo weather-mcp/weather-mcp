@@ -206,14 +206,16 @@ describe('Almanac integration — ACIS records through the real handler (mocked,
     expect(postSpy).toHaveBeenCalledWith('/StnData', expect.any(Object));
 
     // The records line renders, one-sided (no Low, since that slot was "M"),
-    // plus the ACIS attribution line immediately after it.
+    // then the records station line, then the ACIS attribution line.
     const recordsLineMatch = text.match(/\*\*Records for Aug 12:\*\*[^\n]+/);
     expect(recordsLineMatch).not.toBeNull();
     const recordsLine = recordsLineMatch![0];
     expect(recordsLine).toContain('High 96°F (1977)');
     expect(recordsLine).not.toContain('Low');
-    expect(recordsLine).toContain('records since 1945');
-    expect(text).toContain('Records: NOAA Regional Climate Centers (ACIS)');
+    // ACIS_STATION ends 2026-08-01, so from 2028 it reads as closed (plan A4). This live test runs
+    // the real handler and does not freeze the clock, so it accepts either period form (G67).
+    expect(recordsLine).toMatch(/— records (since 1945|1945\u20132026)$/);
+    expect(text).toMatch(/\*\*Records station:\*\* [^\n]+\n\nRecords: NOAA Regional Climate Centers \(ACIS\)/);
 
     // The **Updated:** line renders from the fake's updateTime
     // (2026-08-12T06:00:00-07:00, in the point's America/Los_Angeles zone),

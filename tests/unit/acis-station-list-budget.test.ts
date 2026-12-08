@@ -110,7 +110,8 @@ const RECORDS_STNDATA_BODY = {
   ]
 };
 const RECORDS_TEXT =
-  '\n**Records for Dec 4:** High 75°F (1939) · Low -10°F (1972) — records since 1893\n' +
+  '\n**Records for Dec 4:** High 75°F (1939) · Low -10°F (1972) — records since 1893\n\n' +
+  '**Records station:** BOULDER — 1.6 mi away\n\n' +
   'Records: NOAA Regional Climate Centers (ACIS)\n';
 
 // --- observed -----------------------------------------------------------------

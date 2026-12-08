@@ -462,9 +462,14 @@ export function formatNormals(
     }
   }
 
-  output += `\n*Climate normals based on 1991-2020 data*\n`;
-  if (normals.source === 'ACIS') {
-    output += `*Source: NCEI 1991-2020 station normals via RCC ACIS*\n`;
+  const isNcei = normals.source === 'NCEI';
+  output += isNcei
+    ? `\n*Climate normals based on 1981-2010 data*\n`
+    : `\n*Climate normals based on 1991-2020 data*\n`;
+  if (normals.source === 'ACIS' || isNcei) {
+    output += isNcei
+      ? `*Source: NCEI 1981-2010 station normals*\n`
+      : `*Source: NCEI 1991-2020 station normals via RCC ACIS*\n`;
     if (normals.station) {
       output += `${formatAcisNormalsStationLine(
         normals.station.name,

@@ -311,7 +311,7 @@ export function normalsSlot(
   return table.slots[key] ?? null;
 }
 
-/** `**Normals station:** <name> — <distance> away, elevation <e>`; one line under its server-owned label (G203). */
+/** `**Normals station:** <name> — <distance> away, elevation <e>`; one line under its server-owned label (G203). Serves both station sources (RCC ACIS and keyed NCEI). */
 export function formatAcisNormalsStationLine(
   name: string,
   distanceKm: number,
