@@ -19,6 +19,7 @@ import type {
   CoopsWaterLevelEntry,
 } from '../types/coops.js';
 import { bearingDegrees, calculateDistance, compassPoint, kmToMiles } from './distance.js';
+import { singleLineText } from './upstreamText.js';
 import { formatInTimezoneWithZone, formatObservationAge } from './timezone.js';
 
 // ---------------------------------------------------------------------------
@@ -342,9 +343,13 @@ export function formatHeight(feet: number): string {
   return `${ft} ft (${m} m)`;
 }
 
-/** `Boston (8443970)`, or the bare id when the index row has no name. */
+/**
+ * `Boston (8443970)`, or the bare id when the index row has no name or a name that cleans to empty.
+ * The name is upstream text: it renders on one line through `singleLineText` (G203).
+ */
 export function stationLabel(station: Pick<CoopsStationRow, 'id' | 'name'>): string {
-  return station.name ? `${station.name} (${station.id})` : station.id;
+  const name = singleLineText(station.name);
+  return name !== undefined ? `${name} (${station.id})` : station.id;
 }
 
 /** `1.2 km (0.7 mi) NE of this point`. */
