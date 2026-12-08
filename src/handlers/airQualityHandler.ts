@@ -2,6 +2,7 @@
  * Handler for get_air_quality tool
  */
 
+import { AsyncResource } from 'node:async_hooks';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
@@ -13,7 +14,10 @@ import {
   getUVIndexCategory,
   getPollutantInfo,
   formatPollutantConcentration,
-  shouldUseUSAQI
+  shouldUseUSAQI,
+  aqiScaleNeedsCountry,
+  primaryAqiIsUsForCountry,
+  AQI_SCALE_LOOKUP_WAIT_MS
 } from '../utils/airQuality.js';
 import type { AQICategory, UVIndexCategory } from '../utils/airQuality.js';
 import { displayValue } from '../utils/displayBanding.js';
@@ -28,7 +32,7 @@ import type { GooglePollenDailyInfo } from '../types/googlePollen.js';
 import type { EcccAqhiService } from '../services/ecccAqhi.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { buildAqhiSection } from './aqhiSection.js';
-import { logger } from '../utils/logger.js';
+import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { formatWallClockDateTime } from '../utils/timezone.js';
 
 interface AirQualityArgs {
@@ -78,6 +82,65 @@ function finiteCamsPollen(
   );
 }
 
+/**
+ * Whether the primary AQI block uses the US AQI (true) or the European AQI (false).
+ * Never rejects. Decided once per call, so one call cannot show two scales.
+ *
+ * Outside the US AQI boxes → EAQI; inside them but outside the US–Canada overlap → US AQI;
+ * both with no lookup. Inside the overlap, a known country decides (only `ca` gives EAQI).
+ * With no known country, one Nominatim reverse lookup decides, bounded by
+ * `AQI_SCALE_LOOKUP_WAIT_MS`. With no Nominatim service, a failed lookup or an expired wait,
+ * the coordinate box answers (US AQI). A presentation choice: no failure here is an error.
+ */
+async function resolvePrimaryScaleIsUs(
+  latitude: number,
+  longitude: number,
+  countryCode: string | undefined,
+  nominatimService: NominatimService | undefined
+): Promise<boolean> {
+  if (!shouldUseUSAQI(latitude, longitude)) return false;
+  // The country decides only inside the overlap band (G99): routing only, never rendered (G53).
+  if (!aqiScaleNeedsCountry(latitude, longitude)) return true;
+  if (countryCode) return primaryAqiIsUsForCountry(countryCode);
+  if (!nominatimService) return true;
+
+  const state = { expired: false };
+  const EXPIRED = Symbol('expired');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Ref'd on purpose (G114): it is the bound on this wait, and it is cleared below.
+  const expiry = new Promise<typeof EXPIRED>(resolve => {
+    timer = setTimeout(AsyncResource.bind(() => resolve(EXPIRED)), AQI_SCALE_LOOKUP_WAIT_MS);
+  });
+
+  // The rejection handler is attached before the race, so a late failure is never unhandled.
+  // Two arguments exactly; the lookup shares reverseCountry's cache and single flight (G185).
+  const lookup = nominatimService.reverseCountry(latitude, longitude).then(
+    code => primaryAqiIsUsForCountry(code),
+    (error: unknown) => {
+      // One line per call: a rejection after the wait expired logs nothing.
+      if (!state.expired) {
+        logger.warn('AQI scale country lookup failed; using the coordinate box', {
+          service: 'Nominatim',
+          ...describeErrorForLogging(error)
+        });
+      }
+      return true;
+    }
+  );
+
+  try {
+    const result = await Promise.race([lookup, expiry]);
+    if (result === EXPIRED) {
+      state.expired = true;
+      logger.info('AQI scale country lookup wait expired; using the coordinate box', { service: 'Nominatim' });
+      return true;
+    }
+    return result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function handleGetAirQuality(
   args: unknown,
   openMeteoService: OpenMeteoService,
@@ -85,7 +148,8 @@ export async function handleGetAirQuality(
   geocodingService: GeocodingService,
   googlePollenService?: GooglePollenService,
   ecccAqhiService?: EcccAqhiService,
-  nominatimService?: NominatimService
+  nominatimService?: NominatimService,
+  knownCountryCode?: string
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AirQualityArgs, locationStore, geocodingService);
@@ -107,6 +171,16 @@ export async function handleGetAirQuality(
   const aqhiPromise = ecccAqhiService
     ? buildAqhiSection(ecccAqhiService, nominatimService, latitude, longitude, resolved.country_code)
     : undefined;
+
+  // The primary AQI scale (never rejects), started beside the AQHI section and before the
+  // Open-Meteo await. No await between reading the country and starting the lookup (G20).
+  // If Open-Meteo throws, it is left running: its rejection is handled and its wait bounded.
+  const scalePromise = resolvePrimaryScaleIsUs(
+    latitude,
+    longitude,
+    knownCountryCode ?? resolved.country_code,
+    nominatimService
+  );
 
   // Get air quality data
   const airQualityData = await openMeteoService.getAirQuality(
@@ -155,6 +229,7 @@ export async function handleGetAirQuality(
   }
 
   const aqhiSection = aqhiPromise ? await aqhiPromise : undefined;
+  const useUSAQI = await scalePromise;
 
   // Format the air quality data for display
   const output = formatAirQuality(
@@ -162,6 +237,7 @@ export async function handleGetAirQuality(
     latitude,
     longitude,
     forecast,
+    useUSAQI,
     googlePollen,
     googleKeyRejected,
     aqhiSection
@@ -185,6 +261,7 @@ function formatAirQuality(
   latitude: number,
   longitude: number,
   includeForecast: boolean,
+  useUSAQI: boolean,
   googlePollen?: GooglePollenDailyInfo,
   googleKeyRejected?: boolean,
   aqhiSection?: string
@@ -194,9 +271,6 @@ function formatAirQuality(
   output += `**Timezone:** ${data.timezone}\n`;
   output += `**Elevation:** ${Math.round(data.elevation)}m\n`;
   output += `\n`;
-
-  // Determine which AQI to show primarily based on location
-  const useUSAQI = shouldUseUSAQI(latitude, longitude);
 
   if (!data.current) {
     output += `⚠️ **No current air quality data available for this location.**\n`;

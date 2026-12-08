@@ -133,9 +133,10 @@ afterEach(() => {
 });
 
 describe('get_air_quality — ECCC AQHI section', () => {
-  it('places the section after the primary AQI block and before UV, the only difference from the 5-argument output', async () => {
+  it('places the section after the primary AQI block and before UV, the only difference from the output without an AQHI service', async () => {
     const withSection = textOf(await callWith(fakeAqhi()));
-    const without = textOf(await callFive());
+    // plan-canada-primary-aqi T2: compare against the same Nominatim ('ca' → EAQI) with no AQHI service, not the box.
+    const without = textOf(await callWith(undefined));
 
     const at = withSection.indexOf(SECTION_HEADING);
     expect(at).toBeGreaterThan(withSection.indexOf('Air Quality Index:'));
@@ -155,13 +156,18 @@ describe('get_air_quality — ECCC AQHI section', () => {
     expect(out).not.toContain(SECTION_HEADING);
     expect(calls(f)).toBe(0);
     const seven = textOf(await callWith(undefined));
-    expect(seven).toBe(out);
+    // plan-canada-primary-aqi T2: Nominatim 'ca' gives EAQI; no Nominatim keeps the box (US AQI).
+    expect(seven).toContain('European Air Quality Index:');
+    expect(seven).toContain('*US AQI:');
+    expect(out).toContain('US Air Quality Index:');
+    expect(out).toContain('*European AQI:');
   });
 
   it('with a fake that finds no community renders the 5-argument output exactly', async () => {
     const f = fakeAqhi({ stations: async () => ({ stations: [], dropped: 0 }) });
     const out = textOf(await callWith(f));
-    expect(out).toBe(textOf(await callFive()));
+    // plan-canada-primary-aqi T2: same Nominatim, no AQHI service (callFive keeps the box scale).
+    expect(out).toBe(textOf(await callWith(undefined)));
     expect(f.getLatestObservation).not.toHaveBeenCalled();
   });
 
@@ -180,7 +186,8 @@ describe('get_air_quality — ECCC AQHI section', () => {
     });
     const result = await callWith(f);
     expect(Object.keys(result)).not.toContain('isError');
-    expect(textOf(result)).toBe(textOf(await callFive()));
+    // plan-canada-primary-aqi T2: same Nominatim, no AQHI service (callFive keeps the box scale).
+    expect(textOf(result)).toBe(textOf(await callWith(undefined)));
   });
 
   it('invalid coordinates give the validation error and no AQHI call', async () => {
