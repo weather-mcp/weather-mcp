@@ -163,6 +163,52 @@ describe('AcisService', () => {
       expect(found).not.toHaveProperty('longitude');
     });
 
+    it('should skip a reversed valid_daterange pair beside a good pair', async () => {
+      const station = {
+        name: 'REVERSED',
+        sids: ['REV 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [
+          ['2009-01-01', '2003-12-31'],
+          ['1960-01-01', '2001-12-31']
+        ]
+      };
+      setupHappyPath({ stations: [station] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.porStartYear).toBe(1960);
+      expect(found.porEndYear).toBe(2001);
+    });
+
+    it('should treat an all-reversed valid_daterange list as no usable period', async () => {
+      const bad = {
+        name: 'ALL REVERSED',
+        sids: ['REV 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [['2009-01-01', '2003-12-31']]
+      };
+      setupHappyPath({ stations: [bad, SEATTLE_STATION] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.name).toBe(SEATTLE_STATION.name);
+    });
+
+    it.each([
+      ['latitude over 90', [-79.4, 403.65]],
+      ['latitude under -90', [-79.4, -91]],
+      ['longitude over 180', [181, 43.6]],
+      ['longitude under -180', [-180.5, 43.6]]
+    ])('should carry no coordinates when %s', async (_label, ll) => {
+      const station = {
+        name: 'OUT OF RANGE',
+        sids: ['OOR 2'],
+        ll,
+        valid_daterange: [['1950-01-01', '2020-01-01']]
+      };
+      setupHappyPath({ stations: [station] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found).not.toHaveProperty('latitude');
+      expect(found).not.toHaveProperty('longitude');
+    });
+
     it('should still pick a long closed station over a shorter current one', async () => {
       const closed = {
         name: 'CLOSED',

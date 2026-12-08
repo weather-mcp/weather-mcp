@@ -232,6 +232,10 @@ describe('/stations rows are narrowed at the read site (codex-R5, G197)', () => 
     ['latitude a string', { latitude: '39.99282' }],
     ['longitude NaN', { longitude: Number.NaN }],
     ['latitude Infinity', { latitude: Number.POSITIVE_INFINITY }],
+    ['latitude over 90', { latitude: 400 }],
+    ['latitude under -90', { latitude: -90.5 }],
+    ['longitude over 180', { longitude: 180.5 }],
+    ['longitude under -180', { longitude: -400 }],
     ['id missing', { id: undefined }]
   ])('skips a row with %s; the next usable row answers with its station', async (_label, override) => {
     setup({ results: [{ ...BOULDER_ROW, ...override }, FAR_ROW] });

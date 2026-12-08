@@ -145,3 +145,30 @@ describe('formatRecordsStationLine', () => {
       .toBe('**Records station:** A B — 23.8 km away');
   });
 });
+
+describe('the records period reads both years from the station (CDR-1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-02-07T00:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ignores a stale start year packaged in the records table', async () => {
+    const station: AcisStation = {
+      id: 'TOR 2',
+      name: 'TORONTO',
+      porStartYear: 1970,
+      porEndYear: 1989,
+      ...STATION_COORDS
+    };
+    const service = {
+      findRecordsStation: vi.fn(() => Promise.resolve(station)),
+      getDailyRecords: vi.fn(() => Promise.resolve(records(1990)))
+    } as unknown as AcisService;
+    const out = await getRecordsLine(service, POINT.latitude, POINT.longitude, 7, 15);
+    expect(out).toContain('records 1970–1989');
+    expect(out).not.toContain('1990–1989');
+  });
+});

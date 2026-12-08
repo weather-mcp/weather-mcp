@@ -736,6 +736,9 @@ function computePeriodOfRecord(
     if (isNaN(start.getTime()) || isNaN(end.getTime())) {
       continue;
     }
+    if (start > end) {
+      continue;
+    }
     if (!minStart || start < minStart) {
       minStart = start;
     }
@@ -752,13 +755,14 @@ function computePeriodOfRecord(
   return { startYear: minStart.getUTCFullYear(), endYear: maxEnd.getUTCFullYear(), lengthDays };
 }
 
-/** `ll` is `[lon, lat]`; both coordinates are copied only when both are finite numbers. */
+/** `ll` is `[lon, lat]`; both coordinates are copied only when both are finite and in range. */
 function readStationCoordinates(ll: unknown): { latitude?: number; longitude?: number } {
   if (!Array.isArray(ll)) {
     return {};
   }
   const [lon, lat]: unknown[] = ll;
-  if (typeof lon === 'number' && typeof lat === 'number' && Number.isFinite(lon) && Number.isFinite(lat)) {
+  if (typeof lon === 'number' && typeof lat === 'number' && Number.isFinite(lon) && Number.isFinite(lat) &&
+    Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
     return { latitude: lat, longitude: lon };
   }
   return {};

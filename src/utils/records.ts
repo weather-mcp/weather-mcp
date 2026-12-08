@@ -150,7 +150,7 @@ export async function getRecordsLine(
 
     const currentUtcYear = new Date().getUTCFullYear();
     const dateLabel = `${MONTH_NAMES[month - 1]} ${day}`;
-    const period = formatRecordsPeriod(records.porStartYear, station.porEndYear, currentUtcYear);
+    const period = formatRecordsPeriod(station.porStartYear, station.porEndYear, currentUtcYear);
     const recordsLine = `**Records for ${dateLabel}:** ${parts.join(' · ')} — ${period}`;
     const distanceKm =
       station.latitude !== undefined && station.longitude !== undefined

@@ -26,9 +26,9 @@ describe('formatNormals NCEI arm', () => {
   it('renders the station line with distance and elevation in ft and m', () => {
     const station = { name: 'CHICAGO MIDWAY', distanceKm: 8, elevationFt: 620 };
     const imp = formatNormals(ncei(station));
-    expect(imp).toMatch(/\*Source: NCEI 1981-2010 station normals\*\n\*\*Normals station:\*\* CHICAGO MIDWAY — .* away, elevation .*ft\n$/);
+    expect(imp).toContain('*Source: NCEI 1981-2010 station normals*\n**Normals station:** CHICAGO MIDWAY — 5.0 mi away, elevation 620ft\n');
     const met = formatNormals(ncei(station), undefined, METRIC_PREFERENCES);
-    expect(met).toMatch(/\*\*Normals station:\*\* CHICAGO MIDWAY — .*km.* away, elevation 189m\n$/);
+    expect(met).toContain('**Normals station:** CHICAGO MIDWAY — 8.0 km away, elevation 189m\n');
   });
 
   it('renders no station line without a station', () => {

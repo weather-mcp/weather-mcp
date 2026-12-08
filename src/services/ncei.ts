@@ -505,6 +505,9 @@ function narrowStationRow(
   if (typeof id !== 'string' || stationLat === undefined || stationLon === undefined) {
     return null;
   }
+  if (Math.abs(stationLat) > 90 || Math.abs(stationLon) > 180) {
+    return null;
+  }
   const distanceKm = calculateDistance(latitude, longitude, stationLat, stationLon);
   if (!Number.isFinite(distanceKm)) {
     return null;
