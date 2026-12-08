@@ -9725,6 +9725,33 @@ plan's review, against the impl plan's last-page rule before any code was writte
 
 ---
 
+## G239 — A CAP reference names a message (sender, identifier, sent), not an identifier
+
+**Trigger:** reading CAP `references`, or writing any rule that retires, supersedes or links CAP records by
+identifier (MeteoAlarm, national CAP feeds, a new CAP feed).
+
+**Rule:** match a reference to the message it names: compare the full `sender,identifier,sent` triple through
+`capIdentityKey` when both sides carry one. A bare or partial reference retires only a **unique** message (copies with
+one full key count once); an ambiguous one, or a full triple that names no message present, retires nothing. A
+reference to the holder's own full key is inert, and copies of the holder are never its targets. A fixture that sends
+a full triple must name its target's real triple: a placeholder `sender` or `sent` names a different message.
+
+**Why:** identifiers are not unique across issuers, and some feeds keep one identifier along an `Update` chain. The old
+bare-identifier rule let one issuer's `Cancel` retire another issuer's live warning, and an `Update` that kept its
+identifier retired itself; both read as a false all-clear on contract output. Two copies of one self-referencing
+`Update` retired each other under object-identity self-exclusion alone, and a candidate count over raw copies
+disagreed between national CAP's raw-copy and merged-view calls.
+
+**Verify:** `tests/unit/cap-reference-identity.test.ts` (C1, C2, C5, C13, C14).
+
+**Evidence:** 2026-12-08, cap-reference-identity T1 (`cb5f8680`), T2 (`6b6d87ca`), T3 (`cc89feed`); review findings
+`codex-R1`, `codex-R4`. Four lock fixtures sent placeholder triples and were edited on Dan's D-A option 1.
+
+**Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
+are a different path), [G159] (test through the ingestion seams).
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
