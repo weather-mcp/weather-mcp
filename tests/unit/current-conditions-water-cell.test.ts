@@ -167,6 +167,25 @@ describe('get_current_conditions — water-cell topsoil line (Open-Meteo path)',
     expect(text).not.toContain(WATER_LINE);
   });
 
+  describe('passes the raw layer values to the water-cell test (no pre-rounding)', () => {
+    const cases: Array<[string, number, number]> = [
+      ['top 0.004 / second 0', 0.004, 0],
+      ['top 0 / second 0.004', 0, 0.004]
+    ];
+
+    for (const [label, top, second] of cases) {
+      it(`keeps the value line for ${label}`, async () => {
+        const text = await render(
+          SAHARA,
+          buildResponse({ vapour_pressure_deficit: 3.7, soil_moisture_0_to_1cm: top, soil_moisture_1_to_3cm: second })
+        );
+
+        expect(text).toContain(VERY_DRY_ZERO_LINE);
+        expect(text).not.toContain(WATER_LINE);
+      });
+    }
+  });
+
   describe('fails open when the second layer is unusable', () => {
     const cases: Array<[string, Partial<OpenMeteoCurrentWeather>]> = [
       ['absent', {}],
