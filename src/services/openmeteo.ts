@@ -135,10 +135,43 @@ export type NowcastResult =
  * defensive sizing that matches that evidence — a second 429 propagates to
  * the call site's existing catch, which renders the unavailable note. The
  * pull opts out of the service ladder (`maxRetries: 0`), so this one retry
- * stays the whole budget.
+ * stays the whole budget. A daily or hourly limit (`isLongWindowLimit`)
+ * propagates at once, with no retry.
  */
 const NORMALS_RETRY_DELAY_MS = 2000;
 const NORMALS_RETRY_JITTER_MS = 500;
+
+/** User text for a 429 whose body names Open-Meteo's daily limit for this server. */
+export const OPENMETEO_DAILY_LIMIT_MESSAGE =
+  "Open-Meteo's daily request limit for this server is reached. It resets at 00:00 UTC.";
+
+/** User text for a 429 whose body names Open-Meteo's hourly limit for this server. */
+export const OPENMETEO_HOURLY_LIMIT_MESSAGE =
+  "Open-Meteo's hourly request limit for this server is reached. Try again in the next hour.";
+
+/**
+ * The 429 `reason` prefixes that name a limit no retry within one call can outlast.
+ * Matched exactly (`startsWith`, case-sensitive, no trim); anything else, the
+ * per-minute limit included, stays on the retried path.
+ */
+const LONG_WINDOW_LIMITS: ReadonlyArray<{ prefix: string; message: string }> = [
+  { prefix: 'Daily API request limit exceeded', message: OPENMETEO_DAILY_LIMIT_MESSAGE },
+  { prefix: 'Hourly API request limit exceeded', message: OPENMETEO_HOURLY_LIMIT_MESSAGE },
+];
+
+const longWindowLimits = new WeakSet<object>();
+
+function markLongWindowLimit(error: object): void {
+  longWindowLimits.add(error);
+}
+
+/**
+ * Whether `handleError` marked this error as a daily or hourly Open-Meteo limit.
+ * Retry decisions read this mark, never `error.message` (G129). Exported for tests.
+ */
+export function isLongWindowLimit(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && longWindowLimits.has(error);
+}
 
 /**
  * Whether a failure the response interceptor already typed is worth another
@@ -149,8 +182,12 @@ const NORMALS_RETRY_JITTER_MS = 500;
  * (`ECONNABORTED`) is the one transient class that is not retried: it has already
  * spent `API_TIMEOUT_MS`, so a second attempt ends past the MCP SDK's 60 s request
  * budget. A connect timeout (`ETIMEDOUT`) is a connection failure and is retried. Twin of `isTransientFailure` in `noaa.ts`, deliberately not shared.
+ *
+ * A daily or hourly Open-Meteo limit (`isLongWindowLimit`) is not retried: no answer
+ * within this call would differ. It stays `isRetryable` for the MET Norway fallback.
  */
 function isTransientFailure(error: unknown): boolean {
+  if (isLongWindowLimit(error)) return false;
   if (error instanceof ServiceUnavailableError) {
     return error.causeCode !== 'ECONNABORTED';
   }
@@ -385,7 +422,8 @@ export class OpenMeteoService {
   /**
    * Handle API errors with helpful status information. Every transport message is fixed text; a
    * timeout other than the `ECONNABORTED` deadline is unavailability; the body may be JSON `null`;
-   * upstream text (`reason`) reaches the log only under `LOG_PII`. The thrown errors keep it.
+   * upstream text (`reason`) reaches the log only under `LOG_PII`. No thrown error carries it: a 400 and any
+   * other status throw fixed text (G203).
    */
   private async handleError(error: AxiosError): Promise<never> {
     // An oversize answer, checked *before* the `response` branch: the rejection carries no `response`
@@ -425,15 +463,15 @@ export class OpenMeteoService {
 
       // Bad request
       if (status === 400) {
-        const reason = upstreamReason ?? 'Invalid request parameters';
+        const loggedReason = upstreamReason ?? 'Invalid request parameters';
         logger.warn('Invalid request parameters', {
           service: 'OpenMeteo',
-          ...(isPiiLoggingEnabled() ? { reason } : {}),
+          ...(isPiiLoggingEnabled() ? { reason: loggedReason } : {}),
           securityEvent: true
         });
         const badRequest = new InvalidLocationError(
           'OpenMeteo',
-          `${reason}\n\nPlease verify:\n` +
+          `Invalid request parameters\n\nPlease verify:\n` +
           `- Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)\n` +
           `- Date range is valid (1940 to 5 days ago)\n` +
           `- Parameters are correctly formatted`
@@ -449,7 +487,13 @@ export class OpenMeteoService {
           service: 'OpenMeteo',
           securityEvent: true
         });
-        const rateLimited = new RateLimitError('OpenMeteo');
+        const limit = upstreamReason === undefined
+          ? undefined
+          : LONG_WINDOW_LIMITS.find(l => upstreamReason.startsWith(l.prefix));
+        const rateLimited = limit
+          ? new RateLimitError('OpenMeteo', limit.message)
+          : new RateLimitError('OpenMeteo');
+        if (limit) markLongWindowLimit(rateLimited);
         markLogged(rateLimited);
         throw rateLimited;
       }
@@ -459,12 +503,17 @@ export class OpenMeteoService {
         throw new ServiceUnavailableError('OpenMeteo', error);
       }
 
-      // Other errors
+      // Other errors: fixed user text; the upstream reason reaches the log only under LOG_PII.
+      logger.warn('Open-Meteo API error', {
+        service: 'OpenMeteo',
+        status,
+        ...(isPiiLoggingEnabled() && upstreamReason !== undefined ? { reason: upstreamReason } : {})
+      });
       throw new ApiError(
         `Open-Meteo API error (${status})`,
         status,
         'OpenMeteo',
-        upstreamReason ?? 'Request failed',
+        'Request failed',
         [
           'https://open-meteo.com/en/docs',
           'https://github.com/open-meteo/open-meteo/issues'
@@ -1153,8 +1202,7 @@ export class OpenMeteoService {
       }
 
       logger.warn('Fire-weather variables rejected by Open-Meteo; retrying current conditions without them', {
-        service: 'OpenMeteo',
-        ...(isPiiLoggingEnabled() ? { reason: error.message } : {})
+        service: 'OpenMeteo'
       });
 
       const fallbackParams = this.buildCurrentParams(latitude, longitude, prefs, false);
@@ -1430,8 +1478,8 @@ export class OpenMeteoService {
 
     if (response.status === 400) {
       // Any other 400 is today's error, exactly: same class, message and
-      // securityEvent warn. `handleError` reads `data.reason` unguarded, so a
-      // body that is not a plain object ('' or null — G111) reaches it as {}.
+      // securityEvent warn. A body that is not a plain
+      // object ('' or null — G111) reaches it as {}.
       const data = response.data;
       const safeData = typeof data === 'object' && data !== null && !Array.isArray(data) ? data : {};
       const safeResponse: AxiosResponse = { ...response, data: safeData };
@@ -2430,7 +2478,7 @@ export class OpenMeteoService {
       try {
         response = await this.makeRequest<OpenMeteoHistoricalResponse>('/archive', params, 0);
       } catch (error) {
-        if (!(error instanceof RateLimitError)) {
+        if (!(error instanceof RateLimitError) || isLongWindowLimit(error)) {
           throw error;
         }
 

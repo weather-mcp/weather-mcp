@@ -248,16 +248,17 @@ describe('OpenMeteoService.getNowcast', () => {
   });
 
   describe('errors', () => {
-    it("hands a 400 with another reason to handleError: today's class, message and securityEvent", async () => {
+    it("hands a 400 with another reason to handleError: today's class and securityEvent, fixed text", async () => {
       answerWith(service, 400, { error: true, reason: 'Cannot initialize WeatherVariable from invalid String value foo' });
       const error = await service.getNowcast(KRAKOW.lat, KRAKOW.lon, NOW).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(InvalidLocationError);
-      expect((error as Error).message).toContain(
-        'Cannot initialize WeatherVariable from invalid String value foo\n\nPlease verify:\n' +
+      expect((error as Error).message).toBe(
+        'Invalid request parameters\n\nPlease verify:\n' +
           '- Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)\n' +
           '- Date range is valid (1940 to 5 days ago)\n' +
           '- Parameters are correctly formatted'
       );
+      expect((error as Error).message).not.toContain('Cannot initialize WeatherVariable');
       expect(securityWarns(warnSpy)).toHaveLength(1);
     });
 
