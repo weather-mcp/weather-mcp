@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.8] - 2026-12-08
+
 `get_alerts` could print the ✅ all-clear for a point in Canada or Japan when it had read only part of the official feed. In Canada, GeoMet can split its answer into pages, and only the first page was read. In Japan, a warning entry the server could not read was dropped without a word. Either way, a warning in force could hide behind a "no active alerts" line. Now the whole answer is read where it can be. Where it cannot, the answer says so and is not an all-clear. Complete answers are unchanged.
 
 ### Fixed
@@ -3715,7 +3717,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...HEAD
+[1.74.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...v1.74.8
 [1.74.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.6...v1.74.7
 [1.74.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.5...v1.74.6
 [1.74.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.4...v1.74.5
