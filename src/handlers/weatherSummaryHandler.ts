@@ -385,7 +385,13 @@ export async function handleGetWeatherSummary(
           );
           break;
         case 'air_quality':
-          sectionResult = await handleGetAirQuality(subArgs, openMeteoService, locationStore, geocodingService);
+          sectionResult = await handleGetAirQuality(
+            subArgs, openMeteoService, locationStore, geocodingService,
+            // Google Pollen, AQHI and Nominatim slots stay empty (raw coordinates keep the box).
+            undefined, undefined, undefined,
+            // The location's own country (saved or geocoded); not `alertsKnownCountry`.
+            resolved.country_code
+          );
           break;
         case 'lightning':
           sectionResult = await handleGetLightningActivity(subArgs, locationStore, geocodingService);
