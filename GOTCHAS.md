@@ -9702,8 +9702,11 @@ feed that pages with `numberMatched` and a `next` link, where an empty or short 
 complete only when the last page has no `next` link **and** that largest count is absent or not
 greater than the features read across all pages. A page that adds no features while the read is
 incomplete stops the read *as incomplete*. A count that disagrees with the features read is
-reported only when it is greater than them. Compute the next offset from the features read; never
-request the upstream `next` href.
+reported only when it is greater than them. Compute the next offset from the raw rows read; never
+request the upstream `next` href. Count completeness on **distinct** features, so a row repeated across
+pages never satisfies the count. GeoMet's identity is the GeoJSON `id` together with
+`properties.feature_id`: `feature_id` names a warning *area*, and live (2026-12-08) one area carried two
+active alerts, so deduping on it alone hides a real warning.
 
 **Why:** judging completeness on the last page alone lets an empty final page that omits both
 signals erase page 1's shortfall: page 1 says `numberMatched 3` with one feature, page 2 answers
@@ -9713,7 +9716,8 @@ the count from the last page alone also yields "M − N more" of zero or less af
 **Verify:** `tests/unit/geomet-paging.test.ts` (the rev-1 row "page 2 drops the count" and the
 "later, smaller numberMatched" row).
 
-**Evidence:** 2026-12-08, alert-feed-completeness T1 (`18826f1a`). Filed as `codex-R3` of that
+**Evidence:** 2026-12-08, alert-feed-completeness T1 (`18826f1a`); distinct-feature rule and the
+`feature_id` finding in `afda2810` (diff-review `codex-C1`). Filed as `codex-R3` of that
 plan's review, against the impl plan's last-page rule before any code was written.
 
 **Status:** active. Related: [G4] (a 200 is not data), [G8] (a trimmed list is never "none"),
