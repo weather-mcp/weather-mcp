@@ -35,6 +35,7 @@ import {
   CLIMATE_TREND_FIRST_YEAR,
   CLIMATE_TREND_MODEL,
   CLIMATE_TREND_RATE_LIMIT_MESSAGE,
+  CLIMATE_TREND_TABLE_KIND,
   ClimateTrendShapeError,
   ClimateTrendUnitError,
   getClimateTrendTableCacheKey,
@@ -188,7 +189,7 @@ export interface OpenMeteoServiceConfig {
   seasonalURL?: string;
   timeout?: number;
   maxRetries?: number;
-  /** Persists the 1991-2020 normals table across processes. Absent: memory only. */
+  /** Persists the 1991-2020 normals table and closed-period climate-trend tables across processes. Absent: memory only. */
   archiveTableStore?: ArchiveTableStore;
 }
 
@@ -2336,7 +2337,7 @@ export class OpenMeteoService {
     };
   }
 
-  /** Attach (or detach, with `undefined`) the on-disk store for the normals table. */
+  /** Attach (or detach, with `undefined`) the on-disk store for the normals and climate-trend tables. */
   useArchiveTableStore(store: ArchiveTableStore | undefined): void {
     this.archiveTableStore = store;
   }
@@ -2486,6 +2487,19 @@ export class OpenMeteoService {
         });
         return cached;
       }
+      // Disk read: synchronous, so no await splits it from the return (G20). Only a table that had the
+      // finalized TTL is ever written, so its TTL is recomputed the same way here.
+      if (this.archiveTableStore) {
+        const stored = this.archiveTableStore.read(CLIMATE_TREND_TABLE_KIND, cacheKey);
+        if (stored) {
+          this.cache.set(cacheKey, stored, getHistoricalDataTTL(`${lastYear}-12-31`));
+          logger.info('Climate trend table disk cache hit', {
+            latitude: roundCoordinate(latitude),
+            longitude: roundCoordinate(longitude),
+          });
+          return stored;
+        }
+      }
     }
 
     return sharedPull(
@@ -2549,6 +2563,11 @@ export class OpenMeteoService {
           table.incompleteYears.temperature.length > 0 || table.incompleteYears.precipitation.length > 0;
         const ttl = incomplete ? CacheConfig.ttl.recentHistorical : getHistoricalDataTTL(`${lastYear}-12-31`);
         this.cache.set(cacheKey, table, ttl);
+        // Only a table that would be kept forever in memory is kept on disk: every year complete and the
+        // last year past the correction window (G236).
+        if (!incomplete && ttl === Infinity) {
+          this.archiveTableStore?.write(CLIMATE_TREND_TABLE_KIND, cacheKey, table);
+        }
       }
       return table;
     } catch (error) {

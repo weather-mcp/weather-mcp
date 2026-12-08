@@ -181,6 +181,81 @@ export function parseClimateTrendDaily(body: unknown, lastYear: number): AnnualC
   return { lastYear, rows, incompleteYears };
 }
 
+// ---- Stored table ---------------------------------------------------------------------------------
+
+function hasExactKeys(value: object, expected: readonly string[]): boolean {
+  const keys = Object.keys(value);
+  return keys.length === expected.length && expected.every((key) => keys.includes(key));
+}
+
+const TABLE_KEYS = ['lastYear', 'rows', 'incompleteYears'] as const;
+const ROW_KEYS = ['year', 'tempMeanC', 'precipTotalMm'] as const;
+const INCOMPLETE_KEYS = ['temperature', 'precipitation'] as const;
+
+function isNullOrFinite(v: unknown): v is number | null {
+  return v === null || (typeof v === 'number' && Number.isFinite(v));
+}
+
+/** True when `list` is an array equal, element for element, to `expected`. */
+function equalsYearList(list: unknown, expected: readonly number[]): boolean {
+  return (
+    Array.isArray(list) &&
+    list.length === expected.length &&
+    expected.every((year, i) => list[i] === year)
+  );
+}
+
+/**
+ * True when `value` is an annual table in the exact shape `parseClimateTrendDaily` produces: exactly the
+ * three table fields; an integer `lastYear` at least 29 years after 1950; one row per year from 1950 through
+ * `lastYear`, in order, each with exactly the three row fields and each value `null` or finite; and
+ * `incompleteYears` naming, in ascending order, exactly the years whose value is `null` for that variable.
+ * For a table read from outside the process, and checked again before one is written.
+ */
+export function isAnnualClimateTable(value: unknown): value is AnnualClimateTable {
+  if (!isPlainObject(value) || !hasExactKeys(value, TABLE_KEYS)) return false;
+  const lastYear = value['lastYear'];
+  if (
+    typeof lastYear !== 'number' ||
+    !Number.isSafeInteger(lastYear) ||
+    lastYear < CLIMATE_TREND_FIRST_YEAR + (CLIMATE_TREND_MIN_YEARS - 1)
+  ) {
+    return false;
+  }
+  const rows = value['rows'];
+  if (!Array.isArray(rows) || rows.length !== lastYear - CLIMATE_TREND_FIRST_YEAR + 1) return false;
+  const nullTemperature: number[] = [];
+  const nullPrecipitation: number[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row: unknown = rows[i];
+    if (!isPlainObject(row) || !hasExactKeys(row, ROW_KEYS)) return false;
+    const year = CLIMATE_TREND_FIRST_YEAR + i;
+    if (row['year'] !== year) return false;
+    const t = row['tempMeanC'];
+    const p = row['precipTotalMm'];
+    if (!isNullOrFinite(t) || !isNullOrFinite(p)) return false;
+    if (t === null) nullTemperature.push(year);
+    if (p === null) nullPrecipitation.push(year);
+  }
+  const incomplete = value['incompleteYears'];
+  if (!isPlainObject(incomplete) || !hasExactKeys(incomplete, INCOMPLETE_KEYS)) return false;
+  return (
+    equalsYearList(incomplete['temperature'], nullTemperature) &&
+    equalsYearList(incomplete['precipitation'], nullPrecipitation)
+  );
+}
+
+/**
+ * The annual climate table's kind for the archive table store (structurally an
+ * `ArchiveTableKind<AnnualClimateTable>`). Bump `version` whenever the archive request or the table
+ * shape changes, so stale files on disk are not read.
+ */
+export const CLIMATE_TREND_TABLE_KIND = {
+  name: 'climate-trend',
+  version: 1,
+  isValid: isAnnualClimateTable,
+} as const;
+
 // ---- Student t quantile -------------------------------------------------------------------------
 
 function logGamma(x: number): number {

@@ -1741,7 +1741,7 @@ There is no `end_year`, `detail` or `source` parameter. The last year is always 
 Open-Meteo API Error: The Open-Meteo archive refused the request: rate limit reached. A climate trend uses about two thirds of the free per-minute allowance and about 4 % of the daily one. Retry after a minute, or after 00:00 UTC if the daily limit is reached.
 ```
 
-A repeat for the same place comes from the cache and costs nothing. The table is cached per 2-decimal coordinate and last year, for all years from 1950, and `start_year` slices it when it is read, so a different `start_year` at the same place is also free.
+A repeat for the same place comes from the cache and costs nothing. The table is cached per 2-decimal coordinate and last year, for all years from 1950, and `start_year` slices it when it is read, so a different `start_year` at the same place is also free. Once every year in the table is complete and the last year ended more than 7 days ago, the table is also kept on disk in `~/.weather-mcp/archive-cache/` (about 6 KB per place), so a new session pays nothing for that place either (`WEATHER_ARCHIVE_DISK_CACHE`). A table with an incomplete year, or one fetched in the first days of January, stays in memory only. The file holds the coordinates rounded to 2 decimal places, so the directory records which places were asked about.
 
 **Failure posture.** The trend is the answer, so every failure is an error result (`isError: true`) and nothing is cached:
 - a rate limit, as above;
