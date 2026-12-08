@@ -329,6 +329,36 @@ function parseKind(raw: RawRecord): JmaWarningKind {
 }
 
 /**
+ * Statuses that say no warning is in force for a kind: `解除` (lifted) and JMA's explicit quiet
+ * marker `発表警報・注意報はなし`, which arrives status-only, with no name or code. The handler's
+ * `JMA_NOT_IN_FORCE_STATUSES` (`src/handlers/alertsHandler.ts`) holds the same two strings.
+ */
+const JMA_KIND_QUIET_STATUSES: ReadonlySet<string> = new Set(['解除', '発表警報・注意報はなし']);
+
+/**
+ * True when a kept `Kind` object holds a warning the parser could not identify, so it is counted
+ * in `unreadKinds` and not kept: a kind with no readable name and no readable code is unread when
+ *
+ * - it carries non-blank direct text and no status — an attribute-plus-text
+ *   `<Kind xml:lang="ja">大雨</Kind>`; or
+ * - it carries a status that is not lifted and not the quiet marker — an issued or continuing
+ *   warning whose hazard identity was lost, e.g. a nested `<Name><Text>大雨</Text></Name>` with
+ *   `<Status>発表</Status>`. Kept, the handler's active test (name or code) would drop it silently.
+ *
+ * An attribute-only `<Kind xml:lang="ja"/>` (no text, no status) stays a parsed kind, as does the
+ * status-only quiet marker.
+ */
+function isUnreadKind(node: RawRecord, kind: JmaWarningKind): boolean {
+  if (kind.name !== undefined || kind.code !== undefined) {
+    return false;
+  }
+  if (kind.status === undefined) {
+    return textValue(node) !== undefined;
+  }
+  return !JMA_KIND_QUIET_STATUSES.has(kind.status);
+}
+
+/**
  * Parse a VPWW53 warning document, reading **only** the class10
  * (`一次細分区域等`) granularity level.
  *
@@ -392,16 +422,7 @@ export function parseJmaWarningDocument(xml: string): JmaWarningDocument {
     const kinds: JmaWarningKind[] = [];
     for (const node of asRecordArray(rawKind).slice(0, JMA_MAX_KINDS_PER_AREA)) {
       const kind = parseKind(node);
-      // An attribute-plus-text `<Kind xml:lang="ja">大雨</Kind>` parses to an object
-      // whose `#text` is non-blank but which carries no name, code or status:
-      // text the parser could not read, so it is counted, not kept. An
-      // attribute-only `<Kind xml:lang="ja"/>` has no text and stays a parsed kind.
-      if (
-        textValue(node) !== undefined &&
-        kind.name === undefined &&
-        kind.code === undefined &&
-        kind.status === undefined
-      ) {
+      if (isUnreadKind(node, kind)) {
         continue;
       }
       kinds.push(kind);
