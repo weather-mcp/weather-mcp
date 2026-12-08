@@ -30,6 +30,7 @@ import {
   ListPromptsRequestSchema,
   ListToolsRequestSchema,
   McpError,
+  type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { PROMPT_NAMES, SERVER_INSTRUCTIONS, getPrompt, listPrompts, promptArgNames } from './prompts.js';
 import { NOAAService } from '../services/noaa.js';
@@ -344,10 +345,21 @@ const DEFAULT_LOCATION_HINT = getDefaultLocation()
   ? ` If the user does not specify a location, omit all location parameters — the server's configured default location ("${getDefaultLocation()}") is used.`
   : '';
 
+/**
+ * The same hint for a remote caller (`remoteCallers: true`), without the configured value:
+ * the operator's string may be a street address, and a remote caller needs only to know
+ * that a default exists. Set only when the local hint is set.
+ */
+const REMOTE_DEFAULT_LOCATION_HINT = getDefaultLocation()
+  ? ` If the user does not specify a location, omit all location parameters — the server's configured default location is used.`
+  : '';
+
+const LATITUDE_DESCRIPTION = 'Latitude (-90 to 90). Not required if location_name or city_name is provided.';
+
 const LOCATION_SCHEMA_PROPERTIES = {
   latitude: {
     type: 'number' as const,
-    description: `Latitude (-90 to 90). Not required if location_name or city_name is provided.${DEFAULT_LOCATION_HINT}`,
+    description: `${LATITUDE_DESCRIPTION}${DEFAULT_LOCATION_HINT}`,
     minimum: -90,
     maximum: 90
   },
@@ -970,6 +982,26 @@ export const TOOL_DEFINITIONS = {
   }
 };
 
+/**
+ * The enabled tool definitions as a remote factory lists them: where a tool's `latitude` is
+ * the shared `LOCATION_SCHEMA_PROPERTIES.latitude` object, a copy with the remote hint in
+ * place of the local one. Every other definition is returned as it is.
+ */
+function remoteToolList(): Tool[] {
+  const remoteLatitude = {
+    ...LOCATION_SCHEMA_PROPERTIES.latitude,
+    description: `${LATITUDE_DESCRIPTION}${REMOTE_DEFAULT_LOCATION_HINT}`
+  };
+  return toolConfig.getEnabledTools()
+    .map(toolName => TOOL_DEFINITIONS[toolName])
+    .filter(Boolean)
+    .map((def: Tool): Tool => {
+      const props = def.inputSchema.properties;
+      if (props === undefined || props.latitude !== LOCATION_SCHEMA_PROPERTIES.latitude) return def;
+      return { ...def, inputSchema: { ...def.inputSchema, properties: { ...props, latitude: remoteLatitude } } };
+    });
+}
+
 export interface WeatherServerOptions {
   /** The saved-location store every location-based tool resolves through. Required, not
    *  defaulted: a defaulted store resolves to ~/.weather-mcp/locations.json, and an
@@ -1013,11 +1045,20 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
     }
   );
 
+  // A remote factory with a default set lists copies whose shared `latitude` carries the
+  // remote hint (no configured value). Built once per factory; the module objects are shared
+  // with the stdio factory and are never written. A tool with its own `latitude` object is
+  // returned as it is: the match is identity, not shape.
+  const remoteTools: Tool[] | undefined = remoteCallers && REMOTE_DEFAULT_LOCATION_HINT
+    ? remoteToolList()
+    : undefined;
+
   /**
    * Handler for listing available tools
    * Only returns tools that are enabled in the configuration
    */
   server.setRequestHandler(ListToolsRequestSchema, async () => {
+    if (remoteTools) return { tools: remoteTools };
     const enabledTools = toolConfig.getEnabledTools();
     const tools = enabledTools
       .map(toolName => TOOL_DEFINITIONS[toolName])
