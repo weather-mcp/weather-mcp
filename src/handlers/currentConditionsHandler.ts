@@ -88,7 +88,9 @@ import {
   calculateFosbergIndex,
   getFosbergCategory,
   describeVpd,
-  describeTopsoilMoisture
+  describeTopsoilMoisture,
+  isWaterCellSoil,
+  TOPSOIL_WATER_CELL_TEXT
 } from '../utils/fireWeather.js';
 import { extractSnowDepth, formatSnowData, hasWinterWeather } from '../utils/snow.js';
 import {
@@ -1144,6 +1146,9 @@ function formatFosbergIndexLines(ffwi: number): string {
  *
  * Sustained wind feeds the index; gusts are display context only and are
  * already rendered above, so inputs are not repeated in this section.
+ *
+ * Where both top soil layers read exactly 0 (Open-Meteo's water-or-ice grid
+ * cell, `isWaterCellSoil`), the topsoil line states that in place of a value.
  */
 function formatOpenMeteoFireWeather(
   temperature: number | null | undefined,
@@ -1151,7 +1156,8 @@ function formatOpenMeteoFireWeather(
   windSpeed: number | null | undefined,
   vpdKPa: number | null | undefined,
   topsoilMoisture: number | null | undefined,
-  prefs: UnitPreferences
+  prefs: UnitPreferences,
+  secondLayerMoisture?: number | null
 ): string {
   let output = `\n## Fire Weather\n\n`;
 
@@ -1184,8 +1190,12 @@ function formatOpenMeteoFireWeather(
       output += `- **Vapour-pressure deficit:** ${vpdShown.toFixed(1)} kPa (${describeVpd(vpdShown)})\n`;
     }
     if (hasSoil) {
-      const soilShown = displayValue(topsoilMoisture!, 2);
-      output += `- **Topsoil moisture (top 1 cm):** ${soilShown.toFixed(2)} m³/m³ (${describeTopsoilMoisture(soilShown)})\n`;
+      if (isWaterCellSoil(topsoilMoisture, secondLayerMoisture)) {
+        output += `- **Topsoil moisture (top 1 cm):** ${TOPSOIL_WATER_CELL_TEXT}\n`;
+      } else {
+        const soilShown = displayValue(topsoilMoisture!, 2);
+        output += `- **Topsoil moisture (top 1 cm):** ${soilShown.toFixed(2)} m³/m³ (${describeTopsoilMoisture(soilShown)})\n`;
+      }
     }
     output += `\n`;
   }
@@ -1403,7 +1413,8 @@ async function formatOpenMeteoCurrentConditions(
       current.wind_speed_10m,
       current.vapour_pressure_deficit,
       current.soil_moisture_0_to_1cm,
-      prefs
+      prefs,
+      current.soil_moisture_1_to_3cm
     );
     output += await droughtLineSuffix(droughtLine);
   }

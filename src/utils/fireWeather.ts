@@ -431,3 +431,28 @@ export function describeTopsoilMoisture(m3m3: number): string {
     return 'wet';
   }
 }
+
+/**
+ * The line text that replaces the topsoil moisture band over a water grid cell.
+ */
+export const TOPSOIL_WATER_CELL_TEXT = "not shown: the model's grid cell at this point is water or ice.";
+
+/**
+ * True when the model's grid cell is water or ice: both of the top two soil
+ * layers are exactly 0. Open-Meteo's water-cell signal (measured 2026-12-08:
+ * every water cell is 0 in every layer, the driest land is 0.01). Raw values,
+ * not display values: 0.004 displays as 0.00 and is land. A missing, null or
+ * non-finite layer is not water, so the old line renders (fail open).
+ */
+export function isWaterCellSoil(
+  top: number | null | undefined,
+  second: number | null | undefined
+): boolean {
+  if (top == null || second == null) {
+    return false;
+  }
+  if (!Number.isFinite(top) || !Number.isFinite(second)) {
+    return false;
+  }
+  return top === 0 && second === 0;
+}

@@ -21,7 +21,8 @@ const NO_FIRE_CURRENT_PARAMS =
   'precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,' +
   'wind_speed_10m,wind_direction_10m,wind_gusts_10m';
 
-const FIRE_CURRENT_PARAMS = `${NO_FIRE_CURRENT_PARAMS},soil_moisture_0_to_1cm,vapour_pressure_deficit`;
+// The 1-3 cm layer backs the water-cell test (plan-topsoil-water-ice-cell).
+const FIRE_CURRENT_PARAMS = `${NO_FIRE_CURRENT_PARAMS},soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,vapour_pressure_deficit`;
 
 function buildValidResponse(): OpenMeteoForecastResponse {
   return {
@@ -83,7 +84,7 @@ describe('OpenMeteoService.getCurrentConditions() — fire-weather variables', (
     expect(params.current).toBe(NO_FIRE_CURRENT_PARAMS);
   });
 
-  it('appends exactly the two fire-weather variables when includeFireWeather is true', async () => {
+  it('appends exactly the three fire-weather variables when includeFireWeather is true', async () => {
     const spy = vi
       .spyOn(service as unknown as OpenMeteoPrivate, 'makeRequestToForecast')
       .mockResolvedValue(buildValidResponse());
@@ -104,6 +105,7 @@ describe('OpenMeteoService.getCurrentConditions() — fire-weather variables', (
     const params = spy.mock.calls[0][1] as Record<string, string | number>;
     expect(params).not.toHaveProperty('soil_moisture_0_to_1cm_unit');
     expect(params).not.toHaveProperty('vapour_pressure_deficit_unit');
+    expect(params).not.toHaveProperty('soil_moisture_1_to_3cm_unit');
   });
 
   it('produces two distinct HTTP requests for calls that differ only in the flag', async () => {

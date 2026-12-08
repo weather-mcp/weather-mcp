@@ -196,6 +196,15 @@ right now; try again later.` and the rest of the response is unaffected. A
 station that publishes no fire-weather indices says `No atmospheric monitoring
 data available for this location.` instead.
 
+On the Open-Meteo path, the section's dryness context (vapour-pressure deficit
+and topsoil moisture) is best-effort. If Open-Meteo rejects the fire-weather
+variables with a 400, the request is retried once without them, and the section
+renders the Fosberg index with no dryness context. The topsoil line names a
+water or ice grid cell only when both of the top two soil layers read exactly 0.
+A missing or non-finite 1-3 cm layer is not read as water: the line gives the
+value as before. That is the case for a flagged answer cached before the 1-3 cm
+layer was requested, until it expires (15 minutes).
+
 The US Drought Monitor line in that section is left out with no message when
 its Census.gov county lookup or its US Drought Monitor request fails, when either
 answer is refused (including a map row whose shares contradict each other), or when the newest map is more than 14 days old. There is no
