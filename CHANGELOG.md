@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.11] - 2026-12-08
+
+`get_marine_conditions` reads NOAA's national tide-station lists and picks the nearest station itself. When one of those lists held a row the server could not read, it skipped the row without a word. If the skipped row was the nearest station, the answer showed a farther station as the nearest, or said that no station was nearby. Separately, when a station's newest water-level or water-temperature row had no value, the answer showed the older reading behind it as the latest. Both now say what is known instead. No live answer changes today: the station lists read on 2026-12-08 had no unreadable rows.
+
+### Fixed
+
+- **`get_marine_conditions`: a CO-OPS station list with a row the server could not read no longer names a station or claims coverage.** When the tide, water-level or water-temperature station list has a row with no id, an id NOAA's data service does not accept, no usable position, or a row that is not an object, the part prints its own failure line (for example `Tide predictions could not be retrieved.`), the coverage line is not printed, and the list is not cached, so the next call reads it again. The server logs one warning with the number of skipped rows and the total, and no coordinate or station id. When the newest water-level or water-temperature row has a time but no usable value, the part says the station published no recent reading and does not show the older value. The other parts, the modelled section below and the rest of the marine report still render. Where the tide part fails, the modelled high and low tide list below it is shown.
+
 ## [1.74.10] - 2026-12-08
 
 `weather-mcp-http` showed the server's `WEATHER_DEFAULT_LOCATION` value to every remote caller. The tool list quoted it, and so did the error for a default that could not be resolved. The value is the operator's own text, and it can be a home address. A remote caller now learns that a default exists, but not the text that sets it. The stdio server is unchanged.
@@ -3733,7 +3741,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...HEAD
+[1.74.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...v1.74.11
 [1.74.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...v1.74.10
 [1.74.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...v1.74.9
 [1.74.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...v1.74.8

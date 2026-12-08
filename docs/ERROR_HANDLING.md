@@ -1104,22 +1104,25 @@ and a 429 is a rate limit: both show as "could not be retrieved", like any other
 other parts and the marine report above still render.
 
 The water-temperature part fails when its station list cannot be read, is cut off at its size
-limit, carries an error, lists no station, or states a station count that differs from the list, when the reading request fails, is throttled or answers with an oversize body, or when the
+limit, skips a station row it could not read, carries an error, lists no station, or states a station count that differs from the list, when the reading request fails, is throttled or answers with an oversize body, or when the
 answer cannot be read: an error answer, a body of the wrong shape, an answer for another station,
 or more than 2,000 readings. It never fails the tool. It makes one request, and no farther station
 is tried.
 
 **The coverage line needs station lists that were read in full.** The coverage line appears only
 when all four parts read their full station lists or buoy file and find no eligible station in
-range. A list that failed, or was cut off at its size limit, makes that part a
-failure line, even when the retained part of the list had a station in range: that station may
-not be the nearest. The coverage line is then never printed.
+range. A list that failed, was cut off at its size limit, or skipped a station row it could not read
+(a row that is not an object, or has no id or no usable position), makes that part a failure line, even when the retained
+part of the list had a station in range: that station may not be the nearest. Such a list is not
+cached, and the CO-OPS client logs one warning with the counts of skipped and total rows. The
+coverage line is then never printed.
 
 Not every empty part is a failure. A station with no recent data says
 `Station <name> (<id>) published no recent reading.` For the water temperature, this also covers
 a newest reading that is older than 3 hours, flagged by CO-OPS or outside −5 to 50 °C, and two
 readings at the newest time that differ or include a flagged one: an older reading is never shown
-in its place. A station whose water-temperature sensor CO-OPS marks
+in its place. The water-level and water-temperature parts give the same line when the newest row has a time but
+no usable value: the older reading behind that row is not shown. A station whose water-temperature sensor CO-OPS marks
 inactive is skipped when the station is chosen, so it never produces this line.
 
 The tide and water-level parts ask for a datum (MLLW, or LWD in the Great Lakes); the water

@@ -6,9 +6,9 @@
  * - `fetchObservedWaterData` never rejects. Each part runs in its own `try/catch` and resolves to a
  *   typed outcome, so a handler that abandons the promise (the Open-Meteo call threw) leaves no
  *   unhandled rejection. No retry: the services make one request each.
- * - `none-nearby` is a claim and needs a successfully read, untrimmed index. An index failure or a
- *   trimmed index or row set is `failed`, hit or no hit: a station in a retained prefix may not be
- *   the nearest (G8, G47, G53).
+ * - `none-nearby` is a claim and needs a successfully read, complete index. An index failure, or a
+ *   trimmed index or one that skipped a row (`isIncompleteIndex`), or a trimmed row set is `failed`,
+ *   hit or no hit: a station in a retained prefix, or a skipped row, may be the nearest (G8, G47, G53).
  * - The coverage line renders only when tide, water level and buoy are `none-nearby` and the
  *   water-temperature part is absent or `none-nearby` (plan-coops-water-temperature GD7).
  * - The water-temperature part runs only when its source is supplied (a trailing optional argument
@@ -30,6 +30,7 @@ import {
   formatPartFailureBlock,
   formatTideLines,
   formatWaterLevelLines,
+  isIncompleteIndex,
   nearestWithin,
   type CoopsDatum,
   type CoopsStationRow,
@@ -58,7 +59,7 @@ export type ObservedWaterTempSource = Pick<CoopsService, 'getWaterTempStations' 
 /** The NDBC method the section calls. */
 export type ObservedNdbcSource = Pick<NdbcService, 'getLatestObservations'>;
 
-/** Outcomes every part can have. `failed` covers a fetch failure, a throttle, an unusable body and a trimmed set. */
+/** Outcomes every part can have. `failed` covers a fetch failure, a throttle, an unusable body and an incomplete set. */
 type CommonOutcome =
   | { kind: 'none-nearby' }
   | { kind: 'failed' };
@@ -71,7 +72,14 @@ export type TideOutcome =
 
 export type WaterLevelOutcome =
   | CommonOutcome
-  | { kind: 'shown'; near: NearestStation; readings: WaterLevelReading[]; datum: CoopsDatum }
+  | {
+      kind: 'shown';
+      near: NearestStation;
+      readings: WaterLevelReading[];
+      datum: CoopsDatum;
+      /** The newest instant whose row had a time but no usable value; absent when none (A6). */
+      unusableAtMs?: number;
+    }
   | { kind: 'no-data'; station: CoopsStationRow }
   | { kind: 'datum-unavailable' };
 
@@ -109,7 +117,7 @@ async function fetchTide(
 ): Promise<TideOutcome> {
   try {
     const index = await coops.getTideStations();
-    if (index.trimmed) {
+    if (isIncompleteIndex(index)) {
       logPartFailure('tide');
       return FAILED;
     }
@@ -137,7 +145,7 @@ async function fetchWaterLevel(
 ): Promise<WaterLevelOutcome> {
   try {
     const index = await coops.getWaterLevelStations();
-    if (index.trimmed) {
+    if (isIncompleteIndex(index)) {
       logPartFailure('waterLevel');
       return FAILED;
     }
@@ -146,7 +154,14 @@ async function fetchWaterLevel(
     const datum = datumForStation(near.station);
     const outcome = await coops.getLatestWaterLevel(near.station.id, datum);
     if (outcome.kind === 'data' && outcome.product === 'water_level') {
-      return { kind: 'shown', near, readings: outcome.readings, datum };
+      return {
+        kind: 'shown',
+        near,
+        readings: outcome.readings,
+        datum,
+        // Only when defined, so a result compared with toEqual stays exact.
+        ...(outcome.unusableAtMs !== undefined ? { unusableAtMs: outcome.unusableAtMs } : {}),
+      };
     }
     if (outcome.kind === 'no-data') return { kind: 'no-data', station: near.station };
     // GD4: the nearest station cannot give this datum; no line, and no farther station.
@@ -187,7 +202,7 @@ async function fetchWaterTemp(
 ): Promise<WaterTempOutcome> {
   try {
     const index = await source.getWaterTempStations();
-    if (index.trimmed) {
+    if (isIncompleteIndex(index)) {
       logPartFailure('waterTemp');
       return FAILED;
     }
@@ -196,8 +211,8 @@ async function fetchWaterTemp(
     // One request: no farther station is tried after a no-data or a failure.
     const outcome = await source.getLatestWaterTemperature(near.station.id);
     if (outcome.kind === 'no-data') return { kind: 'no-data', station: near.station };
-    // GD5: a cached answer is judged against this call's clock.
-    const reading = selectWaterTempReading(outcome.readings, nowMs);
+    // GD5: a cached answer is judged against this call's clock. An unusable newest row refuses an older value.
+    const reading = selectWaterTempReading(outcome.readings, nowMs, outcome.unusableAtMs);
     return reading === null ? { kind: 'no-data', station: near.station } : { kind: 'shown', near, reading };
   } catch {
     logPartFailure('waterTemp');
@@ -266,7 +281,16 @@ export function renderObservedSection(data: ObservedWaterData, timezone: string)
 
   switch (waterLevel.kind) {
     case 'shown':
-      blocks.push(formatWaterLevelLines(waterLevel.near, waterLevel.readings, waterLevel.datum, nowMs, timezone));
+      blocks.push(
+        formatWaterLevelLines(
+          waterLevel.near,
+          waterLevel.readings,
+          waterLevel.datum,
+          nowMs,
+          timezone,
+          waterLevel.unusableAtMs
+        )
+      );
       break;
     case 'no-data':
       blocks.push(formatNoRecentReadingBlock('waterLevel', waterLevel.station));

@@ -93,6 +93,11 @@ export interface StationIndex {
   stations: CoopsStationRow[];
   /** True when the index had more than `COOPS_INDEX_MAX_ROWS` rows; the part must then be a failure line (G8). */
   trimmed: boolean;
+  /**
+   * Rows (inside the cap) that failed the row checks; absent when none. An index with dropped rows is
+   * incomplete, like a trimmed one, and backs no coverage claim (G8).
+   */
+  dropped?: number;
 }
 
 export interface NearestStation {
@@ -119,7 +124,13 @@ export type CoopsDatum = 'MLLW' | 'LWD';
 
 export type CoopsBodyOutcome =
   | { kind: 'data'; product: 'predictions'; predictions: TidePrediction[] }
-  | { kind: 'data'; product: 'water_level'; readings: WaterLevelReading[] }
+  | {
+      kind: 'data';
+      product: 'water_level';
+      readings: WaterLevelReading[];
+      /** The newest instant whose row had a time but no usable value; absent when none. */
+      unusableAtMs?: number;
+    }
   | { kind: 'no-data' }
   | { kind: 'datum-unavailable' }
   | { kind: 'error' }
@@ -189,10 +200,13 @@ export function stationIndexRefusal(body: unknown): StationIndexRefusal | null {
   return null;
 }
 
+/** Index rows and datagetter station ids are short alphanumerics; anything else is never sent, so the parser drops it. */
+export const STATION_ID_PATTERN = /^[A-Za-z0-9]{1,16}$/;
+
 /**
  * Parse a station-index body by field name. Throws (fixed text) unless the body is a plain object whose
  * `stations` is an array; an empty array is a valid empty index. A row without a string `id` or without
- * finite, in-range `lat`/`lng` is skipped, but a non-empty array with **no** usable row throws: a
+ * finite, in-range `lat`/`lng` is skipped and counted in `dropped` (never silent), but a non-empty array with **no** usable row throws: a
  * filtered-to-empty index is not a verified-empty one, and reading it as empty would print the
  * coverage line (diff-review codex-B1).
  */
@@ -205,13 +219,26 @@ export function parseStationIndex(body: unknown): StationIndex {
   const rows = trimmed ? raw.slice(0, COOPS_INDEX_MAX_ROWS) : raw;
 
   const stations: CoopsStationRow[] = [];
+  let dropped = 0;
   for (const item of rows) {
-    if (!isPlainObject(item)) continue;
+    if (!isPlainObject(item)) {
+      dropped++;
+      continue;
+    }
     const row = item as CoopsStation;
     const { id, lat, lng } = row;
-    if (typeof id !== 'string' || id === '') continue;
-    if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) continue;
-    if (typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180) continue;
+    if (typeof id !== 'string' || !STATION_ID_PATTERN.test(id)) {
+      dropped++;
+      continue;
+    }
+    if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) {
+      dropped++;
+      continue;
+    }
+    if (typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      dropped++;
+      continue;
+    }
     stations.push({
       id,
       name: typeof row.name === 'string' ? row.name : '',
@@ -224,7 +251,15 @@ export function parseStationIndex(body: unknown): StationIndex {
   if (raw.length > 0 && stations.length === 0) {
     throw new Error(STATION_INDEX_SHAPE_ERROR);
   }
-  return { stations, trimmed };
+  return { stations, trimmed, ...(dropped > 0 ? { dropped } : {}) };
+}
+
+/**
+ * A trimmed index, or one that skipped a row, cannot back "no station nearby" and cannot name the
+ * nearest station (G8).
+ */
+export function isIncompleteIndex(index: { trimmed: boolean; dropped?: number }): boolean {
+  return index.trimmed || (index.dropped ?? 0) > 0;
 }
 
 /** The nearest station within `capKm` (inclusive), ties broken by id; `null` when none. */
@@ -306,11 +341,18 @@ export function classifyCoopsBody(body: unknown): CoopsBodyOutcome {
     const list: unknown[] = body.data;
     if (list.length > PREDICTIONS_MAX) return { kind: 'unusable', reason: 'trimmed' };
     const readings: WaterLevelReading[] = [];
+    let unusableAtMs: number | undefined;
     for (const item of list) {
       if (!isPlainObject(item)) continue;
       const e = item as CoopsWaterLevelEntry;
       const timeMs = parseCoopsGmt(e.t);
       const feet = parseCoopsNumber(e.v);
+      if (timeMs !== undefined && feet === undefined) {
+        // A row with an instant but no value: remember the newest such instant, so the render
+        // never shows an older reading as the latest behind it.
+        unusableAtMs = Math.max(unusableAtMs ?? -Infinity, timeMs);
+        continue;
+      }
       if (timeMs === undefined || feet === undefined) continue;
       readings.push({
         timeMs,
@@ -320,7 +362,12 @@ export function classifyCoopsBody(body: unknown): CoopsBodyOutcome {
     }
     if (list.length > 0 && readings.length === 0) return { kind: 'unusable', reason: 'entries' };
     readings.sort((a, b) => a.timeMs - b.timeMs);
-    return { kind: 'data', product: 'water_level', readings };
+    return {
+      kind: 'data',
+      product: 'water_level',
+      readings,
+      ...(unusableAtMs !== undefined ? { unusableAtMs } : {}),
+    };
   }
 
   return { kind: 'unusable', reason: 'envelope' };
@@ -420,14 +467,16 @@ export function formatTideLines(
 /**
  * The water-level part: the newest reading, its time and age, the datum, and a preliminary note.
  * No reading, one older than 3 h, or one stamped more than 5 minutes ahead of `nowMs` gives the
- * no-recent-reading line.
+ * no-recent-reading line. So does an unusable row (a time, no value) at or after the newest readable
+ * instant: the older reading is never shown behind it.
  */
 export function formatWaterLevelLines(
   near: NearestStation,
   readings: readonly WaterLevelReading[],
   datum: CoopsDatum,
   nowMs: number,
-  timezone: string
+  timezone: string,
+  unusableAtMs?: number
 ): string {
   let latest: WaterLevelReading | undefined;
   for (const r of readings) {
@@ -435,6 +484,7 @@ export function formatWaterLevelLines(
   }
   if (
     latest === undefined ||
+    (unusableAtMs !== undefined && unusableAtMs >= latest.timeMs) ||
     latest.timeMs > nowMs + COOPS_FUTURE_SKEW_MS ||
     nowMs - latest.timeMs > WATER_LEVEL_MAX_AGE_HOURS * 3600 * 1000
   ) {
