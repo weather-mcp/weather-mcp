@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.10] - 2026-12-08
+
+`weather-mcp-http` showed the server's `WEATHER_DEFAULT_LOCATION` value to every remote caller. The tool list quoted it, and so did the error for a default that could not be resolved. The value is the operator's own text, and it can be a home address. A remote caller now learns that a default exists, but not the text that sets it. The stdio server is unchanged.
+
+### Fixed
+
+- **`weather-mcp-http`: the configured default location text no longer reaches a remote caller.** The tool list says that the server's default location is used when no location is given, and does not quote it. When the default is a `"lat,lon"` pair out of range, or a place name that no lookup service matches, the error names `WEATHER_DEFAULT_LOCATION` without its value and says that the server's operator must correct it. When every lookup service is down, the error says that geocoding failed and gives the outage text. A remote caller still gets weather for the default, with the `— server default` line that shows the resolved name and coordinates. A default set to a saved alias still shows that alias in that line, and in the error for a saved entry that is broken. Output on the stdio server is unchanged.
+
 ## [1.74.9] - 2026-12-08
 
 `get_alerts` could hide a live warning in Europe and in the countries with a national alert feed. A cancellation or update names the message it ends by sender, identifier and sent time, but the server matched on the identifier alone. When two issuers used the same identifier, a cancellation from one also hid the other's warning. An update that kept its own identifier also hid itself. Both could end in a false "no active warnings" line. Now a reference ends only the message it names. When the match is not certain, the warning stays on screen.
@@ -3725,7 +3733,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...HEAD
+[1.74.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...v1.74.10
 [1.74.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...v1.74.9
 [1.74.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...v1.74.8
 [1.74.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.6...v1.74.7

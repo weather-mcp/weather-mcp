@@ -1637,7 +1637,9 @@ failed to load, and a raw network error. Their own text can carry absolute paths
 property names or internal addresses, which a remote caller has no use for. A tool's section-level
 `Error details:` line (wildfire, river levels) and a `get_weather_summary` section note use the same
 sentence. Every message this server writes itself — a service outage, a validation error, a feed
-that could not be reached — reads the same over both entries. The local (stdio) server shows the
+that could not be reached — reads the same over both entries, except the error for a
+`WEATHER_DEFAULT_LOCATION` that cannot be resolved, which names the variable but not its value over
+the HTTP entry (see [Location Lookup Errors](#location-lookup-errors)). The local (stdio) server shows the
 original text, because its caller is the machine's owner. The operator finds the error's class and
 code in the stderr log, under `Tool execution error`.
 
@@ -1784,7 +1786,8 @@ services than usual. A service that rejects the input as invalid (for example, C
 an address longer than 100 characters) counts as having answered.
 
 **A default location during an outage.** If `WEATHER_DEFAULT_LOCATION` holds a place name and every
-lookup service fails, the error says the lookup failed, not that the name is wrong:
+lookup service fails, the error says the lookup failed, not that the name is wrong. On the local
+(stdio) server it reads:
 
 ```
 Error: Could not resolve WEATHER_DEFAULT_LOCATION="Springfield, IL". It is not a saved location alias or a "lat,lon" pair, so it has to be geocoded, and geocoding failed:
@@ -1800,6 +1803,13 @@ Suggestions:
 
 When a service did answer, the default-location error keeps its usual wording. That wording says
 the value is not a saved alias, a `"lat,lon"` pair, or a geocodable place name.
+
+**Over the HTTP entry (`weather-mcp-http`) the default-location errors name
+`WEATHER_DEFAULT_LOCATION` but not its value.** The value is the operator's own text and can be a
+street address. During an outage the error says that geocoding failed and gives the same outage
+text. For a place name that no service matched, or a `"lat,lon"` pair out of range, it says that
+the server's operator must correct the setting. A default set to a saved alias whose entry is broken
+is refused with the alias named, as on the local server.
 
 **Neither error is cached, and neither is retried.** A successful lookup is cached. A failure is
 not, so the next call tries the services again. The server does not retry a failed service within

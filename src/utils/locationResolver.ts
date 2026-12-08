@@ -495,6 +495,32 @@ export async function resolveCountryCode(
 }
 
 /**
+ * Thrown when `WEATHER_DEFAULT_LOCATION` cannot be resolved.
+ *
+ * `message` quotes the configured value, because the machine's owner set it and
+ * needs to see it to correct it. `remoteMessage` is the same statement for a
+ * caller on another machine (the HTTP entry): it names the variable but never
+ * its value, and addresses the remedy to the server's operator. The value is
+ * free text and may be a street address. `errorTextForCaller`
+ * (`src/errors/ApiError.ts`) picks between the two.
+ *
+ * `remoteMessage` is built at throw time. The geocoder-down variant embeds
+ * `errorTextForCaller(cause)`, which reads the caller audience then; that is
+ * correct only because the resolver runs inside the dispatch's
+ * `runWithCallerAudience` scope (`src/server/weatherServer.ts`), so the cause's
+ * text is already the remote caller's.
+ */
+export class DefaultLocationError extends Error {
+  readonly remoteMessage: string;
+
+  constructor(message: string, remoteMessage: string) {
+    super(message);
+    this.name = 'DefaultLocationError';
+    this.remoteMessage = remoteMessage;
+  }
+}
+
+/**
  * Resolve the WEATHER_DEFAULT_LOCATION value to coordinates.
  *
  * The value may be a "lat,lon" coordinate pair, a saved location alias (or
@@ -503,7 +529,7 @@ export async function resolveCountryCode(
  * geocode once per process. Whatever matches is reported with
  * source: 'default' so output always discloses that the location was assumed.
  *
- * @throws Error naming WEATHER_DEFAULT_LOCATION when the value cannot be resolved
+ * @throws DefaultLocationError naming WEATHER_DEFAULT_LOCATION when the value cannot be resolved
  */
 async function resolveDefaultLocation(
   raw: string,
@@ -519,9 +545,12 @@ async function resolveDefaultLocation(
       validateLatitude(latitude);
       validateLongitude(longitude);
     } catch (error) {
-      throw new Error(
+      throw new DefaultLocationError(
         `Invalid WEATHER_DEFAULT_LOCATION coordinates "${raw}": ` +
-        `${error instanceof Error ? error.message : String(error)}`
+        `${error instanceof Error ? error.message : String(error)}`,
+        // No cause text: the validator's message echoes the value.
+        `The server's configured default location (WEATHER_DEFAULT_LOCATION) is a "lat,lon" pair ` +
+        `outside the valid range. The server's operator must correct it.`
       );
     }
     return { latitude, longitude, source: 'default' };
@@ -553,15 +582,23 @@ async function resolveDefaultLocation(
     return { ...geocoded, source: 'default' };
   } catch (error) {
     if (error instanceof GeocodingServiceUnavailableError) {
-      throw new Error(
+      throw new DefaultLocationError(
         `Could not resolve WEATHER_DEFAULT_LOCATION="${raw}". It is not a saved location alias ` +
-        `or a "lat,lon" pair, so it has to be geocoded, and geocoding failed:\n\n${error.message}`
+        `or a "lat,lon" pair, so it has to be geocoded, and geocoding failed:\n\n${error.message}`,
+        // The one variant with a cause: an outage message never carries the query.
+        `The server's configured default location (WEATHER_DEFAULT_LOCATION) could not be resolved: ` +
+        `it is not a saved location alias or a "lat,lon" pair, so it has to be geocoded, and ` +
+        `geocoding failed:\n\n${errorTextForCaller(error)}`
       );
     }
-    throw new Error(
+    throw new DefaultLocationError(
       `Could not resolve WEATHER_DEFAULT_LOCATION="${raw}" — it is not a saved ` +
       `location alias, a "lat,lon" pair, or a geocodable place name.\n\n` +
-      `${errorTextForCaller(error)}`
+      `${errorTextForCaller(error)}`,
+      // No cause text: a no-match cause quotes the value.
+      `The server's configured default location (WEATHER_DEFAULT_LOCATION) could not be resolved: ` +
+      `it is not a saved location alias, a "lat,lon" pair, or a geocodable place name. ` +
+      `The server's operator must correct it.`
     );
   }
 }

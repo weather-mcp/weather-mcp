@@ -58,6 +58,10 @@ Your authorization server must:
 These five variables apply to `weather-mcp-http` only. Every other variable (`ENABLED_TOOLS`,
 `WEATHER_UNITS`, `WEATHER_DEFAULT_LOCATION`, `LOG_LEVEL`, `LOG_PII`, cache settings, the optional
 API keys) works the same way as for the stdio server, and applies to every caller.
+A default location is answered for every authorized remote caller, with its resolved name and
+coordinates in the `— server default` line. Its configured free text is not shown to them: the tool
+list and the error for a default that cannot be resolved leave it out. A default set to a saved
+alias shows that alias, because the line prints the alias.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -200,7 +204,8 @@ Remote callers never receive a path on the server or the text of a runtime error
   error) reads `The server could not complete this request because of an internal error. The
   server's log has the details.` Its class and code are in the stderr log.
 - Every message the server writes itself (a service outage, a validation error, a feed that could
-  not be reached) reads exactly as it does on the local server.
+  not be reached) reads exactly as it does on the local server. The one exception is the error for a
+  `WEATHER_DEFAULT_LOCATION` that cannot be resolved: it names the variable but not its value.
 
 See [ERROR_HANDLING.md](./ERROR_HANDLING.md#internal-errors-on-the-http-entry).
 
