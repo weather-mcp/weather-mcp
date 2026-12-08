@@ -17,7 +17,12 @@
  */
 import type { UnitPreferences } from '../config/units.js';
 import { displayValue } from './displayBanding.js';
-import { computeDegreeDays, type DegreeDayInput, type DegreeDayResult } from './degreeDays.js';
+import {
+  computeDegreeDays,
+  HOURS_PER_COMPLETE_DAY,
+  type DegreeDayInput,
+  type DegreeDayResult
+} from './degreeDays.js';
 import { formatDayLabel } from './spaceWeather.js';
 import {
   convertPrecipFromMm,
@@ -333,7 +338,11 @@ export function gddDays(days: readonly DegreeDayInput[], rule: GddRule): DegreeD
   return computeDegreeDays(days.map(day => clampDay(day, rule)), rule.baseC);
 }
 
-/** Mean of the finite samples of each date, only when a date has at least 24 of them. */
+/**
+ * Mean of the finite samples of each date. A date is complete only with 24
+ * distinct hour stamps that each carry a finite sample and no stamp repeated (a
+ * repeat, even with a null sample, makes the date incomplete): otherwise null.
+ */
 export function soilDailyMeans(
   time: readonly string[],
   series: readonly (number | null)[],
@@ -342,17 +351,23 @@ export function soilDailyMeans(
   return dates.map(date => {
     let sum = 0;
     let n = 0;
+    let repeated = false;
+    const stamps = new Set<string>();
     for (let i = 0; i < time.length; i++) {
       if (time[i].slice(0, 10) !== date) {
         continue;
       }
+      if (stamps.has(time[i])) {
+        repeated = true;
+      }
+      stamps.add(time[i]);
       const sample = series[i];
       if (usable(sample)) {
         sum += sample;
         n += 1;
       }
     }
-    return n >= 24 ? sum / n : null;
+    return !repeated && n >= HOURS_PER_COMPLETE_DAY ? sum / n : null;
   });
 }
 
