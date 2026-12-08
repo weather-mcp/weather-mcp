@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.12] - 2026-12-08
+
 When the National Weather Service refused a request, the answer repeated the service's own wording for the refusal. That wording is text this server did not write, and it could replace the server's explanation. NOAA refusals now show this server's own fixed text. Separately, a section of `get_weather_summary` that could not be fetched ended with a short internal message, such as `Rate limit exceeded for NOAA`, where the same error in the tool itself shows a text written for the reader. The summary line now shows that text. Answers that succeed are unchanged.
 
 ### Fixed
@@ -3748,7 +3750,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.12...HEAD
+[1.74.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...v1.74.12
 [1.74.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.10...v1.74.11
 [1.74.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...v1.74.10
 [1.74.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...v1.74.9
