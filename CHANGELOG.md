@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.2] - 2026-12-08
+
+Canada read two different air quality scales, split by a latitude line. Toronto, Montréal, Ottawa and Victoria led with the US AQI because the boxes drawn around the US cover them, while Calgary and Vancouver led with the European index. Near the border, the point's country now decides, so every Canadian point leads with the same scale.
+
 ### Changed
 
 - **Southern Canada now reads the European AQI as its primary index, as the rest of Canada does.** `get_air_quality` picked the primary scale from boxes drawn around the US, and those boxes also cover Toronto, Montréal, Ottawa, Victoria and Whitehorse, so those cities led with the US AQI. Where the US boxes overlap the box drawn around Canada, the point's country now decides: `ca` gives the European AQI, and any other country keeps the US AQI. For Toronto the primary block now reads `European Air Quality Index`, the US AQI moves to the secondary line, and the forecast lines say `EU AQI`. Points outside the overlap, such as Denver, Calgary and London, are unchanged.
@@ -3658,7 +3662,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.2...HEAD
+[1.74.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.1...v1.74.2
 [1.74.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.0...v1.74.1
 [1.74.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.73.0...v1.74.0
 [1.73.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.72.0...v1.73.0
