@@ -167,6 +167,27 @@ export function parseCoopsGmt(s: unknown): number | undefined {
 // Station index
 // ---------------------------------------------------------------------------
 
+/** The fixed text every refused or unparseable station index throws. */
+export const STATION_INDEX_SHAPE_ERROR = 'CO-OPS station index was not in the expected shape';
+
+/** Why an index body that `parseStationIndex` would accept is still refused as a coverage source. */
+export type StationIndexRefusal = 'error' | 'empty' | 'count';
+
+/**
+ * The envelope rule a station list must pass before it can back a coverage claim (G4, G8). Applied by
+ * the service before parse and before cache; `parseStationIndex` does not apply it. A body carrying an
+ * `error` key, an empty `stations` list, or a numeric `count` that differs from the list's length is
+ * refused; `null` when none applies (an unusable envelope is `parseStationIndex`'s to refuse).
+ */
+export function stationIndexRefusal(body: unknown): StationIndexRefusal | null {
+  if (!isPlainObject(body)) return null;
+  if ('error' in body) return 'error';
+  if (!Array.isArray(body.stations)) return null;
+  if (body.stations.length === 0) return 'empty';
+  if (typeof body.count === 'number' && body.count !== body.stations.length) return 'count';
+  return null;
+}
+
 /**
  * Parse a station-index body by field name. Throws (fixed text) unless the body is a plain object whose
  * `stations` is an array; an empty array is a valid empty index. A row without a string `id` or without
@@ -176,7 +197,7 @@ export function parseCoopsGmt(s: unknown): number | undefined {
  */
 export function parseStationIndex(body: unknown): StationIndex {
   if (!isPlainObject(body) || !Array.isArray(body.stations)) {
-    throw new Error('CO-OPS station index was not in the expected shape');
+    throw new Error(STATION_INDEX_SHAPE_ERROR);
   }
   const raw: unknown[] = body.stations;
   const trimmed = raw.length > COOPS_INDEX_MAX_ROWS;
@@ -200,7 +221,7 @@ export function parseStationIndex(body: unknown): StationIndex {
     });
   }
   if (raw.length > 0 && stations.length === 0) {
-    throw new Error('CO-OPS station index was not in the expected shape');
+    throw new Error(STATION_INDEX_SHAPE_ERROR);
   }
   return { stations, trimmed };
 }
