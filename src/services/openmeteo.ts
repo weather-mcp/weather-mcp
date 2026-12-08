@@ -385,7 +385,8 @@ export class OpenMeteoService {
   /**
    * Handle API errors with helpful status information. Every transport message is fixed text; a
    * timeout other than the `ECONNABORTED` deadline is unavailability; the body may be JSON `null`;
-   * upstream text (`reason`) reaches the log only under `LOG_PII`. The thrown errors keep it.
+   * upstream text (`reason`) reaches the log only under `LOG_PII`. No thrown error carries it: a 400 and any
+   * other status throw fixed text (G203).
    */
   private async handleError(error: AxiosError): Promise<never> {
     // An oversize answer, checked *before* the `response` branch: the rejection carries no `response`
@@ -425,15 +426,15 @@ export class OpenMeteoService {
 
       // Bad request
       if (status === 400) {
-        const reason = upstreamReason ?? 'Invalid request parameters';
+        const loggedReason = upstreamReason ?? 'Invalid request parameters';
         logger.warn('Invalid request parameters', {
           service: 'OpenMeteo',
-          ...(isPiiLoggingEnabled() ? { reason } : {}),
+          ...(isPiiLoggingEnabled() ? { reason: loggedReason } : {}),
           securityEvent: true
         });
         const badRequest = new InvalidLocationError(
           'OpenMeteo',
-          `${reason}\n\nPlease verify:\n` +
+          `Invalid request parameters\n\nPlease verify:\n` +
           `- Coordinates are valid (latitude: -90 to 90, longitude: -180 to 180)\n` +
           `- Date range is valid (1940 to 5 days ago)\n` +
           `- Parameters are correctly formatted`
@@ -459,12 +460,17 @@ export class OpenMeteoService {
         throw new ServiceUnavailableError('OpenMeteo', error);
       }
 
-      // Other errors
+      // Other errors: fixed user text; the upstream reason reaches the log only under LOG_PII.
+      logger.warn('Open-Meteo API error', {
+        service: 'OpenMeteo',
+        status,
+        ...(isPiiLoggingEnabled() && upstreamReason !== undefined ? { reason: upstreamReason } : {})
+      });
       throw new ApiError(
         `Open-Meteo API error (${status})`,
         status,
         'OpenMeteo',
-        upstreamReason ?? 'Request failed',
+        'Request failed',
         [
           'https://open-meteo.com/en/docs',
           'https://github.com/open-meteo/open-meteo/issues'
@@ -1153,8 +1159,7 @@ export class OpenMeteoService {
       }
 
       logger.warn('Fire-weather variables rejected by Open-Meteo; retrying current conditions without them', {
-        service: 'OpenMeteo',
-        ...(isPiiLoggingEnabled() ? { reason: error.message } : {})
+        service: 'OpenMeteo'
       });
 
       const fallbackParams = this.buildCurrentParams(latitude, longitude, prefs, false);
@@ -1430,8 +1435,8 @@ export class OpenMeteoService {
 
     if (response.status === 400) {
       // Any other 400 is today's error, exactly: same class, message and
-      // securityEvent warn. `handleError` reads `data.reason` unguarded, so a
-      // body that is not a plain object ('' or null — G111) reaches it as {}.
+      // securityEvent warn. A body that is not a plain
+      // object ('' or null — G111) reaches it as {}.
       const data = response.data;
       const safeData = typeof data === 'object' && data !== null && !Array.isArray(data) ? data : {};
       const safeResponse: AxiosResponse = { ...response, data: safeData };

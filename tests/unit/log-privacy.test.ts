@@ -848,7 +848,8 @@ describe('success-path log privacy', () => {
       expect(noaa[0].metadata?.detail).toBe(CORE_UPSTREAM_TEXT);
       const retry = find('Fire-weather variables rejected by Open-Meteo; retrying current conditions without them');
       expect(retry).toHaveLength(1);
-      expect(String(retry[0].metadata?.reason)).toContain(CORE_UPSTREAM_TEXT);
+      // plan-openmeteo-error-classes T1: the retry line no longer carries a reason (the 400 line above does).
+      expect(retry[0].metadata).not.toHaveProperty('reason');
     });
 
     it('geocoding debug lines carry the query', async () => {
