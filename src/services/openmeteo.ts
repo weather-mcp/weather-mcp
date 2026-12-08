@@ -1064,12 +1064,13 @@ export class OpenMeteoService {
    * @param latitude - Latitude coordinate (-90 to 90)
    * @param longitude - Longitude coordinate (-180 to 180)
    * @param prefs - Unit preferences (default: imperial)
-   * @param includeFireWeather - When true, also request soil moisture and vapour-pressure
-   *   deficit (used to compute the Fosberg Fire Weather Index). Defaults to false so every
-   *   existing caller's request URL is unchanged. If the request 400s with these variables
-   *   attached, the fire variables are treated as best-effort garnish: the request is
-   *   retried once without them (see `fetchCurrentConditions`) rather than failing the
-   *   whole call.
+   * @param includeFireWeather - When true, also request soil moisture in the top two
+   *   layers (0-1 cm and 1-3 cm) and vapour-pressure deficit (dryness context beside the
+   *   Fosberg Fire Weather Index; the 1-3 cm layer only backs the water-cell test).
+   *   Defaults to false so every existing caller's request URL is unchanged. If the
+   *   request 400s with these variables attached, the fire variables are treated as
+   *   best-effort garnish: the request is retried once without them (see
+   *   `fetchCurrentConditions`) rather than failing the whole call.
    * @returns Forecast response populated with current conditions
    */
   async getCurrentConditions(
@@ -1169,9 +1170,10 @@ export class OpenMeteoService {
   /**
    * Build request parameters for current conditions data
    *
-   * @param includeFireWeather - When true, appends soil moisture and vapour-pressure
-   *   deficit to the `current` variable list. These two variables are always returned
-   *   in fixed units (m³/m³ and kPa) — they are not affected by `openMeteoUnitParams`.
+   * @param includeFireWeather - When true, appends soil moisture at 0-1 cm and 1-3 cm and
+   *   vapour-pressure deficit to the `current` variable list. These three variables are
+   *   always returned in fixed units (m³/m³ and kPa) — they are not affected by
+   *   `openMeteoUnitParams`.
    * @private
    */
   private buildCurrentParams(
@@ -1207,7 +1209,11 @@ export class OpenMeteoService {
     ];
 
     if (includeFireWeather) {
-      currentVariables.push('soil_moisture_0_to_1cm', 'vapour_pressure_deficit');
+      currentVariables.push(
+        'soil_moisture_0_to_1cm',
+        'soil_moisture_1_to_3cm',
+        'vapour_pressure_deficit'
+      );
     }
 
     params.current = currentVariables.join(',');

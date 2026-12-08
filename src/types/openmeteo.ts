@@ -261,6 +261,8 @@ export interface OpenMeteoCurrentWeather {
   wind_gusts_10m?: number | null;
   /** Fire-weather input (Fosberg index). Fixed units (m³/m³), only present when requested. */
   soil_moisture_0_to_1cm?: number | null;
+  /** Fire-weather input (water-cell test). Fixed units (m³/m³), only present when requested. */
+  soil_moisture_1_to_3cm?: number | null;
   /** Fire-weather input (Fosberg index). Fixed units (kPa), only present when requested. */
   vapour_pressure_deficit?: number | null;
 }
@@ -287,6 +289,7 @@ export interface OpenMeteoCurrentWeatherUnits {
   wind_direction_10m?: string;
   wind_gusts_10m?: string;
   soil_moisture_0_to_1cm?: string;
+  soil_moisture_1_to_3cm?: string;
   vapour_pressure_deficit?: string;
 }
 
