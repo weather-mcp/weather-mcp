@@ -214,6 +214,50 @@ describe('OpenMeteoService climate trend table on disk', () => {
     });
   });
 
+  describe('a stored table the write guard would not have admitted is a miss (hand-edited file)', () => {
+    it('an incomplete table under the key is not promoted; the fetch replaces it', async () => {
+      const store = new ArchiveTableStore(dir);
+      const incomplete = parseClimateTrendDaily(body({ breakDay: true }), LAST_YEAR);
+      expect(incomplete.incompleteYears.temperature).toEqual([LAST_YEAR]);
+      store.write(CLIMATE_TREND_TABLE_KIND, KEY, incomplete);
+      expect(store.read(CLIMATE_TREND_TABLE_KIND, KEY)).toEqual(incomplete);
+
+      const service = new OpenMeteoService({ archiveTableStore: store });
+      const calls = answerWith(service, body());
+      const table = await service.getClimateTrendTable(LAT, LON, LAST_YEAR);
+      expect(calls).toHaveLength(1);
+      expect(table.incompleteYears.temperature).toEqual([]);
+      expect(info.mock.calls.some((c) => c[0] === 'Climate trend table disk cache hit')).toBe(false);
+      expect(store.read(CLIMATE_TREND_TABLE_KIND, KEY)).toEqual(table);
+    });
+
+    it('a table whose lastYear differs from the request is not promoted', async () => {
+      const store = new ArchiveTableStore(dir);
+      const full = parseClimateTrendDaily(body(), LAST_YEAR);
+      const older = { ...full, lastYear: LAST_YEAR - 1, rows: full.rows.slice(0, -1) };
+      store.write(CLIMATE_TREND_TABLE_KIND, KEY, older);
+      expect(store.read(CLIMATE_TREND_TABLE_KIND, KEY)).toEqual(older);
+
+      const service = new OpenMeteoService({ archiveTableStore: store });
+      const calls = answerWith(service, body());
+      const table = await service.getClimateTrendTable(LAT, LON, LAST_YEAR);
+      expect(calls).toHaveLength(1);
+      expect(table.lastYear).toBe(LAST_YEAR);
+      expect(info.mock.calls.some((c) => c[0] === 'Climate trend table disk cache hit')).toBe(false);
+    });
+  });
+
+  it('a shortened time axis is refused through the service and nothing is written', async () => {
+    const service = makeService();
+    const b = body();
+    const daily = b['daily'] as Record<string, unknown[]>;
+    const cut = (daily['time'] as string[]).indexOf('2001-01-01') + 1;
+    for (const k of ['time', 'temperature_2m_mean', 'precipitation_sum']) daily[k]!.length = cut;
+    answerWith(service, b);
+    await expect(service.getClimateTrendTable(LAT, LON, LAST_YEAR)).rejects.toThrow();
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
   it('a stored complete 1950-2025 entry is about 6 KB, far under the per-entry cap', async () => {
     const service = makeService();
     answerWith(service, body());

@@ -202,24 +202,52 @@ describe('parseClimateTrendDaily', () => {
     expect(() => parseClimateTrendDaily(body, 1981)).toThrow(ClimateTrendShapeError);
   });
 
-  it('a year whose annual sum overflows is incomplete for that variable only, with no NaN in the fit', () => {
+  it('a finite daily value outside the physical bounds refuses the body (no overflow reaches the fit)', () => {
     const body = buildBody(1981);
     const time = body.daily['time'] as string[];
     const precs = body.daily['precipitation_sum'] as number[];
-    time.forEach((d, i) => {
-      if (d.startsWith('1960-')) precs[i] = 1e308;
-    });
-    const table = parseClimateTrendDaily(body, 1981);
-    expect(table.incompleteYears.precipitation).toEqual([1960]);
-    expect(table.incompleteYears.temperature).toEqual([]);
-    expect(table.rows.find((r) => r.year === 1960)).toEqual({ year: 1960, tempMeanC: 10, precipTotalMm: null });
-    const pts = table.rows
-      .filter((r) => r.precipTotalMm !== null)
-      .map((r) => ({ year: r.year, value: r.precipTotalMm as number }));
-    expect(pts).toHaveLength(31);
-    const fit = fitAnnualTrend(pts);
-    expect(JSON.stringify(fit)).not.toContain('NaN');
-    expect(Number.isNaN(fit.slopePerYear)).toBe(false);
+    precs[time.indexOf('1960-06-01')] = 1e155;
+    expect(() => parseClimateTrendDaily(body, 1981)).toThrow(ClimateTrendShapeError);
+  });
+
+  it.each([
+    ['temperature_2m_mean', -100.1],
+    ['temperature_2m_mean', 70.1],
+    ['precipitation_sum', -0.1],
+    ['precipitation_sum', 2000.1],
+  ] as const)('%s = %s is out of range and refuses', (field, value) => {
+    const body = buildBody(1981);
+    (body.daily[field] as number[])[100] = value;
+    expect(() => parseClimateTrendDaily(body, 1981)).toThrow(ClimateTrendShapeError);
+  });
+
+  it('the bounds themselves are accepted', () => {
+    const body = buildBody(1981);
+    (body.daily['temperature_2m_mean'] as number[])[10] = -100;
+    (body.daily['temperature_2m_mean'] as number[])[11] = 70;
+    (body.daily['precipitation_sum'] as number[])[10] = 0;
+    (body.daily['precipitation_sum'] as number[])[11] = 2000;
+    expect(() => parseClimateTrendDaily(body, 1981)).not.toThrow();
+  });
+
+  it('a shortened time axis (a prefix ending 2001-01-01) refuses and never fits', () => {
+    const body = buildBody(2025);
+    const time = body.daily['time'] as string[];
+    const cut = time.indexOf('2001-01-01') + 1;
+    time.length = cut;
+    (body.daily['temperature_2m_mean'] as number[]).length = cut;
+    (body.daily['precipitation_sum'] as number[]).length = cut;
+    expect(() => parseClimateTrendDaily(body, 2025)).toThrow(ClimateTrendShapeError);
+  });
+
+  it('a perfectly linear series has zero lag-1 autocorrelation whatever its offset', () => {
+    for (const offset of [0, 0.1, 1000.1]) {
+      const pts = Array.from({ length: 76 }, (_, i) => ({ year: 1950 + i, value: offset + 0.03 * i }));
+      const fit = fitAnnualTrend(pts);
+      expect(fit.r1).toBe(0);
+      expect(fit.nEff).toBe(76);
+      expect(fit.slopePerYear).toBeCloseTo(0.03, 12);
+    }
   });
 
   it('the day-count cap refuses and is never trimmed (G8)', () => {

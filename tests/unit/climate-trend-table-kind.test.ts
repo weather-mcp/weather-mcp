@@ -45,6 +45,26 @@ describe('CLIMATE_TREND_TABLE_KIND', () => {
 });
 
 describe('isAnnualClimateTable', () => {
+  it.each([
+    ['tempMeanC', 1e155],
+    ['tempMeanC', -100.5],
+    ['tempMeanC', 70.5],
+    ['precipTotalMm', -1],
+    ['precipTotalMm', 2000 * 365 + 1],
+    ['precipTotalMm', 1e155],
+  ] as const)('refuses a finite %s of %s outside the parser bounds (1961, 365 days)', (field, value) => {
+    const table = fixtureTable();
+    (table.rows[11] as unknown as Record<string, number>)[field] = value;
+    expect(isAnnualClimateTable(table)).toBe(false);
+  });
+
+  it('accepts annual values at the bounds (1952 is a leap year: 366 days of the daily maximum)', () => {
+    const table = fixtureTable();
+    table.rows[2] = { year: 1952, tempMeanC: 70, precipTotalMm: 2000 * 366 };
+    table.rows[3] = { year: 1953, tempMeanC: -100, precipTotalMm: 0 };
+    expect(isAnnualClimateTable(table)).toBe(true);
+  });
+
   it('accepts the fixture-derived table', () => {
     expect(isAnnualClimateTable(fixtureTable())).toBe(true);
   });

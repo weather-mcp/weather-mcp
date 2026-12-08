@@ -2491,7 +2491,14 @@ export class OpenMeteoService {
       // finalized TTL is ever written, so its TTL is recomputed the same way here.
       if (this.archiveTableStore) {
         const stored = this.archiveTableStore.read(CLIMATE_TREND_TABLE_KIND, cacheKey);
-        if (stored) {
+        // Only what the write guard admits is promoted: this request's year, every year complete.
+        // Anything else (a hand-edited file) is a miss, and the fetch below replaces it.
+        if (
+          stored &&
+          stored.lastYear === lastYear &&
+          stored.incompleteYears.temperature.length === 0 &&
+          stored.incompleteYears.precipitation.length === 0
+        ) {
           this.cache.set(cacheKey, stored, getHistoricalDataTTL(`${lastYear}-12-31`));
           logger.info('Climate trend table disk cache hit', {
             latitude: roundCoordinate(latitude),

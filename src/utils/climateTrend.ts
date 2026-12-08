@@ -101,6 +101,21 @@ function yearOfValidDate(time: unknown, lastYear: number): number | null {
 }
 
 /**
+ * Physical bounds on one daily value. A finite value outside them is an upstream fault, not weather, and
+ * one such value can overflow the fit's sums into an infinite range (G236), so the body is refused.
+ */
+export const CLIMATE_TREND_DAILY_TEMP_BOUNDS_C = { min: -100, max: 70 } as const;
+export const CLIMATE_TREND_DAILY_PRECIP_MAX_MM = 2000;
+
+function isPhysicalDailyTemperature(c: number): boolean {
+  return c >= CLIMATE_TREND_DAILY_TEMP_BOUNDS_C.min && c <= CLIMATE_TREND_DAILY_TEMP_BOUNDS_C.max;
+}
+
+function isPhysicalDailyPrecipitation(mm: number): boolean {
+  return mm >= 0 && mm <= CLIMATE_TREND_DAILY_PRECIP_MAX_MM;
+}
+
+/**
  * Parse the archive body (daily time, temperature_2m_mean, precipitation_sum) into one annual row per year.
  * An unusable body throws; a year is counted for a variable only when every day has a finite value.
  */
@@ -110,8 +125,13 @@ export function parseClimateTrendDaily(body: unknown, lastYear: number): AnnualC
   if (!isPlainObject(daily)) throw new ClimateTrendShapeError('Climate trend body has no daily block');
   const time = daily['time'];
   if (!Array.isArray(time)) throw new ClimateTrendShapeError('Climate trend body has no time series');
+  // The full 1950-01-01..lastYear-12-31 axis, exactly: a longer one is refused and never trimmed (G8); a
+  // shorter one would be a truncated record, and the archive's lag shows as null values on a full axis.
   if (time.length > expectedDayCount(lastYear)) {
     throw new ClimateTrendShapeError('Climate trend body exceeds the expected length');
+  }
+  if (time.length < expectedDayCount(lastYear)) {
+    throw new ClimateTrendShapeError('Climate trend body is shorter than the expected length');
   }
   const temps = daily['temperature_2m_mean'];
   const precs = daily['precipitation_sum'];
@@ -147,11 +167,17 @@ export function parseClimateTrendDaily(body: unknown, lastYear: number): AnnualC
     validDates++;
     const t: unknown = temps[i];
     if (typeof t === 'number' && Number.isFinite(t)) {
+      if (!isPhysicalDailyTemperature(t)) {
+        throw new ClimateTrendShapeError('Climate trend temperature value is out of range');
+      }
       tempSum.set(year, (tempSum.get(year) ?? 0) + t);
       tempCount.set(year, (tempCount.get(year) ?? 0) + 1);
     }
     const p: unknown = precs[i];
     if (typeof p === 'number' && Number.isFinite(p)) {
+      if (!isPhysicalDailyPrecipitation(p)) {
+        throw new ClimateTrendShapeError('Climate trend precipitation value is out of range');
+      }
       precSum.set(year, (precSum.get(year) ?? 0) + p);
       precCount.set(year, (precCount.get(year) ?? 0) + 1);
     }
@@ -208,7 +234,9 @@ function equalsYearList(list: unknown, expected: readonly number[]): boolean {
 /**
  * True when `value` is an annual table in the exact shape `parseClimateTrendDaily` produces: exactly the
  * three table fields; an integer `lastYear` at least 29 years after 1950; one row per year from 1950 through
- * `lastYear`, in order, each with exactly the three row fields and each value `null` or finite; and
+ * `lastYear`, in order, each with exactly the three row fields and each value `null` or finite and inside
+ * the parser's daily bounds (a temperature mean within them, a precipitation total within 0 to the daily
+ * maximum times the year's days); and
  * `incompleteYears` naming, in ascending order, exactly the years whose value is `null` for that variable.
  * For a table read from outside the process, and checked again before one is written.
  */
@@ -234,6 +262,9 @@ export function isAnnualClimateTable(value: unknown): value is AnnualClimateTabl
     const t = row['tempMeanC'];
     const p = row['precipTotalMm'];
     if (!isNullOrFinite(t) || !isNullOrFinite(p)) return false;
+    // The parser's daily bounds, carried to the annual mean and total.
+    if (t !== null && !isPhysicalDailyTemperature(t)) return false;
+    if (p !== null && !(p >= 0 && p <= CLIMATE_TREND_DAILY_PRECIP_MAX_MM * daysInYear(year))) return false;
     if (t === null) nullTemperature.push(year);
     if (p === null) nullPrecipitation.push(year);
   }
@@ -365,9 +396,14 @@ export function fitAnnualTrend(points: readonly { year: number; value: number }[
     sxy += (p.year - meanYear) * (p.value - mean);
   }
   const slopePerYear = sxx === 0 ? 0 : sxy / sxx;
-  const intercept = mean - slopePerYear * meanYear;
-  const resid = points.map((p) => p.value - (intercept + slopePerYear * p.year));
-  const sse = resid.reduce((s, e) => s + e * e, 0);
+  // Centred form: with year near 2000, `value - (intercept + slope * year)` loses the residual to roundoff.
+  const resid = points.map((p) => p.value - mean - slopePerYear * (p.year - meanYear));
+  // Residuals at roundoff size are a perfect fit, not a signal: below this floor sse counts as 0, so
+  // roundoff can never read as autocorrelation (the floor scales with the values, not their offset).
+  const scale = points.reduce((m, p) => Math.max(m, Math.abs(p.value)), 0);
+  const roundoff = 64 * Number.EPSILON * scale;
+  const rawSse = resid.reduce((s, e) => s + e * e, 0);
+  const sse = rawSse <= n * roundoff * roundoff ? 0 : rawSse;
 
   let cross = 0;
   const byYear = new Map<number, number>();
@@ -384,7 +420,9 @@ export function fitAnnualTrend(points: readonly { year: number; value: number }[
   if (nEff >= CLIMATE_TREND_MIN_EFFECTIVE_N && sxx > 0) {
     const se = Math.sqrt(sse / (nEff - 2) / sxx);
     const t = studentTQuantile(1 - (1 - CLIMATE_TREND_INTERVAL) / 2, nEff - 2);
-    range = { low: slopePerYear - t * se, high: slopePerYear + t * se };
+    const low = slopePerYear - t * se;
+    const high = slopePerYear + t * se;
+    if (Number.isFinite(low) && Number.isFinite(high)) range = { low, high };
   }
   return { n, slopePerYear, mean, r1, nEff, range };
 }
