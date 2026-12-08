@@ -307,6 +307,8 @@ describe('the ACIS step under the tool budget', () => {
       (CacheConfig as { enabled: boolean }).enabled = true;
       mockPost.mockReset();
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      // The records station below ends 2026-12-03: pin the clock so it stays open (G67).
+      vi.setSystemTime(new Date('2026-12-05T12:00:00Z'));
     });
     afterEach(() => {
       (CacheConfig as { enabled: boolean }).enabled = savedEnabled;
@@ -357,7 +359,8 @@ describe('the ACIS step under the tool budget', () => {
       expect(omRemaining).toBeGreaterThan(MIN_RETRY_ATTEMPT_MS);
       expect(findRecords).toHaveBeenCalledTimes(1);
       expect(text).toBe(
-        `${OM_SECTION}\n**Records for Dec 4:** High 75°F (1939) · Low -10°F (1972) — records since 1893\n` +
+        `${OM_SECTION}\n**Records for Dec 4:** High 75°F (1939) · Low -10°F (1972) — records since 1893\n\n` +
+        '**Records station:** BOULDER\n\n' +
         'Records: NOAA Regional Climate Centers (ACIS)\n'
       );
       expect(messages('warn')).toContain('ACIS climate normals failed, falling back to Open-Meteo');
@@ -382,7 +385,8 @@ describe('the ACIS step under the tool budget', () => {
       ]
     };
     const RECORDS_TEXT =
-      '\n**Records for Dec 4:** High 75°F (1939) · Low -10°F (1972) — records since 1893\n' +
+      '\n**Records for Dec 4:** High 75°F (1939) · Low -10°F (1972) — records since 1893\n\n' +
+      '**Records station:** BOULDER — 1.6 mi away\n\n' +
       'Records: NOAA Regional Climate Centers (ACIS)\n';
 
     interface Sent { kind: string; at: number; remaining: number | undefined; config: unknown }

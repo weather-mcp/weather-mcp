@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Mock the axios instance used by AcisService so no real network calls are made.
 const { mockPost, mockUse } = vi.hoisted(() => ({
@@ -395,6 +395,13 @@ describe('getRecordsLine', () => {
   beforeEach(() => {
     mockPost.mockReset();
     mockUse.mockClear();
+    // SEATTLE_STATION's data ends 2026-08-01; the clock is pinned so the open/closed period rule
+    // reads it as open whatever year the suite runs in (G67).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-12T18:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('should return the records line and attribution for a normal day', async () => {
@@ -404,7 +411,8 @@ describe('getRecordsLine', () => {
     const line = await getRecordsLine(service, 47.6062, -122.3321, 8, 12);
 
     expect(line).toBe(
-      '**Records for Aug 12:** High 96°F (1977) · Low 49°F (1953) — records since 1945\n' +
+      '**Records for Aug 12:** High 96°F (1977) · Low 49°F (1953) — records since 1945\n\n' +
+      '**Records station:** SEATTLE TACOMA AIRPORT, WA US — 10.8 mi away\n\n' +
       'Records: NOAA Regional Climate Centers (ACIS)'
     );
   });

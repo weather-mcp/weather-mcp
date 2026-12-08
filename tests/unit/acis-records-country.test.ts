@@ -9,7 +9,7 @@
  * really the no-country path.
  */
 import { readFileSync } from 'node:fs';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Mock the axios instance AcisService posts through (G70: the seam findRecordsStation uses).
 const { mockPost, mockUse } = vi.hoisted(() => ({
@@ -298,6 +298,13 @@ describe('getRecordsLine — country code reaches the station pick', () => {
     mockPost.mockReset();
     mockUse.mockClear();
     stubAcis(DETROIT_META, []);
+    // The fixture's DETROIT CITY AP ends 2026-12-05 and WINDSOR RIVERSIDE 2024-04-27; the clock is
+    // pinned so the open/closed period rule reads them the same in every year (G67).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T12:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("'us' at Detroit renders from DETROIT CITY AP (records since 1934)", async () => {
@@ -315,7 +322,7 @@ describe('getRecordsLine — country code reaches the station pick', () => {
     expect(stnData).toHaveLength(1);
   });
 
-  it('no country at Detroit renders from the Windsor station (records since 1866)', async () => {
+  it('no country at Detroit renders from the closed Windsor station (records 1866–2024)', async () => {
     const line = await getRecordsLine(
       new AcisService(),
       DETROIT.lat,
@@ -325,6 +332,7 @@ describe('getRecordsLine — country code reaches the station pick', () => {
       IMPERIAL_PREFERENCES,
       undefined
     );
-    expect(line).toContain('— records since 1866');
+    expect(line).toContain('— records 1866\u20132024');
+    expect(line).toContain('**Records station:** WINDSOR RIVERSIDE — ');
   });
 });

@@ -337,7 +337,7 @@ describe.each(SITES)('%s', (_name, run) => {
     // answer with its climate block removed, not an empty or truncated body.
     const withRecords = await run({ normals: OVERFLOW, acisWorks: true });
     const h = headingIndex(withRecords);
-    const block = withRecords.slice(h - 1).match(/^\n## 📊 Climate Context\n\n[^\n]*\n[^\n]*\n/);
+    const block = withRecords.slice(h - 1).match(/^\n## 📊 Climate Context\n\n[^\n]*\n\n[^\n]*\n\n[^\n]*\n/);
     expect(block).not.toBeNull();
     expect(text).toBe(withRecords.slice(0, h - 1) + withRecords.slice(h - 1 + (block?.[0].length ?? 0)));
     expect(text.length).toBeGreaterThan(100);

@@ -180,6 +180,7 @@ describe('getRecordsLine over bad nested slots', () => {
 
   afterEach(() => {
     warn.mockRestore();
+    vi.useRealTimers();
   });
 
   function loggedErrors(): string[] {
@@ -209,6 +210,9 @@ describe('getRecordsLine over bad nested slots', () => {
   });
 
   it('renders the surviving side when only one side of the day is bad', async () => {
+    // GOOD_STATION ends 2026-08-01: pin the clock so the period clause stays "since" (G67).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-12T18:00:00Z'));
     answer([GOOD_STATION], [
       smryTable({ [AUG_12_INDEX]: { value: '96' } }),
       smryTable({ [AUG_12_INDEX]: ['49', '1953-08-12'] })

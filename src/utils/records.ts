@@ -13,8 +13,10 @@
 
 import { AcisService, dayOfYearIndex } from '../services/acis.js';
 import { UnitPreferences, IMPERIAL_PREFERENCES } from '../config/units.js';
-import { temperatureLabel } from './unitFormat.js';
+import { temperatureLabel, formatDistanceFromKm } from './unitFormat.js';
 import { finiteOrNull } from './finiteSample.js';
+import { calculateDistance } from './distance.js';
+import { singleLineText } from './upstreamText.js';
 import { logger, redactCoordinatesForLogging } from './logger.js';
 
 /** Attribution line rendered immediately after the records line. */
@@ -40,8 +42,50 @@ function fahrenheitToPref(fahrenheit: number, prefs: UnitPreferences): number | 
 }
 
 /**
- * Build the "**Records for <Month Day>:** ..." line plus its attribution
- * line for a US location and calendar date, or `undefined` if records are
+ * The period clause of the records line. A station whose last year of data is before the previous
+ * UTC year is closed and renders its range (`records 1840–2003`, en dash U+2013); any other station,
+ * or one with no known end year, renders `records since <start>`. The previous year counts as open
+ * so the 30-day station cache cannot make an active station look closed in January (plan A4).
+ *
+ * @param startYear - First year of the station's period of record.
+ * @param endYear - Last year of the station's period of record, or undefined when unknown.
+ * @param currentUtcYear - The current UTC year, read once by the caller.
+ */
+export function formatRecordsPeriod(
+  startYear: number,
+  endYear: number | undefined,
+  currentUtcYear: number
+): string {
+  if (endYear !== undefined && endYear < currentUtcYear - 1) {
+    return `records ${startYear}\u2013${endYear}`;
+  }
+  return `records since ${startYear}`;
+}
+
+/**
+ * The `**Records station:**` line: the station's name through `singleLineText` (G203), and its
+ * distance from the caller's point when that distance is finite (plan A2).
+ *
+ * @param name - The station name as ACIS published it.
+ * @param distanceKm - Distance from the caller's point in km, or undefined when the station has no coordinates.
+ * @param prefs - Unit preferences for the distance.
+ */
+export function formatRecordsStationLine(
+  name: unknown,
+  distanceKm: number | undefined,
+  prefs: UnitPreferences
+): string {
+  const label = singleLineText(name) ?? 'unnamed station';
+  const distance =
+    distanceKm !== undefined && Number.isFinite(distanceKm)
+      ? ` — ${formatDistanceFromKm(distanceKm, prefs)} away`
+      : '';
+  return `**Records station:** ${label}${distance}`;
+}
+
+/**
+ * Build the "**Records for <Month Day>:** ..." line, the `**Records station:**`
+ * line and the attribution line for a US location and calendar date, or `undefined` if records are
  * unavailable for any reason.
  *
  * @param acisService - The ACIS client.
@@ -52,7 +96,7 @@ function fahrenheitToPref(fahrenheit: number, prefs: UnitPreferences): number | 
  * @param day - Day of month (1-31).
  * @param prefs - Unit preferences for temperature display (defaults to imperial).
  * @param countryCode - The resolved country code, or undefined for raw coordinates (today's pick).
- * @returns The formatted records + attribution lines, or `undefined` on failure.
+ * @returns The formatted records, station and attribution lines, or `undefined` on failure.
  */
 export async function getRecordsLine(
   acisService: AcisService,
@@ -104,11 +148,18 @@ export async function getRecordsLine(
       return undefined;
     }
 
+    const currentUtcYear = new Date().getUTCFullYear();
     const dateLabel = `${MONTH_NAMES[month - 1]} ${day}`;
-    const recordsLine =
-      `**Records for ${dateLabel}:** ${parts.join(' · ')} — records since ${records.porStartYear}`;
+    const period = formatRecordsPeriod(records.porStartYear, station.porEndYear, currentUtcYear);
+    const recordsLine = `**Records for ${dateLabel}:** ${parts.join(' · ')} — ${period}`;
+    const distanceKm =
+      station.latitude !== undefined && station.longitude !== undefined
+        ? calculateDistance(latitude, longitude, station.latitude, station.longitude)
+        : undefined;
+    const stationLine = formatRecordsStationLine(station.name, distanceKm, prefs);
 
-    return `${recordsLine}\n${RECORDS_ATTRIBUTION}`;
+    // Blank lines between the three, so a Markdown client renders each as its own paragraph (G233).
+    return `${recordsLine}\n\n${stationLine}\n\n${RECORDS_ATTRIBUTION}`;
   } catch (error) {
     logger.warn('Failed to fetch US temperature records; omitting records line', {
       ...redacted,
