@@ -506,3 +506,134 @@ describe('GeoMetService paging', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// codex-C1 (diff review): completeness counts DISTINCT features by GeoJSON `id`; offsets count raw
+// rows. codex-C3: a non-string `status_en` is "not ended", never a throw, fresh or from cache.
+// ---------------------------------------------------------------------------
+
+describe('GeoMetService paging — repeated rows and nested status types', () => {
+  const originalEnabled = CacheConfig.enabled;
+
+  beforeEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = true;
+    mockGet.mockReset();
+    vi.spyOn(logger, 'info').mockImplementation(() => {});
+    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    vi.spyOn(logger, 'debug').mockImplementation(() => {});
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = originalEnabled;
+    vi.restoreAllMocks();
+  });
+
+  function offsetsRequested(): Array<unknown> {
+    return mockGet.mock.calls.map((_, i) => paramsOf(i).offset);
+  }
+
+  it('[A ended],[A ended],[B active]: the repeat never completes the read; page 3 at offset 2 reads B; fresh and hit', async () => {
+    servePages({
+      0: { features: [feature('A', { status_en: 'ended' })], numberMatched: 2, links: NEXT },
+      1: { features: [feature('A', { status_en: 'ended' })], numberMatched: 2 },
+      2: { features: [feature('B')], numberMatched: 2 }
+    });
+    const service = new GeoMetService();
+    const first = await service.getAlerts(LAT, LON);
+    const hit = await service.getAlerts(LAT, LON);
+
+    expect(offsetsRequested()).toEqual([undefined, 1, 2]);
+    for (const list of [first, hit]) {
+      expect(ids(list)).toEqual(['B']);
+      expect(Object.hasOwn(list, 'incomplete')).toBe(false);
+    }
+  });
+
+  it('[A ended],[A ended],[]: distinct 1 < matched 2 stays incomplete {matched 2, read 1}; fresh and hit', async () => {
+    servePages({
+      0: { features: [feature('A', { status_en: 'ended' })], numberMatched: 2, links: NEXT },
+      1: { features: [feature('A', { status_en: 'ended' })], numberMatched: 2 },
+      2: { features: [], numberMatched: 2 }
+    });
+    const service = new GeoMetService();
+    const first = await service.getAlerts(LAT, LON);
+    const hit = await service.getAlerts(LAT, LON);
+
+    expect(offsetsRequested()).toEqual([undefined, 1, 2]);
+    for (const list of [first, hit]) {
+      expect(list).toHaveLength(0);
+      expect(list.incomplete).toStrictEqual({ matched: 2, read: 1 });
+    }
+  });
+
+  it('[A],[A],[B] all active: A is returned once (first wins), the read completes; fresh and hit', async () => {
+    servePages({
+      0: { features: [feature('A', { alert_name_en: 'first A' })], numberMatched: 2, links: NEXT },
+      1: { features: [feature('A', { alert_name_en: 'second A' })], numberMatched: 2 },
+      2: { features: [feature('B')], numberMatched: 2 }
+    });
+    const service = new GeoMetService();
+    const first = await service.getAlerts(LAT, LON);
+    const hit = await service.getAlerts(LAT, LON);
+
+    expect(mockGet).toHaveBeenCalledTimes(3);
+    for (const list of [first, hit]) {
+      expect(ids(list)).toEqual(['A', 'B']);
+      expect(list[0].properties.alert_name_en).toBe('first A');
+      expect(Object.hasOwn(list, 'incomplete')).toBe(false);
+    }
+  });
+
+  it('a shared properties.feature_id with distinct ids is two alerts (feature_id names the area, not the alert)', async () => {
+    servePages({
+      0: {
+        features: [
+          { ...feature('alert-1', { feature_id: 'fea1-893' }) },
+          { ...feature('alert-2', { feature_id: 'fea1-893', alert_name_en: 'snowfall warning' }) }
+        ],
+        numberMatched: 2
+      }
+    });
+    const list = await new GeoMetService().getAlerts(LAT, LON);
+
+    expect(list.map(f => f.id)).toEqual(['alert-1', 'alert-2']);
+    expect(Object.hasOwn(list, 'incomplete')).toBe(false);
+  });
+
+  it('features with no id count as distinct by position: [x],[x] with numberMatched 2 completes with both', async () => {
+    const noId = (): GeoMetAlertFeature => {
+      const f = feature('x');
+      delete f.id;
+      return f;
+    };
+    servePages({
+      0: { features: [noId()], numberMatched: 2, links: NEXT },
+      1: { features: [noId()], numberMatched: 2 }
+    });
+    const list = await new GeoMetService().getAlerts(LAT, LON);
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(list).toHaveLength(2);
+    expect(Object.hasOwn(list, 'incomplete')).toBe(false);
+  });
+
+  it('page 2 with status_en 7: no throw, the feature is kept as not ended, and the cache hit still answers', async () => {
+    servePages({
+      0: { features: [feature('A', { status_en: 'ended' })], numberMatched: 2, links: NEXT },
+      1: {
+        features: [{ ...feature('B'), properties: { ...feature('B').properties, status_en: 7 as unknown as string } }],
+        numberMatched: 2
+      }
+    });
+    const service = new GeoMetService();
+    const first = await service.getAlerts(LAT, LON);
+    const hit = await service.getAlerts(LAT, LON);
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    for (const list of [first, hit]) {
+      expect(ids(list)).toEqual(['B']);
+      expect(Object.hasOwn(list, 'incomplete')).toBe(false);
+    }
+  });
+});

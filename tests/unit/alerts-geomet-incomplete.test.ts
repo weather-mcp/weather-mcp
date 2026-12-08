@@ -370,3 +370,63 @@ describe('get_weather_summary at a Canadian point', () => {
     expect(section).not.toContain(ALL_CLEAR_LINE);
   });
 });
+
+// ---------------------------------------------------------------------------
+// codex-C1 (diff review): a repeated row on a later page never earns the ✅ and never renders twice.
+// ---------------------------------------------------------------------------
+
+describe('get_alerts over overlapping GeoMet pages (real GeoMetService)', () => {
+  beforeEach(() => {
+    mockGet.mockReset();
+    vi.spyOn(logger, 'info').mockImplementation(() => {});
+    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    vi.spyOn(logger, 'debug').mockImplementation(() => {});
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('[A ended],[A ended],[]: no ✅ — the ℹ️ pair names 2 listed and 1 read; first fetch and hit', async () => {
+    servePages({
+      0: { features: [feature('A', { status_en: 'ended' })], numberMatched: 2, links: [{ rel: 'next' }] },
+      1: { features: [feature('A', { status_en: 'ended' })], numberMatched: 2 },
+      2: { features: [], numberMatched: 2 }
+    });
+    const service = new GeoMetService();
+    const expected =
+      HEAD +
+      INFO_LINE +
+      '*GeoMet lists 2 alerts for this area and only 1 could be read, so an alert in force may be among the rest — this is not an all-clear.*\n\n' +
+      FOOTER;
+
+    const first = await render(service, 'standard');
+    const hit = await render(service, 'standard');
+
+    expect(mockGet).toHaveBeenCalledTimes(3);
+    expect(first).toBe(expected);
+    expect(hit).toBe(expected);
+  });
+
+  it('[A],[A],[B ended] with A active: A renders once, no note, no ✅; first fetch and hit', async () => {
+    servePages({
+      0: { features: [feature('A')], numberMatched: 2, links: [{ rel: 'next' }] },
+      1: { features: [feature('A')], numberMatched: 2 },
+      2: { features: [feature('B', { status_en: 'ended' })], numberMatched: 2 }
+    });
+    const service = new GeoMetService();
+
+    const first = await render(service, 'standard');
+    const hit = await render(service, 'standard');
+
+    expect(mockGet).toHaveBeenCalledTimes(3);
+    for (const text of [first, hit]) {
+      expect(afterFoundLine(text).startsWith(NEXT_BY_DETAIL.standard)).toBe(true);
+      expect(text.split('🔶 **heat warning** (warning)\n')).toHaveLength(2);
+      expect(text).not.toContain('*Note: GeoMet');
+      expect(text).not.toContain(ALL_CLEAR_LINE);
+    }
+    expect(hit).toBe(first);
+  });
+});

@@ -90,8 +90,8 @@ export interface GeoMetFeatureCollection {
 /**
  * Set on a `getAlerts` answer whose read stopped short of the whole collection
  * (a `next` link or a larger `numberMatched` was still outstanding). `read` is
- * the raw feature count across every page read, before the ended / expiry
- * filter. `matched` is the largest valid `numberMatched` seen on any page, and
+ * the distinct feature count (by GeoJSON `id` and `feature_id`) across every page read, before
+ * the ended / expiry filter. `matched` is the largest valid `numberMatched` seen on any page, and
  * is present only when it is greater than `read`.
  */
 export interface GeoMetIncompleteRead {

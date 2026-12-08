@@ -14,11 +14,12 @@
  *
  * Completeness: a page is the end of the read only when it carries no `next`
  * link **and** the largest valid `numberMatched` seen on any page is absent or
- * not greater than the raw features read so far; either signal alone marks the
+ * not greater than the distinct features read so far (by GeoJSON `id` and
+ * `feature_id`; a repeated row never counts); either signal alone marks the
  * read incomplete. While incomplete, the next page is requested with the same
- * `bbox` and `offset` = raw features read so far — computed here, never taken
- * from the upstream `next` href — up to `GEOMET_MAX_PAGES` pages, stopping
- * early on a page that adds no features. A read that stops short returns its
+ * `bbox` and `offset` = raw rows read so far, repeats included — computed here,
+ * never taken from the upstream `next` href — up to `GEOMET_MAX_PAGES` pages,
+ * stopping early on a page that adds no features. A read that stops short returns its
  * alerts with an `incomplete` marker and is cached as incomplete, never as
  * complete. Every page passes the same shape check; a failed or wrong-shaped
  * page fails the call and caches nothing.
@@ -142,7 +143,7 @@ interface GeoMetPage {
   next: boolean;
 }
 
-/** The cached value: the raw, unfiltered features of the whole read and its marker when it stopped short (G6). */
+/** The cached value: the distinct, unfiltered (ended / expiry) features of the whole read and its marker when it stopped short (G6). */
 interface GeoMetCachedRead {
   features: GeoMetAlertFeature[];
   incomplete?: GeoMetIncompleteRead;
@@ -151,6 +152,26 @@ interface GeoMetCachedRead {
 /** Attach a copy of the marker to a filtered list; a complete read stays a plain array. */
 function toAlertList(filtered: GeoMetAlertFeature[], incomplete: GeoMetIncompleteRead | undefined): GeoMetAlertList {
   return incomplete ? Object.assign(filtered, { incomplete: { ...incomplete } }) : filtered;
+}
+
+/**
+ * A feature's identity across pages: its GeoJSON `id` (a non-empty string or a finite number)
+ * together with `properties.feature_id` when that is a string. Two rows are the same feature only
+ * when both agree. `feature_id` alone is never an identity: it names the warning *area*, and live
+ * (2026-12-08) two different alerts in force on one area share it (`fea1-893`: a blowing snow
+ * advisory and a snowfall warning), so keying on it would drop a real alert. Live, `id` already
+ * ends in the `feature_id`, so the pair adds no dedupe live; it only keeps two rows that share an
+ * `id` but name different areas apart. A feature with no usable `id` has no identity and counts as
+ * distinct by position.
+ */
+function featureIdentity(feature: GeoMetAlertFeature): string | undefined {
+  const id: unknown = feature.id;
+  const usableId = (typeof id === 'string' && id !== '') || (typeof id === 'number' && Number.isFinite(id));
+  if (!usableId) {
+    return undefined;
+  }
+  const featureId: unknown = feature.properties.feature_id;
+  return JSON.stringify([typeof id, id, typeof featureId === 'string' ? featureId : null]);
 }
 
 /** Build a GeoMet `bbox` string ("minLon,minLat,maxLon,maxLat") around a coordinate. */
@@ -166,8 +187,9 @@ function buildBbox(latitude: number, longitude: number, halfExtent: number): str
  * True if a feature's `status_en` means the alert record has ended
  * (case-insensitive; observed value is `"ended"`).
  */
-function isEndedStatus(statusEn: string | undefined): boolean {
-  if (!statusEn) {
+function isEndedStatus(statusEn: unknown): boolean {
+  // A non-string arrives in a 200 body the shape check passed (G197): it is "not ended", never a throw.
+  if (typeof statusEn !== 'string' || statusEn === '') {
     return false;
   }
   return ENDED_STATUS_VALUES.has(statusEn.trim().toLowerCase());
@@ -253,11 +275,17 @@ export class GeoMetService {
    * fresh fetch and to a cache hit, since raw (unfiltered) results are what
    * gets cached.
    *
-   * The read pages until it is complete (no `next` link, and no valid `numberMatched` above the raw
-   * features read), up to `GEOMET_MAX_PAGES`, with `offset` computed from the features read — never
-   * the upstream `next` href. A read that stops short (page cap, or a page that adds no features)
-   * returns its alerts with `incomplete` attached and is cached as incomplete; a cache hit re-attaches
-   * it. A complete read returns a plain array.
+   * The read pages until it is complete (no `next` link, and no valid `numberMatched` above the
+   * distinct features read), up to `GEOMET_MAX_PAGES`, with `offset` computed from the raw rows
+   * read — never the upstream `next` href. A row whose `id` and `feature_id` were already read
+   * together is dropped (first wins), so it renders once and never stands in for an unread feature.
+   * A read that stops short (page cap, or a page that adds no features) returns its alerts with
+   * `incomplete` attached and is cached as incomplete; a cache hit re-attaches it. A complete read
+   * returns a plain array.
+   *
+   * The deduped set is what is cached: the dedupe depends on the read alone, not on the clock, so
+   * unlike the ended / expiry filter (G6) it gives the same answer at every later read, and the
+   * cached marker's `read` matches the cached list.
    */
   async getAlerts(latitude: number, longitude: number): Promise<GeoMetAlertList> {
     const redacted = redactCoordinatesForLogging(latitude, longitude);
@@ -278,16 +306,28 @@ export class GeoMetService {
 
     const bbox = buildBbox(latitude, longitude, BBOX_HALF_EXTENT);
     // Loop state is local to this call: no shared guard flag (G20).
+    // Distinct features, first occurrence wins; `rawRows` counts every row and drives the offset.
     const features: GeoMetAlertFeature[] = [];
+    const seen = new Set<string>();
+    let rawRows = 0;
     let largestMatched: number | undefined;
     let lastMatched: number | undefined;
     let pages = 0;
     let complete = false;
     for (;;) {
       // The first page sends no offset, so its URL is unchanged; a later page's offset is the raw count read.
-      const page = await this.readPage(bbox, redacted, pages === 0 ? undefined : features.length);
+      const page = await this.readPage(bbox, redacted, pages === 0 ? undefined : rawRows);
       pages += 1;
+      rawRows += page.features.length;
       for (const feature of page.features) {
+        const identity = featureIdentity(feature);
+        if (identity !== undefined) {
+          if (seen.has(identity)) {
+            // A repeated row (overlapping pages) never counts toward `numberMatched` (G238).
+            continue;
+          }
+          seen.add(identity);
+        }
         features.push(feature);
       }
       lastMatched = page.numberMatched;
