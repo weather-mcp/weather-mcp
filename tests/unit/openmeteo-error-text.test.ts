@@ -85,7 +85,9 @@ describe('Open-Meteo error text is fixed', () => {
 
     it('logs the reason under LOG_PII', async () => {
       vi.stubEnv('LOG_PII', 'true');
-      await drive(make, { status: 400, data: { error: true, reason: SENTINEL } });
+      const { error } = await drive(make, { status: 400, data: { error: true, reason: SENTINEL } });
+      expect((error as Error).message).toBe(FIXED_400);
+      expect(formatErrorForUser(error as Error)).not.toContain(SENTINEL);
       const call = warn.mock.calls.find((c) => c[0] === 'Invalid request parameters');
       expect((call?.[1] as { reason?: string }).reason).toBe(SENTINEL);
     });
@@ -120,7 +122,9 @@ describe('Open-Meteo error text is fixed', () => {
 
     it('418 under LOG_PII logs the reason', async () => {
       vi.stubEnv('LOG_PII', 'true');
-      await drive(make, { status: 418, data: { error: true, reason: SENTINEL } });
+      const { error } = await drive(make, { status: 418, data: { error: true, reason: SENTINEL } });
+      expect((error as ApiError).userMessage).toBe('Request failed');
+      expect(formatErrorForUser(error as Error)).not.toContain(SENTINEL);
       expect(warn.mock.calls).toHaveLength(1);
       expect(warn.mock.calls[0]).toEqual(['Open-Meteo API error', { service: 'OpenMeteo', status: 418, reason: SENTINEL }]);
     });
