@@ -126,6 +126,62 @@ describe('AcisService', () => {
       expect(station.porStartYear).toBe(1945);
     });
 
+    it('should carry the latest end year across range pairs and the station coordinates', async () => {
+      const station = {
+        name: 'MIXED END',
+        sids: ['MIX 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [
+          ['1950-01-01', '2003-05-01'],
+          ['1948-01-01', '2011-02-01']
+        ] as [string, string][]
+      };
+      setupHappyPath({ stations: [station] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.porStartYear).toBe(1948);
+      expect(found.porEndYear).toBe(2011);
+      expect(found.latitude).toBe(47.6);
+      expect(found.longitude).toBe(-122.3);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['non-array', 'x'],
+      ['non-finite', [Number.NaN, 47.6]],
+      ['one coordinate non-number', [-122.3, null]]
+    ])('should carry no coordinates when ll is %s', async (_label, ll) => {
+      const station = {
+        name: 'NO LL',
+        sids: ['NOLL 2'],
+        ll,
+        valid_daterange: [['1950-01-01', '2020-01-01']]
+      };
+      setupHappyPath({ stations: [station] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.porEndYear).toBe(2020);
+      expect(found).not.toHaveProperty('latitude');
+      expect(found).not.toHaveProperty('longitude');
+    });
+
+    it('should still pick a long closed station over a shorter current one', async () => {
+      const closed = {
+        name: 'CLOSED',
+        sids: ['CLOSED 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [['1900-01-01', '2003-12-31']]
+      };
+      const current = {
+        name: 'CURRENT',
+        sids: ['CUR 2'],
+        ll: [-122.3, 47.6] as [number, number],
+        valid_daterange: [['1990-01-01', '2026-08-01']]
+      };
+      setupHappyPath({ stations: [current, closed] });
+      const found = await new AcisService().findRecordsStation(47.6062, -122.3321);
+      expect(found.name).toBe('CLOSED');
+      expect(found.porEndYear).toBe(2003);
+    });
+
     it('should prefer a threaded ("thr") station id when picking the query id', async () => {
       setupHappyPath();
       const service = new AcisService();

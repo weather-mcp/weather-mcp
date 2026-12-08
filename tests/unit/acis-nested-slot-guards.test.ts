@@ -90,13 +90,13 @@ describe('ACIS StnMeta guards', () => {
   ])('skips a bad station (%s) and selects the good neighbour', async (_label, bad) => {
     answer([...bad, GOOD_STATION]);
     const station = await new AcisService().findRecordsStation(40.1, -100.1);
-    expect(station).toEqual({ id: 'GOOD 6', name: 'GOOD STATION', porStartYear: 1990 });
+    expect(station).toEqual({ id: 'GOOD 6', name: 'GOOD STATION', porStartYear: 1990, porEndYear: 2026 });
   });
 
   it('keeps non-string sids out and falls back to "" for a non-string name', async () => {
     answer([{ name: 42, sids: [7, null, 'KEEP 1'], valid_daterange: GOOD_STATION.valid_daterange }]);
     const station = await new AcisService().findRecordsStation(40.1, -100.1);
-    expect(station).toEqual({ id: 'KEEP 1', name: '', porStartYear: 1990 });
+    expect(station).toEqual({ id: 'KEEP 1', name: '', porStartYear: 1990, porEndYear: 2026 });
   });
 
   it('never dates a station from an epoch built out of a null range start', async () => {

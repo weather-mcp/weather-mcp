@@ -278,6 +278,7 @@ export class AcisService {
           ...redacted,
           station: best.id,
           porStartYear: best.porStartYear,
+          porEndYear: best.porEndYear,
           ...(cls === undefined ? {} : { countryClass: cls })
         });
 
@@ -714,7 +715,7 @@ function readSids(raw: unknown): string[] {
  */
 function computePeriodOfRecord(
   ranges: unknown
-): { startYear: number; lengthDays: number } | null {
+): { startYear: number; endYear: number; lengthDays: number } | null {
   if (!Array.isArray(ranges) || ranges.length === 0) {
     return null;
   }
@@ -748,7 +749,19 @@ function computePeriodOfRecord(
   }
 
   const lengthDays = (maxEnd.getTime() - minStart.getTime()) / (24 * 60 * 60 * 1000);
-  return { startYear: minStart.getUTCFullYear(), lengthDays };
+  return { startYear: minStart.getUTCFullYear(), endYear: maxEnd.getUTCFullYear(), lengthDays };
+}
+
+/** `ll` is `[lon, lat]`; both coordinates are copied only when both are finite numbers. */
+function readStationCoordinates(ll: unknown): { latitude?: number; longitude?: number } {
+  if (!Array.isArray(ll)) {
+    return {};
+  }
+  const [lon, lat]: unknown[] = ll;
+  if (typeof lon === 'number' && typeof lat === 'number' && Number.isFinite(lon) && Number.isFinite(lat)) {
+    return { latitude: lat, longitude: lon };
+  }
+  return {};
 }
 
 /**
@@ -763,6 +776,9 @@ function selectBestStation(stations: unknown[]): AcisStation | null {
     id: string;
     name: string;
     porStartYear: number;
+    porEndYear: number;
+    latitude?: number;
+    longitude?: number;
     porLengthDays: number;
     threaded: boolean;
   }
@@ -782,6 +798,8 @@ function selectBestStation(stations: unknown[]): AcisStation | null {
       id,
       name: typeof station.name === 'string' ? station.name : '',
       porStartYear: record.startYear,
+      porEndYear: record.endYear,
+      ...readStationCoordinates(station.ll),
       porLengthDays: record.lengthDays,
       threaded: sids.some(isThreadedSid)
     });
@@ -799,7 +817,15 @@ function selectBestStation(stations: unknown[]): AcisStation | null {
   });
 
   const best = candidates[0];
-  return { id: best.id, name: best.name, porStartYear: best.porStartYear };
+  return {
+    id: best.id,
+    name: best.name,
+    porStartYear: best.porStartYear,
+    porEndYear: best.porEndYear,
+    ...(best.latitude === undefined || best.longitude === undefined
+      ? {}
+      : { latitude: best.latitude, longitude: best.longitude })
+  };
 }
 
 /**
