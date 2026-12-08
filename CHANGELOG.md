@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The climate-context lines name their stations.** With `include_normals` on `get_forecast` or `get_current_conditions`, the normals from NCEI's own service (`NCEI_API_TOKEN`) now carry a `**Normals station:**` line with the station's name, distance and elevation, as the keyless RCC ACIS normals already did. The record high and low now carry a `**Records station:**` line with the station's name and its distance from your point. Before, neither said which station the numbers came from.
+- **A records station that stopped reporting shows its last year.** The records come from the nearby station with the longest record, and that station may have closed. The records line now reads `records 1840–2003` for such a station, in place of `records since 1840`. Toronto's records station, `TORONTO ON`, has no data after 2003, so a record set since then cannot appear there; the line now says so. A station with data in the current or previous year still reads `records since <year>`. The choice of station is unchanged.
+
+### Fixed
+
+- **Normals from NCEI's own service now say 1981-2010.** With an `NCEI_API_TOKEN`, US normals come from NCEI's CDO dataset `NORMAL_DLY`, which holds the 1981-2010 normals. The answer said "Climate normals based on 1991-2020 data". For Boulder, CO on 07-15 the server's values were 88.2 °F and 57.6 °F, the same as NCEI's 1981-2010 file; the 1991-2020 normals are 88.4 °F and 57.3 °F. The answer now says `*Climate normals based on 1981-2010 data*` and `*Source: NCEI 1981-2010 station normals*`. The values are unchanged. The keyless RCC ACIS and Open-Meteo normals are the 1991-2020 period and still say so.
+
 ## [1.74.0] - 2026-12-07
 
 "Has it got warmer here since 1950?" had no direct answer here. The server could fetch any past day, but it did not turn 76 years of them into a trend or say how sure that trend is. The new `get_climate_trend` tool does, for any point on Earth.
