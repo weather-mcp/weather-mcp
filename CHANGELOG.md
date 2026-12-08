@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_alerts`: a cancellation or update from one issuer no longer hides a warning from another issuer that uses the same identifier.** This applies to the MeteoAlarm feeds in Europe and to the national alert feeds (India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia, New Zealand). A CAP reference names one message by sender, identifier and sent time, and the tool now matches it that way. An update that keeps its own identifier no longer hides itself. A reference with only an identifier, or only a sender and identifier, retires a warning only when exactly one message carries that identifier. When the match is ambiguous, or names no message in the feed, nothing is retired and the warning stays on screen. No sampled live MeteoAlarm feed shows either case, so ordinary output is unchanged. `get_weather_summary` shows the same answer in its alerts section.
+
 ## [1.74.8] - 2026-12-08
 
 `get_alerts` could print the ✅ all-clear for a point in Canada or Japan when it had read only part of the official feed. In Canada, GeoMet can split its answer into pages, and only the first page was read. In Japan, a warning entry the server could not read was dropped without a word. Either way, a warning in force could hide behind a "no active alerts" line. Now the whole answer is read where it can be. Where it cannot, the answer says so and is not an all-clear. Complete answers are unchanged.
