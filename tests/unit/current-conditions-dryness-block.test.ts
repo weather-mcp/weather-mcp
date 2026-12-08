@@ -137,6 +137,17 @@ const DRYNESS_CASES: Array<[string, Record<string, unknown>, string]> = [
     { vapour_pressure_deficit: 3.7, soil_moisture_0_to_1cm: 0, soil_moisture_1_to_3cm: 0 },
     `${VPD_LINE}\n${WATER_LINE}\n`,
   ],
+  // A zero as the only present value: a falsy-zero guard would drop it (diff review gemini-m1).
+  [
+    'zero VPD only (saturated air)',
+    { vapour_pressure_deficit: 0, soil_moisture_0_to_1cm: null, soil_moisture_1_to_3cm: null },
+    '- **Vapour-pressure deficit:** 0.0 kPa (low drying power)\n',
+  ],
+  [
+    'water cell with no VPD',
+    { vapour_pressure_deficit: null, soil_moisture_0_to_1cm: 0, soil_moisture_1_to_3cm: 0 },
+    `${WATER_LINE}\n`,
+  ],
 ];
 
 describe('Open-Meteo fire weather with no usable Fosberg index', () => {
