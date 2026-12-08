@@ -148,6 +148,15 @@ describe('MeteoAlarm reference identity (getWarnings)', () => {
     expect(out).toEqual([key(S1, 'X', T1)]);
   });
 
+  it('C2: a full-triple Update naming one issuer retires only that issuer among two', async () => {
+    const out = await survivors(
+      alert({ identifier: 'X', sender: S1, sent: T0 }),
+      alert({ identifier: 'X', sender: S2, sent: T0 }),
+      alert({ identifier: 'X', sender: S1, sent: T1, msgType: 'Update', references: `${S1},X,${T0}` })
+    );
+    expect(out).toEqual([key(S2, 'X', T0), key(S1, 'X', T1)]);
+  });
+
   it('C3: a single-target Cancel retires it as a full triple and as a bare identifier', async () => {
     expect(await survivors(alert({ identifier: 'X' }), cancel(`${S1},X,${T0}`))).toEqual([]);
     expect(await survivors(alert({ identifier: 'X' }), cancel('X'))).toEqual([]);

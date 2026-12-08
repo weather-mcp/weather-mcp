@@ -469,6 +469,36 @@ describe('filterCapLifecycle — retire by message identity', () => {
     expect(survivors([copy('copy-a'), copy('copy-b')])).toEqual(['copy-a', 'copy-b']);
   });
 
+  it('C6: a full self-reference does not retire a same-identifier peer that has no triple', () => {
+    const records = [
+      rec({ tag: 'identity-less peer', identifier: 'X', msgType: 'Alert', expires: IN_TWO_DAYS }),
+      rec({
+        tag: 'holder',
+        identifier: 'X',
+        msgType: 'Update',
+        expires: IN_TWO_DAYS,
+        sender: S1,
+        sent: T1,
+        referenceIdentities: [{ sender: S1, identifier: 'X', sent: T1 }]
+      })
+    ];
+    expect(survivors(records)).toEqual(['identity-less peer', 'holder']);
+  });
+
+  it('C13: two copies of one Update with a bare self-reference both survive', () => {
+    const copy = (tag: string): Rec =>
+      rec({
+        tag,
+        identifier: 'X',
+        msgType: 'Update',
+        expires: IN_TWO_DAYS,
+        sender: S1,
+        sent: T1,
+        referenceIdentities: [{ identifier: 'X' }]
+      });
+    expect(survivors([copy('copy-a'), copy('copy-b')])).toEqual(['copy-a', 'copy-b']);
+  });
+
   it('C14: a bare Cancel of a message listed as two copies retires both copies', () => {
     const records = [
       rec({ tag: 'copy-a', identifier: 'X', msgType: 'Alert', expires: IN_SIX_HOURS, sender: S1, sent: T0 }),
