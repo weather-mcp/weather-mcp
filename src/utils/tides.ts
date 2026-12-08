@@ -200,6 +200,9 @@ export function stationIndexRefusal(body: unknown): StationIndexRefusal | null {
   return null;
 }
 
+/** Index rows and datagetter station ids are short alphanumerics; anything else is never sent, so the parser drops it. */
+export const STATION_ID_PATTERN = /^[A-Za-z0-9]{1,16}$/;
+
 /**
  * Parse a station-index body by field name. Throws (fixed text) unless the body is a plain object whose
  * `stations` is an array; an empty array is a valid empty index. A row without a string `id` or without
@@ -224,7 +227,7 @@ export function parseStationIndex(body: unknown): StationIndex {
     }
     const row = item as CoopsStation;
     const { id, lat, lng } = row;
-    if (typeof id !== 'string' || id === '') {
+    if (typeof id !== 'string' || !STATION_ID_PATTERN.test(id)) {
       dropped++;
       continue;
     }

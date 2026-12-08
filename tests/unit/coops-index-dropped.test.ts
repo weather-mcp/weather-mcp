@@ -36,6 +36,12 @@ describe('parseStationIndex dropped count', () => {
     });
   }
 
+  it('counts a whitespace id (fails the datagetter id pattern) as dropped: 1', () => {
+    const result = parseStationIndex({ stations: [good1, { id: '  ', name: 'x', lat: 42, lng: -71 }, good2] });
+    expect(result.dropped).toBe(1);
+    expect(result.stations.map((s) => s.id)).toEqual(['g1', 'g2']);
+  });
+
   it('counts eleven bad rows beside one good row', () => {
     const result = parseStationIndex({
       stations: [

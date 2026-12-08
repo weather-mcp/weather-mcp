@@ -76,7 +76,7 @@ describe('water temperature: an unusable newest row refuses an older value', () 
       wtBody([wt('2026-12-07 03:30', '12.0'), { t: 'x', v: null, f: '0,0,0' }]),
       '8443970'
     );
-    expect(outcome).toEqual({
+    expect(outcome).toStrictEqual({
       kind: 'data',
       readings: [{ timeMs: T0330, celsius: 12, flags: '0,0,0' }],
     });
@@ -84,7 +84,7 @@ describe('water temperature: an unusable newest row refuses an older value', () 
 
   it('a clean body has no unusableAtMs key', () => {
     const outcome = classifyWaterTempBody(wtBody([wt('2026-12-07 03:30', '12.0')]), '8443970');
-    expect(outcome).toEqual({
+    expect(outcome).toStrictEqual({
       kind: 'data',
       readings: [{ timeMs: T0330, celsius: 12, flags: '0,0,0' }],
     });
@@ -140,7 +140,7 @@ describe('water level: an unusable newest row refuses an older value', () => {
   });
 
   it('a clean water-level body has no unusableAtMs key', () => {
-    expect(classifyCoopsBody({ data: [wl('2026-12-07 03:30', '4.50')] })).toEqual({
+    expect(classifyCoopsBody({ data: [wl('2026-12-07 03:30', '4.50')] })).toStrictEqual({
       kind: 'data',
       product: 'water_level',
       readings: [{ timeMs: T0330, feet: 4.5, quality: 'p' }],
@@ -154,7 +154,7 @@ describe('water level: an unusable newest row refuses an older value', () => {
         { t: '2026-12-07 10:00', v: '3.2', type: 'L' },
       ],
     });
-    expect(outcome).toEqual({
+    expect(outcome).toStrictEqual({
       kind: 'data',
       product: 'predictions',
       predictions: [{ timeMs: Date.UTC(2026, 11, 7, 10, 0), feet: 3.2, kind: 'L' }],

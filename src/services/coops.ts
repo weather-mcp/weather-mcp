@@ -50,6 +50,7 @@ import {
   type CoopsBodyOutcome,
   type CoopsDatum,
   type StationIndex,
+  STATION_ID_PATTERN,
 } from '../utils/tides.js';
 import {
   WATER_TEMP_INDEX_SHAPE_ERROR,
@@ -74,8 +75,6 @@ export type WaterTempDataOutcome = Exclude<WaterTempBodyOutcome, { kind: 'error'
 const COOPS_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
 const DATAGETTER_PATH = '/api/prod/datagetter';
 const STATIONS_PATH = '/mdapi/prod/webapi/stations.json';
-/** Index rows and datagetter station ids are short alphanumerics; anything else is never sent. */
-const STATION_ID_PATTERN = /^[A-Za-z0-9]{1,16}$/;
 
 /** Minimal structural shape of an axios-style error, checked without `any`. */
 interface AxiosLikeError {

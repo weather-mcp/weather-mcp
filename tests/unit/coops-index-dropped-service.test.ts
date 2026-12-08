@@ -146,6 +146,20 @@ describe.each(CASES)('CoopsService.$method with a skipped row', ({ method, good,
     expect(cacheSize(s, cache)).toBe(1);
   });
 
+  it('a spaced id counts as dropped, is not cached, and a repaired body is read again and cached', async () => {
+    const spaced = { ...good, count: good.stations.length + 1, stations: [...good.stations, { id: '  ', name: 'x', lat: 1, lng: 2 }] };
+    mockGet.mockResolvedValueOnce({ status: 200, data: spaced });
+    mockGet.mockResolvedValueOnce({ status: 200, data: good });
+    const s = new CoopsService();
+
+    expect((await s[method]()).dropped).toBe(1);
+    expect(cacheSize(s, cache)).toBe(0);
+    const second = await s[method]();
+    expect('dropped' in second).toBe(false);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(cacheSize(s, cache)).toBe(1);
+  });
+
   it('G185: a cold concurrent pair on a dropped body makes one request and both get the incomplete index', async () => {
     mockGet.mockResolvedValue({ status: 200, data: withBadRow(good) });
     const s = new CoopsService();
