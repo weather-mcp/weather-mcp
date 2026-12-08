@@ -46,6 +46,7 @@ import {
   isMeteoAlarmCountry
 } from '../services/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
+import type { GeoMetIncompleteRead } from '../types/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
 import {
@@ -1462,9 +1463,46 @@ function geoMetTypeEmoji(alertType: unknown): string {
 }
 
 /**
+ * The unconfirmed pair that replaces the GeoMet ✅ when the read was incomplete
+ * and no active alert was among the features read. Each line is its own paragraph.
+ */
+function geoMetIncompleteEmptyText(incomplete: GeoMetIncompleteRead): string {
+  const n = incomplete.read;
+  const m = incomplete.matched;
+  let text = `ℹ️ **No active alerts were found in the part of the GeoMet feed that could be read.**\n\n`;
+  if (m !== undefined) {
+    text += `*GeoMet lists ${m} alert${m === 1 ? '' : 's'} for this area and ${n === 0 ? 'none' : `only ${n}`} could be read, so an alert in force may be among the rest — this is not an all-clear.*\n\n`;
+  } else if (n === 0) {
+    text += `*GeoMet has alerts for this area that could not be read, so an alert in force may be among them — this is not an all-clear.*\n\n`;
+  } else {
+    text += `*GeoMet has more alerts for this area than the ${n} that could be read, so an alert in force may be among the rest — this is not an all-clear.*\n\n`;
+  }
+  return text;
+}
+
+/**
+ * The note under the GeoMet `⚠️ … found` line when the read was incomplete.
+ * It sits before the summary / list branch, so it renders at every `detail`.
+ */
+function geoMetIncompleteNoteText(incomplete: GeoMetIncompleteRead): string {
+  const n = incomplete.read;
+  const m = incomplete.matched;
+  if (m !== undefined) {
+    const unread = m - n;
+    return `*Note: GeoMet lists ${m} alerts for this area and only ${n} could be read; ${unread} more ${unread === 1 ? 'was' : 'were'} not read, so more alerts may be in force.*\n\n`;
+  }
+  return `*Note: GeoMet has more alerts for this area than the ${n} that could be read, so more alerts may be in force.*\n\n`;
+}
+
+/**
  * MSC GeoMet (Canada) renderer — not CAP-shaped; renders what ECCC provides
  * and invents nothing (no severity/urgency/certainty lines). `alert_text_en`
  * renders verbatim — an ECCC licence term.
+ *
+ * The ✅ all-clear is earned only by a complete, empty read. When the service
+ * marks the read `incomplete` (it stopped short of the whole collection), an
+ * empty list renders as unconfirmed — not an all-clear — and a non-empty list
+ * renders its alerts with one note that the rest were not read.
  */
 async function handleGeoMetAlerts(
   resolved: ResolvedLocation,
@@ -1473,6 +1511,8 @@ async function handleGeoMetAlerts(
   detail: Detail
 ): Promise<HandlerResult> {
   const alerts = await geoMetService.getAlerts(resolved.latitude, resolved.longitude);
+  // Read the marker here: `sorted` below is a spread copy and does not carry it.
+  const incomplete = alerts.incomplete;
 
   let output = `# Weather Alerts — Canada\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
@@ -1482,9 +1522,16 @@ async function handleGeoMetAlerts(
   }
 
   if (alerts.length === 0) {
-    output += `✅ **No active weather alerts for this area.**\n\n`;
+    if (incomplete) {
+      output += geoMetIncompleteEmptyText(incomplete);
+    } else {
+      output += `✅ **No active weather alerts for this area.**\n\n`;
+    }
   } else {
     output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
+    if (incomplete) {
+      output += geoMetIncompleteNoteText(incomplete);
+    }
 
     // Sort by alert_type rank (warning > watch > advisory > statement), then recency.
     const sorted = [...alerts].sort((a, b) => {
