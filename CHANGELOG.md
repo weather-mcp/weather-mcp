@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_current_conditions` with `include_fire_weather` computes a Fosberg fire weather index from the model's current temperature, humidity and wind on the Open-Meteo path, which serves points outside the US by default. When one of those values was missing, the fire weather section showed only `Fire weather inputs unavailable for this location.` and dropped the vapour-pressure deficit and topsoil moisture lines, which need none of them. The section now says that the index is unavailable and still shows those lines. Answers where the index can be computed are unchanged.
+
+### Fixed
+
+- **`get_current_conditions`: the dryness lines stay when the Fosberg index cannot be computed.** On the Open-Meteo path, when the model's current temperature, humidity or sustained wind is missing or unusable, the fire weather section reads `Fosberg fire weather index unavailable — the model's current temperature, humidity or wind is missing or unusable at this location.`, then shows the vapour-pressure deficit and topsoil moisture lines and the note that the section is derived by this server. With no dryness value either, the section shows the one line `Fire weather inputs unavailable for this location.`, as before. In both cases the US Drought Monitor line still ends the section when the point is in a US county, and the answer is not an error result. The NOAA and METAR fire weather sections are unchanged.
+
 ## [1.74.12] - 2026-12-08
 
 When the National Weather Service refused a request, the answer repeated the service's own wording for the refusal. That wording is text this server did not write, and it could replace the server's explanation. NOAA refusals now show this server's own fixed text. Separately, a section of `get_weather_summary` that could not be fetched ended with a short internal message, such as `Rate limit exceeded for NOAA`, where the same error in the tool itself shows a text written for the reader. The summary line now shows that text. Answers that succeed are unchanged.
