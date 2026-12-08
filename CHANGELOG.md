@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_alerts` could hide a live warning in Europe and in the countries with a national alert feed. A cancellation or update names the message it ends by sender, identifier and sent time, but the server matched on the identifier alone. When two issuers used the same identifier, a cancellation from one also hid the other's warning. An update that kept its own identifier also hid itself. Both could end in a false "no active warnings" line. Now a reference ends only the message it names. When the match is not certain, the warning stays on screen.
+
 ### Fixed
 
 - **`get_alerts`: a cancellation or update from one issuer no longer hides a warning from another issuer that uses the same identifier.** This applies to the MeteoAlarm feeds in Europe and to the national alert feeds (India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia, New Zealand). A CAP reference names one message by sender, identifier and sent time, and the tool now matches it that way. An update that keeps its own identifier no longer hides itself. A reference with only an identifier, or only a sender and identifier, retires a warning only when exactly one message carries that identifier. When the match is ambiguous, or names no message in the feed, nothing is retired and the warning stays on screen. No sampled live MeteoAlarm feed shows either case, so ordinary output is unchanged. `get_weather_summary` shows the same answer in its alerts section.
