@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.1] - 2026-12-08
+
+"Where do these normals and records come from?" had no answer in the output. The climate-context lines gave numbers without naming the station behind them, a records line could not say that its station had closed years ago, and normals from NCEI's own service were labelled with the wrong 30-year period.
+
 ### Changed
 
 - **The climate-context lines name their stations.** With `include_normals` on `get_forecast` or `get_current_conditions`, the normals from NCEI's own service (`NCEI_API_TOKEN`) now carry a `**Normals station:**` line with the station's name, distance and elevation, as the keyless RCC ACIS normals already did. The record high and low now carry a `**Records station:**` line with the station's name and its distance from your point. Before, neither said which station the numbers came from.
-- **A records station that stopped reporting shows its last year.** The records come from the nearby station with the longest record, and that station may have closed. The records line now reads `records 1840–2003` for such a station, in place of `records since 1840`. Toronto's records station, `TORONTO ON`, has no data after 2003, so a record set since then cannot appear there; the line now says so. A station with data in the current or previous year still reads `records since <year>`. The choice of station is unchanged.
+- **A records station that stopped reporting shows its last year.** The records come from the nearby station with the longest record, and that station may have closed. The records line now reads `records 1840–2003` for such a station, in place of `records since 1840`. Toronto's records station, `TORONTO`, has no data after 2003, so a record set since then cannot appear there; the line now says so. A station with data in the current or previous year still reads `records since <year>`. The choice of station is unchanged.
 
 ### Fixed
 
@@ -3649,7 +3653,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.1...HEAD
+[1.74.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.0...v1.74.1
 [1.74.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.73.0...v1.74.0
 [1.73.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.72.0...v1.73.0
 [1.72.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.71.0...v1.72.0
