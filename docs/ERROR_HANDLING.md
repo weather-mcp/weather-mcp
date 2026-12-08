@@ -342,10 +342,15 @@ Check service status:
 
 #### Rate Limiting (429 error)
 
-A rate limit is an error result. Its text depends on which limit Open-Meteo names.
-The server reads Open-Meteo's reason only to pick the text, and never shows it.
+This section shows a tool's own error result for a rate limit. Its text depends on which
+limit Open-Meteo names. The server reads Open-Meteo's reason only to pick the text, and never
+shows it. A `get_weather_summary` section does not show these texts. It shows
+`## <section> (unavailable)` with the error's short text, `Rate limit exceeded for Open-Meteo`,
+for every rate limit. The summary paragraph under [NOAA API Errors](#noaa-api-errors) describes
+that section format. A daily or hourly `get_forecast` on `auto` answers from MET Norway
+instead, when MET Norway answers.
 
-This server's daily limit is spent. The answer comes after the first refusal, with no
+This server's daily limit is spent. The tool's error result comes after the first refusal, with no
 retry. The limit resets at 00:00 UTC:
 
 ```
@@ -355,8 +360,8 @@ For more information:
 - https://open-meteo.com/
 ```
 
-This server's hourly limit is spent. The answer comes after the first refusal, with no
-retry:
+This server's hourly limit is spent. The tool's error result comes after the first refusal,
+with no retry:
 
 ```
 Open-Meteo API Error: Open-Meteo's hourly request limit for this server is reached. Try again in the next hour.

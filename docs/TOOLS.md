@@ -2282,7 +2282,7 @@ Check service status:
 - Report issues: nco.ops@noaa.gov or (301) 683-1518
 ```
 
-When rate limited:
+When a tool's own error result is a rate limit (a `get_weather_summary` section shows `Rate limit exceeded for Open-Meteo` instead):
 ```
 Open-Meteo API Error: Rate limit exceeded. Please retry in a few seconds.
 
@@ -2290,7 +2290,7 @@ For more information:
 - https://open-meteo.com/
 ```
 
-When this server's daily or hourly Open-Meteo limit is spent, the first refusal is the answer, with no retry, and the text names when the limit resets:
+When this server's daily or hourly Open-Meteo limit is spent, the tool's error result comes after the first refusal, with no retry, and the text names when the limit resets:
 ```
 Open-Meteo API Error: Open-Meteo's daily request limit for this server is reached. It resets at 00:00 UTC.
 
