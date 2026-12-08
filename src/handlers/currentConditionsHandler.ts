@@ -1147,6 +1147,10 @@ function formatFosbergIndexLines(ffwi: number): string {
  * Sustained wind feeds the index; gusts are display context only and are
  * already rendered above, so inputs are not repeated in this section.
  *
+ * The index and the dryness lines stand on their own inputs: with no usable index
+ * the section states that and still shows any dryness lines; with neither, it
+ * is the one unavailable line.
+ *
  * Where both top soil layers read exactly 0 (Open-Meteo's water-or-ice grid
  * cell, `isWaterCellSoil`), the topsoil line states that in place of a value.
  */
@@ -1170,18 +1174,20 @@ function formatOpenMeteoFireWeather(
         )
       : NaN;
 
-  if (!Number.isFinite(ffwi)) {
-    output += `⚠️ Fire weather inputs unavailable for this location.\n`;
-    return output;
-  }
-
-  output += formatFosbergIndexLines(ffwi);
-
   // Open ocean returns HTTP 200 with null dryness fields (Flood-API
   // precedent): omit the line, or the whole block when both are missing.
   const hasVpd = vpdKPa !== undefined && vpdKPa !== null && Number.isFinite(vpdKPa);
   const hasSoil =
     topsoilMoisture !== undefined && topsoilMoisture !== null && Number.isFinite(topsoilMoisture);
+
+  if (Number.isFinite(ffwi)) {
+    output += formatFosbergIndexLines(ffwi);
+  } else if (!hasVpd && !hasSoil) {
+    output += `⚠️ Fire weather inputs unavailable for this location.\n`;
+    return output;
+  } else {
+    output += `⚠️ Fosberg fire weather index unavailable — the model's current temperature, humidity or wind is missing or unusable at this location.\n\n`;
+  }
 
   if (hasVpd || hasSoil) {
     output += `**Dryness context:**\n`;

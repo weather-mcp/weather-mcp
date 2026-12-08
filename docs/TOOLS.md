@@ -488,7 +488,11 @@ What's the weather right now in Tokyo?
   sustained wind, with its category, plus a dryness-context block (vapour-pressure
   deficit, topsoil moisture) when the model reports those values. Where the
   model's grid cell is water or ice (both top soil layers read exactly 0), the
-  topsoil line says so instead of giving a value. Then comes the
+  topsoil line says so instead of giving a value. If the model's current
+  temperature, humidity or sustained wind is missing or unusable, the section says
+  the index is unavailable and still shows any dryness lines and the derivation
+  note; with no dryness value either, it is the one line
+  `Fire weather inputs unavailable for this location.` Then comes the
   [US Drought Monitor line](#us-drought-monitor-line) when the point is in a US
   county or county-equivalent (for example a US point queried with `source="openmeteo"`)
 - Thermal-stress context in extreme conditions (automatic, see below)
@@ -504,7 +508,8 @@ API, and no equivalent exists globally. The Fosberg index shown instead is
 **derived by this server from model data, not an official fire-danger rating** —
 the output says so and defers to national fire authorities, and its category
 bands are a project heuristic rather than an agency scale. It renders anywhere
-the model path runs, including US locations queried with `source="openmeteo"`.
+the model path runs and returns a usable current temperature, humidity and
+sustained wind, including US locations queried with `source="openmeteo"`.
 
 **Thermal stress (automatic, on every source: NOAA, Open-Meteo and METAR):**
 

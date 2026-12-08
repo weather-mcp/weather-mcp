@@ -204,11 +204,21 @@ data available for this location.` instead.
 On the Open-Meteo path, the section's dryness context (vapour-pressure deficit
 and topsoil moisture) is best-effort. If Open-Meteo rejects the fire-weather
 variables with a 400, the request is retried once without them, and the section
-renders the Fosberg index with no dryness context. The topsoil line names a
+renders the Fosberg index with no dryness context when the index's inputs are
+usable. The topsoil line names a
 water or ice grid cell only when both of the top two soil layers read exactly 0.
 A missing or non-finite 1-3 cm layer is not read as water: the line gives the
 value as before. That is the case for a flagged answer cached before the 1-3 cm
 layer was requested, until it expires (15 minutes).
+
+The Fosberg index needs the model's current temperature, humidity and sustained
+wind. If any of them is missing or unusable, the section reads `Fosberg fire
+weather index unavailable — the model's current temperature, humidity or wind is
+missing or unusable at this location.` and still shows any dryness lines and the
+derivation note. If there is no dryness value either (the 400 retry above
+included), the index and dryness part of the section is the one line `Fire
+weather inputs unavailable for this location.` The US Drought Monitor line still
+follows it when the point is in a US county. Neither case is an error result.
 
 The US Drought Monitor line in that section is left out with no message when
 its Census.gov county lookup or its US Drought Monitor request fails, when either
