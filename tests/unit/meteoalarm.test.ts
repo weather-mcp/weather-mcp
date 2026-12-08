@@ -350,7 +350,7 @@ describe('MeteoAlarmService.getWarnings', () => {
           makeAlert({
             identifier: 'v2',
             msgType: 'Update',
-            references: 'sender,v1,2026-08-11T09:32:25+00:00'
+            references: 'https://www.metoffice.gov.uk/,v1,2026-08-13T09:20:02+00:00'
           })
         )
       )

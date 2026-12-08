@@ -55,7 +55,7 @@
  */
 
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
-import { filterCapLifecycle } from './capActiveFilter.js';
+import { filterCapLifecycle, parseCapReferences } from './capActiveFilter.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -1413,6 +1413,7 @@ function lifecycleOnlyCancel(
     status: doc.status,
     msgType: doc.msgType,
     references,
+    referenceIdentities: parseCapReferences(doc.references),
     sent: doc.sent,
     sender: doc.sender,
     areaDesc: [],
@@ -1464,6 +1465,7 @@ export function flattenCapAlert(
     status: doc.status,
     msgType: doc.msgType,
     references: parseReferences(doc.references),
+    referenceIdentities: parseCapReferences(doc.references),
     event: info.event,
     severity: info.severity,
     urgency: info.urgency,
@@ -1515,8 +1517,8 @@ export function flattenCapAlert(
 /**
  * Read-time filter pipeline, in this exact order:
  *  1-5. the shared CAP lifecycle core, `filterCapLifecycle`
- *     (`src/utils/capActiveFilter.ts`): an `Actual` `Cancel` retires every
- *     identifier it references, expired or not; then drop `status` present
+ *     (`src/utils/capActiveFilter.ts`): an `Actual` `Cancel` retires the
+ *     message each reference names, expired or not; then drop `status` present
  *     and ≠ `'Actual'`, drop `msgType === 'Cancel'`, drop expired `expires`
  *     (unparseable/missing → keep), build the superseded set from every
  *     *surviving* `msgType === 'Update'` — including `AllClear` ones — and

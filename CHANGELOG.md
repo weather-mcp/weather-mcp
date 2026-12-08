@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.9] - 2026-12-08
+
+`get_alerts` could hide a live warning in Europe and in the countries with a national alert feed. A cancellation or update names the message it ends by sender, identifier and sent time, but the server matched on the identifier alone. When two issuers used the same identifier, a cancellation from one also hid the other's warning. An update that kept its own identifier also hid itself. Both could end in a false "no active warnings" line. Now a reference ends only the message it names. When the match is not certain, the warning stays on screen.
+
+### Fixed
+
+- **`get_alerts`: a cancellation or update from one issuer no longer hides a warning from another issuer that uses the same identifier.** This applies to the MeteoAlarm feeds in Europe and to the national alert feeds (India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia, New Zealand). A CAP reference names one message by sender, identifier and sent time, and the tool now matches it that way. An update that keeps its own identifier no longer hides itself. A reference with only an identifier, or only a sender and identifier, retires a warning only when exactly one message carries that identifier. When the match is ambiguous, or names no message in the feed, nothing is retired and the warning stays on screen. No sampled live MeteoAlarm feed shows either case, so ordinary output is unchanged. `get_weather_summary` shows the same answer in its alerts section.
+
 ## [1.74.8] - 2026-12-08
 
 `get_alerts` could print the ✅ all-clear for a point in Canada or Japan when it had read only part of the official feed. In Canada, GeoMet can split its answer into pages, and only the first page was read. In Japan, a warning entry the server could not read was dropped without a word. Either way, a warning in force could hide behind a "no active alerts" line. Now the whole answer is read where it can be. Where it cannot, the answer says so and is not an all-clear. Complete answers are unchanged.
@@ -3717,7 +3725,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.9...HEAD
+[1.74.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.8...v1.74.9
 [1.74.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.7...v1.74.8
 [1.74.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.6...v1.74.7
 [1.74.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.5...v1.74.6

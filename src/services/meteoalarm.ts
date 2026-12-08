@@ -14,9 +14,10 @@
  *   client-side expiry filtering is mandatory, and it must run at **read
  *   time**: a cached list must never serve a warning that expired since it
  *   was cached.
- * - `Update` messages carry `references` to the identifiers they replace;
- *   after expiry filtering, warnings referenced by a surviving Update are
- *   dropped (supersession).
+ * - `Update` messages carry `references` naming the messages they replace
+ *   (`sender,identifier,sent`); after expiry filtering, the message a
+ *   surviving Update names is dropped (supersession). A reference names one
+ *   message, not every message that shares an identifier.
  * - Payloads are large and uncompressed (Germany 2.76 MB) — the parsed
  *   result is cached for the alerts TTL (5 min) and the feed is never
  *   fetched per-request without the cache in front.
@@ -45,7 +46,7 @@ import { Cache } from '../utils/cache.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { CacheConfig } from '../config/cache.js';
-import { filterCapLifecycle } from '../utils/capActiveFilter.js';
+import { filterCapLifecycle, parseCapReferences } from '../utils/capActiveFilter.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 
 export interface MeteoAlarmServiceConfig {
@@ -170,13 +171,14 @@ export function parseReferences(references: string | undefined): string[] {
 /**
  * Read-time filter pipeline — the shared CAP lifecycle core,
  * `filterCapLifecycle` (`src/utils/capActiveFilter.ts`), in order:
- *  1. an `Actual` `Cancel` retires every identifier it references, whether or
- *     not the `Cancel` itself has expired;
+ *  1. an `Actual` `Cancel` retires the message each of its references names
+ *     (sender, identifier, sent; a bare or partial reference retires only a
+ *     unique match), whether or not the `Cancel` itself has expired;
  *  2. drop non-`Actual` status and `Cancel` messages;
  *  3. drop warnings already expired at `now`;
- *  4. drop warnings whose identifier is referenced by a *surviving* `Update`
- *     (supersession — deliberately after expiry, so references held by
- *     expired Updates are inert), and drop the cancelled ones.
+ *  4. drop the message a *surviving* `Update` names (supersession —
+ *     deliberately after expiry, so references held by expired Updates are
+ *     inert), and drop the cancelled ones.
  *
  * Pure and exported for tests; `getWarnings` applies it on every return,
  * cached or fresh — a stale cache entry must never serve a warning that
@@ -461,15 +463,23 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): MeteoAlarmWarning[] {
       continue;
     }
 
+    // The envelope guard checks only `identifier`; a non-string `references`
+    // or `sender` from an unvalidated feed is never read as text.
+    const rawReferences = typeof alert.references === 'string' ? alert.references : undefined;
+    const sender = typeof alert.sender === 'string' ? alert.sender : undefined;
+    const referenceIdentities = parseCapReferences(rawReferences);
+
     const info = selectEnglishInfo(alert.info);
     if (!info) {
-      const references = parseReferences(alert.references);
+      const references = parseReferences(rawReferences);
       if (alert.msgType === 'Cancel' && references.length > 0) {
         warnings.push({
           identifier: alert.identifier,
           status: alert.status,
           msgType: alert.msgType,
           references,
+          sender,
+          referenceIdentities,
           areaDesc: [],
           sent: alert.sent
         });
@@ -485,7 +495,9 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): MeteoAlarmWarning[] {
       identifier: alert.identifier,
       status: alert.status,
       msgType: alert.msgType,
-      references: parseReferences(alert.references),
+      references: parseReferences(rawReferences),
+      sender,
+      referenceIdentities,
       event: info.event,
       severity: info.severity,
       colour: parseAwarenessColour(awarenessLevel),

@@ -1,3 +1,5 @@
+import type { CapReference } from '../utils/capActiveFilter.js';
+
 /**
  * Types for CAP 1.2 alert feeds shared by the NDMA SACHET (India),
  * PAGASA (Philippines), BMKG (Indonesia), and SMN-CONAGUA (Mexico) national
@@ -134,6 +136,8 @@ export interface NationalCapWarning {
   msgType?: string;
   /** Alert identifiers referenced by this one (Updates/Cancellations). */
   references: string[];
+  /** The parsed `references` (sender, identifier, sent per entry); the lifecycle filter reads these when present. */
+  referenceIdentities?: CapReference[];
   /** Event type (e.g., "Flood Warning"). */
   event?: string;
   /** Severity (Extreme/Severe/Moderate/Minor). */
