@@ -10,6 +10,8 @@ import {
   getFosbergCategory,
   describeVpd,
   describeTopsoilMoisture,
+  isWaterCellSoil,
+  TOPSOIL_WATER_CELL_TEXT,
 } from '../../src/utils/fireWeather.js';
 import type { GridpointDataSeries, GridpointValue } from '../../src/types/noaa.js';
 
@@ -900,5 +902,34 @@ describe('Fire Weather Utilities', () => {
       expect(describeTopsoilMoisture(0.5)).toBe('wet');
       expect(describeTopsoilMoisture(0.18)).toBe('dry');
     });
+  });
+});
+
+describe('isWaterCellSoil', () => {
+  it('is true only when both layers are exactly zero', () => {
+    expect(isWaterCellSoil(0, 0)).toBe(true);
+    expect(isWaterCellSoil(-0, 0)).toBe(true);
+  });
+
+  it('is false for land', () => {
+    expect(isWaterCellSoil(0, 0.074)).toBe(false);
+    expect(isWaterCellSoil(0.01, 0.01)).toBe(false);
+    expect(isWaterCellSoil(0.004, 0)).toBe(false);
+  });
+
+  it('fails open on a missing or non-finite layer', () => {
+    expect(isWaterCellSoil(0, undefined)).toBe(false);
+    expect(isWaterCellSoil(0, null)).toBe(false);
+    expect(isWaterCellSoil(0, NaN)).toBe(false);
+    expect(isWaterCellSoil(0, Infinity)).toBe(false);
+    expect(isWaterCellSoil(undefined, 0)).toBe(false);
+    expect(isWaterCellSoil(null, 0)).toBe(false);
+    expect(isWaterCellSoil(NaN, 0)).toBe(false);
+  });
+
+  it('pins the line text to the literal', () => {
+    expect(TOPSOIL_WATER_CELL_TEXT).toBe(
+      "not shown: the model's grid cell at this point is water or ice."
+    );
   });
 });
