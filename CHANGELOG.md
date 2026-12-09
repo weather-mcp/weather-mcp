@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.22] - 2026-12-09
+
 `get_marine_conditions` lists modelled highs and lows as hour windows. The answer did not say how far an official high or low can fall outside its window, and the tool reference quoted an older figure that was too optimistic. The answer now states the limit, and the tool reference gives a new measurement.
 
 ### Changed
@@ -3835,7 +3837,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.21...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.22...HEAD
+[1.74.22]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.21...v1.74.22
 [1.74.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.20...v1.74.21
 [1.74.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.19...v1.74.20
 [1.74.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.18...v1.74.19
