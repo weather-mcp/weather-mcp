@@ -304,7 +304,7 @@ function tidePart(series: SeaLevelSeries, nowMs: number, timezone: string): stri
   if (listed.length === 0) return undefined;
   return [
     '### Modelled high and low tide',
-    'Hour windows over the next 48 hours. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.',
+    'Hour windows over the next 48 hours. On open coasts the official high or low can fall up to about two hours outside its window. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.',
     ...listed.map((e) => extremumLine(e, timezone)),
     '*In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*',
   ].join('\n');

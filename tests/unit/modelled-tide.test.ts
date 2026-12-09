@@ -327,7 +327,7 @@ describe('formatModelledSection copy and zones', () => {
     expect(l[4]).toBe('');
     expect(l[5]).toBe('### Modelled high and low tide');
     expect(l[6]).toBe(
-      'Hour windows over the next 48 hours. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.'
+      'Hour windows over the next 48 hours. On open coasts the official high or low can fall up to about two hours outside its window. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.'
     );
     expect(l[l.length - 1]).toBe(
       '*In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*'
