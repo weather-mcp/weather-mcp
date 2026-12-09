@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.26] - 2026-12-09
+
+An internal release with no change to the published server code. Two live tests now check every upstream source before they report.
+
+### Changed
+
+- **Internal: the CPC outlook and FIRMS freshness live tests check every source before they report.** When one source did not answer, these tests stopped there and reported the run as unverified, so the sources after it were not checked. Each source is now checked on its own: a source that answers is still asserted, and the test then names every source it could not reach. A CPC layer that answers with no issue date still fails the test, as before. No change to the published server code.
+
 ## [1.74.25] - 2026-12-09
 
 When NOAA answered a station's observation request with no list of observations, the server kept that empty answer, for 15 minutes or, for an old date range, until it restarted. A station that recovered was not read again in that time. That answer is now used once and not kept.
@@ -3866,7 +3874,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.25...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.26...HEAD
+[1.74.26]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.25...v1.74.26
 [1.74.25]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.24...v1.74.25
 [1.74.24]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.23...v1.74.24
 [1.74.23]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.22...v1.74.23

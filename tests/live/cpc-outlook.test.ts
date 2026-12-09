@@ -103,10 +103,15 @@ describe('Live CPC extended outlooks', () => {
   });
 
   it('has a newest fcst_date within 2 UTC days on every layer (G72)', async (ctx) => {
+    // One try per layer (D-accumulate): each layer answers, is unverified (transport), or is a finding.
     const newest: Array<{ key: string; fcstMs: number }> = [];
-    try {
-      for (const w of CPC_OUTLOOK_WINDOWS) {
-        for (const v of CPC_OUTLOOK_VARIABLES) {
+    const unverified: string[] = [];
+    const findings: string[] = [];
+    for (const w of CPC_OUTLOOK_WINDOWS) {
+      for (const v of CPC_OUTLOOK_VARIABLES) {
+        const key = `${w.id} ${v.id}`;
+        let data: unknown;
+        try {
           const response = await axios.get(
             `${BASE_URL}/vector/rest/services/outlooks/${w.service}/MapServer/${v.layer}/query`,
             {
@@ -122,29 +127,38 @@ describe('Live CPC extended outlooks', () => {
               maxRedirects: 0
             }
           );
-          const body = response.data as { features?: Array<{ attributes?: { fcst_date?: unknown } }> };
-          const fcst = body.features?.[0]?.attributes?.fcst_date;
-          if (typeof fcst !== 'number' || !Number.isFinite(fcst)) {
-            throw new Error(`CPC freshness probe: no usable fcst_date on ${w.id} ${v.id}`);
-          }
-          newest.push({ key: `${w.id} ${v.id}`, fcstMs: fcst });
+          data = response.data;
+        } catch (err) {
+          // A timeout, a connection failure, a 429 or a 5xx is transport; any other status, a bad option
+          // or a shape error is a finding (G9).
+          if (!isDirectAxiosTransportFailure(err)) throw err;
+          const e = err as unknown as { response?: { status?: number }; code?: string };
+          unverified.push(`CPC freshness ${key}: transport failure (${e.response?.status ?? e.code ?? 'no code'})`);
+          continue;
         }
+        const body = data as { features?: Array<{ attributes?: { fcst_date?: unknown } }> };
+        const fcst = body.features?.[0]?.attributes?.fcst_date;
+        if (typeof fcst !== 'number' || !Number.isFinite(fcst)) {
+          findings.push(`no usable fcst_date on ${w.id} ${v.id}`);
+          continue;
+        }
+        newest.push({ key, fcstMs: fcst });
       }
-    } catch (err) {
-      // A timeout, a connection failure, a 429 or a 5xx is transport; any other status, a bad option
-      // or a shape error is a finding (G9).
-      if (!isDirectAxiosTransportFailure(err)) throw err;
-      const e = err as { response?: { status?: number }; code?: string };
-      skipUnverified(ctx, `CPC freshness: transport failure (${e.response?.status ?? e.code ?? 'no code'})`);
     }
-    expect(newest).toHaveLength(4);
     const now = Date.now();
+    // Log every answered layer first, so a failing run still shows what it read.
     for (const { key, fcstMs } of newest) {
       const ageDays = (now - fcstMs) / DAY_MS;
-      expect(ageDays, `${key} newest fcst_date age in days`).toBeLessThanOrEqual(CPC_OUTLOOK_MAX_ISSUE_AGE_DAYS);
       console.log(
         `Live CPC outlook FRESHNESS CONTROL ${key}: newest fcst_date ${new Date(fcstMs).toISOString()} (${ageDays.toFixed(2)} days old)`
       );
     }
+    expect(findings, 'CPC freshness: layers that answered with no usable fcst_date').toEqual([]);
+    expect(newest.length + findings.length + unverified.length, 'every layer accounted for exactly once').toBe(4);
+    for (const { key, fcstMs } of newest) {
+      const ageDays = (now - fcstMs) / DAY_MS;
+      expect(ageDays, `${key} newest fcst_date age in days`).toBeLessThanOrEqual(CPC_OUTLOOK_MAX_ISSUE_AGE_DAYS);
+    }
+    if (unverified.length > 0) skipUnverified(ctx, unverified.join('; '));
   });
 });
