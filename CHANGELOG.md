@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.21] - 2026-12-09
+
+An internal release with no change to the published server code: the coverage target is now checked.
+
+### Changed
+
+- **Internal: the critical modules have a coverage floor that CI checks.** The cache, input validation, unit conversion and error modules each have a per-file coverage floor at their current figure, and CI fails if one drops below it. The coverage run also works again: three image tests used to time out under it. The developer guide no longer claims 100 % coverage or quotes test-file counts that went out of date. Nothing a user sees changes.
+
 ## [1.74.20] - 2026-12-09
 
 `get_air_quality` reports each point on one main air quality scale: the US AQI in the United States, the European AQI elsewhere. When that scale had no value at a point, the report had no main index. The other scale's value was shown only on a secondary line, and the forecast said there was no data. The report now shows the other scale as the main index and says which scale was missing.
@@ -3821,7 +3829,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.20...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.21...HEAD
+[1.74.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.20...v1.74.21
 [1.74.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.19...v1.74.20
 [1.74.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.18...v1.74.19
 [1.74.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.17...v1.74.18

@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.74.20 (Production Ready)
+- **Version:** 1.74.21 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -436,11 +436,11 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 
 ```
 tests/
-├── unit/          # 359 files; fast, no I/O. Fixture-based handler/service tests plus pure-module tests.
+├── unit/          # Fast, no network. Fixture-based handler/service tests plus pure-module tests.
 │                  #   Run under tests/setup/no-network.ts, which refuses every outbound socket
-├── integration/   # 14 files; offline, loopback only. Run under tests/setup/loopback-only.ts, which
+├── integration/   # Offline, loopback only. Run under tests/setup/loopback-only.ts, which
 │                  #   refuses every non-loopback connect (local servers, child processes, a fixture MQTT broker)
-└── live/          # 20 files; real upstreams. Never in `npm test`, CI or publish — run by hand with
+└── live/          # Real upstreams. Never in `npm test`, CI or publish — run by hand with
                    #   `npm run test:live` (serial, retry 1, 120 s timeout); some can flake
 ```
 
@@ -454,8 +454,8 @@ Named by subject (`<feature>-handler.test.ts`, `<util>.test.ts`, `<feature>-rout
 ### Testing Requirements
 
 - **Framework:** Vitest (configured in `package.json`)
-- **Coverage Target:** 100% on critical utilities (cache, validation, units, errors)
-- **Performance:** `npm test` takes about 20 s. Keep new unit tests I/O-free. The rule is enforced: a unit test that opens a socket fails with `EUNITNET`. A test that opens a loopback server goes in `tests/integration/`, where any other connect fails with `ENONLOOPBACK`. A test that must reach a real upstream belongs in `tests/live/`
+- **Coverage floors:** Eight files (`src/utils/cache.ts`, `validation.ts`, `units.ts`, `temperatureConversion.ts`, `unitFormat.ts`, `unitPreferences.ts`, `src/config/units.ts`, `src/errors/ApiError.ts`) each have a per-file floor at their 2026-12-09 coverage, rounded down (`vitest.config.ts` `coverage.thresholds`). `npm run test:coverage` enforces them on the Node 22 CI leg. A rise is not required
+- **Performance:** `npm test` takes about 20 s. Unit tests make no network connection and may write temp files. The rule is enforced: a unit test that opens a socket fails with `EUNITNET`. A test that opens a loopback server goes in `tests/integration/`, where any other connect fails with `ENONLOOPBACK`. A test that must reach a real upstream belongs in `tests/live/`
 - **No Flakiness:** Unit tests must be deterministic (pin percentile methods, clustering order, time zones)
 
 ### Running Tests
@@ -936,15 +936,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.74.20 — Production Ready ✅
+- **Version:** 1.74.21 — Production Ready ✅
 - **Test Coverage:** 14,372 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.74.21:** The coverage floor on the critical modules is checked in CI
 - **New in v1.74.20:** A point missing its own AQI scale shows the other scale
 - **New in v1.74.19:** A lost connection to the Environment Agency reads as a connection failure
-- **New in v1.74.18:** NOAA answers survive missing fields and a missing elevation
 
 ## Useful References
 
@@ -967,7 +967,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-09 (v1.74.20)
+**Last Updated:** 2026-12-09 (v1.74.21)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

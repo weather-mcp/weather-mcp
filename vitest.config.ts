@@ -60,6 +60,18 @@ export default defineConfig({
         '**/*.config.*',
         '**/tests/**',
       ],
+      // Floors measured 2026-12-09 and rounded down. A run below a floor fails;
+      // a rise is not required. CLAUDE.md "Coverage Target" names this.
+      thresholds: {
+        'src/utils/cache.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
+        'src/utils/validation.ts': { lines: 100, statements: 99, functions: 100, branches: 99 },
+        'src/utils/units.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
+        'src/utils/temperatureConversion.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
+        'src/utils/unitFormat.ts': { lines: 100, statements: 98, functions: 100, branches: 97 },
+        'src/utils/unitPreferences.ts': { lines: 96, statements: 94, functions: 100, branches: 92 },
+        'src/config/units.ts': { lines: 88, statements: 85, functions: 100, branches: 92 },
+        'src/errors/ApiError.ts': { lines: 100, statements: 100, functions: 100, branches: 92 },
+      },
     },
   },
 });
