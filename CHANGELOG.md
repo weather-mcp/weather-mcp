@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.17] - 2026-12-09
+
+Some text reached answers with invisible characters in it. A saved-location alias edited by hand could hold one, and so could a few upstream fields. Such a character could reverse the rest of a line, hide itself, or break the line in two. Errors now show these characters as visible escapes, and storm-report, SNOTEL and ENSO text no longer passes them through.
+
 ### Fixed
 
 - **Saved-location errors show a control, zero-width or bidirectional character in a stored alias as a visible escape.** The saved-locations file can be edited by hand, so an alias in it can hold such a character, for example U+202E RIGHT-TO-LEFT OVERRIDE or a line break. When `get_saved_location`, `remove_saved_location` or a weather tool's `location_name` names an alias that is not saved, the error lists the saved aliases. It printed each alias as stored, so a U+202E reversed the rest of the line in the client and a line break started a new line. These characters now show as escapes, such as `\u202e` or `\n`. The same applies to the alias named in the errors that say a saved location cannot be shown, has an invalid coordinate, or cannot be used because its entry is not an object. In these errors, an alias longer than 64 characters, which only a hand edit can make, is shortened and ends with `…`. Aliases that hold none of these characters show as before.
@@ -3793,7 +3797,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.16...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.17...HEAD
+[1.74.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.16...v1.74.17
 [1.74.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.15...v1.74.16
 [1.74.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.14...v1.74.15
 [1.74.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.13...v1.74.14
