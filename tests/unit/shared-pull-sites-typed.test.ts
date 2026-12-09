@@ -69,6 +69,8 @@ interface Site<S, T> {
   call: (service: S) => Promise<T>;
   /** The body the upstream answers the one request with. */
   body: unknown;
+  /** The warn and error lines the spent-budget answer writes, when they differ from the unbudgeted reference's. */
+  spentBudgetLogs?: unknown[][];
   /** Placeholder so the generic stays tied to `call`. */
   _t?: T;
 }
@@ -145,7 +147,9 @@ const SITES: Array<Site<unknown, unknown>> = [
     make: () => new OpenMeteoService(),
     call: s =>
       (s as unknown as { getNormalsTable(a: number, b: number): Promise<unknown> }).getNormalsTable(39.1, -94.6),
-    body: NORMALS_BODY
+    body: NORMALS_BODY,
+    // The spent-budget answer writes an info line only; the pull's own catch writes the error line.
+    spentBudgetLogs: []
   }
 ];
 
@@ -191,7 +195,7 @@ describe.each(SITES)('$name', site => {
       },
       (e: unknown) => e
     );
-    expect(snapshot(error, logs.calls())).toEqual(ref);
+    expect(snapshot(error, logs.calls())).toEqual({ ...ref, logs: site.spentBudgetLogs ?? ref.logs });
     expect(mockGet).not.toHaveBeenCalled();
   });
 
@@ -238,8 +242,8 @@ describe.each(SITES)('$name', site => {
     expect(out.shortErr).toBeDefined();
     const shortSnap = snapshot(out.shortErr, []);
     expect(shortSnap).toEqual({ ...ref, logs: [] });
-    // The timeout logs (Open-Meteo's error line) come from the spent-budget answer, once.
-    expect(logs.calls()).toEqual(ref.logs);
+    // The spent-budget answer's own warn and error lines (none for the normals site: its pull logs its failure).
+    expect(logs.calls()).toEqual(site.spentBudgetLogs ?? ref.logs);
 
     release();
     await vi.advanceTimersByTimeAsync(10);

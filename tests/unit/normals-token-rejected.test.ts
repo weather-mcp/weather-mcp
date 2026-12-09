@@ -67,7 +67,7 @@ describe('renderNormalsSection with a rejected NCEI token', () => {
   it('renders Open-Meteo normals, then the long note after the Source line', async () => {
     const text = await render(omFake(), rejecting());
     expect(text).toContain('*Source: Open-Meteo*\n');
-    expect(text.endsWith(`*Source: Open-Meteo*\n${LONG_NOTE}`)).toBe(true);
+    expect(text.endsWith(`*Source: Open-Meteo*\n\n${LONG_NOTE}`)).toBe(true);
     expect(text.indexOf(LONG_NOTE)).toBeGreaterThan(text.indexOf('*Source: Open-Meteo*'));
     expect(text.split('NCEI_API_TOKEN').length - 1).toBe(1);
   });

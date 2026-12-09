@@ -60,7 +60,9 @@ const PULLS = [
   {
     name: 'normals',
     failed: 'Failed to compute climate normals table',
-    spentBudgetLines: 1,
+    // The spent-budget answer logs no error, only an info line: the pull may outlive the
+    // caller and logs its own failure once.
+    spentBudgetLines: 0,
     run: (s: OpenMeteoService): Promise<unknown> => s.getClimateNormals(LAT, LON, 1, 15),
   },
 ];

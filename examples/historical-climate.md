@@ -357,7 +357,9 @@ get_current_conditions({
 **Normal Low:** 28°F
 
 *Climate normals based on 1991-2020 data*
+
 *Source: NCEI 1991-2020 station normals via RCC ACIS*
+
 **Normals station:** CHICAGO NORTHERLY ISLAND — 1.9 mi away, elevation 583ft
 
 **Records for Dec 7:** High 61°F (1946) · Low -2°F (1936) — records since 1928

@@ -2439,10 +2439,11 @@ export class OpenMeteoService {
       cacheKey,
       () => this.fetchNormalsTable(latitude, longitude, cacheKey),
       () => {
-        // What the pull's own catch logs for a timeout, then handleError's answer.
-        const err = new ServiceUnavailableError('OpenMeteo', budgetTimeoutError());
-        this.logNormalsTableFailure(err);
-        throw err;
+        // No error line here: the pull runs on and its own catch logs a failure once; this caller says only that it stopped waiting.
+        logger.info("Climate normals caller's time budget ran out before the table was ready", {
+          ...redactCoordinatesForLogging(latitude, longitude)
+        });
+        throw new ServiceUnavailableError('OpenMeteo', budgetTimeoutError());
       }
     );
   }
@@ -2653,7 +2654,7 @@ export class OpenMeteoService {
     logger.error('Failed to fetch climate trend table', undefined, { ...describeErrorForLogging(error) });
   }
 
-  /** The one log line for a failed normals pull, unless the service already logged it; also the spent-budget answer's (shared pull). */
+  /** The one log line for a failed normals pull, unless the service already logged it; the pull's catch is its only caller. */
   private logNormalsTableFailure(error: unknown): void {
     if (wasLogged(error)) return;
     logger.error('Failed to compute climate normals table', undefined, { ...describeErrorForLogging(error) });
