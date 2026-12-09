@@ -108,6 +108,13 @@ export interface MeteoAlarmWarning {
   description?: string;
   instruction?: string;
   senderName?: string;
+  /**
+   * CAP `responseType` of the selected `info` (the same variant every other
+   * field reads), string elements only; absent when the feed sends none.
+   * Read by `isMeteoAlarmNonWarning` and by the shared copy-agreement
+   * signature (`collapseAgreeingCapCopies`).
+   */
+  responseType?: string[];
   /** Affected area descriptions (one per CAP `area` entry). */
   areaDesc: string[];
   sent?: string;

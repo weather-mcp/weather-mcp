@@ -316,7 +316,8 @@ export function collapseCapIdentityDuplicates<T extends CapIdentityFields>(
 /**
  * The fields `capLifecycleSignature` compares: the lifecycle fields plus
  * `onset` and `responseType`. Every added field is optional, so a MeteoAlarm
- * record (no `responseType`) and a national CAP record both fit by structure.
+ * record and a national CAP record both fit by structure. Both carry
+ * `responseType` when their feed sends one; a record without it fits too.
  */
 export interface CapCopyFields extends CapLifecycleFields {
   onset?: string;
