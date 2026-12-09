@@ -435,10 +435,12 @@ const EA_FLOOD_ROWS: Row[] = [
   { label: 'ETIMEDOUT', reply: { code: 'ETIMEDOUT' }, message: `${EA} request timed out`, transport: true },
   { label: 'ENOTFOUND', reply: { code: 'ENOTFOUND' }, message: `Unable to connect to the ${EA} API`, transport: true },
   { label: 'ECONNREFUSED', reply: { code: 'ECONNREFUSED' }, message: `Unable to connect to the ${EA} API`, transport: true },
-  // EA keeps its legacy two-code connection list (ENOTFOUND, ECONNREFUSED; G138), so ECONNRESET
-  // reaches its catch-all and is a regression here. Moving EA onto isConnectionFailureCode is a
-  // deferred roadmap row; when it lands, this row flips to a skip.
-  { label: 'ECONNRESET (catch-all, legacy two-code list)', reply: { code: 'ECONNRESET' }, message: EA_UNKNOWN, transport: false },
+  // EA reads the shared connection set, isConnectionFailureCode (G138).
+  { label: 'ECONNRESET', reply: { code: 'ECONNRESET' }, message: `Unable to connect to the ${EA} API`, transport: true },
+  { label: 'EAI_AGAIN', reply: { code: 'EAI_AGAIN' }, message: `Unable to connect to the ${EA} API`, transport: true },
+  { label: 'EPIPE', reply: { code: 'EPIPE' }, message: `Unable to connect to the ${EA} API`, transport: true },
+  { label: 'ENETUNREACH', reply: { code: 'ENETUNREACH' }, message: `Unable to connect to the ${EA} API`, transport: true },
+  { label: 'EHOSTUNREACH', reply: { code: 'EHOSTUNREACH' }, message: `Unable to connect to the ${EA} API`, transport: true },
   { label: '429', reply: { status: 429, data: {} }, message: `${EA} rate limit exceeded`, transport: true },
   { label: '500', reply: { status: 500, data: {} }, message: `${EA} server error (status 500)`, transport: true },
   { label: '503', reply: { status: 503, data: {} }, message: `${EA} server error (status 503)`, transport: true },
