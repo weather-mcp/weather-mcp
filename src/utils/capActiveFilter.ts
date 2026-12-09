@@ -316,7 +316,10 @@ export function collapseCapIdentityDuplicates<T extends CapIdentityFields>(
 /**
  * The fields `capLifecycleSignature` compares: the lifecycle fields plus
  * `onset` and `responseType`. Every added field is optional, so a MeteoAlarm
- * record (no `responseType`) and a national CAP record both fit by structure.
+ * record and a national CAP record both fit by structure. Both carry
+ * `responseType` when their feed sends one; a record without it fits too.
+ * MeteoAlarm compares its warning disposition in place of the raw array
+ * (`meteoAlarmCopySignature`, `src/services/meteoalarm.ts`).
  */
 export interface CapCopyFields extends CapLifecycleFields {
   onset?: string;
@@ -332,27 +335,44 @@ export interface CapCopyFields extends CapLifecycleFields {
  * MeteoAlarm's original list. Arrays compare in order: the same entries in a
  * different order count as a disagreement, which is the conservative
  * direction (the copies stay apart) and needs no normalising.
+ *
+ * This is the default signature of `collapseAgreeingCapCopies` and
+ * `agreeingCapIdentityKeys`, and the one national CAP uses: its active filter
+ * reads the raw `responseType`, so the signature compares the raw array.
  */
-function capLifecycleSignature(record: CapCopyFields): string {
-  return JSON.stringify([
+export function capLifecycleSignature(record: CapCopyFields): string {
+  return JSON.stringify([...capLifecycleBaseFields(record), record.responseType]);
+}
+
+/**
+ * The six fields every CAP copy signature compares, in order: `expires`,
+ * `msgType`, `status`, `references`, `referenceIdentities`, `onset`. A feed
+ * whose active filter reads something other than the raw `responseType`
+ * builds its own signature from these plus the field it does read
+ * (MeteoAlarm: the warning disposition, `meteoAlarmCopySignature`).
+ */
+export function capLifecycleBaseFields(record: CapCopyFields): unknown[] {
+  return [
     record.expires,
     record.msgType,
     record.status,
     record.references,
     record.referenceIdentities,
-    record.onset,
-    record.responseType
-  ]);
+    record.onset
+  ];
 }
 
 /**
  * The `capIdentityKey`s whose group holds more than one copy **and** one
- * `capLifecycleSignature` across every copy: the groups
- * `collapseAgreeingCapCopies` merges. Agreement is per group, not per pair, so
- * a group of A, A, B is not in the set. A record with no full triple is in no
- * group.
+ * signature across every copy (`capLifecycleSignature` unless the caller
+ * passes its own): the groups `collapseAgreeingCapCopies` merges. Agreement is
+ * per group, not per pair, so a group of A, A, B is not in the set. A record
+ * with no full triple is in no group.
  */
-export function agreeingCapIdentityKeys<T extends CapCopyFields>(warnings: T[]): Set<string> {
+export function agreeingCapIdentityKeys<T extends CapCopyFields>(
+  warnings: T[],
+  signature: (record: T) => string = capLifecycleSignature
+): Set<string> {
   const groups = new Map<string, T[]>();
   for (const warning of warnings) {
     const key = capIdentityKey(warning);
@@ -367,8 +387,8 @@ export function agreeingCapIdentityKeys<T extends CapCopyFields>(warnings: T[]):
   }
   const agreeing = new Set<string>();
   for (const [key, group] of groups) {
-    const first = capLifecycleSignature(group[0]);
-    if (group.length > 1 && group.every(copy => capLifecycleSignature(copy) === first)) {
+    const first = signature(group[0]);
+    if (group.length > 1 && group.every(copy => signature(copy) === first)) {
       agreeing.add(key);
     }
   }
@@ -385,12 +405,18 @@ export function agreeingCapIdentityKeys<T extends CapCopyFields>(warnings: T[]):
  * the lifecycle filter judges each copy on its own: a duplicate on screen,
  * never a lost warning. A record missing any part of the triple always passes
  * through. Never mutates the input array or a record; `merge` must not either.
+ *
+ * `signature` decides agreement and defaults to `capLifecycleSignature`
+ * (national CAP). It must cover every field the caller's active filter and
+ * render read to keep or drop a record: a merge keeps the first copy's value
+ * of any field it leaves out.
  */
 export function collapseAgreeingCapCopies<T extends CapCopyFields>(
   warnings: T[],
-  merge: (merged: T, duplicate: T) => T
+  merge: (merged: T, duplicate: T) => T,
+  signature: (record: T) => string = capLifecycleSignature
 ): T[] {
-  const agreeing = agreeingCapIdentityKeys(warnings);
+  const agreeing = agreeingCapIdentityKeys(warnings, signature);
   const out: T[] = [];
   const positionByKey = new Map<string, number>();
   for (const warning of warnings) {

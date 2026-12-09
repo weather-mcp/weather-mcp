@@ -54,7 +54,12 @@ import { Cache } from '../utils/cache.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { CacheConfig } from '../config/cache.js';
-import { collapseAgreeingCapCopies, filterCapLifecycle, parseCapReferences } from '../utils/capActiveFilter.js';
+import {
+  capLifecycleBaseFields,
+  collapseAgreeingCapCopies,
+  filterCapLifecycle,
+  parseCapReferences
+} from '../utils/capActiveFilter.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 
 export interface MeteoAlarmServiceConfig {
@@ -139,10 +144,11 @@ export function selectEnglishInfo(info: MeteoAlarmCapInfo[] | undefined): MeteoA
 /**
  * Parse a MeteoAlarm `awareness_level` parameter value
  * (`"2; yellow; Moderate"`) into its colour segment, lowercased. Malformed
- * values return `undefined` — never a throw.
+ * values return `undefined` — never a throw. A non-string value (a number, an
+ * object) is malformed too: the entry has no colour and stays a warning.
  */
-export function parseAwarenessColour(value: string | undefined): string | undefined {
-  if (!value) {
+export function parseAwarenessColour(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length === 0) {
     return undefined;
   }
   const parts = value.split(';').map(part => part.trim().toLowerCase());
@@ -151,6 +157,37 @@ export function parseAwarenessColour(value: string | undefined): string | undefi
     return undefined;
   }
   return colour;
+}
+
+/**
+ * Narrow a raw CAP `responseType` at the parse boundary: keep the string
+ * elements of an array. A non-array, or an array with no string element,
+ * returns `undefined`, so the parsed record omits the key.
+ */
+function parseResponseType(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const strings = value.filter((entry): entry is string => typeof entry === 'string');
+  return strings.length > 0 ? strings : undefined;
+}
+
+/**
+ * Whether an active MeteoAlarm entry states that no warning is in force:
+ * its awareness colour is `green` (MeteoAlarm's own "no particular awareness
+ * required" level), or its `responseType` includes `AllClear` (exact string,
+ * as national CAP's `filterActiveCapWarnings` reads it).
+ *
+ * Positive-assertion-only: an entry with no colour or an unknown colour stays
+ * a warning. `responseType: ["None"]` is **not** a no-warning signal: Poland,
+ * Switzerland, Slovakia, Serbia, Greece, Sweden and Hungary publish real
+ * yellow, orange and red warnings with it. No text field is read (identifier,
+ * event, headline, description), in any language.
+ */
+export function isMeteoAlarmNonWarning(
+  warning: Pick<MeteoAlarmWarning, 'colour' | 'responseType'>
+): boolean {
+  return warning.colour === 'green' || (warning.responseType?.includes('AllClear') ?? false);
 }
 
 /**
@@ -222,13 +259,28 @@ export function mergeMeteoAlarmAreas(first: MeteoAlarmWarning, duplicate: MeteoA
  * original position, so the lifecycle filter judges each copy as before. A
  * record missing any part of the triple always passes through.
  *
- * The rule and its lifecycle signature live in `collapseAgreeingCapCopies`
- * (`src/utils/capActiveFilter.ts`), shared with national CAP. The signature
- * there includes `responseType`, which `MeteoAlarmWarning` never carries
- * (always `undefined`), so no MeteoAlarm grouping changes.
+ * The rule lives in `collapseAgreeingCapCopies` (`src/utils/capActiveFilter.ts`),
+ * shared with national CAP; the signature is MeteoAlarm's own
+ * (`meteoAlarmCopySignature`).
  */
 export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlarmWarning[] {
-  return collapseAgreeingCapCopies(warnings, mergeMeteoAlarmAreas);
+  return collapseAgreeingCapCopies(warnings, mergeMeteoAlarmAreas, meteoAlarmCopySignature);
+}
+
+/**
+ * MeteoAlarm's copy-agreement signature: the six shared lifecycle fields
+ * (`capLifecycleBaseFields`) plus the warning disposition
+ * (`isMeteoAlarmNonWarning`), in place of national CAP's raw `responseType`.
+ *
+ * The disposition is what the render reads to keep or drop a record, so a
+ * green (or `AllClear`) copy and a warning copy of one message never merge:
+ * a first-wins merge would carry the first copy's colour and hide the
+ * warning behind a false all-clear. The raw array is not compared, so two
+ * warning copies that differ only in a non-`AllClear` `responseType`
+ * (`Prepare` against `None`) still merge, as they did before the parser read it.
+ */
+export function meteoAlarmCopySignature(warning: MeteoAlarmWarning): string {
+  return JSON.stringify([...capLifecycleBaseFields(warning), isMeteoAlarmNonWarning(warning)]);
 }
 
 /**
@@ -538,6 +590,10 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): MeteoAlarmWarning[] {
     const awarenessLevel = info.parameter?.find(
       parameter => parameter.valueName === 'awareness_level'
     )?.value;
+    // Narrowed like `sender` and `sent`: the feed is unvalidated, and the copy
+    // signature and `isMeteoAlarmNonWarning` read strings only. Omitted when
+    // nothing usable, so a feed that sends none parses as before.
+    const responseType = parseResponseType(info.responseType);
 
     warnings.push({
       identifier: alert.identifier,
@@ -557,6 +613,7 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): MeteoAlarmWarning[] {
       description: info.description,
       instruction: info.instruction,
       senderName: info.senderName,
+      ...(responseType !== undefined ? { responseType } : {}),
       areaDesc: (info.area ?? [])
         .map(area => area.areaDesc)
         .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0),
