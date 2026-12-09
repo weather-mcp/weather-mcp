@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: the CPC outlook and FIRMS freshness live tests check every source before they report.** When one source did not answer, these tests stopped there and reported the run as unverified, so the sources after it were not checked. Each source is now checked on its own: a source that answers is still asserted, and the test then names every source it could not reach. A CPC layer that answers with no issue date still fails the test, as before. No change to the published server code.
+
 ## [1.74.25] - 2026-12-09
 
 When NOAA answered a station's observation request with no list of observations, the server kept that empty answer, for 15 minutes or, for an old date range, until it restarted. A station that recovered was not read again in that time. That answer is now used once and not kept.
