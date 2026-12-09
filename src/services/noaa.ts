@@ -742,7 +742,10 @@ export class NOAAService {
 
     // Check cache first (if enabled)
     if (CacheConfig.enabled) {
-      const cacheKey = Cache.generateKey('observations', stationId, startTime?.toISOString(), endTime?.toISOString(), limit);
+      const isRecentList = !startTime && !endTime;
+      const cacheKey = isRecentList
+        ? Cache.generateKey('observations-recent', stationId, limit)
+        : Cache.generateKey('observations', stationId, startTime?.toISOString(), endTime?.toISOString(), limit);
       const cached = this.cache.get(cacheKey);
       if (cached) {
         return cached as ObservationCollectionResponse;
@@ -750,9 +753,12 @@ export class NOAAService {
 
       const result = await this.productRequest<ObservationCollectionResponse>(url);
 
-      // Smart TTL from the END of the range; a query with no end is open-ended
-      // to now and never final
-      const ttl = endTime ? getHistoricalDataTTL(endTime) : CacheConfig.ttl.recentHistorical;
+      // A list with no range is "the latest N" (the nulled-latest fallback), so it ages on
+      // the observations/latest clock; a ranged query keeps the history rule, from its END
+      // (a query with no end is open-ended to now and never final)
+      const ttl = isRecentList
+        ? CacheConfig.ttl.currentConditions
+        : (endTime ? getHistoricalDataTTL(endTime) : CacheConfig.ttl.recentHistorical);
       this.cache.set(cacheKey, result, ttl);
       return result;
     }
