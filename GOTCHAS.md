@@ -9772,13 +9772,16 @@ one full key count once); an ambiguous one, or a full triple that names no messa
 reference to the holder's own full key is inert, and copies of the holder are never its targets. A fixture that sends
 a full triple must name its target's real triple: a placeholder `sender` or `sent` names a different message.
 The same triple decides **copies**: a CAP feed that lists one message twice is collapsed with
-`collapseCapIdentityDuplicates` before the lifecycle filter (national CAP and MeteoAlarm both do), and a parser narrows
+`collapseAgreeingCapCopies` before the lifecycle filter (national CAP and MeteoAlarm both do), and a parser narrows
 `sender` and `sent` to strings at the parse boundary, because `capIdentityKey` tests truthiness while the filter's
 `fullIdentityKey` requires strings. Unnarrowed, a numeric `sent` keys two distinct messages alike in the collapse and
 not in the filter, and one warning vanishes.
 Equal identity does not prove equal lifecycle: merge copies only when they also agree on `expires`, `msgType`,
-`status`, `references` and `onset` (MeteoAlarm's `collapseAgreeingCopies`). A first-wins merge of copies that disagree
-carries one copy's expiry, so an expired first copy hides an active second one, which is a fabricated all-clear.
+`status`, `references`, `referenceIdentities`, `onset` and `responseType` (`capLifecycleSignature`, read by
+`collapseAgreeingCapCopies`; a group with any disagreement passes through and the filter judges each copy). The
+signature must include **every field the active filter reads**: national CAP's `AllClear` step reads `responseType`,
+so a signature without it lets an all-clear copy hide a live one. A first-wins merge of copies that disagree carries
+one copy's expiry, so an expired first copy hides an active second one, which is a fabricated all-clear.
 
 **Why:** identifiers are not unique across issuers, and some feeds keep one identifier along an `Update` chain. The old
 bare-identifier rule let one issuer's `Cancel` retire another issuer's live warning, and an `Update` that kept its
@@ -9788,14 +9791,18 @@ disagreed between national CAP's raw-copy and merged-view calls.
 
 **Verify:** `tests/unit/cap-reference-identity.test.ts` (C1, C2, C5, C13, C14);
 `tests/unit/meteoalarm-duplicate-collapse.test.ts` rows 3-4 (a shared identifier with a different `sender` or `sent`, a
-missing part, and a numeric `sent` all stay two warnings).
+missing part, and a numeric `sent` all stay two warnings); `tests/unit/cap-agreeing-collapse.test.ts` (per-field
+disagreement, including a reordered `responseType`, keeps a group apart); `tests/unit/national-cap-copy-lifecycle.test.ts`
+(an expired, cancelling or all-clear copy no longer hides a live one through national CAP).
 
 **Evidence:** 2026-12-08, cap-reference-identity T1 (`cb5f8680`), T2 (`6b6d87ca`), T3 (`cc89feed`); review findings
 `codex-R1`, `codex-R4`. Four lock fixtures sent placeholder triples and were edited on Dan's D-A option 1.
 2026-12-09, meteoalarm-duplicate-collapse T1 (`4c4e8dde`): the Danish MeteoAlarm feed listed 35 messages twice, each
 copy under its own feed `uuid`, and `main` rendered 81 active warnings where the feed held 64; plan-review `codex-R1`
-found the numeric-`sent` disagreement before the run. Diff-review `codex-B1` found the first-wins lifecycle merge; fixed in `efea35bb`. National CAP's
-first-wins merge is still open (ROADMAP row 279).
+found the numeric-`sent` disagreement before the run. Diff-review `codex-B1` found the first-wins lifecycle merge; fixed in `efea35bb`.
+2026-12-09, cap-copy-lifecycle-merge T1 (`20f91c66`) moved the agreeing collapse into `capActiveFilter.ts` and added
+`referenceIdentities` and `responseType` to the signature; T2 (`8792253b`) replaced national CAP's first-wins merge
+with it (ROADMAP row 279), and `polygonFetchList` skips a repeat linked polygon only for a group that will merge.
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).

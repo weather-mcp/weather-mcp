@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_alerts`: a national alert feed that lists one warning twice can no longer hide it with the other listing.** The national CAP feeds (India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia, New Zealand) merged two copies of one warning into one, keeping the first copy's expiry, cancellation and all-clear fields. If the two copies disagreed, an expired first copy could hide a second copy still in force, a second cancellation lost the warnings it named, and an all-clear copy could hide a live one. Copies of one warning (same CAP sender, identifier and sent time) now merge only when they also agree on when they expire, what they update or cancel, when they start and whether they are an all-clear, as MeteoAlarm copies already do. Copies that disagree are each judged on their own, so such a warning can show twice, but is never lost. This is a safeguard: no live feed has been seen to list disagreeing copies, and feeds whose copies agree, such as Argentina's, get the same answer as before. (`src/utils/capActiveFilter.ts`, `src/services/nationalCap.ts`)
+
 ## [1.74.22] - 2026-12-09
 
 `get_marine_conditions` lists modelled highs and lows as hour windows. The answer did not say how far an official high or low can fall outside its window, and the tool reference quoted an older figure that was too optimistic. The answer now states the limit, and the tool reference gives a new measurement.
