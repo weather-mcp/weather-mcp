@@ -759,7 +759,15 @@ export class NOAAService {
       const ttl = isRecentList
         ? CacheConfig.ttl.currentConditions
         : (endTime ? getHistoricalDataTTL(endTime) : CacheConfig.ttl.recentHistorical);
-      this.cache.set(cacheKey, result, ttl);
+      // A body with no features array is not an answer: hold nothing, so the next call asks again
+      if (Array.isArray((result as { features?: unknown } | null | undefined)?.features)) {
+        this.cache.set(cacheKey, result, ttl);
+      } else {
+        logger.warn('NOAA observation list has no features array; not cached', {
+          service: 'NOAA',
+          ranged: !isRecentList
+        });
+      }
       return result;
     }
 
