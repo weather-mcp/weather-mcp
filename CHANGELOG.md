@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_current_conditions` and `get_historical_weather`: a malformed NOAA observation list is no longer kept in the cache.** When NOAA answered with no list of observations, that answer was kept for 15 minutes, so a station that recovered was not read again until it expired. For a date range that ended more than 7 days ago, it was kept until the server restarted. Such an answer is now used once and not kept, so the next call asks NOAA again. Output for a normal answer is unchanged. (`src/services/noaa.ts`)
+
 ## [1.74.24] - 2026-12-09
 
 Many European weather services publish "no warning" entries, and `get_alerts` counted them as active warnings: Denmark showed dozens of warnings on a quiet day. These entries are now left out of the count and the list, and one line says how many there were and who published them.
