@@ -17,8 +17,10 @@
  * product, and `classifyMaxDate` says each is current. The key is passed to
  * the service and never printed; no keyed URL is logged.
  *
- * Transport failures are reported skipped, with the reason as the note. Anything else is rethrown, and every
- * `expect` sits after its try/catch (G9).
+ * Transport failures are reported skipped, with the reason as the note. The sibling, each product, and within a
+ * leg the plain and the cache-busted HEAD, are separate legs: every leg that answered is asserted first, and the
+ * test skips once at the end naming the legs that did not. Anything else is rethrown, and every `expect` sits
+ * after its try/catch (G9).
  */
 
 import 'dotenv/config';
@@ -33,6 +35,7 @@ import {
 
 const HOST = 'https://firms.modaps.eosdis.nasa.gov/data/active_fire';
 const SIBLING_URL = `${HOST}/modis-c6.1/csv/MODIS_C6_1_Global_24h.csv`;
+const SIBLING_LABEL = 'sibling MODIS_C6_1';
 const HEAD_TIMEOUT_MS = 20_000;
 
 class TransportFailure extends Error {}
@@ -59,50 +62,87 @@ async function head(url: string): Promise<{ status: number; lastModified: string
   }
 }
 
+interface HeadReading {
+  status: number;
+  lastModified: string | null;
+}
+
+/** One answered leg. `buster` is null when the cache-busted HEAD hit a transport failure. */
 interface Reading {
   label: string;
   url: string;
-  plain: { status: number; lastModified: string | null };
-  buster: { status: number; lastModified: string | null };
+  plain: HeadReading;
+  buster: HeadReading | null;
 }
 
-async function readBoth(label: string, url: string): Promise<Reading> {
-  const plain = await head(url);
-  const buster = await head(`${url}?cb=${Date.now()}${Math.floor(Math.random() * 1e6)}`);
-  return { label, url, plain, buster };
+function busterUrl(url: string): string {
+  return `${url}?cb=${Date.now()}${Math.floor(Math.random() * 1e6)}`;
 }
 
 describe('FIRMS product freshness — keyless flat files (live)', () => {
   it('every product and the MODIS sibling control are current', async (ctx) => {
+    // Each of the sibling and every product is its own leg, and within a leg the
+    // plain HEAD and the cache-busted HEAD are guarded separately. A leg that
+    // answers is asserted; one that does not is named, and the test skips once at the end.
     const readings: Reading[] = [];
-    try {
-      readings.push(await readBoth('sibling MODIS_C6_1', SIBLING_URL));
-      for (const p of FIRMS_PRODUCTS) {
-        readings.push(await readBoth(p.id, productUrl(p)));
+    const unverified: string[] = [];
+    // Labels whose plain HEAD never answered (no Reading was pushed for them).
+    const noPlain: string[] = [];
+
+    async function readLeg(label: string, url: string): Promise<void> {
+      let plain: HeadReading;
+      try {
+        plain = await head(url);
+      } catch (err) {
+        if (!(err instanceof TransportFailure)) throw err;
+        noPlain.push(label);
+        unverified.push(`FIRMS ${label}: transport failure (${err.message}); cache-busted HEAD not tried`);
+        return;
       }
-    } catch (err) {
-      if (!(err instanceof TransportFailure)) throw err;
-      skipUnverified(ctx, `FIRMS flat files freshness: transport failure (${err.message})`);
+      let buster: HeadReading | null = null;
+      try {
+        buster = await head(busterUrl(url));
+      } catch (err) {
+        if (!(err instanceof TransportFailure)) throw err;
+        unverified.push(`FIRMS ${label}: cache-busted HEAD transport failure (${err.message})`);
+      }
+      readings.push({ label, url, plain, buster });
+    }
+
+    await readLeg(SIBLING_LABEL, SIBLING_URL);
+    for (const p of FIRMS_PRODUCTS) {
+      await readLeg(p.id, productUrl(p));
     }
 
     expect(FIRMS_PRODUCTS.length, 'FIRMS_PRODUCTS is empty; the loop would pass vacuously').toBeGreaterThan(0);
+    // Every leg either has a reading (plain answered) or is named in noPlain; a buster
+    // failure keeps its reading, so it does not change this count.
+    expect(
+      readings.length + noPlain.length,
+      'the answered and plain-unverified legs do not add up to the sibling plus every product',
+    ).toBe(FIRMS_PRODUCTS.length + 1);
     const now = Date.now();
-    const sibling = readings[0] as Reading;
-    const siblingState = classifyLastModified(sibling.plain.lastModified ?? undefined, now).state;
+    const sibling = readings.find((r) => r.label === SIBLING_LABEL);
+    const siblingState =
+      sibling === undefined ? undefined : classifyLastModified(sibling.plain.lastModified ?? undefined, now).state;
     const hostNote =
-      sibling.plain.lastModified === null || siblingState !== 'current'
-        ? 'sibling control is NOT current: the whole host looks down or stale, not one product'
-        : 'sibling control is current: any stale product below is that product alone';
+      sibling === undefined
+        ? 'sibling control unverified this run: no host judgement'
+        : sibling.plain.lastModified === null || siblingState !== 'current'
+          ? 'sibling control is NOT current: the whole host looks down or stale, not one product'
+          : 'sibling control is current: any stale product below is that product alone';
 
     for (const r of readings) {
       expect(r.plain.status, `${r.label}: plain HEAD status`).toBe(200);
-      expect(r.buster.status, `${r.label}: cache-busted HEAD status`).toBe(200);
-      expect(
-        r.plain.lastModified !== null,
-        `${r.label}: the plain and cache-busted readings disagree about whether last-modified exists ` +
-          `(plain=${r.plain.lastModified !== null}, buster=${r.buster.lastModified !== null}); ` +
-          'the buster is the variable, not the upstream',
-      ).toBe(r.buster.lastModified !== null);
+      if (r.buster !== null) {
+        expect(r.buster.status, `${r.label}: cache-busted HEAD status`).toBe(200);
+        expect(
+          r.plain.lastModified !== null,
+          `${r.label}: the plain and cache-busted readings disagree about whether last-modified exists ` +
+            `(plain=${r.plain.lastModified !== null}, buster=${r.buster.lastModified !== null}); ` +
+            'the buster is the variable, not the upstream',
+        ).toBe(r.buster.lastModified !== null);
+      }
       expect(r.plain.lastModified, `${r.label}: no last-modified header; ${hostNote}`).not.toBeNull();
       const verdict = classifyLastModified(r.plain.lastModified ?? undefined, now);
       expect(
@@ -110,6 +150,7 @@ describe('FIRMS product freshness — keyless flat files (live)', () => {
         `${r.label}: last-modified ${r.plain.lastModified} is stale (${r.url}); ${hostNote}`,
       ).toEqual({ state: 'current' });
     }
+    if (unverified.length > 0) skipUnverified(ctx, unverified.join('; '));
   });
 });
 
