@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.19] - 2026-12-09
+
+A dropped connection to the Environment Agency, while checking river levels in Great Britain, was reported as an unknown error. That reads like a bug in the server rather than a network problem. It now reads as a connection failure, the same message a refused connection already gave. This release also changes the project's live test suite: a check that cannot reach its upstream now reports itself as skipped, with the reason, instead of passing.
+
 ### Fixed
 
 - **`get_river_conditions` in Great Britain reports a lost connection to the Environment Agency as a connection failure.** When the connection was reset, the DNS lookup failed or the network was unreachable, the error read `Unknown error occurred while contacting the Environment Agency flood-monitoring API`, which looks like a fault in the server. It now reads `Unable to connect to the Environment Agency flood-monitoring API`, the message a refused connection or an unknown host already gave. Timeouts, rate limits and server errors read as before.
@@ -3809,7 +3813,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.18...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.19...HEAD
+[1.74.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.18...v1.74.19
 [1.74.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.17...v1.74.18
 [1.74.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.16...v1.74.17
 [1.74.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.15...v1.74.16
