@@ -102,6 +102,9 @@ async function checkStation(
           end_date: yyyymmdd(last + 24 * HOUR_MS),
         },
         timeout: 30_000,
+        // G187: a 4xx other than a 403/429 throttle carries a body the classifier must read (a
+        // datum refusal answers 400 in plain text), so it resolves rather than rejects.
+        validateStatus: (status) => status < 500 && status !== 403 && status !== 429,
       });
       outcome = classifyCoopsBody(res.data);
     }
