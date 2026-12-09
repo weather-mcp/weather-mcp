@@ -8088,7 +8088,7 @@ with `FORCE_COLOR` unset (G38), once the count is written.
 **Why:** it recurred: `plan-cache-config-eviction` worked around it by hand, and the RF-37 plan
 required the script in T1 and T7 before a plan review caught it.
 
-**Evidence:** 2026-11-27, plan-review codex R2 on RF-37; T8 `7708c47` wrote 6,029 at all eight sites.
+**Evidence:** 2026-11-27, plan-review codex R2 on RF-37; T8 `7708c47` wrote 6,029 at all eight sites. **Second instance, 2026-12-09** (modelled-tide-window-honesty): a task that only *split* one `tests/live/` test into two moved the count 14,372 → 14,373, because the declared count includes `live`. The plan called the conditional "not applicable" (no count string changes), so the red check surfaced two commits later and was fixed forward in `f0114946`. Any change to the number of `it` blocks, in any project, `live` included, fires this.
 
 **Status:** active. Related: [G12], [G22], [G38].
 
@@ -9022,11 +9022,25 @@ CO-OPS MSL.
 built-in offset would turn silently wrong the day the upstream changes its stamping.
 
 **Verify:** `npx vitest run --project live tests/live/marine-modelled-tide.test.ts --reporter=verbose
---silent=false` (the drift guard: each official Honolulu high and low lands inside, or within 30
-minutes of, its rendered hour window). On 2026-12-03, 7 of 8 were inside and one was 14 minutes past.
+--silent=false`. Two guards. **La Jolla (9410230), 30 minutes** beyond the rendered hour window: the
+stamp-semantics check, where the model tracks the tide; red means the stamp moved, so revisit
+`extremumLine`, not the tolerance. **Honolulu (1612340), 120 minutes**: the band the section states
+("up to about two hours outside its window"); red means that sentence is no longer true, so the
+constant and the sentence move together. Historical: on 2026-12-03 Honolulu had 7 of 8 inside; on
+2026-12-09 it had 24 of 54 inside and one 102 minutes outside, which turned the old 30-minute
+Honolulu guard red.
+
+**Amended 2026-12-09 (modelled-tide-window-honesty):** a wider sweep, ten open-coast stations and 534
+official highs and lows, found 394 inside the window, 514 within 30 minutes and the worst at 102
+minutes (Honolulu). Where the model tracks the tide (La Jolla, Port San Luis, Atlantic City) the
+official time falls a median 31-34 minutes after the matched raw extremum's stamp. The Hawaiian
+spread is the model's own timing error, which no window shape absorbs, so the section states it.
+A residual: both live guards compute the window bounds themselves rather than through `extremumLine`,
+so a change to the printed bounds alone leaves them green; the unit pins in
+`tests/unit/modelled-tide.test.ts` lock the rendered windows (plan-review codex-R2, deferred).
 
 **Evidence:** `.devdocs/archive/completed/plan-marine-modelled-tide-sst.md` (Measurements);
-`tests/live/marine-modelled-tide.test.ts` (`268c935`). Related: [G72], [G206].
+`tests/live/marine-modelled-tide.test.ts` (`268c935`; split `bbec6926`, 2026-12-09); `.devdocs/archive/completed/plan-modelled-tide-window-honesty.md`. Related: [G72], [G206].
 
 **Status:** active.
 
