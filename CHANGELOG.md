@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`get_alerts`: MeteoAlarm countries no longer count "no warning" entries as warnings.** This changes existing answers for about a dozen European countries. Many national services publish entries at MeteoAlarm's green level, which means no warning, and some publish all-clear entries, which mean a warning is over. The server counted and listed these as active warnings. On 2026-12-09 Denmark's whole feed was such entries (89), Serbia's listed 279 against 26 real warnings, and Hungary's 98 against 4. These entries are no longer listed or counted, in `get_alerts` or in the alerts section of `get_weather_summary`. One line under the verdict says how many there were and that the publisher marks them as no warning or as over. A country with only such entries now reads "No active weather alerts" with that line. The server reads the publisher's own level and response type, never the warning text. A yellow, orange or red warning still counts, whatever else it carries, and so does an entry with no level. Countries with no such entries, such as Austria and Germany, get the same answer as before. (`src/services/meteoalarm.ts`, `src/handlers/alertsHandler.ts`)
+
 ## [1.74.23] - 2026-12-09
 
 Some national alert feeds list one warning twice. The server merged the two listings and kept the first one's details, so if the two disagreed, an expired listing could hide one still in force. Listings now merge only when they agree. A national warning whose area could not be loaded also keeps its note on later reads.

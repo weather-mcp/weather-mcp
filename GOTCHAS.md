@@ -9780,7 +9780,8 @@ Equal identity does not prove equal lifecycle: merge copies only when they also 
 `status`, `references`, `referenceIdentities`, `onset` and `responseType` (`capLifecycleSignature`, read by
 `collapseAgreeingCapCopies`; a group with any disagreement passes through and the filter judges each copy). The
 signature must include **every field the active filter reads**: national CAP's `AllClear` step reads `responseType`,
-so a signature without it lets an all-clear copy hide a live one. A first-wins merge of copies that disagree carries
+so a signature without it lets an all-clear copy hide a live one. Since 2026-12-09 MeteoAlarm records carry `responseType` too ([G240]), so the signature reads it for both
+feeds; a disagreement only keeps copies apart. A first-wins merge of copies that disagree carries
 one copy's expiry, so an expired first copy hides an active second one, which is a fabricated all-clear.
 
 **Why:** identifiers are not unique across issuers, and some feeds keep one identifier along an `Update` chain. The old
@@ -9807,6 +9808,44 @@ A residual cost, accepted (plan-review `codex-R1`, deferred): copies that disagr
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).
+
+---
+
+## G240 — A MeteoAlarm green entry is the publisher's "no warning", and `responseType: None` is not
+
+**Trigger:** deciding whether a MeteoAlarm (or other CAP) entry is a warning: counting, listing or summarising
+active entries, or adding a filter on `awareness_level`, `responseType`, the event or the description.
+
+**Rule:** an active MeteoAlarm entry whose awareness colour is `green` is the publisher's own statement that no
+warning is in force (MeteoAlarm's four-colour scale: green = no particular awareness required). An entry whose
+`responseType` includes `AllClear` says the event is over. Neither is a warning: `isMeteoAlarmNonWarning`
+(`src/services/meteoalarm.ts`) names both, and the render never lists or counts them. `responseType: ["None"]` is
+**not** a no-warning signal: real yellow, orange and red warnings carry it. Entries with no `responseType` at all
+exist (Israel's green placeholders). Read the structured fields only, never the identifier suffix
+(`_NOWARNING`), the event or the description, in any language. The rule is positive-assertion-only: no colour or an
+unknown colour stays a warning. Keep every entry in the service (the cache stays unfiltered, [G6]) and partition at
+render, so the disclosure line has its count: `*N entries not listed: <publisher> marks them as no warning (green
+on MeteoAlarm's scale) or as over.*`. A country with only such entries reads the ✅ verdict with that line.
+
+**Why:** the handler headlined the raw length of the active list, so a feed of "no warning" statements rendered
+as dozens of active warnings: Denmark's whole feed, and Serbia's 279 green entries above 26 real ones, which also
+pushed real warnings into the remainder line. The brief proposed requiring `None` and green together; that misses
+Israel's placeholders. Matching `_NOWARNING` or "no warnings" text covers one publisher in one language.
+
+**Verify:** `tests/unit/meteoalarm-non-warning.test.ts` (the predicate and the `responseType` parse);
+`tests/unit/alerts-meteoalarm-non-warning.test.ts` (headline, list, summary counts and the disclosure line through
+the handler; a level-2 `None` and a red `None` still count; no level still counts).
+
+**Evidence:** 2026-12-09, meteoalarm-no-warning-entries T1 (`9b8f2288`) and T2 (`814f5cb8`); ROADMAP row 280. The
+design's probe of all 38 MeteoAlarm feeds found green (level 1) entries in 11: Denmark 89 (0 non-green), Serbia 279
+(26), Hungary 98 (4), Italy 80 (15), Spain 51 (52), Israel 48 (1; no `responseType`), Croatia 48 (21), Bulgaria 18
+(0), Ireland 7 (0), Estonia 7 (`AllClear`; 30), France 4 (`AllClear`; 6). T1's live pre-check the same day: every
+level-1 `awareness_level` read `1; green; Minor` (729 entries in 11 feeds); level 2 yellow 761, 3 orange 53, 4 red 2.
+`responseType: None` on real warnings: Poland 193, Switzerland 167, Slovakia 101, Serbia 26, Greece 17, Sweden 10,
+Hungary 4. Germany carried one level-2 (yellow) `AllClear`.
+
+**Status:** active. Lint candidate: no. Related: [G6] (filter at read time), [G8] (a trimmed list is never "none"),
+[G239] (the copy signature reads `responseType`).
 
 ---
 
