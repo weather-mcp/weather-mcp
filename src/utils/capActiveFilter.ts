@@ -22,10 +22,12 @@
  * reaches this filter. The renderer's trimmed-index disclosure covers that
  * case; this module adds no cap of its own (G8).
  *
- * `collapseCapIdentityDuplicates` and `mergeCapAreas` sit beside it: the
- * national CAP service runs them once per assembly, before this filter, so
- * one CAP message listed at two index URLs renders and counts once, with the
- * areas of every copy.
+ * `collapseAgreeingCapCopies` sits beside it: the services run it before this
+ * filter, once per assembly (national CAP, with `mergeCapAreas`) or per fetch
+ * (MeteoAlarm, with `mergeMeteoAlarmAreas`), so one CAP message listed twice
+ * renders and counts once, with the areas of every copy. Only copies that
+ * agree on every lifecycle field merge; a group that disagrees passes through
+ * and this filter judges each copy on its own.
  */
 
 /**
@@ -281,10 +283,12 @@ export function capIdentityKey(record: CapIdentityFields): string | undefined {
  * feeds); retiring it is `filterCapLifecycle`'s job, not this, and that
  * filter matches a reference to the message it names by the same key.
  *
- * Runs before the lifecycle filter. Copies with one identity carry the same
- * `msgType`, `references` and `expires`, and the filter counts copies of one
- * message as one and retires them together, so merging changes no cancelled
- * or superseded set.
+ * It merges every copy of an identity **unconditionally**: equal identity
+ * does not prove equal lifecycle. Production code calls
+ * `collapseAgreeingCapCopies` instead, which merges a group only when every
+ * copy carries one `capLifecycleSignature`. A first-wins merge of copies that
+ * disagree carries one copy's lifecycle fields, so an expired first copy hides
+ * a live second one, which is a fabricated all-clear (G239).
  */
 export function collapseCapIdentityDuplicates<T extends CapIdentityFields>(
   warnings: T[],
@@ -295,6 +299,103 @@ export function collapseCapIdentityDuplicates<T extends CapIdentityFields>(
   for (const warning of warnings) {
     const key = capIdentityKey(warning);
     if (key === undefined) {
+      out.push(warning);
+      continue;
+    }
+    const position = positionByKey.get(key);
+    if (position === undefined) {
+      positionByKey.set(key, out.length);
+      out.push(warning);
+    } else {
+      out[position] = merge(out[position], warning);
+    }
+  }
+  return out;
+}
+
+/**
+ * The fields `capLifecycleSignature` compares: the lifecycle fields plus
+ * `onset` and `responseType`. Every added field is optional, so a MeteoAlarm
+ * record (no `responseType`) and a national CAP record both fit by structure.
+ */
+export interface CapCopyFields extends CapLifecycleFields {
+  onset?: string;
+  responseType?: string[];
+}
+
+/**
+ * The one list of fields that decide whether a copy is active, retired, or
+ * retires another. Every field a lifecycle filter reads must be here:
+ * `filterCapLifecycle` reads `expires`, `msgType`, `status`, `references` and
+ * `referenceIdentities`; national CAP's `filterActiveCapWarnings` also drops
+ * a record whose `responseType` includes `AllClear`. `onset` is kept from
+ * MeteoAlarm's original list. Arrays compare in order: the same entries in a
+ * different order count as a disagreement, which is the conservative
+ * direction (the copies stay apart) and needs no normalising.
+ */
+function capLifecycleSignature(record: CapCopyFields): string {
+  return JSON.stringify([
+    record.expires,
+    record.msgType,
+    record.status,
+    record.references,
+    record.referenceIdentities,
+    record.onset,
+    record.responseType
+  ]);
+}
+
+/**
+ * The `capIdentityKey`s whose group holds more than one copy **and** one
+ * `capLifecycleSignature` across every copy: the groups
+ * `collapseAgreeingCapCopies` merges. Agreement is per group, not per pair, so
+ * a group of A, A, B is not in the set. A record with no full triple is in no
+ * group.
+ */
+export function agreeingCapIdentityKeys<T extends CapCopyFields>(warnings: T[]): Set<string> {
+  const groups = new Map<string, T[]>();
+  for (const warning of warnings) {
+    const key = capIdentityKey(warning);
+    if (key !== undefined) {
+      const group = groups.get(key);
+      if (group === undefined) {
+        groups.set(key, [warning]);
+      } else {
+        group.push(warning);
+      }
+    }
+  }
+  const agreeing = new Set<string>();
+  for (const [key, group] of groups) {
+    const first = capLifecycleSignature(group[0]);
+    if (group.length > 1 && group.every(copy => capLifecycleSignature(copy) === first)) {
+      agreeing.add(key);
+    }
+  }
+  return agreeing;
+}
+
+/**
+ * Collapse copies of one CAP message (equal full `sender`, `identifier`,
+ * `sent` triple) into one record, but only when every copy in the group
+ * agrees on its lifecycle fields (`agreeingCapIdentityKeys`). An agreeing
+ * group becomes one record at the first copy's position, built by
+ * `merge(merged so far, next copy)` in array order. A group with any
+ * disagreement passes through unchanged, every copy at its own position, so
+ * the lifecycle filter judges each copy on its own: a duplicate on screen,
+ * never a lost warning. A record missing any part of the triple always passes
+ * through. Never mutates the input array or a record; `merge` must not either.
+ */
+export function collapseAgreeingCapCopies<T extends CapCopyFields>(
+  warnings: T[],
+  merge: (merged: T, duplicate: T) => T
+): T[] {
+  const agreeing = agreeingCapIdentityKeys(warnings);
+  const out: T[] = [];
+  const positionByKey = new Map<string, number>();
+  for (const warning of warnings) {
+    const key = capIdentityKey(warning);
+    if (key === undefined || !agreeing.has(key)) {
       out.push(warning);
       continue;
     }
