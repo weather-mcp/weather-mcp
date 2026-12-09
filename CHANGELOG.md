@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.24] - 2026-12-09
+
+Many European weather services publish "no warning" entries, and `get_alerts` counted them as active warnings: Denmark showed dozens of warnings on a quiet day. These entries are now left out of the count and the list, and one line says how many there were and who published them.
+
 ### Changed
 
 - **`get_alerts`: MeteoAlarm countries no longer count "no warning" entries as warnings.** This changes existing answers for about a dozen European countries. Many national services publish entries at MeteoAlarm's green level, which means no warning, and some publish all-clear entries, which mean a warning is over. The server counted and listed these as active warnings. On 2026-12-09 Denmark's whole feed was such entries (89), Serbia's listed 279 against 26 real warnings, and Hungary's 98 against 4. These entries are no longer listed or counted, in `get_alerts` or in the alerts section of `get_weather_summary`. One line under the verdict says how many there were and that the publisher marks them as no warning or as over. A country with only such entries now reads "No active weather alerts" with that line. The server reads the publisher's own level and response type, never the warning text. A yellow, orange or red warning still counts, whatever else it carries, and so does an entry with no level. Countries with no such entries, such as Austria and Germany, get the same answer as before. (`src/services/meteoalarm.ts`, `src/handlers/alertsHandler.ts`)
@@ -3854,7 +3858,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.23...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.24...HEAD
+[1.74.24]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.23...v1.74.24
 [1.74.23]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.22...v1.74.23
 [1.74.22]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.21...v1.74.22
 [1.74.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.20...v1.74.21
