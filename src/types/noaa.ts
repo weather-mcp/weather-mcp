@@ -134,10 +134,10 @@ export interface ObservationProperties {
     weather: string;
     rawString: string;
   }>;
-  temperature: QuantitativeValue;
-  dewpoint: QuantitativeValue;
+  temperature?: QuantitativeValue;
+  dewpoint?: QuantitativeValue;
   windDirection?: QuantitativeValue;
-  windSpeed: QuantitativeValue;
+  windSpeed?: QuantitativeValue;
   windGust?: QuantitativeValue;
   barometricPressure?: QuantitativeValue;
   seaLevelPressure?: QuantitativeValue;
@@ -147,7 +147,7 @@ export interface ObservationProperties {
   precipitationLastHour?: QuantitativeValue;
   precipitationLast3Hours?: QuantitativeValue;
   precipitationLast6Hours?: QuantitativeValue;
-  relativeHumidity: QuantitativeValue;
+  relativeHumidity?: QuantitativeValue;
   windChill?: QuantitativeValue;
   heatIndex?: QuantitativeValue;
   cloudLayers?: Array<{
