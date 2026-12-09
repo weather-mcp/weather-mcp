@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **NOAA answers no longer fail, or show a made-up elevation, when the National Weather Service leaves a value out.** When the NWS forecast for a point had no elevation, `get_forecast` returned an error, and when the elevation had no value, the header read `**Elevation:** 0ft`. The `**Elevation:**` line is now left out and the rest of the NOAA forecast shows, daily and hourly. When a station observation left out its temperature, dew point, wind speed or humidity, `get_current_conditions` and `get_historical_weather` returned an error. That line is now left out, as it already was when NWS sent the field with no value, and the other lines show. The current conditions and forecast sections of `get_weather_summary` get the same fix. When a station's latest observation is empty, `get_current_conditions` reads the station's recent observations instead. That list was kept for 1 hour and is now kept for 15 minutes, the same as the latest observation. Answers in which NWS sends all of these values are unchanged.
+
 ## [1.74.17] - 2026-12-09
 
 Some text reached answers with invisible characters in it. A saved-location alias edited by hand could hold one, and so could a few upstream fields. Such a character could reverse the rest of a line, hide itself, or break the line in two. Errors now show these characters as visible escapes, and storm-report, SNOTEL and ENSO text no longer passes them through.
