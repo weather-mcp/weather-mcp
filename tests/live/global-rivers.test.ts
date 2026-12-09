@@ -14,8 +14,8 @@
  * Block 2 makes a **live** call to the real Flood API
  * (https://flood-api.open-meteo.com/v1/flood), so this file makes live
  * network calls. Shape-only assertions, not exact values (the `live`
- * project's timeout governs). Per GOTCHAS G9 the live block skips (logs and
- * passes) only when `isOpenMeteoTransportFailure` classifies the failure;
+ * project's timeout governs). Per GOTCHAS G9 the live block skips (with a
+ * note) only when `isOpenMeteoTransportFailure` classifies the failure;
  * anything else is rethrown, and every `expect` runs after the try/catch, so
  * a changed upstream shape turns the suite red.
  *
@@ -29,6 +29,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleGetRiverConditions } from '../../src/handlers/riverConditionsHandler.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { buildProbeGrid, PROBE_GRID_CENTER_INDEX } from '../../src/utils/riverDischarge.js';
 import type {
   OpenMeteoFloodResponse,
@@ -273,7 +274,7 @@ describe('Global river conditions — Open-Meteo Flood API (mocked, deterministi
 });
 
 describe('Global river conditions — Open-Meteo Flood API (live smoke test)', () => {
-  it('fetches real GloFAS discharge for the London probe grid', async () => {
+  it('fetches real GloFAS discharge for the London probe grid', async (ctx) => {
     const openMeteoService = new OpenMeteoService();
     const grid = buildProbeGrid(51.5074, -0.1278); // London
 
@@ -289,35 +290,33 @@ describe('Global river conditions — Open-Meteo Flood API (live smoke test)', (
       if (!isOpenMeteoTransportFailure(error)) {
         throw error;
       }
-      console.warn(
-        '\n=== Live Flood API smoke test skipped (transport failure) ===\n',
-        error instanceof Error ? error.message : String(error)
+      return skipUnverified(
+        ctx,
+        `Open-Meteo Flood API: transport failure (${error instanceof Error ? error.message : String(error)})`
       );
     }
 
-    if (cells !== undefined) {
-      // Shape, not values — GloFAS discharge for the Thames varies day to day.
-      expect(Array.isArray(cells)).toBe(true);
-      expect(cells.length).toBe(9);
+    // Shape, not values — GloFAS discharge for the Thames varies day to day.
+    expect(Array.isArray(cells)).toBe(true);
+    expect(cells.length).toBe(9);
 
-      for (const cell of cells) {
-        expect(typeof cell.latitude).toBe('number');
-        expect(typeof cell.longitude).toBe('number');
+    for (const cell of cells) {
+      expect(typeof cell.latitude).toBe('number');
+      expect(typeof cell.longitude).toBe('number');
 
-        if (cell.daily) {
-          expect(Array.isArray(cell.daily.time)).toBe(true);
-          expect(cell.daily.time.length).toBeGreaterThan(0);
-          if (cell.daily.river_discharge) {
-            expect(Array.isArray(cell.daily.river_discharge)).toBe(true);
-          }
-        }
-        if (cell.daily_units?.river_discharge) {
-          expect(typeof cell.daily_units.river_discharge).toBe('string');
+      if (cell.daily) {
+        expect(Array.isArray(cell.daily.time)).toBe(true);
+        expect(cell.daily.time.length).toBeGreaterThan(0);
+        if (cell.daily.river_discharge) {
+          expect(Array.isArray(cell.daily.river_discharge)).toBe(true);
         }
       }
-
-      console.log(`\n=== Live Flood API: London probe grid ===`);
-      console.log(`${cells.length} cells returned; center discharge unit: ${cells[PROBE_GRID_CENTER_INDEX]?.daily_units?.river_discharge ?? 'n/a'}`);
+      if (cell.daily_units?.river_discharge) {
+        expect(typeof cell.daily_units.river_discharge).toBe('string');
+      }
     }
+
+    console.log(`\n=== Live Flood API: London probe grid ===`);
+    console.log(`${cells.length} cells returned; center discharge unit: ${cells[PROBE_GRID_CENTER_INDEX]?.daily_units?.river_discharge ?? 'n/a'}`);
   });
 });
