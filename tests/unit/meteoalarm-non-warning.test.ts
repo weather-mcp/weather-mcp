@@ -32,6 +32,14 @@ vi.mock('axios', () => ({
 }));
 
 import { MeteoAlarmService, isMeteoAlarmNonWarning } from '../../src/services/meteoalarm.js';
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { NCEIService } from '../../src/services/ncei.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { NominatimService } from '../../src/services/nominatim.js';
 import type {
   MeteoAlarmCapAlert,
   MeteoAlarmCapInfo,
@@ -309,8 +317,8 @@ describe('MeteoAlarm non-warning entries and the cache — row 4 (G6)', () => {
   });
 });
 
-describe('MeteoAlarm copy agreement reads responseType — row 5', () => {
-  it('two copies of one message that differ only in responseType both stay', async () => {
+describe('MeteoAlarm copy agreement reads the warning disposition — row 5', () => {
+  it('a warning copy and an AllClear copy of one message both stay', async () => {
     const warnings = await parsedVia(
       makeAlert({ identifier: 'COPY-1', info: [infoAt(YELLOW, ['Prepare'], { area: [{ areaDesc: 'North' }] })] }),
       makeAlert({ identifier: 'COPY-1', info: [infoAt(YELLOW, ['AllClear'], { area: [{ areaDesc: 'South' }] })] })
@@ -328,5 +336,204 @@ describe('MeteoAlarm copy agreement reads responseType — row 5', () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0].areaDesc).toEqual(['North', 'South']);
     expect(warnings[0].responseType).toEqual(['Prepare']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Copy agreement reads the warning disposition, not the raw responseType
+// (diff-review codex-B1, codex-M1). Every row drives the real service seam,
+// then the same service through both tools.
+// ---------------------------------------------------------------------------
+
+const ZAGREB = { latitude: 45.815, longitude: 15.982 };
+const CROATIA_LINE_1 =
+  "*1 entry not listed: DHMZ marks it as no warning (green on MeteoAlarm's scale) or as over.*";
+
+const noaaUnused = {} as unknown as NOAAService;
+const geocodingUnused = {} as unknown as GeocodingService;
+
+/** The country is passed as known, so the reverse lookup must never be reached. */
+function nominatimUnreached() {
+  return {
+    reverseCountry: vi.fn(async (): Promise<string | null> => {
+      throw new Error('reverse lookup reached');
+    })
+  } satisfies Pick<NominatimService, 'reverseCountry'>;
+}
+
+function textOf(result: { content: Array<{ type: string; text?: string }> }): string {
+  const [block] = result.content;
+  return block?.type === 'text' ? (block.text ?? '') : '';
+}
+
+/** `get_alerts` for Zagreb over a real `MeteoAlarmService` serving the given alerts. */
+async function alertsVia(alerts: MeteoAlarmCapAlert[], detail?: string): Promise<string> {
+  mockGet.mockImplementation(() => jsonResponse(feedOf(...alerts)));
+  const nominatim = nominatimUnreached();
+  const result = await handleGetAlerts(
+    { ...ZAGREB, ...(detail ? { detail } : {}) },
+    noaaUnused,
+    {} as unknown as LocationStore,
+    geocodingUnused,
+    new MeteoAlarmService(),
+    undefined,
+    nominatim,
+    undefined,
+    undefined,
+    undefined,
+    'hr'
+  );
+  expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+  return textOf(result);
+}
+
+/** `get_weather_summary` (alerts only) for a saved Zagreb over a real `MeteoAlarmService`. */
+async function summaryVia(alerts: MeteoAlarmCapAlert[]): Promise<string> {
+  mockGet.mockImplementation(() => jsonResponse(feedOf(...alerts)));
+  const saved = {
+    get: vi.fn((alias: string) => (alias === 'zg'
+      ? {
+          name: 'Zagreb, Croatia',
+          ...ZAGREB,
+          country_code: 'HR',
+          saved_at: '2026-01-01T00:00:00.000Z',
+          updated_at: '2026-01-01T00:00:00.000Z'
+        }
+      : undefined)),
+    getAll: vi.fn(() => ({}))
+  } as unknown as LocationStore;
+  const nominatim = nominatimUnreached();
+  const result = await handleGetWeatherSummary(
+    { location_name: 'zg', include: ['alerts'] },
+    noaaUnused,
+    {} as unknown as OpenMeteoService,
+    {} as unknown as NCEIService,
+    saved,
+    geocodingUnused,
+    new MeteoAlarmService(),
+    undefined,
+    nominatim as unknown as NominatimService
+  );
+  expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+  return textOf(result);
+}
+
+/** One CAP message (one identity triple), its copies differing only in what each test sets. */
+function copyOf(info: MeteoAlarmCapInfo): MeteoAlarmCapAlert {
+  return makeAlert({ identifier: 'HR-COPY-1', info: [info] });
+}
+
+const GREEN_COPY = copyOf(
+  infoAt(GREEN, ['None'], { event: 'Wind Zagreb green', severity: 'Minor', area: [{ areaDesc: 'Zagreb' }] })
+);
+const YELLOW_COPY = copyOf(
+  infoAt(YELLOW, ['None'], { event: 'Yellow wind warning Zagreb', area: [{ areaDesc: 'Zagreb' }] })
+);
+
+describe('MeteoAlarm copy agreement: a green copy never hides a warning copy (codex-B1)', () => {
+  it.each([
+    ['green first', [GREEN_COPY, YELLOW_COPY], ['green', 'yellow']],
+    ['yellow first', [YELLOW_COPY, GREEN_COPY], ['yellow', 'green']]
+  ])('%s: getWarnings keeps both copies, each with its own colour', async (_label, alerts, colours) => {
+    const warnings = await parsedVia(...alerts);
+    expect(warnings.map(warning => warning.colour)).toEqual(colours);
+    expect(warnings.map(warning => isMeteoAlarmNonWarning(warning))).toEqual(colours.map(colour => colour === 'green'));
+  });
+
+  it.each([
+    ['green first', [GREEN_COPY, YELLOW_COPY]],
+    ['yellow first', [YELLOW_COPY, GREEN_COPY]]
+  ])('%s: get_alerts counts and lists the yellow warning and discloses the green copy', async (_label, alerts) => {
+    const text = await alertsVia(alerts);
+    expect(text).toContain(`\n\n⚠️ **1 active warning for Croatia**\n\n${CROATIA_LINE_1}\n\n`);
+    expect(text).toContain('**Yellow wind warning Zagreb** — Yellow (Moderate)');
+    expect(text).not.toContain('✅');
+    expect(text).not.toContain('Wind Zagreb green');
+  });
+
+  it.each([
+    ['green first', [GREEN_COPY, YELLOW_COPY]],
+    ['yellow first', [YELLOW_COPY, GREEN_COPY]]
+  ])('%s: get_weather_summary counts the yellow warning and discloses the green copy', async (_label, alerts) => {
+    const text = await summaryVia(alerts);
+    expect(text).toContain(
+      `⚠️ **1 active warning for Croatia**\n\n${CROATIA_LINE_1}\n\n` +
+        '**By severity:** Moderate: 1\n**By colour:** Yellow: 1\n'
+    );
+    expect(text).not.toContain('✅ **No active weather alerts');
+    expect(text).not.toContain('Wind Zagreb green');
+  });
+});
+
+const PREPARE_NORTH = copyOf(infoAt(YELLOW, ['Prepare'], { event: 'Yellow wind warning', area: [{ areaDesc: 'North' }] }));
+const NONE_SOUTH = copyOf(infoAt(YELLOW, ['None'], { event: 'Yellow wind warning', area: [{ areaDesc: 'South' }] }));
+
+describe('MeteoAlarm copy agreement: warning copies differing only in a non-AllClear responseType merge (codex-M1)', () => {
+  it('getWarnings: one warning, areas unioned, the first copy kept', async () => {
+    const warnings = await parsedVia(PREPARE_NORTH, NONE_SOUTH);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].areaDesc).toEqual(['North', 'South']);
+    expect(warnings[0].responseType).toEqual(['Prepare']);
+  });
+
+  it('get_alerts: one warning over both areas, nothing disclosed', async () => {
+    const text = await alertsVia([PREPARE_NORTH, NONE_SOUTH]);
+    expect(text).toContain('\n\n⚠️ **1 active warning for Croatia**\n\n🟡 **Yellow wind warning** — Yellow (Moderate)\n');
+    expect(text).toContain('**Area:** North; South\n');
+    expect(text).not.toContain('not listed');
+  });
+
+  it('get_weather_summary: one warning, nothing disclosed', async () => {
+    const text = await summaryVia([PREPARE_NORTH, NONE_SOUTH]);
+    expect(text).toContain('⚠️ **1 active warning for Croatia**\n\n**By severity:** Moderate: 1\n**By colour:** Yellow: 1\n');
+    expect(text).not.toContain('2 active warnings');
+    expect(text).not.toContain('not listed');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A non-string awareness_level value (diff-review codex-M2)
+// ---------------------------------------------------------------------------
+
+const NUMERIC_LEVEL = makeAlert({
+  identifier: 'HR-NUMERIC',
+  info: [makeInfo({
+    event: 'Numeric level warning',
+    parameter: [{ valueName: 'awareness_level', value: 2 }]
+  })]
+});
+const OBJECT_LEVEL = makeAlert({
+  identifier: 'HR-OBJECT',
+  info: [makeInfo({
+    event: 'Object level warning',
+    parameter: [{ valueName: 'awareness_level', value: { level: 2, colour: 'yellow' } }]
+  })]
+});
+const ORDINARY = makeAlert({ identifier: 'HR-ORDINARY', info: [makeInfo({ event: 'Ordinary yellow warning' })] });
+
+describe('MeteoAlarm: a non-string awareness_level value has no colour and is a warning (codex-M2)', () => {
+  it('getWarnings parses the whole feed; the numeric and object entries have no colour', async () => {
+    const warnings = await parsedVia(NUMERIC_LEVEL, OBJECT_LEVEL, ORDINARY);
+    expect(warnings.map(warning => [warning.identifier, warning.colour])).toEqual([
+      ['HR-NUMERIC', undefined],
+      ['HR-OBJECT', undefined],
+      ['HR-ORDINARY', 'yellow']
+    ]);
+    expect(warnings.map(warning => isMeteoAlarmNonWarning(warning))).toEqual([false, false, false]);
+  });
+
+  it('get_alerts counts and lists all three, with nothing disclosed', async () => {
+    const text = await alertsVia([NUMERIC_LEVEL, OBJECT_LEVEL, ORDINARY]);
+    expect(text).toContain('\n\n⚠️ **3 active warnings for Croatia**\n\n');
+    expect(text).toContain('**Numeric level warning**\n');
+    expect(text).toContain('**Object level warning**\n');
+    expect(text).toContain('**Ordinary yellow warning** — Yellow (Moderate)');
+    expect(text).not.toContain('not listed');
+  });
+
+  it('get_weather_summary counts all three', async () => {
+    const text = await summaryVia([NUMERIC_LEVEL, OBJECT_LEVEL, ORDINARY]);
+    expect(text).toContain('⚠️ **3 active warnings for Croatia**\n\n**By severity:** Moderate: 3\n');
+    expect(text).not.toContain('unavailable');
   });
 });

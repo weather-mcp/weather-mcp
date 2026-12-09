@@ -9780,8 +9780,12 @@ Equal identity does not prove equal lifecycle: merge copies only when they also 
 `status`, `references`, `referenceIdentities`, `onset` and `responseType` (`capLifecycleSignature`, read by
 `collapseAgreeingCapCopies`; a group with any disagreement passes through and the filter judges each copy). The
 signature must include **every field the active filter reads**: national CAP's `AllClear` step reads `responseType`,
-so a signature without it lets an all-clear copy hide a live one. Since 2026-12-09 MeteoAlarm records carry `responseType` too ([G240]), so the signature reads it for both
-feeds; a disagreement only keeps copies apart. A first-wins merge of copies that disagree carries
+so a signature without it lets an all-clear copy hide a live one. MeteoAlarm's render drops a record by its
+disposition (`isMeteoAlarmNonWarning`: green or `AllClear`, [G240]), so MeteoAlarm passes its own signature,
+`meteoAlarmCopySignature`: the six shared fields (`capLifecycleBaseFields`) plus that disposition, not the raw
+`responseType`. A green copy and a yellow copy of one message then stay apart (a merge kept the first copy's colour,
+and a green-first pair read as ✅), and two yellow copies that differ only in `Prepare` against `None` still merge
+(diff-review `codex-B1`, `codex-M1`). A first-wins merge of copies that disagree carries
 one copy's expiry, so an expired first copy hides an active second one, which is a fabricated all-clear.
 
 **Why:** identifiers are not unique across issuers, and some feeds keep one identifier along an `Update` chain. The old

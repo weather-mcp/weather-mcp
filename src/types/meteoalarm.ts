@@ -25,7 +25,8 @@ export interface MeteoAlarmCapArea {
 /** A CAP `parameter` entry (`awareness_level`, `awareness_type`, etc.). */
 export interface MeteoAlarmCapParameter {
   valueName?: string;
-  value?: string;
+  /** A string on every feed seen; typed `unknown` because the feed is unvalidated (`parseAwarenessColour` narrows it). */
+  value?: unknown;
 }
 
 /**
@@ -111,8 +112,8 @@ export interface MeteoAlarmWarning {
   /**
    * CAP `responseType` of the selected `info` (the same variant every other
    * field reads), string elements only; absent when the feed sends none.
-   * Read by `isMeteoAlarmNonWarning` and by the shared copy-agreement
-   * signature (`collapseAgreeingCapCopies`).
+   * Read by `isMeteoAlarmNonWarning`; the copy-agreement signature
+   * (`meteoAlarmCopySignature`) reads it only through that disposition.
    */
   responseType?: string[];
   /** Affected area descriptions (one per CAP `area` entry). */
