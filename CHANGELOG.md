@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_marine_conditions` lists modelled highs and lows as hour windows. The answer did not say how far an official high or low can fall outside its window, and the tool reference quoted an older figure that was too optimistic. The answer now states the limit, and the tool reference gives a new measurement.
+
+### Changed
+
+- **`get_marine_conditions`: the modelled tide list says how far the official time can fall outside its window.** The modelled tide section now says that on open coasts the official high or low can fall up to about two hours outside its hour window. The tool reference replaces an older figure, which said the official time fell inside the window or within about 15 minutes of it, with a measurement from 2026-12-09: at ten open-coast stations, 394 of 534 official highs and lows fell inside their window, 529 within an hour of it, and the farthest 102 minutes outside. The window itself, the heights and the rest of the section are unchanged.
+
 ## [1.74.21] - 2026-12-09
 
 An internal release with no change to the published server code: the coverage target is now checked.
