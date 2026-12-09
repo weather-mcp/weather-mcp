@@ -18,6 +18,14 @@
  *   (`sender,identifier,sent`); after expiry filtering, the message a
  *   surviving Update names is dropped (supersession). A reference names one
  *   message, not every message that shares an identifier.
+ * - A feed can list one CAP message more than once (same `sender`,
+ *   `identifier` and `sent`, each copy under its own feed `uuid`). Copies are
+ *   merged into one record at the first copy's position, with `areaDesc`
+ *   unioned, before the list is cached, so a count and the display cap see one
+ *   message, but only when every copy agrees on its lifecycle fields
+ *   (`expires`, `msgType`, `status`, `references`, `onset`); a group that
+ *   disagrees keeps every copy. A record missing any part of the triple is
+ *   never merged: identity is the full triple, never the identifier alone.
  * - Payloads are large and uncompressed (Germany 2.76 MB) — the parsed
  *   result is cached for the alerts TTL (5 min) and the feed is never
  *   fetched per-request without the cache in front.
@@ -46,7 +54,7 @@ import { Cache } from '../utils/cache.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { CacheConfig } from '../config/cache.js';
-import { filterCapLifecycle, parseCapReferences } from '../utils/capActiveFilter.js';
+import { capIdentityKey, filterCapLifecycle, parseCapReferences } from '../utils/capActiveFilter.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 
 export interface MeteoAlarmServiceConfig {
@@ -189,6 +197,83 @@ export function filterActiveWarnings(warnings: MeteoAlarmWarning[], now: Date): 
 }
 
 /**
+ * Merge two copies of one CAP message: the first copy's record with the union
+ * of both copies' `areaDesc`. Call it only for copies whose lifecycle fields
+ * agree (`collapseAgreeingCopies` checks). It is local, not `mergeCapAreas`, because a
+ * MeteoAlarm record carries no `polygons`. The union only adds areas the
+ * publisher stated, so the second half of a split message is never dropped.
+ * Areas keep order, exact duplicates are dropped, and neither input is mutated.
+ */
+export function mergeMeteoAlarmAreas(first: MeteoAlarmWarning, duplicate: MeteoAlarmWarning): MeteoAlarmWarning {
+  const areaDesc = [...first.areaDesc];
+  for (const area of duplicate.areaDesc) {
+    if (!areaDesc.includes(area)) {
+      areaDesc.push(area);
+    }
+  }
+  return { ...first, areaDesc };
+}
+
+/** The fields that decide whether a warning is active, retired or retires another. */
+function lifecycleSignature(warning: MeteoAlarmWarning): string {
+  return JSON.stringify([
+    warning.expires,
+    warning.msgType,
+    warning.status,
+    warning.references,
+    warning.referenceIdentities,
+    warning.onset
+  ]);
+}
+
+/**
+ * Collapse copies of one CAP message (equal full `sender`, `identifier`,
+ * `sent` triple) into one record at the first copy's position, areas unioned,
+ * but only when every copy in the group agrees on its lifecycle fields. A
+ * group with any disagreement passes through unchanged, every copy at its
+ * original position, so the lifecycle filter judges each copy as before. A
+ * record missing any part of the triple always passes through.
+ */
+export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlarmWarning[] {
+  const groups = new Map<string, MeteoAlarmWarning[]>();
+  for (const warning of warnings) {
+    const key = capIdentityKey(warning);
+    if (key !== undefined) {
+      const group = groups.get(key);
+      if (group === undefined) {
+        groups.set(key, [warning]);
+      } else {
+        group.push(warning);
+      }
+    }
+  }
+  const agreeing = new Set<string>();
+  for (const [key, group] of groups) {
+    const first = lifecycleSignature(group[0]);
+    if (group.length > 1 && group.every(copy => lifecycleSignature(copy) === first)) {
+      agreeing.add(key);
+    }
+  }
+  const out: MeteoAlarmWarning[] = [];
+  const positionByKey = new Map<string, number>();
+  for (const warning of warnings) {
+    const key = capIdentityKey(warning);
+    if (key === undefined || !agreeing.has(key)) {
+      out.push(warning);
+      continue;
+    }
+    const position = positionByKey.get(key);
+    if (position === undefined) {
+      positionByKey.set(key, out.length);
+      out.push(warning);
+    } else {
+      out[position] = mergeMeteoAlarmAreas(out[position], warning);
+    }
+  }
+  return out;
+}
+
+/**
  * A MeteoAlarm failure already classified by `handleError`. `transient` is the
  * retry decision — read by `makeRequest`, decided in exactly one place. A plain
  * `Error` subclass on purpose: MeteoAlarm is outside `ApiServiceName` (CLAUDE.md,
@@ -250,7 +335,10 @@ export class MeteoAlarmService {
    * The **parsed** (unfiltered) warning list is cached for the alerts TTL —
    * one worst-case country fetch (`feeds-germany`, 8.6 MB decoded on 2026-11-27) per 5 minutes — and
    * `filterActiveWarnings` runs on every return so expiry and supersession
-   * are always evaluated against the caller's `now`.
+   * are always evaluated against the caller's `now`. Copies of one CAP message
+   * (same `sender`, `identifier`, `sent`) are merged into one record, areas
+   * unioned, before caching, only when their lifecycle fields agree; a record
+   * missing any part of the triple is never merged. The collapse reads no clock and drops no message.
    *
    * @param countryCode Lowercase ISO 3166-1 alpha-2 code of a member country
    * @throws {Error} If the country is not in the verified membership map, or
@@ -282,7 +370,7 @@ export class MeteoAlarmService {
       });
       throw new MeteoAlarmRequestError('MeteoAlarm feed returned an unexpected shape', false);
     }
-    const warnings = parseFeed(data);
+    const warnings = collapseAgreeingCopies(parseFeed(data));
 
     if (CacheConfig.enabled) {
       this.cache.set(cacheKey, warnings, CacheConfig.ttl.alerts);
@@ -467,6 +555,8 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): MeteoAlarmWarning[] {
     // or `sender` from an unvalidated feed is never read as text.
     const rawReferences = typeof alert.references === 'string' ? alert.references : undefined;
     const sender = typeof alert.sender === 'string' ? alert.sender : undefined;
+    // Same narrowing as `sender`: the collapse keys on strings only.
+    const sent = typeof alert.sent === 'string' ? alert.sent : undefined;
     const referenceIdentities = parseCapReferences(rawReferences);
 
     const info = selectEnglishInfo(alert.info);
@@ -481,7 +571,7 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): MeteoAlarmWarning[] {
           sender,
           referenceIdentities,
           areaDesc: [],
-          sent: alert.sent
+          sent
         });
       }
       continue;
@@ -512,7 +602,7 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): MeteoAlarmWarning[] {
       areaDesc: (info.area ?? [])
         .map(area => area.areaDesc)
         .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0),
-      sent: alert.sent
+      sent
     });
   }
 

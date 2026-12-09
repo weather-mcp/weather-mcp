@@ -26,7 +26,7 @@
  * tests/live/global-rivers.test.ts and
  * tests/live/safety-hazards.test.ts: the `live` project's timeout
  * governs, shape-only assertions (not exact values). Per GOTCHAS G9 each live test
- * skips (logs and passes) only when the service's transport classifier
+ * skips (with a note) only when the service's transport classifier
  * (`isAcisTransportFailure`, `isNoaaTransportFailure`, `isOpenMeteoTransportFailure`)
  * recognises the failure; anything else is rethrown, and every `expect` runs
  * after the try/catch, so a changed upstream shape turns the suite red.
@@ -51,6 +51,7 @@ import {
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { AcisSmryEntry, AcisStnMetaStation } from '../../src/types/acis.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 
 /** Seattle — a US point that auto-routes to the NOAA forecast path. */
 const SEATTLE_LAT = 47.6062;
@@ -226,7 +227,7 @@ describe('Almanac integration — ACIS records through the real handler (mocked,
 });
 
 describe('Almanac integration — live smoke tests (tolerant of network flake)', () => {
-  it('fetches real ACIS daily records for a well-instrumented US station (St. Louis)', async () => {
+  it('fetches real ACIS daily records for a well-instrumented US station (St. Louis)', async (ctx) => {
     const acisService = new AcisService();
 
     let station: Awaited<ReturnType<AcisService['findRecordsStation']>>;
@@ -237,11 +238,10 @@ describe('Almanac integration — live smoke tests (tolerant of network flake)',
       if (!isAcisTransportFailure(error)) {
         throw error;
       }
-      console.warn(
-        '\n=== Live ACIS smoke test skipped (transport failure) ===\n',
-        error instanceof Error ? error.message : String(error)
+      return skipUnverified(
+        ctx,
+        `ACIS records station: transport failure (${error instanceof Error ? error.message : String(error)})`
       );
-      return;
     }
 
     // Shape, not values — station identity and exact records can change.
@@ -260,11 +260,10 @@ describe('Almanac integration — live smoke tests (tolerant of network flake)',
       if (!isAcisTransportFailure(error)) {
         throw error;
       }
-      console.warn(
-        '\n=== Live ACIS smoke test skipped (transport failure) ===\n',
-        error instanceof Error ? error.message : String(error)
+      return skipUnverified(
+        ctx,
+        `ACIS daily records: transport failure (${error instanceof Error ? error.message : String(error)})`
       );
-      return;
     }
 
     // Full 366-slot table, live-verified shape.
@@ -294,7 +293,7 @@ describe('Almanac integration — live smoke tests (tolerant of network flake)',
     console.log(`Station: ${station.name} (${station.id}), records since ${station.porStartYear}`);
   });
 
-  it('renders Moon/Twilight/Next full moon lines for a live include_astronomy forecast call (Seattle)', async () => {
+  it('renders Moon/Twilight/Next full moon lines for a live include_astronomy forecast call (Seattle)', async (ctx) => {
     const noaaService = new NOAAService();
     const openMeteoService = new OpenMeteoService();
 
@@ -320,11 +319,10 @@ describe('Almanac integration — live smoke tests (tolerant of network flake)',
       if (!isNoaaTransportFailure(error) && !isOpenMeteoTransportFailure(error)) {
         throw error;
       }
-      console.warn(
-        '\n=== Live include_astronomy smoke test skipped (transport failure) ===\n',
-        error instanceof Error ? error.message : String(error)
+      return skipUnverified(
+        ctx,
+        `Forecast include_astronomy (NOAA / Open-Meteo): transport failure (${error instanceof Error ? error.message : String(error)})`
       );
-      return;
     }
 
     expect(result.content).toHaveLength(1);

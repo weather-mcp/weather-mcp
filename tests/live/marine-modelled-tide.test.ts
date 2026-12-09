@@ -11,7 +11,7 @@
  * signal that the hour-window rendering is no longer honest; revisit
  * `src/utils/modelledTide.ts` (extremumLine) and the section copy, not the tolerance.
  *
- * G9: skip (log and pass) only on fixed transport failures; rethrow everything else; every
+ * G9: report skipped (with a note) only on fixed transport failures; rethrow everything else; every
  * expect sits after the try/catch. An all-null series at Honolulu FAILS on purpose. G187:
  * the CO-OPS body goes through classifyCoopsBody, not CoopsService (which fixes MLLW/english).
  */
@@ -26,8 +26,8 @@ import {
   type SeaLevelSeries,
   type TideExtremum,
 } from '../../src/utils/modelledTide.js';
-import { isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
-import { isConnectionFailureCode } from '../../src/utils/connectionFailure.js';
+import { isDirectAxiosTransportFailure, isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 
 const STATION = '1612340';
 const LAT = 21.3067;
@@ -44,27 +44,15 @@ function yyyymmdd(ms: number): string {
 }
 
 /**
- * CO-OPS transport failure: a known connection or timeout code with no answer, a 403 throttle
- * (G187), 429 or 5xx. An axios error with no response and any other code (a bad option value, a
- * malformed URL) is a test fault, not a skip (G9).
+ * A CO-OPS 403 is a throttle (G187), a transport failure. Everything else a direct request
+ * can fail with is classified by `isDirectAxiosTransportFailure`.
  */
-function isCoopsTransportFailure(err: unknown): boolean {
-  if (!axios.isAxiosError(err)) return false;
-  if (err.response === undefined) {
-    const code = err.code;
-    return (
-      isConnectionFailureCode(code) ||
-      code === 'ECONNABORTED' ||
-      code === 'ETIMEDOUT' ||
-      code === 'ERR_NETWORK'
-    );
-  }
-  const s = err.response.status;
-  return s === 403 || s === 429 || s >= 500;
+function isCoopsThrottle(err: unknown): boolean {
+  return axios.isAxiosError(err) && err.response?.status === 403;
 }
 
 describe('Modelled tide hour windows vs CO-OPS (Honolulu)', () => {
-  it('official highs and lows fall in or within 30 min of the nearest same-kind modelled window', async () => {
+  it('official highs and lows fall in or within 30 min of the nearest same-kind modelled window', async (ctx) => {
     let series: SeaLevelSeries | undefined;
     let outcome: CoopsBodyOutcome | undefined;
     let skipped: string | undefined;
@@ -97,15 +85,18 @@ describe('Modelled tide hour windows vs CO-OPS (Honolulu)', () => {
         outcome = classifyCoopsBody(res.data);
       }
     } catch (err) {
-      if (isOpenMeteoTransportFailure(err) || isCoopsTransportFailure(err)) {
-        skipped = err instanceof Error ? err.message : 'transport failure';
-        console.log(`Live modelled tide: skipped on transport failure (${skipped})`);
+      if (isOpenMeteoTransportFailure(err) || isDirectAxiosTransportFailure(err) || isCoopsThrottle(err)) {
+        skipped = axios.isAxiosError(err)
+          ? String(err.response?.status ?? err.code)
+          : err instanceof Error
+            ? err.message
+            : 'transport failure';
       } else {
         throw err;
       }
     }
 
-    if (skipped !== undefined) return;
+    if (skipped !== undefined) skipUnverified(ctx, `Modelled tide Honolulu: transport failure (${skipped})`);
 
     // An all-null or unusable series at Honolulu is a coverage change: fail.
     expect(series, 'Open-Meteo returned no usable sea level series at Honolulu').toBeDefined();

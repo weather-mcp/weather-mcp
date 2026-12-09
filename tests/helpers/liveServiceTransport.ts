@@ -178,8 +178,8 @@ function matchesExactly(err: unknown, messages: ReadonlySet<string>, pattern?: R
 }
 
 /**
- * Environment Agency flood warnings: timeout, connection failure (the service's own two-code
- * list, ENOTFOUND and ECONNREFUSED), 429 and 5xx only.
+ * Environment Agency flood warnings: timeout, connection failure (the shared connection set,
+ * `isConnectionFailureCode`), 429 and 5xx only.
  */
 export function isEnvironmentAgencyFloodTransportFailure(err: unknown): boolean {
   return matchesExactly(err, EA_FLOOD_TRANSPORT_MESSAGES, EA_FLOOD_SERVER_ERROR);

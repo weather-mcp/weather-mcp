@@ -78,6 +78,7 @@ import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
+import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { parseEaFloods, EA_FLOOD_MATCH_DIST_KM, type EaFloodList } from '../utils/eaFloodWarnings.js';
 
 /** Base URL for every flood-monitoring endpoint this service reads. */
@@ -268,7 +269,7 @@ export class EnvironmentAgencyService {
         return new Error('Environment Agency flood-monitoring request timed out');
       }
 
-      if (error.code === 'ENOTFOUND' || error.code === 'ECONNREFUSED') {
+      if (isConnectionFailureCode(error.code)) {
         return new Error('Unable to connect to the Environment Agency flood-monitoring API');
       }
     }

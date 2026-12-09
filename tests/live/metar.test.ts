@@ -32,10 +32,10 @@
  * network calls. It follows the G9 convention used by
  * tests/live/global-rivers.test.ts and tests/live/almanac.test.ts:
  * the `live` project's timeout governs, shape-only assertions (never a specific
- * temperature or station), and the Puget Sound test skips (logs and passes) only
+ * temperature or station), and the Puget Sound test skips (with a note) only
  * when `isAviationWeatherTransportFailure` classifies the failure; anything else
- * is rethrown, and an empty answer for a box with known coverage is logged, not
- * looped over. The endpoint is known to be flaky: a sustained burst
+ * is rethrown, and an empty answer for a box with known coverage is a skip with a
+ * note, not a loop over nothing. The endpoint is known to be flaky: a sustained burst
  * returned HTML 502 during design verification (see the "Verified API
  * contract" section of docs/metar-plan.md and
  * src/services/aviationWeather.ts's header comment).
@@ -54,6 +54,7 @@ import { handleGetCurrentConditions } from '../../src/handlers/currentConditions
 import { AviationWeatherService } from '../../src/services/aviationWeather.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { isAviationWeatherTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
@@ -465,7 +466,7 @@ describe('METAR current conditions (mocked, deterministic)', () => {
 });
 
 describe('METAR current conditions — live smoke test (tolerant of network flake)', () => {
-  it('fetches real METAR station observations for a bbox with known coverage (Puget Sound)', async () => {
+  it('fetches real METAR station observations for a bbox with known coverage (Puget Sound)', async (ctx) => {
     const aviationWeatherService = new AviationWeatherService();
 
     let stations: Awaited<ReturnType<AviationWeatherService['getMetarsInBoundingBox']>> | undefined;
@@ -481,12 +482,11 @@ describe('METAR current conditions — live smoke test (tolerant of network flak
     } catch (error) {
       // Skip only on a classified transport failure (G9); anything else is a real fault.
       if (isAviationWeatherTransportFailure(error)) {
-        console.warn(
-          '\n=== Live METAR smoke test skipped (transport failure) ===\n',
-          error instanceof Error ? error.message : String(error),
-          (error as { userMessage?: unknown }).userMessage
+        const detail = (error as { userMessage?: unknown }).userMessage;
+        return skipUnverified(
+          ctx,
+          `METAR Puget Sound: transport failure (${String(detail ?? (error instanceof Error ? error.message : error))})`
         );
-        return;
       }
       throw error;
     }
@@ -497,8 +497,7 @@ describe('METAR current conditions — live smoke test (tolerant of network flak
     console.log(`${stations.length} station(s) returned`);
 
     if (stations.length === 0) {
-      console.log('Live METAR smoke test: upstream returned 0 stations for a box with known coverage');
-      return;
+      skipUnverified(ctx, 'METAR Puget Sound: upstream returned 0 stations for a box with known coverage');
     }
 
     // Shape, not values — station identity, conditions, and exact counts
@@ -516,7 +515,7 @@ describe('METAR current conditions — live smoke test (tolerant of network flak
     }
   });
 
-  it('fetches METAR stations for a computed seven-decimal box (Denver, tier 0.5)', async () => {
+  it('fetches METAR stations for a computed seven-decimal box (Denver, tier 0.5)', async (ctx) => {
     const aviationWeatherService = new AviationWeatherService();
 
     // A computed box, not a typed literal: its edges carry many decimals, which the upstream
@@ -539,11 +538,10 @@ describe('METAR current conditions — live smoke test (tolerant of network flak
       // is a ServiceUnavailableError with no cause code, and a 400 is a plain ApiError. Both fail
       // the test (G9).
       if (error instanceof ServiceUnavailableError && error.causeCode !== undefined) {
-        console.warn(
-          '\n=== Live METAR computed-box smoke test skipped (transport failure, no HTTP answer) ===\n',
-          error.causeCode
+        return skipUnverified(
+          ctx,
+          `METAR Denver computed box: transport failure, no HTTP answer (${String(error.causeCode)})`
         );
-        return;
       }
       throw error;
     }

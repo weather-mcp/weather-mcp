@@ -238,7 +238,7 @@ count computed at refresh time and cached will be rendered over a
 *re-filtered* list later — so a disclosure line can name a number that
 contradicts the block printed beneath it.
 
-**Verify:** `MeteoAlarmService.getWarnings` (`src/services/meteoalarm.ts:245-278`; both returns go through `filterActiveWarnings`, now `filterCapLifecycle`)
+**Verify:** `MeteoAlarmService.getWarnings` (`src/services/meteoalarm.ts:285-318`; both returns go through `filterActiveWarnings`, now `filterCapLifecycle`)
 and `NationalCapService.readView`; the resurrection and derived-count tests in
 `tests/unit/national-cap-service.test.ts`.
 
@@ -328,11 +328,11 @@ trim but cannot log it, so the **service** must emit the `securityEvent`
 **Trigger:** writing or editing a test under `tests/live/` that hits a live
 API.
 
-**Rule:** classify the caught error. Skip (log and pass) **only** on the
-service's own fixed transport strings; **rethrow** everything else. Put every
-`expect` **after** the `try/catch`, guarded on the result being defined. Declare
-an empty upstream explicitly rather than letting an all-items loop pass
-vacuously.
+**Rule:** classify the caught error. Skip **only** on the service's own fixed
+transport strings, and skip through `skipUnverified(ctx, note)`
+(`tests/helpers/liveSkip.ts`), never by logging and returning; **rethrow**
+everything else. Put every `expect` **after** the `try/catch`. Declare an empty
+upstream explicitly rather than letting an all-items loop pass vacuously.
 
 **Why:** `tests/live/` runs only under `npm run test:live`, once per release, and
 a human reads the result. A catch-all that swallows assertion and shape errors
@@ -352,7 +352,9 @@ classifiers are `tests/helpers/liveServiceTransport.ts`, locked offline by
 `cpc-outlook`, `snotel`, `space-weather`, `spc-storm-reports`, `usdm` and `ea-flood-warnings`.
 
 A service's catch-all fixed message must not reuse its transport wording (`unreachable`,
-`is not available`): a live classifier keyed on text would skip a client fault as a network flake.
+`is not available`) **in a classifier**: the classifiers match exact transport strings, so the
+risk is a classifier that lists such a text. `coops`, `nhc` and `ndbc` still share `is not
+available` between the catch-all and a non-3xx status; no classifier lists it (2026-12-09).
 A test's own direct axios request is classified by `isDirectAxiosTransportFailure`
 (`tests/helpers/liveServiceTransport.ts`).
 
@@ -367,6 +369,17 @@ Extended 2026-11-30 (live-transport-classifiers, `f793c62`, `973ec8d`, `654ce2b`
 `d662f0d`): nine more live files migrated to per-service classifiers. The fire-weather test's
 Fosberg regex had no `u` flag and could never match, and the tolerant catch had logged that
 assertion failure as a network skip since v1.36.1.
+**Extended 2026-12-09 (live-suite-verdicts, `8325ec06`..`bf72f131`): a skip is a Vitest skip, and
+two traps come with it.** Every live file now ends an unverified run with `skipUnverified`, so the
+summary reads `N skipped` with each reason as its note, and `tests/unit/live-verdict-wiring.test.ts`
+fails on a "skipped" console line or a bare `ctx.skip(`. (1) `ctx.skip` works by **throwing**: inside
+a `try` whose `catch` swallows, the test is reported skipped **and keeps running** (probe, Vitest
+5.1.0). Call it from a `catch` block or after the `try/catch`, never inside a `try` body. (2) Under
+the live project's `retry: 1`, a skip on attempt 2 **replaces a failed attempt 1** with a skipped
+result (`run.*.js`, `{ state: 'skip', … attempts }`), so a real assertion failure followed by a
+flake read as a skip. `skipUnverified` reads `ctx.task.result.attempts` and rethrows the earlier
+failure (plan-review codex-R1). Also: an inferred `async (ctx) =>` does not narrow after
+`ctx.skip(note)`; the helper is a function declaration returning `never`, which does (codex-R3).
 Extended 2026-11-30 (firms-status-messages, `300cd52`): **when the handler fans out and renders
 only the first rejection, classify every rejection, not the rendered line.** `get_wildfire_info`
 throws `failed[0]` of its FIRMS products (`wildfireHandler.ts:657-660`), so widening the classifier
@@ -553,6 +566,13 @@ scan sentence; what remains of a satellite diff is then only the lines the chang
 on stderr) after about 40 river calls in 15 minutes from one host; the river renders became the error block on one
 side of a pair and then on both, so an identical hash over two error blocks was vacuous. `grep -c 'Found .* river
 gauge'` on both sides before trusting a river match; on a 429, stop and re-run the pair after a backoff.
+
+**A heading the fallback also prints is not a construct check, 2026-12-09** (noaa-observation-guards T4;
+plan-review codex R3). `**Elevation:**`, `**Temperature:**` and `Historical Weather Observations` are printed by
+the NOAA path *and* by MET Norway or Open-Meteo, so two fallback replies would pass a heading grep and hash
+equal without reaching the NOAA code under test. On a multi-provider tool, the control is the **provider's own
+attribution line** (`*Data source: NOAA National Weather Service (US)*`, `**Data source:** NOAA Real-time API`),
+counted on both sides, then the construct.
 
 **Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27**, **2026-12-06** (imagery request-time lines; per-layer pixel counts), **2026-12-07** (satellite scan-time masking) (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **extended 2026-12-02** (gibs-tile-failures T3: a GOES GeoColor composite image differs between two processes of the **same** build a minute apart — 38% of pixels base against base — so a satellite image hash cannot be matched by an immediate retry; match the masked text and show the same-build drift instead), **re-run 2026-09-01**
 (openmeteo-nullable-scalar-types T1–T3: the plan told the sweep in advance that
@@ -7124,8 +7144,8 @@ test that follows G9 rethrows it. On 2026-10-15 a PAGASA outage did exactly that
 tag.
 
 **Verify:** `grep -rn "'ECONNREFUSED'" src/services/` lists only the services the plan
-deliberately left on their own lists (nominatim, ncei, environmentAgency,
-aviationWeather, acis, metno). A new hit is a new copy.
+deliberately left on their own lists (nominatim, aviationWeather, metno). A new hit is a new
+copy.
 
 **Evidence:** 2026-10-15, plan `alert-feed-connect-codes`: `d5f5f67` (shared util; GeoMet moved
 unchanged), `9091854` (JMA), `7d3b868` (nationalCap). Node reported `EHOSTUNREACH -113` for
@@ -7137,9 +7157,11 @@ service's catch-all before assuming its retry follows its list. 2026-11-10, plan
 `MeteoAlarmRequestError.transient`; its old two-code list had left `ENOTFOUND`/`ECONNREFUSED`
 unretried and forwarded every other code's axios text.
 
-**Status:** active. Six services still carry their own lists, deferred because their error
-classes and retry rules differ. Lint candidate: a `no-restricted-syntax` rule on an
-`'ECONNREFUSED'` literal under `src/services/`, once those six migrate.
+**Status:** active. Three services still carry their own lists (nominatim, aviationWeather,
+metno), deferred because they throw `ServiceUnavailableError` and keep their own retry rules; ncei
+and acis migrated earlier, environmentAgency on 2026-12-09 (`5010e9e4`). Lint candidate: a
+`no-restricted-syntax` rule on an `'ECONNREFUSED'` literal under `src/services/`, once those three
+migrate.
 
 ---
 
@@ -8131,7 +8153,7 @@ not as an empty log.
 
 **Evidence:** live-alert-smoke-transport T2 (`1d774d6`), 2026-11-27.
 
-**Status:** active. Fix candidate: set `silent: false` (or the verbose reporter) on the `live` project in `vitest.config.ts`, so the script the release runs shows the lines without flags. Related: [G9], [G28].
+**Status:** active, narrowed 2026-12-09 (live-suite-verdicts): a transport skip is now a Vitest skip with its reason as the note, so the plain summary counts it (`N skipped`) and the verbose reporter prints the note. The empty-upstream lines are still `console` output, so this entry's rule still holds for them. Fix candidate: set `silent: false` (or the verbose reporter) on the `live` project in `vitest.config.ts`. Related: [G9], [G28].
 
 ---
 
@@ -8461,7 +8483,7 @@ case the tool that wrote the file turned a `\u` escape in its input into the lit
 
 **Verify:** `grep -rnP '[\x{FEFF}\x{202F}\x{00A0}\x{2009}]' src/` prints nothing.
 
-**Evidence:** `2cd764a` (row 115), `b52dff4` (row 117), fixed in place each time. Again 2026-11-29 in rows 124 (`037a97c`, fixed `a28ad81`) and 126 (`2a4a13b`, fixed before commit): both times the authoring tool, not the author, produced the raw character. A Python string literal `'[\u202f\u00a0]'` and an editor/Write tool given `\u202f` in source text both write U+202F itself. After writing any file that should hold the escape, run the Verify grep before committing.
+**Evidence:** `2cd764a` (row 115), `b52dff4` (row 117), fixed in place each time. Again 2026-11-29 in rows 124 (`037a97c`, fixed `a28ad81`) and 126 (`2a4a13b`, fixed before commit): both times the authoring tool, not the author, produced the raw character. A Python string literal `'[\u202f\u00a0]'` and an editor/Write tool given `\u202f` in source text both write U+202F itself. After writing any file that should hold the escape, run the Verify grep before committing. The same tools also drop a backslash outright: on 2026-12-09 (stored-alias-text-cleaners T2, fixed before `960a94e1`) a template literal written as `[\\s${…}]` landed as `[s${…}]`, which compiles, folds the letter `s`, and passes any test without an `s` in its input. The Verify grep cannot see a lost backslash; read the written regex back.
 
 **A file-writing tool can turn an escape into the character.** 2026-11-30,
 noaa-forecast-thermal-stress T3 (`5cff792`): a test helper written with `/[\u202f\u00a0]/g` in
@@ -9735,6 +9757,14 @@ identifier (MeteoAlarm, national CAP feeds, a new CAP feed).
 one full key count once); an ambiguous one, or a full triple that names no message present, retires nothing. A
 reference to the holder's own full key is inert, and copies of the holder are never its targets. A fixture that sends
 a full triple must name its target's real triple: a placeholder `sender` or `sent` names a different message.
+The same triple decides **copies**: a CAP feed that lists one message twice is collapsed with
+`collapseCapIdentityDuplicates` before the lifecycle filter (national CAP and MeteoAlarm both do), and a parser narrows
+`sender` and `sent` to strings at the parse boundary, because `capIdentityKey` tests truthiness while the filter's
+`fullIdentityKey` requires strings. Unnarrowed, a numeric `sent` keys two distinct messages alike in the collapse and
+not in the filter, and one warning vanishes.
+Equal identity does not prove equal lifecycle: merge copies only when they also agree on `expires`, `msgType`,
+`status`, `references` and `onset` (MeteoAlarm's `collapseAgreeingCopies`). A first-wins merge of copies that disagree
+carries one copy's expiry, so an expired first copy hides an active second one, which is a fabricated all-clear.
 
 **Why:** identifiers are not unique across issuers, and some feeds keep one identifier along an `Update` chain. The old
 bare-identifier rule let one issuer's `Cancel` retire another issuer's live warning, and an `Update` that kept its
@@ -9742,10 +9772,16 @@ identifier retired itself; both read as a false all-clear on contract output. Tw
 `Update` retired each other under object-identity self-exclusion alone, and a candidate count over raw copies
 disagreed between national CAP's raw-copy and merged-view calls.
 
-**Verify:** `tests/unit/cap-reference-identity.test.ts` (C1, C2, C5, C13, C14).
+**Verify:** `tests/unit/cap-reference-identity.test.ts` (C1, C2, C5, C13, C14);
+`tests/unit/meteoalarm-duplicate-collapse.test.ts` rows 3-4 (a shared identifier with a different `sender` or `sent`, a
+missing part, and a numeric `sent` all stay two warnings).
 
 **Evidence:** 2026-12-08, cap-reference-identity T1 (`cb5f8680`), T2 (`6b6d87ca`), T3 (`cc89feed`); review findings
 `codex-R1`, `codex-R4`. Four lock fixtures sent placeholder triples and were edited on Dan's D-A option 1.
+2026-12-09, meteoalarm-duplicate-collapse T1 (`4c4e8dde`): the Danish MeteoAlarm feed listed 35 messages twice, each
+copy under its own feed `uuid`, and `main` rendered 81 active warnings where the feed held 64; plan-review `codex-R1`
+found the numeric-`sent` disagreement before the run. Diff-review `codex-B1` found the first-wins lifecycle merge; fixed in `efea35bb`. National CAP's
+first-wins merge is still open (ROADMAP row 279).
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).

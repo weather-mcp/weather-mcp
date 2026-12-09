@@ -256,6 +256,18 @@ describe('EnvironmentAgencyService', () => {
       );
     });
 
+    it.each(['ECONNRESET', 'EAI_AGAIN', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH'])(
+      'connection code %s -> fixed connection message, one request',
+      async (code) => {
+        mockGet.mockImplementation(() => Promise.reject({ code }));
+        const service = makeService();
+        await expect(service.getStationsNear(1, 1, 1)).rejects.toThrow(
+          'Unable to connect to the Environment Agency flood-monitoring API'
+        );
+        expect(mockGet).toHaveBeenCalledTimes(1);
+      }
+    );
+
     it('oversize body -> fixed too-large message', async () => {
       mockGet.mockImplementation(() =>
         Promise.reject({ code: 'ERR_BAD_RESPONSE', message: 'maxContentLength size of 4194304 exceeded' })
@@ -474,6 +486,11 @@ describe('EnvironmentAgencyService', () => {
       ['500', { response: { status: 500 } }, 'Environment Agency flood-monitoring server error (status 500)'],
       ['404', { response: { status: 404 } }, 'Environment Agency flood-monitoring returned status 404'],
       ['ENOTFOUND', { code: 'ENOTFOUND' }, 'Unable to connect to the Environment Agency flood-monitoring API'],
+      ['ECONNRESET', { code: 'ECONNRESET' }, 'Unable to connect to the Environment Agency flood-monitoring API'],
+      ['EAI_AGAIN', { code: 'EAI_AGAIN' }, 'Unable to connect to the Environment Agency flood-monitoring API'],
+      ['EPIPE', { code: 'EPIPE' }, 'Unable to connect to the Environment Agency flood-monitoring API'],
+      ['ENETUNREACH', { code: 'ENETUNREACH' }, 'Unable to connect to the Environment Agency flood-monitoring API'],
+      ['EHOSTUNREACH', { code: 'EHOSTUNREACH' }, 'Unable to connect to the Environment Agency flood-monitoring API'],
       [
         'oversize',
         { code: 'ERR_BAD_RESPONSE', message: 'maxContentLength size of 4194304 exceeded' },

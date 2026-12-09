@@ -5,12 +5,13 @@
  */
 import { describe, it, expect } from 'vitest';
 import { isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { RateLimitError } from '../../src/errors/ApiError.js';
 import { fitAnnualTrend, lastCompleteYear, type AnnualClimateTable } from '../../src/utils/climateTrend.js';
 
 describe('Live climate trend table', () => {
-  it('New York answers the exact request shape with a complete final year and a finite trend', { retry: 0 }, async () => {
+  it('New York answers the exact request shape with a complete final year and a finite trend', { retry: 0 }, async (ctx) => {
     const now = new Date();
     const lastYear = lastCompleteYear(now);
     const service = new OpenMeteoService();
@@ -19,12 +20,10 @@ describe('Live climate trend table', () => {
       table = await service.getClimateTrendTable(40.71, -74.01, lastYear);
     } catch (err) {
       if (err instanceof RateLimitError) {
-        console.warn('Climate trend live: upstream-limited, archive contract unverified');
-        return;
+        return skipUnverified(ctx, 'Open-Meteo climate trend archive: upstream-limited, contract unverified (rate limit)');
       }
       if (!isOpenMeteoTransportFailure(err)) throw err;
-      console.warn('Climate trend live: transport failure, skipped:', (err as Error).message);
-      return;
+      return skipUnverified(ctx, `Open-Meteo climate trend archive: transport failure (${(err as Error).message})`);
     }
 
     // The real method parsed unsuffixed keys and the degC / mm units, or it would have thrown.

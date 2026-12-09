@@ -37,6 +37,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { handleGetCurrentConditions } from '../../src/handlers/currentConditionsHandler.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import type {
   OpenMeteoForecastResponse,
   OpenMeteoCurrentWeather,
@@ -223,13 +224,28 @@ describe('Global fire weather integration — mocked Open-Meteo response end-to-
   });
 });
 
+// fire-weather-third-shape:begin
+/**
+ * The third shape the handler renders (v1.74.13): the index is missing but a dryness input is
+ * present, so the line `⚠️ Fosberg fire weather index unavailable — …` is followed, on a later
+ * line, by `**Dryness context:**`. Judged by lines (G62, G96): the dryness heading must come
+ * after the index-unavailable line, not merely appear anywhere in the report.
+ */
+function hasIndexUnavailableLineWithDrynessAfter(text: string): boolean {
+  const lines = text.split('\n');
+  const at = lines.findIndex(line => line.startsWith('⚠️ Fosberg fire weather index unavailable — '));
+  if (at < 0) return false;
+  return lines.slice(at + 1).some(line => line.startsWith('**Dryness context:**'));
+}
+// fire-weather-third-shape:end
+
 // ---------------------------------------------------------------------------
 // Block 2 — one live smoke test against the real, keyless Open-Meteo API
 // (tolerant of network flake)
 // ---------------------------------------------------------------------------
 
 describe('Global fire weather integration — live keyless smoke test (tolerant of network flake)', () => {
-  it('fetches real Open-Meteo current conditions with fire weather for Sydney, Australia through the real handler', async () => {
+  it('fetches real Open-Meteo current conditions with fire weather for Sydney, Australia through the real handler', async (ctx) => {
     // A completely unspied OpenMeteoService — real axios, real network, no
     // API key needed (Open-Meteo current-conditions endpoint is keyless).
     const openMeteoService = new OpenMeteoService();
@@ -254,38 +270,40 @@ describe('Global fire weather integration — live keyless smoke test (tolerant 
       if (!isOpenMeteoTransportFailure(error)) {
         throw error;
       }
-      console.warn(
-        '\n=== Live Open-Meteo fire-weather smoke test skipped (transport failure) ===\n',
-        error instanceof Error ? error.message : String(error)
+      return skipUnverified(
+        ctx,
+        `Open-Meteo fire weather Sydney: transport failure (${error instanceof Error ? error.message : String(error)})`
       );
     }
 
-    if (result !== undefined) {
-      expect(result.content).toHaveLength(1);
-      const text = result.content[0].text;
+    expect(result.content).toHaveLength(1);
+    const text = result.content[0].text;
 
-      // Shape only, never specific values — live weather is not deterministic.
-      expect(text.startsWith('# Current Weather Conditions')).toBe(true);
-      expect(text).toContain('## Fire Weather');
+    // Shape only, never specific values — live weather is not deterministic.
+    expect(text.startsWith('# Current Weather Conditions')).toBe(true);
+    expect(text).toContain('## Fire Weather');
 
-      // Either the index rendered, or (rarely) an input was missing — both
-      // are legitimate live outcomes; assert one of the two known shapes.
-      const hasIndexLine = /\*\*[🟢🟡🟠🔴] Fosberg Fire Weather Index:\*\* \d+ \((Low|Moderate|High|Extreme)\)/u.test(
-        text
+    // Either the index rendered, or an input was missing — all are legitimate live outcomes;
+    // assert one of the three known shapes (the handler's `formatOpenMeteoFireWeather` output).
+    const hasIndexLine = /\*\*[🟢🟡🟠🔴] Fosberg Fire Weather Index:\*\* \d+ \((Low|Moderate|High|Extreme)\)/u.test(
+      text
+    );
+    const hasUnavailableNote = text.includes('⚠️ Fire weather inputs unavailable for this location.');
+    const hasIndexUnavailableWithDryness = hasIndexUnavailableLineWithDrynessAfter(text);
+    expect(hasIndexLine || hasUnavailableNote || hasIndexUnavailableWithDryness).toBe(true);
+
+    if (hasIndexLine) {
+      // The derivation disclosure only renders alongside a computed index.
+      expect(text).toContain(
+        '*Derived by this server from Open-Meteo model data — not an official fire-danger rating. Heed warnings from your national fire authority.*'
       );
-      const hasUnavailableNote = text.includes('⚠️ Fire weather inputs unavailable for this location.');
-      expect(hasIndexLine || hasUnavailableNote).toBe(true);
-
-      if (hasIndexLine) {
-        // The derivation disclosure only renders alongside a computed index.
-        expect(text).toContain(
-          '*Derived by this server from Open-Meteo model data — not an official fire-danger rating. Heed warnings from your national fire authority.*'
-        );
-      }
-
-      console.log('\n=== Live Open-Meteo fire-weather smoke test: Sydney, Australia ===');
-      console.log(`Response length: ${text.length} chars`);
-      console.log(`Index line present: ${hasIndexLine}`);
     }
+
+    console.log('\n=== Live Open-Meteo fire-weather smoke test: Sydney, Australia ===');
+    console.log(`Response length: ${text.length} chars`);
+    console.log(`Index line present: ${hasIndexLine}`);
+    console.log(
+      `Shape: ${hasIndexLine ? 'index' : hasUnavailableNote ? 'inputs-unavailable' : 'index-unavailable-with-dryness'}`
+    );
   });
 });

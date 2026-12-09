@@ -245,8 +245,9 @@ export function resolveLocation(
     // absent. Refusing it here, by name, keeps WEATHER_DEFAULT_LOCATION from
     // geocoding the alias as a place name (resolveDefaultLocation rethrows this class).
     if (exact !== undefined && !isSavedLocationEntry(exact)) {
+      // Stored keys are hand-editable: quoteCallerValue shows an unsafe character as a visible escape.
       throw new SavedLocationCoordinateError(
-        `Saved location "${locationName}" cannot be used: the entry is not an object. ` +
+        `Saved location "${quoteCallerValue(locationName)}" cannot be used: the entry is not an object. ` +
         `Replace it with save_location, or remove it with remove_saved_location.`
       );
     }
@@ -282,10 +283,11 @@ export function resolveLocation(
 
     if (savedLocation === undefined) {
       const available = Object.keys(locationStore.getAll());
+      // Stored keys are hand-editable: quoteCallerValue shows an unsafe character as a visible escape.
       throw new CallerInputError(
         `Saved location "${quoteCallerValue(locationName)}" not found.\n\n` +
         (available.length > 0
-          ? `Available locations: ${available.join(', ')}\n\n`
+          ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}\n\n`
           : 'No saved locations yet. Use save_location to create one.\n\n') +
         `Use list_saved_locations to see all saved locations.`
       );
@@ -299,8 +301,9 @@ export function resolveLocation(
       validateLatitude(latitude);
       validateLongitude(longitude);
     } catch (error) {
+      // Stored keys are hand-editable: quoteCallerValue shows an unsafe character as a visible escape.
       throw new SavedLocationCoordinateError(
-        `Saved location "${matchedAlias}" has an invalid coordinate: ` +
+        `Saved location "${quoteCallerValue(matchedAlias)}" has an invalid coordinate: ` +
         `${error instanceof Error ? error.message : String(error)}. Repair or remove it.`
       );
     }

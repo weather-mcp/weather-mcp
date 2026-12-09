@@ -1,11 +1,11 @@
 /**
  * Live checks for the RCC ACIS station-normals calls (`findNormalsStations`, `getNormalsTable`).
- * Real `AcisService`, no mock. Per GOTCHAS G9 a test skips (logs and passes) only on
+ * Real `AcisService`, no mock. Per GOTCHAS G9 a test skips (with a note) only on
  * `isAcisTransportFailure`; every other failure rethrows, and every `expect` runs after the
  * try/catch. Read the result with `--reporter=verbose --silent=false` (G175).
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, type TestContext } from 'vitest';
 import { AcisService } from '../../src/services/acis.js';
 import {
   ACIS_NORMALS_RADIUS_KM,
@@ -16,31 +16,31 @@ import {
 } from '../../src/utils/acisNormals.js';
 import { calculateDistance } from '../../src/utils/distance.js';
 import { isAcisTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 
 const BOULDER_LAT = 39.99;
 const BOULDER_LON = -105.27;
 const DC_LAT = 38.85;
 const DC_LON = -77.04;
 
-function skipOnTransport(label: string, error: unknown): void {
+function skipOnTransport(ctx: TestContext, label: string, error: unknown): never {
   if (!isAcisTransportFailure(error)) {
     throw error;
   }
-  console.warn(
-    `\n=== Live ACIS normals test skipped: ${label} (transport failure) ===\n`,
-    error instanceof Error ? error.message : String(error)
+  return skipUnverified(
+    ctx,
+    `ACIS normals ${label}: transport failure (${error instanceof Error ? error.message : String(error)})`
   );
 }
 
 describe('ACIS station normals — live', () => {
-  it('lists a qualifying BOULDER station within 25 km of Boulder', async () => {
+  it('lists a qualifying BOULDER station within 25 km of Boulder', async (ctx) => {
     const acis = new AcisService();
     let candidates: AcisNormalsCandidate[] | undefined;
     try {
       candidates = await acis.findNormalsStations(BOULDER_LAT, BOULDER_LON);
     } catch (error) {
-      skipOnTransport('Boulder station list', error);
-      return;
+      skipOnTransport(ctx, 'Boulder station list', error);
     }
 
     // An empty upstream is a failure here: Boulder has stations (G9).
@@ -63,7 +63,7 @@ describe('ACIS station normals — live', () => {
     );
   });
 
-  it('returns a 366-slot normals table for the Washington DC station', async () => {
+  it('returns a 366-slot normals table for the Washington DC station', async (ctx) => {
     const acis = new AcisService();
     let picked: ReturnType<typeof selectNormalsStation> = null;
     let table: AcisNormalsTable | undefined;
@@ -74,8 +74,7 @@ describe('ACIS station normals — live', () => {
         table = await acis.getNormalsTable(picked.candidate.sid);
       }
     } catch (error) {
-      skipOnTransport('DC station and table', error);
-      return;
+      skipOnTransport(ctx, 'DC station and table', error);
     }
 
     expect(picked).not.toBeNull();

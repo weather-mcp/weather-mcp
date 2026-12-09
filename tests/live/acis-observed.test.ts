@@ -1,12 +1,12 @@
 /**
  * Live checks for the RCC ACIS observed-day calls (`findObservedStations`, `getObservedDays`).
- * Real `AcisService`, no mock. Per GOTCHAS G9 a test skips (logs and passes) only on
+ * Real `AcisService`, no mock. Per GOTCHAS G9 a test skips (with a note) only on
  * `isAcisTransportFailure`; every other failure rethrows, and every `expect` runs after the
  * try/catch. Read the result with `--reporter=verbose --silent=false` (G175).
  * Ranges come from the UTC clock: the last full Monday-Sunday week, the previous calendar month.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, type TestContext } from 'vitest';
 import { AcisService } from '../../src/services/acis.js';
 import {
   ACIS_OBSERVED_MIN_COVERAGE,
@@ -18,6 +18,7 @@ import {
   type AcisObservedSelection
 } from '../../src/utils/acisObserved.js';
 import { isAcisTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 
 const DCA_LAT = 38.8951;
 const DCA_LON = -77.0364;
@@ -50,18 +51,18 @@ function previousMonth(): { start: string; end: string } {
   return { start: iso(Date.UTC(y, m - 1, 1)), end: iso(Date.UTC(y, m, 0)) };
 }
 
-function skipOnTransport(label: string, error: unknown): void {
+function skipOnTransport(ctx: TestContext, label: string, error: unknown): never {
   if (!isAcisTransportFailure(error)) {
     throw error;
   }
-  console.warn(
-    `\n=== Live ACIS observed test skipped: ${label} (transport failure) ===\n`,
-    error instanceof Error ? error.message : String(error)
+  return skipUnverified(
+    ctx,
+    `ACIS observed ${label}: transport failure (${error instanceof Error ? error.message : String(error)})`
   );
 }
 
 describe('ACIS observed station days — live', () => {
-  it('picks a temperature station for the last full week at DCA and returns its days', async () => {
+  it('picks a temperature station for the last full week at DCA and returns its days', async (ctx) => {
     const { start, end } = lastFullWeek();
     const acis = new AcisService();
     let candidates: AcisObservedCandidate[] | undefined;
@@ -75,8 +76,7 @@ describe('ACIS observed station days — live', () => {
         days = await acis.getObservedDays(picked.candidate.sid, start, end);
       }
     } catch (error) {
-      skipOnTransport('DCA week', error);
-      return;
+      skipOnTransport(ctx, 'DCA week', error);
     }
 
     // An empty upstream is a failure here: Washington has stations (G9).
@@ -103,7 +103,7 @@ describe('ACIS observed station days — live', () => {
     );
   });
 
-  it('picks a temperature station for the previous month at Boulder, with a precip-only candidate listed', async () => {
+  it('picks a temperature station for the previous month at Boulder, with a precip-only candidate listed', async (ctx) => {
     const { start, end } = previousMonth();
     const acis = new AcisService();
     let candidates: AcisObservedCandidate[] | undefined;
@@ -118,8 +118,7 @@ describe('ACIS observed station days — live', () => {
         days = await acis.getObservedDays(picked.candidate.sid, start, end);
       }
     } catch (error) {
-      skipOnTransport('Boulder month', error);
-      return;
+      skipOnTransport(ctx, 'Boulder month', error);
     }
 
     expect(candidates).toBeDefined();
