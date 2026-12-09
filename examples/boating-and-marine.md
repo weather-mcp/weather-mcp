@@ -126,7 +126,7 @@ No NOAA tide or water-level station lies within 25 km of this point, and no repo
 **Sea surface temperature (modelled):** 70.2°F (21.2°C)
 
 ### Modelled high and low tide
-Hour windows over the next 48 hours. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.
+Hour windows over the next 48 hours. On open coasts the official high or low can fall up to about two hours outside its window. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.
 - Low: Fri Dec 4, between 11:00 AM and 12:00 PM GMT+11, -0.16 m (-0.5 ft)
 - High: Fri Dec 4, between 5:00 PM and 6:00 PM GMT+11, +0.54 m (+1.8 ft)
 - Low: Fri Dec 4, between 11:00 PM and 12:00 AM GMT+11, -0.31 m (-1.0 ft)
