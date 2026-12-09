@@ -95,7 +95,7 @@ src/
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings; copies of one CAP message (same sender, identifier, sent) merged before caching when their lifecycle fields agree, areas unioned
 │   ├── geomet.ts            # MSC GeoMet — Canadian alerts; reads to the last page (offset paging, at most 5 pages, never the `next` href); a read that stops short is marked incomplete, cached as incomplete, and never rendered as an all-clear
-│   ├── nationalCap.ts       # National CAP feeds — NDMA SACHET (IN), PAGASA (PH), BMKG (ID), SMN-CONAGUA (MX), INMET (BR), SMN (AR), IDEAM (CO), NCM (SA), MetService (NZ); per-feed index age window ahead of the item cap; per-feed ring and size bounds and document fan-out; opt-in strict index shape; opt-in https upgrade of a feed's own links (AR); per-feed link host alias to a listed host (AR: `forms.` → `ssl.smn.gob.ar`), the allowlist still the only gate; copies of one CAP message (same sender, identifier, sent) merged when their lifecycle fields agree, areas and rings unioned; a linked polygon fetched once per merged message; first XML upstream; HTML index fallback (IN)
+│   ├── nationalCap.ts       # National CAP feeds — NDMA SACHET (IN), PAGASA (PH), BMKG (ID), SMN-CONAGUA (MX), INMET (BR), SMN (AR), IDEAM (CO), NCM (SA), MetService (NZ); per-feed index age window ahead of the item cap; per-feed ring and size bounds and document fan-out; opt-in strict index shape; opt-in https upgrade of a feed's own links (AR); per-feed link host alias to a listed host (AR: `forms.` → `ssl.smn.gob.ar`), the allowlist still the only gate; copies of one CAP message (same sender, identifier, sent) merged when their lifecycle fields agree, areas and rings unioned; a linked polygon fetched once per message and URL, its rings copied to every copy; first XML upstream; HTML index fallback (IN)
 │   ├── googleWeather.ts     # Google Weather publicAlerts — optional keyed global alerts fallback
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
 │   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (station detail on its own 30 s cap; a failed fetch is stated on its gauge); flood warnings at a point (`/id/floods`, EA's own 1 km area filter, `alerts` TTL, parsed projection cached) (keyless, OGL v3)
@@ -937,7 +937,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.74.22 — Production Ready ✅
-- **Test Coverage:** 14,406 tests, 100% pass rate
+- **Test Coverage:** 14,409 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

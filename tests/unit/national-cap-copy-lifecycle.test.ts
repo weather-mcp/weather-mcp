@@ -50,6 +50,7 @@ import { NationalCapService, NATIONAL_CAP_FEEDS } from '../../src/services/natio
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { logger } from '../../src/utils/logger.js';
+import { Cache } from '../../src/utils/cache.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
@@ -91,6 +92,7 @@ const RING = '-38.0,-66.0 -38.0,-64.5 -39.5,-64.5 -39.5,-66.0 -38.0,-66.0';
 const RING_2 = '-40.0,-64.0 -40.0,-62.5 -41.5,-62.5 -41.5,-64.0 -40.0,-64.0';
 
 const POLYGON_URL = 'https://ssl.smn.gob.ar/feeds/CAP/poligonos/tormenta_2.xml';
+const DISTINCT_POLYGON_URL = 'https://ssl.smn.gob.ar/feeds/CAP/poligonos/inundacion_1.xml';
 
 interface Doc {
   id?: string;
@@ -157,6 +159,41 @@ function routeAll(docs: Array<[string, string]>, extra: Record<string, string> =
   });
 }
 
+/**
+ * As `routeAll`, but each `delayed` URL answers its body after its delay (fake timers), so a test
+ * advances the clock to settle it.
+ */
+function routeAllDelayed(docs: Array<[string, string]>, delayed: Record<string, [string, number]>): void {
+  const indexBody = `${CHANNEL_HEAD}${docs.map(([url]) => item(url)).join('')}</channel></rss>`;
+  const bodies: Record<string, string> = Object.fromEntries(docs);
+  mockGet.mockImplementation((url: string) => {
+    if (url === INDEX_URL) {
+      return Promise.resolve({ data: indexBody, status: 200 });
+    }
+    const slow = delayed[url];
+    if (slow !== undefined) {
+      return new Promise(resolve => setTimeout(() => resolve({ data: slow[0], status: 200 }), slow[1]));
+    }
+    const body = bodies[url];
+    return body === undefined
+      ? Promise.reject(new Error('unexpected URL'))
+      : Promise.resolve({ data: body, status: 200 });
+  });
+}
+
+/** The number of GETs for `url` so far. */
+function gets(url: string): number {
+  return mockGet.mock.calls.filter(call => call[0] === url).length;
+}
+
+/** A linked polygon document carrying one ring. */
+function polygonDoc(identifier: string, ring: string): string {
+  return `<?xml version="1.0"?><alert><identifier>${identifier}</identifier><polygon>${ring}</polygon></alert>`;
+}
+
+/** Feed `ar` with linked polygons, the shape SACHET uses. */
+const LINKED_AR: NationalCapFeed = { ...NATIONAL_CAP_FEEDS.ar, polygonSource: 'linked-parameter' };
+
 /** Two index URLs, A then B, carrying `first` and `second`. */
 function route(first: string, second: string, extra: Record<string, string> = {}): void {
   routeAll([[URL_A, first], [URL_B, second]], extra);
@@ -195,7 +232,8 @@ function stubs(): {
 
 async function alertsText(
   point: { latitude: number; longitude: number },
-  detail?: 'summary' | 'standard' | 'full'
+  detail?: 'summary' | 'standard' | 'full',
+  nationalCap: NationalCapService = service()
 ): Promise<string> {
   const s = stubs();
   const out = await handleGetAlerts(
@@ -207,7 +245,7 @@ async function alertsText(
     s.geoMet,
     s.nominatim,
     s.google,
-    service()
+    nationalCap
   );
   return out.content[0].text;
 }
@@ -356,22 +394,77 @@ describe('national CAP service: copies of one message with different lifecycle f
     expect(result.warnings[0].polygonUnavailable).toBeUndefined();
   });
 
-  it('contract 5: a disagreeing live pair linking one polygon fetches it for each copy; neither is unavailable', async () => {
-    const polygonDoc = `<?xml version="1.0"?><alert><identifier>${ID}</identifier><polygon>${RING}</polygon></alert>`;
+  it('contract 5: a disagreeing live pair linking one polygon fetches it once; both copies get its rings', async () => {
     route(
       doc({ polygonUrl: POLYGON_URL }),
       doc({ polygonUrl: POLYGON_URL, expires: EXPIRES_LATER }),
-      { [POLYGON_URL]: polygonDoc }
+      { [POLYGON_URL]: polygonDoc(ID, RING) }
     );
-    const result = await service({ ...NATIONAL_CAP_FEEDS.ar, polygonSource: 'linked-parameter' }).getWarnings('ar');
+    const result = await service(LINKED_AR).getWarnings('ar');
 
-    expect(mockGet.mock.calls.filter(call => call[0] === POLYGON_URL)).toHaveLength(2);
+    expect(gets(POLYGON_URL)).toBe(1);
     expect(result.warnings.map(w => w.expires)).toEqual([EXPIRES, EXPIRES_LATER]);
     for (const warning of result.warnings) {
       expect(warning.polygons).toHaveLength(1);
       expect(warning.polygonUnavailable).toBeUndefined();
     }
+    // Each copy holds its own ring array, never the representative's.
+    expect(result.warnings[0].polygons[0]).not.toBe(result.warnings[1].polygons[0]);
     expect(result.polygonUnavailableCount).toBe(0);
+  });
+
+  it('contract 5: a failed shared polygon marks every copy geometry-unavailable, from one GET', async () => {
+    route(
+      doc({ polygonUrl: POLYGON_URL }),
+      doc({ polygonUrl: POLYGON_URL, expires: EXPIRES_LATER })
+    );
+    const result = await service(LINKED_AR).getWarnings('ar');
+
+    expect(gets(POLYGON_URL)).toBe(1);
+    expect(result.warnings.map(w => [w.polygons.length, w.polygonUnavailable])).toEqual([
+      [0, true],
+      [0, true]
+    ]);
+    expect(result.polygonUnavailableCount).toBe(2);
+  });
+
+  it('contract 5: many disagreeing copies of a slow shared polygon leave time for a distinct fast-linked warning', async () => {
+    // 30 live copies of one message, each with its own expiry, all linking one polygon that takes
+    // 9.9 s (inside the 10 s request ceiling). One GET per copy at fan-out 6 would start the
+    // distinct warning's polygon at about 49.5 s, after the 40 s refresh deadline.
+    const copies: Array<[string, string]> = Array.from({ length: 30 }, (_, i) => [
+      `${SSL}CAP_copia_${i}.xml`,
+      doc({ polygonUrl: POLYGON_URL, expires: `2026-12-05T20:${String(i).padStart(2, '0')}:00-03:00` })
+    ]);
+    const distinct = doc({ id: TARGET_1.id, sent: TARGET_1.sent, event: 'Inundación', polygonUrl: DISTINCT_POLYGON_URL });
+    routeAllDelayed([...copies, [URL_D, distinct]], {
+      [POLYGON_URL]: [polygonDoc(ID, RING), 9_900],
+      [DISTINCT_POLYGON_URL]: [polygonDoc(TARGET_1.id, RING), 1_000]
+    });
+
+    const pending = service(LINKED_AR).getWarnings('ar');
+    await vi.advanceTimersByTimeAsync(41_000);
+    const result = await pending;
+
+    expect(gets(POLYGON_URL)).toBe(1);
+    expect(gets(DISTINCT_POLYGON_URL)).toBe(1);
+    expect(result.warnings).toHaveLength(31);
+    const target = result.warnings.find(w => w.event === 'Inundación');
+    expect(target?.polygons).toHaveLength(1);
+    expect(target?.polygonUnavailable).toBeUndefined();
+    for (const warning of result.warnings) {
+      expect(warning.polygons).toHaveLength(1);
+    }
+    expect(result.polygonUnavailableCount).toBe(0);
+    expect(result.documentOutcomes?.unsettled).toBe(0);
+
+    // The rendered answer: every warning matched at the point, no geometry disclosure.
+    const textPending = alertsText(OVERLAP, 'standard', service(LINKED_AR));
+    await vi.advanceTimersByTimeAsync(41_000);
+    const text = await textPending;
+    expect(text).toContain('⚠️ **31 active warnings matched to your location**');
+    expect(text).not.toContain('no usable area geometry');
+    expect(text).not.toContain('could not be loaded or parsed');
   });
 
   it('contract 6: the unavailable count and document outcomes match a byte-identical pair', async () => {
@@ -401,6 +494,53 @@ describe('national CAP service: copies of one message with different lifecycle f
       ['copia Patagonia', EXPIRES],
       ['copia Llanura', EXPIRES_LATER]
     ]);
+  });
+
+  it('a linked warning an expired Update suppressed at refresh reads geometry-unavailable on a warm read', async () => {
+    // The Update names TARGET_1 and expires one minute after NOW. At the cold read the target is
+    // superseded, so it skips the polygon stage. One minute and one millisecond later, inside the
+    // list TTL, the Update has lapsed and the target is active again, with no rings.
+    const updateExpires = '2026-12-04T04:51:28-03:00';
+    routeAll([
+      [
+        URL_A,
+        doc({
+          msgType: 'Update',
+          references: `${SENDER},${TARGET_1.id},${TARGET_1.sent}`,
+          expires: updateExpires,
+          event: 'Actualización'
+        })
+      ],
+      [URL_C, doc({ id: TARGET_1.id, sent: TARGET_1.sent, event: 'Inundación', polygonUrl: DISTINCT_POLYGON_URL })]
+    ]);
+    let clock = NOW;
+    const svc = new NationalCapService({ feeds: { ar: LINKED_AR }, now: () => clock, backoffJitter: () => 0.5 });
+
+    const cold = await svc.getWarnings('ar');
+    expect(cold.warnings.map(w => w.event)).toEqual(['Actualización']);
+    expect(gets(DISTINCT_POLYGON_URL)).toBe(0);
+
+    clock = new Date(Date.parse(updateExpires) + 1);
+    const warm = await svc.getWarnings('ar');
+    expect(gets(INDEX_URL)).toBe(1);
+    expect(gets(DISTINCT_POLYGON_URL)).toBe(0);
+    expect(warm.warnings.map(w => [w.event, w.polygons.length, w.polygonUnavailable])).toEqual([
+      ['Inundación', 0, true]
+    ]);
+    expect(warm.polygonUnavailableCount).toBe(1);
+
+    // The flag is on the returned copy, never on the cached record.
+    const cache = (svc as unknown as { cache: Cache }).cache;
+    const cached = cache.get(Cache.generateKey('nationalcap', 'list', 'ar')) as {
+      warnings: Array<{ event: string; polygonUnavailable?: boolean }>;
+    };
+    expect(cached.warnings.find(w => w.event === 'Inundación')?.polygonUnavailable).toBeUndefined();
+
+    // The rendered disclosure on the same warm cache.
+    const text = await alertsText(OVERLAP, 'standard', svc);
+    expect(gets(INDEX_URL)).toBe(1);
+    expect(text).toContain('Inundación');
+    expect(text).toContain('Area geometry for 1 alert could not be loaded or parsed');
   });
 });
 
