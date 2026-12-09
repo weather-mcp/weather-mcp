@@ -43,7 +43,8 @@ import { GeocodingService } from '../services/geocoding.js';
 import {
   MeteoAlarmService,
   COUNTRY_FEEDS,
-  isMeteoAlarmCountry
+  isMeteoAlarmCountry,
+  isMeteoAlarmNonWarning
 } from '../services/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
 import type { GeoMetIncompleteRead } from '../types/geomet.js';
@@ -650,6 +651,10 @@ function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
  * MeteoAlarm, so its all-clear never reads as covering the flood section.
  * Without the EA section (every other country, and `gb` with no service) the
  * head is unchanged.
+ *
+ * Non-warning entries (green, MeteoAlarm's own "no warning" level, or a
+ * `responseType` of `AllClear`; `isMeteoAlarmNonWarning`) are never listed or
+ * counted; one line under the verdict states how many there were.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -671,6 +676,24 @@ async function handleMeteoAlarmAlerts(
 
   const warnings = await meteoAlarmService.getWarnings(countryCode);
 
+  // Partition once, before any cap: only warnings are listed or counted. The
+  // service keeps every active entry (its cache stays unfiltered, G6), so the
+  // disclosure below has its count.
+  const listed: typeof warnings = [];
+  let nonWarningCount = 0;
+  for (const warning of warnings) {
+    if (isMeteoAlarmNonWarning(warning)) {
+      nonWarningCount++;
+    } else {
+      listed.push(warning);
+    }
+  }
+  // Rendered only when an entry was left out, so a feed with none renders as before.
+  const publisher = feed?.service ?? 'the national weather service';
+  const nonWarningLine = nonWarningCount > 0
+    ? `*${nonWarningCount} ${nonWarningCount === 1 ? 'entry' : 'entries'} not listed: ${publisher} marks ${nonWarningCount === 1 ? 'it' : 'them'} as no warning (green on MeteoAlarm's scale) or as over.*\n\n`
+    : '';
+
   // With the EA section (`floods` set), the MeteoAlarm head is scoped to its own source: a
   // heading, a note naming both sources' match rules, and a verdict that names MeteoAlarm.
   const place = singleLineText(resolved.location_name) ?? 'your exact location';
@@ -687,21 +710,23 @@ async function handleMeteoAlarmAlerts(
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
 
-  if (warnings.length === 0) {
+  if (listed.length === 0) {
     if (floods !== undefined) {
       output += `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
       output += `*Flood warnings are reported separately, in the Environment Agency section below.*\n\n`;
     } else {
       output += `✅ **No active weather alerts for ${countryName}.**\n\n`;
     }
+    output += nonWarningLine;
   } else {
-    const warningPlural = warnings.length > 1 ? 's' : '';
+    const warningPlural = listed.length > 1 ? 's' : '';
     output += floods !== undefined
-      ? `⚠️ **${warnings.length} active MeteoAlarm warning${warningPlural} for ${countryName}**\n\n`
-      : `⚠️ **${warnings.length} active warning${warningPlural} for ${countryName}**\n\n`;
+      ? `⚠️ **${listed.length} active MeteoAlarm warning${warningPlural} for ${countryName}**\n\n`
+      : `⚠️ **${listed.length} active warning${warningPlural} for ${countryName}**\n\n`;
+    output += nonWarningLine;
 
     // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
-    const sorted = [...warnings].sort((a, b) => {
+    const sorted = [...listed].sort((a, b) => {
       const bySeverity = capSeverityRank(a.severity) - capSeverityRank(b.severity);
       if (bySeverity !== 0) {
         return bySeverity;
