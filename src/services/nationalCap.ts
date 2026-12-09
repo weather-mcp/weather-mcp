@@ -110,7 +110,11 @@ import {
   parseSachetHtmlIndex,
   upgradeFeedLink
 } from '../utils/capParse.js';
-import { capIdentityKey, collapseCapIdentityDuplicates, mergeCapAreas } from '../utils/capActiveFilter.js';
+import {
+  capIdentityKey,
+  collapseAgreeingCapCopies,
+  mergeCapAreas
+} from '../utils/capActiveFilter.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
@@ -887,7 +891,15 @@ export class NationalCapService {
 
   /** Filter an assembled set to the current read view and derive its counts. */
   private readView(cached: CachedList): NationalCapResult {
-    const warnings = filterActiveCapWarnings(cached.warnings, this.now());
+    // A linked warning with no rings is geometry-unavailable on every read, not only the one that
+    // refreshed: a warning outside the refresh's active view (an Update that has since expired
+    // superseded it) skipped the polygon stage and `refreshView`'s flag, and reappears here once it
+    // is active again. Flagged on a copy, never on the cached record.
+    const warnings = filterActiveCapWarnings(cached.warnings, this.now()).map(warning =>
+      warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0 && !warning.polygonUnavailable
+        ? { ...warning, polygonUnavailable: true }
+        : warning
+    );
     return {
       warnings,
       unavailableCount: cached.unavailableCount,
@@ -1050,9 +1062,10 @@ export class NationalCapService {
 
       // --- Polygons, for the current read view only ---------------------
       // The stage runs on the loaded copies, before the CAP-identity merge (`refreshView`), so each
-      // keeps its own version token; `polygonFetchList` fetches a polygon URL once per message.
+      // keeps its own version token; `polygonFetchList` fetches a polygon URL once per CAP identity,
+      // and `applyRepresentativeGeometry` hands the outcome to that identity's other copies.
       const view = filterActiveCapWarnings(all, this.now());
-      const needsPolygon = polygonFetchList(assembled, view);
+      const { fetch: needsPolygon, siblings } = polygonFetchList(assembled, view);
 
       if (needsPolygon.length > 0) {
         await this.runBounded(
@@ -1088,6 +1101,8 @@ export class NationalCapService {
             warning.polygonUnavailable = true;
           }
         }
+        // After the flags above, so a sibling also inherits a missing-geometry flag set there.
+        applyRepresentativeGeometry(siblings);
       }
 
       // The same view a caller whose budget ended earlier received: anything not settled by the
@@ -1459,30 +1474,47 @@ function inIndexOrder(assembled: Map<number, NationalCapWarning>): NationalCapWa
 }
 
 /**
- * The loaded warnings with CAP-identity duplicates merged (`collapseCapIdentityDuplicates`,
- * `mergeCapAreas`): one CAP message listed at two index URLs (SMN Argentina) becomes one record, the
- * copy at the lower index position with the areas of every copy. The merged-in copy loaded and
- * settled, so it is not unavailable, and every count the renderer derives from the list counts the
- * message once. In index order; the merge returns new records and never mutates the assembly.
+ * The loaded warnings with agreeing CAP-identity copies merged (`collapseAgreeingCapCopies`,
+ * `mergeCapAreas`). Copies of one CAP message (SMN Argentina lists one message at two index URLs)
+ * merge only when every copy carries the same lifecycle signature: then they become one record, the
+ * copy at the lower index position with the areas of every copy, and every count the renderer
+ * derives from the list counts the message once. The merged-in copy loaded and settled, so it is not
+ * unavailable. A group whose copies disagree on any lifecycle field stays uncollapsed: every copy
+ * keeps its own index position and the lifecycle filter judges each one. Such a message renders
+ * twice when more than one copy survives the filter, and is counted twice: a duplicate, never a lost
+ * warning. In index order; the merge returns new records and never mutates the assembly.
  */
 function assembledWarnings(assembled: Map<number, NationalCapWarning>): NationalCapWarning[] {
-  return collapseCapIdentityDuplicates(inIndexOrder(assembled), mergeCapAreas);
+  return collapseAgreeingCapCopies(inIndexOrder(assembled), mergeCapAreas);
+}
+
+/** The polygon stage's work: the warnings to fetch for, and the copies each one stands for. */
+interface PolygonFetchPlan {
+  /** One representative per CAP identity and polygon URL, plus every copy with no full identity. */
+  fetch: NationalCapWarning[];
+  /** Representative → the later copies (index order) of its identity that link the same URL. */
+  siblings: Map<NationalCapWarning, NationalCapWarning[]>;
 }
 
 /**
- * The view's linked warnings still without geometry, less any whose CAP identity and polygon URL
- * an earlier copy (index order) already carries: the merge unions that copy's rings into the one
- * record, so a second fetch of the same polygon would add nothing. A copy with no full identity is
- * always fetched.
+ * The view's linked warnings still without geometry, one fetch per CAP identity and polygon URL: the
+ * first copy in index order is the representative, and every later copy of that identity linking
+ * the same URL is its sibling. This holds for every group, agreeing or not. An agreeing group merges
+ * into one record (`assembledWarnings`), and a disagreeing group stays one record per copy, but
+ * either way the copies cite one resource, so one GET serves them all: N GETs of one slow polygon
+ * would spend the refresh deadline that a distinct warning's polygon needs. After the stage,
+ * `applyRepresentativeGeometry` gives each sibling the representative's rings or its
+ * missing-geometry state. A copy with no full identity is always fetched on its own.
  */
 function polygonFetchList(
   assembled: Map<number, NationalCapWarning>,
   view: NationalCapWarning[]
-): NationalCapWarning[] {
+): PolygonFetchPlan {
   const candidates = new Set(
     view.filter(warning => warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0)
   );
-  const seen = new Set<string>();
+  const representativeByKey = new Map<string, NationalCapWarning>();
+  const siblings = new Map<NationalCapWarning, NationalCapWarning[]>();
   const chosen = new Set<NationalCapWarning>();
   for (const warning of inIndexOrder(assembled)) {
     if (!candidates.has(warning)) {
@@ -1491,14 +1523,41 @@ function polygonFetchList(
     const identity = capIdentityKey(warning);
     if (identity !== undefined) {
       const key = JSON.stringify([identity, warning.linkedPolygonUrl]);
-      if (seen.has(key)) {
+      const representative = representativeByKey.get(key);
+      if (representative !== undefined) {
+        siblings.get(representative)?.push(warning);
         continue;
       }
-      seen.add(key);
+      representativeByKey.set(key, warning);
+      siblings.set(warning, []);
     }
     chosen.add(warning);
   }
-  return view.filter(warning => chosen.has(warning));
+  return { fetch: view.filter(warning => chosen.has(warning)), siblings };
+}
+
+/**
+ * Give each sibling its representative's geometry outcome after the polygon stage: the rings (each
+ * copied, so no two records share an array), or the missing-geometry state (`polygonUnavailable`,
+ * `geometryTrimmed`, `ringsDropped`). Each copy then keeps its own record with the geometry the one
+ * shared GET produced. For an agreeing group the merge unions equal rings once and ORs the same
+ * flags, so its merged record is unchanged.
+ */
+function applyRepresentativeGeometry(siblings: Map<NationalCapWarning, NationalCapWarning[]>): void {
+  for (const [representative, copies] of siblings) {
+    for (const copy of copies) {
+      copy.polygons = representative.polygons.map(ring => [...ring]);
+      if (representative.polygonUnavailable) {
+        copy.polygonUnavailable = true;
+      }
+      if (representative.geometryTrimmed) {
+        copy.geometryTrimmed = true;
+      }
+      if (representative.ringsDropped !== undefined) {
+        copy.ringsDropped = representative.ringsDropped;
+      }
+    }
+  }
 }
 
 function listKeyFor(countryCode: string): string {

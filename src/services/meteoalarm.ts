@@ -54,7 +54,7 @@ import { Cache } from '../utils/cache.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { CacheConfig } from '../config/cache.js';
-import { capIdentityKey, filterCapLifecycle, parseCapReferences } from '../utils/capActiveFilter.js';
+import { collapseAgreeingCapCopies, filterCapLifecycle, parseCapReferences } from '../utils/capActiveFilter.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 
 export interface MeteoAlarmServiceConfig {
@@ -214,18 +214,6 @@ export function mergeMeteoAlarmAreas(first: MeteoAlarmWarning, duplicate: MeteoA
   return { ...first, areaDesc };
 }
 
-/** The fields that decide whether a warning is active, retired or retires another. */
-function lifecycleSignature(warning: MeteoAlarmWarning): string {
-  return JSON.stringify([
-    warning.expires,
-    warning.msgType,
-    warning.status,
-    warning.references,
-    warning.referenceIdentities,
-    warning.onset
-  ]);
-}
-
 /**
  * Collapse copies of one CAP message (equal full `sender`, `identifier`,
  * `sent` triple) into one record at the first copy's position, areas unioned,
@@ -233,44 +221,14 @@ function lifecycleSignature(warning: MeteoAlarmWarning): string {
  * group with any disagreement passes through unchanged, every copy at its
  * original position, so the lifecycle filter judges each copy as before. A
  * record missing any part of the triple always passes through.
+ *
+ * The rule and its lifecycle signature live in `collapseAgreeingCapCopies`
+ * (`src/utils/capActiveFilter.ts`), shared with national CAP. The signature
+ * there includes `responseType`, which `MeteoAlarmWarning` never carries
+ * (always `undefined`), so no MeteoAlarm grouping changes.
  */
 export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlarmWarning[] {
-  const groups = new Map<string, MeteoAlarmWarning[]>();
-  for (const warning of warnings) {
-    const key = capIdentityKey(warning);
-    if (key !== undefined) {
-      const group = groups.get(key);
-      if (group === undefined) {
-        groups.set(key, [warning]);
-      } else {
-        group.push(warning);
-      }
-    }
-  }
-  const agreeing = new Set<string>();
-  for (const [key, group] of groups) {
-    const first = lifecycleSignature(group[0]);
-    if (group.length > 1 && group.every(copy => lifecycleSignature(copy) === first)) {
-      agreeing.add(key);
-    }
-  }
-  const out: MeteoAlarmWarning[] = [];
-  const positionByKey = new Map<string, number>();
-  for (const warning of warnings) {
-    const key = capIdentityKey(warning);
-    if (key === undefined || !agreeing.has(key)) {
-      out.push(warning);
-      continue;
-    }
-    const position = positionByKey.get(key);
-    if (position === undefined) {
-      positionByKey.set(key, out.length);
-      out.push(warning);
-    } else {
-      out[position] = mergeMeteoAlarmAreas(out[position], warning);
-    }
-  }
-  return out;
+  return collapseAgreeingCapCopies(warnings, mergeMeteoAlarmAreas);
 }
 
 /**
