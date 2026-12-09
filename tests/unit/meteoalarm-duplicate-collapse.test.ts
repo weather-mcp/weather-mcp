@@ -40,7 +40,7 @@ vi.mock('axios', () => ({
   }
 }));
 
-import { MeteoAlarmService, mergeMeteoAlarmAreas } from '../../src/services/meteoalarm.js';
+import { MeteoAlarmService, mergeMeteoAlarmAreas, collapseAgreeingCopies } from '../../src/services/meteoalarm.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
@@ -124,13 +124,18 @@ afterEach(() => {
 
 describe('MeteoAlarm duplicate collapse (getWarnings)', () => {
   it('row 1: two entries of one triple are one warning, areas unioned in order, first copy elsewhere', async () => {
-    const a = withAreas({ identifier: 'DK-1' }, ['Nordjylland'], {});
+    const a = withAreas({ identifier: 'DK-1' }, ['Nordjylland'], { instruction: 'First instruction' });
     const b = withAreas({ identifier: 'DK-2' }, ['Sjaelland'], { headline: 'Other headline' });
-    const aCopy = withAreas({ identifier: 'DK-1' }, ['Nordjylland', 'Vestjylland'], {});
+    const aCopy = withAreas({ identifier: 'DK-1' }, ['Nordjylland', 'Vestjylland'], {
+      headline: 'Later headline',
+      instruction: 'Later instruction'
+    });
 
     const out = await warningsOf(a, b, aCopy);
     expect(out.map(w => w.identifier)).toEqual(['DK-1', 'DK-2']);
     expect(out[0].areaDesc).toEqual(['Nordjylland', 'Vestjylland']);
+    expect(out[0].headline).toBe('Heavy rain headline');
+    expect(out[0].instruction).toBe('First instruction');
 
     const alone = await warningsOf(a);
     expect(alone).toHaveLength(1);
@@ -269,6 +274,68 @@ describe('MeteoAlarm duplicate collapse (getWarnings)', () => {
     expect(out.map(w => w.identifier)).toEqual(['DK-U']);
     expect(out).toHaveLength(1);
   });
+
+  describe('row 12: copies that disagree on lifecycle fields are never merged (B1)', () => {
+    const PAST = '2020-01-01T00:00:00+00:00';
+    const expired = (): MeteoAlarmCapAlert =>
+      withAreas({ identifier: 'DK-X' }, ['Nordjylland'], { expires: PAST });
+    const active = (): MeteoAlarmCapAlert => withAreas({ identifier: 'DK-X' }, ['Sjaelland'], {});
+
+    it('expired copy first, active copy second: the active warning is returned', async () => {
+      const out = await warningsOf(expired(), active());
+      expect(out.map(w => w.areaDesc)).toEqual([['Sjaelland']]);
+    });
+
+    it('active copy first, expired copy second: the active warning is returned', async () => {
+      const out = await warningsOf(active(), expired());
+      expect(out.map(w => w.areaDesc)).toEqual([['Sjaelland']]);
+    });
+
+    it.each([
+      ['expired first', (): MeteoAlarmCapAlert[] => [expired(), active()]],
+      ['active first', (): MeteoAlarmCapAlert[] => [active(), expired()]]
+    ])('on a cache hit, %s: the active warning is returned', async (_label, build) => {
+      serve(...build());
+      const service = new MeteoAlarmService();
+      await service.getWarnings('dk');
+      const second = await service.getWarnings('dk');
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(second.map(w => w.areaDesc)).toEqual([['Sjaelland']]);
+    });
+
+    it('two same-triple Cancel copies with disjoint references retire both targets', async () => {
+      const cancel = (references: string): MeteoAlarmCapAlert =>
+        makeAlert({
+          identifier: 'DK-C',
+          msgType: 'Cancel',
+          sent: T1,
+          references,
+          info: undefined
+        });
+      const out = await warningsOf(
+        makeAlert({ identifier: 'DK-A', sent: T0 }),
+        makeAlert({ identifier: 'DK-B', sent: T0 }),
+        cancel(`${DMI},DK-A,${T0}`),
+        cancel(`${DMI},DK-B,${T0}`)
+      );
+      expect(out.map(w => w.identifier)).toEqual([]);
+    });
+
+    it('collapseAgreeingCopies keeps every copy of a disagreeing group at its position, and still merges an agreeing one', () => {
+      const w = (identifier: string, expires: string, area: string): MeteoAlarmWarning => ({
+        identifier,
+        sender: DMI,
+        sent: T0,
+        expires,
+        references: [],
+        areaDesc: [area]
+      });
+      const disagree = [w('A', PAST, 'x'), w('B', FUTURE, 'y'), w('A', FUTURE, 'z')];
+      expect(collapseAgreeingCopies(disagree)).toEqual(disagree);
+      const agree = collapseAgreeingCopies([w('A', FUTURE, 'x'), w('B', FUTURE, 'y'), w('A', FUTURE, 'z')]);
+      expect(agree.map(r => r.areaDesc)).toEqual([['x', 'z'], ['y']]);
+    });
+  });
 });
 
 describe('MeteoAlarm duplicate collapse (handleGetAlerts)', () => {
@@ -330,5 +397,6 @@ describe('MeteoAlarm duplicate collapse (handleGetAlerts)', () => {
   it('row 11: the summary counts a repeated warning once', async () => {
     const text = await render('summary', ...tenWithOneRepeated());
     expect(text.split('\n')).toContain('**By severity:** Moderate: 10');
+    expect(text.split('\n')).toContain('**By colour:** Yellow: 10');
   });
 });
