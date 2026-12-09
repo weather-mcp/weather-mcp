@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_air_quality`: a point with no value on its own AQI scale shows the other scale.** At a point that uses the European EAQI (Europe, Canada and the rest of the world outside the US), a missing European value left the report with no primary index: the US value showed only on the secondary line, and the forecast read `No AQI forecast data available`. The report now shows the US AQI as the primary index, with its own US category and a one-line note that the European AQI was not available, and the forecast uses the US series when the European one is empty. The scale is chosen once for the whole forecast, so a day's peak never mixes the two scales. At a US point whose US value is missing, the European block already showed; it now carries the same note and no longer repeats the European value on a second line. A point with both values reads exactly as before. A sweep of 40 points on 2026-12-09 found no missing current value; the fix is a safeguard.
+
 ## [1.74.15] - 2026-12-08
 
 With `include_normals`, the climate normals section ends with a short footer: the period the normals cover, their source and, for station normals, the station used. Each of these lines ended with a single line break, so a client that renders Markdown ran them together into one line. They now show as separate lines, with the same text. Separately, when a caller stopped waiting for the climate normals table because its time ran out, the server logged an error at once, even when the table later arrived. It now logs one information line for the caller, and the error line comes only from a fetch that actually failed.
