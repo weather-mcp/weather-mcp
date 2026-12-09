@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.16] - 2026-12-09
+
+Some European national weather services list the same warning more than once in their MeteoAlarm feed. `get_alerts` counted and showed every copy, so the headline overstated how many warnings were in force, and copies could push a different warning out of the ten shown at the standard detail level. Each warning is now counted and shown once.
+
 ### Fixed
 
-- **`get_alerts`: a MeteoAlarm warning that a country feed lists twice is counted and shown once.** On 2026-12-09 the Danish feed listed 35 of its warnings twice. At Copenhagen the headline read `81 active warnings for Denmark` where the feed held 64, and two of the ten warnings shown at the standard detail level were copies. The answer now reads `64 active warnings for Denmark`, and the copies no longer take display slots. The `detail="summary"` counts and the alerts section of `get_weather_summary` count the same way. Two entries are copies only when they carry the same CAP sender, identifier and sent time and their lifecycle fields agree; an entry that lacks any of the three is never merged. The merged warning lists the areas of both copies. Countries whose feed lists no copies get the same answer as before.
+- **`get_alerts`: a MeteoAlarm warning that a country feed lists twice is counted and shown once.** On 2026-12-09 the Danish feed listed 35 of its warnings twice. At Copenhagen the headline read `81 active warnings for Denmark` where the feed held 64, and two of the ten warnings shown at the standard detail level were copies. The answer now reads `64 active warnings for Denmark`, and the copies no longer take display slots. The `detail="summary"` counts and the alerts section of `get_weather_summary` count the same way. Two entries are copies only when they carry the same CAP sender, identifier and sent time and also agree on when they expire and which earlier warnings they update or cancel. Entries that disagree on any of these stay separate, so a copy that has expired can never hide one that is still in force. An entry that lacks the sender, identifier or sent time is never merged. The merged warning lists the areas of both copies. Countries whose feed lists no copies get the same answer as before.
 
 ## [1.74.15] - 2026-12-08
 
@@ -3784,7 +3788,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.15...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.16...HEAD
+[1.74.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.15...v1.74.16
 [1.74.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.14...v1.74.15
 [1.74.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.13...v1.74.14
 [1.74.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.12...v1.74.13
