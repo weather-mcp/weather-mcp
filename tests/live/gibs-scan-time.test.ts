@@ -35,6 +35,7 @@ import {
   summarizeScanTimes,
 } from '../../src/utils/gibsScanTime.js';
 import { isDirectAxiosTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ImageryContentBlock } from '../../src/types/imagery.js';
@@ -168,7 +169,7 @@ describe('GIBS scan time — live HEAD on each satellite frame URL', () => {
     vi.restoreAllMocks();
   });
 
-  it.each(ROWS)('%s: getScanTime reads a recent layer-time-actual', async (label, latitude, longitude, layerName) => {
+  it.for(ROWS)('%s: getScanTime reads a recent layer-time-actual', async ([label, latitude, longitude, layerName], ctx) => {
     const warnSpy = vi.spyOn(logger, 'warn');
     const infoSpy = vi.spyOn(logger, 'info');
     const heads = recordHeads();
@@ -192,8 +193,7 @@ describe('GIBS scan time — live HEAD on each satellite frame URL', () => {
     if (at === null) {
       const warns = scanTimeWarns(warnSpy);
       if (isClassifiedScanTimeFailure(warns)) {
-        console.warn(`\n=== Live GIBS scan time ${label} skipped (transport failure) ===\n`, JSON.stringify(warns));
-        return;
+        skipUnverified(ctx, `GIBS scan time ${label}: transport failure (${JSON.stringify(warns)})`);
       }
       const infos = infoSpy.mock.calls.map(([message]) => message);
       throw new Error(
@@ -218,7 +218,7 @@ describe('GIBS scan time — live fresh composite credit against the tile GET he
     vi.restoreAllMocks();
   });
 
-  it('GOES-East (Kansas) composite: the credit names the scan time of the satellite tiles it drew', async () => {
+  it('GOES-East (Kansas) composite: the credit names the scan time of the satellite tiles it drew', async (ctx) => {
     // Caching off: every satellite tile is fetched now, so its header is the one the credit reads.
     (CacheConfig as { enabled: boolean }).enabled = false;
     const warnSpy = vi.spyOn(logger, 'warn');
@@ -247,8 +247,7 @@ describe('GIBS scan time — live fresh composite credit against the tile GET he
     if (imageBlock === undefined) {
       const failures = satelliteGets.filter((o) => o.error !== undefined).map((o) => o.error);
       if (failures.length > 0 && failures.every(isDirectAxiosTransportFailure)) {
-        console.warn('\n=== Live GIBS composite (Kansas) skipped (satellite tile transport failure) ===');
-        return;
+        skipUnverified(ctx, `GIBS Kansas composite: satellite tile transport failure (${failures.length} failed tile fetches)`);
       }
       const compositeWarns = warnSpy.mock.calls.filter(([m]) => m === COMPOSITE_WARN).map(([, c]) => c);
       throw new Error(
