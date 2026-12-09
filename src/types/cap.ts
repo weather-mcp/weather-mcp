@@ -156,7 +156,7 @@ export interface NationalCapWarning {
   sent?: string;
   /**
    * The CAP `sender`. With `identifier` and `sent` it is the message's CAP
-   * identity, the triple `collapseCapIdentityDuplicates` merges on.
+   * identity, the triple `collapseAgreeingCapCopies` groups on.
    */
   sender?: string;
   /** Short headline. */

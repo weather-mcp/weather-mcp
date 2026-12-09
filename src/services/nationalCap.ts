@@ -110,7 +110,12 @@ import {
   parseSachetHtmlIndex,
   upgradeFeedLink
 } from '../utils/capParse.js';
-import { capIdentityKey, collapseCapIdentityDuplicates, mergeCapAreas } from '../utils/capActiveFilter.js';
+import {
+  agreeingCapIdentityKeys,
+  capIdentityKey,
+  collapseAgreeingCapCopies,
+  mergeCapAreas
+} from '../utils/capActiveFilter.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
@@ -1050,7 +1055,7 @@ export class NationalCapService {
 
       // --- Polygons, for the current read view only ---------------------
       // The stage runs on the loaded copies, before the CAP-identity merge (`refreshView`), so each
-      // keeps its own version token; `polygonFetchList` fetches a polygon URL once per message.
+      // keeps its own version token; `polygonFetchList` fetches a polygon URL once per merged message.
       const view = filterActiveCapWarnings(all, this.now());
       const needsPolygon = polygonFetchList(assembled, view);
 
@@ -1459,21 +1464,27 @@ function inIndexOrder(assembled: Map<number, NationalCapWarning>): NationalCapWa
 }
 
 /**
- * The loaded warnings with CAP-identity duplicates merged (`collapseCapIdentityDuplicates`,
- * `mergeCapAreas`): one CAP message listed at two index URLs (SMN Argentina) becomes one record, the
- * copy at the lower index position with the areas of every copy. The merged-in copy loaded and
- * settled, so it is not unavailable, and every count the renderer derives from the list counts the
- * message once. In index order; the merge returns new records and never mutates the assembly.
+ * The loaded warnings with agreeing CAP-identity copies merged (`collapseAgreeingCapCopies`,
+ * `mergeCapAreas`). Copies of one CAP message (SMN Argentina lists one message at two index URLs)
+ * merge only when every copy carries the same lifecycle signature: then they become one record, the
+ * copy at the lower index position with the areas of every copy, and every count the renderer
+ * derives from the list counts the message once. The merged-in copy loaded and settled, so it is not
+ * unavailable. A group whose copies disagree on any lifecycle field stays uncollapsed: every copy
+ * keeps its own index position and the lifecycle filter judges each one. Such a message renders
+ * twice when more than one copy survives the filter, and is counted twice: a duplicate, never a lost
+ * warning. In index order; the merge returns new records and never mutates the assembly.
  */
 function assembledWarnings(assembled: Map<number, NationalCapWarning>): NationalCapWarning[] {
-  return collapseCapIdentityDuplicates(inIndexOrder(assembled), mergeCapAreas);
+  return collapseAgreeingCapCopies(inIndexOrder(assembled), mergeCapAreas);
 }
 
 /**
  * The view's linked warnings still without geometry, less any whose CAP identity and polygon URL
- * an earlier copy (index order) already carries: the merge unions that copy's rings into the one
- * record, so a second fetch of the same polygon would add nothing. A copy with no full identity is
- * always fetched.
+ * an earlier copy (index order) already carries, when the merge will union the copies: only a group
+ * in `agreeingCapIdentityKeys` of the same list `assembledWarnings` collapses, so a second fetch of
+ * the same polygon would add nothing to the one merged record. A copy of a disagreeing group stays
+ * its own record and needs its own rings, so it is always fetched; so is a copy with no full
+ * identity.
  */
 function polygonFetchList(
   assembled: Map<number, NationalCapWarning>,
@@ -1482,14 +1493,16 @@ function polygonFetchList(
   const candidates = new Set(
     view.filter(warning => warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0)
   );
+  const ordered = inIndexOrder(assembled);
+  const agreeing = agreeingCapIdentityKeys(ordered);
   const seen = new Set<string>();
   const chosen = new Set<NationalCapWarning>();
-  for (const warning of inIndexOrder(assembled)) {
+  for (const warning of ordered) {
     if (!candidates.has(warning)) {
       continue;
     }
     const identity = capIdentityKey(warning);
-    if (identity !== undefined) {
+    if (identity !== undefined && agreeing.has(identity)) {
       const key = JSON.stringify([identity, warning.linkedPolygonUrl]);
       if (seen.has(key)) {
         continue;
