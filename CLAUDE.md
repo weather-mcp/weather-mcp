@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.74.17 (Production Ready)
+- **Version:** 1.74.18 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -89,7 +89,7 @@ src/
 │   │                                #   per cell and year), sliced at read time; per-variable trend or not-enough line; fixed disclosures
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
-│   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers); an alerts point NWS refuses as out of bounds → not covered (cached on the alerts TTL)
+│   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers); an alerts point NWS refuses as out of bounds → not covered (cached on the alerts TTL); the nulled-latest fallback list (no range) on its own key and the current-conditions TTL
 │   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal, agriculture (ICON soil + ET0, contract; archive season days, parsed before caching), climate trend (ERA5 1950→last year, two daily variables, one attempt, waits up to the tool budget, parsed annual table cached)); normals and climate-trend tables persisted through an attached ArchiveTableStore (normals: complete 1991-2020 bodies only; climate trend: every year complete and the last year past the 7-day correction window)
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
@@ -936,15 +936,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.74.17 — Production Ready ✅
-- **Test Coverage:** 14,272 tests, 100% pass rate
+- **Version:** 1.74.18 — Production Ready ✅
+- **Test Coverage:** 14,317 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.74.18:** NOAA answers survive missing fields and a missing elevation
 - **New in v1.74.17:** Saved-location errors show unsafe alias characters as escapes
 - **New in v1.74.16:** MeteoAlarm counts a warning that a country feed lists twice once
-- **New in v1.74.15:** The climate normals footer lines show as separate lines, and a caller that stopped waiting no longer logs an error
 
 ## Useful References
 
@@ -967,7 +967,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-09 (v1.74.17)
+**Last Updated:** 2026-12-09 (v1.74.18)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

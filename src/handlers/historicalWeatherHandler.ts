@@ -390,7 +390,7 @@ export async function handleGetHistoricalWeather(
         const props = obs.properties;
         output += `## ${new Date(props.timestamp).toLocaleString(undefined, { timeZone })}\n`;
 
-        if (props.temperature.value !== null) {
+        if (props.temperature?.value != null) {
           output += `- **Temperature:** ${formatTemperatureQV(props.temperature, prefs)}\n`;
         }
 
@@ -398,7 +398,7 @@ export async function handleGetHistoricalWeather(
           output += `- **Conditions:** ${props.textDescription}\n`;
         }
 
-        if (props.windSpeed.value !== null) {
+        if (props.windSpeed?.value != null) {
           output += `- **Wind:** ${formatWindSpeedQV(props.windSpeed, prefs)}\n`;
         }
 

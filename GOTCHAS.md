@@ -554,6 +554,13 @@ on stderr) after about 40 river calls in 15 minutes from one host; the river ren
 side of a pair and then on both, so an identical hash over two error blocks was vacuous. `grep -c 'Found .* river
 gauge'` on both sides before trusting a river match; on a 429, stop and re-run the pair after a backoff.
 
+**A heading the fallback also prints is not a construct check, 2026-12-09** (noaa-observation-guards T4;
+plan-review codex R3). `**Elevation:**`, `**Temperature:**` and `Historical Weather Observations` are printed by
+the NOAA path *and* by MET Norway or Open-Meteo, so two fallback replies would pass a heading grep and hash
+equal without reaching the NOAA code under test. On a multi-provider tool, the control is the **provider's own
+attribution line** (`*Data source: NOAA National Weather Service (US)*`, `**Data source:** NOAA Real-time API`),
+counted on both sides, then the construct.
+
 **Status:** active, **extended 2026-08-27, 2026-09-02, 2026-09-03, 2026-09-29 and 2026-11-27**, **2026-12-06** (imagery request-time lines; per-layer pixel counts), **2026-12-07** (satellite scan-time masking) (RF-37: a back-to-back normals sweep hit Open-Meteo's archive rate limit on the second spawn, so the branch rendered the retrieval-failure note and the hash differed; re-running in both orders matched. Read the stderr for `Rate limit exceeded` before calling a normals diff real), **extended 2026-12-02** (gibs-tile-failures T3: a GOES GeoColor composite image differs between two processes of the **same** build a minute apart — 38% of pixels base against base — so a satellite image hash cannot be matched by an immediate retry; match the masked text and show the same-build drift instead), **re-run 2026-09-01**
 (openmeteo-nullable-scalar-types T1–T3: the plan told the sweep in advance that
 a probe landing on a wire null would differ from base by exactly the omitted

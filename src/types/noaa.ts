@@ -98,10 +98,8 @@ export interface ForecastProperties {
   generatedAt: string;
   updateTime?: string;
   validTimes: string;
-  elevation: {
-    unitCode: string;
-    value: number;
-  };
+  // NWS may omit the elevation, send null, or send a null value.
+  elevation?: { unitCode?: string; value?: number | null } | null;
   periods: ForecastPeriod[];
 }
 
@@ -134,10 +132,10 @@ export interface ObservationProperties {
     weather: string;
     rawString: string;
   }>;
-  temperature: QuantitativeValue;
-  dewpoint: QuantitativeValue;
+  temperature?: QuantitativeValue;
+  dewpoint?: QuantitativeValue;
   windDirection?: QuantitativeValue;
-  windSpeed: QuantitativeValue;
+  windSpeed?: QuantitativeValue;
   windGust?: QuantitativeValue;
   barometricPressure?: QuantitativeValue;
   seaLevelPressure?: QuantitativeValue;
@@ -147,7 +145,7 @@ export interface ObservationProperties {
   precipitationLastHour?: QuantitativeValue;
   precipitationLast3Hours?: QuantitativeValue;
   precipitationLast6Hours?: QuantitativeValue;
-  relativeHumidity: QuantitativeValue;
+  relativeHumidity?: QuantitativeValue;
   windChill?: QuantitativeValue;
   heatIndex?: QuantitativeValue;
   cloudLayers?: Array<{

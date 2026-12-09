@@ -690,7 +690,7 @@ async function formatNOAACurrentConditions(
   // Temperature section.
   // Canonical Fahrenheit values drive the display-threshold comparisons; the
   // strings shown to the user are formatted in the caller's preferred unit.
-  const tempF = convertToFahrenheit(props.temperature.value, props.temperature.unitCode);
+  const tempF = props.temperature ? convertToFahrenheit(props.temperature.value, props.temperature.unitCode) : null;
   if (tempF !== null) {
     // A value whose display conversion overflows prints the formatter's own N/A.
     output += `**Temperature:** ${formatTemperatureQV(displayableTemperatureQV(props.temperature, prefs), prefs)}\n`;
@@ -772,7 +772,7 @@ async function formatNOAACurrentConditions(
     output += formatThermalStress(
       effectiveWindChillF,
       tempF,
-      props.relativeHumidity.value,
+      props.relativeHumidity?.value ?? null,
       prefs,
       basis,
       wbgtSunExposure({ sunUp: noaaSunUp, overcast: noaaOvercast })
@@ -797,13 +797,14 @@ async function formatNOAACurrentConditions(
 
   // A dew point whose display value overflows takes the null form: no line.
   const dewpointShown =
-    props.dewpoint.value !== null ? displayableTemperatureQV(props.dewpoint, prefs) : undefined;
+    props.dewpoint?.value != null ? displayableTemperatureQV(props.dewpoint, prefs) : undefined;
   if (dewpointShown !== undefined) {
     output += `**Dewpoint:** ${formatTemperatureQV(dewpointShown, prefs)}\n`;
   }
 
-  if (props.relativeHumidity.value !== null) {
-    output += `**Humidity:** ${Math.round(props.relativeHumidity.value)}%\n`;
+  const relativeHumidityValue = props.relativeHumidity?.value;
+  if (relativeHumidityValue != null) {
+    output += `**Humidity:** ${Math.round(relativeHumidityValue)}%\n`;
   }
 
   // Wind section (canonical mph drives the gust-significance comparison)
