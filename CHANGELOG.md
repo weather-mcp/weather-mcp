@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_river_conditions` in Great Britain reports a lost connection to the Environment Agency as a connection failure.** When the connection was reset, the DNS lookup failed or the network was unreachable, the error read `Unknown error occurred while contacting the Environment Agency flood-monitoring API`, which looks like a fault in the server. It now reads `Unable to connect to the Environment Agency flood-monitoring API`, the message a refused connection or an unknown host already gave. Timeouts, rate limits and server errors read as before.
+
 ## [1.74.18] - 2026-12-09
 
 The National Weather Service sometimes leaves a value out of a forecast or an observation. Several NOAA answers assumed every value was there: a missing value could turn the whole answer into an error, and a missing forecast elevation showed as `0ft`. Those answers now leave out the one missing line and show the rest.
