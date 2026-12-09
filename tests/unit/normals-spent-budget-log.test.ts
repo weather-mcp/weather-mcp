@@ -106,6 +106,7 @@ describe('normals spent-budget log', () => {
     release();
     await tick(50);
     expect(calls).toHaveLength(1);
+    expect(count(info, 'Climate normals table computed successfully')).toBe(1);
     expect(count(error, FAILED)).toBe(0);
     expect(count(info, INFO)).toBe(1);
   });
