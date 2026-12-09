@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.15] - 2026-12-08
+
 With `include_normals`, the climate normals section ends with a short footer: the period the normals cover, their source and, for station normals, the station used. Each of these lines ended with a single line break, so a client that renders Markdown ran them together into one line. They now show as separate lines, with the same text. Separately, when a caller stopped waiting for the climate normals table because its time ran out, the server logged an error at once, even when the table later arrived. It now logs one information line for the caller, and the error line comes only from a fetch that actually failed.
 
 ### Fixed
@@ -3778,7 +3780,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.14...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.15...HEAD
+[1.74.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.14...v1.74.15
 [1.74.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.13...v1.74.14
 [1.74.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.12...v1.74.13
 [1.74.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.11...v1.74.12
