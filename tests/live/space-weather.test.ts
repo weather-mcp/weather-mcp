@@ -4,13 +4,14 @@ import {
   isDirectAxiosTransportFailure,
   isSwpcTransportFailure
 } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { SwpcService } from '../../src/services/swpc.js';
 import { OVATION_MAX_CELLS, OVATION_NO_VALUE } from '../../src/utils/spaceWeather.js';
 import { parseSwpcAlerts } from '../../src/utils/swpcAlerts.js';
 
 /**
  * Live NOAA SWPC files (never in `npm test`). Read with `--reporter=verbose --silent=false`
- * (G175) and require the POSITIVE CONTROL lines. Skips only on `isSwpcTransportFailure` (the
+ * (G175) and require the POSITIVE CONTROL lines. Reports skipped (note = the reason) only on `isSwpcTransportFailure` (the
  * service) or `isDirectAxiosTransportFailure` (the raw-body probe), both in
  * `tests/helpers/liveServiceTransport.ts`; rethrows everything else (G9).
  */
@@ -18,14 +19,13 @@ import { parseSwpcAlerts } from '../../src/utils/swpcAlerts.js';
 describe('Live NOAA SWPC', () => {
   const swpc = new SwpcService();
 
-  it('parses the aurora grid: 65,160 cells and a positive maximum', async () => {
+  it('parses the aurora grid: 65,160 cells and a positive maximum', async (ctx) => {
     let grid;
     try {
       grid = await swpc.getAuroraGrid();
     } catch (err) {
       if (!isSwpcTransportFailure(err)) throw err;
-      console.warn(`Live SWPC aurora grid: transport failure, skipped (${(err as Error).message})`);
-      return;
+      skipUnverified(ctx, `SWPC aurora grid: transport failure (${(err as Error).message})`);
     }
     let present = 0;
     let max = 0;
@@ -41,14 +41,13 @@ describe('Live NOAA SWPC', () => {
     console.log(`Live SWPC aurora POSITIVE CONTROL: ${present} cells, max ${max}%, forecast ${new Date(grid.forecastTimeMs).toISOString()}`);
   });
 
-  it('parses the Kp file: at least one predicted row', async () => {
+  it('parses the Kp file: at least one predicted row', async (ctx) => {
     let rows;
     try {
       rows = await swpc.getKpRows();
     } catch (err) {
       if (!isSwpcTransportFailure(err)) throw err;
-      console.warn(`Live SWPC Kp: transport failure, skipped (${(err as Error).message})`);
-      return;
+      skipUnverified(ctx, `SWPC Kp: transport failure (${(err as Error).message})`);
     }
     const predicted = rows.filter((r) => r.kind === 'predicted');
     expect(predicted.length).toBeGreaterThan(0);
@@ -56,33 +55,37 @@ describe('Live NOAA SWPC', () => {
     console.log(`Live SWPC Kp POSITIVE CONTROL: ${rows.length} rows, ${predicted.length} predicted, ${withScale} predicted rows carry a noaa_scale`);
   });
 
-  it('parses the scales file: an observed entry and at least two forecast dates', async () => {
+  it('parses the scales file: an observed entry and at least two forecast dates', async (ctx) => {
     let scales;
     try {
       scales = await swpc.getScales();
     } catch (err) {
       if (!isSwpcTransportFailure(err)) throw err;
-      console.warn(`Live SWPC scales: transport failure, skipped (${(err as Error).message})`);
-      return;
+      skipUnverified(ctx, `SWPC scales: transport failure (${(err as Error).message})`);
     }
     expect(scales.observed).toBeDefined();
     expect(scales.forecastByDate.size).toBeGreaterThanOrEqual(2);
     console.log(`Live SWPC scales POSITIVE CONTROL: observed ${scales.observed?.dateStamp} ${scales.observed?.timeStamp}, forecast dates ${[...scales.forecastByDate.keys()].join(', ')}`);
   });
 
-  it('parses the alerts log: every message classified or named', async () => {
+  it('parses the alerts log: every message classified or named', async (ctx) => {
+    // The two legs are independent (D3): the raw body is checked against its own row count and never
+    // reads the service's answer. Each asserts when it answered; the test skips at the end naming the
+    // legs it could not verify.
+    const unverified: string[] = [];
     let log;
     try {
       log = await swpc.getAlerts();
     } catch (err) {
       if (!isSwpcTransportFailure(err)) throw err;
-      console.warn(`Live SWPC alerts: transport failure, skipped (${(err as Error).message})`);
-      return;
+      unverified.push(`SWPC alerts (service): transport failure (${(err as Error).message})`);
     }
-    // Positive control (G47): at least one usable message, issued within the 30-day log window.
-    expect(log.messages.length).toBeGreaterThan(0);
-    expect(Number.isFinite(log.newestIssueMs)).toBe(true);
-    expect(Date.now() - log.newestIssueMs).toBeLessThan(30 * 24 * 60 * 60 * 1000);
+    if (log !== undefined) {
+      // Positive control (G47): at least one usable message, issued within the 30-day log window.
+      expect(log.messages.length).toBeGreaterThan(0);
+      expect(Number.isFinite(log.newestIssueMs)).toBe(true);
+      expect(Date.now() - log.newestIssueMs).toBeLessThan(30 * 24 * 60 * 60 * 1000);
+    }
     // Completeness (G9): the same raw body, parsed here, must account for every row.
     let bytes = 'n/a';
     let raw: unknown;
@@ -96,10 +99,8 @@ describe('Live NOAA SWPC', () => {
       raw = JSON.parse(new TextDecoder().decode(res.data));
     } catch (err) {
       if (!isDirectAxiosTransportFailure(err)) throw err;
-      const e = err as { response?: { status?: number }; code?: string; message?: string };
-      console.warn(
-        `Live SWPC alerts: raw body unavailable for the count check (${e.response?.status ?? e.code ?? 'no code'}): ${e.message ?? ''}`
-      );
+      const e = err as { response?: { status?: number }; code?: string };
+      unverified.push(`SWPC alerts (raw body count check): transport failure (${e.response?.status ?? e.code ?? 'no code'})`);
     }
     if (raw !== undefined) {
       expect(Array.isArray(raw)).toBe(true);
@@ -108,8 +109,11 @@ describe('Live NOAA SWPC', () => {
       expect(same.messages.length + same.ignored + same.unreadable.length).toBe(rows);
       expect(same.messages.length).toBeGreaterThan(0);
     }
-    console.log(
-      `Live SWPC alerts POSITIVE CONTROL: ${bytes}, ${log.messages.length} messages, ${log.ignored} ignored, ${log.unreadable.length} unreadable, newest ${new Date(log.newestIssueMs).toISOString()}`
-    );
+    if (log !== undefined) {
+      console.log(
+        `Live SWPC alerts POSITIVE CONTROL: ${bytes}, ${log.messages.length} messages, ${log.ignored} ignored, ${log.unreadable.length} unreadable, newest ${new Date(log.newestIssueMs).toISOString()}`
+      );
+    }
+    if (unverified.length > 0) skipUnverified(ctx, unverified.join('; '));
   });
 });

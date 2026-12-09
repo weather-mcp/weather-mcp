@@ -7,13 +7,14 @@
  * - a few bounded raw requests that read wire fields the parsed types do not carry
  *   (`numberMatched`, `latest`) and the upstream's refusal of `properties=forecast_period`.
  *
- * Skips (logs and passes) only on the service's own fixed transport messages, or on a raw axios
+ * Skips (reported skipped, with the reason as its note) only on the service's own fixed transport messages, or on a raw axios
  * transport failure (`isDirectAxiosTransportFailure`). Anything else is rethrown. Every `expect`
  * sits after its `try/catch`.
  */
 import { describe, it, expect } from 'vitest';
 import axios, { type AxiosResponse } from 'axios';
 import { isDirectAxiosTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { EcccAqhiService, type AqhiStationList } from '../../src/services/ecccAqhi.js';
 import {
   AQHI_STATION_LIST_LIMIT,
@@ -67,20 +68,27 @@ function firstProperties(body: unknown): Record<string, unknown> | undefined {
 }
 
 describe('Live ECCC AQHI', () => {
-  it('the community list parses complete and contains Toronto Downtown', async () => {
+  it('the community list parses complete and contains Toronto Downtown', async (ctx) => {
     const service = new EcccAqhiService();
+    // Two independent legs (D3): each asserts when it answered, then the test skips naming the rest.
+    const unverified: string[] = [];
     let list: AqhiStationList | undefined;
     let raw: AxiosResponse<unknown> | undefined;
     try {
       list = await service.getStations();
+    } catch (err) {
+      if (!isAqhiTransportFailure(err)) throw err;
+      unverified.push(`ECCC AQHI station list (service): transport failure (${(err as Error).message})`);
+    }
+    try {
       raw = await rawGet('/aqhi-stations/items', {
         f: 'json',
         limit: AQHI_STATION_LIST_LIMIT,
         properties: 'location_id,location_name_en',
       });
     } catch (err) {
-      if (!isAqhiTransportFailure(err) && !isDirectAxiosTransportFailure(err)) throw err;
-      console.warn('ECCC AQHI live: transport failure, skipped:', (err as Error).message);
+      if (!isDirectAxiosTransportFailure(err)) throw err;
+      unverified.push(`ECCC AQHI station list (raw): transport failure (${(err as Error).message})`);
     }
     if (list !== undefined) {
       console.log(`ECCC AQHI live: ${list.stations.length} communities parsed, ${list.dropped} dropped`);
@@ -99,20 +107,27 @@ describe('Live ECCC AQHI', () => {
       expect(matched).toBe(features.length);
       if (list !== undefined) expect(list.stations.length + list.dropped).toBe(features.length);
     } else if (raw !== undefined) {
-      console.warn(`ECCC AQHI live: raw list read skipped on status ${raw.status}`);
+      unverified.push(`ECCC AQHI station list (raw): HTTP ${raw.status}`);
     }
+    if (unverified.length > 0) skipUnverified(ctx, unverified.join('; '));
   });
 
-  it("Toronto's latest observation is current and carries latest: true on the wire", async () => {
+  it("Toronto's latest observation is current and carries latest: true on the wire", async (ctx) => {
     const service = new EcccAqhiService();
+    const unverified: string[] = [];
     let body: unknown;
     let raw: AxiosResponse<unknown> | undefined;
     try {
       body = await service.getLatestObservation(TORONTO);
+    } catch (err) {
+      if (!isAqhiTransportFailure(err)) throw err;
+      unverified.push(`ECCC AQHI Toronto observation (service): transport failure (${(err as Error).message})`);
+    }
+    try {
       raw = await rawGet('/aqhi-observations-realtime/items', { f: 'json', location_id: TORONTO, latest: true });
     } catch (err) {
-      if (!isAqhiTransportFailure(err) && !isDirectAxiosTransportFailure(err)) throw err;
-      console.warn('ECCC AQHI live: transport failure, skipped:', (err as Error).message);
+      if (!isDirectAxiosTransportFailure(err)) throw err;
+      unverified.push(`ECCC AQHI Toronto observation (raw): transport failure (${(err as Error).message})`);
     }
     if (body !== undefined) {
       const part = parseAqhiObservation(body, TORONTO, Date.now());
@@ -131,18 +146,19 @@ describe('Live ECCC AQHI', () => {
       expect(typeof props?.aqhi).toBe('number');
       expect(props?.latest).toBe(true);
     } else if (raw !== undefined) {
-      console.warn(`ECCC AQHI live: raw observation read skipped on status ${raw.status}`);
+      unverified.push(`ECCC AQHI Toronto observation (raw): HTTP ${raw.status}`);
     }
+    if (unverified.length > 0) skipUnverified(ctx, unverified.join('; '));
   });
 
-  it('Montréal answers an honest empty observation page', async () => {
+  it('Montréal answers an honest empty observation page', async (ctx) => {
     const service = new EcccAqhiService();
     let body: unknown;
     try {
       body = await service.getLatestObservation(MONTREAL);
     } catch (err) {
       if (!isAqhiTransportFailure(err)) throw err;
-      console.warn('ECCC AQHI live: transport failure, skipped:', (err as Error).message);
+      skipUnverified(ctx, `ECCC AQHI Montréal observation: transport failure (${(err as Error).message})`);
     }
     if (body !== undefined) {
       const features = isRecord(body) && Array.isArray(body.features) ? body.features : undefined;
@@ -152,14 +168,14 @@ describe('Live ECCC AQHI', () => {
     }
   });
 
-  it("Toronto's latest period forecast has period keys and a forecast_type", async () => {
+  it("Toronto's latest period forecast has period keys and a forecast_type", async (ctx) => {
     const service = new EcccAqhiService();
     let body: unknown;
     try {
       body = await service.getLatestPeriodForecast(TORONTO);
     } catch (err) {
       if (!isAqhiTransportFailure(err)) throw err;
-      console.warn('ECCC AQHI live: transport failure, skipped:', (err as Error).message);
+      skipUnverified(ctx, `ECCC AQHI Toronto forecast: transport failure (${(err as Error).message})`);
     }
     if (body !== undefined) {
       const props = firstProperties(body);
@@ -178,7 +194,7 @@ describe('Live ECCC AQHI', () => {
     }
   });
 
-  it('properties=forecast_period answers 400 (why the service sends no properties= there)', async () => {
+  it('properties=forecast_period answers 400 (why the service sends no properties= there)', async (ctx) => {
     let raw: AxiosResponse<unknown> | undefined;
     try {
       raw = await rawGet('/aqhi-forecasts-realtime/items', {
@@ -190,13 +206,13 @@ describe('Live ECCC AQHI', () => {
       });
     } catch (err) {
       if (!isDirectAxiosTransportFailure(err)) throw err;
-      console.warn('ECCC AQHI live: transport failure, skipped:', (err as Error).message);
+      skipUnverified(ctx, `ECCC AQHI forecast_period probe: transport failure (${(err as Error).message})`);
     }
     if (raw !== undefined && raw.status !== 429 && raw.status < 500) {
       console.log(`ECCC AQHI live: properties=forecast_period status ${raw.status}`);
       expect(raw.status).toBe(400);
     } else if (raw !== undefined) {
-      console.warn(`ECCC AQHI live: properties=forecast_period skipped on status ${raw.status}`);
+      skipUnverified(ctx, `ECCC AQHI forecast_period probe: HTTP ${raw.status}`);
     }
   });
 });

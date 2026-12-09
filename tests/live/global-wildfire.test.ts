@@ -32,6 +32,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import { isFirmsTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 
 // ---------------------------------------------------------------------------
 // Shared fakes
@@ -244,7 +245,7 @@ describe('Global wildfire integration — mocked CSV shapes end-to-end (determin
 // ---------------------------------------------------------------------------
 
 describe('Global wildfire integration — live keyless smoke test (skips only on a FIRMS transport failure)', () => {
-  it('fetches real FIRMS keyless data for a small regional file (Vienna, Austria) through the real handler', async () => {
+  it('fetches real FIRMS keyless data for a small regional file (Vienna, Austria) through the real handler', async (ctx) => {
     // A real FIRMSService — real axios, real network. `mapKey: ''` forces the keyless flat-file
     // path even when FIRMS_MAP_KEY is exported in the shell running the live suite.
     const firmsService = new FIRMSService({ mapKey: '' });
@@ -284,8 +285,7 @@ describe('Global wildfire integration — live keyless smoke test (skips only on
     if (result.isError === true) {
       const detail = /Error details: (.*)/.exec(result.content[0]?.text ?? '')?.[1];
       if (rejections.length > 0 && detail !== undefined && isFirmsTransportFailure(new Error(detail))) {
-        console.warn('\n=== Live FIRMS keyless smoke test skipped (FIRMS transport failure) ===\n', detail);
-        return;
+        skipUnverified(ctx, `FIRMS keyless Vienna: transport failure (${detail})`);
       }
     }
     expect(result.isError).toBeUndefined();

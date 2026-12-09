@@ -20,20 +20,22 @@
  *    which would pick GOES-East there) is fully
  *    transparent.
  *
- * Per G9, a case skips (logs and passes) only on a classified transport
- * failure: a 429, a 5xx, or a named socket/timeout code. Anything else —
- * a 4xx, an unexpected body, a failed assertion — is rethrown or fails. Every
- * `expect` sits after the try/catch and is guarded on the result being defined.
+ * Per G9, a case reports itself skipped (with a note) only on a classified transport
+ * failure (`isDirectAxiosTransportFailure`): a 429, a 5xx, or a named socket/timeout code.
+ * Anything else — a 4xx, an unexpected body, a failed assertion — is rethrown or fails.
+ * Every `expect` sits after the try/catch.
  *
  * The capabilities document is 6,471,662 bytes (measured 2026-12-05, T2), so
  * the client allows 16 MiB.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, type TestContext } from 'vitest';
 import axios from 'axios';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { PNG } from 'pngjs';
 import { gibsService, SATELLITE_LAYERS, SATELLITE_TILE_ZOOM } from '../../src/services/gibs.js';
+import { isDirectAxiosTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { latLonToGlobalPixel, hasImageryAround } from '../../src/utils/composite.js';
 
 const CAPABILITIES_URL =
@@ -53,29 +55,8 @@ const HIMAWARI = SATELLITE_LAYERS['Himawari-9'];
 const TOKYO = { latitude: 35.6762, longitude: 139.6503 };
 const CAPE_TOWN = { latitude: -33.9249, longitude: 18.4241 };
 
-const TRANSPORT_CODES: ReadonlySet<string> = new Set([
-  'ECONNABORTED',
-  'ETIMEDOUT',
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'ENETUNREACH',
-  'EHOSTUNREACH',
-  'EPIPE',
-  'ERR_NETWORK',
-]);
-
-/** A transport failure: the host answered 429 or 5xx, or no answer came (G9). */
-function isTransportFailure(error: unknown): boolean {
-  if (!axios.isAxiosError(error)) return false;
-  const status = error.response?.status;
-  if (typeof status === 'number') return status === 429 || (status >= 500 && status <= 599);
-  return typeof error.code === 'string' && TRANSPORT_CODES.has(error.code);
-}
-
-/** One GET with the test-only client; `undefined` after logging a classified transport failure, else rethrows. */
-async function getOrSkip(label: string, url: string, responseType: 'text' | 'arraybuffer', maxBytes: number): Promise<string | Buffer | undefined> {
+/** One GET with the test-only client; skips with a note on a classified transport failure, else rethrows. */
+async function getOrSkip(ctx: TestContext, label: string, url: string, responseType: 'text' | 'arraybuffer', maxBytes: number): Promise<string | Buffer> {
   try {
     const response = await axios.get(url, {
       responseType,
@@ -86,9 +67,9 @@ async function getOrSkip(label: string, url: string, responseType: 'text' | 'arr
     });
     return responseType === 'text' ? String(response.data) : Buffer.from(response.data as ArrayBuffer);
   } catch (error) {
-    if (isTransportFailure(error)) {
-      console.warn(`\n=== Live ${label} skipped (transport failure) ===\n`, error instanceof Error ? error.message : String(error));
-      return undefined;
+    if (isDirectAxiosTransportFailure(error)) {
+      const status = axios.isAxiosError(error) ? (error.response?.status ?? error.code) : undefined;
+      skipUnverified(ctx, `GIBS ${label}: transport failure (${String(status)})`);
     }
     throw error;
   }
@@ -171,10 +152,8 @@ function himawariTileAt(latitude: number, longitude: number): { url: string; px:
 }
 
 describe('GIBS Himawari-9 layer — live', () => {
-  it('lists one Himawari layer on Level6 only, with a default time within 3 hours', async () => {
-    const xml = await getOrSkip('Himawari capabilities', CAPABILITIES_URL, 'text', CAPABILITIES_MAX_BYTES);
-    if (xml === undefined) return;
-
+  it('lists one Himawari layer on Level6 only, with a default time within 3 hours', async (ctx) => {
+    const xml = await getOrSkip(ctx, 'Himawari capabilities', CAPABILITIES_URL, 'text', CAPABILITIES_MAX_BYTES);
     const caps = readHimawariCapabilities(String(xml));
     expect(caps.layerCount).toBe(1);
     expect(caps.matrixSets).toEqual([HIMAWARI.matrixSet]);
@@ -188,13 +167,11 @@ describe('GIBS Himawari-9 layer — live', () => {
     console.log(`\n=== Live Himawari capabilities === default time ${caps.defaultTime}, age ${Math.round(ageMs / 60000)} min, matrix sets ${caps.matrixSets.join(',')}`);
   });
 
-  it('serves a 256×256 PNG with imagery around Tokyo at z5', async () => {
+  it('serves a 256×256 PNG with imagery around Tokyo at z5', async (ctx) => {
     const { url, px, py } = himawariTileAt(TOKYO.latitude, TOKYO.longitude);
     expect(url).toContain(`${HIMAWARI.name}/default/${HIMAWARI.matrixSet}/${SATELLITE_TILE_ZOOM}/`);
 
-    const body = await getOrSkip('Himawari Tokyo tile', url, 'arraybuffer', TILE_MAX_BYTES);
-    if (body === undefined) return;
-
+    const body = await getOrSkip(ctx, 'Himawari Tokyo tile', url, 'arraybuffer', TILE_MAX_BYTES);
     const png = PNG.sync.read(Buffer.from(body as Buffer));
     expect(png.width).toBe(256);
     expect(png.height).toBe(256);
@@ -202,11 +179,9 @@ describe('GIBS Himawari-9 layer — live', () => {
     console.log(`\n=== Live Himawari Tokyo z5 tile === ${(body as Buffer).length} bytes, pixel (${px},${py}) has imagery`);
   });
 
-  it('serves a fully transparent z5 tile at an off-disk point (Cape Town)', async () => {
+  it('serves a fully transparent z5 tile at an off-disk point (Cape Town)', async (ctx) => {
     const { url } = himawariTileAt(CAPE_TOWN.latitude, CAPE_TOWN.longitude);
-    const body = await getOrSkip('Himawari off-disk tile', url, 'arraybuffer', TILE_MAX_BYTES);
-    if (body === undefined) return;
-
+    const body = await getOrSkip(ctx, 'Himawari off-disk tile', url, 'arraybuffer', TILE_MAX_BYTES);
     const png = PNG.sync.read(Buffer.from(body as Buffer));
     expect(png.width).toBe(256);
     expect(png.height).toBe(256);

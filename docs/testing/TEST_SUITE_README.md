@@ -8,7 +8,7 @@ Quick reference guide for the Weather MCP test suite.
 
 | Metric | Value |
 |--------|-------|
-| **Total Tests** | 14,317 |
+| **Total Tests** | 14,362 |
 | **Execution Time (`npm test`, offline)** | ~20 seconds |
 | **Execution Time (live, `npm run test:live`)** | several minutes, network-bound |
 
@@ -112,10 +112,18 @@ A file that catches skips only on its service's own transport failure, matched e
 offline in `npm test`), or by its own fixed check (`spc-storm-reports`). Anything else,
 assertion failures included, fails the file red, so a red result is worth reading before
 re-running. `great-lakes-marine`, `safety-hazards` and `imagery` have no catch: any error fails
-them. One deliberate exception remains: `imagery-composite` passes without assertions when the
-handler degrades to text-only because compositing failed live; read its log line. A skipped
-test proves only its skip path, so read the log output of a green run before calling an upstream
-healthy (G175).
+them.
+
+A run that cannot verify its upstream is reported **skipped**, with the reason as its note, not
+passed. Every skip goes through one helper, `skipUnverified` (`tests/helpers/liveSkip.ts`). The
+live project retries a failed test once; when an earlier attempt failed, the helper rethrows that
+attempt's error instead of skipping, so a real failure never reads as a skip. `imagery-composite`
+skips with a note when the handler degrades to text-only because a tile fetch failed live with a
+classified transport failure; any other text-only answer fails it. A skipped test proves only
+its skip path; read the skip notes before calling an upstream healthy (G175).
+`tests/unit/live-verdict-wiring.test.ts` pins this wiring offline in `npm test`: no live file
+logs a skip, every file that imports a transport classifier calls `skipUnverified`, and no live
+file calls `ctx.skip` directly.
 
 ---
 
@@ -164,7 +172,7 @@ API_TIMEOUT_MS=60000 npm run test:live
 
 ### Live Tests Failing?
 1. Check the upstream's status (for NOAA: https://weather.gov)
-2. Read the failure: a transport skip logs and passes; anything red is a real result to triage
+2. Read the failure: a transport failure is reported skipped with its reason as the note; anything red is a real result to triage
 3. `npm test` is offline, so a red `npm test` is never a network problem
 
 ### Integration Test Fails With `ENONLOOPBACK`?
@@ -257,7 +265,7 @@ describe('Feature Name', () => {
 ## Test Metrics & Goals
 
 ### Current Performance
-- ✅ 14,317 total tests
+- ✅ 14,362 total tests
 - ✅ ~20s offline gate (`npm test`)
 
 ### Coverage Goals

@@ -328,11 +328,11 @@ trim but cannot log it, so the **service** must emit the `securityEvent`
 **Trigger:** writing or editing a test under `tests/live/` that hits a live
 API.
 
-**Rule:** classify the caught error. Skip (log and pass) **only** on the
-service's own fixed transport strings; **rethrow** everything else. Put every
-`expect` **after** the `try/catch`, guarded on the result being defined. Declare
-an empty upstream explicitly rather than letting an all-items loop pass
-vacuously.
+**Rule:** classify the caught error. Skip **only** on the service's own fixed
+transport strings, and skip through `skipUnverified(ctx, note)`
+(`tests/helpers/liveSkip.ts`), never by logging and returning; **rethrow**
+everything else. Put every `expect` **after** the `try/catch`. Declare an empty
+upstream explicitly rather than letting an all-items loop pass vacuously.
 
 **Why:** `tests/live/` runs only under `npm run test:live`, once per release, and
 a human reads the result. A catch-all that swallows assertion and shape errors
@@ -352,7 +352,9 @@ classifiers are `tests/helpers/liveServiceTransport.ts`, locked offline by
 `cpc-outlook`, `snotel`, `space-weather`, `spc-storm-reports`, `usdm` and `ea-flood-warnings`.
 
 A service's catch-all fixed message must not reuse its transport wording (`unreachable`,
-`is not available`): a live classifier keyed on text would skip a client fault as a network flake.
+`is not available`) **in a classifier**: the classifiers match exact transport strings, so the
+risk is a classifier that lists such a text. `coops`, `nhc` and `ndbc` still share `is not
+available` between the catch-all and a non-3xx status; no classifier lists it (2026-12-09).
 A test's own direct axios request is classified by `isDirectAxiosTransportFailure`
 (`tests/helpers/liveServiceTransport.ts`).
 
@@ -367,6 +369,17 @@ Extended 2026-11-30 (live-transport-classifiers, `f793c62`, `973ec8d`, `654ce2b`
 `d662f0d`): nine more live files migrated to per-service classifiers. The fire-weather test's
 Fosberg regex had no `u` flag and could never match, and the tolerant catch had logged that
 assertion failure as a network skip since v1.36.1.
+**Extended 2026-12-09 (live-suite-verdicts, `8325ec06`..`bf72f131`): a skip is a Vitest skip, and
+two traps come with it.** Every live file now ends an unverified run with `skipUnverified`, so the
+summary reads `N skipped` with each reason as its note, and `tests/unit/live-verdict-wiring.test.ts`
+fails on a "skipped" console line or a bare `ctx.skip(`. (1) `ctx.skip` works by **throwing**: inside
+a `try` whose `catch` swallows, the test is reported skipped **and keeps running** (probe, Vitest
+5.1.0). Call it from a `catch` block or after the `try/catch`, never inside a `try` body. (2) Under
+the live project's `retry: 1`, a skip on attempt 2 **replaces a failed attempt 1** with a skipped
+result (`run.*.js`, `{ state: 'skip', … attempts }`), so a real assertion failure followed by a
+flake read as a skip. `skipUnverified` reads `ctx.task.result.attempts` and rethrows the earlier
+failure (plan-review codex-R1). Also: an inferred `async (ctx) =>` does not narrow after
+`ctx.skip(note)`; the helper is a function declaration returning `never`, which does (codex-R3).
 Extended 2026-11-30 (firms-status-messages, `300cd52`): **when the handler fans out and renders
 only the first rejection, classify every rejection, not the rendered line.** `get_wildfire_info`
 throws `failed[0]` of its FIRMS products (`wildfireHandler.ts:657-660`), so widening the classifier
@@ -7131,8 +7144,8 @@ test that follows G9 rethrows it. On 2026-10-15 a PAGASA outage did exactly that
 tag.
 
 **Verify:** `grep -rn "'ECONNREFUSED'" src/services/` lists only the services the plan
-deliberately left on their own lists (nominatim, ncei, environmentAgency,
-aviationWeather, acis, metno). A new hit is a new copy.
+deliberately left on their own lists (nominatim, aviationWeather, metno). A new hit is a new
+copy.
 
 **Evidence:** 2026-10-15, plan `alert-feed-connect-codes`: `d5f5f67` (shared util; GeoMet moved
 unchanged), `9091854` (JMA), `7d3b868` (nationalCap). Node reported `EHOSTUNREACH -113` for
@@ -7144,9 +7157,11 @@ service's catch-all before assuming its retry follows its list. 2026-11-10, plan
 `MeteoAlarmRequestError.transient`; its old two-code list had left `ENOTFOUND`/`ECONNREFUSED`
 unretried and forwarded every other code's axios text.
 
-**Status:** active. Six services still carry their own lists, deferred because their error
-classes and retry rules differ. Lint candidate: a `no-restricted-syntax` rule on an
-`'ECONNREFUSED'` literal under `src/services/`, once those six migrate.
+**Status:** active. Three services still carry their own lists (nominatim, aviationWeather,
+metno), deferred because they throw `ServiceUnavailableError` and keep their own retry rules; ncei
+and acis migrated earlier, environmentAgency on 2026-12-09 (`5010e9e4`). Lint candidate: a
+`no-restricted-syntax` rule on an `'ECONNREFUSED'` literal under `src/services/`, once those three
+migrate.
 
 ---
 
@@ -8138,7 +8153,7 @@ not as an empty log.
 
 **Evidence:** live-alert-smoke-transport T2 (`1d774d6`), 2026-11-27.
 
-**Status:** active. Fix candidate: set `silent: false` (or the verbose reporter) on the `live` project in `vitest.config.ts`, so the script the release runs shows the lines without flags. Related: [G9], [G28].
+**Status:** active, narrowed 2026-12-09 (live-suite-verdicts): a transport skip is now a Vitest skip with its reason as the note, so the plain summary counts it (`N skipped`) and the verbose reporter prints the note. The empty-upstream lines are still `console` output, so this entry's rule still holds for them. Fix candidate: set `silent: false` (or the verbose reporter) on the `live` project in `vitest.config.ts`. Related: [G9], [G28].
 
 ---
 

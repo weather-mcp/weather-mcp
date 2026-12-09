@@ -17,12 +17,13 @@
  * product, and `classifyMaxDate` says each is current. The key is passed to
  * the service and never printed; no keyed URL is logged.
  *
- * Transport failures skip with a message. Anything else is rethrown, and every
+ * Transport failures are reported skipped, with the reason as the note. Anything else is rethrown, and every
  * `expect` sits after its try/catch (G9).
  */
 
 import 'dotenv/config';
 import { describe, it, expect } from 'vitest';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { FIRMSService } from '../../src/services/firms.js';
 import {
   FIRMS_PRODUCTS,
@@ -72,25 +73,16 @@ async function readBoth(label: string, url: string): Promise<Reading> {
 }
 
 describe('FIRMS product freshness — keyless flat files (live)', () => {
-  it('every product and the MODIS sibling control are current', async () => {
-    let readings: Reading[] | undefined;
+  it('every product and the MODIS sibling control are current', async (ctx) => {
+    const readings: Reading[] = [];
     try {
-      readings = [];
       readings.push(await readBoth('sibling MODIS_C6_1', SIBLING_URL));
       for (const p of FIRMS_PRODUCTS) {
         readings.push(await readBoth(p.id, productUrl(p)));
       }
     } catch (err) {
-      if (err instanceof TransportFailure) {
-        console.warn(`FIRMS freshness (flat files) skipped — network error: ${err.message}`);
-        readings = undefined;
-      } else {
-        throw err;
-      }
-    }
-
-    if (readings === undefined) {
-      return;
+      if (!(err instanceof TransportFailure)) throw err;
+      skipUnverified(ctx, `FIRMS flat files freshness: transport failure (${err.message})`);
     }
 
     expect(FIRMS_PRODUCTS.length, 'FIRMS_PRODUCTS is empty; the loop would pass vacuously').toBeGreaterThan(0);
