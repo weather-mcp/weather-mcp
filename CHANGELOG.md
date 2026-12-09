@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+With `include_normals`, the climate normals section ends with a short footer: the period the normals cover, their source and, for station normals, the station used. Each of these lines ended with a single line break, so a client that renders Markdown ran them together into one line. They now show as separate lines, with the same text. Separately, when a caller stopped waiting for the climate normals table because its time ran out, the server logged an error at once, even when the table later arrived. It now logs one information line for the caller, and the error line comes only from a fetch that actually failed.
+
+### Fixed
+
+- **The climate normals footer shows one line per item.** On `get_forecast` and `get_current_conditions` with `include_normals`, the period line (`*Climate normals based on 1991-2020 data*`), the source line (`*Source: NCEI 1991-2020 station normals via RCC ACIS*`, `*Source: NCEI 1981-2010 station normals*` or `*Source: Open-Meteo*`) and the `**Normals station:**` line are now separate paragraphs. Before, a Markdown client showed them as one run-on line. The text of each line is unchanged, and the lines that follow the section, such as the records line, start their own paragraph as before.
+- **The rejected-token note under the normals is its own line.** When `NCEI_API_TOKEN` is rejected and the normals come from another source, the note `*Note: NCEI_API_TOKEN was rejected; these are RCC ACIS station normals.*` (or `Open-Meteo normals`) now starts a new paragraph. Before, it joined the last footer line. The note's text is unchanged.
+- **A caller that stops waiting for the climate normals table no longer logs an error.** When a caller's time ran out before the shared normals table was ready, the server wrote `Failed to compute climate normals table` at once, and wrote it again if the fetch then failed. It wrote the line even when the fetch then succeeded. The caller now writes one information line, `Climate normals caller's time budget ran out before the table was ready`, with its coordinates at 2 decimal places and no error text. The fetch logs its own failure once, as before, and a fetch that succeeds logs no error. A caller whose time was already spent writes the same information line and starts no request. The caller still gets the same timeout answer.
+
 ## [1.74.14] - 2026-12-08
 
 Some text that reaches an answer can hold invisible characters that change how the text around them displays. The server already replaced or escaped the control, zero-width and bidirectional characters it knows of, but its list left out U+061C ARABIC LETTER MARK, a bidirectional mark like the left-to-right and right-to-left marks it already covered. That character is now treated like those marks everywhere the list is used. Answers whose text holds no U+061C are unchanged.
