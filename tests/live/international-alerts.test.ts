@@ -54,6 +54,7 @@ import type {
 } from '../../src/types/meteoalarm.js';
 import type { GeoMetAlertFeature, GeoMetFeatureCollection } from '../../src/types/geomet.js';
 import { isGeoMetTransportFailure, isMeteoAlarmTransportFailure } from '../helpers/liveAlertTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 
 // Private members reached by name through the class, so a rename fails the typecheck.
 type AlertFeedPrivate = { client: MeteoAlarmService['client'] | GeoMetService['client'] };
@@ -307,7 +308,7 @@ describe('International alerts routing (mocked, deterministic)', () => {
 // ---------------------------------------------------------------------------
 
 describe('International alerts — live smoke test (tolerant of network flake)', () => {
-  it('fetches a real MeteoAlarm country feed (United Kingdom)', async () => {
+  it('fetches a real MeteoAlarm country feed (United Kingdom)', async (ctx) => {
     const meteoAlarmService = new MeteoAlarmService();
 
     let warnings: MeteoAlarmWarning[] | undefined;
@@ -317,11 +318,10 @@ describe('International alerts — live smoke test (tolerant of network flake)',
       // Skip only on MeteoAlarm's own fixed transport messages (G9); rethrow
       // everything else, a refused feed shape included.
       if (isMeteoAlarmTransportFailure(error)) {
-        console.warn(
-          '\n=== Live MeteoAlarm smoke test skipped (transport failure) ===\n',
-          error instanceof Error ? error.message : String(error)
+        skipUnverified(
+          ctx,
+          `MeteoAlarm feed: transport failure (${error instanceof Error ? error.message : String(error)})`
         );
-        return;
       }
       throw error;
     }
@@ -342,7 +342,7 @@ describe('International alerts — live smoke test (tolerant of network flake)',
     }
   });
 
-  it('fetches real MSC GeoMet alerts for a bbox with known coverage (Toronto)', async () => {
+  it('fetches real MSC GeoMet alerts for a bbox with known coverage (Toronto)', async (ctx) => {
     const geoMetService = new GeoMetService();
 
     let alerts: GeoMetAlertFeature[] | undefined;
@@ -352,11 +352,10 @@ describe('International alerts — live smoke test (tolerant of network flake)',
       // Skip only on GeoMet's own fixed transport messages (G9); rethrow
       // everything else, a refused collection shape and a 4xx included.
       if (isGeoMetTransportFailure(error)) {
-        console.warn(
-          '\n=== Live GeoMet smoke test skipped (transport failure) ===\n',
-          error instanceof Error ? error.message : String(error)
+        skipUnverified(
+          ctx,
+          `GeoMet feed: transport failure (${error instanceof Error ? error.message : String(error)})`
         );
-        return;
       }
       throw error;
     }

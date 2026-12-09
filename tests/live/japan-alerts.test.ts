@@ -38,6 +38,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { JmaService } from '../../src/services/jma.js';
 import type { JmaWarningsResult } from '../../src/services/jma.js';
 
@@ -91,18 +92,17 @@ function isTransportFailure(err: unknown): boolean {
 }
 
 describe('JMA alerts — live smoke (tolerant of network flake)', () => {
-  it('resolves a Japanese point (Tokyo) to a JmaWarningsResult with the expected shape', async () => {
-    let result: JmaWarningsResult | undefined;
+  it('resolves a Japanese point (Tokyo) to a JmaWarningsResult with the expected shape', async (ctx) => {
+    let result: JmaWarningsResult;
 
     try {
       result = await service.getWarnings(TOKYO_OFFICE);
     } catch (err) {
       if (isTransportFailure(err)) {
-        console.warn(
-          'JMA live smoke (Tokyo) skipped — network error:',
-          err instanceof Error ? err.message : String(err)
+        skipUnverified(
+          ctx,
+          `JMA warnings (Tokyo): transport failure (${err instanceof Error ? err.message : String(err)})`
         );
-        result = undefined;
       } else {
         // Not a transport failure: a shape/parse/assertion problem must fail
         // the suite, never be logged as a skip.
@@ -110,110 +110,105 @@ describe('JMA alerts — live smoke (tolerant of network flake)', () => {
       }
     }
 
-    if (result) {
-      console.log(
-        `JMA live smoke (Tokyo): document=${Boolean(result.document)}, ` +
-          `indexTrimmed=${result.indexTrimmed}, indexUnparsedEntries=${result.indexUnparsedEntries}, ` +
-          `indexStale=${result.indexStale}`
+    console.log(
+      `JMA live smoke (Tokyo): document=${Boolean(result.document)}, ` +
+        `indexTrimmed=${result.indexTrimmed}, indexUnparsedEntries=${result.indexUnparsedEntries}, ` +
+        `indexStale=${result.indexStale}`
+    );
+
+    expect(result.officeCode).toBe(TOKYO_OFFICE);
+    expect(typeof result.indexStale).toBe('boolean');
+    expect(typeof result.indexTrimmed).toBe('boolean');
+    expect(typeof result.indexUnparsedEntries).toBe('number');
+    expect(Number.isInteger(result.indexUnparsedEntries)).toBe(true);
+    expect(result.indexUnparsedEntries).toBeGreaterThanOrEqual(0);
+
+    // Every office publishes VPWW53 continuously (see the module header on
+    // `src/services/jma.ts`), so Tokyo's own office having no current
+    // bulletin in the index would itself be worth seeing in the log, not a
+    // silently-passed vacuous check.
+    if (!result.document) {
+      console.log('JMA live smoke (Tokyo): no current bulletin found for this office right now.');
+    } else {
+      expect(typeof result.document.publishingOffice === 'string' || result.document.publishingOffice === undefined).toBe(
+        true
       );
-
-      expect(result.officeCode).toBe(TOKYO_OFFICE);
-      expect(typeof result.indexStale).toBe('boolean');
-      expect(typeof result.indexTrimmed).toBe('boolean');
-      expect(typeof result.indexUnparsedEntries).toBe('number');
-      expect(Number.isInteger(result.indexUnparsedEntries)).toBe(true);
-      expect(result.indexUnparsedEntries).toBeGreaterThanOrEqual(0);
-
-      // Every office publishes VPWW53 continuously (see the module header on
-      // `src/services/jma.ts`), so Tokyo's own office having no current
-      // bulletin in the index would itself be worth seeing in the log, not a
-      // silently-passed vacuous check.
-      if (!result.document) {
-        console.log('JMA live smoke (Tokyo): no current bulletin found for this office right now.');
-      } else {
-        expect(typeof result.document.publishingOffice === 'string' || result.document.publishingOffice === undefined).toBe(
-          true
-        );
-        expect(Array.isArray(result.document.areas)).toBe(true);
-      }
+      expect(Array.isArray(result.document.areas)).toBe(true);
     }
   });
 
-  it('carries string class10 area codes in the Tokyo document, when one is present', async () => {
-    let result: JmaWarningsResult | undefined;
+  it('carries string class10 area codes in the Tokyo document, when one is present', async (ctx) => {
+    let result: JmaWarningsResult;
 
     try {
       result = await service.getWarnings(TOKYO_OFFICE);
     } catch (err) {
       if (isTransportFailure(err)) {
-        console.warn(
-          'JMA live smoke (Tokyo areas) skipped — network error:',
-          err instanceof Error ? err.message : String(err)
+        skipUnverified(
+          ctx,
+          `JMA warnings (Tokyo areas): transport failure (${err instanceof Error ? err.message : String(err)})`
         );
-        result = undefined;
       } else {
         throw err;
       }
     }
 
-    if (result && result.document) {
-      const areas = result.document.areas;
+    if (!result.document) {
+      skipUnverified(ctx, 'JMA warnings (Tokyo areas): no current bulletin for this office, so no area was checked');
+    }
+    const document = result.document;
+    const areas = document.areas;
 
-      if (areas.length === 0) {
-        // Declared explicitly rather than left as a silently-vacuous loop
-        // below: an empty area list must be distinguishable in the log from
-        // a broken parser that also returns [].
-        console.log('JMA live smoke (Tokyo): document carries zero areas right now.');
-      } else {
-        for (const area of areas) {
-          if (area.code !== undefined) {
-            expect(typeof area.code).toBe('string');
-            expect(area.code.length).toBeGreaterThan(0);
-          }
-          expect(Array.isArray(area.kinds)).toBe(true);
-          for (const kind of area.kinds) {
-            if (kind.name !== undefined) {
-              expect(typeof kind.name).toBe('string');
-            }
-            if (kind.status !== undefined) {
-              expect(typeof kind.status).toBe('string');
-            }
-          }
+    if (areas.length === 0) {
+      // An empty area list asserts nothing below: report it as unverified
+      // rather than let the loop pass vacuously.
+      skipUnverified(ctx, 'JMA warnings (Tokyo areas): document carries zero areas, so no area was checked');
+    }
+
+    for (const area of areas) {
+      if (area.code !== undefined) {
+        expect(typeof area.code).toBe('string');
+        expect(area.code.length).toBeGreaterThan(0);
+      }
+      expect(Array.isArray(area.kinds)).toBe(true);
+      for (const kind of area.kinds) {
+        if (kind.name !== undefined) {
+          expect(typeof kind.name).toBe('string');
+        }
+        if (kind.status !== undefined) {
+          expect(typeof kind.status).toBe('string');
         }
       }
     }
   });
 
-  it('resolves a second office (Fukui) and reports index trim/unparsed counts sanely', async () => {
-    let result: JmaWarningsResult | undefined;
+  it('resolves a second office (Fukui) and reports index trim/unparsed counts sanely', async (ctx) => {
+    let result: JmaWarningsResult;
 
     try {
       result = await service.getWarnings(FUKUI_OFFICE);
     } catch (err) {
       if (isTransportFailure(err)) {
-        console.warn(
-          'JMA live smoke (Fukui) skipped — network error:',
-          err instanceof Error ? err.message : String(err)
+        skipUnverified(
+          ctx,
+          `JMA warnings (Fukui): transport failure (${err instanceof Error ? err.message : String(err)})`
         );
-        result = undefined;
       } else {
         throw err;
       }
     }
 
-    if (result) {
-      console.log(
-        `JMA live smoke (Fukui): document=${Boolean(result.document)}, ` +
-          `indexTrimmed=${result.indexTrimmed}, indexUnparsedEntries=${result.indexUnparsedEntries}`
-      );
+    console.log(
+      `JMA live smoke (Fukui): document=${Boolean(result.document)}, ` +
+        `indexTrimmed=${result.indexTrimmed}, indexUnparsedEntries=${result.indexUnparsedEntries}`
+    );
 
-      expect(result.officeCode).toBe(FUKUI_OFFICE);
-      // A trim is a caveat, never an exclusion (G8) — just asserted here as a
-      // well-formed boolean, not as false; a trimmed index on the day this
-      // runs is not itself a failure.
-      expect(typeof result.indexTrimmed).toBe('boolean');
-      expect(typeof result.indexUnparsedEntries).toBe('number');
-      expect(result.indexUnparsedEntries).toBeGreaterThanOrEqual(0);
-    }
+    expect(result.officeCode).toBe(FUKUI_OFFICE);
+    // A trim is a caveat, never an exclusion (G8) — just asserted here as a
+    // well-formed boolean, not as false; a trimmed index on the day this
+    // runs is not itself a failure.
+    expect(typeof result.indexTrimmed).toBe('boolean');
+    expect(typeof result.indexUnparsedEntries).toBe('number');
+    expect(result.indexUnparsedEntries).toBeGreaterThanOrEqual(0);
   });
 });

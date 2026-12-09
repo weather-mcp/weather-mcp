@@ -32,7 +32,7 @@
  * **INMET (Brazil).** Its index is windowed to 7 days by the service, so the document-path gate
  * (`CAP_SMOKE_MAX_ENTRIES.br`) is on the windowed count `getIndex` returns: 45 items measured, a busy
  * week holds about 60 documents behind the default 6-way fan-out (about 10 s by the probe's 7.0 s for
- * 45). A gate that trips logs a skip and leaves the uncapped run to a scratch driver.
+ * 45). A gate that trips skips the test with a note and leaves the uncapped run to a scratch driver.
  *
  * **SMN (Argentina).** Its index is not windowed. It carries raw `http://www3.smn.gob.ar/…` links, which
  * the feed's `upgradeHttpLinks` rewrites to https, and `forms.smn.gob.ar` links, which its
@@ -49,8 +49,8 @@
  * *after* its catch block, gated on the result being defined, so a shape
  * regression can never be swallowed and logged as a network flake. `isTransportFailure` decides, for each
  * caught error, whether it is one of the service's own fixed transport
- * strings (connection refused, timeout, rate limit, 5xx) — those are logged
- * and skipped — or anything else (an XML validation error, a root/envelope
+ * strings (connection refused, timeout, rate limit, 5xx) — those skip the test
+ * with a note — or anything else (an XML validation error, a root/envelope
  * shape error, an allowlist rejection, or a Vitest assertion failure), which
  * is rethrown and fails the suite. A genuine shape regression in
  * `capParse.ts` or a live host/path drift in `NATIONAL_CAP_FEEDS` must never
@@ -73,6 +73,7 @@ import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/natio
 import { isAllowedFeedUrl, upgradeFeedLink } from '../../src/utils/capParse.js';
 import type { NationalCapResult } from '../../src/types/cap.js';
 import { capDocumentSmokeVerdict } from '../helpers/liveCapDocumentOutcome.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 
 /** The nine national CAP feeds this file smoke-tests. */
 const FEED_CODES = ['in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br', 'ar'] as const;
@@ -147,21 +148,20 @@ function isTransportFailure(err: unknown): boolean {
 
 describe('National CAP alerts — live index smoke (tolerant of network flake)', () => {
   for (const cc of FEED_CODES) {
-    it(`${cc}: index has the expected shape`, async () => {
+    it(`${cc}: index has the expected shape`, async (ctx) => {
       const service = new NationalCapService();
       const feed = NATIONAL_CAP_FEEDS[cc];
-      let result: IndexSmokeResult | undefined;
+      let result: IndexSmokeResult;
       const start = Date.now();
 
       try {
         result = await service.getIndex(cc);
       } catch (err) {
         if (isTransportFailure(err)) {
-          console.warn(
-            `National CAP index smoke (${cc}) skipped — network error:`,
-            err instanceof Error ? err.message : String(err)
+          skipUnverified(
+            ctx,
+            `National CAP (${cc}) index: transport failure (${err instanceof Error ? err.message : String(err)})`
           );
-          result = undefined;
         } else {
           // Not a transport failure: a shape/allowlist/assertion problem
           // must fail the suite, never be logged as a skip.
@@ -171,105 +171,103 @@ describe('National CAP alerts — live index smoke (tolerant of network flake)',
 
       const elapsed = Date.now() - start;
 
-      if (result) {
-        console.log(
-          `National CAP index (${cc}): ${result.entries.length} entries, ` +
-            `trimmed=${result.trimmed}, dropped=${result.dropped}, ${elapsed}ms`
-        );
+      console.log(
+        `National CAP index (${cc}): ${result.entries.length} entries, ` +
+          `trimmed=${result.trimmed}, dropped=${result.dropped}, ${elapsed}ms`
+      );
 
-        expect(Array.isArray(result.entries)).toBe(true);
+      expect(Array.isArray(result.entries)).toBe(true);
 
-        if (result.entries.length === 0) {
-          // Declared explicitly rather than left as a silently-vacuous loop
-          // below: an empty feed passing an all-entries check must be
-          // distinguishable from a broken parser that also returns [].
-          console.log(`National CAP index (${cc}) is empty right now.`);
-        } else {
-          for (const entry of result.entries) {
-            expect(typeof entry.identifier).toBe('string');
-            expect(entry.identifier.length).toBeGreaterThan(0);
-          }
-
-          if (cc === 'ar') {
-            const upgraded = result.entries.filter(entry => entry.documentUrl.startsWith('http://')).length;
-            const aliasMap = feed.linkHostAliases ?? {};
-            const aliased = result.entries.filter(entry =>
-              Object.prototype.hasOwnProperty.call(aliasMap, hostForLog(entry.documentUrl))
-            ).length;
-            const aliasPairs = Object.entries(aliasMap)
-              .map(([from, to]) => `${from} \u2192 ${to}`)
-              .join(', ');
-            console.log(
-              `National CAP index (ar): ${upgraded}/${result.entries.length} entries carried a raw ` +
-                `http:// link, ${aliased}/${result.entries.length} named an aliased host (${aliasPairs}), ` +
-                'before the allowlist test.'
-            );
-          }
-
-          // The allowlist is an SSRF control, not a prediction of what the
-          // publisher will serve. A feed may legitimately start publishing
-          // *some* documents from a host outside it — PAGASA served its four
-          // newest CAP documents from a bare IP (`https://121.58.193.10/output/`)
-          // on 2026-08-26 while the other 47 stayed on
-          // `publicalert.pagasa.dost.gov.ph` — and the service already handles
-          // that correctly: `loadDocument` refuses the URL, logs a
-          // `url-not-allowed` security event, returns `undefined`, and the
-          // caller counts it into `unavailableCount`, which renders as an
-          // explicit "could not be loaded ... this is not an all-clear for
-          // those alerts". Asserting that *every* live entry is allowlisted
-          // therefore turned a correct refusal into a red release gate.
-          //
-          // What is still a real regression is our allowlist no longer
-          // matching the feed **at all** — a host or path move in
-          // `NATIONAL_CAP_FEEDS` that this file exists to catch. That is what
-          // is asserted; every rejection is logged by host so a drift is
-          // visible in the run rather than silent.
-          const rejected = result.entries.filter(
-            entry => !isAllowedFeedUrl(upgradeFeedLink(entry.documentUrl, feed), feed)
-          );
-          if (rejected.length > 0) {
-            const hosts = [...new Set(rejected.map(entry => hostForLog(entry.documentUrl)))];
-            console.warn(
-              `National CAP index (${cc}): ${rejected.length}/${result.entries.length} ` +
-                `document URLs are outside the feed allowlist [${hosts.join(', ')}] — ` +
-                `they will be refused and disclosed as unavailable, not silently dropped.`
-            );
-          }
-          expect(rejected.length).toBeLessThan(result.entries.length);
+      if (result.entries.length === 0) {
+        // Declared explicitly rather than left as a silently-vacuous loop
+        // below: an empty feed passing an all-entries check must be
+        // distinguishable from a broken parser that also returns [].
+        console.log(`National CAP index (${cc}) is empty right now.`);
+      } else {
+        for (const entry of result.entries) {
+          expect(typeof entry.identifier).toBe('string');
+          expect(entry.identifier.length).toBeGreaterThan(0);
         }
 
-        expect(typeof result.trimmed).toBe('boolean');
+        if (cc === 'ar') {
+          const upgraded = result.entries.filter(entry => entry.documentUrl.startsWith('http://')).length;
+          const aliasMap = feed.linkHostAliases ?? {};
+          const aliased = result.entries.filter(entry =>
+            Object.prototype.hasOwnProperty.call(aliasMap, hostForLog(entry.documentUrl))
+          ).length;
+          const aliasPairs = Object.entries(aliasMap)
+            .map(([from, to]) => `${from} \u2192 ${to}`)
+            .join(', ');
+          console.log(
+            `National CAP index (ar): ${upgraded}/${result.entries.length} entries carried a raw ` +
+              `http:// link, ${aliased}/${result.entries.length} named an aliased host (${aliasPairs}), ` +
+              'before the allowlist test.'
+          );
+        }
 
-        if (cc === 'in') {
-          // SACHET may answer RSS or its HTML rendering; both are accepted. A shape error from
-          // the HTML reader is not a transport failure and was rethrown above (G9).
-          if (result.indexFormat === 'html') {
-            expect(cc).toBe('in');
-            expect(result.entries.length).toBeGreaterThan(0);
-            console.log(
-              `National CAP index (in): HTML body, ${result.entries.length} entries, dropped=${result.dropped}`
-            );
-          } else {
-            console.log('National CAP index (in): RSS body');
-          }
+        // The allowlist is an SSRF control, not a prediction of what the
+        // publisher will serve. A feed may legitimately start publishing
+        // *some* documents from a host outside it — PAGASA served its four
+        // newest CAP documents from a bare IP (`https://121.58.193.10/output/`)
+        // on 2026-08-26 while the other 47 stayed on
+        // `publicalert.pagasa.dost.gov.ph` — and the service already handles
+        // that correctly: `loadDocument` refuses the URL, logs a
+        // `url-not-allowed` security event, returns `undefined`, and the
+        // caller counts it into `unavailableCount`, which renders as an
+        // explicit "could not be loaded ... this is not an all-clear for
+        // those alerts". Asserting that *every* live entry is allowlisted
+        // therefore turned a correct refusal into a red release gate.
+        //
+        // What is still a real regression is our allowlist no longer
+        // matching the feed **at all** — a host or path move in
+        // `NATIONAL_CAP_FEEDS` that this file exists to catch. That is what
+        // is asserted; every rejection is logged by host so a drift is
+        // visible in the run rather than silent.
+        const rejected = result.entries.filter(
+          entry => !isAllowedFeedUrl(upgradeFeedLink(entry.documentUrl, feed), feed)
+        );
+        if (rejected.length > 0) {
+          const hosts = [...new Set(rejected.map(entry => hostForLog(entry.documentUrl)))];
+          console.warn(
+            `National CAP index (${cc}): ${rejected.length}/${result.entries.length} ` +
+              `document URLs are outside the feed allowlist [${hosts.join(', ')}] — ` +
+              `they will be refused and disclosed as unavailable, not silently dropped.`
+          );
+        }
+        expect(rejected.length).toBeLessThan(result.entries.length);
+      }
 
-          // G72 freshness: newest `published` stamp and its age. Logged, never asserted.
-          let newestMs: number | undefined;
-          for (const entry of result.entries) {
-            const ms = entry.published === undefined ? Number.NaN : Date.parse(entry.published);
-            if (Number.isFinite(ms)) {
-              newestMs = newestMs === undefined ? ms : Math.max(newestMs, ms);
-            }
+      expect(typeof result.trimmed).toBe('boolean');
+
+      if (cc === 'in') {
+        // SACHET may answer RSS or its HTML rendering; both are accepted. A shape error from
+        // the HTML reader is not a transport failure and was rethrown above (G9).
+        if (result.indexFormat === 'html') {
+          expect(cc).toBe('in');
+          expect(result.entries.length).toBeGreaterThan(0);
+          console.log(
+            `National CAP index (in): HTML body, ${result.entries.length} entries, dropped=${result.dropped}`
+          );
+        } else {
+          console.log('National CAP index (in): RSS body');
+        }
+
+        // G72 freshness: newest `published` stamp and its age. Logged, never asserted.
+        let newestMs: number | undefined;
+        for (const entry of result.entries) {
+          const ms = entry.published === undefined ? Number.NaN : Date.parse(entry.published);
+          if (Number.isFinite(ms)) {
+            newestMs = newestMs === undefined ? ms : Math.max(newestMs, ms);
           }
-          if (newestMs === undefined) {
-            console.log('National CAP index (in): freshness unconfirmed — no entry stamp parses.');
-          } else {
-            const ageHours = (Date.now() - newestMs) / 3_600_000;
-            console.log(
-              `National CAP index (in): newest entry published ${new Date(newestMs).toISOString()} ` +
-                `(${ageHours.toFixed(1)} h ago)`
-            );
-          }
+        }
+        if (newestMs === undefined) {
+          console.log('National CAP index (in): freshness unconfirmed — no entry stamp parses.');
+        } else {
+          const ageHours = (Date.now() - newestMs) / 3_600_000;
+          console.log(
+            `National CAP index (in): newest entry published ${new Date(newestMs).toISOString()} ` +
+              `(${ageHours.toFixed(1)} h ago)`
+          );
         }
       }
     });
@@ -277,143 +275,132 @@ describe('National CAP alerts — live index smoke (tolerant of network flake)',
 });
 
 describe('National CAP alerts — BMKG document path (fan-out guarded, tolerant of network flake)', () => {
-  it('id: getWarnings has the expected shape, only when the index is small enough', async () => {
+  it('id: getWarnings has the expected shape, only when the index is small enough', async (ctx) => {
     const service = new NationalCapService();
 
-    let indexResult: IndexSmokeResult | undefined;
+    let indexResult: IndexSmokeResult;
     const indexStart = Date.now();
     try {
       indexResult = await service.getIndex('id');
     } catch (err) {
       if (isTransportFailure(err)) {
-        console.warn(
-          'National CAP BMKG document smoke skipped — index fetch network error:',
-          err instanceof Error ? err.message : String(err)
+        skipUnverified(
+          ctx,
+          `National CAP (id) index: transport failure (${err instanceof Error ? err.message : String(err)})`
         );
-        indexResult = undefined;
       } else {
         throw err;
       }
     }
     console.log(
       `National CAP index (id, pre-check for document smoke): ` +
-        `${indexResult ? indexResult.entries.length : 'n/a'} entries, ${Date.now() - indexStart}ms`
+        `${indexResult.entries.length} entries, ${Date.now() - indexStart}ms`
     );
 
-    if (!indexResult) {
-      return;
-    }
-
     if (indexResult.entries.length > BMKG_SMOKE_MAX_ENTRIES) {
-      console.log(
-        `National CAP BMKG document smoke skipped — index has ${indexResult.entries.length} ` +
-          `entries, exceeding the fan-out guard of ${BMKG_SMOKE_MAX_ENTRIES}; the uncapped ` +
-          'live document path belongs to T9\'s scratch driver.'
+      skipUnverified(
+        ctx,
+        `National CAP (id) document leg: index has ${indexResult.entries.length} entries, ` +
+          `above the smoke cap of ${BMKG_SMOKE_MAX_ENTRIES}`
       );
-      return;
     }
 
-    let result: NationalCapResult | undefined;
+    let result: NationalCapResult;
     const start = Date.now();
     try {
       result = await service.getWarnings('id');
     } catch (err) {
       if (isTransportFailure(err)) {
-        console.warn(
-          'National CAP BMKG document smoke skipped — network error:',
-          err instanceof Error ? err.message : String(err)
+        skipUnverified(
+          ctx,
+          `National CAP (id) document leg: transport failure (${err instanceof Error ? err.message : String(err)})`
         );
-        result = undefined;
       } else {
         throw err;
       }
     }
     const elapsed = Date.now() - start;
 
-    if (result) {
-      console.log(
-        `National CAP BMKG warnings (id): ${result.warnings.length} warning(s), ` +
-          `unavailableCount=${result.unavailableCount}, ` +
-          `polygonUnavailableCount=${result.polygonUnavailableCount}, ` +
-          `indexTrimmed=${result.indexTrimmed}, ${elapsed}ms`
-      );
+    console.log(
+      `National CAP BMKG warnings (id): ${result.warnings.length} warning(s), ` +
+        `unavailableCount=${result.unavailableCount}, ` +
+        `polygonUnavailableCount=${result.polygonUnavailableCount}, ` +
+        `indexTrimmed=${result.indexTrimmed}, ${elapsed}ms`
+    );
 
-      const outcomes = result.documentOutcomes;
-      console.log(`National CAP document outcomes (id): ${JSON.stringify(outcomes)}`);
-      const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
-      const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
-      if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
-        expect.fail(`National CAP (id) document smoke: ${verdict} (${outcomeText})`);
-      } else if (verdict === 'transport') {
-        console.warn(`National CAP (id) document smoke: no document loaded (${outcomeText}); passes as transport`);
-      }
+    const outcomes = result.documentOutcomes;
+    console.log(`National CAP document outcomes (id): ${JSON.stringify(outcomes)}`);
+    const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
+    const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
+    if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
+      expect.fail(`National CAP (id) document smoke: ${verdict} (${outcomeText})`);
+    } else if (verdict === 'transport') {
+      skipUnverified(ctx, `National CAP (id) document leg: no document loaded (${outcomeText})`);
+    } else if (outcomes?.loaded === 0 && indexResult.entries.length > 0) {
+      // 'pass' with nothing loaded on a non-empty index verified no document.
+      skipUnverified(ctx, `National CAP (id) document leg: no document loaded (${outcomeText})`);
+    }
 
-      expect(Array.isArray(result.warnings)).toBe(true);
+    expect(Array.isArray(result.warnings)).toBe(true);
 
-      if (result.warnings.length === 0) {
-        console.log('National CAP BMKG warnings (id) list is empty right now.');
-      } else {
-        for (const warning of result.warnings) {
-          expect(typeof warning.identifier).toBe('string');
-          expect(warning.identifier.length).toBeGreaterThan(0);
-          expect(warning.countryCode).toBe('id');
+    if (result.warnings.length === 0) {
+      console.log('National CAP BMKG warnings (id) list is empty right now.');
+    } else {
+      for (const warning of result.warnings) {
+        expect(typeof warning.identifier).toBe('string');
+        expect(warning.identifier.length).toBeGreaterThan(0);
+        expect(warning.countryCode).toBe('id');
 
-          for (const ring of warning.polygons) {
-            expect(ring.length).toBeGreaterThan(0);
-            const first = ring[0];
-            const last = ring[ring.length - 1];
-            // Every published ring must already be closed — `parseCapPolygon`
-            // never auto-closes one.
-            expect(first[0]).toBe(last[0]);
-            expect(first[1]).toBe(last[1]);
-            for (const [lat, lon] of ring) {
-              expect(Number.isFinite(lat)).toBe(true);
-              expect(Number.isFinite(lon)).toBe(true);
-            }
+        for (const ring of warning.polygons) {
+          expect(ring.length).toBeGreaterThan(0);
+          const first = ring[0];
+          const last = ring[ring.length - 1];
+          // Every published ring must already be closed — `parseCapPolygon`
+          // never auto-closes one.
+          expect(first[0]).toBe(last[0]);
+          expect(first[1]).toBe(last[1]);
+          for (const [lat, lon] of ring) {
+            expect(Number.isFinite(lat)).toBe(true);
+            expect(Number.isFinite(lon)).toBe(true);
           }
         }
       }
-
-      expect(typeof result.unavailableCount).toBe('number');
-      expect(Number.isInteger(result.unavailableCount)).toBe(true);
-      expect(result.unavailableCount).toBeGreaterThanOrEqual(0);
-
-      expect(typeof result.polygonUnavailableCount).toBe('number');
-      expect(Number.isInteger(result.polygonUnavailableCount)).toBe(true);
-      expect(result.polygonUnavailableCount).toBeGreaterThanOrEqual(0);
-
-      expect(typeof result.indexTrimmed).toBe('boolean');
     }
+
+    expect(typeof result.unavailableCount).toBe('number');
+    expect(Number.isInteger(result.unavailableCount)).toBe(true);
+    expect(result.unavailableCount).toBeGreaterThanOrEqual(0);
+
+    expect(typeof result.polygonUnavailableCount).toBe('number');
+    expect(Number.isInteger(result.polygonUnavailableCount)).toBe(true);
+    expect(result.polygonUnavailableCount).toBeGreaterThanOrEqual(0);
+
+    expect(typeof result.indexTrimmed).toBe('boolean');
   });
 });
 
 describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-out guarded, tolerant of network flake)', () => {
-  it('mx: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the windowed index is small enough', async () => {
+  it('mx: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the windowed index is small enough', async (ctx) => {
     const service = new NationalCapService();
 
-    let indexResult: IndexSmokeResult | undefined;
+    let indexResult: IndexSmokeResult;
     const indexStart = Date.now();
     try {
       indexResult = await service.getIndex('mx');
     } catch (err) {
       if (isTransportFailure(err)) {
-        console.warn(
-          'National CAP SMN document smoke skipped — index fetch network error:',
-          err instanceof Error ? err.message : String(err)
+        skipUnverified(
+          ctx,
+          `National CAP (mx) index: transport failure (${err instanceof Error ? err.message : String(err)})`
         );
-        indexResult = undefined;
       } else {
         throw err;
       }
     }
     console.log(
       `National CAP index (mx, pre-check for document smoke): ` +
-        `${indexResult ? indexResult.entries.length : 'n/a'} windowed entries, ${Date.now() - indexStart}ms`
+        `${indexResult.entries.length} windowed entries, ${Date.now() - indexStart}ms`
     );
-
-    if (!indexResult) {
-      return;
-    }
 
     // G72 freshness: the newest entry `published` that parses to a finite
     // stamp. Logged, never asserted — a quiet feed and a frozen one both have
@@ -443,122 +430,116 @@ describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-o
     }
 
     if (indexResult.entries.length > MX_SMOKE_MAX_ENTRIES) {
-      console.log(
-        `National CAP SMN document smoke skipped — index has ${indexResult.entries.length} ` +
-          `windowed entries, exceeding the fan-out guard of ${MX_SMOKE_MAX_ENTRIES}; ` +
-          'the uncapped live document path belongs to a scratch driver.'
+      skipUnverified(
+        ctx,
+        `National CAP (mx) document leg: index has ${indexResult.entries.length} windowed entries, ` +
+          `above the smoke cap of ${MX_SMOKE_MAX_ENTRIES}`
       );
-      return;
     }
 
-    let result: NationalCapResult | undefined;
+    let result: NationalCapResult;
     const start = Date.now();
     try {
       result = await service.getWarnings('mx');
     } catch (err) {
       if (isTransportFailure(err)) {
-        console.warn(
-          'National CAP SMN document smoke skipped — network error:',
-          err instanceof Error ? err.message : String(err)
+        skipUnverified(
+          ctx,
+          `National CAP (mx) document leg: transport failure (${err instanceof Error ? err.message : String(err)})`
         );
-        result = undefined;
       } else {
         throw err;
       }
     }
     const elapsed = Date.now() - start;
 
-    if (result) {
-      let ringCount = 0;
+    let ringCount = 0;
+    for (const warning of result.warnings) {
+      ringCount += warning.polygons.length;
+    }
+    console.log(
+      `National CAP SMN warnings (mx): ${result.warnings.length} warning(s), ` +
+        `unavailableCount=${result.unavailableCount}, ` +
+        `polygonUnavailableCount=${result.polygonUnavailableCount}, ` +
+        `rings=${ringCount}, indexTrimmed=${result.indexTrimmed}, ${elapsed}ms`
+    );
+
+    const outcomes = result.documentOutcomes;
+    console.log(`National CAP document outcomes (mx): ${JSON.stringify(outcomes)}`);
+    const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
+    const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
+    if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
+      expect.fail(`National CAP (mx) document smoke: ${verdict} (${outcomeText})`);
+    } else if (verdict === 'transport') {
+      skipUnverified(ctx, `National CAP (mx) document leg: no document loaded (${outcomeText})`);
+    } else if (outcomes?.loaded === 0 && indexResult.entries.length > 0) {
+      // 'pass' with nothing loaded on a non-empty index verified no document.
+      skipUnverified(ctx, `National CAP (mx) document leg: no document loaded (${outcomeText})`);
+    }
+
+    expect(Array.isArray(result.warnings)).toBe(true);
+
+    if (result.warnings.length === 0) {
+      console.log('National CAP SMN warnings (mx) list is empty right now.');
+    } else {
       for (const warning of result.warnings) {
-        ringCount += warning.polygons.length;
-      }
-      console.log(
-        `National CAP SMN warnings (mx): ${result.warnings.length} warning(s), ` +
-          `unavailableCount=${result.unavailableCount}, ` +
-          `polygonUnavailableCount=${result.polygonUnavailableCount}, ` +
-          `rings=${ringCount}, indexTrimmed=${result.indexTrimmed}, ${elapsed}ms`
-      );
+        expect(typeof warning.identifier).toBe('string');
+        expect(warning.identifier.length).toBeGreaterThan(0);
+        expect(warning.countryCode).toBe('mx');
+        expect(typeof warning.language).toBe('string');
+        expect((warning.language ?? '').toLowerCase().startsWith('es')).toBe(true);
 
-      const outcomes = result.documentOutcomes;
-      console.log(`National CAP document outcomes (mx): ${JSON.stringify(outcomes)}`);
-      const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
-      const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
-      if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
-        expect.fail(`National CAP (mx) document smoke: ${verdict} (${outcomeText})`);
-      } else if (verdict === 'transport') {
-        console.warn(`National CAP (mx) document smoke: no document loaded (${outcomeText}); passes as transport`);
-      }
-
-      expect(Array.isArray(result.warnings)).toBe(true);
-
-      if (result.warnings.length === 0) {
-        console.log('National CAP SMN warnings (mx) list is empty right now.');
-      } else {
-        for (const warning of result.warnings) {
-          expect(typeof warning.identifier).toBe('string');
-          expect(warning.identifier.length).toBeGreaterThan(0);
-          expect(warning.countryCode).toBe('mx');
-          expect(typeof warning.language).toBe('string');
-          expect((warning.language ?? '').toLowerCase().startsWith('es')).toBe(true);
-
-          for (const ring of warning.polygons) {
-            expect(ring.length).toBeGreaterThan(0);
-            const first = ring[0];
-            const last = ring[ring.length - 1];
-            expect(first[0]).toBe(last[0]);
-            expect(first[1]).toBe(last[1]);
-            for (const [lat, lon] of ring) {
-              expect(Number.isFinite(lat)).toBe(true);
-              expect(Number.isFinite(lon)).toBe(true);
-            }
+        for (const ring of warning.polygons) {
+          expect(ring.length).toBeGreaterThan(0);
+          const first = ring[0];
+          const last = ring[ring.length - 1];
+          expect(first[0]).toBe(last[0]);
+          expect(first[1]).toBe(last[1]);
+          for (const [lat, lon] of ring) {
+            expect(Number.isFinite(lat)).toBe(true);
+            expect(Number.isFinite(lon)).toBe(true);
           }
         }
       }
-
-      expect(typeof result.unavailableCount).toBe('number');
-      expect(Number.isInteger(result.unavailableCount)).toBe(true);
-      expect(result.unavailableCount).toBeGreaterThanOrEqual(0);
-
-      expect(typeof result.polygonUnavailableCount).toBe('number');
-      expect(Number.isInteger(result.polygonUnavailableCount)).toBe(true);
-      expect(result.polygonUnavailableCount).toBeGreaterThanOrEqual(0);
-
-      expect(typeof result.indexTrimmed).toBe('boolean');
     }
+
+    expect(typeof result.unavailableCount).toBe('number');
+    expect(Number.isInteger(result.unavailableCount)).toBe(true);
+    expect(result.unavailableCount).toBeGreaterThanOrEqual(0);
+
+    expect(typeof result.polygonUnavailableCount).toBe('number');
+    expect(Number.isInteger(result.polygonUnavailableCount)).toBe(true);
+    expect(result.polygonUnavailableCount).toBeGreaterThanOrEqual(0);
+
+    expect(typeof result.indexTrimmed).toBe('boolean');
   });
 });
 
 describe('National CAP alerts — IDEAM, NCM, MetService, INMET and SMN Argentina freshness and document path (fan-out guarded, tolerant of network flake)', () => {
   for (const cc of ['co', 'sa', 'nz', 'br', 'ar'] as const) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
-    it(`${cc}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async () => {
+    it(`${cc}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async (ctx) => {
       const service = new NationalCapService();
 
-      let indexResult: IndexSmokeResult | undefined;
+      let indexResult: IndexSmokeResult;
       const indexStart = Date.now();
       try {
         indexResult = await service.getIndex(cc);
       } catch (err) {
         if (isTransportFailure(err)) {
-          console.warn(
-            `National CAP document smoke (${cc}) skipped — index fetch network error:`,
-            err instanceof Error ? err.message : String(err)
+          skipUnverified(
+            ctx,
+            `National CAP (${cc}) index: transport failure (${err instanceof Error ? err.message : String(err)})`
           );
-          indexResult = undefined;
         } else {
           throw err;
         }
       }
       console.log(
         `National CAP index (${cc}, pre-check for document smoke): ` +
-          `${indexResult ? indexResult.entries.length : 'n/a'} entries, ` +
-          `dropped=${indexResult ? indexResult.dropped : 'n/a'}, ${Date.now() - indexStart}ms`
+          `${indexResult.entries.length} entries, ` +
+          `dropped=${indexResult.dropped}, ${Date.now() - indexStart}ms`
       );
-
-      if (!indexResult) {
-        return;
-      }
 
       // G72 freshness: the newest entry stamp that parses to a finite value, its age and the
       // count of unknown stamps. Logged, never asserted (R8): a quiet feed and a frozen one look
@@ -606,96 +587,95 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET and SMN Argentin
       }
 
       if (indexResult.entries.length > gate) {
-        console.log(
-          `National CAP document smoke (${cc}) skipped — index has ${indexResult.entries.length} ` +
-            `entries, exceeding the fan-out guard of ${gate}; ` +
-            'the uncapped live document path belongs to a scratch driver.'
+        skipUnverified(
+          ctx,
+          `National CAP (${cc}) document leg: index has ${indexResult.entries.length} entries, ` +
+            `above the smoke cap of ${gate}`
         );
-        return;
       }
 
-      let result: NationalCapResult | undefined;
+      let result: NationalCapResult;
       const start = Date.now();
       try {
         result = await service.getWarnings(cc);
       } catch (err) {
         if (isTransportFailure(err)) {
-          console.warn(
-            `National CAP document smoke (${cc}) skipped — network error:`,
-            err instanceof Error ? err.message : String(err)
+          skipUnverified(
+            ctx,
+            `National CAP (${cc}) document leg: transport failure (${err instanceof Error ? err.message : String(err)})`
           );
-          result = undefined;
         } else {
           throw err;
         }
       }
       const elapsed = Date.now() - start;
 
-      if (result) {
-        let ringCount = 0;
+      let ringCount = 0;
+      for (const warning of result.warnings) {
+        ringCount += warning.polygons.length;
+      }
+      console.log(
+        `National CAP warnings (${cc}): getWarnings ran, ${result.warnings.length} warning(s), ` +
+          `unavailableCount=${result.unavailableCount}, ` +
+          `polygonUnavailableCount=${result.polygonUnavailableCount}, ` +
+          `rings=${ringCount}, indexTrimmed=${result.indexTrimmed}, ${elapsed}ms`
+      );
+
+      const outcomes = result.documentOutcomes;
+      console.log(`National CAP document outcomes (${cc}): ${JSON.stringify(outcomes)}`);
+      const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
+      const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
+      if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
+        expect.fail(`National CAP (${cc}) document smoke: ${verdict} (${outcomeText})`);
+      } else if (verdict === 'transport') {
+        skipUnverified(ctx, `National CAP (${cc}) document leg: no document loaded (${outcomeText})`);
+      } else if (outcomes?.loaded === 0 && indexResult.entries.length > 0) {
+        // 'pass' with nothing loaded on a non-empty index verified no document.
+        skipUnverified(ctx, `National CAP (${cc}) document leg: no document loaded (${outcomeText})`);
+      }
+
+      expect(Array.isArray(result.warnings)).toBe(true);
+
+      if (result.warnings.length === 0) {
+        console.log(`National CAP warnings (${cc}) list is empty right now.`);
+      } else {
         for (const warning of result.warnings) {
-          ringCount += warning.polygons.length;
-        }
-        console.log(
-          `National CAP warnings (${cc}): getWarnings ran, ${result.warnings.length} warning(s), ` +
-            `unavailableCount=${result.unavailableCount}, ` +
-            `polygonUnavailableCount=${result.polygonUnavailableCount}, ` +
-            `rings=${ringCount}, indexTrimmed=${result.indexTrimmed}, ${elapsed}ms`
-        );
+          expect(typeof warning.identifier).toBe('string');
+          expect(warning.identifier.length).toBeGreaterThan(0);
+          expect(warning.countryCode).toBe(cc);
+          if (cc === 'co' && warning.language !== undefined) {
+            expect(warning.language.toLowerCase().startsWith('en')).toBe(true);
+          }
+          if (cc === 'br' && warning.language !== undefined) {
+            expect(warning.language.toLowerCase().startsWith('pt')).toBe(true);
+          }
+          if (cc === 'ar' && warning.language !== undefined) {
+            expect(warning.language.toLowerCase().startsWith('es')).toBe(true);
+          }
 
-        const outcomes = result.documentOutcomes;
-        console.log(`National CAP document outcomes (${cc}): ${JSON.stringify(outcomes)}`);
-        const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
-        const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
-        if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
-          expect.fail(`National CAP (${cc}) document smoke: ${verdict} (${outcomeText})`);
-        } else if (verdict === 'transport') {
-          console.warn(`National CAP (${cc}) document smoke: no document loaded (${outcomeText}); passes as transport`);
-        }
-
-        expect(Array.isArray(result.warnings)).toBe(true);
-
-        if (result.warnings.length === 0) {
-          console.log(`National CAP warnings (${cc}) list is empty right now.`);
-        } else {
-          for (const warning of result.warnings) {
-            expect(typeof warning.identifier).toBe('string');
-            expect(warning.identifier.length).toBeGreaterThan(0);
-            expect(warning.countryCode).toBe(cc);
-            if (cc === 'co' && warning.language !== undefined) {
-              expect(warning.language.toLowerCase().startsWith('en')).toBe(true);
-            }
-            if (cc === 'br' && warning.language !== undefined) {
-              expect(warning.language.toLowerCase().startsWith('pt')).toBe(true);
-            }
-            if (cc === 'ar' && warning.language !== undefined) {
-              expect(warning.language.toLowerCase().startsWith('es')).toBe(true);
-            }
-
-            for (const ring of warning.polygons) {
-              expect(ring.length).toBeGreaterThan(0);
-              const first = ring[0];
-              const last = ring[ring.length - 1];
-              expect(first[0]).toBe(last[0]);
-              expect(first[1]).toBe(last[1]);
-              for (const [lat, lon] of ring) {
-                expect(Number.isFinite(lat)).toBe(true);
-                expect(Number.isFinite(lon)).toBe(true);
-              }
+          for (const ring of warning.polygons) {
+            expect(ring.length).toBeGreaterThan(0);
+            const first = ring[0];
+            const last = ring[ring.length - 1];
+            expect(first[0]).toBe(last[0]);
+            expect(first[1]).toBe(last[1]);
+            for (const [lat, lon] of ring) {
+              expect(Number.isFinite(lat)).toBe(true);
+              expect(Number.isFinite(lon)).toBe(true);
             }
           }
         }
-
-        expect(typeof result.unavailableCount).toBe('number');
-        expect(Number.isInteger(result.unavailableCount)).toBe(true);
-        expect(result.unavailableCount).toBeGreaterThanOrEqual(0);
-
-        expect(typeof result.polygonUnavailableCount).toBe('number');
-        expect(Number.isInteger(result.polygonUnavailableCount)).toBe(true);
-        expect(result.polygonUnavailableCount).toBeGreaterThanOrEqual(0);
-
-        expect(typeof result.indexTrimmed).toBe('boolean');
       }
+
+      expect(typeof result.unavailableCount).toBe('number');
+      expect(Number.isInteger(result.unavailableCount)).toBe(true);
+      expect(result.unavailableCount).toBeGreaterThanOrEqual(0);
+
+      expect(typeof result.polygonUnavailableCount).toBe('number');
+      expect(Number.isInteger(result.polygonUnavailableCount)).toBe(true);
+      expect(result.polygonUnavailableCount).toBeGreaterThanOrEqual(0);
+
+      expect(typeof result.indexTrimmed).toBe('boolean');
     });
   }
 });

@@ -7,33 +7,32 @@
  * Counting, radius and banding are pinned offline by
  * tests/integration/lightning-fixture-broker.test.ts.
  *
- * G9: only a transport failure skips (log and pass). A rendered feed-unavailable
+ * G9: only a transport failure skips (ctx.skip, with a note). A rendered feed-unavailable
  * result, or the service's own fixed connect/subscribe timeout, is transport.
  * Anything else is rethrown. Every expect sits after the try/catch.
  */
 
 import { describe, it, expect } from 'vitest';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { getLightningActivity } from '../../src/handlers/lightningHandler.js';
 import type { LightningActivityResponse } from '../../src/types/lightning.js';
 
 const TRANSPORT_MESSAGES = ['MQTT connection timeout', 'MQTT subscribe timeout'];
 
 describe('get_lightning_activity against the live broker', () => {
-  it('returns a well-formed response, or skips on a transport failure', async () => {
+  it('returns a well-formed response, or skips on a transport failure', async (ctx) => {
     let result: LightningActivityResponse | undefined;
     try {
       result = await getLightningActivity({ latitude: 25.7617, longitude: -80.1918, radius: 100, timeWindow: 60 });
     } catch (error) {
       if (error instanceof Error && TRANSPORT_MESSAGES.includes(error.message)) {
-        console.warn(`Skipping: Blitzortung broker unreachable (${error.message})`);
-        return;
+        skipUnverified(ctx, `Blitzortung broker: transport failure (${error.message})`);
       }
       throw error;
     }
 
     if (result.coverage.feedUnavailable) {
-      console.warn('Skipping: Blitzortung feed unavailable (rendered outage result)');
-      return;
+      skipUnverified(ctx, 'Blitzortung feed: rendered outage result');
     }
 
     expect(result.source).toBe('Blitzortung.org');
