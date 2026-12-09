@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Saved-location errors show a control, zero-width or bidirectional character in a stored alias as a visible escape.** The saved-locations file can be edited by hand, so an alias in it can hold such a character, for example U+202E RIGHT-TO-LEFT OVERRIDE or a line break. When `get_saved_location`, `remove_saved_location` or a weather tool's `location_name` names an alias that is not saved, the error lists the saved aliases. It printed each alias as stored, so a U+202E reversed the rest of the line in the client and a line break started a new line. These characters now show as escapes, such as `\u202e` or `\n`. The same applies to the alias named in the errors that say a saved location cannot be shown, has an invalid coordinate, or cannot be used because its entry is not an object. In these errors, an alias longer than 64 characters, which only a hand edit can make, is shortened and ends with `…`. Aliases that hold none of these characters show as before.
+- **Storm reports, SNOTEL station names and the ENSO synopsis no longer pass zero-width and bidirectional characters through.** The place, county, state and comments of a storm report in `get_historical_weather`, and the SNOTEL station name in `get_current_conditions`, already showed a control character as a space. Zero-width and bidirectional characters, such as U+200B ZERO WIDTH SPACE and U+202E RIGHT-TO-LEFT OVERRIDE, now also show as a space. The ENSO synopsis on `get_forecast` with `granularity="seasonal"` already removed control characters, and now removes these characters too. Text that holds none of them shows as before.
+
 ## [1.74.16] - 2026-12-09
 
 Some European national weather services list the same warning more than once in their MeteoAlarm feed. `get_alerts` counted and showed every copy, so the headline overstated how many warnings were in force, and copies could push a different warning out of the ten shown at the standard detail level. Each warning is now counted and shown once.
