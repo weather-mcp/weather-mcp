@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.74.15 (Production Ready)
+- **Version:** 1.74.16 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -93,7 +93,7 @@ src/
 │   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal, agriculture (ICON soil + ET0, contract; archive season days, parsed before caching), climate trend (ERA5 1950→last year, two daily variables, one attempt, waits up to the tool budget, parsed annual table cached)); normals and climate-trend tables persisted through an attached ArchiveTableStore (normals: complete 1991-2020 bodies only; climate trend: every year complete and the last year past the 7-day correction window)
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
-│   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings
+│   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings; copies of one CAP message (same sender, identifier, sent) merged before caching when their lifecycle fields agree, areas unioned
 │   ├── geomet.ts            # MSC GeoMet — Canadian alerts; reads to the last page (offset paging, at most 5 pages, never the `next` href); a read that stops short is marked incomplete, cached as incomplete, and never rendered as an all-clear
 │   ├── nationalCap.ts       # National CAP feeds — NDMA SACHET (IN), PAGASA (PH), BMKG (ID), SMN-CONAGUA (MX), INMET (BR), SMN (AR), IDEAM (CO), NCM (SA), MetService (NZ); per-feed index age window ahead of the item cap; per-feed ring and size bounds and document fan-out; opt-in strict index shape; opt-in https upgrade of a feed's own links (AR); per-feed link host alias to a listed host (AR: `forms.` → `ssl.smn.gob.ar`), the allowlist still the only gate; first XML upstream; HTML index fallback (IN)
 │   ├── googleWeather.ts     # Google Weather publicAlerts — optional keyed global alerts fallback
@@ -936,15 +936,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.74.15 — Production Ready ✅
-- **Test Coverage:** 14,233 tests, 100% pass rate
+- **Version:** 1.74.16 — Production Ready ✅
+- **Test Coverage:** 14,253 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.74.16:** MeteoAlarm counts a warning that a country feed lists twice once
 - **New in v1.74.15:** The climate normals footer lines show as separate lines, and a caller that stopped waiting no longer logs an error
 - **New in v1.74.14:** U+061C Arabic Letter Mark is treated like the other bidirectional marks
-- **New in v1.74.13:** Open-Meteo fire weather keeps the dryness lines when the Fosberg index is unavailable
 
 ## Useful References
 
@@ -967,7 +967,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-08 (v1.74.15)
+**Last Updated:** 2026-12-09 (v1.74.16)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
