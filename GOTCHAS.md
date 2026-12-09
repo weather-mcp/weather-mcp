@@ -238,7 +238,7 @@ count computed at refresh time and cached will be rendered over a
 *re-filtered* list later — so a disclosure line can name a number that
 contradicts the block printed beneath it.
 
-**Verify:** `MeteoAlarmService.getWarnings` (`src/services/meteoalarm.ts:245-278`; both returns go through `filterActiveWarnings`, now `filterCapLifecycle`)
+**Verify:** `MeteoAlarmService.getWarnings` (`src/services/meteoalarm.ts:285-318`; both returns go through `filterActiveWarnings`, now `filterCapLifecycle`)
 and `NationalCapService.readView`; the resurrection and derived-count tests in
 `tests/unit/national-cap-service.test.ts`.
 
@@ -9735,6 +9735,11 @@ identifier (MeteoAlarm, national CAP feeds, a new CAP feed).
 one full key count once); an ambiguous one, or a full triple that names no message present, retires nothing. A
 reference to the holder's own full key is inert, and copies of the holder are never its targets. A fixture that sends
 a full triple must name its target's real triple: a placeholder `sender` or `sent` names a different message.
+The same triple decides **copies**: a CAP feed that lists one message twice is collapsed with
+`collapseCapIdentityDuplicates` before the lifecycle filter (national CAP and MeteoAlarm both do), and a parser narrows
+`sender` and `sent` to strings at the parse boundary, because `capIdentityKey` tests truthiness while the filter's
+`fullIdentityKey` requires strings. Unnarrowed, a numeric `sent` keys two distinct messages alike in the collapse and
+not in the filter, and one warning vanishes.
 
 **Why:** identifiers are not unique across issuers, and some feeds keep one identifier along an `Update` chain. The old
 bare-identifier rule let one issuer's `Cancel` retire another issuer's live warning, and an `Update` that kept its
@@ -9742,10 +9747,15 @@ identifier retired itself; both read as a false all-clear on contract output. Tw
 `Update` retired each other under object-identity self-exclusion alone, and a candidate count over raw copies
 disagreed between national CAP's raw-copy and merged-view calls.
 
-**Verify:** `tests/unit/cap-reference-identity.test.ts` (C1, C2, C5, C13, C14).
+**Verify:** `tests/unit/cap-reference-identity.test.ts` (C1, C2, C5, C13, C14);
+`tests/unit/meteoalarm-duplicate-collapse.test.ts` rows 3-4 (a shared identifier with a different `sender` or `sent`, a
+missing part, and a numeric `sent` all stay two warnings).
 
 **Evidence:** 2026-12-08, cap-reference-identity T1 (`cb5f8680`), T2 (`6b6d87ca`), T3 (`cc89feed`); review findings
 `codex-R1`, `codex-R4`. Four lock fixtures sent placeholder triples and were edited on Dan's D-A option 1.
+2026-12-09, meteoalarm-duplicate-collapse T1 (`4c4e8dde`): the Danish MeteoAlarm feed listed 35 messages twice, each
+copy under its own feed `uuid`, and `main` rendered 81 active warnings where the feed held 64; plan-review `codex-R1`
+found the numeric-`sent` disagreement before the run.
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).
