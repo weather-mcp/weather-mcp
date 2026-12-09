@@ -281,8 +281,14 @@ function formatAirQuality(
   const current = data.current;
   output += `**Observation Time:** ${formatWallClockDateTime(current.time)}\n\n`;
 
+  // The scale actually shown: the point's own scale when it has a value,
+  // else the other scale when that one does. With neither, no block renders.
+  const primaryIsUs = useUSAQI
+    ? current.us_aqi != null || current.european_aqi == null
+    : current.european_aqi == null && current.us_aqi != null;
+
   // Display primary AQI with health information
-  if (useUSAQI && current.us_aqi != null) {
+  if (primaryIsUs && current.us_aqi != null) {
     const { shown, category } = bandAqi(current.us_aqi, true);
     const emoji = category.level === 'Good' ? '🟢' :
                   category.level === 'Moderate' ? '🟡' :
@@ -297,7 +303,7 @@ function formatAirQuality(
     if (category.cautionaryStatement !== 'None') {
       output += `⚠️ **Caution:** ${category.cautionaryStatement}\n\n`;
     }
-  } else if (current.european_aqi != null) {
+  } else if (!primaryIsUs && current.european_aqi != null) {
     const { shown, category } = bandAqi(current.european_aqi, false);
     const emoji = category.level === 'Good' ? '🟢' :
                   category.level === 'Fair' ? '🟢' :
@@ -312,6 +318,13 @@ function formatAirQuality(
     if (category.cautionaryStatement !== 'None') {
       output += `⚠️ **Caution:** ${category.cautionaryStatement}\n\n`;
     }
+  }
+
+  // primaryIsUs differs from useUSAQI only when a block rendered on the other scale
+  if (primaryIsUs !== useUSAQI) {
+    const ownScale = useUSAQI ? 'US AQI' : 'European AQI';
+    const shownScale = primaryIsUs ? 'US AQI' : 'European AQI';
+    output += `*The ${ownScale} was not available for this point; the ${shownScale} is shown.*\n\n`;
   }
 
   // ECCC AQHI (Canada), between the primary index and UV; absent when empty
@@ -396,11 +409,11 @@ function formatAirQuality(
     }
   }
 
-  // Show secondary AQI for reference
-  if (useUSAQI && current.european_aqi != null) {
+  // Show the other scale from the one shown above, for reference
+  if (primaryIsUs && current.european_aqi != null) {
     const { shown, category } = bandAqi(current.european_aqi, false);
     output += `*European AQI: ${shown} (${category.level})*\n\n`;
-  } else if (!useUSAQI && current.us_aqi != null) {
+  } else if (!primaryIsUs && current.us_aqi != null) {
     const { shown, category } = bandAqi(current.us_aqi, true);
     output += `*US AQI: ${shown} (${category.level})*\n\n`;
   }
@@ -487,6 +500,11 @@ function titleCase(value: string): string {
  * ("YYYY-MM-DDTHH:mm" with timezone=auto), so dates and hours are read
  * directly from the strings instead of being parsed through the server's
  * local timezone.
+ *
+ * The AQI scale is chosen once per response, never per hour: the point's own
+ * series when it has a finite value from the start hour, else (EAQI points
+ * only) the US series when that one has. A US point never falls back to the
+ * European series.
  */
 function formatHourlyForecast(
   hourly: OpenMeteoAirQualityHourlyData,
@@ -496,11 +514,20 @@ function formatHourlyForecast(
   const times = hourly.time;
   let output = '';
 
+  // Skip hours already past. ISO local timestamps compare lexicographically.
+  const nowHour = currentTime.slice(0, 13);
+  let startIdx = times.findIndex((t) => t.slice(0, 13) >= nowHour);
+  if (startIdx === -1) {
+    startIdx = 0;
+  }
+
+  const scaleIsUs = resolveForecastScaleIsUs(hourly, useUSAQI, startIdx);
+
   // The series are declared (number | null)[], because past the model's real
   // horizon the API pads the arrays with nulls — which would coerce to 0
   // ("Good") in Math.min/max. Treat anything non-finite as missing.
   const aqiAt = (i: number): number | undefined => {
-    const value = useUSAQI ? hourly.us_aqi?.[i] : hourly.european_aqi?.[i];
+    const value = scaleIsUs ? hourly.us_aqi?.[i] : hourly.european_aqi?.[i];
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
   };
 
@@ -508,13 +535,6 @@ function formatHourlyForecast(
     const value = hourly.uv_index?.[i];
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
   };
-
-  // Skip hours already past. ISO local timestamps compare lexicographically.
-  const nowHour = currentTime.slice(0, 13);
-  let startIdx = times.findIndex((t) => t.slice(0, 13) >= nowHour);
-  if (startIdx === -1) {
-    startIdx = 0;
-  }
 
   // Trim trailing hours with no AQI data (nulls past the model horizon)
   let lastIdx = times.length - 1;
@@ -539,7 +559,7 @@ function formatHourlyForecast(
     indices.push(i);
   }
 
-  const aqiScale = useUSAQI ? 'US' : 'EU';
+  const aqiScale = scaleIsUs ? 'US' : 'EU';
 
   for (const date of dayOrder) {
     const indices = dayIndices.get(date)!;
@@ -569,7 +589,7 @@ function formatHourlyForecast(
       uvClause = ` · UV ${uvShown} (${uvCategory.level})`;
     }
 
-    const { shown: peakShown, category: peakCategory } = bandAqi(dayPeak, useUSAQI);
+    const { shown: peakShown, category: peakCategory } = bandAqi(dayPeak, scaleIsUs);
     output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${uvClause}\n\n`;
 
     // 6-hour periods aligned to the local clock (12 AM / 6 AM / 12 PM / 6 PM)
@@ -601,7 +621,7 @@ function formatHourlyForecast(
 
       const startHour = parseInt(times[periodIndices[0]].slice(11, 13), 10);
       const endHour = parseInt(times[periodIndices[periodIndices.length - 1]].slice(11, 13), 10);
-      const { shown, category } = bandAqi(maxAQI, useUSAQI);
+      const { shown, category } = bandAqi(maxAQI, scaleIsUs);
       const range = Math.round(minAQI) === shown
         ? `${shown}`
         : `${Math.round(minAQI)}-${shown}`;
@@ -621,6 +641,31 @@ function formatHourlyForecast(
   }
 
   return output;
+}
+
+/**
+ * The AQI scale for the whole hourly forecast: the point's own series when it
+ * has a finite value at or after `startIdx`; else, at an EAQI point only, the
+ * US series when that one has; else the own scale, so the no-data line prints.
+ */
+function resolveForecastScaleIsUs(
+  hourly: OpenMeteoAirQualityHourlyData,
+  useUSAQI: boolean,
+  startIdx: number
+): boolean {
+  const hasFiniteFrom = (series: (number | null)[] | undefined): boolean =>
+    (series ?? []).slice(startIdx).some(
+      (value) => typeof value === 'number' && Number.isFinite(value)
+    );
+
+  const ownSeries = useUSAQI ? hourly.us_aqi : hourly.european_aqi;
+  if (hasFiniteFrom(ownSeries)) {
+    return useUSAQI;
+  }
+  if (!useUSAQI && hasFiniteFrom(hourly.us_aqi)) {
+    return true;
+  }
+  return useUSAQI;
 }
 
 /**
