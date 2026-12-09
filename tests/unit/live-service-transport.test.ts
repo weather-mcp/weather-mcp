@@ -45,7 +45,7 @@ import {
   fanOutFailureToThrow,
 } from '../helpers/liveServiceTransport.js';
 
-type Reply = Answer | { rejectWith: string };
+type Reply = Answer | { rejectWith: string } | { oversize: true };
 
 interface Captured {
   error: unknown;
@@ -62,7 +62,9 @@ async function drive(
   call: () => Promise<unknown>,
 ): Promise<Captured> {
   let count = (): number => 0;
-  if ('rejectWith' in reply) {
+  if ('oversize' in reply) {
+    count = installReply(client, reply);
+  } else if ('rejectWith' in reply) {
     const value = reply.rejectWith;
     let calls = 0;
     client.defaults.adapter = () => {
@@ -334,6 +336,17 @@ describe('RainViewer rethrows a non-Error rejection unchanged', () => {
 
 /** Install a stub (or a non-Error rejection) on `client`; returns the request counter. */
 function installReply(client: AxiosInstance, reply: Reply): () => number {
+  if ('oversize' in reply) {
+    // The body-size cap axios raises; the pattern of upstream-bounds-feeds.test.ts.
+    let calls = 0;
+    client.defaults.adapter = (config) => {
+      calls += 1;
+      return Promise.reject(
+        new AxiosError('maxContentLength size of 4194304 exceeded', AxiosError.ERR_BAD_RESPONSE, config),
+      );
+    };
+    return () => calls;
+  }
   if ('rejectWith' in reply) {
     const value = reply.rejectWith;
     let calls = 0;
@@ -554,8 +567,59 @@ const SWPC_PRODUCT_ROWS: Array<[string, (reply: Reply) => Promise<Captured>, Row
   ['alerts', captureSwpcAlerts, { label: '503', reply: { status: 503, data: '' }, message: 'SWPC watches and warnings unavailable (server error)', transport: true }],
 ];
 
+// ---- 200 malformed body and oversize body: regressions in every section (design D9) ----
+// Appended, so no pre-existing row moves. A malformed body is what the parser refuses;
+// `data: null` is not used (axios delivers '' for an empty body, G111).
+
+const OVERSIZE: Reply = { oversize: true };
+const MALFORMED: Reply = { status: 200, data: 'not json' };
+
+const row200 = (message: string, reply: Reply = MALFORMED): Row => ({ label: '200 malformed body', reply, message, transport: false });
+const rowBig = (message: string): Row => ({ label: 'oversize body', reply: OVERSIZE, message, transport: false });
+
+const EA_BODY_ROWS: Row[] = [
+  row200('Environment Agency flood warnings response is not usable'),
+  rowBig('Environment Agency flood-monitoring response too large'),
+];
+const CPC_BODY_ROWS: Row[] = [
+  row200('Malformed CPC outlook response'),
+  rowBig('CPC outlook response too large'),
+];
+const SWPC_KP_BODY_ROWS: Row[] = [
+  row200('SWPC Kp index is not usable'),
+  rowBig('SWPC Kp index response too large'),
+];
+const SNOTEL_SITE_BODY_ROWS: Row[] = [
+  row200('SNOTEL data is not usable'),
+  rowBig('SNOTEL response too large'),
+];
+const SNOTEL_STATIONS_BODY_ROWS: Row[] = [
+  row200('SNOTEL station list is not usable'),
+  rowBig('SNOTEL response too large'),
+];
+const USDM_BODY_ROWS: Row[] = [
+  row200('US Drought Monitor answer was not JSON'),
+  rowBig('US Drought Monitor response too large'),
+];
+const CENSUS_BODY_ROWS: Row[] = [
+  row200('Census county lookup answer was not JSON'),
+  rowBig('Census county lookup response too large'),
+];
+const SPC_OUTLOOK_BODY_ROWS: Row[] = [
+  row200('SPC outlook is not a JSON object'),
+  rowBig('SPC outlook response too large'),
+];
+const SPC_REPORTS_BODY_ROWS: Row[] = [
+  row200('SPC storm reports file has an unexpected shape'),
+  rowBig('SPC storm reports response too large'),
+];
+
 describe('Environment Agency flood warnings transport classifier (real service, stubbed adapter)', () => {
   it.each(EA_FLOOD_ROWS)('$label', async (row) => {
+    await checkRow(captureEaFloods, isEnvironmentAgencyFloodTransportFailure, row);
+  });
+
+  it.each(EA_BODY_ROWS)('$label', async (row) => {
     await checkRow(captureEaFloods, isEnvironmentAgencyFloodTransportFailure, row);
   });
 });
@@ -564,10 +628,18 @@ describe('CPC outlook transport classifier (real service, stubbed adapter)', () 
   it.each(CPC_OUTLOOK_ROWS)('$label', async (row) => {
     await checkCountedRow(captureCpcOutlook, isCpcOutlookTransportFailure, row, CPC_OUTLOOK_REQUESTS);
   });
+
+  it.each(CPC_BODY_ROWS)('$label', async (row) => {
+    await checkCountedRow(captureCpcOutlook, isCpcOutlookTransportFailure, row, CPC_OUTLOOK_REQUESTS);
+  });
 });
 
 describe('SWPC transport classifier (real service, stubbed adapter)', () => {
   it.each(SWPC_KP_ROWS)('Kp index: $label', async (row) => {
+    await checkRow(captureSwpcKp, isSwpcTransportFailure, row);
+  });
+
+  it.each(SWPC_KP_BODY_ROWS)('Kp index: $label', async (row) => {
     await checkRow(captureSwpcKp, isSwpcTransportFailure, row);
   });
 
@@ -584,6 +656,14 @@ describe('SNOTEL transport classifier (real service, stubbed adapter)', () => {
   it.each(SNOTEL_ROWS)('station list: $label', async (row) => {
     await checkRow(captureSnotelStations, isSnotelTransportFailure, row);
   });
+
+  it.each(SNOTEL_SITE_BODY_ROWS)('site data: $label', async (row) => {
+    await checkRow(captureSnotelSite, isSnotelTransportFailure, row);
+  });
+
+  it.each(SNOTEL_STATIONS_BODY_ROWS)('station list: $label', async (row) => {
+    await checkRow(captureSnotelStations, isSnotelTransportFailure, row);
+  });
 });
 
 describe('USDM transport classifier (real service, stubbed adapter)', () => {
@@ -594,6 +674,14 @@ describe('USDM transport classifier (real service, stubbed adapter)', () => {
   it.each(CENSUS_ROWS)('Census county lookup: $label', async (row) => {
     await checkRow(captureCensusCounty, isUsdmTransportFailure, row);
   });
+
+  it.each(USDM_BODY_ROWS)('county rows: $label', async (row) => {
+    await checkRow(captureUsdmRows, isUsdmTransportFailure, row);
+  });
+
+  it.each(CENSUS_BODY_ROWS)('Census county lookup: $label', async (row) => {
+    await checkRow(captureCensusCounty, isUsdmTransportFailure, row);
+  });
 });
 
 describe('SPC transport classifier (real service, stubbed adapter)', () => {
@@ -602,6 +690,14 @@ describe('SPC transport classifier (real service, stubbed adapter)', () => {
   });
 
   it.each(SPC_REPORTS_ROWS)('storm reports: $label', async (row) => {
+    await checkRow(captureSpcReports, isSpcTransportFailure, row);
+  });
+
+  it.each(SPC_OUTLOOK_BODY_ROWS)('day outlook: $label', async (row) => {
+    await checkRow(captureSpcOutlook, isSpcTransportFailure, row);
+  });
+
+  it.each(SPC_REPORTS_BODY_ROWS)('storm reports: $label', async (row) => {
     await checkRow(captureSpcReports, isSpcTransportFailure, row);
   });
 });
