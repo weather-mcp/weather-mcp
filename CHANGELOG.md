@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.23] - 2026-12-09
+
+Some national alert feeds list one warning twice. The server merged the two listings and kept the first one's details, so if the two disagreed, an expired listing could hide one still in force. Listings now merge only when they agree. A national warning whose area could not be loaded also keeps its note on later reads.
+
 ### Fixed
 
 - **`get_alerts`: a national alert feed that lists one warning twice can no longer hide it with the other listing.** The national CAP feeds (India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia, New Zealand) merged two copies of one warning into one, keeping the first copy's expiry, cancellation and all-clear fields. If the two copies disagreed, an expired first copy could hide a second copy still in force, a second cancellation lost the warnings it named, and an all-clear copy could hide a live one. Copies of one warning (same CAP sender, identifier and sent time) now merge only when they also agree on when they expire, what they update or cancel, when they start and whether they are an all-clear, as MeteoAlarm copies already do. Copies that disagree are each judged on their own, so such a warning can show twice, but is never lost. This is a safeguard: no live feed has been seen to list disagreeing copies, and feeds whose copies agree, such as Argentina's, get the same answer as before. An expired copy's areas are also no longer added to the live copy's area list. (`src/utils/capActiveFilter.ts`, `src/services/nationalCap.ts`)
@@ -3842,7 +3846,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.22...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.23...HEAD
+[1.74.23]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.22...v1.74.23
 [1.74.22]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.21...v1.74.22
 [1.74.21]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.20...v1.74.21
 [1.74.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.19...v1.74.20
