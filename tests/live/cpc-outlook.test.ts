@@ -5,6 +5,7 @@ import {
   isCpcOutlookTransportFailure,
   isDirectAxiosTransportFailure
 } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { CpcOutlookService } from '../../src/services/cpcOutlook.js';
 import {
   CPC_OUTLOOK_LAYERS,
@@ -66,15 +67,14 @@ function describeLayer(layer: CpcOutlookLayer): string {
 describe('Live CPC extended outlooks', () => {
   const service = new CpcOutlookService();
 
-  it('answers all four layers at Kansas City, each a category or an honest empty', async () => {
+  it('answers all four layers at Kansas City, each a category or an honest empty', async (ctx) => {
     const answers: Array<{ key: string; layer: CpcOutlookLayer }> = [];
     try {
       const layers = await pointLayers(service, KANSAS_CITY.lat, KANSAS_CITY.lon);
       CPC_OUTLOOK_LAYERS.forEach((l, i) => answers.push({ key: `${l.window} ${l.variable}`, layer: layers[i] }));
     } catch (err) {
       if (!isCpcOutlookTransportFailure(err)) throw err;
-      console.warn(`Live CPC outlook: transport failure, skipped (${(err as Error).message})`);
-      return;
+      skipUnverified(ctx, `CPC outlook Kansas City: transport failure (${(err as Error).message})`);
     }
     expect(answers).toHaveLength(4);
     const todayUtcMs = Math.floor(Date.now() / DAY_MS) * DAY_MS;
@@ -90,20 +90,19 @@ describe('Live CPC extended outlooks', () => {
     }
   });
 
-  it('answers an honest empty for London on at least one layer', async () => {
+  it('answers an honest empty for London on at least one layer', async (ctx) => {
     const answers: CpcOutlookLayer[] = [];
     try {
       answers.push(...(await pointLayers(service, LONDON.lat, LONDON.lon)));
     } catch (err) {
       if (!isCpcOutlookTransportFailure(err)) throw err;
-      console.warn(`Live CPC outlook: transport failure, skipped (${(err as Error).message})`);
-      return;
+      skipUnverified(ctx, `CPC outlook London: transport failure (${(err as Error).message})`);
     }
     expect(answers.some((a) => a.kind === 'empty')).toBe(true);
     console.log(`Live CPC outlook EMPTY CONTROL London: ${answers.map(describeLayer).join(' | ')}`);
   });
 
-  it('has a newest fcst_date within 2 UTC days on every layer (G72)', async () => {
+  it('has a newest fcst_date within 2 UTC days on every layer (G72)', async (ctx) => {
     const newest: Array<{ key: string; fcstMs: number }> = [];
     try {
       for (const w of CPC_OUTLOOK_WINDOWS) {
@@ -135,11 +134,8 @@ describe('Live CPC extended outlooks', () => {
       // A timeout, a connection failure, a 429 or a 5xx is transport; any other status, a bad option
       // or a shape error is a finding (G9).
       if (!isDirectAxiosTransportFailure(err)) throw err;
-      const e = err as { response?: { status?: number }; code?: string; message?: string };
-      console.warn(
-        `Live CPC outlook freshness: transport failure, skipped (${e.response?.status ?? e.code ?? 'no code'}): ${e.message ?? ''}`
-      );
-      return;
+      const e = err as { response?: { status?: number }; code?: string };
+      skipUnverified(ctx, `CPC freshness: transport failure (${e.response?.status ?? e.code ?? 'no code'})`);
     }
     expect(newest).toHaveLength(4);
     const now = Date.now();

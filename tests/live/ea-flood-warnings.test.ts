@@ -3,7 +3,7 @@
  * `npx vitest run --project live tests/live/ea-flood-warnings.test.ts --reporter=verbose --silent=false`
  * (G175: without those flags the console lines below are hidden).
  *
- * G9: a test skips (logs and passes) only on `isEnvironmentAgencyFloodTransportFailure` (the service)
+ * G9: a test skips (reported skipped, with the reason as its note) only on `isEnvironmentAgencyFloodTransportFailure` (the service)
  * or `isDirectAxiosTransportFailure` (the direct national request), both in
  * `tests/helpers/liveServiceTransport.ts`; anything else is rethrown, and every `expect` runs after the try/catch.
  * An empty list is a valid answer and is reported, not failed.
@@ -17,6 +17,7 @@ import {
   isDirectAxiosTransportFailure,
   isEnvironmentAgencyFloodTransportFailure
 } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import { parseEaFloods, inForceFloods, type EaFloodList } from '../../src/utils/eaFloodWarnings.js';
 
@@ -32,28 +33,26 @@ function summarise(list: EaFloodList): string {
 
 describe('Live Environment Agency flood warnings', () => {
   for (const [name, lat, lon] of POINTS) {
-    it(`getFloodWarnings resolves to a list at ${name}`, async () => {
+    it(`getFloodWarnings resolves to a list at ${name}`, async (ctx) => {
       const service = new EnvironmentAgencyService();
-      let list: EaFloodList | undefined;
+      let list: EaFloodList;
       try {
         list = await service.getFloodWarnings(lat, lon);
       } catch (err) {
         if (!isEnvironmentAgencyFloodTransportFailure(err)) throw err;
-        console.log(`Live EA floods ${name}: skipped, transport failure (${(err as Error).message})`);
+        skipUnverified(ctx, `EA flood warnings ${name}: transport failure (${(err as Error).message})`);
       }
-      if (list !== undefined) {
-        console.log(`Live EA floods ${name}: ${summarise(list)}`);
-        expect(Array.isArray(list.items)).toBe(true);
-        expect(list.unreadable).toBe(0);
-        for (const item of list.items) {
-          expect([1, 2, 3, 4]).toContain(item.level);
-        }
+      console.log(`Live EA floods ${name}: ${summarise(list)}`);
+      expect(Array.isArray(list.items)).toBe(true);
+      expect(list.unreadable).toBe(0);
+      for (const item of list.items) {
+        expect([1, 2, 3, 4]).toContain(item.level);
       }
     }, 60_000);
   }
 
-  it('national shape sample: the whole /id/floods list parses, unreadable 0, every level 1-4', async () => {
-    let list: EaFloodList | undefined;
+  it('national shape sample: the whole /id/floods list parses, unreadable 0, every level 1-4', async (ctx) => {
+    let list: EaFloodList;
     try {
       const response = await axios.get('https://environment.data.gov.uk/flood-monitoring/id/floods', {
         timeout: 30_000,
@@ -63,17 +62,13 @@ describe('Live Environment Agency flood warnings', () => {
       list = parseEaFloods(response.data);
     } catch (err) {
       if (!isDirectAxiosTransportFailure(err)) throw err;
-      const e = err as { response?: { status?: number }; code?: string; message?: string };
-      console.log(
-        `Live EA floods national: skipped, transport failure (${e.response?.status ?? e.code ?? 'no code'}): ${e.message ?? ''}`
-      );
+      const e = err as { response?: { status?: number }; code?: string };
+      skipUnverified(ctx, `EA flood warnings national: transport failure (${e.response?.status ?? e.code ?? 'no code'})`);
     }
-    if (list !== undefined) {
-      console.log(`Live EA floods national shape sample: ${summarise(list)}`);
-      expect(list.unreadable).toBe(0);
-      for (const item of list.items) {
-        expect([1, 2, 3, 4]).toContain(item.level);
-      }
+    console.log(`Live EA floods national shape sample: ${summarise(list)}`);
+    expect(list.unreadable).toBe(0);
+    for (const item of list.items) {
+      expect([1, 2, 3, 4]).toContain(item.level);
     }
   }, 60_000);
 });

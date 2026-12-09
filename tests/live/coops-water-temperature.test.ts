@@ -9,7 +9,7 @@
  * `src/utils/coopsWaterTemp.ts`. A reading that no candidate station yields means the datagetter
  * body or the flag/range/age rules drifted.
  *
- * G9: skip (log and pass) only on the service's fixed transport strings; rethrow everything else;
+ * G9: skip (reported skipped, with the reason as its note) only on the service's fixed transport strings; rethrow everything else;
  * every expect sits after the try/catch. Each candidate is tried on its own: a transport failure is
  * recorded (`id:transport`) and the next candidate runs; the reading test skips only when the index
  * or every candidate failed in transport. G187: a typed `no-data`, an empty `data` array or a `null`
@@ -17,6 +17,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { CoopsService, type WaterTempDataOutcome } from '../../src/services/coops.js';
 import {
   nearestWaterTempStation,
@@ -43,39 +44,32 @@ function isCoopsTransportFailure(err: unknown): boolean {
 }
 
 describe('CO-OPS water temperature (live)', () => {
-  it('the sensor-filtered index carries active and inactive rows', async () => {
-    let index: WaterTempStationIndex | undefined;
-    let skipped: string | undefined;
+  it('the sensor-filtered index carries active and inactive rows', async (ctx) => {
+    let index: WaterTempStationIndex;
 
     try {
       index = await new CoopsService().getWaterTempStations();
     } catch (err) {
       if (!isCoopsTransportFailure(err)) throw err;
-      skipped = (err as Error).message;
+      skipUnverified(ctx, `CO-OPS water-temperature index: transport failure (${(err as Error).message})`);
     }
 
-    if (skipped !== undefined) {
-      console.log(`CO-OPS water-temperature index skipped (transport): ${skipped}`);
-    }
-    if (index !== undefined) {
-      const active = index.stations.filter((s) => s.waterTempSensor === 'active').length;
-      const none = index.stations.filter((s) => s.waterTempSensor === 'none').length;
-      const unknown = index.stations.filter((s) => s.waterTempSensor === 'unknown').length;
-      console.log(
-        `CO-OPS water-temperature index: ${index.stations.length} rows, ${active} active, ${none} none, ${unknown} unknown`
-      );
-      expect(isIncompleteIndex(index)).toBe(false);
-      expect(index.stations.length).toBeGreaterThanOrEqual(100);
-      expect(active).toBeGreaterThanOrEqual(100);
-      expect(none).toBeGreaterThanOrEqual(1);
-    }
+    const active = index.stations.filter((s) => s.waterTempSensor === 'active').length;
+    const none = index.stations.filter((s) => s.waterTempSensor === 'none').length;
+    const unknown = index.stations.filter((s) => s.waterTempSensor === 'unknown').length;
+    console.log(
+      `CO-OPS water-temperature index: ${index.stations.length} rows, ${active} active, ${none} none, ${unknown} unknown`
+    );
+    expect(isIncompleteIndex(index)).toBe(false);
+    expect(index.stations.length).toBeGreaterThanOrEqual(100);
+    expect(active).toBeGreaterThanOrEqual(100);
+    expect(none).toBeGreaterThanOrEqual(1);
   });
 
-  it('a candidate station yields an unflagged, fresh reading', async () => {
+  it('a candidate station yields an unflagged, fresh reading', async (ctx) => {
     const service = new CoopsService();
     const tried: string[] = [];
     let selected: WaterTempReading | undefined;
-    let indexSkipped: string | undefined;
     let candidates: string[] = [];
 
     try {
@@ -95,7 +89,8 @@ describe('CO-OPS water temperature (live)', () => {
       candidates = candidates.slice(0, MAX_CANDIDATES);
     } catch (err) {
       if (!isCoopsTransportFailure(err)) throw err;
-      indexSkipped = (err as Error).message;
+      // The index leg is the dependent one: no candidate can be chosen without it.
+      skipUnverified(ctx, `CO-OPS water-temperature index: transport failure (${(err as Error).message})`);
     }
 
     // Each candidate on its own: a transport failure is recorded and the next candidate runs; any
@@ -131,19 +126,14 @@ describe('CO-OPS water temperature (live)', () => {
 
     const triedText = tried.join(', ') || '(none)';
     const allTransport = candidates.length > 0 && transportFailures === candidates.length;
-    if (indexSkipped !== undefined) {
-      console.log(`CO-OPS water-temperature reading skipped (index transport): ${indexSkipped}`);
-    } else if (allTransport) {
-      console.log(`CO-OPS water-temperature reading skipped (every candidate a transport failure): tried ${triedText}`);
-    } else {
-      console.log(`CO-OPS water-temperature candidates tried: ${triedText}`);
-      expect(selected, `no candidate yielded a usable reading; tried: ${triedText}`).toBeDefined();
+    if (allTransport) {
+      skipUnverified(ctx, `CO-OPS water temperature: every candidate a transport failure (${triedText})`);
     }
-    if (selected !== undefined) {
-      console.log(`CO-OPS water temperature: ${selected.celsius} C at ${new Date(selected.timeMs).toISOString()}`);
-      expect(Number.isFinite(selected.celsius)).toBe(true);
-      expect(selected.flags).toBeDefined();
-      expect((selected.flags as string).split(',').every((f) => f.trim() === '0')).toBe(true);
-    }
+    console.log(`CO-OPS water-temperature candidates tried: ${triedText}`);
+    expect(selected, `no candidate yielded a usable reading; tried: ${triedText}`).toBeDefined();
+    console.log(`CO-OPS water temperature: ${selected!.celsius} C at ${new Date(selected!.timeMs).toISOString()}`);
+    expect(Number.isFinite(selected!.celsius)).toBe(true);
+    expect(selected!.flags).toBeDefined();
+    expect((selected!.flags as string).split(',').every((f) => f.trim() === '0')).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isSpcTransportFailure } from '../helpers/liveServiceTransport.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 import { SpcService } from '../../src/services/spc.js';
 import { selectNearbyReports } from '../../src/utils/stormReports.js';
 
@@ -12,14 +13,13 @@ import { selectNearbyReports } from '../../src/utils/stormReports.js';
 describe('Live SPC storm reports', () => {
   const spc = new SpcService();
 
-  it('parses the real 2025-04-02 file and lists the Nevada, MO tornado', async () => {
+  it('parses the real 2025-04-02 file and lists the Nevada, MO tornado', async (ctx) => {
     let result;
     try {
       result = await spc.getStormReports('2025-04-02');
     } catch (err) {
       if (!isSpcTransportFailure(err)) throw err;
-      console.warn(`Live SPC storm reports: transport failure, skipped (${(err as Error).message})`);
-      return;
+      skipUnverified(ctx, `SPC storm reports 2025-04-02: transport failure (${(err as Error).message})`);
     }
     expect(result).toBeDefined();
     expect(result.status).toBe('published');
@@ -35,14 +35,13 @@ describe('Live SPC storm reports', () => {
     );
   });
 
-  it('answers not-published for a 2010 date', async () => {
+  it('answers not-published for a 2010 date', async (ctx) => {
     let result;
     try {
       result = await spc.getStormReports('2010-06-01');
     } catch (err) {
       if (!isSpcTransportFailure(err)) throw err;
-      console.warn(`Live SPC storm reports: transport failure, skipped (${(err as Error).message})`);
-      return;
+      skipUnverified(ctx, `SPC storm reports 2010-06-01: transport failure (${(err as Error).message})`);
     }
     expect(result).toEqual({ status: 'not-published' });
     console.log('Live SPC storm reports NOT-PUBLISHED CONTROL: 2010-06-01 answered 404');
