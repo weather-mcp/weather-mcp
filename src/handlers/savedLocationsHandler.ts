@@ -755,10 +755,11 @@ export async function handleGetSavedLocation(
 
   if (location === undefined) {
     const available = Object.keys(locationStore.getAll());
+    // Stored keys are hand-editable: quoteCallerValue shows an unsafe character as a visible escape.
     throw new CallerInputError(
       `Location "${quoteCallerValue(alias)}" not found.\n\n` +
       (available.length > 0
-        ? `Available locations: ${available.join(', ')}\n\n`
+        ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}\n\n`
         : 'No saved locations yet. Use save_location to create one.\n\n') +
       `Use list_saved_locations to see all saved locations.`
     );
@@ -766,8 +767,9 @@ export async function handleGetSavedLocation(
 
   const defect = describeSavedLocationDefect(location);
   if (defect) {
+    // Stored keys are hand-editable: quoteCallerValue shows an unsafe character as a visible escape.
     throw new Error(
-      `Saved location "${alias}" cannot be shown: ${defect.field} ${defect.problem}.\n\n` +
+      `Saved location "${quoteCallerValue(alias)}" cannot be shown: ${defect.field} ${defect.problem}.\n\n` +
       (isRemoteCaller()
         ? `Remove it with remove_saved_location, or ${REMOTE_REPAIR_REMEDY}.`
         : `Remove it with remove_saved_location or repair it in ${locationStore.getStorePath()}.`)
@@ -852,10 +854,11 @@ export async function handleRemoveSavedLocation(
 
   if (!existed) {
     const available = Object.keys(locationStore.getAll());
+    // Stored keys are hand-editable: quoteCallerValue shows an unsafe character as a visible escape.
     throw new CallerInputError(
       `Location "${quoteCallerValue(alias)}" not found.\n\n` +
       (available.length > 0
-        ? `Available locations: ${available.join(', ')}`
+        ? `Available locations: ${available.map((key) => quoteCallerValue(key)).join(', ')}`
         : 'No saved locations.')
     );
   }

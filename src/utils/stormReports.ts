@@ -3,6 +3,7 @@ import { bearingDegrees, calculateDistance } from './distance.js';
 import { displayValue } from './displayBanding.js';
 import { isInUS } from './geography.js';
 import { isInWesternAleutians } from './nwsJurisdiction.js';
+import { UNSAFE_TEXT_CHAR_CLASS } from './upstreamText.js';
 import { convertDistanceFromKm } from './unitFormat.js';
 
 /**
@@ -282,13 +283,22 @@ export function stormReportTtlMs(reportDay: string, nowMs: number, finalMs: numb
 }
 
 /**
- * Collapse whitespace and control characters to single spaces, trim, and cut to
+ * Whitespace, the shared control/bidi class and the two line separators, one run at a time.
+ * No `u` flag, as at every other splice site of the class.
+ */
+const ONE_LINE_FOLD = new RegExp(
+  `[\\s${UNSAFE_TEXT_CHAR_CLASS}${String.raw`\u2028\u2029`}]+`,
+  'g',
+);
+
+/**
+ * Collapse whitespace and the shared control/bidi class to single spaces, trim, and cut to
  * `maxChars` with a trailing `…`. The text is rendered outside any code span,
  * so nothing is escaped (G116).
  */
 export function oneLine(text: string, maxChars: number): string {
   const flat = text
-    .replace(/[\s\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+    .replace(ONE_LINE_FOLD, ' ')
     .trim();
   if (flat.length <= maxChars) return flat;
   return `${flat.slice(0, Math.max(0, maxChars - 1))}…`;

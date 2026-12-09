@@ -1,3 +1,5 @@
+import { UNSAFE_TEXT_CHARS } from './upstreamText.js';
+
 /**
  * NOAA CPC ENSO discussion page: status and synopsis extraction (pure).
  *
@@ -94,9 +96,6 @@ function htmlToText(html: string): string {
     .replace(/ *\n */g, '\n');
 }
 
-// C0, DEL and C1 control characters.
-const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
-
 function escapeMarkdownPlain(text: string): string {
   return text.replace(/[\\*_`[\]<>#|]/g, '\\$&');
 }
@@ -127,7 +126,7 @@ export function parseEnsoStatus(html: string): EnsoParseResult {
   const raw = paragraphEnd === -1 ? afterSynopsis : afterSynopsis.slice(0, paragraphEnd);
   const plain = raw
     .replace(/\n/g, ' ')
-    .replace(CONTROLS, '')
+    .replace(UNSAFE_TEXT_CHARS, '')
     .replace(/ {2,}/g, ' ')
     .trim();
   if (plain.length < 1 || plain.length > ENSO_SYNOPSIS_MAX_CHARS) {
