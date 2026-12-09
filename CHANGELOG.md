@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_alerts`: a MeteoAlarm warning that a country feed lists twice is counted and shown once.** On 2026-12-09 the Danish feed listed 35 of its warnings twice. At Copenhagen the headline read `81 active warnings for Denmark` where the feed held 64, and two of the ten warnings shown at the standard detail level were copies. The answer now reads `64 active warnings for Denmark`, and the copies no longer take display slots. The `detail="summary"` counts and the alerts section of `get_weather_summary` count the same way. Two entries are copies only when they carry the same CAP sender, identifier and sent time; an entry that lacks any of the three is never merged. The merged warning lists the areas of both copies. Countries whose feed lists no copies get the same answer as before.
+
 ## [1.74.15] - 2026-12-08
 
 With `include_normals`, the climate normals section ends with a short footer: the period the normals cover, their source and, for station normals, the station used. Each of these lines ended with a single line break, so a client that renders Markdown ran them together into one line. They now show as separate lines, with the same text. Separately, when a caller stopped waiting for the climate normals table because its time ran out, the server logged an error at once, even when the table later arrived. It now logs one information line for the caller, and the error line comes only from a fetch that actually failed.
