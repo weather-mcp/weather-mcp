@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.20] - 2026-12-09
+
+`get_air_quality` reports each point on one main air quality scale: the US AQI in the United States, the European AQI elsewhere. When that scale had no value at a point, the report had no main index. The other scale's value was shown only on a secondary line, and the forecast said there was no data. The report now shows the other scale as the main index and says which scale was missing.
+
+### Fixed
+
+- **`get_air_quality`: a point with no value on its own AQI scale shows the other scale.** At a point that uses the European EAQI (Europe, Canada and the rest of the world outside the US), a missing European value left the report with no primary index: the US value showed only on the secondary line, and the forecast read `No AQI forecast data available`. The report now shows the US AQI as the primary index, with its own US category and a one-line note that the European AQI was not available, and the forecast uses the US series when the European one is empty. The scale is chosen once for the whole forecast, so a day's peak never mixes the two scales. At a US point whose US value is missing, the European block already showed; it now carries the same note and no longer repeats the European value on a second line. A point with both values reads exactly as before. A sweep of 40 points on 2026-12-09 found no missing current value; the fix is a safeguard.
+
 ## [1.74.19] - 2026-12-09
 
 A dropped connection to the Environment Agency, while checking river levels in Great Britain, was reported as an unknown error. That reads like a bug in the server rather than a network problem. It now reads as a connection failure, the same message a refused connection already gave. This release also changes the project's live test suite: a check that cannot reach its upstream now reports itself as skipped, with the reason, instead of passing.
@@ -3813,7 +3821,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.19...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.20...HEAD
+[1.74.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.19...v1.74.20
 [1.74.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.18...v1.74.19
 [1.74.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.17...v1.74.18
 [1.74.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.16...v1.74.17
