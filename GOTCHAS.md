@@ -9803,6 +9803,7 @@ found the numeric-`sent` disagreement before the run. Diff-review `codex-B1` fou
 2026-12-09, cap-copy-lifecycle-merge T1 (`20f91c66`) moved the agreeing collapse into `capActiveFilter.ts` and added
 `referenceIdentities` and `responseType` to the signature; T2 (`8792253b`) replaced national CAP's first-wins merge
 with it (ROADMAP row 279), and `polygonFetchList` skips a repeat linked polygon only for a group that will merge.
+A residual cost, accepted (plan-review `codex-R1`, deferred): copies that disagree and both stay active take two record slots, so at a point with ten or more matched warnings the extra copy can push a distinct warning into the remainder line. That warning is still counted, never lost. Revisit when a disagreeing group is seen live.
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).
