@@ -1119,7 +1119,11 @@ async function formatNOAAForecast(
   // Format the forecast for display
   let output = `# Weather Forecast (${granularity === 'hourly' ? 'Hourly' : 'Daily'})\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
-  output += `**Elevation:** ${formatElevationFromM(forecast.properties.elevation.value, prefs)}\n`;
+  // NWS may omit the elevation, send null, or send a null value: print the line only for a finite number.
+  const elevationM = forecast.properties.elevation?.value;
+  if (typeof elevationM === 'number' && Number.isFinite(elevationM)) {
+    output += `**Elevation:** ${formatElevationFromM(elevationM, prefs)}\n`;
+  }
   // Names the zone that formats `**Updated:**` and every period time, so the label cannot
   // disagree with them. Unconditional: `timezone` is always a non-empty string.
   output += `**Timezone:** ${timezone}\n`;

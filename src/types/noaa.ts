@@ -98,10 +98,8 @@ export interface ForecastProperties {
   generatedAt: string;
   updateTime?: string;
   validTimes: string;
-  elevation: {
-    unitCode: string;
-    value: number;
-  };
+  // NWS may omit the elevation, send null, or send a null value.
+  elevation?: { unitCode?: string; value?: number | null } | null;
   periods: ForecastPeriod[];
 }
 
