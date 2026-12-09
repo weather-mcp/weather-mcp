@@ -436,11 +436,11 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 
 ```
 tests/
-├── unit/          # 359 files; fast, no I/O. Fixture-based handler/service tests plus pure-module tests.
+├── unit/          # Fast, no network. Fixture-based handler/service tests plus pure-module tests.
 │                  #   Run under tests/setup/no-network.ts, which refuses every outbound socket
-├── integration/   # 14 files; offline, loopback only. Run under tests/setup/loopback-only.ts, which
+├── integration/   # Offline, loopback only. Run under tests/setup/loopback-only.ts, which
 │                  #   refuses every non-loopback connect (local servers, child processes, a fixture MQTT broker)
-└── live/          # 20 files; real upstreams. Never in `npm test`, CI or publish — run by hand with
+└── live/          # Real upstreams. Never in `npm test`, CI or publish — run by hand with
                    #   `npm run test:live` (serial, retry 1, 120 s timeout); some can flake
 ```
 
@@ -454,8 +454,8 @@ Named by subject (`<feature>-handler.test.ts`, `<util>.test.ts`, `<feature>-rout
 ### Testing Requirements
 
 - **Framework:** Vitest (configured in `package.json`)
-- **Coverage Target:** 100% on critical utilities (cache, validation, units, errors)
-- **Performance:** `npm test` takes about 20 s. Keep new unit tests I/O-free. The rule is enforced: a unit test that opens a socket fails with `EUNITNET`. A test that opens a loopback server goes in `tests/integration/`, where any other connect fails with `ENONLOOPBACK`. A test that must reach a real upstream belongs in `tests/live/`
+- **Coverage floors:** Eight files (`src/utils/cache.ts`, `validation.ts`, `units.ts`, `temperatureConversion.ts`, `unitFormat.ts`, `unitPreferences.ts`, `src/config/units.ts`, `src/errors/ApiError.ts`) each have a per-file floor at their 2026-12-09 coverage, rounded down (`vitest.config.ts` `coverage.thresholds`). `npm run test:coverage` enforces them on the Node 22 CI leg. A rise is not required
+- **Performance:** `npm test` takes about 20 s. Unit tests make no network connection and may write temp files. The rule is enforced: a unit test that opens a socket fails with `EUNITNET`. A test that opens a loopback server goes in `tests/integration/`, where any other connect fails with `ENONLOOPBACK`. A test that must reach a real upstream belongs in `tests/live/`
 - **No Flakiness:** Unit tests must be deterministic (pin percentile methods, clustering order, time zones)
 
 ### Running Tests

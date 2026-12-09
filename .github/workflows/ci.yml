@@ -42,12 +42,20 @@ jobs:
         if: matrix.node-version == 22
         run: npm run typecheck
 
-      # Offline gate: `npm test` runs the unit and integration projects.
+      # Offline gate: `npm test` (or `npm run test:coverage`) runs the unit and integration projects.
       # Unit runs under tests/setup/no-network.ts, which refuses every outbound socket.
       # Integration runs under tests/setup/loopback-only.ts. Local-server tests run,
       # but nothing reaches an upstream.
       # tests/live/ is never run in CI. Run it by hand with `npm run test:live`.
+      # Coverage rides the Node 22 leg only: the per-file floors do not depend on the
+      # Node line, and the coverage run is the same two projects plus instrumentation,
+      # about 20 s slower.
+      - name: "Test with coverage floor (offline: unit + integration)"
+        if: matrix.node-version == 22
+        run: npm run test:coverage
+
       - name: "Test (offline: unit + integration)"
+        if: matrix.node-version != 22
         run: npm test
 
       # `high` and not the default: the RF-38 moderates are an accepted exception.
