@@ -9118,7 +9118,14 @@ and this part reads that one." The very next line said the 21:00Z snapshot could
 **Evidence:** `8e1f445`, `3732f01` (2026-12-04). Extended by the diff review: an `unavailable` snapshot is a placed
 instant, so it carries the placement's own trust limit (`GAIRMET_PLACEMENT_MAX_AGE_MS`), as `failedSnapshotMs` does (`e47256f`).
 
-**Status:** active. Related: [G11].
+**Also (2026-12-10, `ab223e5e`):** a reason code is not a count, and a fixed sentence is shared by every state that
+reaches it. `incompleteReason === 'empty-pull'` is set by `answered.some(pull => pull.length === 0)`, so one, two or
+three pulls may be empty, and the same sentence renders after an `ok` answer, after `next-snapshot`, and in a cycle
+change with no current snapshot. Word such a sentence so it is true in every state the evaluator can reach for that
+reason ("at least one", "this part may be missing advisories"), never "one of" or "the current snapshot"; then test
+it in each of those states (`tests/unit/gairmet-snapshot-wording.test.ts`).
+
+**Status:** active, extended 2026-12-10. Related: [G11].
 
 ## G213 — "No request was made" read from stderr passes vacuously, because most clients log no request start
 
