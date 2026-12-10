@@ -422,7 +422,7 @@ function formatAirQuality(
   if (includeForecast && data.hourly && data.hourly.time && data.hourly.time.length > 0) {
     output += `---\n\n`;
     output += `## Air Quality Forecast\n\n`;
-    output += formatHourlyForecast(data.hourly, useUSAQI, current.time);
+    output += formatHourlyForecast(data.hourly, useUSAQI, current.time, primaryIsUs);
   }
 
   return output;
@@ -505,11 +505,15 @@ function titleCase(value: string): string {
  * series when it has a finite value from the start hour, else (EAQI points
  * only) the US series when that one has. A US point never falls back to the
  * European series.
+ *
+ * When that scale differs from the current block's (`primaryIsUs`), one italic
+ * note line directly under the heading says which part fell back.
  */
 function formatHourlyForecast(
   hourly: OpenMeteoAirQualityHourlyData,
   useUSAQI: boolean,
-  currentTime: string
+  currentTime: string,
+  primaryIsUs: boolean
 ): string {
   const times = hourly.time;
   let output = '';
@@ -522,6 +526,18 @@ function formatHourlyForecast(
   }
 
   const scaleIsUs = resolveForecastScaleIsUs(hourly, useUSAQI, startIdx);
+
+  // Built here, prepended only on the path that renders days: the early
+  // "No AQI forecast data" return below must not carry a scale note.
+  let scaleNote = '';
+  if (scaleIsUs !== primaryIsUs) {
+    if (scaleIsUs !== useUSAQI) {
+      scaleNote = `*The European AQI forecast was not available for this point; the forecast is on the US AQI.*\n\n`;
+    } else {
+      const ownScale = useUSAQI ? 'US AQI' : 'European AQI';
+      scaleNote = `*The forecast is on the ${ownScale}, this point's own scale.*\n\n`;
+    }
+  }
 
   // The series are declared (number | null)[], because past the model's real
   // horizon the API pads the arrays with nulls — which would coerce to 0
@@ -544,6 +560,8 @@ function formatHourlyForecast(
   if (lastIdx < startIdx) {
     return `*No AQI forecast data available for this location.*\n`;
   }
+
+  output += scaleNote;
 
   // Group remaining hourly indices by local calendar date
   const dayOrder: string[] = [];
