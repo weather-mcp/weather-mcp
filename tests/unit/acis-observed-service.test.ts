@@ -271,11 +271,9 @@ describe('AcisService getObservedDays reply station check', () => {
     expect(mockPost).toHaveBeenCalledTimes(2);
   });
 
+  // assertReplyStation is shared; acis-reply-station.test.ts owns the shape table. 'meta empty' stays here because that table has no such row.
   it.each([
-    ['meta missing', (): { data: unknown } => ({ data: DCA_NO_META })],
-    ['meta empty', (): { data: unknown } => withMeta({})],
-    ['sids a string', (): { data: unknown } => withMeta({ sids: '999999 2' })],
-    ['sids an object', (): { data: unknown } => withMeta({ sids: { a: '999999 2' } })]
+    ['meta empty', (): { data: unknown } => withMeta({})]
   ])('accepts when %s', async (_name, make) => {
     mockPost.mockResolvedValue(make());
     await expect(call(service)).resolves.toBeDefined();

@@ -606,11 +606,9 @@ describe('AcisService getDailyRecords reply station check', () => {
     await expect(run()).rejects.toThrow('ACIS station mismatch');
   });
 
+  // assertReplyStation is shared; acis-reply-station.test.ts owns the shape table. 'meta empty' stays here because that table has no such row.
   it.each([
-    ['meta missing', {}],
-    ['meta empty', { meta: {} }],
-    ['sids a string', { meta: { sids: '999999 2' } }],
-    ['sids an object', { meta: { sids: { a: '999999 2' } } }]
+    ['meta empty', { meta: {} }]
   ])('accepts when %s', async (_name, extra) => {
     mockPost.mockResolvedValue(reply(extra));
     await expect(run()).resolves.toBeDefined();
