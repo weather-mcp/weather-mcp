@@ -325,6 +325,10 @@ describe('the setext scan reads fences', () => {
   it('an unfenced --- under text is reported, alone and after a closed fence', () => {
     expect(setextPairs('Title\n---\n')).toEqual(['"Title" then "---"']);
     expect(setextPairs('```\nquoted\n```\n\nTitle\n---\n')).toEqual(['"Title" then "---"']);
+    for (const eol of ['\n', '\r\n', '\r']) {
+      expect(setextPairs(['```', 'quoted', '```', 'Title', '---', ''].join(eol)), JSON.stringify(eol)).toEqual(['"Title" then "---"']);
+    }
+    expect(setextPairs('```\nquoted\n````\nTitle\n---\n')).toEqual(['"Title" then "---"']);
   });
 
   it('a --- right after a closing fence is not a pair', () => {
