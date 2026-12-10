@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: the shared `textOf` test helper now has its own test.** It pins the newline between text blocks and the empty line a block with no text leaves. The helper's 53 users pass one block each, so none of them could catch a change to either rule. No tool answer changes.
+
 ## [1.74.34] - 2026-12-10
 
 The G-AIRMET part of `get_aviation_weather` could say that no snapshot was valid yet, read the next one, and then call it "the current snapshot" when a forecast pull came back empty. A forecast-cycle change with no current snapshot had the same words. The guide pages also said that every G-AIRMET answer with no current snapshot calls the feed not current, which is false when the next snapshot is near.
