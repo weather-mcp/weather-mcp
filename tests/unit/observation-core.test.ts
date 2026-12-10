@@ -93,6 +93,7 @@ describe('isUsableObservationMember', () => {
     ['an empty timestamp', { properties: { timestamp: '' } }],
     ['an unparseable timestamp', { properties: { timestamp: 'not a date' } }],
     ['a date-only timestamp', { properties: { timestamp: '2026-11-25' } }],
+    ['an ISO-shaped timestamp that does not parse', { properties: { timestamp: '2026-12-09T29:00:00Z' } }],
     ['an offset-free wall clock', { properties: { timestamp: '2026-11-25T17:00:00' } }],
   ])('is false for %s', (_label, entry) => {
     expect(isUsableObservationMember(entry)).toBe(false);

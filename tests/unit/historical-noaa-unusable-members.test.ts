@@ -93,4 +93,31 @@ describe('NOAA historical output with unusable observation members', () => {
     expect(tz).toBeLessThan(note);
     expect(note).toBeLessThan(heading);
   });
+
+  it('drops an ISO-shaped timestamp that does not parse, with no Invalid Date', async () => {
+    const { text } = await run([GOOD_A, noaaFeature('2026-12-09T29:00:00Z'), GOOD_B]);
+    expect(text).toContain('**Number of observations:** 2');
+    expect(text).toContain("*1 observation in NOAA's answer could not be read and is not shown.*");
+    expect(headings(text)).toBe(2);
+    expect(text).not.toContain('Invalid Date');
+  });
+
+  const zoneTime = (iso: string): string =>
+    new Date(iso).toLocaleString(undefined, { timeZone: 'America/Los_Angeles' });
+
+  it('names the newest usable member in the stale note on a partial list', async () => {
+    const first = '2025-11-07T20:00:00Z';
+    const newest = '2025-11-08T20:30:00+00:00';
+    const { text } = await run([null, noaaFeature(first), noaaFeature(newest)]);
+    expect(text).toContain(
+      `*Observations end ${zoneTime(newest)}; the reporting station may have gone offline.*`
+    );
+    expect(text).not.toContain(`*Observations end ${zoneTime(first)};`);
+  });
+
+  it('omits the stale note on a partial list whose newest usable member is recent', async () => {
+    const { text } = await run([null, noaaFeature('2025-11-07T20:00:00Z'), noaaFeature('2025-11-09T11:30:00Z')]);
+    expect(text).toContain('**Number of observations:** 2');
+    expect(text).not.toContain('the reporting station may have gone offline');
+  });
 });

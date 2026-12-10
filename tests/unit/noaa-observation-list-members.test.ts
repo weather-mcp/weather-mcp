@@ -56,7 +56,8 @@ describe('NOAAService.getObservations list members', () => {
       ['an empty member', [{}]],
       ['properties: null', [{ properties: null }]],
       ['an unparseable timestamp', [{ properties: { timestamp: 'x' } }]],
-      ['a numeric timestamp', [{ properties: { timestamp: 5 } }]]
+      ['a numeric timestamp', [{ properties: { timestamp: 5 } }]],
+      ['an ISO-shaped timestamp that does not parse', [{ properties: { timestamp: '2026-12-09T29:00:00Z' } }]]
     ])('returns a list with %s unchanged, does not cache it, and warns', async (_label, features) => {
       const { service, setSpy, requestSpy, warnSpy } = setup();
       const body = { features };
