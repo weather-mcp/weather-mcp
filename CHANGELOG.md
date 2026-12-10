@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.38] - 2026-12-10
+
+No tool answer changes in this release. The test that checks how alert titles render would have failed on a correct answer if an agency's own text held a line of dashes, because it read quoted text as page structure.
+
+### Changed
+
+- **Internal: the alert title-rule test no longer reads a `---` line inside quoted agency text as a heading.** It also fails now on a code block that never closes. It shares one fence reader with the alert text containment test. No change to the published server code.
+
 ## [1.74.37] - 2026-12-10
 
 No tool answer changes in this release. The aviation and ACIS service tests ran the same checks of the same shared code once per method, so 79 rows repeated what another row already checked.
@@ -3962,7 +3970,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.37...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.38...HEAD
+[1.74.38]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.37...v1.74.38
 [1.74.37]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.36...v1.74.37
 [1.74.36]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...v1.74.36
 [1.74.35]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...v1.74.35

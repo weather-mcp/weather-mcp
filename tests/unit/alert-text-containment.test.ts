@@ -58,6 +58,7 @@ import type { NationalCapWarning } from '../../src/types/cap.js';
 import type { GeoMetAlertFeature } from '../../src/types/geomet.js';
 import type { GoogleWeatherAlert } from '../../src/types/googleWeather.js';
 import type { JmaWarningDocument, JmaWarningKind } from '../../src/types/jma.js';
+import { walkMarkdown, type Walk } from '../helpers/markdownFences.js';
 
 // ---------------------------------------------------------------------------
 // The adversarial fixture set (design contract 1)
@@ -181,72 +182,6 @@ function googleEvent(value: string): string {
 /** What `fenceRawText` puts between the fence lines: the text, plus a line end if it has none. */
 function fenceBody(value: string): string {
   return value.endsWith('\n') ? value : `${value}\n`;
-}
-
-// ---------------------------------------------------------------------------
-// The CommonMark-fence-aware line walker (design contract 1)
-// ---------------------------------------------------------------------------
-
-interface Fence {
-  /** The exact text between the opening and the closing fence lines. */
-  body: string;
-  /** The line before the opening fence. */
-  prevLine: string | undefined;
-  /** The line after the closing fence. */
-  nextLine: string | undefined;
-}
-
-interface Walk {
-  outside: string[];
-  fences: Fence[];
-  unclosed: boolean;
-}
-
-/**
- * Split on every CommonMark line ending and track fence state. A fence opens on a line of
- * at least three backticks (at most three spaces of indent, no backtick in the info
- * string) and closes on a backtick-only line at least as long.
- */
-function walkMarkdown(text: string): Walk {
-  const lines: Array<{ text: string; start: number; end: number }> = [];
-  const lineRe = /([^\r\n]*)(\r\n|\r|\n|$)/g;
-  for (let match = lineRe.exec(text); match !== null && match[0].length > 0; match = lineRe.exec(text)) {
-    lines.push({ text: match[1], start: match.index, end: match.index + match[0].length });
-  }
-
-  const outside: string[] = [];
-  const fences: Fence[] = [];
-  let unclosed = false;
-  let i = 0;
-  while (i < lines.length) {
-    const open = /^ {0,3}(`{3,})[^`]*$/.exec(lines[i].text);
-    if (!open) {
-      outside.push(lines[i].text);
-      i += 1;
-      continue;
-    }
-    const width = open[1].length;
-    let j = i + 1;
-    while (j < lines.length) {
-      const close = /^ {0,3}(`{3,})[ \t]*$/.exec(lines[j].text);
-      if (close && close[1].length >= width) {
-        break;
-      }
-      j += 1;
-    }
-    if (j >= lines.length) {
-      unclosed = true;
-      fences.push({ body: text.slice(lines[i].end), prevLine: lines[i - 1]?.text, nextLine: undefined });
-      break;
-    }
-    fences.push({
-      body: text.slice(lines[i].end, lines[j].start),
-      prevLine: lines[i - 1]?.text,
-      nextLine: lines[j + 1]?.text
-    });
-    i = j + 1;
-  }
-  return { outside, fences, unclosed };
 }
 
 type Prefix = string | RegExp;
