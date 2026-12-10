@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: the test suite shares one helper for reading a tool result's text.** 53 test files used their own copy; they now import `tests/helpers/toolResult.ts`. Files with a different body keep their copy. No change to the published server code.
+
 ## [1.74.28] - 2026-12-09
 
 An internal release with no change to any message the server writes. Twelve services now share one piece of code that turns a failed request into its fixed error text.
