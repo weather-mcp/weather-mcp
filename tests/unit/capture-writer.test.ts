@@ -100,6 +100,11 @@ describe('capture writer', () => {
     expect(splice(c, 'a', 'n', F)).toBe(`# T\r\n\r\n<!-- capture:a -->\nn\n${after.replace(/\n/g, '\r\n')}`);
   });
 
+  it('keeps a sound pair it was not asked to write', () => {
+    const extra = `${doc}<!-- capture:u -->\nmine\n<!-- /capture:u -->\n`;
+    expect(splice(extra, 'a', 'n', F)).toBe(extra.replace('old a', 'n'));
+  });
+
   it('replaces the stamp whole and returns a file with no stamp unchanged', () => {
     expect(spliceStamp(doc, '2026-01-02', F)).toBe(doc.replace('old stamp', STAMP));
     expect(spliceStamp('# no stamp\n', '2026-01-02', F)).toBe('# no stamp\n');
@@ -120,6 +125,10 @@ describe('capture writer', () => {
     ['unclosed', `${O}\nx\n${C}\n\`\`\`\ny\n`, 'line 4'],
     ['nested', `${O}\n<!-- capture:b -->\n<!-- /capture:b -->\n${C}\n`, '"<!-- capture:b -->" sits inside'],
     ['orphan marker', `${O}\nx\n${C}\n<!-- capture:new-block -->\n`, '"<!-- capture:new-block -->" has no partner'],
+    ['an unlisted pair closed twice', `${O}\nx\n${C}\n<!-- capture:u -->\n<!-- /capture:u -->\n<!-- /capture:u -->\n`, '"<!-- /capture:u -->" is repeated or out of order'],
+    ['an unlisted pair written twice', `${O}\nx\n${C}\n<!-- capture:u -->\n<!-- /capture:u -->\n<!-- capture:u -->\n<!-- /capture:u -->\n`, '"<!-- capture:u -->" is repeated or out of order'],
+    ['an unlisted reversed pair', `${O}\nx\n${C}\n<!-- /capture:u -->\n<!-- capture:u -->\n`, '"<!-- /capture:u -->" is repeated or out of order'],
+    ['two unlisted crossed pairs', `${O}\nx\n${C}\n<!-- capture:u -->\n<!-- capture:v -->\n<!-- /capture:u -->\n<!-- /capture:v -->\n`, '"<!-- capture:u -->" is repeated or out of order'],
   ])('splice refuses %s', (_n, c, m) => {
     expect(() => splice(c, 'a', 'n', F)).toThrow(m);
     expect(() => splice(c, 'a', 'n', F)).toThrow(F);

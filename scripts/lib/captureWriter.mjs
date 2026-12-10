@@ -95,6 +95,15 @@ function replaceBetween(content, name, replacement, file, optional) {
   if (orphan) throw new Error(`marker "${orphan.text}" has no partner in ${file}`);
   const inner = markers.find((m) => m.start > from.start && m.start < to.start);
   if (inner) throw new Error(`marker "${inner.text}" sits inside "${name}" in ${file}`);
+  // Every other pair too, listed by the caller or not: an opener, then its own closer, once per file.
+  const seen = new Set();
+  for (let i = 0; i < markers.length; i += 2) {
+    const { text } = markers[i];
+    if (text.startsWith('<!-- /') || seen.has(text) || markers[i + 1]?.text !== partnerOf(text)) {
+      throw new Error(`marker "${text}" is repeated or out of order in ${file}`);
+    }
+    seen.add(text);
+  }
   return `${content.slice(0, from.end)}\n${replacement}\n${content.slice(to.start)}`;
 }
 
