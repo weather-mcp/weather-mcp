@@ -8,7 +8,7 @@
  *
  *   A. Service contracts — drives the REAL BlitzortungService class through a
  *      fresh module re-import per test (mirrors tests/unit/mqtt-optional.test.ts),
- *      with `mqtt` replaced by a locally-defined fake client. Proves the
+ *      with `mqtt` replaced by the shared fake client (tests/helpers/fakeMqttClient.ts). Proves the
  *      per-query WeakMap association (never a shared "last failure" field —
  *      the design this whole file exists to rule out) and the
  *      connectionLossGeneration counter that classifies a mid-window broker
@@ -31,6 +31,7 @@
 import { describe, it, expect, afterEach, vi, Mock } from 'vitest';
 import { formatLightningActivityResponse } from '../../src/handlers/lightningHandler.js';
 import type { LightningActivityResponse, LightningStrike } from '../../src/types/lightning.js';
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 // ---------------------------------------------------------------------------
 // Section A helpers — local copies of the pattern in
@@ -38,56 +39,6 @@ import type { LightningActivityResponse, LightningStrike } from '../../src/types
 // absent-module / class-identity cases here — nothing in this file throws
 // MqttUnavailableError/MqttLoadFailedError).
 // ---------------------------------------------------------------------------
-
-/**
- * A configurable fake `MqttClient`.
- *   - `connect`: 'immediate' fires the 'connect' handler on a microtask
- *     (mirrors a real handshake, works under fake or real clocks); 'never'
- *     never fires it (drives the 30s connectTimeout); 'error' fires the
- *     'error' handler instead of 'connect'.
- *   - `subscribeErrors`: a queue consumed one entry per `subscribe()` call,
- *     in call order; the last entry repeats once exhausted (default: every
- *     call succeeds).
- * `emit(event, ...)` lets a test fire a handler manually after construction —
- * used for the mid-window `close` (and reconnect) contracts.
- */
-function createFakeMqttClient(
-  opts: {
-    connect?: 'immediate' | 'never' | 'error';
-    subscribeErrors?: Array<Error | null>;
-  } = {}
-) {
-  const { connect = 'immediate', subscribeErrors = [] } = opts;
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-  let subscribeCallIndex = 0;
-
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect' && connect === 'immediate') {
-        queueMicrotask(() => cb());
-      }
-      if (event === 'error' && connect === 'error') {
-        queueMicrotask(() => cb(new Error('broker error')));
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => {
-      const behavior =
-        subscribeCallIndex < subscribeErrors.length
-          ? subscribeErrors[subscribeCallIndex]
-          : subscribeErrors[subscribeErrors.length - 1] ?? null;
-      subscribeCallIndex += 1;
-      cb(behavior);
-    }),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach(h => h(...args));
-    }
-  };
-  return client;
-}
 
 /** A present `mqtt` module stub whose `connect()` returns the given fake client. */
 function createPresentMqttModule(client: ReturnType<typeof createFakeMqttClient>) {

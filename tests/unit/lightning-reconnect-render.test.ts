@@ -8,7 +8,7 @@
  *
  *   A. REAL BlitzortungService + REAL lightningHandler + REAL weatherSummaryHandler, all
  *      imported fresh under one `vi.resetModules()` so the handlers hold the fresh service
- *      singleton (G21), with `mqtt` replaced by a local fake client. Driven end to end so a
+ *      singleton (G21), with `mqtt` replaced by the shared fake client (tests/helpers/fakeMqttClient.ts). Driven end to end so a
  *      mutation in the service or in the handler's wiring reaches a render contract (G45).
  *      The constructors' intervals land on a clock that is abandoned (G21 rule 3), so no prune
  *      tick ever fires; each test body turns fake timers on again and pins the system clock.
@@ -22,32 +22,12 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { formatLightningActivityResponse } from '../../src/handlers/lightningHandler.js';
 import type { LightningActivityResponse } from '../../src/types/lightning.js';
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 const T0 = Date.parse('2026-03-01T12:00:00.000Z');
 const MINUTE = 60_000;
 const POINT = { latitude: 40.7128, longitude: -74.006 };
 const PARAMS = { ...POINT, radius: 100, timeWindow: 60 };
-
-/** A fake `MqttClient` that connects on a microtask and replays events through `emit`. */
-function createFakeMqttClient() {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach(h => h(...args));
-    }
-  };
-  return client;
-}
 
 /**
  * Fresh service and handlers from one clean registry (G21). Importing blitzortung.js first, in

@@ -22,27 +22,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { setImmediate as nodeSetImmediate } from 'node:timers/promises';
 import { calculateGeohashSubscriptions } from '../../src/utils/geohash.js';
-
-// Local copy of the fake mqtt client in tests/unit/lightning-prewarm.test.ts (`createFakeMqttClient`).
-function createFakeMqttClient() {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach((h) => h(...args));
-    }
-  };
-  return client;
-}
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 /** A present `mqtt` module stub whose `connect()` returns the given fake client. */
 function createPresentMqttModule(client: ReturnType<typeof createFakeMqttClient>) {

@@ -28,35 +28,7 @@
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
-
-// ---------------------------------------------------------------------------
-// Fake mqtt client — local copy of the pattern in tests/unit/mqtt-optional.test.ts and
-// tests/unit/lightning-feed-outage.test.ts, trimmed to what this file needs. `subscribe`
-// and `unsubscribe` invoke their callback synchronously (mirrors both source files this
-// pattern is copied from); `emit` lets a test fire a handler manually after construction —
-// used here for the mid-window `close` that puts the client into "reconnecting" state.
-// ---------------------------------------------------------------------------
-
-function createFakeMqttClient() {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach(h => h(...args));
-    }
-  };
-  return client;
-}
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 /** A present `mqtt` module stub whose `connect()` returns the given fake client. */
 function createPresentMqttModule(client: ReturnType<typeof createFakeMqttClient>) {

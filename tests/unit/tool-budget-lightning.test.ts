@@ -6,35 +6,13 @@
  * collection sleep is never longer than what is left. Only the caller's wait is bounded — the
  * shared connection keeps its own 30 s timer. Outside a tool call every wait is as before.
  *
- * The fake MQTT client is a local copy of the one in `lightning-feed-outage.test.ts` (never
- * imported from a lock file). The service and the budget module are imported fresh per test from
+ * The fake MQTT client is shared from `tests/helpers/fakeMqttClient.ts`. The service and the budget module are imported fresh per test from
  * the same module registry, so the budget the test installs is the one the service reads. Both
  * read `performance.now`, spied here, so `t` is the one clock.
  */
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-
-function createFakeMqttClient(opts: { connect?: 'immediate' | 'never' } = {}) {
-  const { connect = 'immediate' } = opts;
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect' && connect === 'immediate') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach(h => h(...args));
-    }
-  };
-  return client;
-}
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 function createPresentMqttModule(client: ReturnType<typeof createFakeMqttClient>) {
   const connect = vi.fn(() => client);

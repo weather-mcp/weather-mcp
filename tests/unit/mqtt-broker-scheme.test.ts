@@ -2,13 +2,14 @@
  * Unit tests for the broker scheme check: ssl://, tls://, wxs:// and alis://
  * are encrypted links to `mqtt`, so they must not draw the plaintext warning.
  *
- * The helpers are local copies of the ones in mqtt-broker-url-hygiene.test.ts
- * (a lock, never edited or imported). Every case `vi.doMock`s 'mqtt'; nothing
+ * The fake MQTT client is shared from tests/helpers/fakeMqttClient.ts; the other helpers are
+ * local copies of the ones in mqtt-broker-url-hygiene.test.ts (a lock, never edited or imported). Every case `vi.doMock`s 'mqtt'; nothing
  * here opens a socket. Assertions read the lines the logger wrote to
  * `console.error`, never a `logger` spy.
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 const USERINFO_MARKER = 'pw-hunter2-hyg';
 const USER_MARKER = 'u5er-hyg';
@@ -20,26 +21,6 @@ interface LogLine {
   level: string;
   message: string;
   metadata?: Record<string, unknown>;
-}
-
-function createFakeMqttClient() {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach(h => h(...args));
-    }
-  };
-  return client;
 }
 
 async function importFreshBlitzortung() {

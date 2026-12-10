@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.36] - 2026-12-10
+
+No tool answer changes in this release. Twelve lightning test files each carried their own copy of the same fake MQTT client, in six slightly different versions, so a change to the client's contract had to be made twelve times.
+
+### Changed
+
+- **Internal: the lightning tests share one fake MQTT client.** 12 test files used their own copy; they now import `tests/helpers/fakeMqttClient.ts`. `mqtt-optional.test.ts` keeps its own. No change to the published server code.
+
 ## [1.74.35] - 2026-12-10
 
 No tool answer changes in this release. The project's live check on the modelled tide times could stay green if Open-Meteo moved the meaning of its hourly time stamps by half an hour, and it skipped the first two hours of the tide list it was meant to check. A shift like that would make every printed tide window half an hour wrong.
@@ -3946,7 +3954,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.36...HEAD
+[1.74.36]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...v1.74.36
 [1.74.35]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...v1.74.35
 [1.74.34]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.33...v1.74.34
 [1.74.33]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...v1.74.33
