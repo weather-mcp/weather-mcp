@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: the lightning tests share one fake MQTT client.** 12 test files used their own copy; they now import `tests/helpers/fakeMqttClient.ts`. `mqtt-optional.test.ts` keeps its own. No change to the published server code.
+
 ## [1.74.35] - 2026-12-10
 
 No tool answer changes in this release. The project's live check on the modelled tide times could stay green if Open-Meteo moved the meaning of its hourly time stamps by half an hour, and it skipped the first two hours of the tide list it was meant to check. A shift like that would make every printed tide window half an hour wrong.
