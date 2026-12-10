@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+No tool answer changes in this release. The script that fills the `examples/` pages with real server output could have garbled a page, or cut part of it away, if an answer held certain characters. No published page was affected.
+
 ### Changed
 
 - **Internal: the script that captures the examples now writes captured text exactly as the server returned it.** A dollar sequence or a marker comment in an answer could have damaged the example file. A file with missing, repeated or misplaced markers is now reported and left unchanged, and the writer has tests. No change to the published server code.
