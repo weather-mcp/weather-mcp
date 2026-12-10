@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The G-AIRMET part of `get_aviation_weather` could say that no snapshot was valid yet, read the next one, and then call it "the current snapshot" when one forecast pull came back empty. A forecast-cycle change with no current snapshot had the same words. The guide pages also said that every G-AIRMET answer with no current snapshot calls the feed not current, which is false when the next snapshot is near.
+
+### Fixed
+
+- **The G-AIRMET part no longer says "current snapshot" when it read the next snapshot.** The empty-pull and cycle-change lines now say the part may be missing advisories, and the empty-pull line no longer claims that exactly one pull was empty. Both keep their not-an-all-clear text. The guide pages now describe the next-snapshot answer and both not-current forms as the tool writes them. (`src/handlers/aviationWeatherHandler.ts`, `docs/ERROR_HANDLING.md`, `docs/TOOLS.md`)
+
 ## [1.74.33] - 2026-12-10
 
 An internal release with no visible change to any tool answer. MET Norway is the forecast fallback, and its error handling now follows the same rules as the other keyless services.
