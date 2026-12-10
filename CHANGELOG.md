@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: the aviation and ACIS service tests no longer repeat the same check for every method.** 79 copied test rows are gone. Each check that runs through shared code now runs once in full, and each method or feed keeps at least one row of its own. No change to the published server code.
+
 ## [1.74.36] - 2026-12-10
 
 No tool answer changes in this release. Twelve lightning test files each carried their own copy of the same fake MQTT client, in six slightly different versions, so a change to the client's contract had to be made twelve times.
