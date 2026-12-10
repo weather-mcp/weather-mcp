@@ -200,11 +200,6 @@ describe('AcisService getNormalsTable reply station check', () => {
   const withMeta = (meta: unknown): { data: unknown } => ({
     data: { ...(TABLE as Record<string, unknown>), meta }
   });
-  const withoutMeta = (): { data: unknown } => {
-    const copy = { ...(TABLE as Record<string, unknown>) };
-    delete copy.meta;
-    return { data: copy };
-  };
   let service: AcisService;
 
   beforeEach(() => {
@@ -243,11 +238,9 @@ describe('AcisService getNormalsTable reply station check', () => {
     expect(mockPost).toHaveBeenCalledTimes(2);
   });
 
+  // assertReplyStation is shared; acis-reply-station.test.ts owns the shape table. 'meta empty' stays here because that table has no such row.
   it.each([
-    ['meta missing', (): { data: unknown } => withoutMeta()],
-    ['meta empty', (): { data: unknown } => withMeta({})],
-    ['sids a string', (): { data: unknown } => withMeta({ sids: '999999 2' })],
-    ['sids an object', (): { data: unknown } => withMeta({ sids: { a: '999999 2' } })]
+    ['meta empty', (): { data: unknown } => withMeta({})]
   ])('accepts when %s', async (_name, make) => {
     mockPost.mockResolvedValue(make());
     await expect(service.getNormalsTable('050848 2')).resolves.toBeDefined();
