@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: twelve services share one fixed-text request-failure mapper.** Caller-facing messages, error classes, and log event names stay the same. Opt-in diagnostic stacks reflect the shared mapper location.
+
 ## [1.74.27] - 2026-12-09
 
 At some points, `get_air_quality` showed the current reading on one air-quality scale and the forecast on another, and gave no reason. A reader could see "Fair" now and "Moderate" later on two different scales. The forecast now says why.
