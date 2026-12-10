@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.39] - 2026-12-10
+
+No tool answer changes in this release. The script that fills the `examples/` pages with real server output could have garbled a page, or cut part of it away, if an answer held certain characters. No published page was affected.
+
+### Changed
+
+- **Internal: the script that captures the examples now writes captured text exactly as the server returned it.** A dollar sequence or a marker comment in an answer could have damaged the example file. A file with missing, repeated or misplaced markers is now reported and left unchanged, and the writer has tests. No change to the published server code.
+
 ## [1.74.38] - 2026-12-10
 
 No tool answer changes in this release. The test that checks how alert titles render would have failed on a correct answer if an agency's own text held a line of dashes, because it read quoted text as page structure.
@@ -3970,7 +3978,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.38...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.39...HEAD
+[1.74.39]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.38...v1.74.39
 [1.74.38]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.37...v1.74.38
 [1.74.37]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.36...v1.74.37
 [1.74.36]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...v1.74.36
