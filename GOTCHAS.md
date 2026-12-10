@@ -9043,12 +9043,19 @@ official highs and lows, found 394 inside the window, 514 within 30 minutes and 
 minutes (Honolulu). Where the model tracks the tide (La Jolla, Port San Luis, Atlantic City) the
 official time falls a median 31-34 minutes after the matched raw extremum's stamp. The Hawaiian
 spread is the model's own timing error, which no window shape absorbs, so the section states it.
-A residual: both live guards compute the window bounds themselves rather than through `extremumLine`,
-so a change to the printed bounds alone leaves them green; the unit pins in
-`tests/unit/modelled-tide.test.ts` lock the rendered windows (plan-review codex-R2, deferred).
+**Amended 2026-12-10 (tide-guard-sensitivity, `cd7e8416`..`533cc312`):** the residual above is closed.
+The render and both live guards read the window through `tideWindowBounds`, and the guards live as pure
+functions in `tests/helpers/modelledTideGuard.ts`, proven offline. Two lessons for any guard on this
+feed. First, measure the stamp's meaning on the parabolic vertex, not the stamp: hourly stamps put
+official minus stamp anywhere in a 60-minute band, so a median of the 8 events one live run sees has
+about an 8-minute standard error, while official minus vertex at La Jolla stayed within 16-38 minutes
+on both measured days (median 30-31). Second, select what the section shows with the section's own
+rule and clock: the listing filter, the small-range branch and `now` captured before the fetch. An
+edge margin on official events skips the first hours the section lists, and an equal-height plateau
+at the series edge is not reported, so the compared span starts past it.
 
 **Evidence:** `.devdocs/archive/completed/plan-marine-modelled-tide-sst.md` (Measurements);
-`tests/live/marine-modelled-tide.test.ts` (`268c935`; split `bbec6926`, 2026-12-09); `.devdocs/archive/completed/plan-modelled-tide-window-honesty.md`. Related: [G72], [G206].
+`tests/live/marine-modelled-tide.test.ts` (`268c935`; split `bbec6926`, 2026-12-09); `.devdocs/archive/completed/plan-modelled-tide-window-honesty.md`; `.devdocs/archive/completed/plan-tide-guard-sensitivity.md`. Related: [G72], [G206].
 
 **Status:** active.
 

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.35] - 2026-12-10
+
+No tool answer changes in this release. The project's live check on the modelled tide times could stay green if Open-Meteo moved the meaning of its hourly time stamps by half an hour, and it skipped the first two hours of the tide list it was meant to check. A shift like that would make every printed tide window half an hour wrong.
+
+### Changed
+
+- **Internal: the modelled tide live checks now see a half-hour change in what Open-Meteo's hourly time stamp means.** At La Jolla the check now also requires the median gap between the official tide and the modelled peak to stay between 15 and 45 minutes. At Honolulu it checks every window the tide list shows from now, where it used to skip the first two hours. Both read the window bounds from the same code that prints them. No tool answer changes.
+
 ## [1.74.34] - 2026-12-10
 
 The G-AIRMET part of `get_aviation_weather` could say that no snapshot was valid yet, read the next one, and then call it "the current snapshot" when a forecast pull came back empty. A forecast-cycle change with no current snapshot had the same words. The guide pages also said that every G-AIRMET answer with no current snapshot calls the feed not current, which is false when the next snapshot is near.
@@ -3938,7 +3946,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...HEAD
+[1.74.35]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...v1.74.35
 [1.74.34]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.33...v1.74.34
 [1.74.33]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...v1.74.33
 [1.74.32]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.31...v1.74.32
