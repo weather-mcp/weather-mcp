@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+No tool answer changes in this release. The project's live check on the modelled tide times could stay green if Open-Meteo moved the meaning of its hourly time stamps by half an hour, and it skipped the first two hours of the tide list it was meant to check. A shift like that would make every printed tide window half an hour wrong.
+
 ### Changed
 
 - **Internal: the modelled tide live checks now see a half-hour change in what Open-Meteo's hourly time stamp means.** At La Jolla the check now also requires the median gap between the official tide and the modelled peak to stay between 15 and 45 minutes. At Honolulu it checks every window the tide list shows from now, where it used to skip the first two hours. Both read the window bounds from the same code that prints them. No tool answer changes.
