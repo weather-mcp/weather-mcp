@@ -34,7 +34,7 @@ import { CacheConfig } from '../config/cache.js';
 import { logger } from '../utils/logger.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import {
   COOPS_DATUM_ERROR_PATTERN,
@@ -75,17 +75,6 @@ export type WaterTempDataOutcome = Exclude<WaterTempBodyOutcome, { kind: 'error'
 const COOPS_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
 const DATAGETTER_PATH = '/api/prod/datagetter';
 const STATIONS_PATH = '/mdapi/prod/webapi/stations.json';
-
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number; data?: unknown };
-  code?: string;
-  message?: string;
-}
-
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -145,33 +134,14 @@ export class CoopsService {
 
   /** Map a request failure to a fixed message. Never includes a URL, a body, a station id or axios text. */
   private toCoopsError(error: unknown): Error {
-    if (isAxiosLikeError(error)) {
-      // Checked before the `response` branch: an oversize rejection carries no `response`.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error('CO-OPS response too large');
-      }
-      if (error.response) {
-        const status = error.response.status;
-        if (status >= 300 && status < 400) {
-          return new Error('CO-OPS redirected');
-        }
-        if (status === 403) {
-          return new Error('CO-OPS throttled');
-        }
-        return new Error('CO-OPS is not available');
-      }
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error('CO-OPS request timed out');
-      }
-      if (isConnectionFailureCode(error.code)) {
-        return new Error('Unable to connect to CO-OPS');
-      }
-    }
-    return new Error('CO-OPS is not available');
+    return mapRequestFailure(error, {
+      tooLarge: 'CO-OPS response too large',
+      redirected: 'CO-OPS redirected',
+      status: (s) => (s === 403 ? 'CO-OPS throttled' : 'CO-OPS is not available'),
+      timedOut: 'CO-OPS request timed out',
+      connect: 'Unable to connect to CO-OPS',
+      unexpected: 'CO-OPS is not available',
+    });
   }
 
   private logFailure(error: unknown): void {

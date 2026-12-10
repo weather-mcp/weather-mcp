@@ -24,7 +24,7 @@ import { logger } from '../utils/logger.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import {
   CPC_OUTLOOK_LAYERS,
@@ -57,17 +57,6 @@ export interface CpcOutlookServiceConfig {
   timeout?: number;
 }
 
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
-
 export class CpcOutlookService {
   private client: AxiosInstance;
   private cache: Cache<readonly CpcOutlookLayerResult[]>;
@@ -92,31 +81,15 @@ export class CpcOutlookService {
 
   /** Map a request failure to a fixed message. Never includes a URL, a body, or axios text. */
   private toCpcOutlookError(error: unknown): Error {
-    if (isAxiosLikeError(error)) {
-      // Checked before the `response` branch: an oversize rejection carries no `response`.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error('CPC outlook response too large');
-      }
-      if (error.response) {
-        const status = error.response.status;
-        if (status >= 300 && status < 400) {
-          return new Error('CPC outlook redirected');
-        }
-        return new Error(`CPC outlook returned status ${status}`);
-      }
-      // G138: timeouts first, then the connection-failure codes.
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error('CPC outlook request timed out');
-      }
-      if (isConnectionFailureCode(error.code)) {
-        return new Error('Unable to connect to the CPC outlook service');
-      }
-    }
-    return new Error('CPC outlook request failed unexpectedly');
+    // G138: the shared mapper checks timeouts first, then the connection-failure codes.
+    return mapRequestFailure(error, {
+      tooLarge: 'CPC outlook response too large',
+      redirected: 'CPC outlook redirected',
+      status: (s) => `CPC outlook returned status ${s}`,
+      timedOut: 'CPC outlook request timed out',
+      connect: 'Unable to connect to the CPC outlook service',
+      unexpected: 'CPC outlook request failed unexpectedly',
+    });
   }
 
   /** Log, map and mark a request failure. Shared by the request catch and the spent-budget answer. */
