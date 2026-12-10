@@ -1,0 +1,96 @@
+/**
+ * NOAA historical observations: a member without a readable timestamp is skipped
+ * and disclosed, never rendered as "Invalid Date" and never thrown on. Driven
+ * through handleGetHistoricalWeather (G45).
+ */
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
+const SEATTLE_RANGE = { start_date: '2025-11-07', end_date: '2025-11-09' };
+const CLOCK = '2025-11-09T12:00:00Z';
+
+function noaaFeature(timestamp: string) {
+  return {
+    properties: {
+      timestamp,
+      temperature: { unitCode: 'wmoUnit:degC', value: 20 },
+      windSpeed: { unitCode: 'wmoUnit:km_h-1', value: 10 },
+      textDescription: 'Clear',
+    },
+  };
+}
+
+const GOOD_A = noaaFeature('2025-11-08T03:00:00Z');
+const GOOD_B = noaaFeature('2025-11-07T20:00:00Z');
+
+async function run(features: unknown[]) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(CLOCK));
+  const noaa = { getHistoricalObservations: vi.fn().mockResolvedValue({ features }) };
+  const openMeteo = { getHistoricalWeather: vi.fn(), getWeatherDescription: vi.fn() };
+  const result = await handleGetHistoricalWeather(
+    { ...SEATTLE, ...SEATTLE_RANGE },
+    noaa as unknown as NOAAService,
+    openMeteo as unknown as OpenMeteoService,
+    {} as unknown as LocationStore,
+    {} as unknown as GeocodingService
+  );
+  expect(openMeteo.getHistoricalWeather).not.toHaveBeenCalled();
+  return { result, text: result.content.map(b => b.text).join('\n') };
+}
+
+const headings = (text: string): number => text.split('\n').filter(l => l.startsWith('## ')).length;
+
+describe('NOAA historical output with unusable observation members', () => {
+  it('skips a leading null and discloses one dropped member', async () => {
+    const { text } = await run([null, GOOD_A, GOOD_B]);
+    expect(text).toContain('**Number of observations:** 2');
+    expect(text).toContain("*1 observation in NOAA's answer could not be read and is not shown.*");
+    expect(headings(text)).toBe(2);
+    expect(text).not.toContain('## Invalid Date');
+    expect(text).not.toContain('Invalid Date');
+  });
+
+  it('counts several dropped members and keeps the stale note off Invalid Date', async () => {
+    const { text } = await run([GOOD_B, { properties: {} }, { properties: { timestamp: 'x' } }]);
+    expect(text).toContain('**Number of observations:** 1');
+    expect(text).toContain("*2 observations in NOAA's answer could not be read and are not shown.*");
+    expect(headings(text)).toBe(1);
+    expect(text).not.toContain('Invalid Date');
+  });
+
+  it('answers an all-bad list as no data, identical to an empty list, with no isError', async () => {
+    const bad = await run([null, {}]);
+    const empty = await run([]);
+    expect(bad.text).toContain('No historical observations found for the specified date range (');
+    expect(bad.text).toBe(empty.text);
+    expect(bad.result).not.toHaveProperty('isError');
+  });
+
+  it('renders no disclosure for a well-formed list and keeps the header block intact', async () => {
+    const { text } = await run([GOOD_A, GOOD_B]);
+    expect(text).not.toMatch(/could not be read/);
+    expect(text).toContain(
+      '**Data source:** NOAA Real-time API\n**Timezone:** America/Los_Angeles\n\n## '
+    );
+  });
+
+  it('places the disclosure after the Timezone line and before the first heading', async () => {
+    const { text } = await run([GOOD_A, null, GOOD_B]);
+    const tz = text.indexOf('**Timezone:**');
+    const note = text.indexOf('could not be read');
+    const heading = text.indexOf('\n## ');
+    expect(tz).toBeGreaterThan(-1);
+    expect(tz).toBeLessThan(note);
+    expect(note).toBeLessThan(heading);
+  });
+});
