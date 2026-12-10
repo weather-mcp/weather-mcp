@@ -110,9 +110,15 @@ describe('G-AIRMET empty-pull and cycle-change wording', () => {
       gairmet('2026-12-05T00:00:00.000Z', 9, [], { tag: 'M09', geometryType: 'LINE' });
     const AT_LIMIT = new Date('2026-12-04T20:30:00.000Z');
     const part = renderGAirmetPart([ok([]), ok([mismatched()]), bad], 39.7392, -104.9903, AT_LIMIT);
-    expect(part).not.toContain('current snapshot');
-    expect(part).not.toContain('No G-AIRMET snapshot is valid yet');
-    expect(part).toContain(NOT_ALL_CLEAR);
+    // Exact body: the failed-hour line (hour only, no placed time at the trust limit), then
+    // coverage. The not-all-clear clause alone would also pass if the empty-pull sentence
+    // replaced the failure (diff review codex-F2).
+    expect(part).toBe(
+      [
+        'G-AIRMET forecast hour +6 could not be retrieved (boom). This is not an all-clear.',
+        GAIRMET_DOMAIN_SENTENCE
+      ].join('\n\n')
+    );
   });
 
   it('(4) cycle change with a current snapshot: the cycle-change sentence', () => {

@@ -708,9 +708,11 @@ also withheld when:
 - no G-AIRMET snapshot is valid yet and the next one is at most 3 hours away — the part says none is
   valid yet, names the next one's time and reads it (when that snapshot's own request failed, it names
   no time, and the failed-hour line names the snapshot as not retrieved). Two states have no such
-  opening: a forecast-cycle change, where the cycle-change sentence stands alone, and a failed hour
-  whose forecast cycle is 5 h 30 min old or more, where the failed-hour line gives the forecast hour
-  only;
+  opening: a forecast-cycle change, where the part lists any matches, the cycle-change sentence and
+  any failed-hour lines; and a next snapshot known only from a failed hour, with no answered advisory
+  valid at its time, when the forecast cycle is 5 h 30 min old or more, where the failed-hour line
+  gives the forecast hour only. When an answered advisory is valid at the next snapshot's time, the
+  part names that time and reads it at any cycle age;
 - otherwise, the G-AIRMET feed is not current and is not changing forecast cycles — the part says it is
   not current and names the latest snapshot's time, or says that no snapshot has a usable valid time.
 
