@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A MET Norway forecast that failed on an unreachable network or host now reads "Unable to connect to MET Norway".** Before, it read "Unknown error occurred while contacting MET Norway". Every other failure keeps its text. (`src/services/metno.ts`)
+
 ## [1.74.32] - 2026-12-10
 
 Recent US history comes from NOAA's station observations. If NOAA's list held one empty observation, the whole answer failed with a programming error; if one had no readable time, the answer showed an "Invalid Date" heading. The bad list was also cached, so the same answer came back for up to an hour. Unreadable observations are now skipped, and the answer says how many.
