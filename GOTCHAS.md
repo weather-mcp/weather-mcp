@@ -315,6 +315,8 @@ disclosed country-level path is the safe direction.
 **Evidence:** 2026-08-23 (`f1b757e`, `0918007`) — raised as a major plan-review
 finding (codex-R5).
 
+**Also (2026-12-10, `7c363d00`):** a *dedupe* loses members the same way a cap does. `normalizeIndexEntries` kept the first of two index entries sharing one identifier and skipped the second uncounted, though the second named a different document; an expired first document then read as an all-clear. A discarded member that carries something the kept one does not (here a different link) is counted in the unavailable count; only a true duplicate (same link) is dropped silently.
+
 **Also (2026-11-29, `610c66f`):** a row cap must not *return early* while the parser still has an envelope to check. `parseStormReportCsv` returned at row 5,001, before its three-section check, so an over-cap body missing a section was accepted as "trimmed" and cached. Flag the overflow, keep scanning the structure, decide at the end.
 
 **Status:** active. Note the companion trap: a pure zero-I/O util *detects* the

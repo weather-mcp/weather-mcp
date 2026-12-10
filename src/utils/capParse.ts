@@ -639,13 +639,19 @@ function parseCheckedMembers(
 
 /**
  * Drop and count any index entry lacking a non-empty trimmed `identifier` or
- * `documentUrl`; dedupe duplicate identifiers, first wins. Only validated
- * values may become cache keys downstream.
+ * `documentUrl`. A repeated identifier keeps the first entry. A repeat that
+ * names a **different** link (trimmed, compared with the first-seen link for
+ * that identifier) is counted in `dropped`: its document is never read, so it
+ * is not an all-clear (G8). A repeat that names the same link is a silent
+ * dedupe, because nothing is lost. `published` and `author` are not compared.
+ * SACHET (IN) uses one link for every version of a thread, so a repeated
+ * thread is not counted. Only validated values may become cache keys
+ * downstream.
  */
 export function normalizeIndexEntries(
   entries: CapIndexEntry[]
 ): { entries: NormalizedCapIndexEntry[]; dropped: number } {
-  const seen = new Set<string>();
+  const firstLink = new Map<string, string>();
   const result: NormalizedCapIndexEntry[] = [];
   let dropped = 0;
 
@@ -656,10 +662,14 @@ export function normalizeIndexEntries(
       dropped += 1;
       continue;
     }
-    if (seen.has(identifier)) {
+    const kept = firstLink.get(identifier);
+    if (kept !== undefined) {
+      if (kept !== documentUrl) {
+        dropped += 1;
+      }
       continue;
     }
-    seen.add(identifier);
+    firstLink.set(identifier, documentUrl);
     result.push({
       identifier,
       documentUrl,

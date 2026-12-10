@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.31] - 2026-12-10
+
+A national alert feed could list one alert identifier twice, each time with a different document link. The server read only the first link. If that first document had expired, the place could read as having no alerts while the second document was live and never read. The second link is now counted as an alert that could not be loaded, so the answer says it is not an all-clear.
+
+### Fixed
+
+- **A national alert feed that lists one alert twice with two different links now counts the second as an alert that could not be loaded.** This applies to the national CAP feeds of India, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia, New Zealand and the Philippines. Before, the second entry was skipped without a trace. If the first link was an expired alert, the point could then read as an all-clear. A repeat with the same link is still a plain duplicate and is not counted. No live feed has repeated an identifier this way (checked 2026-12-10), so this change is defensive. (`src/utils/capParse.ts`)
+
 ## [1.74.30] - 2026-12-09
 
 NOAA's ENSO discussion page can carry an invisible byte-order mark in two forms: as the raw character or as an HTML entity. The seasonal forecast removed the entity but showed the raw character as a stray space, so one character rendered two ways. Both forms are now removed.
@@ -3906,7 +3914,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.30...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.31...HEAD
+[1.74.31]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.30...v1.74.31
 [1.74.30]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.29...v1.74.30
 [1.74.29]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.28...v1.74.29
 [1.74.28]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.27...v1.74.28
