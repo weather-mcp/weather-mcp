@@ -8608,15 +8608,15 @@ keep only the target block's lines, and restore everything else, the file stamp 
 file's date still describes the restored blocks.
 
 **Why:** the filter selects the file, not the block. Every block in it is re-captured live, and
-`spliceStamp` (`scripts/capture-examples.mjs:354`, applied unconditionally at `:515`) rewrites the
-file-level capture stamp.
+`spliceStamp` (`scripts/lib/captureWriter.mjs`), applied unconditionally in `main()` of
+`scripts/capture-examples.mjs`, rewrites the file-level capture stamp.
 
 **Evidence:** 2026-11-30, degree-days T4 (`09a659d`): `npm run examples -- historical-climate`
 re-captured the live `chicago-normals` block (today's observation, normals source and records all
 moved) as well as the target Berlin 1945 block. First recorded under the retired G86 by mistake
 (`5c32a81`); moved here.
 
-**Verify:** `grep -n 'spliceStamp' scripts/capture-examples.mjs` still shows the unconditional call.
+**Verify:** `grep -n 'content = spliceStamp' scripts/capture-examples.mjs` still shows the unconditional call.
 
 **Exception — a new block inside an old capture.** When the change *adds* dated lines to a block
 (a forecast list, tide windows), keeping only the new lines puts this week's dates inside a capture
