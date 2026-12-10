@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.33] - 2026-12-10
+
 An internal release with no visible change to any tool answer. MET Norway is the forecast fallback, and its error handling now follows the same rules as the other keyless services.
 
 ### Changed
@@ -3928,7 +3930,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.33...HEAD
+[1.74.33]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...v1.74.33
 [1.74.32]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.31...v1.74.32
 [1.74.31]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.30...v1.74.31
 [1.74.30]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.29...v1.74.30
