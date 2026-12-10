@@ -292,7 +292,13 @@ TTL. Export the classifier's structural half (no clock) and run it before `cache
 read time (2026-12-07, eccc-aqhi `ab39347c`, diff-review codex B1: `assertAqhiObservationBody` /
 `assertAqhiForecastBody` in `src/utils/ecccAqhi.ts`).
 
-**Status:** active, extended 2026-11-10, 2026-12-06 and 2026-12-07.
+**Also (2026-12-10, `6e0fa39f`):** the depth is every member, and the write check and the reader share one predicate.
+Tightening a write check moves what "well-formed" means for existing tests: a lock fixture written to the old envelope rule
+(members with no `timestamp`) is now refused, so the lock needs a fixture-value edit, named as F12 in the plan, not a
+changed assertion. Grep the lock files' fixtures against the new predicate before claiming "locks pass unedited"
+(`isUsableObservationMember`, `src/utils/observationCore.ts`; `noaa-observation-list-envelope.test.ts`).
+
+**Status:** active, extended 2026-11-10, 2026-12-06, 2026-12-07 and 2026-12-10.
 
 ---
 

@@ -30,6 +30,7 @@ import { markNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { isUsableObservationMember } from '../utils/observationCore.js';
 import { backoffFitsToolBudget, markSkippedBackoff } from '../utils/toolBudget.js';
 import {
   RateLimitError,
@@ -759,14 +760,26 @@ export class NOAAService {
       const ttl = isRecentList
         ? CacheConfig.ttl.currentConditions
         : (endTime ? getHistoricalDataTTL(endTime) : CacheConfig.ttl.recentHistorical);
-      // A body with no features array is not an answer: hold nothing, so the next call asks again
-      if (Array.isArray((result as { features?: unknown } | null | undefined)?.features)) {
-        this.cache.set(cacheKey, result, ttl);
-      } else {
+      // A list is cached only when every member is one the reader can read (G7). A body with no
+      // features array is not an answer, and a list with an unusable member would fail its reader
+      // for the whole TTL: hold nothing, so the next call asks again
+      const features = (result as { features?: unknown } | null | undefined)?.features;
+      if (!Array.isArray(features)) {
         logger.warn('NOAA observation list has no features array; not cached', {
           service: 'NOAA',
           ranged: !isRecentList
         });
+      } else {
+        const unusable = (features as unknown[]).filter((member) => !isUsableObservationMember(member)).length;
+        if (unusable > 0) {
+          logger.warn('NOAA observation list has unusable members; not cached', {
+            service: 'NOAA',
+            ranged: !isRecentList,
+            unusable
+          });
+        } else {
+          this.cache.set(cacheKey, result, ttl);
+        }
       }
       return result;
     }

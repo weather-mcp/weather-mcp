@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.32] - 2026-12-10
+
+Recent US history comes from NOAA's station observations. If NOAA's list held one empty observation, the whole answer failed with a programming error; if one had no readable time, the answer showed an "Invalid Date" heading. The bad list was also cached, so the same answer came back for up to an hour. Unreadable observations are now skipped, and the answer says how many.
+
+### Fixed
+
+- **A NOAA historical observation that cannot be read no longer breaks the `get_historical_weather` answer.** An empty observation, or one with no readable time, is now skipped. The observation count covers the readable ones, and one line says how many could not be read. When no observation can be read, the answer is the usual "No historical observations found" text, not an error. A list with such an observation is not cached, so the next call asks NOAA again. No such observation has been seen live, so this change is defensive. (`src/utils/observationCore.ts`, `src/services/noaa.ts`, `src/handlers/historicalWeatherHandler.ts`)
+
 ## [1.74.31] - 2026-12-10
 
 A national alert feed could list one alert identifier twice, each time with a different document link. The server read only the first link. If that first document had expired, the place could read as having no alerts while the second document was live and never read. The second link is now counted as an alert that could not be loaded, so the answer says it is not an all-clear.
@@ -3914,7 +3922,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.31...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...HEAD
+[1.74.32]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.31...v1.74.32
 [1.74.31]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.30...v1.74.31
 [1.74.30]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.29...v1.74.30
 [1.74.29]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.28...v1.74.29

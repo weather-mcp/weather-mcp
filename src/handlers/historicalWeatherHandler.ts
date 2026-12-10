@@ -28,6 +28,7 @@ import { resolveObservedDaysSection } from './observedDaysSection.js';
 import { formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { isUsableObservationMember } from '../utils/observationCore.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import type { TemperatureUnit } from '../config/units.js';
 import {
@@ -364,15 +365,25 @@ export async function handleGetHistoricalWeather(
         limit
       );
 
+      const noObservationsResult = () => prependLocationLine({
+        content: [
+          {
+            type: 'text' as const,
+            text: `No historical observations found for the specified date range (${start_date} to ${end_date}).\n\nThis may occur because:\n- The dates are outside the station's available data range\n- There are gaps in the observation records for this location\n- The weather station near this location may not have archived data for these dates\n\nNote: Historical weather data availability varies by location and weather station. Some stations have limited historical records.`
+          }
+        ]
+      }, resolved);
+
       if (!observations.features || observations.features.length === 0) {
-        return prependLocationLine({
-          content: [
-            {
-              type: 'text',
-              text: `No historical observations found for the specified date range (${start_date} to ${end_date}).\n\nThis may occur because:\n- The dates are outside the station's available data range\n- There are gaps in the observation records for this location\n- The weather station near this location may not have archived data for these dates\n\nNote: Historical weather data availability varies by location and weather station. Some stations have limited historical records.`
-            }
-          ]
-        }, resolved);
+        return noObservationsResult();
+      }
+
+      // A member without a readable timestamp cannot be shown or dated. Skip it
+      // and say how many were skipped; an all-bad list is no data, not an error.
+      const usable = observations.features.filter(isUsableObservationMember);
+      const dropped = observations.features.length - usable.length;
+      if (usable.length === 0) {
+        return noObservationsResult();
       }
 
       // NOAA timestamps are instants: print them in the location's zone, in today's
@@ -382,11 +393,16 @@ export async function handleGetHistoricalWeather(
       // Format the observations
       let output = `# Historical Weather Observations\n\n`;
       output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
-      output += `**Number of observations:** ${observations.features.length}\n`;
+      output += `**Number of observations:** ${usable.length}\n`;
       output += `**Data source:** NOAA Real-time API\n`;
       output += `**Timezone:** ${timeZone}\n\n`;
+      if (dropped > 0) {
+        output += dropped === 1
+          ? `*1 observation in NOAA's answer could not be read and is not shown.*\n\n`
+          : `*${dropped} observations in NOAA's answer could not be read and are not shown.*\n\n`;
+      }
 
-      for (const obs of observations.features) {
+      for (const obs of usable) {
         const props = obs.properties;
         output += `## ${new Date(props.timestamp).toLocaleString(undefined, { timeZone })}\n`;
 
@@ -409,8 +425,8 @@ export async function handleGetHistoricalWeather(
       // updating mid-window — the observations simply stop. Find the newest
       // timestamp across ALL features (the API does not guarantee sort order)
       // and flag a gap against the requested (already-now-capped) end time.
-      let newestTimestamp = new Date(observations.features[0].properties.timestamp);
-      for (const obs of observations.features) {
+      let newestTimestamp = new Date(usable[0].properties.timestamp);
+      for (const obs of usable) {
         const obsTime = new Date(obs.properties.timestamp);
         if (obsTime.getTime() > newestTimestamp.getTime()) {
           newestTimestamp = obsTime;
