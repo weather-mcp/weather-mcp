@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.35] - 2026-12-10
+
 No tool answer changes in this release. The project's live check on the modelled tide times could stay green if Open-Meteo moved the meaning of its hourly time stamps by half an hour, and it skipped the first two hours of the tide list it was meant to check. A shift like that would make every printed tide window half an hour wrong.
 
 ### Changed
@@ -3944,7 +3946,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...HEAD
+[1.74.35]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...v1.74.35
 [1.74.34]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.33...v1.74.34
 [1.74.33]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...v1.74.33
 [1.74.32]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.31...v1.74.32
