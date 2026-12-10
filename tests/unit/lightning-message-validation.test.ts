@@ -6,33 +6,13 @@
  * Reject rows ported from weather-mcp/weather-mcp#132 by MagicCactus42, as contracts; the PR's
  * per-message warn is replaced by the bounded one, so its warn assertions are not ported.
  *
- * The seam helpers are local copies of the ones in `lightning-buffer-cap.test.ts` (never imported).
+ * The fake MQTT client is shared from `tests/helpers/fakeMqttClient.ts`; the other seam helpers are local copies of the ones in `lightning-buffer-cap.test.ts` (never imported).
  * Fake timers go on before the import (G133); time moves only by `advanceTimersByTimeAsync` (G107).
  * Every fixture `time` derives from the faked `Date.now()` (G67).
  */
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-
-function createFakeMqttClient() {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach(h => h(...args));
-    }
-  };
-  return client;
-}
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 type FakeClient = ReturnType<typeof createFakeMqttClient>;
 

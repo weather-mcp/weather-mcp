@@ -38,6 +38,7 @@ import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { calculateGeohashSubscriptions } from '../../src/utils/geohash.js';
 import type { LightningPrewarmDeps, LightningPrewarmHandle } from '../../src/server/lightningPrewarm.js';
 import type { PrewarmOutcome } from '../../src/services/blitzortung.js';
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 // ---------------------------------------------------------------------------
 // Block A: stubbed deps
@@ -376,27 +377,6 @@ describe('startLightningPrewarm — stubbed deps', () => {
 // ---------------------------------------------------------------------------
 // Block B: the real BlitzortungService, idle-prune survival
 // ---------------------------------------------------------------------------
-
-/** Local copy of the fake mqtt client pattern from tests/unit/lightning-prewarm-service.test.ts. */
-function createFakeMqttClient() {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach((h) => h(...args));
-    }
-  };
-  return client;
-}
 
 /** A present `mqtt` module stub whose `connect()` returns the given fake client. */
 function createPresentMqttModule(client: ReturnType<typeof createFakeMqttClient>) {
