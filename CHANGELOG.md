@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Recent US history comes from NOAA's station observations. If NOAA's list held one empty observation, the whole answer failed with a programming error; if one had no readable time, the answer showed an "Invalid Date" heading. The bad list was also cached, so the same answer came back for up to an hour. Unreadable observations are now skipped, and the answer says how many.
+
 ### Fixed
 
-- **A NOAA historical observation that cannot be read no longer fails the whole `get_historical_weather` answer.** Before, a NOAA observation list with an empty member or a member with no readable time stopped the call with a runtime error. The failed answer then stayed cached for up to an hour, so the error came back on every call. Such members are now skipped, the observation count covers the readable ones, and one line says how many could not be read. A list with such a member is no longer cached. No such member has been seen live, so this change is defensive. (`src/utils/observationCore.ts`, `src/services/noaa.ts`, `src/handlers/historicalWeatherHandler.ts`)
+- **A NOAA historical observation that cannot be read no longer breaks the `get_historical_weather` answer.** An empty observation, or one with no readable time, is now skipped. The observation count covers the readable ones, and one line says how many could not be read. When no observation can be read, the answer is the usual "No historical observations found" text, not an error. A list with such an observation is not cached, so the next call asks NOAA again. No such observation has been seen live, so this change is defensive. (`src/utils/observationCore.ts`, `src/services/noaa.ts`, `src/handlers/historicalWeatherHandler.ts`)
 
 ## [1.74.31] - 2026-12-10
 
