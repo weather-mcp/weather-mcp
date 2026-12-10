@@ -21,6 +21,9 @@ const OVERSIZE = 'maxContentLength size of 1000 exceeded';
 function expectMessage(error: unknown, message: string, t: FixedFailureTexts = texts): void {
   const result = mapRequestFailure(error, t);
   expect(result).toBeInstanceOf(Error);
+  // A plain Error, never a subclass, and no cause that could carry raw axios detail
+  expect(Object.getPrototypeOf(result)).toBe(Error.prototype);
+  expect(Object.hasOwn(result, 'cause')).toBe(false);
   expect(result.message).toBe(message);
 }
 
@@ -47,6 +50,11 @@ describe('mapRequestFailure', () => {
 
   it('sends a 301 to status() when the service has no redirected text', () => {
     expectMessage({ response: { status: 301 } }, 'STATUS 301', noRedirect);
+  });
+
+  it('treats 300 as redirected when the service defines it, else as a status', () => {
+    expectMessage({ response: { status: 300 } }, 'REDIRECTED');
+    expectMessage({ response: { status: 300 } }, 'STATUS 300', noRedirect);
   });
 
   it('treats 399 as redirected and 400 as a status', () => {
