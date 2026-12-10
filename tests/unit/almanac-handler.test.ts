@@ -30,6 +30,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
 import type { DailyRecords, DailyRecordSlot } from '../../src/types/acis.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Shared fixtures / fakes
@@ -41,10 +42,6 @@ const PARIS = { latitude: 48.8566, longitude: 2.3522 };
 const US_COORDS = { latitude: 38.8951, longitude: -77.0364 };
 /** London, UK — outside the US routing boxes; used for the non-US records gate. */
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 /** Count non-overlapping occurrences of a literal substring. */
 function countOccurrences(haystack: string, needle: string): number {

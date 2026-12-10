@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
 import { logger } from '../../src/utils/logger.js';
 import type { OpenMeteoAirQualityResponse } from '../../src/types/openmeteo.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 const BERLIN = { latitude: 52.52, longitude: 13.405 };
@@ -52,9 +53,6 @@ const getAirQualityMock = vi.fn();
 const openMeteoService = { getAirQuality: getAirQualityMock } as never;
 const emptyStore = { get: () => undefined, getAll: () => ({}) } as never;
 const geocodingService = {} as never;
-
-const textOf = (r: { content: Array<{ type: string; text: string }> }): string =>
-  r.content.map(b => b.text).join('\n');
 
 const countOf = (text: string, needle: string): number => text.split(needle).length - 1;
 

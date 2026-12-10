@@ -38,6 +38,7 @@ import { logger } from '../../src/utils/logger.js';
 import type { OpenMeteoAirQualityResponse } from '../../src/types/openmeteo.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const FIXTURES = join(__dirname, '..', 'fixtures');
 const raw = (name: string): string => readFileSync(join(FIXTURES, name), 'utf8');
@@ -98,8 +99,6 @@ const calls = (f: FakeAqhi): number =>
 function nominatim(country: string | null) {
   return { reverseCountry: vi.fn(async () => country) };
 }
-
-const textOf = (r: { content: Array<{ type: string; text: string }> }): string => r.content.map(b => b.text).join('\n');
 
 function callWith(f: FakeAqhi | undefined, args: Record<string, unknown> = TORONTO) {
   const nom = nominatim('ca');

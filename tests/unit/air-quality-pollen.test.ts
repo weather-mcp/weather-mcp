@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { OpenMeteoAirQualityResponse } from '../../src/types/openmeteo.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const getAirQualityMock = vi.fn();
 
@@ -48,10 +49,6 @@ function callHandler() {
     locationStore,
     geocodingService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 describe('get_air_quality — pollen section (Europe-only, CAMS)', () => {

@@ -20,6 +20,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
 import type { MetarObservation } from '../../src/types/aviationWeather.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const FIXTURE_TOKEN = 'tk-ncei-hyg-7731';
 const LONG_NOTE = '*Note: NCEI_API_TOKEN was rejected; these are Open-Meteo normals.*\n';
@@ -141,10 +142,6 @@ describe('byte-identity controls (no note)', () => {
 });
 
 // --- handler level -----------------------------------------------------------
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 describe('handlers surface the note', () => {
   it('get_forecast, NOAA path', async () => {

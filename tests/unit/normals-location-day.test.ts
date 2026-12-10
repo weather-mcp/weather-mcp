@@ -29,6 +29,7 @@ import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
 import type { MetarObservation } from '../../src/types/aviationWeather.js';
 import type { DailyRecords, DailyRecordSlot } from '../../src/types/acis.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const ZONES = ['UTC', 'America/New_York', 'Pacific/Auckland'] as const;
 
@@ -57,10 +58,6 @@ function pinClock(): void {
   // Fake Date only (G133); 20 minutes after the observation, so it is fresh.
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(OBSERVED_MS + 20 * 60000));
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 function buildOpenMeteoFake(extra: Record<string, unknown> = {}) {

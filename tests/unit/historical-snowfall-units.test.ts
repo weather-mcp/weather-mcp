@@ -19,6 +19,7 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoHistoricalResponse } from '../../src/types/openmeteo.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const COORDS = { latitude: 51.5074, longitude: -0.1278 }; // London — coordinate-only args
 
@@ -81,10 +82,6 @@ function callHistorical(
     locationStore as unknown as LocationStore,
     geocoding as unknown as GeocodingService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 describe('handleGetHistoricalWeather — snowfall unit conversion', () => {

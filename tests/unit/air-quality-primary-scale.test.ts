@@ -40,6 +40,7 @@ import { parseAqhiStations } from '../../src/utils/ecccAqhi.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { logger } from '../../src/utils/logger.js';
 import type { OpenMeteoAirQualityResponse } from '../../src/types/openmeteo.js';
+import { textOf } from '../helpers/toolResult.js';
 
 describe('aqiScaleNeedsCountry', () => {
   it.each([
@@ -146,9 +147,6 @@ function nominatim(answer: () => Promise<string | null>) {
   return { reverseCountry: vi.fn<(lat: number, lon: number) => Promise<string | null>>(answer) };
 }
 type FakeNominatim = ReturnType<typeof nominatim>;
-
-const textOf = (r: { content: Array<{ type: string; text: string }> }): string =>
-  r.content.map(b => b.text).join('\n');
 
 function call(
   args: Record<string, unknown>,

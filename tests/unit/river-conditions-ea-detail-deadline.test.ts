@@ -47,6 +47,7 @@ import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const NOT_RETRIEVED_LINE =
   "- **Against typical range:** not checked — the Environment Agency's typical range for this gauge could not be retrieved";
@@ -140,10 +141,6 @@ function track<T>(p: Promise<T>) {
     }
   );
   return state;
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 function gaugeBlock(text: string, riverName: string): string {

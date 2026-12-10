@@ -18,6 +18,7 @@ import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
 import { GooglePollenKeyRejectedError } from '../../src/services/googlePollen.js';
 import type { OpenMeteoAirQualityResponse } from '../../src/types/openmeteo.js';
 import type { GooglePollenDailyInfo } from '../../src/types/googlePollen.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const getAirQualityMock = vi.fn();
 const getCurrentPollenMock = vi.fn();
@@ -123,10 +124,6 @@ function callKeyless() {
     locationStore,
     geocodingService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 describe('get_air_quality — Google Pollen global fallback', () => {

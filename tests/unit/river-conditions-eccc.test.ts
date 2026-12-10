@@ -64,6 +64,7 @@ import {
 import { buildProbeGrid } from '../../src/utils/riverDischarge.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -224,10 +225,6 @@ function callRiverConditions(args: Record<string, unknown>, fakes: Fakes) {
     fakes.ea as unknown as EnvironmentAgencyService,
     fakes.eccc as unknown as EcccHydrometricService | undefined
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 function headingCount(text: string): number {
