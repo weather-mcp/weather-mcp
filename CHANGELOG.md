@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.27] - 2026-12-09
+
+At some points, `get_air_quality` showed the current reading on one air-quality scale and the forecast on another, and gave no reason. A reader could see "Fair" now and "Moderate" later on two different scales. The forecast now says why.
+
 ### Changed
 
 - **`get_air_quality`: the forecast now says why its scale differs from the current reading.** At some European points the current reading is on the European AQI while the hourly forecast is on the US AQI, or the other way round. This happens because one of the two had no data on its own scale. Each line already named its scale, but nothing said why the two differed. One line under the forecast heading now says which part fell back. When the two scales agree, the output is unchanged. (`src/handlers/airQualityHandler.ts`)
@@ -3878,7 +3882,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.26...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.27...HEAD
+[1.74.27]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.26...v1.74.27
 [1.74.26]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.25...v1.74.26
 [1.74.25]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.24...v1.74.25
 [1.74.24]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.23...v1.74.24
