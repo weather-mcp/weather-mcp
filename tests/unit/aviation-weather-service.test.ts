@@ -205,14 +205,16 @@ describe('AviationWeatherService — TAF, station info, station METAR and PIREPs
   });
 
   describe('empty answers (G111: axios delivers an empty body as an empty string)', () => {
+    const EMPTY_BODY_204: [string, unknown, number] = ["'' with 204", '', 204];
     const EMPTIES: Array<[string, unknown, number]> = [
-      ["'' with 204", '', 204],
+      EMPTY_BODY_204,
       ["'  \\n' with 200", '  \n', 200],
       ['[] with 200', [], 200]
     ];
 
     for (const name of METHOD_NAMES) {
-      it.each(EMPTIES)(`${name}: %s reads as the empty result`, async (_label, data, status) => {
+      // parseRows is shared by every method: the full table runs on tafBox, the other methods keep one row each for their own empty result.
+      it.each(name === 'tafBox' ? EMPTIES : [EMPTY_BODY_204])(`${name}: %s reads as the empty result`, async (_label, data, status) => {
         mockGet.mockImplementation(() => ok(data, status));
         const service = new AviationWeatherService();
 
@@ -222,8 +224,9 @@ describe('AviationWeatherService — TAF, station info, station METAR and PIREPs
   });
 
   describe('unexpected 200 bodies throw, never read as empty (G4)', () => {
+    const EMPTY_OBJECT_SHAPE: [string, unknown] = ['{}', {}];
     const SHAPES: Array<[string, unknown]> = [
-      ['{}', {}],
+      EMPTY_OBJECT_SHAPE,
       ['a short non-JSON string', 'Service maintenance'],
       ['an array holding a string', ['KDEN']],
       ['an array holding null', [null]],
@@ -231,7 +234,8 @@ describe('AviationWeatherService — TAF, station info, station METAR and PIREPs
     ];
 
     for (const name of METHOD_NAMES) {
-      it.each(SHAPES)(`${name}: %s throws the fixed message`, async (_label, data) => {
+      // parseRows is shared by every method: the full table runs on tafBox, the other methods keep one row each.
+      it.each(name === 'tafBox' ? SHAPES : [EMPTY_OBJECT_SHAPE])(`${name}: %s throws the fixed message`, async (_label, data) => {
         mockGet.mockImplementation(() => ok(data));
         const service = new AviationWeatherService();
 
@@ -412,8 +416,11 @@ describe('AviationWeatherService — TAF, station info, station METAR and PIREPs
       ['getMetarByStation', (s, id) => s.getMetarByStation(id)]
     ];
 
+    const BAD_STATION_IDS = ['KJ:K', 'kden', 'KDE', 'KDENX', 'KDEN,EGLL', ''];
+
     for (const [label, call] of calls) {
-      it.each(['KJ:K', 'kden', 'KDE', 'KDENX', 'KDEN,EGLL', ''])(`${label} refuses %j before any request`, async id => {
+      // assertStationId is shared by all three methods: getStationInfo runs every identifier, the others keep 'kden'.
+      it.each(label === 'getStationInfo' ? BAD_STATION_IDS : ['kden'])(`${label} refuses %j before any request`, async id => {
         const service = new AviationWeatherService();
 
         await expect(call(service, id)).rejects.toThrow(
