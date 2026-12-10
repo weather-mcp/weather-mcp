@@ -33,6 +33,7 @@ import type { AviationWeatherService } from '../../src/services/aviationWeather.
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { BoundingBox, MetarObservation } from '../../src/types/aviationWeather.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures — copied from tests/unit/metar-handler.test.ts's minimum pattern
@@ -41,10 +42,6 @@ import type { BoundingBox, MetarObservation } from '../../src/types/aviationWeat
 
 /** Seattle, WA — a US point, well inside the NOAA routing box. */
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 /** obsTime relative to "now" so fixtures never rot into staleness by clock drift. */
 function obsTimeMinutesAgo(ageMinutes: number): number {

@@ -34,6 +34,7 @@ import type { AviationWeatherService } from '../../src/services/aviationWeather.
 import type { ObservationResponse, StationCollectionResponse } from '../../src/types/noaa.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { MetarObservation } from '../../src/types/aviationWeather.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** Chicago — inside the US routing boxes, so auto routes to NOAA. */
 const CHICAGO = { latitude: 41.8781, longitude: -87.6298 };
@@ -48,10 +49,6 @@ const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 const OBS_ISO = '2026-11-28T06:50:00+00:00';
 /** Pinned "now": 20 minutes after the observation. */
 const NOW = new Date('2026-11-28T07:10:00Z');
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 /** G75: ICU may use U+202F or U+00A0 before AM/PM. */
 function norm(s: string): string {

@@ -43,6 +43,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { BoundingBox, MetarObservation } from '../../src/types/aviationWeather.js';
 import type { DailyRecords, DailyRecordSlot } from '../../src/types/acis.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -52,10 +53,6 @@ import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 /** London, UK — outside the US routing box. */
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 /** obsTime relative to "now" so fixtures never rot into staleness by clock drift. */
 function obsTimeMinutesAgo(ageMinutes: number): number {
