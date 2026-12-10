@@ -1077,7 +1077,7 @@ describe('NationalCapService', () => {
       expect(trimWarnings[0][1]).toMatchObject({ securityEvent: true });
     });
 
-    it('drops an entry missing an identifier or url, and dedupes a duplicate identifier (first wins)', async () => {
+    it('drops an entry missing an identifier or url, and counts a repeated identifier with a different link (first kept)', async () => {
       const indexXml = `<rss><channel><title>x</title>
 <item><link>https://sachet.ndma.gov.in/cap_public_website/no-id</link></item>
 <item><guid>no-url</guid></item>
@@ -1088,7 +1088,7 @@ describe('NationalCapService', () => {
       const service = makeService();
 
       const { entries, dropped } = await service.getIndex('in');
-      expect(dropped).toBe(2);
+      expect(dropped).toBe(3);
       expect(entries).toHaveLength(1);
       expect(entries[0].documentUrl).toContain('first');
     });
