@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-No tool answer changes in this release. The aviation and ACIS service tests ran the same check of the same shared code once per method, so the suite carried 79 rows that could only fail together with a row it kept.
+## [1.74.37] - 2026-12-10
+
+No tool answer changes in this release. The aviation and ACIS service tests ran the same checks of the same shared code once per method, so 79 rows repeated what another row already checked.
 
 ### Changed
 
@@ -3960,7 +3962,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.36...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.37...HEAD
+[1.74.37]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.36...v1.74.37
 [1.74.36]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...v1.74.36
 [1.74.35]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...v1.74.35
 [1.74.34]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.33...v1.74.34
