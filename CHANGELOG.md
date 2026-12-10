@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A NOAA historical observation that cannot be read no longer fails the whole `get_historical_weather` answer.** Before, a NOAA observation list with an empty member or a member with no readable time stopped the call with a runtime error. The failed answer then stayed cached for up to an hour, so the error came back on every call. Such members are now skipped, the observation count covers the readable ones, and one line says how many could not be read. A list with such a member is no longer cached. No such member has been seen live, so this change is defensive. (`src/utils/observationCore.ts`, `src/services/noaa.ts`, `src/handlers/historicalWeatherHandler.ts`)
+
 ## [1.74.31] - 2026-12-10
 
 A national alert feed could list one alert identifier twice, each time with a different document link. The server read only the first link. If that first document had expired, the place could read as having no alerts while the second document was live and never read. The second link is now counted as an alert that could not be loaded, so the answer says it is not an all-clear.
