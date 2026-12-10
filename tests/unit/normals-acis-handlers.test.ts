@@ -21,6 +21,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
 import type { MetarObservation } from '../../src/types/aviationWeather.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
@@ -42,10 +43,6 @@ afterEach(() => {
 function pinClock(): void {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(OBSERVED_MS + 20 * 60000));
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 function buildAcisFake() {

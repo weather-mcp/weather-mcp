@@ -30,6 +30,7 @@ import {
   InvalidLocationError,
   ServiceUnavailableError,
 } from '../../src/errors/ApiError.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const LONDON = { latitude: 51.5074, longitude: -0.1278 }; // outside US boxes
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 }; // inside US boxes, NOAA-covered
@@ -93,10 +94,6 @@ function callHistorical(
     locationStore as unknown as LocationStore,
     geocoding as unknown as GeocodingService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 describe('handleGetHistoricalWeather — recent-date routing (N1)', () => {

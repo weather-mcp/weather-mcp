@@ -34,6 +34,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { ForecastPeriod, AlertCollectionResponse } from '../../src/types/noaa.js';
 import type { SavedLocation } from '../../src/types/savedLocations.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -190,10 +191,6 @@ function buildFakes(overrides: Partial<Fakes> = {}): Fakes {
     geocoding: {},
     ...overrides,
   };
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 describe('handleGetForecast — criticalAlertBanner (T4)', () => {

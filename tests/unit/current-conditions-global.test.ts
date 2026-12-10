@@ -24,6 +24,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse, ClimateNormals } from '../../src/types/openmeteo.js';
 import type { ObservationResponse, StationCollectionResponse, GridpointResponse } from '../../src/types/noaa.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -217,10 +218,6 @@ function callCurrentConditions(args: Record<string, unknown>, fakes: Fakes) {
     fakes.locationStore as unknown as LocationStore,
     fakes.geocoding as unknown as GeocodingService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 // ---------------------------------------------------------------------------

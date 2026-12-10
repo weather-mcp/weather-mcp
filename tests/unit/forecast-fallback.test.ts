@@ -26,6 +26,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** Toronto, Canada — falls INSIDE the continental-US routing box (the box
  * overruns the border), so auto-routes to NOAA and is the fixture used to
@@ -121,10 +122,6 @@ function callForecast(args: Record<string, unknown>, fakes: Fakes) {
     fakes.geocoding as unknown as GeocodingService,
     fakes.ncei as unknown as NCEIService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 describe('handleGetForecast — auto-mode NOAA -> Open-Meteo fallback (D2)', () => {

@@ -21,6 +21,7 @@ import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ObservationResponse, StationCollectionResponse } from '../../src/types/noaa.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** Washington, DC — inside the US routing boxes, so auto routes to NOAA. */
 const US_COORDS = { latitude: 38.8951, longitude: -77.0364 };
@@ -110,10 +111,6 @@ function callHandler(noaa: ReturnType<typeof buildNoaaFake>) {
     support.locationStore as unknown as LocationStore,
     support.geocoding as unknown as GeocodingService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 const STALE_WARNING = '⚠️ **This observation is';

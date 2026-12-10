@@ -49,6 +49,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import { DataNotFoundError } from '../../src/errors/ApiError.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** Washington, DC — inside the US routing boxes, drives the NOAA path. */
 const US_COORDS = { latitude: 38.8951, longitude: -77.0364 };
@@ -96,10 +97,6 @@ const NOTE_CLAIMS: ReadonlyArray<readonly [string, string]> = [
   ["names the forecaster's cadence", "republished on the forecaster's cadence"],
   ['offers the openmeteo alternative', 'use source: "openmeteo"'],
 ];
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 function buildNoaaPoints() {
   return {

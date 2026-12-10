@@ -14,12 +14,9 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const DENVER = { latitude: 39.74, longitude: -104.99 };
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 function headerBlock(text: string): string {
   const start = text.indexOf('**Location:**');

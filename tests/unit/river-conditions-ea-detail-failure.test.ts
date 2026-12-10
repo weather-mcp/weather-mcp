@@ -29,6 +29,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import type { EAMeasure, EAStation } from '../../src/types/environmentAgency.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** The exact line under test (written out, not imported from the handler). */
 const NOT_RETRIEVED_LINE =
@@ -77,10 +78,6 @@ function callRiverConditions(args: Record<string, unknown>, fakes: Fakes) {
     undefined,
     fakes.ea as unknown as EnvironmentAgencyService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 function freshIso(minutesAgo: number): string {

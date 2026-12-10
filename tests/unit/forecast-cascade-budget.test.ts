@@ -46,6 +46,7 @@ import type {
 } from '../../src/types/noaa.js';
 import type { MetnoDailyAggregate, MetnoDailyForecast } from '../../src/utils/metnoParse.js';
 import { DataNotFoundError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -366,10 +367,6 @@ async function forecastError(
   options: { metno?: boolean } = {}
 ): Promise<Settled<ForecastResultShape>> {
   return drive(h, () => underBudget(h, () => callForecast(h, args, options)));
-}
-
-function textOf(result: ForecastResultShape): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 beforeEach(() => {

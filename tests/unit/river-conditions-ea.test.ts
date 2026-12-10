@@ -51,6 +51,7 @@ import type { EnvironmentAgencyService } from '../../src/services/environmentAge
 import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
 import type { EAMeasure, EAStation } from '../../src/types/environmentAgency.js';
 import { buildProbeGrid } from '../../src/utils/riverDischarge.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -148,10 +149,6 @@ function callRiverConditions(args: Record<string, unknown>, fakes: Fakes) {
     fakes.nominatim?.service,
     fakes.ea as unknown as EnvironmentAgencyService | undefined
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 // ---------------------------------------------------------------------------

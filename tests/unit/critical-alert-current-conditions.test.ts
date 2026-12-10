@@ -40,6 +40,7 @@ import type {
 } from '../../src/types/noaa.js';
 import type { BoundingBox, MetarObservation } from '../../src/types/aviationWeather.js';
 import type { SavedLocation } from '../../src/types/savedLocations.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -265,10 +266,6 @@ function call(
     aviationWeatherService,
     criticalAlertBanner
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 describe('handleGetCurrentConditions — criticalAlertBanner (T4)', () => {

@@ -21,6 +21,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoModelComparisonResponse } from '../../src/types/openmeteo.js';
 import { DataNotFoundError } from '../../src/errors/ApiError.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** Denver — inside the US routing box, so it exercises the D2 NWS disclosure. */
 const DENVER = { latitude: 39.7392, longitude: -104.9903 };
@@ -146,10 +147,6 @@ function callForecast(args: Record<string, unknown>, fakes: Fakes) {
     fakes.geocoding as unknown as GeocodingService,
     fakes.ncei as unknown as NCEIService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 // ---------------------------------------------------------------------------

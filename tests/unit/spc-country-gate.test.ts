@@ -36,6 +36,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import { logger } from '../../src/utils/logger.js';
+import { textOf } from '../helpers/toolResult.js';
 
 function fixture(name: string): unknown {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url)), 'utf8'));
@@ -147,10 +148,6 @@ function callForecast(
     undefined,
     spc as unknown as SpcService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 function spcLines(text: string): string[] {

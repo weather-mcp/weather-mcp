@@ -27,6 +27,7 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
 import type { NWPSGauge } from '../../src/types/noaa.js';
 import { buildProbeGrid, PROBE_GRID_CENTER_INDEX } from '../../src/utils/riverDischarge.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -254,10 +255,6 @@ function callRiverConditions(args: Record<string, unknown>, fakes: Fakes) {
     fakes.openMeteo as unknown as OpenMeteoService,
     fakes.nominatim?.service
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 /** Forecast-day rows are the only lines that start with "- **". */

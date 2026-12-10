@@ -45,6 +45,7 @@ import type { BoundingBox, MetarObservation } from '../../src/types/aviationWeat
 import { metersToMiles } from '../../src/utils/units.js';
 import { DisplayThresholds } from '../../src/config/displayThresholds.js';
 import { getFosbergCategory } from '../../src/utils/fireWeather.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Shared fixtures — NOAA path
@@ -158,10 +159,6 @@ function callNoaa(
     support.locationStore as unknown as LocationStore,
     support.geocoding as unknown as GeocodingService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 // ---------------------------------------------------------------------------

@@ -27,6 +27,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MetnoService } from '../../src/services/metno.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import type { MetnoDailyAggregate, MetnoDailyForecast } from '../../src/utils/metnoParse.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** Tokyo — outside every US routing box, so the forecast section's `auto`
  * routing reaches the Open-Meteo branch where the met.no fallback lives. */
@@ -138,10 +139,6 @@ function callSummary(args: Record<string, unknown>, fakes: Fakes, withMetno: boo
     undefined, // criticalAlertBanner
     withMetno ? (fakes.metno as unknown as MetnoService) : undefined
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 describe('handleGetWeatherSummary — met.no fallback threading (G19)', () => {

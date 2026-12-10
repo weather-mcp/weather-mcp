@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.29] - 2026-12-09
+
+An internal release with no change to the published server. Most of the test suite now reads a tool's answer through one shared helper, instead of a copy in each test file.
+
+### Changed
+
+- **Internal: the test suite shares one helper for reading a tool result's text.** 53 test files used their own copy; they now import `tests/helpers/toolResult.ts`. Files with a different body keep their copy. No change to the published server code.
+
 ## [1.74.28] - 2026-12-09
 
 An internal release with no change to any message the server writes. Twelve services now share one piece of code that turns a failed request into its fixed error text.
@@ -3890,7 +3898,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.28...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.29...HEAD
+[1.74.29]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.28...v1.74.29
 [1.74.28]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.27...v1.74.28
 [1.74.27]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.26...v1.74.27
 [1.74.26]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.25...v1.74.26

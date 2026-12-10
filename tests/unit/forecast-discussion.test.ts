@@ -52,6 +52,7 @@ import type { SavedLocation } from '../../src/types/savedLocations.js';
 import type { MetnoDailyAggregate, MetnoDailyForecast } from '../../src/utils/metnoParse.js';
 import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { logger } from '../../src/utils/logger.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -343,10 +344,6 @@ function callForecast(args: Record<string, unknown>, fakes: Fakes) {
     undefined, // criticalAlertBanner
     fakes.metno as unknown as MetnoService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 /**

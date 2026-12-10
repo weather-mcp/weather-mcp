@@ -21,15 +21,12 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** London — outside the US routing boxes, drives the Open-Meteo path. */
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
 /** Memphis, TN — inside the US routing boxes, drives the NOAA path. */
 const MEMPHIS = { latitude: 35.1495, longitude: -90.049 };
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 // ---------------------------------------------------------------------------
 // Fixtures — modeled on tests/unit/forecast-noaa-horizon.test.ts.

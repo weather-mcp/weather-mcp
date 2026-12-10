@@ -79,7 +79,7 @@ tests/
 │   ├── imagery.test.ts
 │   └── lightning-broker-smoke.test.ts
 │
-└── helpers/                 (Future: shared utilities)
+└── helpers/                 shared test helpers (toolResult.ts: textOf for tool results)
 ```
 
 ---
