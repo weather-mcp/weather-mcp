@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A national alert feed could list one alert identifier twice, each time with a different document link. The server read only the first link. If that first document had expired, the place could read as having no alerts while the second document was live and never read. The second link is now counted as an alert that could not be loaded, so the answer says it is not an all-clear.
+
 ### Fixed
 
 - **A national alert feed that lists one alert twice with two different links now counts the second as an alert that could not be loaded.** This applies to the national CAP feeds of India, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia, New Zealand and the Philippines. Before, the second entry was skipped without a trace. If the first link was an expired alert, the point could then read as an all-clear. A repeat with the same link is still a plain duplicate and is not counted. No live feed has repeated an identifier this way (checked 2026-12-10), so this change is defensive. (`src/utils/capParse.ts`)
