@@ -11,8 +11,11 @@
  * La Jolla (9410230): the stamp-semantics guard. Every official event inside the compared span is
  * within 30 min of the nearest same-kind window, and the median of official - modelled vertex lies in
  * 15-45 min. It is red when the stamp's meaning moves by a half hour (the median band) or a whole
- * hour (the distance), or when the printed bounds change (`tideWindowBounds` is shared with the
- * render). Revisit `extremumLine` in `src/utils/modelledTide.ts`, not the tolerance.
+ * hour (the distance). `tideWindowBounds` is shared with the render, so a printed window shifted, or
+ * narrowed far enough to leave an official event more than 30 min outside it, turns the distance check
+ * red; a small trim may not. A widened window only shortens the distances and stays
+ * green here; the offline boundary rows in `tests/unit/modelled-tide-guard.test.ts` catch it.
+ * Revisit `extremumLine` in `src/utils/modelledTide.ts`, not the tolerance.
  *
  * Honolulu (1612340): the stated-band guard. It checks every window the section lists, from `now`,
  * against the stated "about two hours" band: each has a same-kind official event within 120 min. On

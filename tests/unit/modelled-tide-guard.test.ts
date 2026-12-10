@@ -2,14 +2,22 @@
  * Offline proof that the modelled tide live guards (tests/helpers/modelledTideGuard.ts) see what their
  * headers claim: a half-hour or whole-hour change in what Open-Meteo's hourly stamp means, a listed
  * window with no official partner inside the stated two-hour band, and a change to the printed bounds
- * (by mutation of `tideWindowBounds`, which the `windowDistanceMs` rows pin).
+ * (by mutation of `tideWindowBounds`, which the `windowDistanceMs` rows pin). The guard's window
+ * selection is locked to the rendered rows of `formatModelledSection` (codex-M2), and the La Jolla
+ * verdict thresholds are pinned at and 1 ms past each limit (codex-m1).
  *
  * Every boundary row is built from literals, never from the exported constants (G160); each constant is
  * pinned to its literal once.
  */
 
 import { describe, expect, it } from 'vitest';
-import { findTideExtrema, tideWindowBounds, type SeaLevelSeries, type TideExtremum } from '../../src/utils/modelledTide.js';
+import {
+  findTideExtrema,
+  formatModelledSection,
+  tideWindowBounds,
+  type SeaLevelSeries,
+  type TideExtremum,
+} from '../../src/utils/modelledTide.js';
 import {
   STAMP_CHECK_LEAD_MARGIN_MS,
   STAMP_CHECK_TAIL_MARGIN_MS,
@@ -302,5 +310,97 @@ describe('statedBandCheck small-range branch (codex-R1): mirrors the render', ()
     expect(r.smallRange).toBe(false);
     expect(r.windows.map((w) => w.window.startMs)).toEqual([T0 + 7_200_000]);
     expect(r.failures).toEqual([]);
+  });
+});
+
+describe('stampSemanticsCheck verdict thresholds (literals, G160; codex-m1)', () => {
+  // Symmetric peaks (0, 1, 0), so each high's vertex is its stamp exactly: highs at 3 h, 7 h and 11 h,
+  // lows between them. Compared span T0 + 2.5 h … T0 + 13 h. The official input is whole milliseconds,
+  // so the smallest representable step is 1 ms: 1/60_000 min of vertex offset.
+  const s = seriesOf([0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0]);
+  const H3 = T0 + 10_800_000;
+  const H7 = T0 + 25_200_000;
+  const H11 = T0 + 39_600_000;
+  const highs = (offsets: [number, number, number]): OfficialEvent[] =>
+    [H3, H7, H11].map((h, k) => ({ timeMs: h + offsets[k], kind: 'H' }));
+
+  it('the fixture has three highs whose vertex is the stamp', () => {
+    expect(findTideExtrema(s).filter((e) => e.kind === 'high').map((e) => e.startMs)).toEqual([H3, H7, H11]);
+    expect(stampSemanticsCheck(s, []).span).toEqual({ fromMs: T0 + 9_000_000, toMs: T0 + 46_800_000 });
+  });
+
+  // Two pairs at +30 min (inside their windows) hold the median at 30; the third is the distance probe.
+  it.each([
+    ['exactly 30 min past the end: no distance failure', 3_600_000 + 1_800_000, 0],
+    ['30 min + 1 ms past the end: one distance failure', 3_600_000 + 1_800_001, 1],
+    ['exactly 30 min before the start: no distance failure', -1_800_000, 0],
+    ['30 min + 1 ms before the start: one distance failure', -1_800_001, 1],
+  ])('%s', (_label, third, failures) => {
+    const r = stampSemanticsCheck(s, highs([1_800_000, 1_800_000, third]));
+    expect(r.pairs).toHaveLength(3);
+    expect(r.medianVertexOffsetMin).toBe(30);
+    expect(r.medianInBand).toBe(true);
+    expect(r.distanceFailures.map((f) => f.reason)).toEqual(failures === 0 ? [] : ['over-tolerance']);
+  });
+
+  // Every pair at the same offset, inside its window: no distance failure, the median is the offset.
+  it.each([
+    ['median exactly 15 min is in band', 900_000, true],
+    ['median 15 min − 1 ms is out of band', 899_999, false],
+    ['median exactly 45 min is in band', 2_700_000, true],
+    ['median 45 min + 1 ms is out of band', 2_700_001, false],
+  ])('%s', (_label, offsetMs, inBand) => {
+    const r = stampSemanticsCheck(s, highs([offsetMs, offsetMs, offsetMs]));
+    expect(r.pairs).toHaveLength(3);
+    expect(r.distanceFailures).toEqual([]);
+    expect(r.medianVertexOffsetMin).toBe(offsetMs / 60_000);
+    expect(r.medianInBand).toBe(inBand);
+  });
+
+  it('−30 min relabel: median out of band on the upper side (≈ 60)', () => {
+    const r = stampSemanticsCheck(relabel(cosineSeries(), -1_800_000), officialEvents());
+    expect(r.pairs.length).toBeGreaterThan(0);
+    expect(r.medianInBand).toBe(false);
+    expect(r.medianVertexOffsetMin as number).toBeGreaterThan(55);
+    expect(r.medianVertexOffsetMin as number).toBeLessThan(65);
+  });
+});
+
+describe('statedBandCheck lists exactly the rows formatModelledSection prints (codex-M2)', () => {
+  // The guard's listedWindows is a hand copy of the private tidePart; these rows lock the two together
+  // by rendering the same series at the same nowMs and comparing the printed High/Low rows.
+  const renderedRows = (series: SeaLevelSeries, nowMs: number): string[] => {
+    const text = formatModelledSection({ tide: series, suppressTideList: false }, nowMs, 'UTC');
+    return [...text.matchAll(/^- (High|Low): /gm)].map((m) => m[1] as string);
+  };
+  const guardRows = (series: SeaLevelSeries, nowMs: number): string[] =>
+    statedBandCheck(series, [], nowMs).windows.map((w) => (w.window.kind === 'high' ? 'High' : 'Low'));
+  /** 60 zero samples from T0 with the given index → height overrides. */
+  const spiky = (overrides: Record<number, number>): SeaLevelSeries =>
+    seriesOf(Array.from({ length: 60 }, (_, i) => overrides[i] ?? 0));
+  const NOW = T0 + 14_400_000; // T0 + 4 h: the horizon is T0 + 52 h
+
+  it.each([
+    ['a high starting exactly at now + 48 h is listed', spiky({ 10: -1, 52: 1 }), NOW, ['Low', 'High']],
+    ['a high starting at now + 49 h is not listed', spiky({ 10: -1, 53: 1 }), NOW, ['Low']],
+    ['a high whose window ends exactly at now is not listed', spiky({ 3: 1, 10: -1 }), NOW, ['Low']],
+    ['a high whose window ends 1 ms after now is listed', spiky({ 3: 1, 10: -1 }), NOW - 1, ['High', 'Low']],
+  ])('%s', (_label, series, nowMs, expected) => {
+    expect(renderedRows(series, nowMs)).toEqual(expected);
+    expect(guardRows(series, nowMs)).toEqual(expected);
+  });
+
+  // The render lock's small-range seam (tests/unit/modelled-tide.test.ts): 52 samples, now = T0 + 1 h.
+  it.each([
+    [0.19, true, []],
+    [0.204, false, ['High']],
+  ])('small-range edge: range %s m → small %s', (range, small, expected) => {
+    const series = seriesOf([0, 0, range, ...new Array<number>(49).fill(0)]);
+    const nowMs = T0 + 3_600_000;
+    const text = formatModelledSection({ tide: series, suppressTideList: false }, nowMs, 'UTC');
+    expect(text.includes('so highs and lows are not listed')).toBe(small);
+    expect(statedBandCheck(series, [], nowMs).smallRange).toBe(small);
+    expect(renderedRows(series, nowMs)).toEqual(expected);
+    expect(guardRows(series, nowMs)).toEqual(expected);
   });
 });

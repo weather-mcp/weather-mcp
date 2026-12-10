@@ -289,7 +289,9 @@ export function stampSemanticsCheck(
  * (`:278-311`, the function is private): the `first ≤ nowMs ≤ last` precondition, the 48-hour sample
  * window, its completeness, the display range and the strict `SMALL_TIDE_RANGE_M` cutoff (a complete
  * window under it prints the small-range line and lists nothing), then the listing filter through
- * `tideWindowBounds`. Keep it in step with that function.
+ * `tideWindowBounds`. Keep it in step with that function: the codex-M2 rows in
+ * `tests/unit/modelled-tide-guard.test.ts` render the same series through `formatModelledSection` and
+ * fail when the two list different rows.
  */
 function listedWindows(
   series: SeaLevelSeries,
