@@ -47,7 +47,7 @@ describe('NOAAService.getObservations list envelope', () => {
     it('returns a body with no features as is, does not cache it, then caches a good one', async () => {
       const { service, setSpy, requestSpy } = setup();
       const bad = { type: 'FeatureCollection' };
-      const good = { features: [{ properties: { temperature: { value: 1 } } }] };
+      const good = { features: [{ properties: { temperature: { value: 1 }, timestamp: '2026-11-25T17:00:00Z' } }] };
       requestSpy.mockResolvedValueOnce(bad).mockResolvedValue(good);
 
       expect(await call(service)).toBe(bad);
@@ -98,7 +98,7 @@ describe('NOAAService.getObservations list envelope', () => {
 
   it('caches a populated list under the same keys', async () => {
     const { service, setSpy, requestSpy } = setup();
-    const body = { features: [{ properties: {} }, { properties: {} }] };
+    const body = { features: [{ properties: { timestamp: '2026-11-25T17:00:00Z' } }, { properties: { timestamp: '2026-11-25T17:00:00Z' } }] };
     requestSpy.mockResolvedValue(body);
     await recent(service);
     await ranged(service);

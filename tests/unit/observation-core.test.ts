@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { isObservationCoreEmpty, pickUsableObservation } from '../../src/utils/observationCore.js';
+import {
+  isObservationCoreEmpty,
+  isUsableObservationMember,
+  pickUsableObservation,
+} from '../../src/utils/observationCore.js';
 import type { ObservationResponse } from '../../src/types/noaa.js';
 
 const q = (value: number | null) => ({ value, unitCode: 'wmoUnit:degC' });
@@ -62,5 +66,35 @@ describe('pickUsableObservation', () => {
     const second = entry('second', { temperature: 5 });
     const third = entry('third', { temperature: 6 });
     expect(pickUsableObservation([first, second, third])).toBe(second);
+  });
+});
+
+describe('isUsableObservationMember', () => {
+  it('is true for a member with a zoned ISO timestamp', () => {
+    expect(isUsableObservationMember({ properties: { timestamp: '2026-11-25T17:00:00Z' } })).toBe(true);
+    expect(isUsableObservationMember({ properties: { timestamp: '2026-11-25T17:00:00+00:00' } })).toBe(true);
+  });
+  it('is true with every core field absent: it is not a core-field rule', () => {
+    const member = { properties: { timestamp: '2026-11-25T17:00:00Z', temperature: null } };
+    expect(isObservationCoreEmpty(member.properties)).toBe(true);
+    expect(isUsableObservationMember(member)).toBe(true);
+  });
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['a number', 5],
+    ['a string', 'x'],
+    ['an empty object', {}],
+    ['properties: null', { properties: null }],
+    ['properties: a string', { properties: 'x' }],
+    ['properties: an array', { properties: [] }],
+    ['no timestamp', { properties: {} }],
+    ['a numeric timestamp', { properties: { timestamp: 5 } }],
+    ['an empty timestamp', { properties: { timestamp: '' } }],
+    ['an unparseable timestamp', { properties: { timestamp: 'not a date' } }],
+    ['a date-only timestamp', { properties: { timestamp: '2026-11-25' } }],
+    ['an offset-free wall clock', { properties: { timestamp: '2026-11-25T17:00:00' } }],
+  ])('is false for %s', (_label, entry) => {
+    expect(isUsableObservationMember(entry)).toBe(false);
   });
 });
