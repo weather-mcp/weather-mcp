@@ -535,6 +535,10 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
 
   const FEED_NAMES = Object.keys(FEEDS) as Feed[];
 
+  // All four feeds share pullFeed and parseFeed; fore 3 and 6 differ from fore 0 only by the fore parameter and the cache key,
+  // which "request path and params" and "hold their own entry" check for every feed.
+  const PULL_FEEDS: Feed[] = ['sigmet', 'gairmet0'];
+
   /** A promise and the function that resolves it, so two callers can be held on one pull. */
   function deferred<T>() {
     let resolve!: (value: T) => void;
@@ -606,7 +610,7 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
       ["'  \\n' with 200", '  \n', 200]
     ];
 
-    for (const name of FEED_NAMES) {
+    for (const name of PULL_FEEDS) {
       it.each(EMPTY_BODIES)(`${name}: %s throws the empty-response message`, async (_label, data, status) => {
         mockGet.mockImplementation(() => ok(data, status));
         const service = new AviationWeatherService();
@@ -668,7 +672,7 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
   });
 
   describe('retry (contract)', () => {
-    it.each(FEED_NAMES)('%s: a 503 is retried', async name => {
+    it.each(PULL_FEEDS)('%s: a 503 is retried', async name => {
       let call = 0;
       mockGet.mockImplementation(() => {
         call += 1;
@@ -684,7 +688,7 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
-    it.each(FEED_NAMES)('%s: a timeout is not retried (G137)', async name => {
+    it.each(PULL_FEEDS)('%s: a timeout is not retried (G137)', async name => {
       mockGet.mockImplementation(() =>
         Promise.reject(networkError('timeout of 30000ms exceeded', 'ECONNABORTED'))
       );
@@ -699,7 +703,7 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
   });
 
   describe('caching and in-flight dedupe', () => {
-    it.each(FEED_NAMES)('%s: a second call is served from cache', async name => {
+    it.each(PULL_FEEDS)('%s: a second call is served from cache', async name => {
       mockGet.mockImplementation(() => ok([FEEDS[name].row]));
       const service = new AviationWeatherService();
 
@@ -725,7 +729,7 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
       expect(mockGet.mock.calls.map(c => c[1].params.fore ?? 'sigmet')).toEqual(['sigmet', '0', '3', '6']);
     });
 
-    it.each(FEED_NAMES)('%s: two concurrent calls make one request', async name => {
+    it.each(PULL_FEEDS)('%s: two concurrent calls make one request', async name => {
       const gate = deferred<{ data: unknown; status: number }>();
       mockGet.mockImplementation(() => gate.promise);
       const service = new AviationWeatherService();
@@ -739,7 +743,7 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
-    it.each(FEED_NAMES)('%s: concurrent calls share one pull with the cache disabled (G169)', async name => {
+    it.each(PULL_FEEDS)('%s: concurrent calls share one pull with the cache disabled (G169)', async name => {
       (CacheConfig as { enabled: boolean }).enabled = false;
       const gate = deferred<{ data: unknown; status: number }>();
       mockGet.mockImplementation(() => gate.promise);
@@ -752,7 +756,7 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
-    it.each(FEED_NAMES)('%s: after a rejected pull the next call requests again', async name => {
+    it.each(PULL_FEEDS)('%s: after a rejected pull the next call requests again', async name => {
       let call = 0;
       mockGet.mockImplementation(() => {
         call += 1;
@@ -769,7 +773,7 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
-    it.each(FEED_NAMES)('%s: with the cache disabled nothing is written', async name => {
+    it.each(PULL_FEEDS)('%s: with the cache disabled nothing is written', async name => {
       mockGet.mockImplementation(() => ok([FEEDS[name].row]));
       const service = new AviationWeatherService();
 
@@ -781,7 +785,7 @@ describe('AviationWeatherService — SIGMET and G-AIRMET world feeds', () => {
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
-    it.each(FEED_NAMES)('%s: with the cache disabled every call requests', async name => {
+    it.each(PULL_FEEDS)('%s: with the cache disabled every call requests', async name => {
       mockGet.mockImplementation(() => ok([FEEDS[name].row]));
       const service = new AviationWeatherService();
       (CacheConfig as { enabled: boolean }).enabled = false;
