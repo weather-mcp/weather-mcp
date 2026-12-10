@@ -76,9 +76,10 @@ describe('every character of the shared class, both cleaners', () => {
 
   it('the ENSO synopsis leaves none of them', () => {
     // A whitespace member is folded to a space by the page-to-text step first;
-    // every other member is removed. An absent synopsis fails (codex-M2).
+    // every other member is removed, U+FEFF included (JS \s, but not whitespace).
+    // An absent synopsis fails (codex-M2).
     const wrong = chars.filter((ch) => {
-      const expected = /\s/.test(ch) ? 'a b' : 'ab';
+      const expected = /[^\S\uFEFF]/.test(ch) ? 'a b' : 'ab';
       return synopsisOf(`a${ch}b`) !== expected;
     });
     expect(wrong.map((ch) => ch.charCodeAt(0).toString(16))).toEqual([]);

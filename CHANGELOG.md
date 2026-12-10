@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.30] - 2026-12-09
+
+NOAA's ENSO discussion page can carry an invisible byte-order mark in two forms: as the raw character or as an HTML entity. The seasonal forecast removed the entity but showed the raw character as a stray space, so one character rendered two ways. Both forms are now removed.
+
+### Fixed
+
+- **An invisible byte-order mark in NOAA's ENSO synopsis no longer shows as a space.** The seasonal forecast's ENSO line now removes the character whether the page writes it directly or as an HTML entity, so the two forms read the same.
+
 ## [1.74.29] - 2026-12-09
 
 An internal release with no change to the published server. Most of the test suite now reads a tool's answer through one shared helper, instead of a copy in each test file.
@@ -3898,7 +3906,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.29...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.30...HEAD
+[1.74.30]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.29...v1.74.30
 [1.74.29]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.28...v1.74.29
 [1.74.28]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.27...v1.74.28
 [1.74.27]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.26...v1.74.27
