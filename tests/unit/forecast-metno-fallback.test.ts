@@ -38,6 +38,7 @@ import {
   RateLimitError,
   ServiceUnavailableError,
 } from '../../src/errors/ApiError.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -251,10 +252,6 @@ function callForecast(
     banner,
     metno ? (fakes.metno as unknown as MetnoService) : undefined
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 // ---------------------------------------------------------------------------

@@ -46,6 +46,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { NwsTextProduct } from '../../src/types/noaa.js';
 import type { OpenMeteoForecastResponse, OpenMeteoNowcastResponse } from '../../src/types/openmeteo.js';
 import { logger } from '../../src/utils/logger.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures and clock
@@ -225,10 +226,6 @@ function callForecast(args: Record<string, unknown>, fakes: Fakes, spc?: ReturnT
   return spc === undefined
     ? handleGetForecast(...fixed)
     : handleGetForecast(...fixed, spc as unknown as SpcService);
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 function spcLines(text: string): string[] {

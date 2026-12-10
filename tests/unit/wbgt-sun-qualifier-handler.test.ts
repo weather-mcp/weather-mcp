@@ -25,6 +25,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ObservationResponse, StationCollectionResponse } from '../../src/types/noaa.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // The whole heat line, pinned (G65, G96)
@@ -48,10 +49,6 @@ function heatLine(text: string): string {
     throw new Error(`no heat-stress line rendered:\n${text}`);
   }
   return line;
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 // ---------------------------------------------------------------------------

@@ -19,6 +19,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** Denver — inside the US routing boxes, drives the NOAA path. */
 const DENVER = { latitude: 39.74, longitude: -104.99 };
@@ -26,10 +27,6 @@ const DENVER = { latitude: 39.74, longitude: -104.99 };
 const MEMPHIS = { latitude: 35.1495, longitude: -90.049 };
 /** London — outside the US, drives the Open-Meteo path. */
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 function countOf(text: string, needle: string): number {
   return text.split(needle).length - 1;

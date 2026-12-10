@@ -13,6 +13,7 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { OpenMeteoForecastResponse } from '../../src/types/openmeteo.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
 const MEMPHIS = { latitude: 35.1495, longitude: -90.049 };
@@ -22,10 +23,6 @@ const NCEI = { isAvailable: vi.fn().mockReturnValue(false) } as unknown as NCEIS
 
 const DAYS = ['2026-12-01', '2026-12-02', '2026-12-03'];
 const HEADINGS = ['Tuesday', 'Wednesday', 'Thursday'];
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map((c) => c.text).join('\n');
-}
 
 interface Sums {
   snow: (number | null)[];

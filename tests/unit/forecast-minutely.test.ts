@@ -26,6 +26,7 @@ import type { AlertCollectionResponse } from '../../src/types/noaa.js';
 import { DataNotFoundError, ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import { formatLuxonTime } from '../../src/utils/unitFormat.js';
 import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES } from '../../src/config/units.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -152,10 +153,6 @@ function run(args: Record<string, unknown>, f: Fakes, banner?: boolean) {
     banner,
     f.metno as unknown as MetnoService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(c => c.text).join('\n');
 }
 
 /** Table rows as [time, cell] pairs, parsed out before any assertion (G96). */

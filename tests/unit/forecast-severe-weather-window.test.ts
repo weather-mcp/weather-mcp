@@ -12,16 +12,13 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
+import { textOf } from '../helpers/toolResult.js';
 
 const US_COORDS = { latitude: 38.8951, longitude: -77.0364 };
 const TIMEZONE = 'America/Los_Angeles';
 const NOW = Date.UTC(2026, 9, 1, 12, 0);
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 function buildNoaaPoints() {
   return { properties: { gridId: 'TEST', gridX: 1, gridY: 1, timeZone: TIMEZONE } };

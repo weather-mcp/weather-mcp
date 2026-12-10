@@ -39,6 +39,7 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { ForecastPeriod } from '../../src/types/noaa.js';
+import { textOf } from '../helpers/toolResult.js';
 
 /** Washington, DC — inside the US routing boxes, drives the NOAA path. */
 const US_COORDS = { latitude: 38.8951, longitude: -77.0364 };
@@ -46,10 +47,6 @@ const US_COORDS = { latitude: 38.8951, longitude: -77.0364 };
 /** Fixed timezone for every fixture below, so the expected formatted string
  * is deterministic regardless of the machine's local zone. */
 const TIMEZONE = 'America/Los_Angeles';
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
-}
 
 function buildNoaaPoints() {
   return {

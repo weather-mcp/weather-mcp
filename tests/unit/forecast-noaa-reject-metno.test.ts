@@ -37,6 +37,7 @@ import {
   InvalidLocationError,
   ServiceUnavailableError,
 } from '../../src/errors/ApiError.js';
+import { textOf } from '../helpers/toolResult.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -220,10 +221,6 @@ function callSummary(args: Record<string, unknown>, fakes: Fakes) {
     undefined, // criticalAlertBanner
     fakes.metno as unknown as MetnoService
   );
-}
-
-function textOf(result: { content: Array<{ type: string; text: string }> }): string {
-  return result.content.map(b => b.text).join('\n');
 }
 
 /** The met.no render with the combined note directly under the top heading. */
