@@ -7152,8 +7152,7 @@ test that follows G9 rethrows it. On 2026-10-15 a PAGASA outage did exactly that
 tag.
 
 **Verify:** `grep -rn "'ECONNREFUSED'" src/services/` lists only the services the plan
-deliberately left on their own lists (nominatim, aviationWeather, metno). A new hit is a new
-copy.
+deliberately left on their own lists (nominatim, aviationWeather). A new hit is a new copy.
 
 **Evidence:** 2026-10-15, plan `alert-feed-connect-codes`: `d5f5f67` (shared util; GeoMet moved
 unchanged), `9091854` (JMA), `7d3b868` (nationalCap). Node reported `EHOSTUNREACH -113` for
@@ -7163,12 +7162,13 @@ the five unlisted codes had been retried all along and only the message was wron
 service's catch-all before assuming its retry follows its list. 2026-11-10, plan
 `alert-feed-body-shape`: `d67ebc0` moved MeteoAlarm onto the shared set with a class-keyed
 `MeteoAlarmRequestError.transient`; its old two-code list had left `ENOTFOUND`/`ECONNREFUSED`
-unretried and forwarded every other code's axios text.
+unretried and forwarded every other code's axios text. 2026-12-10, plan `metno-connection-codes`:
+`b5abd806` (mapper) and `e0769b55` (tests).
 
-**Status:** active. Three services still carry their own lists (nominatim, aviationWeather,
-metno), deferred because they throw `ServiceUnavailableError` and keep their own retry rules; ncei
+**Status:** active. Two services still carry their own lists (nominatim, aviationWeather),
+deferred because they throw `ServiceUnavailableError` and keep their own retry rules; ncei
 and acis migrated earlier, environmentAgency on 2026-12-09 (`5010e9e4`). Lint candidate: a
-`no-restricted-syntax` rule on an `'ECONNREFUSED'` literal under `src/services/`, once those three
+`no-restricted-syntax` rule on an `'ECONNREFUSED'` literal under `src/services/`, once those two
 migrate.
 
 ---

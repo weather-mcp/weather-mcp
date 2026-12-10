@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.33] - 2026-12-10
+
+An internal release with no visible change to any tool answer. MET Norway is the forecast fallback, and its error handling now follows the same rules as the other keyless services.
+
+### Changed
+
+- **Internal: MET Norway names an unreachable network or host as a connection failure.** Before, these two failures fell through to its "unknown error" text. No tool answer shows this text: when MET Norway also fails, the forecast reports the primary provider's error, as before. Every other failure keeps its text. (`src/services/metno.ts`)
+
 ## [1.74.32] - 2026-12-10
 
 Recent US history comes from NOAA's station observations. If NOAA's list held one empty observation, the whole answer failed with a programming error; if one had no readable time, the answer showed an "Invalid Date" heading. The bad list was also cached, so the same answer came back for up to an hour. Unreadable observations are now skipped, and the answer says how many.
@@ -3922,7 +3930,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.33...HEAD
+[1.74.33]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...v1.74.33
 [1.74.32]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.31...v1.74.32
 [1.74.31]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.30...v1.74.31
 [1.74.30]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.29...v1.74.30

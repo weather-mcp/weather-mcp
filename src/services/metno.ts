@@ -60,7 +60,7 @@ import {
 import type { MetnoDailyAggregate } from '../utils/metnoParse.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { isAxiosLikeError } from '../utils/fixedTextErrorMapper.js';
+import { isAxiosLikeError, mapRequestFailure, type FixedFailureTexts } from '../utils/fixedTextErrorMapper.js';
 
 /** The one endpoint this service reads. */
 const METNO_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';
@@ -117,6 +117,29 @@ export interface MetnoServiceConfig {
   /** Injectable clock, so the freshness and retention clocks are testable without faking timers. */
   now?: () => number;
 }
+
+/** MET Norway's fixed failure texts for the shared mapper (G138). */
+const METNO_FAILURE_TEXTS: FixedFailureTexts = {
+  tooLarge: 'MET Norway forecast response too large',
+  timedOut: 'MET Norway forecast request timed out',
+  connect: 'Unable to connect to MET Norway',
+  unexpected: 'Unknown error occurred while contacting MET Norway',
+  status: (status: number): string => {
+    if (status === 429) {
+      return 'MET Norway forecast rate limit exceeded';
+    }
+    // **403 is unavailable-or-throttled, never a permanent
+    // misconfiguration.** An 8-point sweep in ~5 s once returned 403 on 5
+    // of 8 and follow-up probes did not reproduce it; the cause was never
+    // isolated, and the design is allowed not to know. What it must not do
+    // is treat a 403 as "our request is wrong forever" — it is the same
+    // "met.no is not available right now" answer a 5xx gives.
+    if (status === 403 || status >= 500) {
+      return 'MET Norway forecast is not available';
+    }
+    return `MET Norway forecast returned status ${status}`;
+  },
+};
 
 export class MetnoService {
   private client: AxiosInstance;
@@ -270,51 +293,7 @@ export class MetnoService {
    * body, a coordinate, or a raw axios error.
    */
   private toMetnoError(error: unknown): Error {
-    if (isAxiosLikeError(error)) {
-      // Checked *before* the `response` branch: an oversize-body rejection
-      // carries no `response` at all, so testing `error.response` first would
-      // misclassify it as a connection failure.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error('MET Norway forecast response too large');
-      }
-
-      if (error.response) {
-        const status = error.response.status;
-        if (status === 429) {
-          return new Error('MET Norway forecast rate limit exceeded');
-        }
-        // **403 is unavailable-or-throttled, never a permanent
-        // misconfiguration.** An 8-point sweep in ~5 s once returned 403 on 5
-        // of 8 and follow-up probes did not reproduce it; the cause was never
-        // isolated, and the design is allowed not to know. What it must not do
-        // is treat a 403 as "our request is wrong forever" — it is the same
-        // "met.no is not available right now" answer a 5xx gives.
-        if (status === 403 || (status !== undefined && status >= 500)) {
-          return new Error('MET Norway forecast is not available');
-        }
-        return new Error(`MET Norway forecast returned status ${status}`);
-      }
-
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error('MET Norway forecast request timed out');
-      }
-
-      if (
-        error.code === 'ENOTFOUND' ||
-        error.code === 'ECONNREFUSED' ||
-        error.code === 'ECONNRESET' ||
-        error.code === 'EAI_AGAIN' ||
-        error.code === 'EPIPE'
-      ) {
-        return new Error('Unable to connect to MET Norway');
-      }
-    }
-
-    return new Error('Unknown error occurred while contacting MET Norway');
+    return mapRequestFailure(error, METNO_FAILURE_TEXTS);
   }
 
   /**
