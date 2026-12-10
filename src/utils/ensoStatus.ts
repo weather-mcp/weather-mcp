@@ -87,7 +87,9 @@ function htmlToText(html: string): string {
   const stripped = withoutBlocks
     // A newline in HTML source is whitespace, not a line break: the live page wraps the
     // status across source lines inside one paragraph. Only block tags end a line.
-    .replace(/\s+/g, ' ')
+    // U+FEFF is \s in JS but not whitespace: it stays for the unsafe-character pass,
+    // so a literal BOM is removed exactly as the `&#xFEFF;` entity is.
+    .replace(/[^\S\uFEFF]+/g, ' ')
     .replace(/<\/?(?:p|br|div|td|tr|li|h[1-6])\b[^>]*>/gi, '\n')
     .replace(/<[^>]*>/g, '');
   return decodeEntities(stripped)

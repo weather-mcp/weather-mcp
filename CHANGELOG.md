@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An invisible byte-order mark in NOAA's ENSO synopsis no longer shows as a space.** The seasonal forecast's ENSO line now removes the character whether the page writes it directly or as an HTML entity, so the two forms read the same.
+
 ## [1.74.29] - 2026-12-09
 
 An internal release with no change to the published server. Most of the test suite now reads a tool's answer through one shared helper, instead of a copy in each test file.

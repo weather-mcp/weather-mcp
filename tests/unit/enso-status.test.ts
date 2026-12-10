@@ -144,6 +144,20 @@ describe('parseEnsoStatus / formatEnsoLine', () => {
     );
   });
 
+  it.each([
+    ['a literal BOM', 'El\uFEFFNino here.'],
+    ['the &#xFEFF; entity', 'El&#xFEFF;Nino here.'],
+  ])('removes U+FEFF from the synopsis when it is %s', (_label, synopsis) => {
+    expect(parseEnsoStatus(page('Not Active', synopsis))).toEqual({
+      status: 'Not Active',
+      synopsis: 'ElNino here.',
+    });
+  });
+
+  it('collapses the two spaces round a removed BOM to one', () => {
+    expect(parseEnsoStatus(page('Not Active', 'a \uFEFF b'))).toEqual({ status: 'Not Active', synopsis: 'a b' });
+  });
+
   it('reads a multi-line synopsis up to the blank line', () => {
     const html = '<p>ENSO Alert System Status: Not Active</p><p>Synopsis: first<br>second</p><p>third</p>';
     expect(parseEnsoStatus(html)).toEqual({ status: 'Not Active', synopsis: 'first second' });
