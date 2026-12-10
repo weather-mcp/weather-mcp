@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+No tool answer changes in this release. Twelve lightning test files each carried their own copy of the same fake MQTT client, in six slightly different versions, so a change to the client's contract had to be made twelve times.
+
 ### Changed
 
 - **Internal: the lightning tests share one fake MQTT client.** 12 test files used their own copy; they now import `tests/helpers/fakeMqttClient.ts`. `mqtt-optional.test.ts` keeps its own. No change to the published server code.
