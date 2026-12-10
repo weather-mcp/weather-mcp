@@ -9118,7 +9118,19 @@ and this part reads that one." The very next line said the 21:00Z snapshot could
 **Evidence:** `8e1f445`, `3732f01` (2026-12-04). Extended by the diff review: an `unavailable` snapshot is a placed
 instant, so it carries the placement's own trust limit (`GAIRMET_PLACEMENT_MAX_AGE_MS`), as `failedSnapshotMs` does (`e47256f`).
 
-**Status:** active. Related: [G11].
+**Also (2026-12-10, `ab223e5e`):** a reason code is not a count, and a fixed sentence is shared by every state that
+reaches it. `incompleteReason === 'empty-pull'` is set from `answered.some(pull => pull.length === 0)`, so one or two
+pulls may be empty (three empty pulls return `empty-feed` before the reason is chosen), and the same sentence renders
+after an `ok` answer and after `next-snapshot`, the only two statuses that take the `empty-pull` reason. A cycle change never
+takes the empty-pull reason: it renders its own sentence, which also reaches a state with no current snapshot, and a
+failed pull outranks an empty one. Word such a sentence so it is true in every state the evaluator can reach for that
+reason ("at least one", "this part may be missing advisories"), never "one of" or "the current snapshot"; then test
+it in each of those states (`tests/unit/gairmet-snapshot-wording.test.ts`). Verify with one, two and three empty pulls
+(only the first two render the empty-pull sentence), and pin the failed-hour line exactly where a failure and an empty
+pull meet: both reason sentences end in the not-an-all-clear clause, so a `toContain` on it survives a failure
+relabelled as an empty pull (diff review codex-F2).
+
+**Status:** active, extended 2026-12-10. Related: [G11].
 
 ## G213 — "No request was made" read from stderr passes vacuously, because most clients log no request start
 

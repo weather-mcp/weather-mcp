@@ -702,11 +702,19 @@ also withheld when:
 - the feed held more than 2,000 advisories — none is evaluated, and the part says so;
 - the G-AIRMET feed is changing forecast cycles — matches in the current and the next snapshot are
   listed, and the part says the snapshot is incomplete and to ask again in a few minutes;
-- one of the three G-AIRMET requests returned an empty array while the others did not, or an advisory
+- at least one of the three G-AIRMET requests returned an empty array while another did not, or an advisory
   carries no forecast hour — the point is tested as for a cycle change, and the part says the
   snapshot may be incomplete;
-- the G-AIRMET feed has no current snapshot — the part says the data is not current and names the
-  latest snapshot's time.
+- no G-AIRMET snapshot is valid yet and the next one is at most 3 hours away — the part says none is
+  valid yet, names the next one's time and reads it (when that snapshot's own request failed, it names
+  no time, and the failed-hour line names the snapshot as not retrieved). Two states have no such
+  opening: a forecast-cycle change, where the part lists any matches, the cycle-change sentence and
+  any failed-hour lines; and a next snapshot known only from a failed hour, with no answered advisory
+  valid at its time, when the forecast cycle is 5 h 30 min old or more, where the failed-hour line
+  gives the forecast hour only. When an answered advisory is valid at the next snapshot's time, the
+  part names that time and reads it at any cycle age;
+- otherwise, the G-AIRMET feed is not current and is not changing forecast cycles — the part says it is
+  not current and names the latest snapshot's time, or says that no snapshot has a usable valid time.
 
 For a point clearly outside the contiguous US, the G-AIRMET part says the tool has no AIRMET
 information for it and that this is not an all-clear. For a point near that area's edge (Juneau, San Juan,

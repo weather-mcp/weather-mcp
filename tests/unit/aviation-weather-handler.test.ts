@@ -865,7 +865,7 @@ const CLOSING = 'These could not be tested against this point. This is not an al
 /** Where `oneVertexSigmet`'s one vertex (14, -90) lies from KJFK (claude-MAJOR-2). */
 const MHTG_FROM_KJFK = '(nearest stated point 1,812 nm SSW of this point)';
 const CYCLE_CHANGE =
-  'The G-AIRMET feed is changing forecast cycles and its current snapshot is incomplete. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
+  'The G-AIRMET feed is changing forecast cycles, so this part may be missing advisories. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
 const PIREP_NONE =
   "None reported within 100 nm in the last 3 hours. A PIREP is one aircraft's report, so none reported says nothing about conditions.";
 
@@ -1227,7 +1227,7 @@ describe('get_aviation_weather — G-AIRMETs', () => {
 
   describe('pulls that cannot be confirmed complete (claude-MAJOR-4, claude-MINOR-5)', () => {
     const EMPTY_PULL =
-      'One of the three G-AIRMET forecast pulls returned no advisories while the others did, so the current snapshot may be incomplete. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
+      'At least one of the three G-AIRMET forecast pulls returned no advisories while another did, so this part may be missing advisories. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
     const NO_HOUR =
       'Some G-AIRMET advisories carry no forecast hour, so this tool cannot confirm that the feed is not changing forecast cycles. Areas not listed here may still apply. This is not an all-clear.';
 

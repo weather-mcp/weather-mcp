@@ -562,11 +562,11 @@ export const GAIRMET_IN_BOX_NONE_CAVEAT =
 
 /** GD2 rule 0 (review R2). */
 export const GAIRMET_CYCLE_CHANGE_SENTENCE =
-  'The G-AIRMET feed is changing forecast cycles and its current snapshot is incomplete. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
+  'The G-AIRMET feed is changing forecast cycles, so this part may be missing advisories. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
 
 /** GD2 rule 5, review claude-MINOR-5: an empty pull beside non-empty ones. */
 export const GAIRMET_EMPTY_PULL_SENTENCE =
-  'One of the three G-AIRMET forecast pulls returned no advisories while the others did, so the current snapshot may be incomplete. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
+  'At least one of the three G-AIRMET forecast pulls returned no advisories while another did, so this part may be missing advisories. Areas not listed here may still apply. This is not an all-clear; ask again in a few minutes.';
 
 /** GD2 rule 5, review claude-MAJOR-4: an item with no numeric forecast hour hides its cycle. */
 export const GAIRMET_NO_FORECAST_HOUR_SENTENCE =
