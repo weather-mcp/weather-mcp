@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: the alert title-rule test no longer reads a `---` line inside quoted agency text as a heading.** It also fails now on a code block that never closes. It shares one fence reader with the alert text containment test. No change to the published server code.
+
 ## [1.74.37] - 2026-12-10
 
 No tool answer changes in this release. The aviation and ACIS service tests ran the same checks of the same shared code once per method, so 79 rows repeated what another row already checked.
