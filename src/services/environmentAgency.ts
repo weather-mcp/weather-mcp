@@ -78,7 +78,7 @@ import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import { parseEaFloods, EA_FLOOD_MATCH_DIST_KM, type EaFloodList } from '../utils/eaFloodWarnings.js';
 
 /** Base URL for every flood-monitoring endpoint this service reads. */
@@ -169,22 +169,6 @@ export interface EALatestReadingsResult {
   truncated: boolean;
 }
 
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-/**
- * Structural guard rather than `axios.isAxiosError`: unit tests mock the axios
- * module down to `default.create`, so an imported helper or an `AxiosError`
- * class reference would be undefined there.
- */
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
-
 /**
  * Normalise the API's `items`, which is an array on collection endpoints and a
  * bare object on a single-resource fetch.
@@ -240,43 +224,21 @@ export class EnvironmentAgencyService {
    * body, or a raw axios error.
    */
   private toEAError(error: unknown): Error {
-    if (isAxiosLikeError(error)) {
-      // Checked *before* the `response` branch: an oversize-body rejection
-      // carries no `response` at all, so testing `error.response` first would
-      // misclassify it as a connection failure.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error('Environment Agency flood-monitoring response too large');
-      }
-
-      if (error.response) {
-        const status = error.response.status;
-        if (status === 429) {
-          return new Error('Environment Agency flood-monitoring rate limit exceeded');
+    return mapRequestFailure(error, {
+      tooLarge: 'Environment Agency flood-monitoring response too large',
+      status: (s) => {
+        if (s === 429) {
+          return 'Environment Agency flood-monitoring rate limit exceeded';
         }
-        if (status >= 500) {
-          return new Error(
-            `Environment Agency flood-monitoring server error (status ${status})`
-          );
+        if (s >= 500) {
+          return `Environment Agency flood-monitoring server error (status ${s})`;
         }
-        return new Error(`Environment Agency flood-monitoring returned status ${status}`);
-      }
-
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error('Environment Agency flood-monitoring request timed out');
-      }
-
-      if (isConnectionFailureCode(error.code)) {
-        return new Error('Unable to connect to the Environment Agency flood-monitoring API');
-      }
-    }
-
-    return new Error(
-      'Unknown error occurred while contacting the Environment Agency flood-monitoring API'
-    );
+        return `Environment Agency flood-monitoring returned status ${s}`;
+      },
+      timedOut: 'Environment Agency flood-monitoring request timed out',
+      connect: 'Unable to connect to the Environment Agency flood-monitoring API',
+      unexpected: 'Unknown error occurred while contacting the Environment Agency flood-monitoring API',
+    });
   }
 
   /** Log a failure with status/code only — never a URL, a body, or a message. */

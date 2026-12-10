@@ -35,7 +35,7 @@ import { markLogged } from '../utils/loggedFailure.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import {
   AQHI_STATION_LIST_LIMIT,
   AQHI_UNUSABLE_MESSAGE,
@@ -61,18 +61,6 @@ export const ECCC_AQHI_MAX_RESPONSE_BYTES = 256 * 1024;
  * wait is the real bound. Measured worst cold latency is far below it.
  */
 export const ECCC_AQHI_REQUEST_TIMEOUT_MS = 5_000;
-
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-/** Structural guard rather than `axios.isAxiosError`: unit tests mock axios down to `default.create`. */
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
 
 export interface EcccAqhiServiceConfig {
   timeout?: number;
@@ -115,38 +103,21 @@ export class EcccAqhiService {
 
   /** Map a request failure to a fixed message. Never a URL, a body or a raw axios error. */
   private toAqhiError(error: unknown): Error {
-    if (isAxiosLikeError(error)) {
-      // Before the `response` branch: an oversize rejection carries no `response`.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error('ECCC AQHI response too large');
-      }
-
-      if (error.response) {
-        const status = error.response.status;
-        if (status === 429) {
-          return new Error('ECCC AQHI rate limit exceeded');
+    return mapRequestFailure(error, {
+      tooLarge: 'ECCC AQHI response too large',
+      status: (s) => {
+        if (s === 429) {
+          return 'ECCC AQHI rate limit exceeded';
         }
-        if (status >= 500) {
-          return new Error(`ECCC AQHI server error (status ${status})`);
+        if (s >= 500) {
+          return `ECCC AQHI server error (status ${s})`;
         }
-        return new Error(`ECCC AQHI returned status ${status}`);
-      }
-
-      // Timeouts first and separately; the shared connection set excludes them (G138).
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error('ECCC AQHI request timed out');
-      }
-
-      if (isConnectionFailureCode(error.code)) {
-        return new Error('Unable to connect to the ECCC AQHI API');
-      }
-    }
-
-    return new Error('Unknown error occurred while contacting the ECCC AQHI API');
+        return `ECCC AQHI returned status ${s}`;
+      },
+      timedOut: 'ECCC AQHI request timed out',
+      connect: 'Unable to connect to the ECCC AQHI API',
+      unexpected: 'Unknown error occurred while contacting the ECCC AQHI API',
+    });
   }
 
   /** Log a failure once with status and code only, and mark the thrown error as logged. */
