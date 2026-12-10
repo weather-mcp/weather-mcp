@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.36] - 2026-12-10
+
 No tool answer changes in this release. Twelve lightning test files each carried their own copy of the same fake MQTT client, in six slightly different versions, so a change to the client's contract had to be made twelve times.
 
 ### Changed
@@ -3952,7 +3954,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.36...HEAD
+[1.74.36]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...v1.74.36
 [1.74.35]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...v1.74.35
 [1.74.34]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.33...v1.74.34
 [1.74.33]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...v1.74.33
