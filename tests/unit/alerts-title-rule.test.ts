@@ -14,6 +14,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { walkMarkdown } from '../helpers/markdownFences.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
@@ -247,14 +248,24 @@ function renderSummary(alerting: boolean): Promise<string> {
 
 const SETEXT_RULE = /^ {0,3}-{2,}[ \t]*$/;
 
-/** Every `---` line that directly follows a non-blank line, as a pair for the failure message. */
+/**
+ * Every `---` line that directly follows a non-blank line, as a pair for the failure message.
+ * Two rules. A line inside a fence (its opening and closing lines included) is quoted agency
+ * text, not Markdown structure, so neither half of a pair may be fenced. A fence that never
+ * closes is reported as one more entry, because the guard cannot have read what follows it.
+ */
 function setextPairs(text: string): string[] {
-  const lines = text.split('\n');
+  const { lines, fences, unclosed } = walkMarkdown(text);
   const pairs: string[] = [];
   for (let i = 1; i < lines.length; i++) {
-    if (SETEXT_RULE.test(lines[i]) && lines[i - 1].trim() !== '') {
-      pairs.push(`${JSON.stringify(lines[i - 1])} then ${JSON.stringify(lines[i])}`);
+    const above = lines[i - 1];
+    const rule = lines[i];
+    if (!above.fenced && !rule.fenced && SETEXT_RULE.test(rule.text) && above.text.trim() !== '') {
+      pairs.push(`${JSON.stringify(above.text)} then ${JSON.stringify(rule.text)}`);
     }
+  }
+  if (unclosed) {
+    pairs.push(`unclosed fence after ${JSON.stringify(fences[fences.length - 1]?.prevLine ?? '')}`);
   }
   return pairs;
 }
@@ -298,5 +309,29 @@ describe('a zero-alert answer has no setext shape either', () => {
     const text = await render();
     expect(text.split('\n').some(line => line === clear), `the all-clear line ${clear} is rendered`).toBe(true);
     expect(setextPairs(text)).toEqual([]);
+  });
+});
+
+describe('the setext scan reads fences', () => {
+  it('a fenced instruction that holds a --- line under text passes', async () => {
+    const instruction = 'Move indoors.\n---\nStay away from windows.';
+    const text = await textOf(
+      handleGetAlerts({ ...KANSAS_CITY, detail: 'standard' }, noaaFake([{ ...noaaAlert(), instruction }]), emptyStore, emptyGeocoding)
+    );
+    expect(text).toContain(`**Instructions:**\n\`\`\`\n${instruction}\n\`\`\`\n`);
+    expect(setextPairs(text)).toEqual([]);
+  });
+
+  it('an unfenced --- under text is reported, alone and after a closed fence', () => {
+    expect(setextPairs('Title\n---\n')).toEqual(['"Title" then "---"']);
+    expect(setextPairs('```\nquoted\n```\n\nTitle\n---\n')).toEqual(['"Title" then "---"']);
+  });
+
+  it('a --- right after a closing fence is not a pair', () => {
+    expect(setextPairs('Label\n```\nquoted\n```\n---\n')).toEqual([]);
+  });
+
+  it('an unclosed fence is reported', () => {
+    expect(setextPairs('Label\n```\nquoted\n---\n')).toEqual(['unclosed fence after "Label"']);
   });
 });
