@@ -24,7 +24,7 @@ import { markLogged } from '../utils/loggedFailure.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import { parseSwpcAlerts, type SwpcAlertLog } from '../utils/swpcAlerts.js';
 import {
   SwpcShapeError,
@@ -59,50 +59,24 @@ export interface SwpcServiceConfig {
   timeout?: number;
 }
 
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
-
 /** Map a request failure to a fixed message. Never includes a URL, a body, or axios text. */
 function toSwpcError(error: unknown, product: Product): Error {
-  if (isAxiosLikeError(error)) {
-    // Checked before the `response` branch: an oversize rejection carries no `response`.
-    if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-      return new Error(`SWPC ${product} response too large`);
-    }
-    if (error.response) {
-      const status = error.response.status;
-      if (status >= 300 && status < 400) {
-        return new Error(`SWPC ${product} redirected`);
+  return mapRequestFailure(error, {
+    tooLarge: `SWPC ${product} response too large`,
+    redirected: `SWPC ${product} redirected`,
+    status: (s) => {
+      if (s === 429) {
+        return 'SWPC rate limit reached';
       }
-      if (status === 429) {
-        return new Error('SWPC rate limit reached');
+      if (s >= 500) {
+        return `SWPC ${product} unavailable (server error)`;
       }
-      if (status >= 500) {
-        return new Error(`SWPC ${product} unavailable (server error)`);
-      }
-      return new Error(`SWPC ${product} returned status ${status}`);
-    }
-    // G138: timeouts first, then the connection-failure codes.
-    if (
-      error.code === 'ECONNABORTED' ||
-      error.code === 'ETIMEDOUT' ||
-      error.code === 'ERR_CANCELED'
-    ) {
-      return new Error(`SWPC ${product} request timed out`);
-    }
-    if (isConnectionFailureCode(error.code)) {
-      return new Error('Unable to connect to SWPC');
-    }
-  }
-  return new Error(`SWPC ${product} request failed unexpectedly`);
+      return `SWPC ${product} returned status ${s}`;
+    },
+    timedOut: `SWPC ${product} request timed out`,
+    connect: 'Unable to connect to SWPC',
+    unexpected: `SWPC ${product} request failed unexpectedly`,
+  });
 }
 
 export class SwpcService {

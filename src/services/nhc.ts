@@ -27,7 +27,7 @@ import { logger } from '../utils/logger.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import { readFirstKmlEntry } from '../utils/kmz.js';
 import type { Ring } from '../utils/pointInPolygon.js';
 import {
@@ -47,17 +47,6 @@ const NHC_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/
 
 /** The two request kinds; each names its own fixed failure texts. */
 type NhcProduct = 'NHC storm feed' | 'NHC forecast cone';
-
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
 
 /** The bytes of an `arraybuffer` response, or `undefined` for any other body. */
 function toBytes(data: unknown): Uint8Array | undefined {
@@ -96,30 +85,14 @@ export class NhcService {
 
   /** Map a request failure to a fixed message. Never includes a URL, a file name, a body, or axios text. */
   private toNhcError(product: NhcProduct, error: unknown): Error {
-    if (isAxiosLikeError(error)) {
-      // Checked before the `response` branch: an oversize rejection carries no `response`.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error(`${product} response too large`);
-      }
-      if (error.response) {
-        const status = error.response.status;
-        if (status >= 300 && status < 400) {
-          return new Error(`${product} redirected`);
-        }
-        return new Error(`${product} is not available`);
-      }
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error(`${product} request timed out`);
-      }
-      if (isConnectionFailureCode(error.code)) {
-        return new Error('Unable to connect to the NHC');
-      }
-    }
-    return new Error(`${product} is not available`);
+    return mapRequestFailure(error, {
+      tooLarge: `${product} response too large`,
+      redirected: `${product} redirected`,
+      status: () => `${product} is not available`,
+      timedOut: `${product} request timed out`,
+      connect: 'Unable to connect to the NHC',
+      unexpected: `${product} is not available`,
+    });
   }
 
   /** Log, map and throw a request failure. Shared by the request catch and the spent-budget answer. */

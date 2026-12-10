@@ -19,7 +19,7 @@ import { logger } from '../utils/logger.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { CPC_MAX_RESPONSE_BYTES } from '../utils/ensoStatus.js';
 
@@ -27,17 +27,6 @@ const ENSO_PAGE_PATH = '/products/analysis_monitoring/enso_advisory/ensodisc.sht
 
 export interface CpcServiceConfig {
   timeout?: number;
-}
-
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
 }
 
 export class CpcService {
@@ -65,31 +54,15 @@ export class CpcService {
 
   /** Map a request failure to a fixed message. Never includes a URL, a body, or axios text. */
   private toCpcError(error: unknown): Error {
-    if (isAxiosLikeError(error)) {
-      // Checked before the `response` branch: an oversize rejection carries no `response`.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error('CPC ENSO page response too large');
-      }
-      if (error.response) {
-        const status = error.response.status;
-        if (status >= 300 && status < 400) {
-          return new Error('CPC ENSO page redirected');
-        }
-        return new Error(`CPC ENSO page returned status ${status}`);
-      }
-      // G138: timeouts first, then the connection-failure codes.
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error('CPC ENSO page request timed out');
-      }
-      if (isConnectionFailureCode(error.code)) {
-        return new Error('Unable to connect to the CPC');
-      }
-    }
-    return new Error('CPC ENSO page unreachable');
+    // G138: the shared mapper checks timeouts first, then the connection-failure codes.
+    return mapRequestFailure(error, {
+      tooLarge: 'CPC ENSO page response too large',
+      redirected: 'CPC ENSO page redirected',
+      status: (s) => `CPC ENSO page returned status ${s}`,
+      timedOut: 'CPC ENSO page request timed out',
+      connect: 'Unable to connect to the CPC',
+      unexpected: 'CPC ENSO page unreachable',
+    });
   }
 
   /** Log, map and mark a request failure. Shared by the request catch and the spent-budget answer. */

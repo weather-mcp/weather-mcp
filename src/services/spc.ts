@@ -25,7 +25,7 @@ import { markLogged } from '../utils/loggedFailure.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import {
   STORM_REPORT_MAX_ROWS,
   parseStormReportCsv,
@@ -52,17 +52,6 @@ export interface SpcServiceConfig {
 }
 
 const SPC_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
-
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
 
 /** Internal marker for an HTTP 404 on a report day; never escapes the service. */
 class StormReportNotPublished extends Error {}
@@ -94,30 +83,14 @@ export class SpcService {
 
   /** Map a request failure to a fixed message. Never includes a URL, a body, or axios text. */
   private toSpcError(error: unknown, product: SpcProduct = 'outlook'): Error {
-    if (isAxiosLikeError(error)) {
-      // Checked before the `response` branch: an oversize rejection carries no `response`.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error(`SPC ${product} response too large`);
-      }
-      if (error.response) {
-        const status = error.response.status;
-        if (status >= 300 && status < 400) {
-          return new Error(`SPC ${product} redirected`);
-        }
-        return new Error(`SPC ${product} returned status ${status}`);
-      }
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error(`SPC ${product} request timed out`);
-      }
-      if (isConnectionFailureCode(error.code)) {
-        return new Error('Unable to connect to the SPC');
-      }
-    }
-    return new Error(`SPC ${product} request failed unexpectedly`);
+    return mapRequestFailure(error, {
+      tooLarge: `SPC ${product} response too large`,
+      redirected: `SPC ${product} redirected`,
+      status: (s) => `SPC ${product} returned status ${s}`,
+      timedOut: `SPC ${product} request timed out`,
+      connect: 'Unable to connect to the SPC',
+      unexpected: `SPC ${product} request failed unexpectedly`,
+    });
   }
 
   private logFailure(error: unknown): void {

@@ -28,7 +28,7 @@ import { logger } from '../utils/logger.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import {
   NDBC_MAX_RESPONSE_BYTES,
   NDBC_MAX_ROWS,
@@ -42,17 +42,6 @@ export interface NdbcServiceConfig {
 
 const NDBC_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
 const LATEST_OBS_PATH = '/data/latest_obs/latest_obs.txt';
-
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
 
 export class NdbcService {
   private client: AxiosInstance;
@@ -79,30 +68,14 @@ export class NdbcService {
 
   /** Map a request failure to a fixed message. Never includes a URL, a body or axios text. */
   private toNdbcError(error: unknown): Error {
-    if (isAxiosLikeError(error)) {
-      // Checked before the `response` branch: an oversize rejection carries no `response`.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error('NDBC response too large');
-      }
-      if (error.response) {
-        const status = error.response.status;
-        if (status >= 300 && status < 400) {
-          return new Error('NDBC redirected');
-        }
-        return new Error('NDBC is not available');
-      }
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error('NDBC request timed out');
-      }
-      if (isConnectionFailureCode(error.code)) {
-        return new Error('Unable to connect to NDBC');
-      }
-    }
-    return new Error('NDBC is not available');
+    return mapRequestFailure(error, {
+      tooLarge: 'NDBC response too large',
+      redirected: 'NDBC redirected',
+      status: () => 'NDBC is not available',
+      timedOut: 'NDBC request timed out',
+      connect: 'Unable to connect to NDBC',
+      unexpected: 'NDBC is not available',
+    });
   }
 
   /** One GET, no retry. Any non-2xx (a 404 HTML page included) is a failure, never an empty file. */

@@ -60,6 +60,7 @@ import {
 import type { MetnoDailyAggregate } from '../utils/metnoParse.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
+import { isAxiosLikeError } from '../utils/fixedTextErrorMapper.js';
 
 /** The one endpoint this service reads. */
 const METNO_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';
@@ -109,22 +110,6 @@ interface CachedForecast {
   lastModified?: string;
   /** Epoch ms of the last 200 or 304 — *not* of the last parse. */
   revalidatedAt: number;
-}
-
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  code?: string;
-  message?: string;
-  response?: { status?: number; headers?: Record<string, unknown> };
-}
-
-/**
- * Structural guard rather than `axios.isAxiosError`: unit tests mock the axios
- * module down to `default.create`, so an imported helper or an `AxiosError`
- * class reference would be undefined there.
- */
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
 }
 
 export interface MetnoServiceConfig {

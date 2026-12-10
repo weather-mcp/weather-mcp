@@ -28,7 +28,7 @@ import { markLogged } from '../utils/loggedFailure.js';
 import { VERSION } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import {
   CENSUS_GEOGRAPHIES_MAX_RESPONSE_BYTES,
   USDM_MAX_RESPONSE_BYTES,
@@ -55,44 +55,17 @@ const LABELS: Record<UpstreamName, string> = {
   USDM: 'US Drought Monitor',
 };
 
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
-
 /** Map a request failure to a fixed message. Never includes a URL, a body or axios text. */
 function toUsdmError(service: UpstreamName, error: unknown): Error {
   const label = LABELS[service];
-  if (isAxiosLikeError(error)) {
-    // Checked before the `response` branch: an oversize rejection carries no `response`.
-    if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-      return new Error(`${label} response too large`);
-    }
-    if (error.response) {
-      const status = error.response.status;
-      if (status >= 300 && status < 400) {
-        return new Error(`${label} redirected`);
-      }
-      return new Error(`${label} returned status ${status}`);
-    }
-    if (
-      error.code === 'ECONNABORTED' ||
-      error.code === 'ETIMEDOUT' ||
-      error.code === 'ERR_CANCELED'
-    ) {
-      return new Error(`${label} request timed out`);
-    }
-    if (isConnectionFailureCode(error.code)) {
-      return new Error(`Unable to connect to ${label}`);
-    }
-  }
-  return new Error(`${label} request failed unexpectedly`);
+  return mapRequestFailure(error, {
+    tooLarge: `${label} response too large`,
+    redirected: `${label} redirected`,
+    status: (s) => `${label} returned status ${s}`,
+    timedOut: `${label} request timed out`,
+    connect: `Unable to connect to ${label}`,
+    unexpected: `${label} request failed unexpectedly`,
+  });
 }
 
 export class UsdmService {

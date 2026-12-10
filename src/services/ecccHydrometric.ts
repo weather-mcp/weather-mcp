@@ -38,7 +38,7 @@ import { logger } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { isConnectionFailureCode } from '../utils/connectionFailure.js';
+import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import {
   ECCC_READING_FAN_OUT,
   ECCC_STATION_LIST_LIMIT,
@@ -62,21 +62,6 @@ const ECCC_BASE_URL = 'https://api.weather.gc.ca';
  * 2.5 MB, inside the bound.
  */
 export const ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES = 20 * 256 * 1024;
-
-/** Minimal structural shape of an axios-style error, checked without `any`. */
-interface AxiosLikeError {
-  response?: { status: number };
-  code?: string;
-  message?: string;
-}
-
-/**
- * Structural guard rather than `axios.isAxiosError`: unit tests mock the axios
- * module down to `default.create`.
- */
-function isAxiosLikeError(error: unknown): error is AxiosLikeError {
-  return typeof error === 'object' && error !== null;
-}
 
 export interface EcccHydrometricServiceConfig {
   timeout?: number;
@@ -113,38 +98,21 @@ export class EcccHydrometricService {
 
   /** Map a request failure to a fixed message. Never a URL, a body or a raw axios error. */
   private toEcccError(error: unknown): Error {
-    if (isAxiosLikeError(error)) {
-      // Before the `response` branch: an oversize rejection carries no `response`.
-      if (error.code === 'ERR_BAD_RESPONSE' && /maxContentLength/.test(error.message ?? '')) {
-        return new Error('ECCC hydrometric response too large');
-      }
-
-      if (error.response) {
-        const status = error.response.status;
-        if (status === 429) {
-          return new Error('ECCC hydrometric rate limit exceeded');
+    return mapRequestFailure(error, {
+      tooLarge: 'ECCC hydrometric response too large',
+      status: (s) => {
+        if (s === 429) {
+          return 'ECCC hydrometric rate limit exceeded';
         }
-        if (status >= 500) {
-          return new Error(`ECCC hydrometric server error (status ${status})`);
+        if (s >= 500) {
+          return `ECCC hydrometric server error (status ${s})`;
         }
-        return new Error(`ECCC hydrometric returned status ${status}`);
-      }
-
-      // Timeouts first and separately; the shared connection set excludes them (G138).
-      if (
-        error.code === 'ECONNABORTED' ||
-        error.code === 'ETIMEDOUT' ||
-        error.code === 'ERR_CANCELED'
-      ) {
-        return new Error('ECCC hydrometric request timed out');
-      }
-
-      if (isConnectionFailureCode(error.code)) {
-        return new Error('Unable to connect to the ECCC hydrometric API');
-      }
-    }
-
-    return new Error('Unknown error occurred while contacting the ECCC hydrometric API');
+        return `ECCC hydrometric returned status ${s}`;
+      },
+      timedOut: 'ECCC hydrometric request timed out',
+      connect: 'Unable to connect to the ECCC hydrometric API',
+      unexpected: 'Unknown error occurred while contacting the ECCC hydrometric API',
+    });
   }
 
   /** Log a failure with status and code only. The error argument is `undefined` on purpose. */
