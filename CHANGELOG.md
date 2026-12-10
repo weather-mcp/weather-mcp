@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+An internal release with no visible change to any tool answer. MET Norway is the forecast fallback, and its error handling now follows the same rules as the other keyless services.
 
-- **A MET Norway forecast that failed on an unreachable network or host now reads "Unable to connect to MET Norway".** Before, it read "Unknown error occurred while contacting MET Norway". Every other failure keeps its text. (`src/services/metno.ts`)
+### Changed
+
+- **Internal: MET Norway names an unreachable network or host as a connection failure.** Before, these two failures fell through to its "unknown error" text. No tool answer shows this text: when MET Norway also fails, the forecast reports the primary provider's error, as before. Every other failure keeps its text. (`src/services/metno.ts`)
 
 ## [1.74.32] - 2026-12-10
 
