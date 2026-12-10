@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`get_air_quality`: the forecast now says why its scale differs from the current reading.** At some European points the current reading is on the European AQI while the hourly forecast is on the US AQI, or the other way round. This happens because one of the two had no data on its own scale. Each line already named its scale, but nothing said why the two differed. One line under the forecast heading now says which part fell back. When the two scales agree, the output is unchanged. (`src/handlers/airQualityHandler.ts`)
+
 ## [1.74.26] - 2026-12-09
 
 An internal release with no change to the published server code. Two live tests now check every upstream source before they report.
