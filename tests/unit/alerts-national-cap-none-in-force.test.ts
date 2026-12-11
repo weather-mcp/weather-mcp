@@ -364,11 +364,19 @@ const MX_UNAVAILABLE =
 const MX_FOOT =
   '---\n*Data source: SMN (Servicio Meteorológico Nacional, CONAGUA), via its public CAP feed (CC BY 4.0); alerts shown unmodified as issued, times as published.*\n';
 
-describe('national CAP none in force: the trimmed index keeps its reason (G8)', () => {
+describe('national CAP none in force: the closing sentence states every reason (G8)', () => {
   it('row 5: India, no index window', async () => {
     expect(await render('in', result([], 2, true, outcomes(1, 2)))).toBe(
       IN_HEAD + IN_TRIMMED + IN_UNAVAILABLE + `${NEW_HEADLINE}\n\n` +
         "*Checked against NDMA SACHET's public CAP feed. The 2 alerts above could not be read and alerts beyond the first 200 in the feed were not checked, so this is not a full all-clear.*\n\n" +
+        IN_FOOT
+    );
+  });
+
+  it('row 5b: India, untrimmed, two unreadable', async () => {
+    expect(await render('in', result([], 2, false, outcomes(1, 2)))).toBe(
+      IN_HEAD + IN_UNAVAILABLE + `${NEW_HEADLINE}\n\n` +
+        "*Checked against NDMA SACHET's public CAP feed. The 2 alerts above could not be read, so this is not a full all-clear.*\n\n" +
         IN_FOOT
     );
   });
