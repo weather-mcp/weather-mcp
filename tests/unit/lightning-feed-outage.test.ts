@@ -202,6 +202,9 @@ describe('lightning feed-outage — service contracts (blitzortung.ts)', () => {
     vi.useFakeTimers();
     try {
       await blitzortungService.prewarmLocation(30, 30, 100); // fails, swallowed
+      // The precondition: the pre-warm reached `subscribe`, and the subscribe failed.
+      expect(client.subscribe).toHaveBeenCalledTimes(1);
+      expect(blitzortungService.getCoverageStart(30, 30, 100)).toBeNull();
 
       const promise = blitzortungService.getLightningStrikes(40, 40, 100, 60);
       await vi.advanceTimersByTimeAsync(10000);
@@ -220,8 +223,10 @@ describe('lightning feed-outage — service contracts (blitzortung.ts)', () => {
     // (failure-free) empty array with a coverage stamp — `SAFE (LIMITED DATA)` plus "re-check
     // shortly" for a feed that is down. Same coordinates and radius on both calls, so the
     // geohash set is identical and the skip is reachable.
+    // One entry on purpose: the retry must fail through the fake's "last entry repeats" rule.
+    // Do not add a second entry; no other case depends on that rule.
     const client = createFakeMqttClient({
-      subscribeErrors: [new Error('first subscribe rejected'), new Error('retry subscribe rejected')]
+      subscribeErrors: [new Error('first subscribe rejected')]
     });
     vi.doMock('mqtt', () => createPresentMqttModule(client).esModule);
     const { blitzortungService } = await importFreshBlitzortung();

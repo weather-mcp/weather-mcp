@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: two lightning outage tests now prove their own setup.** One never checked that its first subscription had failed. In the other, the retry failed through a second scripted error, so no test used the shared fake's rule that the last error repeats. Each now fails if its setup stops working. No change to the published server code.
+
 ## [1.75.0] - 2026-12-11
 
 Thailand had no weather alerts here unless you had a Google key, although its weather service publishes them openly. Those alerts now work with no key. This release also makes two sources harder to upset: one bad alert in a national feed, or one bad field in a NOAA station reading, no longer spoils the rest of the answer.
