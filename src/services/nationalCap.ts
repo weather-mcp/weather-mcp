@@ -28,10 +28,16 @@
  * cache on the identifier alone would keep serving the version first seen —
  * an alert extended from 12:00 to 15:00 would read as *no alert* after 12:00,
  * the forbidden fabricated all-clear. The index `published` stamp changes
- * exactly when the document does, so the pair is what makes the key
- * immutable. The pair is encoded as one injective token, because
+ * exactly when the document does, so the pair names one version of one index
+ * entry. The pair is encoded as one injective token, because
  * `Cache.generateKey` joins components with an unescaped `:` and both
  * identifiers (`urn:uuid:…`) and ISO stamps contain colons.
+ *
+ * **The key names the index entry, not the body.** A publisher can repair an
+ * entry's link and leave its identifier and stamp unchanged. So each cached
+ * document and polygon records the URL it was fetched from (`FetchedFrom`),
+ * and a read for another URL is a miss. The old body is never a fallback: an
+ * expired one would hide a live warning at the new link.
  *
  * **Unfiltered cache, read-time filter.** The country list cache holds the
  * complete assembled set; `filterActiveCapWarnings` runs on every return,
@@ -1021,8 +1027,8 @@ export class NationalCapService {
         async (entry, index) => {
           const outcome = await this.loadDocument(entry, countryCode, feed, controller.signal);
           // A result that arrives after the deadline is discarded for this
-          // refresh's assembled set; the immutable document cache it may have
-          // written still helps the next one.
+          // refresh's assembled set; the document cache entry it may have
+          // written still helps the next one, for the same link.
           if (deadlinePassed) {
             return;
           }
@@ -1176,6 +1182,9 @@ export class NationalCapService {
    * The document cache holds the flattened record **without any refresh-time
    * geometry state**, and every refresh builds fresh objects from it — so a
    * transient polygon failure can never be frozen into a 24-hour cache entry.
+   * The key names the index entry; the entry answers only for the effective
+   * URL its record was fetched from (`FetchedFrom`). After a changed link, a
+   * failed fetch takes its own outcome and the old record stays unused.
    */
   private async loadDocument(
     entry: NormalizedCapIndexEntry,
@@ -1184,16 +1193,16 @@ export class NationalCapService {
     signal: AbortSignal
   ): Promise<DocumentOutcome> {
     const key = Cache.generateKey('nationalcap', 'doc', countryCode, this.versionToken(entry));
+    const documentUrl = upgradeFeedLink(entry.documentUrl, feed);
 
     if (CacheConfig.enabled) {
-      const cached = this.cache.get(key) as NationalCapWarning | undefined;
-      if (cached) {
-        this.noteInlineGeometryTrim(cached, countryCode);
-        return { kind: 'loaded', warning: freshCopy(cached) };
+      const cached = this.cache.get(key) as FetchedFrom<NationalCapWarning> | undefined;
+      if (cached && cached.url === documentUrl) {
+        this.noteInlineGeometryTrim(cached.body, countryCode);
+        return { kind: 'loaded', warning: freshCopy(cached.body) };
       }
     }
 
-    const documentUrl = upgradeFeedLink(entry.documentUrl, feed);
     if (!isAllowedFeedUrl(documentUrl, feed)) {
       logger.warn('National CAP document URL outside the feed allowlist', {
         country: countryCode,
@@ -1243,7 +1252,8 @@ export class NationalCapService {
     }
 
     if (CacheConfig.enabled) {
-      this.cache.set(key, record, CacheConfig.ttl.capDocument);
+      const fetched: FetchedFrom<NationalCapWarning> = { url: documentUrl, body: record };
+      this.cache.set(key, fetched, CacheConfig.ttl.capDocument);
     }
     this.noteInlineGeometryTrim(record, countryCode);
     return { kind: 'loaded', warning: freshCopy(record) };
@@ -1288,16 +1298,16 @@ export class NationalCapService {
       return;
     }
     const key = Cache.generateKey('nationalcap', 'poly', countryCode, versionToken);
+    const polygonUrl = upgradeFeedLink(url, feed);
 
     if (CacheConfig.enabled) {
-      const cached = this.cache.get(key) as PolygonCacheEntry | undefined;
-      if (cached) {
-        this.applyRings(warning, cached, countryCode);
+      const cached = this.cache.get(key) as FetchedFrom<PolygonCacheEntry> | undefined;
+      if (cached && cached.url === polygonUrl) {
+        this.applyRings(warning, cached.body, countryCode);
         return;
       }
     }
 
-    const polygonUrl = upgradeFeedLink(url, feed);
     if (!isAllowedFeedUrl(polygonUrl, feed)) {
       logger.warn('National CAP polygon URL outside the feed allowlist', {
         country: countryCode,
@@ -1321,7 +1331,8 @@ export class NationalCapService {
     }
 
     if (CacheConfig.enabled) {
-      this.cache.set(key, parsed, CacheConfig.ttl.capDocument);
+      const fetched: FetchedFrom<PolygonCacheEntry> = { url: polygonUrl, body: parsed };
+      this.cache.set(key, fetched, CacheConfig.ttl.capDocument);
     }
     if (isDeadlinePassed()) {
       return;
@@ -1401,6 +1412,16 @@ interface PolygonCacheEntry {
   rings: Array<Array<[number, number]>>;
   trimmed: boolean;
   failed: number;
+}
+
+/**
+ * A cached document or polygon with the URL its body was fetched from: the effective one, after
+ * `upgradeFeedLink`. Compared as an exact string; a read for another URL is a miss. A wrapper, so
+ * the URL never becomes a field of the record a caller receives.
+ */
+interface FetchedFrom<T> {
+  url: string;
+  body: T;
 }
 
 /** The state of one refresh, readable by a caller whose budget ends before the refresh does. */
