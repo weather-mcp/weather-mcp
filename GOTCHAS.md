@@ -9427,13 +9427,16 @@ the `feeds` constructor option of `NationalCapService`.
 it. The service accepts any key, but the handler routes to national CAP only when
 `isNationalCapCountry(countryCode)` (`src/services/nationalCap.ts:325`, read at `src/handlers/alertsHandler.ts:230`)
 is true for the shipped map. Any other key skips national CAP and reaches the Google fallback.
+The handler also takes the trim wording ("within the index window" or "in the feed") from the shipped feed, not from
+the stub. Only `mx` and `br` have an index window, so a windowed row uses one of them.
 
 **Why:** a refusal test keyed `ww` passed at the service and then, at the handler, rendered the Google path's
 `✅` — the opposite of what the row meant to pin, and green for the wrong reason (G54 class).
 
 **Verify:** the handler row goes red when the parser fix is reverted (the plan's M1); a fake key never does.
 
-**Evidence:** 2026-12-05, windowed-rss-checked-index T2 (`626e736c`), subagent Surprise.
+**Evidence:** 2026-12-05, windowed-rss-checked-index T2 (`626e736c`), subagent Surprise. Extended 2026-12-11, cap-expired-only-wording (`a87cb617`), plan-review
+`codex-R1`: a windowed row planned on `ar`, which has no window.
 
 **Status:** active. Lint candidate: no.
 

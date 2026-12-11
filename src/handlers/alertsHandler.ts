@@ -845,6 +845,19 @@ async function handleMeteoAlarmAlerts(
 }
 
 /**
+ * The closing sentence of a national CAP answer that shows no warning while
+ * some alerts could not be read. One sentence carries both reasons when the
+ * index was also trimmed, rather than two lines that restate each other.
+ * Shared by the two branches that print it, so they cannot drift.
+ */
+function notFullAllClearSentence(unavailableCount: number, indexTrimmed: boolean, windowed: boolean): string {
+  const unread = `The ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read`;
+  return indexTrimmed
+    ? `${unread} and alerts beyond the first ${MAX_INDEX_ITEMS} ${windowed ? 'entries within the index window' : 'in the feed'} were not checked, so this is not a full all-clear.`
+    : `${unread}, so this is not a full all-clear.`;
+}
+
+/**
  * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
  * Saudi Arabia, New Zealand, Brazil, Argentina) — the fifth
  * CAP-shaped renderer, built from the same helpers as the MeteoAlarm and
@@ -878,7 +891,7 @@ async function handleNationalCapAlerts(
   // published. An unwindowed feed (IN, PH, ID) keeps its original copy.
   const windowed = hasIndexWindow(feed);
 
-  const { warnings, unavailableCount, indexTrimmed } =
+  const { warnings, unavailableCount, indexTrimmed, documentOutcomes } =
     await nationalCapService.getWarnings(countryCode);
 
   // Split by geometry, in the one order that is safe on safety data:
@@ -933,7 +946,17 @@ async function handleNationalCapAlerts(
     output += `could not be loaded and ${unavailableCount > 1 ? 'are' : 'is'} not shown — this is not an all-clear for those alerts.*\n\n`;
   }
 
-  if (warnings.length === 0 && unavailableCount > 0) {
+  if (warnings.length === 0 && unavailableCount > 0 && (documentOutcomes?.loaded ?? 0) > 0) {
+    // Documents loaded, none of them is in force, and others could not be read.
+    // The list did not fail, so the nothing-loaded text below would name the
+    // wrong fault. The headline does not say "covering your location": nothing
+    // read is in force, so location was never tested. It does not say
+    // "expired": a cancelled or superseded alert is not expired. No ✅, because
+    // the alerts that could not be read may be in force.
+    output += `ℹ️ **No alert in force among those that could be read.**\n\n`;
+    output += `*Checked against ${publisher}'s public CAP feed. `;
+    output += `${notFullAllClearSentence(unavailableCount, indexTrimmed, windowed)}*\n\n`;
+  } else if (warnings.length === 0 && unavailableCount > 0) {
     // Nothing loaded at all. A ✅ here would be a green check contradicted by
     // the caveat directly above it, so there is deliberately no ✅.
     output += `ℹ️ **The ${publisher} alert list could not be loaded for your location.**\n\n`;
@@ -944,11 +967,7 @@ async function handleNationalCapAlerts(
     // nothing-loaded branch above avoids, one threshold further along.
     output += `ℹ️ **No alert covering your location among those that could be read.**\n\n`;
     output += `*Checked against ${publisher}'s public CAP feed — ${warnings.length} active warning${warnings.length > 1 ? 's' : ''} elsewhere in ${countryPhrase}. `;
-    // One closing sentence carries both reasons when the index was also
-    // trimmed, rather than two lines that restate each other.
-    output += indexTrimmed
-      ? `The ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read and alerts beyond the first ${MAX_INDEX_ITEMS} ${windowed ? 'entries within the index window' : 'in the feed'} were not checked, so this is not a full all-clear.*\n\n`
-      : `The ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read, so this is not a full all-clear.*\n\n`;
+    output += `${notFullAllClearSentence(unavailableCount, indexTrimmed, windowed)}*\n\n`;
   } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
     // A trimmed index with nothing covering this point. The alerts past the
     // cut were never read, and unlike JMA's one-bulletin-per-office index a

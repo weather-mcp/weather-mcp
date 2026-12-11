@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A national alert feed that corrects a link no longer gets an answer from the old document.** The server keeps each alert document from the national feeds (India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia and New Zealand) for up to 24 hours. If a feed corrected an alert's link and left its identifier and time unchanged, the server kept using the document from the old link, so an expired copy could hide a live warning. A document, or a linked area polygon, is now reused only for the link it came from. A corrected link that cannot be loaded is counted as not loaded. No feed has been seen doing this; the fix is a safeguard.
+- **A national alert answer no longer says the whole list failed when only one alert did.** This covers the same nine national feeds. If some alerts were read, none was still in force, and another could not be loaded, `get_alerts` and `get_weather_summary` said the alert list could not be loaded. They now say that no alert is in force among those that could be read, and that this is not a full all-clear. The number of unreadable alerts was always shown, and no all-clear was ever given.
 
 ## [1.74.40] - 2026-12-10
 
