@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.75.1] - 2026-12-11
+
 `get_alerts` could show a green all-clear in two cases where the server had not checked enough to say so. Both now say what was not checked, or give an error.
 
 ### Changed
@@ -4015,7 +4017,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.1...HEAD
+[1.75.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.0...v1.75.1
 [1.75.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.40...v1.75.0
 [1.74.40]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.39...v1.74.40
 [1.74.39]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.38...v1.74.39
