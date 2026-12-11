@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+No tool answer changes in this release. Most of the project's tests read a tool's answer through one small shared helper, and nothing tested that helper itself. A mistake in how it joins an answer's parts would have gone unnoticed.
+
 ### Changed
 
 - **Internal: the shared `textOf` test helper now has its own test.** It pins the newline between text blocks and the empty line a block with no text leaves. The helper's 53 users pass one block each, so none of them could catch a change to either rule. No tool answer changes.
