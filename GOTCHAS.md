@@ -9880,6 +9880,34 @@ Hungary 4. Germany carried one level-2 (yellow) `AllClear`.
 
 ---
 
+## G241 — A long-TTL cache keyed by a publisher's id must record which link the body came from
+
+**Trigger:** caching a body fetched through a link, under a key built from an identifier the publisher chose (an index
+GUID, a thread id, a stamp) and not from the link itself.
+
+**Rule:** store the URL beside the body, and treat a read for another URL as a miss. Record and compare the
+**effective** URL, the string that was sent (for national CAP, after `upgradeFeedLink`), and compare it exactly, with no
+canonicalisation ([G145]). Resolve the link before the cache read. After a mismatch the old body is never a fallback: a
+failed fetch takes its own disclosed outcome. Keep the URL in a wrapper around the record (`FetchedFrom`), so it never
+becomes a field of what a caller receives ([G7]). Do not put the URL in the key: the withdrawn body then stays valid
+beside the new one, and a link that flips back is answered from it. A cache keyed on the document's own filename
+(JMA) has no such gap.
+
+**Why:** the key says "this GUID and stamp", but the body is "this GUID and stamp, at that link". A feed that repaired a
+link and kept both was answered from the old body for 24 hours. When that body was an expired alert, the lifecycle
+filter dropped it, nothing was counted unavailable, and both alert tools rendered ✅ over a live warning.
+
+**Verify:** `tests/unit/national-cap-document-url.test.ts` (rows 1-4 and 10-12 fail without the comparison; row 6 fails
+with the URL in the key; rows 7-8 fail when the raw link is compared or recorded);
+`tests/unit/alerts-national-cap-repaired-link.test.ts` (both tools' rendered text).
+
+**Evidence:** 2026-12-11, cap-document-url-identity T1 (`c48dc4dc`), T2 (`ad24fa63`); ROADMAP row 292. Found by the
+cap-same-guid-discard diff review (`codex-B1`). Never seen live.
+
+**Status:** active. Lint candidate: no. Related: [G5], [G6], [G7], [G145].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
