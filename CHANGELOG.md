@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Internal: 25 test files share one set of fake country lookups.** Each had its own copy of the fake Nominatim service, four behaviours written 28 times; they now import `tests/helpers/nominatimFakes.ts`. No change to the published server code.
 
+### Fixed
+
+- **A national alert feed that corrects a link no longer gets an answer from the old document.** The server keeps each alert document from the national feeds (India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Colombia, Saudi Arabia and New Zealand) for up to 24 hours. If a feed corrected an alert's link and left its identifier and time unchanged, the server kept using the document from the old link, so an expired copy could hide a live warning. A document, or a linked area polygon, is now reused only for the link it came from. A corrected link that cannot be loaded is counted as not loaded. No feed has been seen doing this; the fix is a safeguard.
+
 ## [1.74.40] - 2026-12-10
 
 No tool answer changes in this release. Fifty-three of the project's test files read a tool's answer through one small shared helper, and nothing tested that helper itself. A mistake in how it joins an answer's parts would have gone unnoticed.

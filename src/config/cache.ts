@@ -262,9 +262,10 @@ export const CacheConfig = {
 
     // National CAP documents and polygon documents, keyed on (index identifier,
     // index published stamp). SACHET re-serves a thread's latest version under
-    // one GUID; the stamp (not the identifier) makes the key immutable. A named
-    // 24h entry rather than Infinity so a long-running server's LRU is not
-    // pinned with dead alerts.
+    // one GUID, so the stamp is part of the key. The key names the index entry;
+    // each entry also records the URL its body came from, and a read for another
+    // URL is a miss. A named 24h entry rather than Infinity so a long-running
+    // server's LRU is not pinned with dead alerts.
     capDocument: 24 * HOUR,
 
     // JMA Atom index (feed/extra_l.xml) — **retention**, not freshness.
