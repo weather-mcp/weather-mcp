@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_alerts` could show a green all-clear in two cases where the server had not checked enough to say so. Both now say what was not checked, or give an error.
+
 ### Changed
 
 - **Internal: two lightning outage tests now prove their own setup.** One never checked that its first subscription had failed. In the other, the retry failed through a second scripted error, so no test used the shared fake's rule that the last error repeats. Each now fails if its setup stops working. No change to the published server code.
+
+### Fixed
+
+- **A damaged national alert list holding only expired alerts no longer gives an all-clear.** This covers the national feeds of Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand, Brazil, Argentina and Thailand. If a feed's list lost its title or link and held only expired alerts, `get_alerts` and `get_weather_summary` showed a ✅ "no active weather alerts". The same damaged list with no alerts at all was already refused. Both now give the error that the feed's alert list has an unexpected shape. A damaged list with an alert in force still shows that alert. No feed has been seen doing this; the fix is a safeguard.
+- **With a Google key, a point whose country could not be found no longer gets Google's all-clear.** If the country lookup failed, or found no country, the server could not ask the national alert services, and Google answered instead. A quiet Google answer showed a ✅, although a national service such as Thailand's, Germany's or Japan's was not asked. The answer now shows no ✅ and says that the national services were not checked and that this is not an all-clear. An answer with alerts carries the same note. A point whose country is known is not affected.
 
 ## [1.75.0] - 2026-12-11
 

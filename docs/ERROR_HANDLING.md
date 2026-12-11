@@ -577,7 +577,9 @@ still fails `get_alerts` with its message above, whatever the Environment Agency
 
 With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless authorities, and
 the alerts section of `get_weather_summary` there, read the Google Weather API. So does a point
-that NWS refused after a failed country lookup (see Invalid Point above). No call is retried.
+that NWS refused after a failed country lookup (see Invalid Point above). So does a point whose
+country is not known, outside the US and NWS territory boxes; an empty answer there is not an
+all-clear, and it says so. No call is retried.
 A place Google does not cover is not an error: it renders "No alert coverage for this location",
 which says it is not an all-clear. A 200 answer that is not the alerts list (a maintenance page, a
 gateway's error object, an empty body, an answer with a region code and no alert list, or an alert
