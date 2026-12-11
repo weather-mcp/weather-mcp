@@ -144,7 +144,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap) is set on `co`, `sa`, `nz`, `br`, `ar` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap) is set on `co`, `sa`, `nz`, `br`, `ar`, `th` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -328,6 +328,29 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // ssl. serves the index and 195 of 197 links, so the alias targets it. forms. is deliberately not on
     // allowedHosts: it is never fetched.
     linkHostAliases: { 'forms.smn.gob.ar': 'ssl.smn.gob.ar' }
+  },
+  th: {
+    name: 'Thailand',
+    indexUrl: 'https://www.tmd.go.th/en/api/xml/CAP',
+    indexKind: 'rss',
+    polygonSource: 'inline',
+    preferLanguage: 'en',
+    publisher: 'TMD',
+    attribution: 'TMD (Thai Meteorological Department), via its public CAP feed (public domain)',
+    allowedHosts: ['www.tmd.go.th'],
+    allowedPathPrefixes: ['/uploads/CAP/'],
+    // Licence (RSS channel `copyright`): public domain; the attribution renders in every Thailand
+    // response.
+    // No age window (probe 2026-12-11): 2 indexed items, one of them expired two days; the lifecycle
+    // filter drops it, so there is no indexMaxAgeDays.
+    // No bound overrides: largest document 114,286 B (17x under the 2 MB default), longest ring 556
+    // points (18x under 10,000), most polygons in one alert 45 (5.7x under 256). TMD states no request
+    // rate, so there is no requestsPerMinute.
+    // The live channel title and `https:` link make a quiet envelope valid; an error envelope or an
+    // HTML page is refused with the shape error, never read as an all-clear.
+    // Item pubDate runs about 7 hours earlier than the CAP `sent`. It is only the cache stamp; the
+    // rendered times come from the document.
+    strictIndexShape: true
   }
 };
 

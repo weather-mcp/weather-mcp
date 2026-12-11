@@ -5,7 +5,7 @@
  *
  * `get_alerts` routes by country: US → NOAA, Canada → ECCC via MSC GeoMet,
  * 38 MeteoAlarm countries → MeteoAlarm, India / the Philippines / Indonesia / Mexico /
- * Colombia / Saudi Arabia / New Zealand / Brazil / Argentina → their national CAP feeds, and Japan → JMA's own disaster-prevention XML
+ * Colombia / Saudi Arabia / New Zealand / Brazil / Argentina / Thailand → their national CAP feeds, and Japan → JMA's own disaster-prevention XML
  * feed. **This service is only ever reached
  * from the final "elsewhere" branch — none of those keyless authorities ever
  * contacts Google, key or no key** — with one exception: when the country lookup
