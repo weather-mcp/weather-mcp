@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Thailand had no weather alerts here unless you had a Google key, although its weather service publishes them openly. Those alerts now work with no key. This release also makes two sources harder to upset: one bad alert in a national feed, or one bad field in a NOAA station reading, no longer spoils the rest of the answer.
+
 ### Added
 
 - **Weather alerts for Thailand, with no key.** `get_alerts` and `get_weather_summary` answered "not yet available" for a point in Thailand unless you had a Google key. They now read the Thai Meteorological Department's (TMD) public alert feed. A warning is shown only when its own area contains your point, in TMD's English text as published, and every response cites TMD. With a Google key set, points in Thailand no longer go to Google.
