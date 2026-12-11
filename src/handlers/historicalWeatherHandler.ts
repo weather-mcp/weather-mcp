@@ -28,7 +28,7 @@ import { resolveObservedDaysSection } from './observedDaysSection.js';
 import { formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
-import { isUsableObservationMember } from '../utils/observationCore.js';
+import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import type { TemperatureUnit } from '../config/units.js';
 import {
@@ -380,8 +380,22 @@ export async function handleGetHistoricalWeather(
 
       // A member without a readable timestamp cannot be shown or dated. Skip it
       // and say how many were skipped; an all-bad list is no data, not an error.
-      const usable = observations.features.filter(isUsableObservationMember);
-      const dropped = observations.features.length - usable.length;
+      const members = observations.features.filter(isUsableObservationMember);
+      const dropped = observations.features.length - members.length;
+      // A field of the wrong type is read as absent on a copy; the cached list
+      // is never changed (G7). One warn covers the whole list.
+      const badFields = new Set<string>();
+      const usable = members.map(member => {
+        const checked = readableObservation(member);
+        for (const field of checked.unreadable) badFields.add(field);
+        return checked.observation;
+      });
+      if (badFields.size > 0) {
+        logger.warn('NOAA observation fields could not be read; treated as absent', {
+          service: 'NOAA',
+          fields: [...badFields],
+        });
+      }
       if (usable.length === 0) {
         return noObservationsResult();
       }
