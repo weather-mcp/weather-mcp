@@ -24,7 +24,6 @@ vi.hoisted(() => {
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { TOOL_DEFINITIONS } from '../../src/server/weatherServer.js';
 import { isInUS } from '../../src/utils/geography.js';
-import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
@@ -34,6 +33,7 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
+import { nominatimAnswering, nominatimFailing as failingNominatim } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -123,18 +123,6 @@ const emptyStore = { get: vi.fn(() => undefined) } as unknown as LocationStore;
 const emptyGeocoding = { search: vi.fn(async () => []) } as unknown as GeocodingService;
 const meteoAlarm = { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService;
 const geoMet = { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService;
-
-function nominatimAnswering(country: string | null): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
-}
-
-function failingNominatim(): NominatimService {
-  return {
-    reverseCountry: vi.fn(async () => {
-      throw new ServiceUnavailableError('Nominatim', 'Nominatim is currently unavailable');
-    })
-  } as unknown as NominatimService;
-}
 
 async function callAlerts(
   args: Record<string, unknown>,

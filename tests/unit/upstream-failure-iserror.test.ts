@@ -23,6 +23,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { FIRMSDetection } from '../../src/types/firms.js';
 import type { NIFCQueryResponse } from '../../src/types/wildfire.js';
 import type { NWPSGauge } from '../../src/types/noaa.js';
+import { nominatimFrom as nominatimFake } from '../helpers/nominatimFakes.js';
 
 const NIFC_FAIL = 'zq-nifc-fail-7731';
 const FIRMS_REGION_FAIL = 'zq-firms-region-fail-7731';
@@ -82,10 +83,6 @@ function firmsFake(opts: {
 }
 
 const NOAA20 = 'VIIRS_NOAA20_NRT';
-
-function nominatimFake(impl: () => Promise<string | null>): NominatimService {
-  return { reverseCountry: vi.fn(impl) } as unknown as NominatimService;
-}
 
 function detection(overrides: Partial<FIRMSDetection> = {}): FIRMSDetection {
   return {

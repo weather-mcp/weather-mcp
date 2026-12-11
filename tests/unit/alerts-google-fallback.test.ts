@@ -27,6 +27,7 @@ import type { GeoMetService } from '../../src/services/geomet.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { GoogleWeatherAlert } from '../../src/types/googleWeather.js';
+import { nominatimAnswering as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fixture coordinates
@@ -62,12 +63,6 @@ function makeMeteoAlarmFake(): MeteoAlarmService {
   return {
     getWarnings: vi.fn(async () => [])
   } as unknown as MeteoAlarmService;
-}
-
-function makeNominatimFake(country: string | null): NominatimService {
-  return {
-    reverseCountry: vi.fn(async () => country)
-  } as unknown as NominatimService;
 }
 
 interface GoogleFakeOptions {

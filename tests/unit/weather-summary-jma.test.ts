@@ -22,10 +22,10 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { JmaService, JmaWarningsResult } from '../../src/services/jma.js';
 import type { JmaWarningArea, JmaWarningKind } from '../../src/types/jma.js';
+import { nominatimAnswering as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fixture coordinates — verified against the committed class10 artifact by
@@ -39,10 +39,6 @@ const TOKYO_OFFICE = '130000';
 
 const emptyStore = { get: vi.fn(() => undefined) } as unknown as LocationStore;
 const emptyGeocoding = { search: vi.fn(async () => []) } as unknown as GeocodingService;
-
-function makeNominatimFake(country: string | null): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
-}
 
 /**
  * `flag`, when supplied, is set the moment `isKeyAvailable` is actually

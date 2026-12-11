@@ -36,12 +36,12 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { GeoMetAlertFeature } from '../../src/types/geomet.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { GoogleWeatherAlert } from '../../src/types/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapWarning, NationalCapResult } from '../../src/types/cap.js';
 import { vi } from 'vitest';
+import { nominatimAnswering as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Shared fixture coordinates and fake service builders
@@ -66,10 +66,6 @@ function makeNoaaFake(): NOAAService {
     getStations: vi.fn(async () => ({ features: [] })),
     getAlerts: vi.fn(async () => ({ updated: '2026-08-24T00:00:00Z', features: [] }))
   } as unknown as NOAAService;
-}
-
-function makeNominatimFake(country: string | null): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
 }
 
 const emptyStore = { get: vi.fn(() => undefined) } as unknown as LocationStore;

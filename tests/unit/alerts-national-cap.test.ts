@@ -30,10 +30,10 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
+import { nominatimAnswering as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fixture coordinates
@@ -83,10 +83,6 @@ function makeGeoMetFake(): GeoMetService {
 
 function makeMeteoAlarmFake(): MeteoAlarmService {
   return { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService;
-}
-
-function makeNominatimFake(country: string | null): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
 }
 
 function makeGoogleFake(keyAvailable = true): GoogleWeatherService {

@@ -22,16 +22,13 @@ import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { JmaService, JmaWarningsResult } from '../../src/services/jma.js';
+import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
 const BOGOTA = { latitude: 4.711, longitude: -74.0721 };
 const AT_SEA = { latitude: 0, longitude: -30 };
 
 const emptyStore = { get: vi.fn(() => undefined) } as unknown as LocationStore;
 const emptyGeocoding = { search: vi.fn(async () => []) } as unknown as GeocodingService;
-
-function nominatimAnswering(country: string | null): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
-}
 
 function keylessGoogle(): GoogleWeatherService {
   return {

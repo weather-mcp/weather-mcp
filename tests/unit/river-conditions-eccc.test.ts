@@ -65,6 +65,7 @@ import { buildProbeGrid } from '../../src/utils/riverDischarge.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { textOf } from '../helpers/toolResult.js';
+import { nominatimWithMock as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -159,11 +160,6 @@ function buildAllNullGrid(centerLat: number, centerLon: number): OpenMeteoFloodR
     daily_units: { time: 'iso8601', river_discharge: 'm³/s' },
     daily: { time: ['2026-01-01'], river_discharge: [null], river_discharge_median: [null] }
   }));
-}
-
-function makeNominatimFake(impl: (lat: number, lon: number) => Promise<string | null>) {
-  const reverseCountry = vi.fn(impl);
-  return { service: { reverseCountry } as unknown as NominatimService, reverseCountry };
 }
 
 /** An ECCC fake: a station list, and one reading per station (null by default). */

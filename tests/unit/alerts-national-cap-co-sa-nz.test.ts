@@ -38,6 +38,7 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult, NationalCapWarning } from '../../src/types/cap.js';
+import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -207,10 +208,6 @@ const emptyStore = { get: vi.fn(() => undefined) } as unknown as LocationStore;
 const emptyGeocoding = { search: vi.fn(async () => []) } as unknown as GeocodingService;
 const meteoAlarm = { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService;
 const geoMet = { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService;
-
-function nominatimAnswering(country: string | null): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
-}
 
 async function callAlerts(
   args: Record<string, unknown>,

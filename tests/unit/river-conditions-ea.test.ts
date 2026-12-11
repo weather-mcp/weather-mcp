@@ -46,12 +46,12 @@ import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
 import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import type { OpenMeteoFloodResponse } from '../../src/types/openmeteo.js';
 import type { EAMeasure, EAStation } from '../../src/types/environmentAgency.js';
 import { buildProbeGrid } from '../../src/utils/riverDischarge.js';
 import { textOf } from '../helpers/toolResult.js';
+import { nominatimWithMock as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -99,12 +99,6 @@ function buildOpenMeteoFake(cells: OpenMeteoFloodResponse[] = []) {
   return {
     getRiverDischarge: vi.fn().mockResolvedValue(cells)
   };
-}
-
-/** Copied from tests/unit/river-conditions-global.test.ts — same shape, same one-method fake. */
-function makeNominatimFake(impl: (lat: number, lon: number) => Promise<string | null>) {
-  const reverseCountry = vi.fn(impl);
-  return { service: { reverseCountry } as unknown as NominatimService, reverseCountry };
 }
 
 // ---------------------------------------------------------------------------

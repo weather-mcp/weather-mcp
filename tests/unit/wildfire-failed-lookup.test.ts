@@ -24,6 +24,7 @@ import type { NIFCService } from '../../src/services/nifc.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { NIFCQueryResponse, FirePerimeterFeature } from '../../src/types/wildfire.js';
+import { nominatimWithMock as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -65,12 +66,6 @@ function makeFirmsFake() {
 }
 
 /** A fake whose reverseCountry rejects, as resolveCountryCode's catch sees it. */
-function makeNominatimFake(impl: () => Promise<string | null>) {
-  const reverseCountry = vi.fn(impl);
-  const service = { reverseCountry } as unknown as NominatimService;
-  return { service, reverseCountry };
-}
-
 const rejectingNominatim = () => makeNominatimFake(async () => {
   throw new Error('Nominatim unavailable');
 });

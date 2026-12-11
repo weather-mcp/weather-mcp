@@ -41,6 +41,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { EnvironmentAgencyService } from '../../src/services/environmentAgency.js';
 import type { EcccHydrometricService } from '../../src/services/ecccHydrometric.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
+import { nominatimWithMock as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -131,12 +132,6 @@ function callRiverConditions(args: Record<string, unknown>, fakes: Fakes) {
     {} as unknown as EnvironmentAgencyService,
     fakes.eccc as unknown as EcccHydrometricService
   );
-}
-
-function makeNominatimFake(impl: () => Promise<string | null>) {
-  const reverseCountry = vi.fn(impl);
-  const service = { reverseCountry } as unknown as NominatimService;
-  return { service, reverseCountry };
 }
 
 const rejectingNominatim = () => makeNominatimFake(async () => {
