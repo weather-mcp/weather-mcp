@@ -1,21 +1,28 @@
 /**
  * Live drift guards for the modelled tide hour windows (get_marine_conditions).
  *
- * The section renders each Open-Meteo `sea_level_height_msl` extremum as an hour window:
- * [startMs, endMs + 1 h]. Open-Meteo does not document what its hourly stamp means, so this
- * file compares the modelled extrema with NOAA CO-OPS official hilo predictions (MSL datum, GMT)
- * at two stations, each guarding one claim the section makes.
+ * The section renders each Open-Meteo `sea_level_height_msl` extremum as an hour window
+ * (`tideWindowBounds`, shared with the render). Open-Meteo does not document what its hourly stamp
+ * means, so this file compares the modelled extrema with NOAA CO-OPS official hilo predictions
+ * (MSL datum, GMT) at two stations, each guarding one claim the section makes. The comparison logic
+ * lives in `tests/helpers/modelledTideGuard.ts`; its sensitivity is proven offline in
+ * `tests/unit/modelled-tide-guard.test.ts`.
  *
- * La Jolla (9410230), 30 min: the stamp-semantics guard. Where the model tracks the tide, the
- * rendering [s, s+1h] holds (2026-12-09 ten-station measurement: 53 of 54 official events inside,
- * worst 4 min outside). A red La Jolla means Open-Meteo's stamp moved: revisit `extremumLine` in
- * `src/utils/modelledTide.ts`, not the tolerance.
+ * La Jolla (9410230): the stamp-semantics guard. Every official event inside the compared span is
+ * within 30 min of the nearest same-kind window, and the median of official - modelled vertex lies in
+ * 15-45 min. It is red when the stamp's meaning moves by a half hour (the median band) or a whole
+ * hour (the distance). `tideWindowBounds` is shared with the render, so a printed window shifted, or
+ * narrowed far enough to leave an official event more than 30 min outside it, turns the distance check
+ * red; a small trim may not. A widened window only shortens the distances and stays
+ * green here; the offline boundary rows in `tests/unit/modelled-tide-guard.test.ts` catch it.
+ * Revisit `extremumLine` in `src/utils/modelledTide.ts`, not the tolerance.
  *
- * Honolulu (1612340), 120 min: the stated-band guard. On open coasts the model's own timing
- * error puts the official event outside the window (2026-12-09: up to 102 min), and the section
- * says "up to about two hours". A red Honolulu means that stated band is no longer true: revisit
- * the copy (and STATED_BAND_MS with it), not the tolerance alone. Check the input series before
- * changing any tolerance.
+ * Honolulu (1612340): the stated-band guard. It checks every window the section lists, from `now`,
+ * against the stated "about two hours" band: each has a same-kind official event within 120 min. On
+ * open coasts the model's own timing error puts the official event outside the window (2026-12-09:
+ * up to 102 min). A red Honolulu means that stated band is no longer true: revisit the copy (and
+ * STATED_BAND_MS with it), not the tolerance alone. Check the input series before changing any
+ * tolerance.
  *
  * G9: report skipped (with a note) only on fixed transport failures; rethrow everything else; every
  * expect sits after the try/catch. An all-null series or an empty extrema list FAILS at either
@@ -30,22 +37,22 @@ import { classifyCoopsBody, type CoopsBodyOutcome } from '../../src/utils/tides.
 import {
   findTideExtrema,
   parseSeaLevelResponse,
+  tideWindowBounds,
   type SeaLevelSeries,
   type TideExtremum,
 } from '../../src/utils/modelledTide.js';
 import { isDirectAxiosTransportFailure, isOpenMeteoTransportFailure } from '../helpers/liveServiceTransport.js';
 import { skipUnverified } from '../helpers/liveSkip.js';
+import {
+  STAMP_TOLERANCE_MS,
+  STATED_BAND_MS,
+  VERTEX_OFFSET_BAND_MIN,
+  stampSemanticsCheck,
+  statedBandCheck,
+} from '../helpers/modelledTideGuard.js';
 
 const HOUR_MS = 3_600_000;
-/** The stamp-semantics bound. La Jolla's measured worst was 4 min outside on 2026-12-09. */
-const STAMP_TOLERANCE_MS = 30 * 60_000;
-/**
- * The copy's "about two hours" in `src/utils/modelledTide.ts`. Must change together with that
- * sentence.
- */
-const STATED_BAND_MS = 120 * 60_000;
-/** Series edges cannot carry a detectable extremum; ignore official events this close to them. */
-const EDGE_MARGIN_MS = 3 * HOUR_MS;
+const MIN_MS = 60_000;
 
 function yyyymmdd(ms: number): string {
   const d = new Date(ms);
@@ -66,17 +73,20 @@ interface StationCheck {
   name: string;
   lat: number;
   lon: number;
-  toleranceMs: number;
+  mode: 'stamp' | 'band';
 }
 
 async function checkStation(
   ctx: TestContext,
-  { station, name, lat, lon, toleranceMs }: StationCheck
+  { station, name, lat, lon, mode }: StationCheck
 ): Promise<void> {
   let series: SeaLevelSeries | undefined;
   let modelled: TideExtremum[] = [];
   let outcome: CoopsBodyOutcome | undefined;
   let skipped: string | undefined;
+
+  // The handler captures now before its fetch; so does the Honolulu check.
+  const nowMs = Date.now();
 
   try {
     const body = await new OpenMeteoService().getSeaLevelAndTemperature(lat, lon);
@@ -129,66 +139,90 @@ async function checkStation(
   if (series === undefined || outcome === undefined || outcome.kind !== 'data') return;
   if (outcome.product !== 'predictions') throw new Error('expected a predictions body');
 
-  const first = series.stamps[0] as number;
-  const last = series.stamps[series.stamps.length - 1] as number;
-  const official = outcome.predictions.filter(
-    (p) => p.timeMs >= first + EDGE_MARGIN_MS && p.timeMs <= last - EDGE_MARGIN_MS
-  );
-  const highs = official.filter((p) => p.kind === 'H');
-  const lows = official.filter((p) => p.kind === 'L');
-  console.log(
-    `Live modelled tide ${name}: ${modelled.length} modelled extrema, ${highs.length} official highs and ` +
-      `${lows.length} lows in span`
-  );
-  expect(highs.length, `no official high inside the compared span at ${name}`).toBeGreaterThanOrEqual(1);
-  expect(lows.length, `no official low inside the compared span at ${name}`).toBeGreaterThanOrEqual(1);
+  const predictions = outcome.predictions;
+  const iso = (ms: number): string => new Date(ms).toISOString();
+  const win = (w: TideExtremum): string => {
+    const bounds = tideWindowBounds(w);
+    return `${iso(bounds.startMs)}..${iso(bounds.endMs)}`;
+  };
 
-  let worstMin = 0;
-  for (const p of official) {
-    const kind = p.kind === 'H' ? 'high' : 'low';
-    const same = modelled.filter((m) => m.kind === kind);
-    expect(same.length, `no modelled ${kind} at ${name}`).toBeGreaterThan(0);
-    // Distance from the official instant to the hour window [startMs, endMs + 1 h].
-    const dist = (m: TideExtremum): number =>
-      p.timeMs < m.startMs
-        ? m.startMs - p.timeMs
-        : p.timeMs > m.endMs + HOUR_MS
-          ? p.timeMs - (m.endMs + HOUR_MS)
-          : 0;
-    const nearest = same.reduce((a, b) => (dist(b) < dist(a) ? b : a));
-    const d = dist(nearest);
-    worstMin = Math.max(worstMin, Math.round(d / 60_000));
+  if (mode === 'stamp') {
+    const r = stampSemanticsCheck(series, predictions);
+    if (r.span !== undefined) console.log(`  ${name}: compared span ${iso(r.span.fromMs)}..${iso(r.span.toMs)}`);
     console.log(
-      `  ${name} official ${kind} ${new Date(p.timeMs).toISOString()} vs window ` +
-        `${new Date(nearest.startMs).toISOString()}..${new Date(nearest.endMs + HOUR_MS).toISOString()}: ` +
-        `${Math.round(d / 60_000)} min outside`
+      `Live modelled tide ${name}: ${modelled.length} modelled extrema, ${r.highs} official highs and ` +
+        `${r.lows} lows in span`
     );
+    for (const p of r.pairs) {
+      console.log(
+        `  ${name} official ${p.official.kind === 'H' ? 'high' : 'low'} ${iso(p.official.timeMs)} vs window ` +
+          `${win(p.window)}: ${Math.round(p.distanceMs / MIN_MS)} min outside, official - vertex ` +
+          `${p.vertexOffsetMin === undefined ? 'n/a' : Math.round(p.vertexOffsetMin)} min`
+      );
+    }
+    const worstMin = r.pairs.reduce((m, p) => Math.max(m, Math.round(p.distanceMs / MIN_MS)), 0);
+    const med = r.medianVertexOffsetMin;
+    console.log(
+      `  ${name}: median official - vertex ${med === undefined ? 'n/a' : Math.round(med)} min ` +
+        `(band ${VERTEX_OFFSET_BAND_MIN.min}-${VERTEX_OFFSET_BAND_MIN.max}), largest ${worstMin} min outside ` +
+        `(tolerance ${Math.round(STAMP_TOLERANCE_MS / MIN_MS)} min)`
+    );
+    expect(r.highs, `no official high inside the compared span at ${name}`).toBeGreaterThanOrEqual(1);
+    expect(r.lows, `no official low inside the compared span at ${name}`).toBeGreaterThanOrEqual(1);
     expect(
-      d,
-      `${name}: official ${kind} at ${new Date(p.timeMs).toISOString()} is ${Math.round(d / 60_000)} min from the nearest modelled window`
-    ).toBeLessThanOrEqual(toleranceMs);
+      r.distanceFailures.map((f) => f.message),
+      `${name}: official events outside tolerance`
+    ).toEqual([]);
+    expect(
+      r.medianInBand,
+      `${name}: median official - vertex is ${med === undefined ? 'undefined' : Math.round(med)} min, ` +
+        `outside the band ${VERTEX_OFFSET_BAND_MIN.min}-${VERTEX_OFFSET_BAND_MIN.max} min`
+    ).toBe(true);
+    return;
   }
-  console.log(`  ${name}: largest ${worstMin} min outside (tolerance ${Math.round(toleranceMs / 60_000)} min)`);
+
+  const r = statedBandCheck(series, predictions, nowMs);
+  expect(r.nowInSeries, `${name}: now is outside the Open-Meteo series`).toBe(true);
+  expect(
+    r.smallRange,
+    `${name}: the section would print the small-range line (range ${r.smallRangeM} m) and list no window: a coverage change`
+  ).toBe(false);
+  console.log(`Live modelled tide ${name}: ${modelled.length} modelled extrema, ${r.windows.length} listed windows`);
+  for (const w of r.windows) {
+    console.log(
+      `  ${name} listed ${w.window.kind} window ${win(w.window)}: ` +
+        (w.nearest === undefined || w.distanceMs === undefined
+          ? 'no official event'
+          : `nearest official ${iso(w.nearest.timeMs)}, ${Math.round(w.distanceMs / MIN_MS)} min outside`)
+    );
+  }
+  const worstMin = r.windows.reduce((m, w) => Math.max(m, Math.round((w.distanceMs ?? 0) / MIN_MS)), 0);
+  console.log(
+    `  ${name}: largest ${worstMin} min outside across ${r.windows.length} listed windows ` +
+      `(stated band ${Math.round(STATED_BAND_MS / MIN_MS)} min)`
+  );
+  expect(r.windows.length, `no listed window at ${name}`).toBeGreaterThanOrEqual(1);
+  expect(r.failures.map((f) => f.message), `${name}: listed windows outside the stated band`).toEqual([]);
 }
 
 describe('Modelled tide hour windows vs CO-OPS', () => {
-  it('La Jolla: official highs and lows fall in or within 30 min of the nearest same-kind modelled window', async (ctx) => {
+  it('La Jolla: official highs and lows fall within 30 min of the nearest same-kind window, and the median official - vertex lies in 15-45 min', async (ctx) => {
     await checkStation(ctx, {
       station: '9410230',
       name: 'La Jolla',
       lat: 32.8669,
       lon: -117.2571,
-      toleranceMs: STAMP_TOLERANCE_MS,
+      mode: 'stamp',
     });
   }, 120_000);
 
-  it('Honolulu: official highs and lows fall within 120 min of the nearest same-kind modelled window', async (ctx) => {
+  it('Honolulu: every listed window has a same-kind official high or low within 120 min', async (ctx) => {
     await checkStation(ctx, {
       station: '1612340',
       name: 'Honolulu',
       lat: 21.3067,
       lon: -157.8645,
-      toleranceMs: STATED_BAND_MS,
+      mode: 'band',
     });
   }, 120_000);
 });

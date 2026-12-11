@@ -16,26 +16,7 @@
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { calculateGeohashSubscriptions } from '../../src/utils/geohash.js';
-
-function createFakeMqttClient() {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach((h) => h(...args));
-    }
-  };
-  return client;
-}
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 type FakeClient = ReturnType<typeof createFakeMqttClient>;
 

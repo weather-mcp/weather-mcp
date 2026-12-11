@@ -4,11 +4,11 @@
  * reaches the broker unchanged and reaches no log line.
  *
  * Drives the REAL BlitzortungService through a fresh module re-import per
- * test, with `mqtt` replaced by a fake client. The helpers are local copies of
- * the ones in tests/unit/lightning-feed-outage.test.ts (`createFakeMqttClient`
- * `:54-90`, `createPresentMqttModule` `:93-96`, `importFreshBlitzortung`
- * `:107-120`), trimmed to what this file needs; that file is a lock and is not
- * edited to export them.
+ * test, with `mqtt` replaced by a fake client. The fake is shared from
+ * tests/helpers/fakeMqttClient.ts. The other helpers are local copies of the
+ * ones in tests/unit/lightning-feed-outage.test.ts (`createPresentMqttModule`
+ * `:93-96`, `importFreshBlitzortung` `:107-120`), trimmed to what this file
+ * needs; that file is a lock and is not edited to export them.
  *
  * Every assertion reads the lines the logger emitted at `console.error`, never
  * a `logger` spy: an `Error` has no enumerable own properties, so a spied call
@@ -18,6 +18,7 @@
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 // Tokens that cannot collide with a scheme, a host, or any word the log lines
 // use on their own, so an absence assertion on them cannot pass by accident.
@@ -52,47 +53,6 @@ interface LogLine {
   message: string;
   metadata?: Record<string, unknown>;
   error?: unknown;
-}
-
-/**
- * A fake `MqttClient`. `connect: 'immediate'` fires the 'connect' handler on a
- * microtask; 'never' leaves the handshake pending so a test can `emit('error')`
- * by hand. `subscribeErrors` is consumed one entry per `subscribe()` call; the
- * last entry repeats once exhausted.
- */
-function createFakeMqttClient(
-  opts: {
-    connect?: 'immediate' | 'never';
-    subscribeErrors?: Array<Error | null>;
-  } = {}
-) {
-  const { connect = 'immediate', subscribeErrors = [] } = opts;
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-  let subscribeCallIndex = 0;
-
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect' && connect === 'immediate') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => {
-      const behavior =
-        subscribeCallIndex < subscribeErrors.length
-          ? subscribeErrors[subscribeCallIndex]
-          : subscribeErrors[subscribeErrors.length - 1] ?? null;
-      subscribeCallIndex += 1;
-      cb(behavior);
-    }),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach(h => h(...args));
-    }
-  };
-  return client;
 }
 
 /** A present `mqtt` module stub whose `connect()` returns the given fake client. */

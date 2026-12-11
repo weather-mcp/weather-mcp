@@ -214,6 +214,11 @@ export function findTideExtrema(
   return options.prune === false ? raw : pruneExtrema(raw, TIDE_PROMINENCE_FLOOR_M);
 }
 
+/** The rendered hour window of an extremum: [first stamp, last stamp + 1 h]. */
+export function tideWindowBounds(e: TideExtremum): { startMs: number; endMs: number } {
+  return { startMs: e.startMs, endMs: e.endMs + HOUR_MS };
+}
+
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
@@ -253,8 +258,9 @@ function zoneLabel(dt: DateTime): string {
  * midnight reads "and 12:00 AM" with no second date.
  */
 function extremumLine(e: TideExtremum, timezone: string): string {
-  const start = zoned(e.startMs, timezone);
-  const end = zoned(e.endMs + HOUR_MS, timezone);
+  const bounds = tideWindowBounds(e);
+  const start = zoned(bounds.startMs, timezone);
+  const end = zoned(bounds.endMs, timezone);
   const kind = e.kind === 'high' ? 'High' : 'Low';
   const startDate = start.toFormat('ccc LLL d');
   const endDate = end.toFormat('ccc LLL d');
@@ -298,9 +304,10 @@ function tidePart(series: SeaLevelSeries, nowMs: number, timezone: string): stri
     );
   }
 
-  const listed = findTideExtrema(series).filter(
-    (e) => e.endMs + HOUR_MS > nowMs && e.startMs <= horizonMs
-  );
+  const listed = findTideExtrema(series).filter((e) => {
+    const bounds = tideWindowBounds(e);
+    return bounds.endMs > nowMs && bounds.startMs <= horizonMs;
+  });
   if (listed.length === 0) return undefined;
   return [
     '### Modelled high and low tide',

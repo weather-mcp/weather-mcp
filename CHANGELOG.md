@@ -11,6 +11,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Internal: the shared `textOf` test helper now has its own test.** It pins the newline between text blocks and the empty line a block with no text leaves. The helper's 53 users pass one block each, so none of them could catch a change to either rule. No tool answer changes.
 
+## [1.74.39] - 2026-12-10
+
+No tool answer changes in this release. The script that fills the `examples/` pages with real server output could have garbled a page, or cut part of it away, if an answer held certain characters. No published page was affected.
+
+### Changed
+
+- **Internal: the script that captures the examples now writes captured text exactly as the server returned it.** A dollar sequence or a marker comment in an answer could have damaged the example file. A file with missing, repeated or misplaced markers is now reported and left unchanged, and the writer has tests. No change to the published server code.
+
+## [1.74.38] - 2026-12-10
+
+No tool answer changes in this release. The test that checks how alert titles render would have failed on a correct answer if an agency's own text held a line of dashes, because it read quoted text as page structure.
+
+### Changed
+
+- **Internal: the alert title-rule test no longer reads a `---` line inside quoted agency text as a heading.** It also fails now on a code block that never closes. It shares one fence reader with the alert text containment test. No change to the published server code.
+
+## [1.74.37] - 2026-12-10
+
+No tool answer changes in this release. The aviation and ACIS service tests ran the same checks of the same shared code once per method, so 79 rows repeated what another row already checked.
+
+### Changed
+
+- **Internal: the aviation and ACIS service tests no longer repeat the same check for every method.** 79 copied test rows are gone. Shared checks run in full on one method, or on SIGMET and one G-AIRMET hour for the hazard feeds, and every other method or feed keeps at least one row of its own. No change to the published server code.
+
+## [1.74.36] - 2026-12-10
+
+No tool answer changes in this release. Twelve lightning test files each carried their own copy of the same fake MQTT client, in six slightly different versions, so a change to the client's contract had to be made twelve times.
+
+### Changed
+
+- **Internal: the lightning tests share one fake MQTT client.** 12 test files used their own copy; they now import `tests/helpers/fakeMqttClient.ts`. `mqtt-optional.test.ts` keeps its own. No change to the published server code.
+
+## [1.74.35] - 2026-12-10
+
+No tool answer changes in this release. The project's live check on the modelled tide times could stay green if Open-Meteo moved the meaning of its hourly time stamps by half an hour, and it skipped the first two hours of the tide list it was meant to check. A shift like that would make every printed tide window half an hour wrong.
+
+### Changed
+
+- **Internal: the modelled tide live checks now see a half-hour change in what Open-Meteo's hourly time stamp means.** At La Jolla the check now also requires the median gap between the official tide and the modelled peak to stay between 15 and 45 minutes. At Honolulu it checks every window the tide list shows from now, where it used to skip the first two hours. Both read the window bounds from the same code that prints them. No tool answer changes.
+
 ## [1.74.34] - 2026-12-10
 
 The G-AIRMET part of `get_aviation_weather` could say that no snapshot was valid yet, read the next one, and then call it "the current snapshot" when a forecast pull came back empty. A forecast-cycle change with no current snapshot had the same words. The guide pages also said that every G-AIRMET answer with no current snapshot calls the feed not current, which is false when the next snapshot is near.
@@ -3942,7 +3982,12 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.39...HEAD
+[1.74.39]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.38...v1.74.39
+[1.74.38]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.37...v1.74.38
+[1.74.37]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.36...v1.74.37
+[1.74.36]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.35...v1.74.36
+[1.74.35]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.34...v1.74.35
 [1.74.34]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.33...v1.74.34
 [1.74.33]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.32...v1.74.33
 [1.74.32]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.31...v1.74.32

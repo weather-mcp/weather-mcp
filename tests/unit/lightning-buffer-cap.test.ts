@@ -3,33 +3,13 @@
  * A fake MQTT client delivers 10,001 strikes with unique keys; the buffer must hold 10,000, then
  * evict the oldest tenth by insertion order and warn once with a security event.
  *
- * The seam helpers are local copies of the ones in `tool-budget-lightning.test.ts` (never imported).
+ * The fake MQTT client is shared from `tests/helpers/fakeMqttClient.ts`; the other seam helpers are local copies of the ones in `tool-budget-lightning.test.ts` (never imported).
  * `importFresh` runs `vi.resetModules()`, so the logger is re-imported inside the same epoch and
  * that instance is the one spied (G21).
  */
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-
-function createFakeMqttClient() {
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach(h => h(...args));
-    }
-  };
-  return client;
-}
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 function createPresentMqttModule(client: ReturnType<typeof createFakeMqttClient>) {
   const connect = vi.fn(() => client);

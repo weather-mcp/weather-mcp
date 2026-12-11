@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { captureFence } from './lib/captureFence.mjs';
+import { renderCapture, splice, spliceStamp } from './lib/captureWriter.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -372,53 +372,6 @@ async function geoCall(client, name, args, attempts = 3) {
   return last;
 }
 
-/** Render args as a compact JS-style call, e.g. get_forecast({ days: 3 }). */
-function formatCall(tool, args) {
-  if (Object.keys(args).length === 0) return `${tool}({})`;
-  const body = JSON.stringify(args, null, 2).replace(/"([A-Za-z_][A-Za-z0-9_]*)":/g, '$1:');
-  return `${tool}(${body})`;
-}
-
-/** Build the details block that replaces a capture marker's contents. */
-function renderCapture(call, text) {
-  const body = text.trimEnd();
-  const fence = captureFence(body);
-  return [
-    '<details>',
-    `<summary>🔍 Tool call & raw server output — <code>${call.tool}</code></summary>`,
-    '',
-    '**Call:**',
-    '',
-    '```js',
-    formatCall(call.tool, call.args),
-    '```',
-    '',
-    '**The server returned** (verbatim — this is exactly what the MCP client receives):',
-    '',
-    `${fence}markdown`,
-    body,
-    fence,
-    '',
-    '</details>',
-  ].join('\n');
-}
-
-/** Replace the contents between <!-- capture:id --> markers in-place. */
-function splice(content, id, replacement, file) {
-  const re = new RegExp(`(<!-- capture:${id} -->)[\\s\\S]*?(<!-- /capture:${id} -->)`);
-  if (!re.test(content)) {
-    throw new Error(`marker "capture:${id}" not found in ${file}`);
-  }
-  return content.replace(re, `$1\n${replacement}\n$2`);
-}
-
-function spliceStamp(content) {
-  const re = /(<!-- capture-stamp -->)[\s\S]*?(<!-- \/capture-stamp -->)/;
-  if (!re.test(content)) return content; // stamp is optional per file
-  const stamp = `*Captured ${TODAY} — raw output is live data and will differ when regenerated (\`npm run examples\`).*`;
-  return content.replace(re, `$1\n${stamp}\n$2`);
-}
-
 // OSM's tile usage policy requires an identifying User-Agent for programmatic
 // access. One capture run fetches four base tiles — comfortably "light use".
 const OSM_UA = 'weather-mcp-examples-capture/1.0 (+https://github.com/weather-mcp/weather-mcp)';
@@ -520,6 +473,17 @@ async function main() {
     let content = readFileSync(path, 'utf8');
     console.log(`\n=== ${example.file} ===`);
 
+    // Check every marker first: a file the writer cannot read is refused before any live call
+    // or image write, and left unchanged.
+    try {
+      for (const call of example.calls) splice(content, call.id, '', example.file);
+      spliceStamp(content, TODAY, example.file);
+    } catch (e) {
+      failures++;
+      console.log(`  ❌ ${example.file}: ${e.message} — file left unchanged`);
+      continue;
+    }
+
     let scratch;
     let env = {};
     if (example.scratchHome) {
@@ -573,7 +537,7 @@ async function main() {
       if (scratch) rmSync(scratch, { recursive: true, force: true });
     }
 
-    content = spliceStamp(content);
+    content = spliceStamp(content, TODAY, example.file);
     writeFileSync(path, content);
   }
 

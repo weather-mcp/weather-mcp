@@ -5,7 +5,7 @@
  * reconnecting is waited on, never replaced by a second one.
  *
  * Drives the REAL BlitzortungService through a fresh module re-import per test (G21), with
- * `mqtt` replaced by a local fake client. The service is built under fake timers by
+ * `mqtt` replaced by the shared fake client (tests/helpers/fakeMqttClient.ts). The service is built under fake timers by
  * `importFreshBlitzortung` and abandoned there, then each test body turns fake timers on
  * again and pins the system clock, so subscription and connect times differ by known amounts.
  *
@@ -16,6 +16,7 @@
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 const T0 = Date.parse('2026-03-01T12:00:00.000Z');
 const MINUTE = 60_000;
@@ -26,32 +27,6 @@ const AREA_B = { lat: 34.0, lon: -118.0 };
 const AREA_C = { lat: 48.0, lon: 2.0 };
 const AREA_D = { lat: -33.0, lon: 151.0 };
 const RADIUS_KM = 10;
-
-/**
- * A fake `MqttClient`. `connect: 'immediate'` fires the 'connect' handler on a microtask when it
- * is registered; 'never' never fires it. `emit` replays an event to every registered handler.
- */
-function createFakeMqttClient(opts: { connect?: 'immediate' | 'never' } = {}) {
-  const { connect = 'immediate' } = opts;
-  const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
-
-  const client = {
-    on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
-      (handlers[event] ??= []).push(cb);
-      if (event === 'connect' && connect === 'immediate') {
-        queueMicrotask(() => cb());
-      }
-      return client;
-    }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
-    end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
-    emit(event: string, ...args: unknown[]) {
-      (handlers[event] ?? []).forEach(h => h(...args));
-    }
-  };
-  return client;
-}
 
 type FakeClient = ReturnType<typeof createFakeMqttClient>;
 
