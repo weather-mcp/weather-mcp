@@ -350,12 +350,24 @@ function isoDatePartRoundTrips(text: string): boolean {
  * is not strict has the any-one-field quiet rule instead: Atom `id`, `updated`
  * or `title` text (Mexico); RSS channel `title`, `link` or `description` text,
  * with the link read as text and never checked against a host.
+ *
+ * `reportUnquietEnvelope` (opt-in, trailing) makes a checked parse that keeps at least one member
+ * under an envelope `isQuiet` would refuse carry `unquietEnvelope: true`. The key reports, it never
+ * refuses: the entries are returned as today, and the key is absent (not `false`) otherwise, on
+ * the loose path always. A non-quiet envelope that keeps members is a fact the service judges
+ * against the active view (G4); a member-less one still throws.
  */
 export function parseCapIndex(
   xml: string,
   kind: 'rss' | 'atom',
-  options: { notBeforeMs?: number; maxBytes?: number; strict?: boolean; quietLinkHosts?: readonly string[] } = {}
-): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number } {
+  options: {
+    notBeforeMs?: number;
+    maxBytes?: number;
+    strict?: boolean;
+    quietLinkHosts?: readonly string[];
+    reportUnquietEnvelope?: boolean;
+  } = {}
+): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number; unquietEnvelope?: true } {
   const parsed = parseXml(xml, options.maxBytes);
   const notBeforeMs = options.notBeforeMs;
   const windowed = typeof notBeforeMs === 'number' && Number.isFinite(notBeforeMs);
@@ -409,7 +421,8 @@ export function parseCapIndex(
         'item',
         strict ? channel => isQuietRssChannel(channel, quietLinkHosts) : hasRssChannelMetadata,
         rssIndexEntry,
-        inWindow
+        inWindow,
+        options.reportUnquietEnvelope === true
       );
     }
     const rawItems = Array.isArray(rss.channel.item)
@@ -435,7 +448,8 @@ export function parseCapIndex(
       'entry',
       strict ? isQuietAtomFeed : hasAtomFeedMetadata,
       atomIndexEntry,
-      inWindow
+      inWindow,
+      options.reportUnquietEnvelope === true
     );
   }
   const rawEntries = Array.isArray(feed.entry) ? feed.entry.filter(isPlainObject) : [];
@@ -605,14 +619,18 @@ function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]
  * - Members whose every one aged out of the window leave the same empty list, so `isQuiet` must
  *   accept the envelope there too, or the parse throws. A list that keeps one element, or holds a
  *   non-element, is not that empty answer: it is unchanged.
+ * - With `reportUnquietEnvelope`, a list that keeps a member under an envelope `isQuiet` refuses
+ *   returns `unquietEnvelope: true` (never `false`; absent otherwise). The key reports, it never
+ *   refuses; the service judges it against the active view (G4). `isQuiet` runs once per call.
  */
 function parseCheckedMembers(
   envelope: RawRecord,
   memberKey: 'entry' | 'item',
   isQuiet: (envelope: RawRecord) => boolean,
   toEntry: (member: RawRecord) => CapIndexEntry,
-  inWindow: (stamp: unknown) => boolean
-): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number } {
+  inWindow: (stamp: unknown) => boolean,
+  reportUnquietEnvelope = false
+): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number; unquietEnvelope?: true } {
   if (!(memberKey in envelope)) {
     if (!isQuiet(envelope)) {
       throw new Error('Alert feed index has an unexpected shape');
@@ -629,12 +647,23 @@ function parseCheckedMembers(
   // answer as a member-less envelope, so it needs the same quiet envelope; one stale item must not
   // let a maintenance or foreign channel past the check (G4). A non-element member is not aged out:
   // it is counted unavailable, so the list is not that empty answer.
-  if (kept.length === 0 && nonElementCount === 0 && !isQuiet(envelope)) {
-    throw new Error('Alert feed index has an unexpected shape');
+  const memberless = kept.length === 0 && nonElementCount === 0;
+  let quiet: boolean | undefined;
+  if (memberless) {
+    quiet = isQuiet(envelope);
+    if (!quiet) {
+      throw new Error('Alert feed index has an unexpected shape');
+    }
   }
   const { items, trimmed } = capIndexItems(kept);
   const entries: CapIndexEntry[] = items.map(toEntry);
-  return nonElementCount > 0 ? { entries, trimmed, nonElementCount } : { entries, trimmed };
+  const unquiet = reportUnquietEnvelope && (quiet ?? isQuiet(envelope)) === false;
+  return {
+    entries,
+    trimmed,
+    ...(nonElementCount > 0 ? { nonElementCount } : {}),
+    ...(unquiet ? { unquietEnvelope: true as const } : {})
+  };
 }
 
 /**
