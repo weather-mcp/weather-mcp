@@ -22,7 +22,7 @@ import type { GeocodingService } from '../../src/services/geocoding.js';
 import { NominatimService } from '../../src/services/nominatim.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult } from '../../src/types/cap.js';
-import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
+import { nominatimAnswering, nominatimFailing as failingNominatim } from '../helpers/nominatimFakes.js';
 
 const JAKARTA = { latitude: -6.2088, longitude: 106.8456 };
 const SAN_JUAN = { latitude: 18.4655, longitude: -66.1057 };
@@ -38,18 +38,6 @@ function storeWith(record: Record<string, unknown>): LocationStore {
 
 const savedJakarta = storeWith({ name: 'Jakarta', ...JAKARTA, country_code: 'ID' });
 const emptyGeocoding = { search: vi.fn(async () => []) } as unknown as GeocodingService;
-
-function failingNominatim(): NominatimService {
-  return {
-    reverseCountry: vi.fn(async () => {
-      throw new ServiceUnavailableError('Nominatim', 'Nominatim is currently unavailable');
-    })
-  } as unknown as NominatimService;
-}
-
-function nominatimAnswering(country: string | null): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
-}
 
 function nationalFake(): NationalCapService {
   return {

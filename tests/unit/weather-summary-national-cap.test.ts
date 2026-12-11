@@ -18,19 +18,15 @@ import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { NationalCapResult } from '../../src/types/cap.js';
+import { nominatimAnswering as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 const NEW_DELHI = { latitude: 28.61, longitude: 77.21 };
 
 const emptyStore = { get: vi.fn(() => undefined) } as unknown as LocationStore;
 const emptyGeocoding = { search: vi.fn(async () => []) } as unknown as GeocodingService;
-
-function makeNominatimFake(country: string | null): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
-}
 
 function makeGoogleFake(keyAvailable: boolean): GoogleWeatherService {
   return {

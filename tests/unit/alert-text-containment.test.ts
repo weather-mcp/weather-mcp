@@ -49,7 +49,6 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { JmaService, JmaWarningsResult } from '../../src/services/jma.js';
@@ -59,6 +58,7 @@ import type { GeoMetAlertFeature } from '../../src/types/geomet.js';
 import type { GoogleWeatherAlert } from '../../src/types/googleWeather.js';
 import type { JmaWarningDocument, JmaWarningKind } from '../../src/types/jma.js';
 import { walkMarkdown, type Walk } from '../helpers/markdownFences.js';
+import { nominatimAnswering as nominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // The adversarial fixture set (design contract 1)
@@ -324,10 +324,6 @@ function noaaFake(properties: ReadonlyArray<Record<string, unknown>>): NOAAServi
       features: properties.map(p => ({ properties: p }))
     }))
   } as unknown as NOAAService;
-}
-
-function nominatimFake(country: string): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
 }
 
 function meteoAlarmFake(warnings: MeteoAlarmWarning[]): MeteoAlarmService {

@@ -20,13 +20,13 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
 import type { NationalCapWarning } from '../../src/types/cap.js';
 import type { GeoMetAlertFeature } from '../../src/types/geomet.js';
 import type { GoogleWeatherAlert } from '../../src/types/googleWeather.js';
+import { nominatimAnswering as nominatimFake } from '../helpers/nominatimFakes.js';
 
 const KANSAS_CITY = { latitude: 39.1, longitude: -94.6 };
 const BERLIN = { latitude: 52.52, longitude: 13.405 };
@@ -53,10 +53,6 @@ function noaaFake(properties: ReadonlyArray<Record<string, unknown>>): NOAAServi
       features: properties.map(p => ({ properties: p }))
     }))
   } as unknown as NOAAService;
-}
-
-function nominatimFake(country: string): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
 }
 
 function meteoAlarmFake(warnings: MeteoAlarmWarning[]): MeteoAlarmService {

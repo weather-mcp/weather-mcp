@@ -28,6 +28,7 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { GeoMetAlertFeature } from '../../src/types/geomet.js';
 import type { GoogleWeatherAlert } from '../../src/types/googleWeather.js';
+import { nominatimAnswering as nominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fakes
@@ -46,10 +47,6 @@ function noaaFake(): NOAAService {
     getStations: vi.fn(async () => ({ features: [{ properties: { timeZone: 'UTC' } }] })),
     getAlerts: vi.fn(async () => ({ updated: '2026-12-03T00:00:00Z', features: [] }))
   } as unknown as NOAAService;
-}
-
-function nominatimFake(country: string): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
 }
 
 function nominatimFailing(): NominatimService {

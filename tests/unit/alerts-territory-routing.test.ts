@@ -22,7 +22,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
-import { ServiceUnavailableError } from '../../src/errors/ApiError.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
@@ -31,6 +30,7 @@ import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { NCEIService } from '../../src/services/ncei.js';
 import type { NationalCapService } from '../../src/services/nationalCap.js';
+import { nominatimAnswering, nominatimFailing } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fakes — every one takes its value explicitly
@@ -49,18 +49,6 @@ function makeKeyedGoogleFake(): GoogleWeatherService {
     isKeyAvailable: vi.fn(() => true),
     getPublicAlerts: vi.fn(async () => ({ alerts: [], covered: true }))
   } as unknown as GoogleWeatherService;
-}
-
-function nominatimAnswering(country: string | null): NominatimService {
-  return { reverseCountry: vi.fn(async () => country) } as unknown as NominatimService;
-}
-
-function nominatimFailing(): NominatimService {
-  return {
-    reverseCountry: vi.fn(async () => {
-      throw new ServiceUnavailableError('Nominatim', 'Nominatim is currently unavailable');
-    })
-  } as unknown as NominatimService;
 }
 
 function storeWith(record: Record<string, unknown>): LocationStore {
