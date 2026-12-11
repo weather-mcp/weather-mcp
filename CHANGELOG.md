@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.75.0] - 2026-12-11
+
 Thailand had no weather alerts here unless you had a Google key, although its weather service publishes them openly. Those alerts now work with no key. This release also makes two sources harder to upset: one bad alert in a national feed, or one bad field in a NOAA station reading, no longer spoils the rest of the answer.
 
 ### Added
@@ -4002,7 +4004,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.40...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.0...HEAD
+[1.75.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.40...v1.75.0
 [1.74.40]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.39...v1.74.40
 [1.74.39]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.38...v1.74.39
 [1.74.38]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.37...v1.74.38
