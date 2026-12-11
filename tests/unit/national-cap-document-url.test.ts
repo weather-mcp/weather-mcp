@@ -73,6 +73,8 @@ const RING_1 = '10,10 10,20 20,20 10,10';
 const RING_1_PARSED = [[10, 10], [10, 20], [20, 20], [10, 10]];
 const RING_2 = '30,30 30,40 40,40 30,30';
 const RING_2_PARSED = [[30, 30], [30, 40], [40, 40], [30, 30]];
+const RING_3 = '50,50 50,60 60,60 50,50';
+const RING_3_PARSED = [[50, 50], [50, 60], [60, 60], [50, 50]];
 
 /** A private copy of the SACHET shape: linked polygons, real hosts and path prefix. */
 const SACHET_FEED: NationalCapFeed = {
@@ -366,6 +368,20 @@ describe('national CAP cache: a body answers only for the URL it came from', () 
       linkTo(DOC_B);
       return service;
     }
+
+    it('reads the first polygon link again when the link flips back (row 13)', async () => {
+      const service = await cacheFirstPolygonThenLinkB(POLY_2);
+      bodies.set(POLY_2, polygonDoc(RING_2));
+      const second = await service.getWarnings('in');
+      expect(second.warnings.map(w => w.polygons)).toEqual([[RING_2_PARSED]]);
+
+      nextRefresh();
+      linkTo(DOC_A);
+      bodies.set(POLY_1, polygonDoc(RING_3));
+      const third = await service.getWarnings('in');
+      expect(requestsFor(POLY_1)).toBe(2);
+      expect(third.warnings.map(w => w.polygons)).toEqual([[RING_3_PARSED]]);
+    });
 
     it('reads a changed polygon link and attaches only its ring (row 10)', async () => {
       const service = await cacheFirstPolygonThenLinkB(POLY_2);

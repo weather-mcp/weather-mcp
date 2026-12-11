@@ -9897,8 +9897,9 @@ beside the new one, and a link that flips back is answered from it. A cache keye
 link and kept both was answered from the old body for 24 hours. When that body was an expired alert, the lifecycle
 filter dropped it, nothing was counted unavailable, and both alert tools rendered ✅ over a live warning.
 
-**Verify:** `tests/unit/national-cap-document-url.test.ts` (rows 1-4 and 10-12 fail without the comparison; row 6 fails
-with the URL in the key; rows 7-8 fail when the raw link is compared or recorded);
+**Verify:** `tests/unit/national-cap-document-url.test.ts` (rows 1-4 and 10-13 fail without the comparison; rows 6
+and 13, the flip-backs, are the only ones that fail with the URL in the key, so each cache needs its own; rows 7-8 fail
+when the raw link is compared or recorded);
 `tests/unit/alerts-national-cap-repaired-link.test.ts` (both tools' rendered text).
 
 **Evidence:** 2026-12-11, cap-document-url-identity T1 (`c48dc4dc`), T2 (`ad24fa63`); ROADMAP row 292. Found by the
