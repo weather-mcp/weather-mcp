@@ -134,6 +134,7 @@ describe('get_historical_weather NOAA list with a badly typed field', () => {
     const calls = warn.mock.calls.filter((c: unknown[]) => c[0] === WARN_TEXT);
     expect(calls).toHaveLength(1);
     const ctx = calls[0][1] as { service: string; fields: string[] };
+    expect(Object.keys(ctx).sort()).toEqual(['fields', 'service']);
     expect(ctx.service).toBe('NOAA');
     expect([...ctx.fields].sort()).toEqual(['temperature', 'textDescription', 'windSpeed']);
   });

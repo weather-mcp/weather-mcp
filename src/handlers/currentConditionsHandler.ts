@@ -550,6 +550,12 @@ function formatThermalStress(
   return output;
 }
 
+/** Does this 200 body have a `properties` object to render? The type says yes; the body may not (G197). */
+function hasPropertiesObject(observation: ObservationResponse): boolean {
+  const properties: unknown = observation?.properties;
+  return properties !== null && typeof properties === 'object' && !Array.isArray(properties);
+}
+
 /**
  * Format current conditions from NOAA station observations (US locations).
  */
@@ -593,11 +599,15 @@ async function formatNOAACurrentConditions(
   // where it used to succeed. Only successfully fetched observations count
   // toward maxStationAttempts; the first success (the nearest that answered)
   // is kept as the fallback when nothing fresh turns up. An observation with no
-  // readable time is never the fallback: the first one is kept apart, as
-  // `undated`, and renders only when no station gave a dated reading.
+  // readable time is never the fallback: the first one with a core reading (else
+  // the first one) is kept apart, as `undated`, and renders only when no station
+  // gave a dated reading.
   let chosen: ObservationCandidate | null = null;
   let fallback: ObservationCandidate | null = null;
   let undated: ObservationCandidate | null = null;
+  // The nearest station's latest report had no readable time. Recorded before
+  // its list can replace that report, because the note below gives the reason.
+  let nearestLatestUndated = false;
   let fetched = 0;
   // Our own field names, over every body the walk reads. Logged once, below.
   const unreadableFields = new Set<string>();
@@ -624,7 +634,11 @@ async function formatNOAACurrentConditions(
     // keeps its own timestamp, so the age below is the reading's true age.
     // The body itself may be null, whatever its type says (G197).
     const nulled = isObservationCoreEmpty(obs?.properties);
-    if (nulled || !isUsableObservationMember(obs)) {
+    const latestDated: boolean = isUsableObservationMember(obs);
+    if (station === stations.features[0] && !latestDated && hasPropertiesObject(obs)) {
+      nearestLatestUndated = true;
+    }
+    if (nulled || !latestDated) {
       try {
         const list = await noaaService.getObservations(stationId, undefined, undefined, 3);
         const members: unknown = list?.features;
@@ -659,12 +673,14 @@ async function formatNOAACurrentConditions(
     // The annotation stops the type guard from narrowing `obs` to `never` below.
     const dated: boolean = isUsableObservationMember(obs);
     if (!dated) {
-      // Keep the first undated report as the last resort. A body with no
-      // `properties` object has nothing to render, so it only counts.
-      const properties: unknown = obs?.properties;
+      // Keep the first undated report as the last resort, but let one with a
+      // core reading replace one without: an empty report must not hide a later
+      // station's heat line. A body with no `properties` object has nothing to
+      // render, so it only counts.
       if (
-        undated === null &&
-        properties !== null && typeof properties === 'object' && !Array.isArray(properties)
+        hasPropertiesObject(obs) &&
+        (undated === null ||
+          (isObservationCoreEmpty(undated.observation.properties) && !isObservationCoreEmpty(obs.properties)))
       ) {
         undated = { observation: obs, station, ageMinutes: null, unreadable };
       }
@@ -723,7 +739,7 @@ async function formatNOAACurrentConditions(
   const nearest = stations.features[0];
   const nearestId = nearest.properties.stationIdentifier;
   const chosenName = `${picked.station.properties.name} (${picked.station.properties.stationIdentifier})`;
-  if (!isUndated && undated?.station === nearest) {
+  if (!isUndated && nearestLatestUndated && picked.station !== nearest) {
     substitutionNote = `*Nearest station (${nearestId}) gave no readable observation time; showing ${chosenName} instead.*`;
   } else if (chosen && fallback && chosen !== fallback) {
     if (fallback.station === nearest) {

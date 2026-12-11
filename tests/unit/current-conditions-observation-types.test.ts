@@ -631,6 +631,37 @@ for (const [name, timestamp] of UNREADABLE_TIMES) {
       expect(notes(text)).toEqual([NOTE_1_CHARLIE]);
     });
 
+    it('11b. is the reason given when the nearest list holds only a stale entry', async () => {
+      const lists = { KAAA: listOf(mild('KAAA', STALE, 21)) };
+      const { text } = await renderWorld({
+        latest: { KAAA: mild('KAAA', timestamp, 30), KBBB: mild('KBBB', minutesAgo(20), 18) },
+        lists,
+      });
+      expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KBBB')}`);
+      expect(notes(text)).toEqual([NOTE_1_BRAVO]);
+
+      // Nothing fresh after it: its own dated entry renders, so no note is due.
+      const { text: alone } = await renderWorld({ latest: { KAAA: mild('KAAA', timestamp, 30) }, lists });
+      expect(lineStarting(alone, '**Temperature:**')).toBe('**Temperature:** 70°F');
+      expect(notes(alone)).toEqual([STALE_WARNING]);
+    });
+
+    const emptyReports: Array<[string, unknown]> = [
+      ['with no fields', { properties: {} }],
+      ['with a nulled core', nulled('KAAA', timestamp)],
+    ];
+    for (const [emptyName, empty] of emptyReports) {
+      it(`11c. is kept from a later station when the nearest is undated ${emptyName}`, async () => {
+        const latest = { KAAA: empty, KBBB: observation('KBBB', timestamp, HOT), KCCC: mild('KCCC', timestamp, 18) };
+        const { text } = await renderWorld({ latest });
+        expect(text.startsWith(undatedHead('KBBB'))).toBe(true);
+        expect(lineStarting(text, '**Temperature:**')).toBe('**Temperature:** 90°F');
+        expect(lineStarting(text, '🥵')).toBe(FULL_SUN_HEAT_LINE);
+        const summary = await callSummary(buildFakes({ latest }));
+        expect(lineStarting(summary, '🥵')).toBe(FULL_SUN_HEAT_LINE);
+      });
+    }
+
     it('12. at the second station leaves today\'s note about a stale nearest one', async () => {
       const latest = {
         KAAA: mild('KAAA', STALE, 30),
