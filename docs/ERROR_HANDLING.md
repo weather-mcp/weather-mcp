@@ -239,6 +239,24 @@ response is unaffected, and when the observation itself fails, the error is the
 same as before. The section's absence is not a statement that there is no snow.
 See [Mountain snowpack section](TOOLS.md#mountain-snowpack-section).
 
+A field in a NOAA station observation that cannot be read is left out, with no
+message, the same as a field the station did not send. That is a value of the
+wrong type, or a measurement with no unit: the server does not guess a unit,
+because a wrong guess prints a wrong number. The rest of the observation still
+shows, and the server logs one warning with the field names and no place. This
+holds for `get_current_conditions`, `get_weather_summary` and the NOAA
+observations in `get_historical_weather`.
+
+When the nearest station's observation has no readable time, `get_current_conditions`
+and `get_weather_summary` first look for a dated reading: in that station's
+recent observations, then at the next stations. If another station answers, a
+note says `Nearest station (<id>) gave no readable observation time; showing
+<name> (<id>) instead.` If no station gives a dated reading, the undated one is
+shown with `**Time:** not readable in the station's report` and the warning
+`This observation has no readable time, so its age is unknown. It may be old.`
+Parts that need the date, such as climate normals and the seasonal fire rating,
+are left out.
+
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
 data could not be retrieved right now; try again later.` and the rest of the

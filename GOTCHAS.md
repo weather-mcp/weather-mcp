@@ -9912,6 +9912,31 @@ cap-same-guid-discard diff review (`codex-B1`). Never seen live.
 
 ---
 
+## G242 — A number with no readable unit is not a reading, and an undated observation is not a dated one
+
+**Trigger:** reading a NOAA station observation (`/observations/latest` or the observation list) in a handler, or
+adding a field to that render.
+
+**Rule:** pass the body through `readableObservation` (`src/utils/observationCore.ts`) before any read, and add a new
+field to its table: the unit-read table when the render uses `unitCode`, the value-read table when it does not. Never
+default a missing or non-string unit. The unit defaults in the formatters disagree (metres per second for wind, while
+NWS publishes `wmoUnit:km_h-1`; °C in one converter, °F in another), so "assume SI" prints a wind 3.6 times too strong.
+Decide "has a time" with `isUsableObservationMember` only, never by whether a parse works: `2026-08-13T10:00:00` parses
+and is not an instant ([G162]). Every reader of the time (age, sun, season, normals day) asks the same flag.
+
+**Why:** a 200 body is not type-checked ([G197]), and a `.includes` on a numeric `unitCode` failed the whole call. A
+context function given no date does not answer "unknown": `getFireWeatherContext` answers "Low", which is a claim, so
+the render leaves the seasonal block out.
+
+**Verify:** `tests/unit/current-conditions-observation-types.test.ts` rows 1, 2 and 17.
+
+**Evidence:** 2026-12-11, `9bf703d0`, `5e0e4a87`; the fire-season claim was found by plan-review codex R3. Neither bad
+shape has been seen live.
+
+**Status:** active. Related: [G4], [G7], [G162], [G197]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

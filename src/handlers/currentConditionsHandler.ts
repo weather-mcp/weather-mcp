@@ -71,7 +71,12 @@ import { isSunUp } from '../utils/astronomy.js';
 import { milesToKm } from '../utils/distance.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
-import { isObservationCoreEmpty, pickUsableObservation } from '../utils/observationCore.js';
+import {
+  isObservationCoreEmpty,
+  isUsableObservationMember,
+  pickUsableObservation,
+  readableObservation
+} from '../utils/observationCore.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
 import { UnitPreferences } from '../config/units.js';
 import { DisplayThresholds } from '../config/displayThresholds.js';
@@ -545,6 +550,12 @@ function formatThermalStress(
   return output;
 }
 
+/** Does this 200 body have a `properties` object to render? The type says yes; the body may not (G197). */
+function hasPropertiesObject(observation: ObservationResponse): boolean {
+  const properties: unknown = observation?.properties;
+  return properties !== null && typeof properties === 'object' && !Array.isArray(properties);
+}
+
 /**
  * Format current conditions from NOAA station observations (US locations).
  */
@@ -576,7 +587,10 @@ async function formatNOAACurrentConditions(
   interface ObservationCandidate {
     observation: ObservationResponse;
     station: StationResponse;
-    ageMinutes: number;
+    /** `null` only on the undated candidate: its report has no readable time. */
+    ageMinutes: number | null;
+    /** Names of the fields `readableObservation` removed from this report. */
+    unreadable: string[];
   }
 
   // Walk the gridpoint's stations (nearest first). A fetch error skips to the
@@ -584,45 +598,100 @@ async function formatNOAACurrentConditions(
   // tolerance covered the whole list, and capping it would let this path error
   // where it used to succeed. Only successfully fetched observations count
   // toward maxStationAttempts; the first success (the nearest that answered)
-  // is kept as the fallback when nothing fresh turns up.
+  // is kept as the fallback when nothing fresh turns up. An observation with no
+  // readable time is never the fallback: the first one with a core reading (else
+  // the first one) is kept apart, as `undated`, and renders only when no station
+  // gave a dated reading.
   let chosen: ObservationCandidate | null = null;
   let fallback: ObservationCandidate | null = null;
+  let undated: ObservationCandidate | null = null;
+  // The nearest station's latest report had no readable time. Recorded before
+  // its list can replace that report, because the note below gives the reason.
+  let nearestLatestUndated = false;
   let fetched = 0;
+  // Our own field names, over every body the walk reads. Logged once, below.
+  const unreadableFields = new Set<string>();
   for (const station of stations.features) {
     if (fetched >= maxStationAttempts) {
       break;
     }
-    let obs: ObservationResponse;
+    const stationId = station.properties.stationIdentifier;
+    let latest: ObservationResponse;
     try {
-      obs = await noaaService.getLatestObservation(station.properties.stationIdentifier);
+      latest = await noaaService.getLatestObservation(stationId);
     } catch {
       continue; // Today's behavior: a dead station is silently skipped.
     }
+    // A field with a wrong type is removed first, so a body whose core fields
+    // are all unreadable counts as nulled below. The result is a copy when
+    // anything was removed: the body is the cached one (G7).
+    let { observation: obs, unreadable } = readableObservation(latest);
+    unreadable.forEach(field => unreadableFields.add(field));
     // NWS can answer `observations/latest` 200 with every core field null
-    // (G4). Read the station's recent list once and take its newest usable
-    // entry; on any failure keep the nulled body, today's answer. The list
-    // call is not a station attempt, and the substitute keeps its own
-    // timestamp, so the age below is the reading's true age.
-    if (isObservationCoreEmpty(obs.properties)) {
-      const stationId = station.properties.stationIdentifier;
+    // (G4), and a 200 body can have no readable time. Read the station's recent
+    // list once and take its newest usable, dated entry; on any failure keep
+    // the body. The list call is not a station attempt, and the substitute
+    // keeps its own timestamp, so the age below is the reading's true age.
+    // The body itself may be null, whatever its type says (G197).
+    const nulled = isObservationCoreEmpty(obs?.properties);
+    const latestDated: boolean = isUsableObservationMember(obs);
+    if (station === stations.features[0] && !latestDated && hasPropertiesObject(obs)) {
+      nearestLatestUndated = true;
+    }
+    if (nulled || !latestDated) {
       try {
         const list = await noaaService.getObservations(stationId, undefined, undefined, 3);
-        const usable = pickUsableObservation(list?.features);
-        if (usable) {
-          obs = usable;
-          logger.info('NOAA latest observation nulled; using observation list', { station: stationId });
+        const members: unknown = list?.features;
+        const entries = (Array.isArray(members) ? (members as unknown[]) : [])
+          .filter(isUsableObservationMember)
+          .map(readableObservation);
+        entries.forEach(entry => entry.unreadable.forEach(field => unreadableFields.add(field)));
+        const usable = pickUsableObservation(entries.map(entry => entry.observation));
+        const substitute = entries.find(entry => entry.observation === usable);
+        if (substitute) {
+          ({ observation: obs, unreadable } = substitute);
+          logger.info(
+            nulled
+              ? 'NOAA latest observation nulled; using observation list'
+              : 'NOAA latest observation has no readable time; using observation list',
+            { station: stationId }
+          );
         }
       } catch (error) {
-        logger.info('NOAA observation list failed after nulled latest', {
-          station: stationId,
-          ...describeErrorForLogging(error)
-        });
+        logger.info(
+          nulled
+            ? 'NOAA observation list failed after nulled latest'
+            : 'NOAA observation list failed after undated latest',
+          {
+            station: stationId,
+            ...describeErrorForLogging(error)
+          }
+        );
       }
     }
     fetched++;
+    // The annotation stops the type guard from narrowing `obs` to `never` below.
+    const dated: boolean = isUsableObservationMember(obs);
+    if (!dated) {
+      // Keep the first undated report as the last resort, but let one with a
+      // core reading replace one without: an empty report must not hide a later
+      // station's heat line. A body with no `properties` object has nothing to
+      // render, so it only counts.
+      if (
+        hasPropertiesObject(obs) &&
+        (undated === null ||
+          (isObservationCoreEmpty(undated.observation.properties) && !isObservationCoreEmpty(obs.properties)))
+      ) {
+        undated = { observation: obs, station, ageMinutes: null, unreadable };
+      }
+      logger.warn('NOAA observation has no readable time; trying next station', {
+        station: stationId
+      });
+      continue;
+    }
     // Future-dated observations (clock skew) are treated as current.
     const ageMinutes = Math.max(0, Math.round((now - Date.parse(obs.properties.timestamp)) / 60000));
-    const candidate: ObservationCandidate = { observation: obs, station, ageMinutes };
+    const candidate: ObservationCandidate = { observation: obs, station, ageMinutes, unreadable };
     if (fallback === null) {
       fallback = candidate;
     }
@@ -631,18 +700,30 @@ async function formatNOAACurrentConditions(
       break;
     }
     logger.warn('Stale NOAA observation; trying next station', {
-      station: station.properties.stationIdentifier,
+      station: stationId,
       ageMinutes
     });
   }
 
-  const picked = chosen ?? fallback;
+  // One line for the whole walk: field names only, no place and no upstream text.
+  if (unreadableFields.size > 0) {
+    logger.warn('NOAA observation fields could not be read; treated as absent', {
+      service: 'NOAA',
+      fields: [...unreadableFields]
+    });
+  }
+
+  const picked = chosen ?? fallback ?? undated;
   if (!picked) {
-    // Every station fetch failed — exactly today's terminal error.
+    // Every station fetch failed, or no answer had a report in it — exactly
+    // today's terminal error.
     throw new Error('Unable to retrieve current conditions from nearby stations.');
   }
 
   const props = picked.observation.properties;
+  // Every reader of the observation's time below asks this, never whether its
+  // own parse works: a zone-free string parses, but it is not an instant (G162).
+  const isUndated = picked.ageMinutes === null;
 
   // Timezone from the chosen station (preferred), else a coordinate guess.
   const timezone = picked.station.properties.timeZone || guessTimezoneFromCoords(latitude, longitude);
@@ -651,12 +732,16 @@ async function formatNOAACurrentConditions(
   // answered with stale data (it became the fallback candidate) — disclose the
   // substitution. When the literal nearest station's fetch errored instead,
   // there is no timestamp to show, so degrade to "recently". A pure error-skip
-  // with no staleness involved stays silent, as today.
+  // with no staleness involved stays silent, as today. A nearest station whose
+  // report had no readable time is checked first: it did report, so neither
+  // "has not reported" sentence is true of it.
   let substitutionNote = '';
-  if (chosen && fallback && chosen !== fallback) {
-    const nearest = stations.features[0];
-    const nearestId = nearest.properties.stationIdentifier;
-    const chosenName = `${picked.station.properties.name} (${picked.station.properties.stationIdentifier})`;
+  const nearest = stations.features[0];
+  const nearestId = nearest.properties.stationIdentifier;
+  const chosenName = `${picked.station.properties.name} (${picked.station.properties.stationIdentifier})`;
+  if (!isUndated && nearestLatestUndated && picked.station !== nearest) {
+    substitutionNote = `*Nearest station (${nearestId}) gave no readable observation time; showing ${chosenName} instead.*`;
+  } else if (chosen && fallback && chosen !== fallback) {
     if (fallback.station === nearest) {
       const lastReport = formatInTimezoneWithZone(
         fallback.observation.properties.timestamp, timezone, 'medium', prefs.timeFormat
@@ -669,14 +754,24 @@ async function formatNOAACurrentConditions(
 
   // Format current conditions
   let output = `# Current Weather Conditions\n\n`;
-  output += `**Station:** ${props.station}\n`;
-  // D2a: always show the observation's age beside its timestamp.
-  output += `**Time:** ${formatInTimezoneWithZone(props.timestamp, timezone, 'medium', prefs.timeFormat)} (${formatObservationAge(picked.ageMinutes)})\n`;
+  // A station field that could not be read is named from the station list.
+  const stationShown = picked.unreadable.includes('station')
+    ? picked.station.properties.stationIdentifier
+    : props.station;
+  output += `**Station:** ${stationShown}\n`;
+  // D2a: always show the observation's age beside its timestamp, or say that
+  // the report gave no readable time.
+  output += picked.ageMinutes === null
+    ? `**Time:** not readable in the station's report\n`
+    : `**Time:** ${formatInTimezoneWithZone(props.timestamp, timezone, 'medium', prefs.timeFormat)} (${formatObservationAge(picked.ageMinutes)})\n`;
   if (substitutionNote) {
     output += `\n${substitutionNote}\n`;
   }
-  // D2b: warn when even the best available observation is stale.
-  if (picked.ageMinutes > staleWarningMinutes) {
+  // D2b: warn when even the best available observation is stale, or when its
+  // age is not known.
+  if (picked.ageMinutes === null) {
+    output += `\n⚠️ **This observation has no readable time**, so its age is unknown. It may be old.\n`;
+  } else if (picked.ageMinutes > staleWarningMinutes) {
     const duration = formatObservationAge(picked.ageMinutes).replace(/ ago$/, '');
     output += `\n⚠️ **This observation is ${duration} old** — the station may have stopped reporting. Conditions may have changed substantially.\n`;
   }
@@ -758,11 +853,11 @@ async function formatNOAACurrentConditions(
     // Is the WBGT line's full-sun assumption known to fail? Decided at the
     // observation's own timestamp (it can be hours old), for the requested
     // point. Overcast is an OVC layer (8 oktas); no layers is unknown, not
-    // clear — a station without a ceilometer reports none.
-    const observedAt = typeof props.timestamp === 'string' ? Date.parse(props.timestamp) : NaN;
-    const noaaSunUp = Number.isFinite(observedAt)
-      ? isSunUp(latitude, longitude, new Date(observedAt))
-      : null;
+    // clear — a station without a ceilometer reports none. With no readable
+    // time the sun is unknown too.
+    const noaaSunUp = isUndated
+      ? null
+      : isSunUp(latitude, longitude, new Date(props.timestamp));
     const reportedLayers = (props.cloudLayers ?? []).filter(
       layer => typeof layer.amount === 'string' && layer.amount !== ''
     );
@@ -950,11 +1045,12 @@ async function formatNOAACurrentConditions(
         kphToMph
       );
 
-      // Get fire weather context
+      // Get fire weather context. With no readable time there is no season, so
+      // the seasonal block below is left out and only `hasIndices` is read.
       const context = getFireWeatherContext(
         latitude,
         longitude,
-        props.timestamp,
+        isUndated ? '' : props.timestamp,
         timezone,
         hainesValue,
         grasslandValue,
@@ -964,8 +1060,9 @@ async function formatNOAACurrentConditions(
 
       output += `\n## Fire Weather\n\n`;
 
-      // If no fire danger indices, show contextual explanation
-      if (!context.hasIndices) {
+      // If no fire danger indices, show contextual explanation. An undated
+      // reading has no season to rate, and "Low" would be a claim.
+      if (!context.hasIndices && !isUndated) {
         const riskEmoji = context.seasonalRisk === 'Low' ? 'ℹ️' :
                          context.seasonalRisk === 'Moderate' ? '🟡' :
                          context.seasonalRisk === 'Elevated' ? '🟠' : '🔴';
@@ -1043,7 +1140,8 @@ async function formatNOAACurrentConditions(
 
   // Climate Normals section (optional)
   // The observation's calendar day in the station's zone, not the server's.
-  const normalsDay = includeNormals ? getDateComponents(props.timestamp, timezone) : null;
+  // With no readable time there is no day, so no section.
+  const normalsDay = includeNormals && !isUndated ? getDateComponents(props.timestamp, timezone) : null;
   if (normalsDay) {
     const { month, day } = normalsDay;
 

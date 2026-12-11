@@ -76,7 +76,7 @@ const ZONED_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?
  * loop's per-observation heading and its newest-stamp scan. The service runs
  * it on every member before caching a list (G7). It reads no other field.
  * Absent other fields are guarded by the reader; type checks on other fields
- * (e.g. `unitCode`) are out of scope.
+ * (e.g. `unitCode`) live in `readableObservation`, not here.
  */
 export function isUsableObservationMember(entry: unknown): entry is ObservationResponse {
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
@@ -90,4 +90,164 @@ export function isUsableObservationMember(entry: unknown): entry is ObservationR
   return typeof timestamp === 'string'
     && ZONED_ISO_INSTANT.test(timestamp)
     && Number.isFinite(Date.parse(timestamp));
+}
+
+/** Quantities whose reader also reads `unitCode`, so a number needs a string unit. */
+const UNIT_READ_FIELDS = [
+  'temperature',
+  'dewpoint',
+  'windSpeed',
+  'windGust',
+  'heatIndex',
+  'windChill',
+  'maxTemperatureLast24Hours',
+  'minTemperatureLast24Hours',
+  'precipitationLastHour',
+  'precipitationLast3Hours',
+  'precipitationLast6Hours',
+  'snowDepth',
+] as const;
+
+/** Quantities whose reader looks at the value only. */
+const VALUE_READ_FIELDS = [
+  'relativeHumidity',
+  'windDirection',
+  'barometricPressure',
+  'visibility',
+] as const;
+
+/** Text fields that must be a string when present. */
+const TEXT_FIELDS = ['station', 'textDescription'] as const;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * One quantity rule. Readable: null or absent; an object whose `value` is
+ * null; an object whose `value` is a number and, when the reader needs it,
+ * whose `unitCode` is a string. An object with no `value` is not readable.
+ * A `0` is a reading (G4).
+ */
+function isReadableQuantity(quantity: unknown, needsUnit: boolean): boolean {
+  if (quantity === null || quantity === undefined) {
+    return true;
+  }
+  if (!isPlainObject(quantity)) {
+    return false;
+  }
+  const value = quantity['value'];
+  if (value === null) {
+    return true;
+  }
+  if (typeof value !== 'number') {
+    return false;
+  }
+  return !needsUnit || typeof quantity['unitCode'] === 'string';
+}
+
+/**
+ * Returns the observation with every field the readers cannot read removed,
+ * and our own names of the fields it removed (never upstream text). Third-party
+ * JSON can carry a quantity with a wrong type, and the readers then throw or
+ * print a wrong value (G197). Nothing unreadable: the same object and `[]`.
+ * Otherwise a copy, because the input is the cached body (G7). Judges type
+ * only, so a finite check stays with the existing guards. A body with no
+ * usable `properties` is returned as is: the handler owns that case. Pure.
+ */
+export function readableObservation(
+  observation: ObservationResponse,
+): { observation: ObservationResponse; unreadable: string[] } {
+  const body: unknown = observation;
+  if (!isPlainObject(body) || !isPlainObject(body['properties'])) {
+    return { observation, unreadable: [] };
+  }
+  const properties = body['properties'];
+  const unreadable: string[] = [];
+  const removed: string[] = [];
+
+  const checkQuantities = (fields: readonly string[], needsUnit: boolean): void => {
+    for (const field of fields) {
+      if (!isReadableQuantity(properties[field], needsUnit)) {
+        removed.push(field);
+        unreadable.push(field);
+      }
+    }
+  };
+  checkQuantities(UNIT_READ_FIELDS, true);
+  checkQuantities(VALUE_READ_FIELDS, false);
+  for (const field of TEXT_FIELDS) {
+    const text = properties[field];
+    if (text !== undefined && text !== null && typeof text !== 'string') {
+      removed.push(field);
+      unreadable.push(field);
+    }
+  }
+
+  let cloudLayers: unknown[] | undefined;
+  const layers = properties['cloudLayers'];
+  if (layers !== null && layers !== undefined) {
+    if (!Array.isArray(layers)) {
+      removed.push('cloudLayers');
+      unreadable.push('cloudLayers');
+    } else {
+      const kept: unknown[] = [];
+      let changed = false;
+      let droppedMember = false;
+      let badBase = false;
+      let badAmount = false;
+      for (const layer of layers as unknown[]) {
+        if (!isPlainObject(layer)) {
+          droppedMember = true;
+          changed = true;
+          continue;
+        }
+        const baseBad = !isReadableQuantity(layer['base'], true);
+        const amount = layer['amount'];
+        const amountBad = amount !== undefined && amount !== null && typeof amount !== 'string';
+        if (baseBad || amountBad) {
+          const copy: Record<string, unknown> = { ...layer };
+          if (baseBad) {
+            delete copy['base'];
+            badBase = true;
+          }
+          if (amountBad) {
+            delete copy['amount'];
+            badAmount = true;
+          }
+          kept.push(copy);
+          changed = true;
+        } else {
+          kept.push(layer);
+        }
+      }
+      if (droppedMember) {
+        unreadable.push('cloudLayers');
+      }
+      if (badBase) {
+        unreadable.push('cloudLayers.base');
+      }
+      if (badAmount) {
+        unreadable.push('cloudLayers.amount');
+      }
+      if (changed) {
+        cloudLayers = kept;
+      }
+    }
+  }
+
+  if (unreadable.length === 0) {
+    return { observation, unreadable };
+  }
+  const copy: Record<string, unknown> = { ...properties };
+  for (const field of removed) {
+    delete copy[field];
+  }
+  if (cloudLayers !== undefined) {
+    copy['cloudLayers'] = cloudLayers;
+  }
+  return {
+    observation: { ...body, properties: copy } as unknown as ObservationResponse,
+    unreadable,
+  };
 }

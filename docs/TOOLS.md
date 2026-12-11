@@ -459,6 +459,7 @@ What's the weather right now in Tokyo?
 ```
 
 **Returns (US, via NOAA):**
+- The observation's time and age. When no nearby station gives a readable time, the report shows the reading, says that its time is not readable, and warns that it may be old
 - Current temperature, humidity, wind, pressure
 - Heat index or wind chill (when applicable)
 - 24-hour temperature range
