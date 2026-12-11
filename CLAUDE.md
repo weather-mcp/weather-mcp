@@ -161,7 +161,7 @@ src/
 │   ├── stormReports.ts      # SPC storm reports: one day file parsed by section header name (tornado / wind / hail), row cap returns no reports + trim flag (G8),
 │   │                        #   US gate (isInUS or western Aleutians), 7-day / 2011-10-01 day list, 12Z report instant, display-rounded radius selection (G69), TTL pick, oneLine (pure)
 │   ├── displayBanding.ts    # displayValue — round to the render site's precision before banding (pure)
-│   ├── observationCore.ts   # NOAA observation core (temperature, dewpoint, wind speed, pressure): all-null predicate for a nulled `latest` body, newest usable pick from the observation list (pure)
+│   ├── observationCore.ts   # NOAA observation core (temperature, dewpoint, wind speed, pressure): all-null predicate for a nulled `latest` body, newest usable pick from the observation list, readable-time test (`isUsableObservationMember`), per-field type check that returns the same object or a copy with the unreadable fields removed (`readableObservation`) (pure)
 │   ├── degreeDays.ts        # Heating / cooling degree days: (high + low) / 2 per day against 65°F / 18°C, hourly → complete local-date extremes (24 distinct hours, no repeated stamp, string-sliced), N-of-M usable days, totals rounded once at render (pure)
 │   ├── climateTrend.ts      # get_climate_trend: ERA5 archive daily parse by field name (cap refuses, G8; exact units), complete-year annual table, OLS with lag-1-adjusted 90 % range (Student t, real df), cache key, `CLIMATE_TREND_TABLE_KIND` + `isAnnualClimateTable` (the archive-store kind; exact fields, one row per year from 1950, incompleteYears exactly the null years) (pure)
 │   ├── agriculture.ts       # get_agricultural_weather: Open-Meteo ICON forecast parse by field name (exact units, caps refuse, G8), GDD on degreeDays.ts (crop table: corn/soybean modified 10-30 °C, wheat 0, cotton 15.6, custom base uncapped; °F-days × 1.8), soil daily means from complete days (24 distinct hours), all-layer-zero moisture = water or ice, report copy (pure)
@@ -938,7 +938,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.74.40 — Production Ready ✅
-- **Test Coverage:** 14,639 tests, 100% pass rate
+- **Test Coverage:** 15,072 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
