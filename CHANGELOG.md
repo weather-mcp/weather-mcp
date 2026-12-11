@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Weather alerts for Thailand, with no key.** `get_alerts` and `get_weather_summary` answered "not yet available" for a point in Thailand unless you had a Google key. They now read the Thai Meteorological Department's (TMD) public alert feed. A warning is shown only when its own area contains your point, in TMD's English text as published, and every response cites TMD. With a Google key set, points in Thailand no longer go to Google.
+
 ### Changed
 
 - **Internal: 25 test files share one set of fake country lookups.** Each had its own copy of the fake Nominatim service, four behaviours written 28 times; they now import `tests/helpers/nominatimFakes.ts`. No change to the published server code.
