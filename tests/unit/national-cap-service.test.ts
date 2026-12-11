@@ -291,8 +291,8 @@ describe('NationalCapService', () => {
   // Feed map
   // ------------------------------------------------------------------
   describe('feed map', () => {
-    it('has exactly nine entries, routed by isNationalCapCountry', () => {
-      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'br', 'co', 'id', 'in', 'mx', 'nz', 'ph', 'sa']);
+    it('has exactly ten entries, routed by isNationalCapCountry', () => {
+      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'br', 'co', 'id', 'in', 'mx', 'nz', 'ph', 'sa', 'th']);
       expect(isNationalCapCountry('in')).toBe(true);
       expect(isNationalCapCountry('ph')).toBe(true);
       expect(isNationalCapCountry('id')).toBe(true);
@@ -302,6 +302,7 @@ describe('NationalCapService', () => {
       expect(isNationalCapCountry('nz')).toBe(true);
       expect(isNationalCapCountry('br')).toBe(true);
       expect(isNationalCapCountry('ar')).toBe(true);
+      expect(isNationalCapCountry('th')).toBe(true);
       expect(isNationalCapCountry('au')).toBe(false);
     });
 
@@ -332,6 +333,9 @@ describe('NationalCapService', () => {
       );
       expect(NATIONAL_CAP_FEEDS.ar.attribution).toBe(
         'SMN Argentina (Servicio Meteorológico Nacional), via its public CAP feed (CC BY 4.0)'
+      );
+      expect(NATIONAL_CAP_FEEDS.th.attribution).toBe(
+        'TMD (Thai Meteorological Department), via its public CAP feed (public domain)'
       );
     });
 

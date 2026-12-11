@@ -2259,6 +2259,8 @@ a real assertion without opening the file.
 
 **Extended 2026-11-09** (`a583fcd`, vacuous-unit-tests T4) — **a "nothing in `src/` does this" claim must grep all of `src/`, not the layer the test's title names.** The plan ruled two "should throw on `west >= east`" tests rule 3, on the grounds that nothing throws there. It cited `grep -rn "west >= east\|south >= north" src/` as returning nothing. Run, that grep found the guard in four service methods (`noaa.ts:756`, `:851`, `nifc.ts:76`, `firms.ts:128`). The river handler never throws, but the service it calls does, and no test covered it. The deletion became a rule-2 replacement. Run the grep you cite and paste its output; do not write its expected result.
 
+**Extended 2026-12-11** (`be39c949`, national-cap-thailand T1) — **a test that loops over a registry can still pin its size.** The plan listed `national-cap-index-error-publisher.test.ts` as "loops over the shipped map, must pass unedited". The loop was fine, but the same file asserts `toHaveLength(9)`. The plan review found it (`codex-R1`). When you add a registry row, grep `tests/` for the old count as a number and as a word, beside every use of the registry.
+
 **Status:** active. **Re-confirmed 2026-09-01** (`f48eda3`,
 openmeteo-nullable-scalar-types T6): the executing subagent pinned
 `wind_wave_peak_period` and missed its `swell_wave_peak_period` twin twenty
