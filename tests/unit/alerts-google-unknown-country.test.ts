@@ -79,13 +79,19 @@ const ONE_ALERT: GoogleWeatherAlert = {
   dataSource: { publisher: 'TMD', name: 'Thai Meteorological Department', authorityUri: 'https://tmd.go.th' },
 };
 
-type GoogleState = 'empty' | 'alerts' | 'notcovered';
+/** A publisher description carrying the all-clear mark, rendered verbatim at full detail. */
+const CHECKMARK_ALERT: GoogleWeatherAlert = {
+  ...ONE_ALERT,
+  description: 'Damaging winds expected. ✅ Shelters open.',
+};
+
+type GoogleState = 'empty' | 'alerts' | 'alerts-checkmark' | 'notcovered';
 
 function makeGoogle(state: GoogleState): GoogleWeatherService {
   return {
     isKeyAvailable: vi.fn(() => true),
     getPublicAlerts: vi.fn(async () => ({
-      alerts: state === 'alerts' ? [ONE_ALERT] : [],
+      alerts: state === 'alerts' ? [ONE_ALERT] : state === 'alerts-checkmark' ? [CHECKMARK_ALERT] : [],
       covered: state !== 'notcovered',
     })),
   } as unknown as GoogleWeatherService;
@@ -204,11 +210,23 @@ describe.each(UNKNOWN_ROUTES)('unknown country via %s', (route) => {
       expect(all[countAt + 2]).toBe(UNKNOWN_COUNTRY_NOTE);
       expect(all[countAt + 3]).toBe('');
       expect(all.filter((l) => l === UNKNOWN_COUNTRY_NOTE)).toHaveLength(1);
-      expect(textOf(result)).not.toContain('✅');
+      // The all-clear headline, not the bare mark: publisher text may carry ✅ (diff-review codex-M2, G62).
+      expect(all).not.toContain(OLD_ALL_CLEAR);
       expect(textOf(result)).not.toContain('No other official alert source was checked');
       expect('isError' in result).toBe(false);
     }
   );
+
+  it('alerts found at full detail, description carrying ✅: rendered as published, note present, no all-clear headline', async () => {
+    const result = await callAlerts(route, 'alerts-checkmark', { detail: 'full' });
+    const text = textOf(result);
+    const all = lines(text);
+
+    expect(text).toContain('Damaging winds expected. ✅ Shelters open.');
+    expect(all.filter((l) => l === UNKNOWN_COUNTRY_NOTE)).toHaveLength(1);
+    expect(all).not.toContain(OLD_ALL_CLEAR);
+    expect('isError' in result).toBe(false);
+  });
 
   it('alerts found at standard detail: whole text equals the render with the note inserted', async () => {
     const result = await callAlerts(route, 'alerts');

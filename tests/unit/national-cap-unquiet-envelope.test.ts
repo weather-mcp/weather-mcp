@@ -285,4 +285,29 @@ describe('a cached list read after its last warning expired', () => {
     expect(refusalWarns()).toHaveLength(1);
     expect(refusalWarns()[0][1]).toEqual({ country: 'th', reason: REASON, securityEvent: true });
   });
+
+  it('th: the refused cache entry is evicted, so a repaired feed is read on the next call', async () => {
+    // diff-review codex-M1: the refusal on a cache hit must not stay cached for the rest of the TTL.
+    serve('th', indexBody('th', ENVELOPES.th.noTitle, [member('th', 'x-1')]), {
+      [docUrl('th', 'x-1')]: capDoc('th', 'x-1', ENDS_INSIDE_TTL)
+    });
+    const service = newService();
+
+    expect((await service.getWarnings('th')).warnings).toHaveLength(1);
+    expect(indexRequests('th')).toBe(1);
+
+    clock = AFTER_THAT;
+    expect(await rejection(service.getWarnings('th'))).toBe(shapeSentence('th'));
+    expect(indexRequests('th')).toBe(1);
+
+    // The feed is repaired: a quiet envelope with the same expired item.
+    serve('th', indexBody('th', ENVELOPES.th.quiet, [member('th', 'x-1')]), {
+      [docUrl('th', 'x-1')]: capDoc('th', 'x-1', ENDS_INSIDE_TTL)
+    });
+    const third = await service.getWarnings('th');
+    expect(indexRequests('th')).toBe(2);
+    expect(third.warnings).toEqual([]);
+    expect(third.unavailableCount).toBe(0);
+    expect(refusalWarns()).toHaveLength(1);
+  });
 });

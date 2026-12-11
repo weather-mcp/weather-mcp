@@ -126,6 +126,16 @@ export class Cache<T = unknown> {
   }
 
   /**
+   * Remove one entry, so the next `get` for its key is a miss. Returns whether the key was present.
+   * Not counted in `stats.evictions`, which counts capacity evictions only.
+   */
+  delete(key: string): boolean {
+    const removed = this.cache.delete(key);
+    this.stats.size = this.cache.size;
+    return removed;
+  }
+
+  /**
    * Clear all entries from the cache
    */
   clear(): void {

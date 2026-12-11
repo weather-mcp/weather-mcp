@@ -902,7 +902,15 @@ export class NationalCapService {
       const cached = this.cache.get(listKey) as CachedList | undefined;
       if (cached) {
         logger.info('National CAP cache hit', { country: countryCode });
-        return this.readView(cached, this.now(), countryCode, feed);
+        const now = this.now();
+        // A list that was usable when cached can be refused once its last warning expires inside
+        // the TTL (`refusesEmptyView`). Evict it before `readView` throws, so the next call reads
+        // the index again rather than replaying the refusal for the rest of the TTL; a refused
+        // list is never kept, on this path or the refresh's.
+        if (refusesEmptyView(cached, filterActiveCapWarnings(cached.warnings, now))) {
+          this.cache.delete(listKey);
+        }
+        return this.readView(cached, now, countryCode, feed);
       }
     }
 
