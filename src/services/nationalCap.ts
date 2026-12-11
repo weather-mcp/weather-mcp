@@ -625,6 +625,7 @@ export class NationalCapService {
    * one without `strictIndexShape: true` is not strict, so IN/PH/MX parse exactly as before.
    * A strict feed also gets `quietLinkHosts`, the hosts its member-less RSS channel `link` may name
    * (`allowedHosts` plus `quietIndexLinkHosts`); a feed that is not strict gets none.
+   * Every feed asks for `reportUnquietEnvelope`, which changes no entry and only reports (`parseIndex`).
    * Synchronous: callers compute it after the index `await` and pass it straight to `parseCapIndex`.
    */
   private indexOptions(feed: NationalCapFeed): {
@@ -632,18 +633,20 @@ export class NationalCapService {
     maxBytes?: number;
     strict?: boolean;
     quietLinkHosts?: string[];
+    reportUnquietEnvelope: true;
   } {
     const notBeforeMs = hasIndexWindow(feed)
       ? this.now().getTime() - (feed.indexMaxAgeDays as number) * DAY_MS
       : undefined;
     if (feed.strictIndexShape !== true) {
-      return { notBeforeMs, maxBytes: feed.maxDocumentBytes, strict: false };
+      return { notBeforeMs, maxBytes: feed.maxDocumentBytes, strict: false, reportUnquietEnvelope: true };
     }
     return {
       notBeforeMs,
       maxBytes: feed.maxDocumentBytes,
       strict: true,
-      quietLinkHosts: [...feed.allowedHosts, ...(feed.quietIndexLinkHosts ?? [])]
+      quietLinkHosts: [...feed.allowedHosts, ...(feed.quietIndexLinkHosts ?? [])],
+      reportUnquietEnvelope: true
     };
   }
 
@@ -654,6 +657,11 @@ export class NationalCapService {
    * links the reader could not read, on the RSS or Atom branch the non-element members a strict or
    * windowed parse counted (`nonElementCount`, else 0). `html` says which branch ran. Synchronous, and called right after the
    * index `await` with none between, so the `indexOptions` clock read happens with the parse (G20).
+   *
+   * `unquietEnvelope` says a strict or windowed RSS or Atom parse kept members under an envelope its
+   * own quiet rule refuses (`parseCapIndex`'s `reportUnquietEnvelope`); always `false` on the HTML
+   * branch and on a loose parse. It refuses nothing here: the service judges it against the active
+   * view at read time (`refusesEmptyView`).
    *
    * A parse failure throws a fixed sentence naming the feed's publisher, never an empty list (G4):
    * the parser's `CAP document too large` becomes `<publisher> alert feed response too large` (the
@@ -666,7 +674,7 @@ export class NationalCapService {
     body: string,
     feed: NationalCapFeed,
     countryCode: string
-  ): { entries: CapIndexEntry[]; trimmed: boolean; unpaired: number; html: boolean } {
+  ): { entries: CapIndexEntry[]; trimmed: boolean; unpaired: number; html: boolean; unquietEnvelope: boolean } {
     try {
       if (feed.htmlIndexFallback === 'sachet' && isHtmlIndexBody(body)) {
         const { entries, trimmed, unpaired } = parseSachetHtmlIndex(body, {
@@ -675,14 +683,20 @@ export class NationalCapService {
           allowedHosts: feed.allowedHosts,
           allowedPathPrefixes: feed.allowedPathPrefixes
         });
-        return { entries, trimmed, unpaired, html: true };
+        return { entries, trimmed, unpaired, html: true, unquietEnvelope: false };
       }
-      const { entries, trimmed, nonElementCount } = parseCapIndex(
+      const { entries, trimmed, nonElementCount, unquietEnvelope } = parseCapIndex(
         body,
         feed.indexKind,
         this.indexOptions(feed)
       );
-      return { entries, trimmed, unpaired: nonElementCount ?? 0, html: false };
+      return {
+        entries,
+        trimmed,
+        unpaired: nonElementCount ?? 0,
+        html: false,
+        unquietEnvelope: unquietEnvelope === true
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
       const reason =
@@ -872,7 +886,10 @@ export class NationalCapService {
    *
    * @throws {Error} If the country has no feed, or the index request fails, or the index body
    *   cannot be parsed (`<publisher> alert feed index has an unexpected shape`, or
-   *   `<publisher> alert feed response too large` for an oversize body).
+   *   `<publisher> alert feed response too large` for an oversize body). The unexpected-shape
+   *   sentence also covers a view that is empty at read time (no active warning, nothing counted
+   *   unavailable, index not trimmed) under an index envelope that was not quiet: an empty answer
+   *   from a feed whose envelope failed its quiet check is not an all-clear (`refusesEmptyView`).
    */
   async getWarnings(countryCode: string): Promise<NationalCapResult> {
     const feed = this.feeds[countryCode];
@@ -885,7 +902,7 @@ export class NationalCapService {
       const cached = this.cache.get(listKey) as CachedList | undefined;
       if (cached) {
         logger.info('National CAP cache hit', { country: countryCode });
-        return this.readView(cached);
+        return this.readView(cached, this.now(), countryCode, feed);
       }
     }
 
@@ -915,16 +932,34 @@ export class NationalCapService {
     if (!progress || !progress.indexRead) {
       throw new Error(`${feed.publisher} alert feed request timed out`);
     }
-    return this.readView(refreshView(progress, this.now()));
+    const now = this.now();
+    return this.readView(refreshView(progress, now), now, countryCode, feed);
   }
 
-  /** Filter an assembled set to the current read view and derive its counts. */
-  private readView(cached: CachedList): NationalCapResult {
+  /**
+   * Filter an assembled set to the current read view at `now` and derive its counts.
+   *
+   * Every return of `getWarnings` passes through here, so this is where an empty view under a
+   * non-quiet index envelope is refused (`refusesEmptyView`): one warn under a fixed reason, then
+   * the publisher's unexpected-shape sentence, the same text a parse-time refusal gives. The test is
+   * made on every read, cache hits included, because a list cached while one warning was active
+   * empties when that warning expires inside the TTL.
+   */
+  private readView(cached: CachedList, now: Date, countryCode: string, feed: NationalCapFeed): NationalCapResult {
+    const active = filterActiveCapWarnings(cached.warnings, now);
+    if (refusesEmptyView(cached, active)) {
+      logger.warn('National CAP index unusable', {
+        country: countryCode,
+        reason: 'empty-view-unquiet-envelope',
+        securityEvent: true
+      });
+      throw new Error(`${feed.publisher} alert feed index has an unexpected shape`);
+    }
     // A linked warning with no rings is geometry-unavailable on every read, not only the one that
     // refreshed: a warning outside the refresh's active view (an Update that has since expired
     // superseded it) skipped the polygon stage and `refreshView`'s flag, and reappears here once it
     // is active again. Flagged on a copy, never on the cached record.
-    const warnings = filterActiveCapWarnings(cached.warnings, this.now()).map(warning =>
+    const warnings = active.map(warning =>
       warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0 && !warning.polygonUnavailable
         ? { ...warning, polygonUnavailable: true }
         : warning
@@ -961,6 +996,7 @@ export class NationalCapService {
       documentsRefused: 0,
       documentsUnreachable: 0,
       indexTrimmed: false,
+      indexEnvelopeUnquiet: false,
       indexReadOnRetry: false
     };
     this.progress.set(countryCode, progress);
@@ -1003,7 +1039,8 @@ export class NationalCapService {
         entries: rawEntries,
         trimmed: indexTrimmed,
         unpaired,
-        html
+        html,
+        unquietEnvelope
       } = this.parseIndex(indexXml, feed, countryCode);
       if (unpaired > 0) {
         if (html) {
@@ -1033,6 +1070,7 @@ export class NationalCapService {
       progress.entryCount = entries.length;
       progress.unavailableCount = dropped + unpaired;
       progress.indexTrimmed = indexTrimmed;
+      progress.indexEnvelopeUnquiet = unquietEnvelope;
       progress.indexRead = true;
 
       // --- Documents ---------------------------------------------------
@@ -1136,7 +1174,10 @@ export class NationalCapService {
 
       // The same view a caller whose budget ended earlier received: anything not settled by the
       // deadline counts unavailable, and linked geometry not loaded is disclosed.
-      const list = refreshView(progress, this.now());
+      // One clock read for the list, the cache decision and the returned view, with no `await`
+      // between them (G20).
+      const now = this.now();
+      const list = refreshView(progress, now);
       // Cached even when some documents failed or the 40 s deadline cut the refresh short: a
       // partial refresh is the honest answer for the next five minutes, disclosed by the count.
       // No caller's budget cuts a refresh short any more (`sharedPull.ts`).
@@ -1147,10 +1188,14 @@ export class NationalCapService {
       // ended in an uncached error and the next call read the feed again. It is not cached.
       const cutAfterRetryRead =
         progress.indexReadOnRetry && deadlinePassed && progress.settled.size < progress.entryCount;
-      if (CacheConfig.enabled && !cutAfterRetryRead) {
+      // A list whose own answer is the empty-view refusal is not cached either: a cached refusal
+      // would hide a recovered feed for the alerts TTL. The next call reads the index again, as it
+      // does after a parse-time refusal. `readView` below throws for the same list and instant.
+      const refused = refusesEmptyView(list, filterActiveCapWarnings(list.warnings, now));
+      if (CacheConfig.enabled && !cutAfterRetryRead && !refused) {
         this.cache.set(listKeyFor(countryCode), list, CacheConfig.ttl.alerts);
       }
-      return this.readView(list);
+      return this.readView(list, now, countryCode, feed);
     } finally {
       if (timer) {
         clearTimeout(timer);
@@ -1420,6 +1465,12 @@ interface CachedList {
   warnings: NationalCapWarning[];
   unavailableCount: number;
   indexTrimmed: boolean;
+  /**
+   * Whether the index envelope failed its feed's quiet check while still listing members
+   * (`parseIndex`'s `unquietEnvelope`). A refresh-time fact about the index, never a verdict: it is
+   * judged against the active view at read time (`refusesEmptyView`), on every read (G7).
+   */
+  indexEnvelopeUnquiet: boolean;
   /** The refresh's per-document outcomes (`NationalCapResult.documentOutcomes`); refresh-time facts like `unavailableCount`. */
   documentOutcomes: {
     loaded: number;
@@ -1472,6 +1523,8 @@ interface RefreshProgress {
   /** Documents settled `unreachable`: the fetch failed any other way. */
   documentsUnreachable: number;
   indexTrimmed: boolean;
+  /** Whether the index envelope was not quiet (`CachedList.indexEnvelopeUnquiet`); set with `indexTrimmed`. */
+  indexEnvelopeUnquiet: boolean;
   /** Whether the index was read by a retry rather than the first attempt (decides list caching). */
   indexReadOnRetry: boolean;
 }
@@ -1502,6 +1555,7 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
     warnings,
     unavailableCount: progress.unavailableCount + unsettled,
     indexTrimmed: progress.indexTrimmed,
+    indexEnvelopeUnquiet: progress.indexEnvelopeUnquiet,
     documentOutcomes: {
       loaded: progress.documentsLoaded,
       unusable: progress.documentsUnusable,
@@ -1510,6 +1564,18 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
       unsettled
     }
   };
+}
+
+/**
+ * Whether a read view must be refused rather than returned: the index envelope was not quiet, the
+ * view at the read instant holds no warning, nothing is counted unavailable and the index was not
+ * trimmed. The read-time twin of the parse-time rule for a member-less envelope (`capParse.ts`):
+ * an empty answer needs a quiet envelope. Any active warning, any unavailable count, or a trimmed
+ * index keeps its existing answer (the trimmed branch already renders its own not-an-all-clear
+ * text, G8). Pure; `active` is `filterActiveCapWarnings(list.warnings, now)` for the same instant.
+ */
+function refusesEmptyView(list: CachedList, active: readonly NationalCapWarning[]): boolean {
+  return list.indexEnvelopeUnquiet && active.length === 0 && list.unavailableCount === 0 && !list.indexTrimmed;
 }
 
 /** The loaded warnings in index order (the assembly Map is in completion order). */
