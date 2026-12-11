@@ -22,10 +22,10 @@ import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
 import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
 import type { GeoMetAlertFeature } from '../../src/types/geomet.js';
 import type { SavedLocation } from '../../src/types/savedLocations.js';
+import { nominatimFrom as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fixture coordinates
@@ -61,12 +61,6 @@ function makeMeteoAlarmFake(warnings: MeteoAlarmWarning[] = []): MeteoAlarmServi
   return {
     getWarnings: vi.fn(async () => warnings)
   } as unknown as MeteoAlarmService;
-}
-
-function makeNominatimFake(impl: (lat: number, lon: number) => Promise<string | null>): NominatimService {
-  return {
-    reverseCountry: vi.fn(impl)
-  } as unknown as NominatimService;
 }
 
 const emptyStore = {} as unknown as LocationStore;

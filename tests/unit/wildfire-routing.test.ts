@@ -29,10 +29,10 @@ import type { FIRMSService } from '../../src/services/firms.js';
 import type { NIFCService } from '../../src/services/nifc.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
-import type { NominatimService } from '../../src/services/nominatim.js';
 import type { FIRMSDetection } from '../../src/types/firms.js';
 import type { NIFCQueryResponse } from '../../src/types/wildfire.js';
 import type { SavedLocation } from '../../src/types/savedLocations.js';
+import { nominatimWithMock as makeNominatimFake } from '../helpers/nominatimFakes.js';
 
 // ---------------------------------------------------------------------------
 // Fixture coordinates
@@ -81,12 +81,6 @@ function makeFirmsFake(opts: {
     isKeyAvailable, getDetectionsByBbox, getDetectionsByRegion, getProductAvailability
   } as unknown as FIRMSService;
   return { service, isKeyAvailable, getDetectionsByBbox, getDetectionsByRegion, getProductAvailability };
-}
-
-function makeNominatimFake(impl: (lat: number, lon: number) => Promise<string | null>) {
-  const reverseCountry = vi.fn(impl);
-  const service = { reverseCountry } as unknown as NominatimService;
-  return { service, reverseCountry };
 }
 
 /** Coordinates short-circuit resolveLocationAsync, so these are never touched unless noted. */
