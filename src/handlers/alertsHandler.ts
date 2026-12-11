@@ -116,6 +116,17 @@ const LOOKUP_FAILED_NOTE =
   '*Note: the country lookup service was unavailable, so routing fell back to coordinate checks.*';
 
 /**
+ * Renders on the Google answer when the country of the point is not known (a failed lookup, a
+ * lookup that answered with no country, or the NOAA arm's fall-through): below the "no active
+ * alerts listed" headline of a covered-and-empty answer, and directly after the count line of an
+ * answer with alerts. Google's list does not show that a national feed has nothing more, so the
+ * covered-and-empty answer earns no all-clear. Never contains the refusal copy's "No other official
+ * alert source was checked", nor the all-clear mark.
+ */
+const UNKNOWN_COUNTRY_GOOGLE_NOTE =
+  '*The country of this point is not known, so the national alert services this server reads directly were not checked. One of them may cover this point, so this is not an all-clear.*';
+
+/**
  * The Google answer after the NOAA arm's fall-through names which source refused and which one
  * answered. Never contains the refusal copy's "No other official alert source was checked".
  */
@@ -1857,6 +1868,11 @@ function formatGoogleAlertTime(
  * `nwsRefused` is set only by the NOAA arm's fall-through (a failed country lookup,
  * then an NWS out-of-bounds refusal): the answer then says NWS refused the point
  * and Google was asked instead. Absent ⇒ the old render.
+ *
+ * `countryCode` is read for the claim as well as the header name: `null` (country not known, for
+ * any reason) means the national services were not checked, so a covered-and-empty answer prints
+ * no all-clear and an answer with alerts carries one fixed note after its count line. A known
+ * country renders exactly as before; the not-covered answer is unchanged for every country state.
  */
 async function handleGoogleAlerts(
   resolved: ResolvedLocation,
@@ -1873,6 +1889,7 @@ async function handleGoogleAlerts(
   );
 
   const regionName = countryCode ? regionDisplayName(countryCode) : null;
+  const countryUnknown = countryCode === null;
 
   let output = regionName ? `# Weather Alerts — ${regionName}\n\n` : `# Weather Alerts\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
@@ -1903,9 +1920,17 @@ async function handleGoogleAlerts(
     // Honest empty (D6): a covered region with nothing active. The message
     // still credits the source rather than claiming a bare all-clear — the
     // FIRMS empty-result framing.
-    output += `✅ **No active weather alerts found for this location via the Google Weather API.**\n\n`;
+    if (countryUnknown) {
+      output += `ℹ️ **No active alerts listed for this location via the Google Weather API.**\n\n`;
+      output += `${UNKNOWN_COUNTRY_GOOGLE_NOTE}\n\n`;
+    } else {
+      output += `✅ **No active weather alerts found for this location via the Google Weather API.**\n\n`;
+    }
   } else {
     output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
+    if (countryUnknown) {
+      output += `${UNKNOWN_COUNTRY_GOOGLE_NOTE}\n\n`;
+    }
 
     // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
     const sorted = [...alerts].sort((a, b) => {

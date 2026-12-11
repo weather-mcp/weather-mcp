@@ -125,7 +125,7 @@ data is the single worst failure this codebase can produce. Note
 object, so the check must be `isPlainObject`, not truthiness.
 
 **Verify:** `parseCapIndex`'s envelope checks and the corresponding cases in
-`tests/unit/cap-parse.test.ts` / `tests/unit/national-cap-service.test.ts`; for the
+`tests/unit/cap-parse.test.ts` / `tests/unit/national-cap-service.test.ts` (the lifecycle-emptied case: `tests/unit/national-cap-unquiet-envelope.test.ts`, `tests/unit/alerts-national-cap-unquiet-envelope.test.ts`); for the
 JSON feeds, the `wrong-shaped 200 body` blocks in `tests/unit/meteoalarm.test.ts` /
 `tests/unit/geomet.test.ts` and `tests/integration/alert-feed-body-shape.test.ts`; for Google
 Weather, the `wrong-shaped 200 body` block in `tests/unit/google-weather-service.test.ts` and
@@ -193,6 +193,19 @@ lengths, skipped every invalid date, and then built one row per year, so `{"time
 rendered "0 of the 30 needed" as an honest answer and cached it for an hour. Count the rows the parser accepted and
 throw when it is 0. The same parser summed finite daily values into a non-finite annual total (`1e308` × 365): a check
 on each sample does not cover the aggregate, so check the aggregate's finiteness too before it reaches a fit or a cache.
+
+**Extension, 2026-12-11 (alerts-unearned-all-clear, ROADMAP row 301; `ece3ce95`, `2e46478b`):** the **lifecycle
+filter** can empty a list after the parser, so a parse-time envelope check is not enough. A checked index (strict or
+windowed) whose channel had no title or no link but listed one *expired* item passed the parse with one entry; the
+service read the document, `filterActiveCapWarnings` dropped it, and the handler rendered the nationwide ✅ that the
+same envelope with no item was refused. Do not refuse at parse time (a live warning would be hidden because the channel
+lost its title). The parse reports instead (`parseCapIndex`'s `reportUnquietEnvelope` → `unquietEnvelope: true`), and
+the service refuses only an **empty active view** with nothing unavailable and no trim (`refusesEmptyView`,
+`src/services/nationalCap.ts`), in `readView`, so a list cached while one warning was active is refused once that
+warning expires inside the TTL. A refused list is not cached. Fixture rule learned from the plan review (codex-R1): the
+index window and the CAP document's `expires` are separate inputs — a windowed Atom "bad envelope" must omit all of
+`id`, `updated` and `title` (the any-one-field rule), keep the entry `updated` inside the window, and expire the
+document on its own, or the row tests the window and not the lifecycle filter.
 ---
 
 ## G5 — `Cache.generateKey` joins with an unescaped `:`

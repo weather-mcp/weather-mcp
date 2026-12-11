@@ -33,7 +33,10 @@ choice; the Google fallback fires only on the branch that would otherwise
 return "alerts are not yet available for this region". One exception: when the
 country lookup fails, a point inside the US coordinate boxes goes to NOAA. If
 NWS then answers that the point is outside its alert area, Google is asked, and
-the answer says that NWS refused the point.
+the answer says that NWS refused the point. A second exception: when the country
+of a point is not known and the point is outside the US and NWS territory boxes,
+Google is asked. That answer shows no ✅ and says that the national services were
+not checked.
 
 ## Before you start — the honest caveat
 
