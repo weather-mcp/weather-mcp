@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Internal: 25 test files share one set of fake country lookups.** Each had its own copy of the fake Nominatim service, four behaviours written 28 times; they now import `tests/helpers/nominatimFakes.ts`. No change to the published server code.
+
 ## [1.74.40] - 2026-12-10
 
 No tool answer changes in this release. Fifty-three of the project's test files read a tool's answer through one small shared helper, and nothing tested that helper itself. A mistake in how it joins an answer's parts would have gone unnoticed.
