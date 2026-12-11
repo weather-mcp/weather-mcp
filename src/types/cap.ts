@@ -299,7 +299,9 @@ export interface NationalCapResult {
    * failure, 429, 5xx). `unsettled`: not settled by the refresh deadline.
    * `unusable + refused + unreachable + unsettled` plus the entries dropped at the index
    * (normalisation drops plus SACHET HTML unpaired links) equals `unavailableCount`. Always set by
-   * `NationalCapService`; optional so hand-built results need not carry it. Not rendered.
+   * `NationalCapService`; optional so hand-built results need not carry it. The counts are not
+   * printed. `get_alerts` reads `loaded` to tell a list that failed from a list with nothing in
+   * force; an absent field reads as nothing loaded.
    */
   documentOutcomes?: {
     loaded: number;
