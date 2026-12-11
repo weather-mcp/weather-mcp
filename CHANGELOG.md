@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-No tool answer changes in this release. Most of the project's tests read a tool's answer through one small shared helper, and nothing tested that helper itself. A mistake in how it joins an answer's parts would have gone unnoticed.
+## [1.74.40] - 2026-12-10
+
+No tool answer changes in this release. Fifty-three of the project's test files read a tool's answer through one small shared helper, and nothing tested that helper itself. A mistake in how it joins an answer's parts would have gone unnoticed.
 
 ### Changed
 
@@ -3984,7 +3986,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.39...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.40...HEAD
+[1.74.40]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.39...v1.74.40
 [1.74.39]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.38...v1.74.39
 [1.74.38]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.37...v1.74.38
 [1.74.37]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.36...v1.74.37
