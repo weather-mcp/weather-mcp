@@ -206,7 +206,8 @@ describe('EffisService', () => {
       await service.getFireDanger(37.39, -5.98, DATE);
       await service.getFireDanger(37.39, -5.98, '2026-12-13');
       await service.getFireDanger(37.4, -5.98, DATE);
-      expect(mockGet).toHaveBeenCalledTimes(3);
+      await service.getFireDanger(37.39, -5.97, DATE);
+      expect(mockGet).toHaveBeenCalledTimes(4);
     });
 
     it('two points inside one 2 dp cell share one entry', async () => {

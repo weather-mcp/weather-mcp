@@ -94,6 +94,24 @@ describe('parseEffisFireDanger', () => {
     expect(parseEffisFireDanger(table('2E+1'))).toEqual({ state: 'value', fwi: 20 });
     expect(parseEffisFireDanger(table('-9999'))).toEqual({ state: 'masked' });
   });
+
+  const FWI_ROW = '<tr><td>Fire Weather Index (FWI)</td><td>4.8431101</td></tr>';
+
+  it('refuses a body whose only FWI row is commented out, and one with an unclosed comment', () => {
+    expect(body('seville')).toContain(FWI_ROW);
+    expect(() => parseEffisFireDanger(body('seville').replace(FWI_ROW, `<!-- ${FWI_ROW} -->`))).toThrow(UNUSABLE);
+    expect(() => parseEffisFireDanger(`${body('seville')}<!--`)).toThrow(UNUSABLE);
+  });
+
+  it('reads the visible row beside a comment', () => {
+    const commented = body('seville').replace(FWI_ROW, `<!-- ${FWI_ROW} -->${FWI_ROW}<!-- note -->`);
+    expect(parseEffisFireDanger(commented)).toEqual({ state: 'value', fwi: 4.8431101 });
+  });
+
+  it('refuses two tables when an attribute hides one FWI row from the row pattern', () => {
+    const hidden = body('seville').replace(FWI_ROW, FWI_ROW.replace('<tr>', '<tr class="d2">'));
+    expect(() => parseEffisFireDanger(body('seville') + hidden)).toThrow(UNUSABLE);
+  });
 });
 
 describe('fireDangerClass seams', () => {

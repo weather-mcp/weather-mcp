@@ -156,9 +156,25 @@ const ROW = /<tr>\s*<td>([^<]*)<\/td>\s*<td>([^<]*)<\/td>\s*<\/tr>/gi;
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /**
+ * The body without its HTML comments, so a commented-out row is never read. One linear pass; a
+ * comment that never closes makes the body unusable.
+ */
+function withoutComments(body: string): string {
+  const [head, ...rest] = body.split('<!--');
+  return rest.reduce((visible, part) => {
+    const end = part.indexOf('-->');
+    if (end === -1) {
+      throw new Error(EFFIS_UNUSABLE_RESPONSE_TEXT);
+    }
+    return visible + part.slice(end + 3);
+  }, head);
+}
+
+/**
  * Parse one single-day answer. A body that is empty after trimming is `absent`. Rows are read by
  * label, never by position, and exactly one FWI row is required: two or more mean the answer holds
- * several unlabelled days. Anything else throws the fixed unusable-response text.
+ * several unlabelled days. The label itself must also occur once, so a second FWI row whose markup
+ * the row pattern does not match still refuses the body. Anything else throws the fixed unusable-response text.
  */
 export function parseEffisFireDanger(body: unknown): EffisParsed {
   if (typeof body !== 'string') {
@@ -168,13 +184,15 @@ export function parseEffisFireDanger(body: unknown): EffisParsed {
     return { state: 'absent' };
   }
 
+  const visible = withoutComments(body);
   const values: string[] = [];
-  for (const match of body.matchAll(ROW)) {
+  for (const match of visible.matchAll(ROW)) {
     if (match[1].trim() === FWI_LABEL) {
       values.push(match[2].trim());
     }
   }
-  if (values.length !== 1 || !NUMBER.test(values[0])) {
+  const labelCount = visible.split(FWI_LABEL).length - 1;
+  if (labelCount !== 1 || values.length !== 1 || !NUMBER.test(values[0])) {
     throw new Error(EFFIS_UNUSABLE_RESPONSE_TEXT);
   }
 
