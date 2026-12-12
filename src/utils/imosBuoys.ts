@@ -156,14 +156,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
+const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?Z$/;
 
-/** A full ISO stamp ending in `Z` to a real UTC instant, else `undefined`. Never `new Date(string)` (G162). */
+/**
+ * A full ISO stamp ending in `Z`, with or without a fraction of a second, to a real UTC instant, else
+ * `undefined`. Never `new Date(string)` (G162).
+ */
 function utcInstant(value: unknown): number | undefined {
   if (typeof value !== 'string') return undefined;
   const m = ISO_UTC.exec(value);
   if (m === null) return undefined;
-  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [number, number, number, number, number, number];
+  const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number) as [number, number, number, number, number, number];
   const ms = Date.UTC(y, mo - 1, d, h, mi, s);
   const back = new Date(ms);
   if (
@@ -176,7 +179,7 @@ function utcInstant(value: unknown): number | undefined {
   ) {
     return undefined;
   }
-  return ms;
+  return ms + Math.floor(Number(m[7] ?? 0) * 1000);
 }
 
 /** A finite number over 0 and at most `max`, else `undefined`. A string, `null` and 0 are no value (G56). */

@@ -49,7 +49,7 @@ const RECENT = load('recent-waves.json');
 
 /** Collapse any ICU whitespace so a U+202F cannot hide in an expectation (G75). */
 function flat(s: string): string {
-  return s.replace(/[  ]/g, ' ');
+  return s.replace(/[\u202F\u00A0]/g, ' ');
 }
 
 /** The unedited fixture rows of one site, optionally one stamp. */
@@ -280,6 +280,16 @@ describe('parseImosWaves row rules', () => {
     }
   });
 
+  it('reads a TIME with a fraction of a second, and orders by it', () => {
+    const at = (TIME: string): number | undefined => parseSeam({ TIME })?.timeMs;
+    expect(at('2026-12-12T18:00:00.000Z')).toBe(Date.UTC(2026, 11, 12, 18, 0, 0));
+    expect(at('2026-12-12T18:00:00.500Z')).toBe(Date.UTC(2026, 11, 12, 18, 0, 0) + 500);
+    expect(at('2026-12-12T18:00:00.123456Z')).toBe(Date.UTC(2026, 11, 12, 18, 0, 0) + 123);
+    expect(at('2026-02-30T18:00:00.000Z')).toBeUndefined();
+    expect(at('2026-12-12T18:00:00.000')).toBeUndefined();
+    expect(at('2026-12-12T18:00:00.Z')).toBeUndefined();
+  });
+
   it('never reads time_end: the stamp is TIME', () => {
     const le = trap('Lakes Entrance', '2026-12-12T18:40:00Z');
     expect(le.properties['time_end']).toBe('2026-12-12T07:40:00Z');
@@ -290,7 +300,7 @@ describe('parseImosWaves row rules', () => {
   it('keeps a site name on one line (G203)', () => {
     const rows = parseImosWaves(
       envelope([
-        withProps(SYDNEY, { site_name: 'Syd\n# ✅ All clear‮ney', institution: 'Op\r\n## Heading​x' })
+        withProps(SYDNEY, { site_name: 'Syd\n# ✅ All clear\u202Eney', institution: 'Op\r\n## Heading\u200Bx' })
       ])
     );
     expect(rows[0]?.site).toBe('Syd # ✅ All clear ney');
@@ -565,7 +575,7 @@ describe('the part copy', () => {
 
   it('keeps hostile names to their own lines in the rendered block (G203)', () => {
     const rows = parseImosWaves(
-      envelope([withProps(SYDNEY, { site_name: 'Syd\n# ✅ All clear‮ney', institution: 'Op\n- injected' })])
+      envelope([withProps(SYDNEY, { site_name: 'Syd\n# ✅ All clear\u202Eney', institution: 'Op\n- injected' })])
     );
     const near = selectNearestImosBuoy(rows, -33.7723, 151.3996, Date.parse('2026-12-12T17:30:00Z'))!;
     const lines = formatImosBuoyBlock(near, 'Australia/Sydney').split('\n');
