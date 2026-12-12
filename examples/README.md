@@ -10,7 +10,7 @@ Each file in this folder is a realistic session: a user prompt, the answer **Cla
 |---|---|---|
 | [Planning a weekend trip](./weekend-trip-planning.md) | Tokyo | Forecast by free-text city name, moon phase & twilight (`include_astronomy`), live radar with a committed snapshot, Japan Meteorological Agency warnings with Japanese names and English glosses |
 | [A hazardous-weather day](./severe-weather-day.md) | Oklahoma City | One-call weather summary, full alert text (`detail: "full"`), animated radar |
-| [A day on the water](./boating-and-marine.md) | Sydney | Marine forecast (waves, swell, currents), real-time lightning detection, metric units |
+| [A day on the water](./boating-and-marine.md) | Sydney | Marine forecast (waves, swell, currents), a measured reading from a nearby wave buoy, real-time lightning detection, metric units |
 | [Traveling abroad](./international-travel.md) | Paris | Real airport station observations anywhere on earth (`source: "metar"`), European pollen levels |
 | [River levels, four ways](./river-and-flood.md) | Memphis + Manaus + York + Toronto | US flood-stage gauges vs. Environment Agency observed levels in Great Britain vs. ECCC hydrometric stations in Canada (readings, no flood bands) vs. global modeled discharge — same tool, honest about the difference |
 | [Wildfire season check-in](./wildfire-awareness.md) | Denver + Athens | US named incidents (containment, distance) vs. global satellite hotspots — plus NOAA's published fire indices vs. a server-computed Fosberg index, each labeled for what it is |
