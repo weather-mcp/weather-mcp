@@ -33,7 +33,7 @@ import type { NdbcService } from '../services/ndbc.js';
 import { logger } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import {
-  OBSERVED_COVERAGE_LINE,
+  OBSERVED_NOAA_NONE_NEARBY,
   TIDE_CAP_KM,
   datumForStation,
   formatNoRecentReadingBlock,
@@ -385,8 +385,9 @@ export function renderObservedSection(data: ObservedWaterData, timezone: string)
   if (waveBuoyAu === undefined || waveBuoyAu.kind === 'none-nearby') {
     return formatObservedSection(blocks, coverage);
   }
-  // `formatObservedSection` drops its coverage line when a block renders, so it goes in as a block.
-  if (coverage) blocks.push(OBSERVED_COVERAGE_LINE);
+  // `formatObservedSection` drops its coverage line when a block renders, so it goes in as a block,
+  // without its sentence that buoys are US-centred, which an Australian part directly below would contradict.
+  if (coverage) blocks.push(OBSERVED_NOAA_NONE_NEARBY);
   blocks.push(
     waveBuoyAu.kind === 'shown' ? formatImosBuoyBlock(waveBuoyAu.near, timezone) : formatImosFailureBlock()
   );

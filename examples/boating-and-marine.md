@@ -119,7 +119,7 @@ get_marine_conditions({
 ## 🌊 Observed Water Levels, Tides and Buoys
 *Observed and preliminary data from NOAA CO-OPS, NOAA NDBC and Australian wave buoys (IMOS/AODN) — not for navigation.*
 
-No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km. Observed water levels and buoys are US-centred (NOAA CO-OPS, NDBC).
+No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km.
 
 ### Wave buoy (Australia)
 - **Station:** Sydney, 9.8 km (6.1 mi) NE of this point

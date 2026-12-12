@@ -59,6 +59,9 @@ const NEW_INTRO =
 const COVERAGE =
   'No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km. ' +
   'Observed water levels and buoys are US-centred (NOAA CO-OPS, NDBC).';
+/** The same line above an Australian part: no sentence that buoys are US-centred. */
+const COVERAGE_AU =
+  'No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km.';
 const SYDNEY_BLOCK = [
   '### Wave buoy (Australia)',
   '- **Station:** Sydney, 20.6 km (12.8 mi) NE of this point',
@@ -304,7 +307,7 @@ describe('byte identity with the six-argument call', () => {
 describe('a shown buoy', () => {
   it('Sydney with the four NOAA parts empty, pinned whole: heading, new intro, coverage line, block', async () => {
     const text = await text7(SYDNEY, emptyNoaa(), waves());
-    expect(sectionOf(text)).toBe(`${HEADING}\n${NEW_INTRO}\n\n${COVERAGE}\n\n${SYDNEY_BLOCK}`);
+    expect(sectionOf(text)).toBe(`${HEADING}\n${NEW_INTRO}\n\n${COVERAGE_AU}\n\n${SYDNEY_BLOCK}`);
   });
 
   it('all five parts shown: tide, level, temperature, NDBC, Australia, and no coverage line', async () => {
@@ -317,7 +320,7 @@ describe('a shown buoy', () => {
       '### Buoy observation',
       '### Wave buoy (Australia)',
     ]);
-    expect(section).not.toContain(COVERAGE);
+    expect(section).not.toContain(COVERAGE_AU);
 
     // Everything between the intro and the new block is the six-argument body, and the block ends the section.
     const before = sectionOf(await text6(SYDNEY, shownNoaa(SYDNEY)));
@@ -336,7 +339,7 @@ describe('a shown buoy', () => {
 describe('a failed buoy fetch', () => {
   it('beside four empty parts: the coverage line and the failure line both show', async () => {
     expect(sectionOf(await text7(SYDNEY, emptyNoaa(), failingWaves(new Error('down'))))).toBe(
-      `${HEADING}\n${NEW_INTRO}\n\n${COVERAGE}\n\n${FAILURE_BLOCK}`
+      `${HEADING}\n${NEW_INTRO}\n\n${COVERAGE_AU}\n\n${FAILURE_BLOCK}`
     );
   });
 
