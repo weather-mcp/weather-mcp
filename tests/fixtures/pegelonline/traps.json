@@ -1,0 +1,560 @@
+[
+ {
+  "uuid": "005dfdae-efcc-410a-bf1c-24096e0c2866",
+  "number": "45900109",
+  "shortname": "RINTELN",
+  "longname": "RINTELN",
+  "km": 163.2,
+  "agency": "HANN-MÜNDEN",
+  "longitude": 9.081705,
+  "latitude": 52.189747,
+  "voiceServiceNumber": "+49 228 286527 763",
+  "water": {
+   "shortname": "WESER",
+   "longname": "WESER"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T18:00:00+01:00",
+     "value": 174,
+     "stateMnwMhw": "commented",
+     "stateNswHsw": "commented"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NN",
+     "value": 49.619,
+     "validFrom": "1996-01-31"
+    },
+    "comment": {
+     "shortDescription": "Funktionsstörung, fehlerhafte Messwerte",
+     "longDescription": "Funktionsstörung, fehlerhafte Messwerte"
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "9dbcac54-db55-4d24-88b2-74a0d75a68c4",
+  "number": "26900900",
+  "shortname": "Koblenz UP",
+  "longname": "KOBLENZ UP",
+  "km": 1.9,
+  "agency": "STANDORT KOBLENZ",
+  "longitude": 7.583152,
+  "latitude": 50.366832,
+  "voiceServiceNumber": "+49 228 286527 341",
+  "water": {
+   "shortname": "MOSEL",
+   "longname": "MOSEL"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-12-03T06:30:00+01:00",
+     "value": 89,
+     "stateMnwMhw": "commented",
+     "stateNswHsw": "commented"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NHN",
+     "value": 58.025,
+     "validFrom": "2019-11-01"
+    },
+    "comment": {
+     "shortDescription": "Wartungsarbeiten. Wasserstände unplausibel",
+     "longDescription": "Wartungsarbeiten. Wasserstände unplausibel"
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "4c7d796a-39f2-4f26-97a9-3aad01713e29",
+  "number": "25900700",
+  "shortname": "KOBLENZ",
+  "longname": "KOBLENZ",
+  "km": 591.49,
+  "agency": "STANDORT BINGEN",
+  "longitude": 7.604741,
+  "latitude": 50.35864,
+  "voiceServiceNumber": "+49 228 286527 562",
+  "water": {
+   "shortname": "RHEIN",
+   "longname": "RHEIN"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:15:00+01:00",
+     "value": 161,
+     "stateMnwMhw": "normal",
+     "stateNswHsw": "normal"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NHN",
+     "value": 57.692,
+     "validFrom": "2019-11-01"
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "a68cf527-a458-4d84-8171-7756813ca72c",
+  "number": "5961601",
+  "shortname": "BUROW",
+  "longname": "BUROW",
+  "km": 88.39,
+  "agency": "STANDORT LAUENBURG",
+  "longitude": 11.974942,
+  "latitude": 53.390151,
+  "voiceServiceNumber": "+49 228 286527 385",
+  "water": {
+   "shortname": "MEW",
+   "longname": "MÜRITZ-ELDE-WASSERSTRASSE"
+  },
+  "timeseries": [
+   {
+    "shortname": "Q",
+    "longname": "ABFLUSS_ROHDATEN",
+    "unit": "m³/s",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-11-17T18:00:00+01:00",
+     "value": 0.749
+    },
+    "comment": {
+     "shortDescription": "Technische Störung - Keine aktuellen Werte",
+     "longDescription": "Technische Störung - Keine aktuellen Werte"
+    }
+   },
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T18:00:00+01:00",
+     "value": 53,
+     "stateMnwMhw": "normal",
+     "stateNswHsw": "unknown"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NHN",
+     "value": 45.041,
+     "validFrom": "2019-11-01"
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "827b2685-47ec-44df-a90f-980f5e0c1591",
+  "number": "23800760",
+  "shortname": "Heidelberg UP",
+  "longname": "HEIDELBERG UP",
+  "km": 26.1,
+  "agency": "STANDORT HEIDELBERG",
+  "remark": "Abflussermittlung unter W=221cm nicht möglich",
+  "longitude": 8.717737,
+  "latitude": 49.414688,
+  "voiceServiceNumber": "+49 228 286527 402",
+  "water": {
+   "shortname": "NECKAR",
+   "longname": "NECKAR"
+  },
+  "timeseries": [
+   {
+    "shortname": "Q",
+    "longname": "ABFLUSS_ROHDATEN",
+    "unit": "m³/s",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-11-11T16:45:00+01:00",
+     "value": 224
+    },
+    "comment": {
+     "shortDescription": "Abflussermittlung unter W = 250cm nicht möglich",
+     "longDescription": "Abflussermittlung unter W = 250cm nicht möglich"
+    }
+   },
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:15:00+01:00",
+     "value": 204,
+     "stateMnwMhw": "low",
+     "stateNswHsw": "normal"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NHN",
+     "value": 103.22,
+     "validFrom": "2017-11-01"
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "ac970eb0-f5cf-4db0-90f0-e281f5d4775c",
+  "number": "31010041",
+  "shortname": "HAHLEN",
+  "longname": "HAHLEN",
+  "km": 98.09,
+  "agency": "MINDEN",
+  "longitude": 8.868901,
+  "latitude": 52.297311,
+  "voiceServiceNumber": "+49 228 286527 319",
+  "water": {
+   "shortname": "MLK",
+   "longname": "MITTELLANDKANAL"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "m+NN",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T18:00:00+01:00",
+     "value": 50.32,
+     "stateMnwMhw": "unknown",
+     "stateNswHsw": "unknown"
+    }
+   },
+   {
+    "shortname": "WT",
+    "longname": "WASSERTEMPERATUR ROHDATEN",
+    "unit": "°C",
+    "equidistance": 60,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T17:00:00+01:00",
+     "value": -17.5
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "5cdc6555-87d7-4fcd-834d-cbbe24c9d08b",
+  "number": "44100104",
+  "shortname": "DIEMELTALSPERRE",
+  "longname": "DIEMELTALSPERRE",
+  "km": 90.6,
+  "agency": "HANN-MÜNDEN",
+  "longitude": 8.728648,
+  "latitude": 51.377695,
+  "voiceServiceNumber": "+49 228 286527 017",
+  "water": {
+   "shortname": "DIEMEL",
+   "longname": "DIEMEL"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "m+PNP",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:00:00+01:00",
+     "value": 369.34,
+     "stateMnwMhw": "unknown",
+     "stateNswHsw": "unknown"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NN",
+     "value": 0.041,
+     "validFrom": "1980-01-01"
+    }
+   },
+   {
+    "shortname": "V",
+    "longname": "VOLUMEN",
+    "unit": "m³",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T05:45:00+01:00",
+     "value": 10416832
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "6233e901-2600-4b54-ae06-7b987934e99e",
+  "number": "9570040",
+  "shortname": "DAGEBÜLL",
+  "longname": "DAGEBÜLL",
+  "km": 100,
+  "agency": "STANDORT TÖNNING",
+  "longitude": 8.686973,
+  "latitude": 54.730507,
+  "voiceServiceNumber": "+49 228 286527 460",
+  "water": {
+   "shortname": "NORDSEE",
+   "longname": "NORDSEE"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 1,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:12:00+01:00",
+     "value": 506,
+     "stateMnwMhw": "commented",
+     "stateNswHsw": "commented"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NHN",
+     "value": -5.005,
+     "validFrom": "2019-11-01"
+    },
+    "comment": {
+     "shortDescription": "Behelfspegel - Messwerte können Fehler aufweisen",
+     "longDescription": "Nach einer Schiffskollision ist aktuell ein Behelfspegel in Betrieb. Die Messwerte können Fehler aufweisen."
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "46f3bfc1-05ee-4809-bdd3-1a46b0a17fb7",
+  "number": "852369741",
+  "shortname": "NIJMEGEN HAVEN",
+  "longname": "NIJMEGEN HAVEN",
+  "km": 885,
+  "agency": "RIJKSWATERSTAAT",
+  "longitude": 5.850674,
+  "latitude": 51.852455,
+  "water": {
+   "shortname": "WAAL",
+   "longname": "WAAL"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 10,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:00:00+01:00",
+     "value": 551,
+     "stateMnwMhw": "unknown",
+     "stateNswHsw": "unknown"
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "4520c1a8-174c-4b95-9ca3-fe1e3f9d874a",
+  "number": "10091013",
+  "shortname": "PASSAU LUITPOLDBRÜCKE DFH",
+  "longname": "PASSAU LUITPOLDBRÜCKE DFH",
+  "km": 2225.75,
+  "agency": "STANDORT REGENSBURG",
+  "longitude": 13.472833,
+  "latitude": 48.575835,
+  "voiceServiceNumber": "+49 228 286527 021",
+  "water": {
+   "shortname": "DONAU",
+   "longname": "DONAU"
+  },
+  "timeseries": [
+   {
+    "shortname": "DFH",
+    "longname": "DURCHFAHRTSHÖHE",
+    "unit": "cm",
+    "equidistance": 15,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:15:00+01:00",
+     "value": 821
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "e114aeec-c8d9-4d20-8fe1-8822058cb38b",
+  "number": "9530020",
+  "shortname": "HUSUM",
+  "longname": "HUSUM",
+  "km": 100,
+  "agency": "STANDORT TÖNNING",
+  "longitude": 9.02477,
+  "latitude": 54.472283,
+  "voiceServiceNumber": "+49 228 286527 461",
+  "water": {
+   "shortname": "NORDSEE",
+   "longname": "NORDSEE"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 1,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:12:00+01:00",
+     "value": 457,
+     "stateMnwMhw": "unknown",
+     "stateNswHsw": "unknown"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NHN",
+     "value": -5.004,
+     "validFrom": "2019-11-01"
+    }
+   },
+   {
+    "shortname": "WT",
+    "longname": "WASSERTEMPERATUR ROHDATEN",
+    "unit": "°C",
+    "equidistance": 1,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:10:00+01:00",
+     "value": 3.1
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "736437d7-0f6f-41b7-bc69-5ed721da4f85",
+  "number": "9610050",
+  "shortname": "LT KIEL",
+  "longname": "LT KIEL",
+  "km": 0,
+  "agency": "STANDORT LÜBECK",
+  "remark": "",
+  "longitude": 10.273268,
+  "latitude": 54.499589,
+  "voiceServiceNumber": "+49 228 286527 525",
+  "water": {
+   "shortname": "OSTSEE",
+   "longname": "OSTSEE"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 1,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:12:00+01:00",
+     "value": 538,
+     "stateMnwMhw": "normal",
+     "stateNswHsw": "unknown"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NHN",
+     "value": -4.987,
+     "validFrom": "2019-11-01"
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "9427fafc-7146-4be1-a71e-4e4658236037",
+  "number": "126019",
+  "shortname": "BELUM PEGEL",
+  "longname": "BELUM PEGEL",
+  "km": 69.89,
+  "agency": "STANDORT HAMBURG",
+  "longitude": 9.037131,
+  "latitude": 53.822765,
+  "water": {
+   "shortname": "OSTE",
+   "longname": "OSTE"
+  },
+  "timeseries": [
+   {
+    "shortname": "LF",
+    "longname": "ELEKTRISCHE_LEITFÄHIGKEIT_ROHDATEN",
+    "unit": "µS/cm",
+    "equidistance": 1,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:12:00+01:00",
+     "value": 2906.67
+    }
+   },
+   {
+    "shortname": "WT",
+    "longname": "WASSERTEMPERATUR ROHDATEN",
+    "unit": "°C",
+    "equidistance": 1,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:12:00+01:00",
+     "value": 4.6
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "a9e93be0-cb0e-4418-ba3c-94e7869f6199",
+  "number": "5980060",
+  "shortname": "BELUM",
+  "longname": "BELUM",
+  "km": 69.89,
+  "agency": "STANDORT CUXHAVEN",
+  "longitude": 9.037131,
+  "latitude": 53.822765,
+  "voiceServiceNumber": "+49 228 286527 500",
+  "water": {
+   "shortname": "OSTE",
+   "longname": "OSTE"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 1,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:12:00+01:00",
+     "value": 504,
+     "stateMnwMhw": "unknown",
+     "stateNswHsw": "unknown"
+    },
+    "gaugeZero": {
+     "unit": "m. ü. NN",
+     "value": -5.025,
+     "validFrom": "1998-04-21"
+    }
+   }
+  ]
+ },
+ {
+  "uuid": "6c6f84c2-b7ea-4720-8ecd-a83c100c6291",
+  "number": "123456785",
+  "shortname": "DORDRECHT",
+  "longname": "DORDRECHT",
+  "km": 975,
+  "agency": "RIJKSWATERSTAAT",
+  "water": {
+   "shortname": "ALTE_MAAS",
+   "longname": "ALTE MAAS"
+  },
+  "timeseries": [
+   {
+    "shortname": "W",
+    "longname": "WASSERSTAND ROHDATEN",
+    "unit": "cm",
+    "equidistance": 10,
+    "currentMeasurement": {
+     "timestamp": "2026-12-12T19:00:00+01:00",
+     "value": 92,
+     "stateMnwMhw": "unknown",
+     "stateNswHsw": "unknown"
+    }
+   }
+  ]
+ }
+]

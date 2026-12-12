@@ -433,6 +433,9 @@ export const CacheConfig = {
     // EFFIS fire danger (FWI): one parsed day per 2 dp point and date. The ECMWF runs behind it are at
     // most a few a day. An absent answer and a failure are never written.
     effisFireDanger: 3 * HOUR,
+    // PEGELONLINE gauges: the parsed stations near one 2 dp point, an empty list included. Levels are
+    // published every 15 minutes. Ages are computed at read time; a failure is never written.
+    pegelGauges: 10 * MINUTE,
   },
 } as const;
 
