@@ -28,6 +28,8 @@ import {
   classifyAgainstRecentMean,
   describeMinorDrainage,
   formatSnapNote,
+  formatDischarge,
+  formatDischargeValue,
   PROBE_GRID_CENTER_INDEX
 } from '../utils/riverDischarge.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
@@ -1200,34 +1202,6 @@ const OPENMETEO_MODEL_CAVEAT =
   '⚠️ Model-estimated river discharge — not gauge observations. No official ' +
   'flood-stage thresholds exist for this data; levels are shown relative to ' +
   'recent history and the forecast ensemble.';
-
-/**
- * Render a discharge value at a sensible precision for its magnitude — large
- * rivers run to five figures, minor drainage to two decimal places.
- */
-function formatDischargeValue(cms: number): string {
-  if (cms >= 100) {
-    return Math.round(cms).toLocaleString('en-US');
-  }
-  if (cms >= 1) {
-    return cms.toFixed(1);
-  }
-  return cms.toFixed(2);
-}
-
-/**
- * Discharge in the API's native m³/s, with ft³/s alongside under imperial
- * preferences. Discharge takes no per-call unit parameter (design D5); it
- * follows WEATHER_UNITS, using the same imperial/metric resolution as distance.
- */
-function formatDischarge(cms: number, prefs: UnitPreferences): string {
-  const metric = `${formatDischargeValue(cms)} m³/s`;
-  if (prefs.distance !== 'mi') {
-    return metric;
-  }
-  const cfs = cubicMetersPerSecondToCubicFeetPerSecond(cms);
-  return `${metric} (${formatDischargeValue(cfs)} ft³/s)`;
-}
 
 /**
  * Locate the most recent real reading at or before today, so a null value for
