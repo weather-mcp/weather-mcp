@@ -18,6 +18,7 @@ import { selectNearestImosBuoy, type ImosWaveRow } from '../../src/utils/imosBuo
 
 /** Literals, not the module's constants, so a changed constant cannot move the expectation. */
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+const FUTURE_SKEW_MS = 5 * 60 * 1000;
 const MIN_FRESH_SITES = 10;
 
 /** The service's fixed transport messages, matched exactly (G9). */
@@ -58,7 +59,10 @@ describe('Live Australian wave buoys (IMOS/AODN)', () => {
     }
 
     const sites = newestPerSite(rows);
-    const fresh = sites.filter((row) => nowMs - row.timeMs < SIX_HOURS_MS);
+    const fresh = sites.filter((row) => {
+      const ageMs = nowMs - row.timeMs;
+      return ageMs >= -FUTURE_SKEW_MS && ageMs < SIX_HOURS_MS;
+    });
     const eastCoast = fresh.filter(
       (row) => row.heightM !== undefined && /queensland|\bNSW\b|new south wales/i.test(row.institution)
     );

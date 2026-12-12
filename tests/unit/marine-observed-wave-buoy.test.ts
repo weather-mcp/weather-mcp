@@ -125,17 +125,18 @@ function emptyNoaa(): Noaa {
   };
 }
 
-/** One synthetic station and one synthetic buoy near Sydney, so all four NOAA parts show. */
-function shownNoaa(): Noaa {
+/** One synthetic station and one synthetic buoy beside `at`, so all four NOAA parts show there. */
+function shownNoaa(at: Point): Noaa {
   const noaa = emptyNoaa();
-  noaa.coops.getTideStations.mockResolvedValue({ stations: [NOAA_STATION], trimmed: false });
-  noaa.coops.getWaterLevelStations.mockResolvedValue({ stations: [NOAA_STATION], trimmed: false });
+  const station = { ...NOAA_STATION, lat: at.lat + 0.02, lng: at.lon + 0.02 };
+  noaa.coops.getTideStations.mockResolvedValue({ stations: [station], trimmed: false });
+  noaa.coops.getWaterLevelStations.mockResolvedValue({ stations: [station], trimmed: false });
   noaa.waterTemp.getWaterTempStations.mockResolvedValue({
-    stations: [{ ...NOAA_STATION, waterTempSensor: 'active' }],
+    stations: [{ ...station, waterTempSensor: 'active' }],
     trimmed: false,
   });
   noaa.ndbc.getLatestObservations.mockResolvedValue({
-    rows: [{ id: '55099', lat: -33.9, lon: 151.3, timeMs: NOW - 14 * MINUTE, wvht: 1.2 }],
+    rows: [{ id: '55099', lat: at.lat + 0.03, lon: at.lon + 0.03, timeMs: NOW - 14 * MINUTE, wvht: 1.2 }],
     trimmed: false,
   });
   return noaa;
@@ -182,7 +183,7 @@ function text7(at: Point, noaa: Noaa, source: ObservedWaveBuoySource | undefined
 
 /** Collapse any ICU whitespace so a U+202F cannot hide in an expectation (G75). */
 function flat(s: string): string {
-  return s.replace(/[  ]/g, ' ');
+  return s.replace(/[\u202F\u00A0]/g, ' ');
 }
 
 /** The section, flattened. Throws unless the report is intact above exactly one section. */
@@ -221,37 +222,48 @@ function allLogCalls(): unknown[][] {
 // ---------------------------------------------------------------------------
 
 describe('byte identity with the six-argument call', () => {
-  const noaaStates: Array<[string, () => Noaa]> = [
+  const noaaStates: Array<[string, (at: Point) => Noaa]> = [
     ['every NOAA part empty', emptyNoaa],
     ['every NOAA part shown', shownNoaa],
     ['every NOAA part failed', failedNoaa],
   ];
   for (const [label, make] of noaaStates) {
     it(`no source: ${label}`, async () => {
-      const before = await text6(SYDNEY, make());
+      const before = await text6(SYDNEY, make(SYDNEY));
       expect(introOf(sectionOf(before))).toBe(OLD_INTRO);
-      expect(await text7(SYDNEY, make(), undefined)).toBe(before);
+      expect(await text7(SYDNEY, make(SYDNEY), undefined)).toBe(before);
     });
 
     it(`outside the box with a source, zero calls: ${label}`, async () => {
       for (const at of [AUCKLAND, BOSTON]) {
         const source = waves();
-        const before = await text6(at, make());
+        const before = await text6(at, make(at));
         expect(introOf(sectionOf(before))).toBe(OLD_INTRO);
-        expect(await text7(at, make(), source)).toBe(before);
+        expect(await text7(at, make(at), source)).toBe(before);
         expect(source.getRecentWaves).not.toHaveBeenCalled();
       }
     });
 
     it(`inside the box with no buoy in range, one call and no Australian text: ${label}`, async () => {
       const source = waves();
-      const after = await text7(ALICE_SPRINGS, make(), source);
-      expect(after).toBe(await text6(ALICE_SPRINGS, make()));
+      const after = await text7(ALICE_SPRINGS, make(ALICE_SPRINGS), source);
+      expect(after).toBe(await text6(ALICE_SPRINGS, make(ALICE_SPRINGS)));
       expect(after).not.toMatch(/Austral|IMOS/);
       expect(source.getRecentWaves).toHaveBeenCalledTimes(1);
       expect(source.getRecentWaves).toHaveBeenCalledWith(NOW);
     });
   }
+
+  it('the shown state does show all four NOAA parts at every point compared above', async () => {
+    for (const at of [SYDNEY, AUCKLAND, BOSTON, ALICE_SPRINGS]) {
+      expect(headingsOf(sectionOf(await text6(at, shownNoaa(at))))).toEqual([
+        '### Tide predictions',
+        '### Water level now',
+        '### Water temperature',
+        '### Buoy observation',
+      ]);
+    }
+  });
 
   it('the coverage line alone and all four failures keep their text', async () => {
     expect(sectionOf(await text7(ALICE_SPRINGS, emptyNoaa(), waves()))).toBe(`${HEADING}\n${OLD_INTRO}\n\n${COVERAGE}`);
@@ -296,7 +308,7 @@ describe('a shown buoy', () => {
   });
 
   it('all five parts shown: tide, level, temperature, NDBC, Australia, and no coverage line', async () => {
-    const section = sectionOf(await text7(SYDNEY, shownNoaa(), waves()));
+    const section = sectionOf(await text7(SYDNEY, shownNoaa(SYDNEY), waves()));
     expect(introOf(section)).toBe(NEW_INTRO);
     expect(headingsOf(section)).toEqual([
       '### Tide predictions',
@@ -308,7 +320,7 @@ describe('a shown buoy', () => {
     expect(section).not.toContain(COVERAGE);
 
     // Everything between the intro and the new block is the six-argument body, and the block ends the section.
-    const before = sectionOf(await text6(SYDNEY, shownNoaa()));
+    const before = sectionOf(await text6(SYDNEY, shownNoaa(SYDNEY)));
     expect(section).toBe(`${before.replace(OLD_INTRO, NEW_INTRO)}\n\n${SYDNEY_BLOCK}`);
   });
 
