@@ -43,8 +43,12 @@ const IMOS_BASE_URL = 'https://geoserver-123.aodn.org.au';
 /** The WFS path on that host. */
 const IMOS_PATH = '/geoserver/aodn/ows';
 
-/** Per-request cap. A stated failure; applied as the smaller of this and the client timeout. */
-export const IMOS_REQUEST_TIMEOUT_MS = 10_000;
+/**
+ * Per-request cap, applied as the smaller of this and the client timeout. The server usually answers
+ * in 3 to 4 s but at times takes over 10 s to its first byte (4 of 25 requests on 2026-12-12, the
+ * longest complete answer 12.5 s), so a 10 s cap stated failures on a working feed.
+ */
+export const IMOS_REQUEST_TIMEOUT_MS = 20_000;
 
 export interface ImosServiceConfig {
   timeout?: number;

@@ -74,7 +74,7 @@ describe('ImosService', () => {
 
   it('pins the byte cap and the request cap to literals, and both axios limits to the cap (G160)', () => {
     expect(IMOS_MAX_RESPONSE_BYTES).toBe(1_048_576);
-    expect(IMOS_REQUEST_TIMEOUT_MS).toBe(10_000);
+    expect(IMOS_REQUEST_TIMEOUT_MS).toBe(20_000);
     mockCreate.mockClear();
     new ImosService();
     const config = mockCreate.mock.calls[0]?.[0] as Record<string, unknown>;
@@ -82,7 +82,7 @@ describe('ImosService', () => {
     expect(config.maxBodyLength).toBe(1_048_576);
     expect(config.maxRedirects).toBe(0);
     expect((config.headers as Record<string, string>).Accept).toBe('application/json');
-    expect(config.timeout).toBe(Math.min(CacheConfig.apiTimeoutMs, 10_000));
+    expect(config.timeout).toBe(Math.min(CacheConfig.apiTimeoutMs, 20_000));
   });
 
   describe('request', () => {
