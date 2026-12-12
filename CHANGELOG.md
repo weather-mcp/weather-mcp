@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.76.0] - 2026-12-12
+
 Outside the US, `get_wildfire_info` could tell you where satellites saw heat, but not how ready the land was to burn. For Europe, North Africa and much of the Middle East it now also shows the official European fire danger forecast for today and the next two days, with no key.
 
 ### Added
@@ -4027,7 +4029,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.76.0...HEAD
+[1.76.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.1...v1.76.0
 [1.75.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.0...v1.75.1
 [1.75.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.40...v1.75.0
 [1.74.40]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.39...v1.74.40
