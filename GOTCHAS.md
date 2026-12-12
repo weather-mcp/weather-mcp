@@ -10065,14 +10065,14 @@ limit per few seconds rather than per day.
 **Rule:** count the requests of one cold answer against the burst limit before choosing the parts, and leave room for a
 second process. Space live tests, probes and hand requests by more than the limit's window, and treat them as one budget.
 
-**Why:** data.gov.sg documents 6 keyless requests in 10 seconds for this API family. The Singapore section with both wind files would make
-exactly 6, so any second server or a live test beside it loses lines. With 4 there is room for one repeat. The cache does
-not help: the burst is the first call of each process.
+**Why:** data.gov.sg documents 6 keyless requests in 10 seconds for this API family. With both wind files the Singapore
+section would use all 6 on one cold answer. With 4, two are left, so a lone probe fits but a second server starting in the
+same 10 seconds can still lose lines. The cache does not help: the burst is the first call of each process.
 
 **Verify:** `grep -c "read: (service)" src/handlers/singaporeSection.ts` prints 4, one per file.
 
-**Evidence:** 2026-12-12, singapore-station-weather design, from the published limit. No 429 was seen in 20 cold starts spaced 15 s
-apart, and the limit itself was not tested; `1d5c902b`.
+**Evidence:** 2026-12-12, singapore-station-weather design, from the published limit. No 429 was
+seen in 20 cold starts about 15 s or more apart, and the limit itself was not tested; `1d5c902b`.
 
 **Status:** active. Related: [G20], [G194]. Not lintable.
 
