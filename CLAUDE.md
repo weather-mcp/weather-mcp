@@ -119,6 +119,7 @@ src/
 │   ├── usdm.ts              # US Drought Monitor county statistics (cumulative, 35-day window, FIPS only) and the Census geographies county lookup (coordinate at 4 dp); garnish: no retry, fixed messages, logs { service, status, code }; parsed rows and the not-covered null cached
 │   ├── snotel.ts            # USDA NRCS AWDB — SNOTEL active-site list (whole, cached) and one site's 8-day WTEQ/SNWD with medians; only the station triplet is sent, never a coordinate; never retried
 │   ├── swpc.ts              # NOAA Space Weather Prediction Center — OVATION aurora grid, planetary Kp (observed/estimated/predicted), NOAA scales and the message log (alerts.json, the parsed 30-day log cached whole); four global files, no coordinate sent; parsed values cached; never retried
+│   ├── effis.ts             # Copernicus EFFIS fire danger (WMS GetFeatureInfo HTML, one Fire Weather Index per 2 dp point and local date); garnish: no retry, fixed messages, logs { service, status, code }; `value` and `masked` cached, `absent` and failures never; parse before the cache write; keyless
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records and NCEI 1991-2020 daily station normals (station list per
 │   │                        #   place, table per station, both on `ttl.normals`, single-flight; no retry);
