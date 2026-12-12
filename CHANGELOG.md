@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Germany has one of the densest public river gauge networks in Europe, but `get_river_conditions` answered there with a computer model alone. It now also shows what nearby gauges on the federal waterways measured, with the age of every reading and no key.
+## [1.77.0] - 2026-12-12
+
+For a place in Germany, `get_river_conditions` answered with a computer model alone, although the national waterways administration publishes live gauge readings. It now also shows what nearby gauges on the federal waterways measured, with the age of every reading and no key.
 
 ### Added
 
@@ -4035,7 +4037,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.76.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.77.0...HEAD
+[1.77.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.76.0...v1.77.0
 [1.76.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.1...v1.76.0
 [1.75.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.0...v1.75.1
 [1.75.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.74.40...v1.75.0
