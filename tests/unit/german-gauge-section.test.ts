@@ -19,7 +19,6 @@ import type { UnitPreferences } from '../../src/config/units.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { PegelonlineService } from '../../src/services/pegelonline.js';
 import {
-  PEGEL_SECTION_WAIT_MS,
   formatPegelSection,
   parsePegelStations,
   selectPegelGauges,
@@ -323,7 +322,7 @@ describe('buildGermanGaugeSection: the wait', () => {
         return value;
       });
       expect(vi.getTimerCount()).toBe(1);
-      await vi.advanceTimersByTimeAsync(PEGEL_SECTION_WAIT_MS - 1);
+      await vi.advanceTimersByTimeAsync(5_999);
       expect(settled).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
       expect(await pending).toBe('');
@@ -356,7 +355,7 @@ describe('buildGermanGaugeSection: the wait', () => {
       await vi.advanceTimersByTimeAsync(0);
       // The parked lookup was entered.
       expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(PEGEL_SECTION_WAIT_MS);
+      await vi.advanceTimersByTimeAsync(6_000);
       expect(await pending).toBe('');
       expect(infoSpy.mock.calls).toEqual([[`${SECTION_WARN}: wait expired`, { service: 'PEGELONLINE' }]]);
 
@@ -380,7 +379,7 @@ describe('buildGermanGaugeSection: the wait', () => {
     const nominatim = fakeNominatim(() => lookup.promise);
     vi.useFakeTimers({ now: NOW });
     const pending = build(fakeService(), nominatim, DUISBURG);
-    await vi.advanceTimersByTimeAsync(PEGEL_SECTION_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(6_000);
     expect(await pending).toBe('');
     lookup.resolve('de');
     await vi.advanceTimersByTimeAsync(0);

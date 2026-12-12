@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CacheConfig } from '../../src/config/cache.js';
 import type { UnitPreferences } from '../../src/config/units.js';
 import {
   PEGEL_DOMAIN_BOX,
@@ -127,6 +128,7 @@ describe('constants', () => {
     expect(PEGEL_WATERWAYS_SHOWN).toBe(3);
     expect(PEGEL_WATERWAYS_SHOWN_FULL).toBe(6);
     expect(PEGEL_SECTION_WAIT_MS).toBe(6000);
+    expect(CacheConfig.ttl.pegelGauges).toBe(600_000);
     expect(PEGEL_UNUSABLE_MESSAGE).toBe('PEGELONLINE returned an unusable response');
   });
 });
@@ -551,6 +553,10 @@ describe('selectPegelGauges', () => {
     const point = DUISBURG_POINT;
     expect(selectPegelGauges([north(24.9)], point.latitude, point.longitude, 3, NOW)).toHaveLength(1);
     expect(selectPegelGauges([north(25.1)], point.latitude, point.longitude, 3, NOW)).toEqual([]);
+    // Two callers that round to one 2 dp point: the gauge is 25.4 km from one and 24.9 km from the other.
+    expect(pegelPoint(51.4349, 6.76)).toEqual(pegelPoint(51.43, 6.76));
+    expect(selectPegelGauges([north(25.4)], 51.43, 6.76, 3, NOW)).toEqual([]);
+    expect(selectPegelGauges([north(25.4)], 51.4349, 6.76, 3, NOW)).toHaveLength(1);
   });
 
   it('lets a farther good Mosel gauge stand when the nearer one is commented (Koblenz)', () => {
