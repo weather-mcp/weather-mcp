@@ -16,11 +16,16 @@
  * bounding-box fallback. The reverse answer wins over `isInUS` — the CONUS
  * box deliberately overruns into Canada (Toronto, Vancouver), and fire
  * authority is jurisdictional.
+ *
+ * A successful FIRMS answer for a point in the EFFIS box is followed by the EFFIS fire danger
+ * forecast section (`fireDangerSection.ts`, garnish). It is absent under a failed FIRMS answer,
+ * because a low danger class below an error block could read as an all-clear.
  */
 
 import { NIFCService } from '../services/nifc.js';
 import { FIRMSService, FIRMSKeyRejectedError } from '../services/firms.js';
 import { NominatimService } from '../services/nominatim.js';
+import type { EffisService } from '../services/effis.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
@@ -32,6 +37,7 @@ import { displayValue } from '../utils/displayBanding.js';
 import { isInUS } from '../utils/geography.js';
 import { logger } from '../utils/logger.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
+import { buildFireDangerSection } from './fireDangerSection.js';
 import {
   FIRMS_PRODUCTS,
   satelliteDisplayName,
@@ -223,7 +229,8 @@ export async function handleGetWildfireInfo(
   locationStore: LocationStore,
   geocodingService: GeocodingService,
   firmsService?: FIRMSService,
-  nominatimService?: NominatimService
+  nominatimService?: NominatimService,
+  effisService?: EffisService
 ): Promise<HandlerResult> {
   // An unknown `source` is refused first, before the location lookup and before
   // any request.
@@ -324,7 +331,13 @@ export async function handleGetWildfireInfo(
     useFirms = false;
   }
 
-  const { text: output, failed } = useFirms && firmsService
+  // Started here so it runs beside the FIRMS fetch. It never rejects, so it is safe to leave
+  // unawaited when FIRMS fails.
+  const fireDanger = useFirms && firmsService && effisService
+    ? buildFireDangerSection(effisService, latitude, longitude)
+    : undefined;
+
+  const { text: report, failed } = useFirms && firmsService
     ? await formatFIRMSWildfire(firmsService, latitude, longitude, radius, dayRange, detail)
     : await formatNIFCWildfire(
       nifcService,
@@ -334,6 +347,14 @@ export async function handleGetWildfireInfo(
       detail,
       outsideNifcCoverage ? 'outside' : unconfirmedNifcCoverage ? 'unconfirmed' : 'covered'
     );
+
+  let output = report;
+  if (fireDanger && !failed) {
+    const section = await fireDanger;
+    if (section) {
+      output += `\n${section}\n`;
+    }
+  }
 
   const result = prependLocationLine({
     content: [

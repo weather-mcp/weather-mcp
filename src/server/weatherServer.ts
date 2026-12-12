@@ -44,6 +44,7 @@ import { MeteoAlarmService } from '../services/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
 import { NIFCService } from '../services/nifc.js';
 import { FIRMSService } from '../services/firms.js';
+import { EffisService } from '../services/effis.js';
 import { GooglePollenService } from '../services/googlePollen.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
@@ -210,6 +211,12 @@ const nifcService = new NIFCService();
  * queries with day_range up to 5.
  */
 const firmsService = new FIRMSService();
+
+/**
+ * Initialize the Copernicus EFFIS service for the fire danger forecast in get_wildfire_info.
+ * Keyless; asked only below a FIRMS answer, for points in its box.
+ */
+const effisService = new EffisService();
 
 /**
  * Initialize the Google Pollen API service for global pollen data fallback.
@@ -1182,7 +1189,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
             return await withAnalytics('get_wildfire_info', async () =>
               handleGetWildfireInfo(
                 args, nifcService, locationStore, geocodingService,
-                firmsService, nominatimService
+                firmsService, nominatimService, effisService
               )
             );
 
