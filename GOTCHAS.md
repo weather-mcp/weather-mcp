@@ -10057,6 +10057,46 @@ fixed in `bfffe57a`.
 
 ---
 
+## G248 — A burst limit counts one cold answer's parallel requests, so the limit decides how many parts an answer may have
+
+**Trigger:** one section that fetches several files of the same keyless upstream at once, when the upstream publishes a
+limit per few seconds rather than per day.
+
+**Rule:** count the requests of one cold answer against the burst limit before choosing the parts, and leave room for a
+second process. Space live tests, probes and hand requests by more than the limit's window, and treat them as one budget.
+
+**Why:** data.gov.sg documents 6 keyless requests in 10 seconds for this API family. With both wind files the Singapore
+section would use all 6 on one cold answer. With 4, two are left, so a lone probe fits but a second server starting in the
+same 10 seconds can still lose lines. The cache does not help: the burst is the first call of each process.
+
+**Verify:** `grep -c "read: (service)" src/handlers/singaporeSection.ts` prints 4, one per file.
+
+**Evidence:** 2026-12-12, singapore-station-weather design, from the published limit. No 429 was
+seen in 20 cold starts about 15 s or more apart, and the limit itself was not tested; `1d5c902b`.
+
+**Status:** active. Related: [G20], [G194]. Not lintable.
+
+---
+
+## G249 — A `budgetSpent` callback runs only inside a tool budget, so a service's ordinary tests never reach it
+
+**Trigger:** a new service that joins its pulls through `sharedPull`.
+
+**Rule:** add a row for it to `SITES` in `tests/unit/shared-pull-sites-feeds.test.ts`. The two cases there cover a budget
+spent at entry and one that ends while the pull is in flight.
+
+**Why:** the wiring test checks that the map is joined through `sharedPull`, not what the callback does. With no budget in
+scope the callback is skipped, so a wrong text, or an error not marked as logged, passes every other test.
+
+**Verify:** replace the callback in `src/services/neaSingapore.ts` with one that throws a sentinel; both `nea getWbgt`
+cases must fail.
+
+**Evidence:** 2026-12-12, singapore-station-weather diff review (gemini M1): that mutation left four test files green.
+
+**Status:** active. Related: [G185], [G195]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

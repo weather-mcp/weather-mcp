@@ -83,6 +83,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('Copernicus EFFIS', ['effis.ts'], ['maps.effis.emergency.copernicus.eu']),
   entry('WSV PEGELONLINE', ['pegelonline.ts'], ['www.pegelonline.wsv.de']),
   entry('IMOS/AODN wave buoys', ['imos.ts'], ['geoserver-123.aodn.org.au']),
+  entry('NEA Singapore (data.gov.sg)', ['neaSingapore.ts'], ['api-open.data.gov.sg']),
 ]);
 
 // Semicolons, not commas: several provider labels contain commas.

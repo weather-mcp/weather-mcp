@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.79.0] - 2026-12-12
+
+In Singapore the server had no measured weather beyond one airport. Before sunrise its estimate, which assumes full sun,
+could call the heat "Very High" while the official instruments read "Low". This release shows those official readings
+below the report.
+
+### Added
+
+- **Measured heat stress, rain, temperature and humidity for Singapore in `get_current_conditions`, with no key.** For a place in Singapore the tool gave model values, or one airport's report with `source="metar"`. Below either answer it now adds a `## Measured in Singapore (NEA)` section with readings from the National Environment Agency's own instruments, for example `- **Heat stress (WBGT):** 78.3°F (25.7°C), NEA level: Low. 15-minute average at Upper Pickering Street, 0.3 mi (0.5 km) away, stamped 6:45 AM (20 minutes ago)`. Each line uses the nearest station within 10 km that has a value, so the lines can name different stations, and a reading over 60 minutes old is not shown. The level word is NEA's own. The heat-stress line already in the report is an estimate that assumes full sun, and it has not changed, so the two can differ a lot when the sun is down, low or behind cloud. Rain is one gauge's total for 5 minutes, so `0.0 mm` does not mean it is dry where you are. If a reading cannot be fetched, its line is left out, and if none can, or the server cannot confirm that the place is in Singapore, the whole section is. A missing line or section says nothing about the heat or the rain. Wind is not included, and `get_weather_summary` does not include the section. The data comes from data.gov.sg under the Singapore Open Data Licence version 1.0.
+
 ## [1.78.0] - 2026-12-12
 
 For a place on the Australian coast, `get_marine_conditions` gave modelled waves alone, although Australian agencies publish live readings from their wave buoys. It now also shows what the nearest reporting buoy measured, with the buoy's name, its distance and the age of the reading, and no key.
@@ -4045,7 +4055,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.78.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.0...HEAD
+[1.79.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.78.0...v1.79.0
 [1.78.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.77.0...v1.78.0
 [1.77.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.76.0...v1.77.0
 [1.76.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.1...v1.76.0
