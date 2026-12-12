@@ -436,6 +436,9 @@ export const CacheConfig = {
     // PEGELONLINE gauges: the parsed stations near one 2 dp point, an empty list included. Levels are
     // published every 15 minutes. Ages are computed at read time; a failure is never written.
     pegelGauges: 10 * MINUTE,
+    // Australian wave buoys (IMOS/AODN): the national last-7-hours rows under one key. The feed refreshes
+    // hourly. Age and selection are computed at read time; a failure is never written.
+    imosWaveBuoys: 15 * MINUTE,
   },
 } as const;
 

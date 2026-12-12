@@ -1,0 +1,438 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1d07",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     147.97,
+     -37.9
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41088,
+    "url": "Gippsland-Ports-Victoria/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/LAKES-ENTRANCE/2026/GP-VIC_20261201_LAKES-ENTRANCE_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 84906,
+    "institution": "Gippsland Ports",
+    "institut_for_filter": "Gippsland Ports",
+    "site_name": "Lakes Entrance",
+    "instrument": "Datawell DWR MkIII",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2022-11-05T18:10:00Z",
+    "time_end": "2026-12-12T07:40:00Z",
+    "latitude_min": -37.9,
+    "longitude_min": 147.97,
+    "TIME": "2026-12-12T18:40:00Z",
+    "significant_wave_height": 0.89,
+    "wave_mean_period": 7.1,
+    "peak_wave_direction": null,
+    "peak_wave_period": 13.5
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1d03",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     153.58,
+     -28.18
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41133,
+    "url": "Department_of_Environment_and_Science-Queensland/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/TWEED-HEADS/2026/DES-QLD_20261201_TWEED-HEADS_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 83222,
+    "institution": "Queensland Department of Environment and Science/Tweed River entrance sand bypass project",
+    "institut_for_filter": "Queensland Department of Environment and Science",
+    "site_name": "Tweed Heads",
+    "instrument": "Datawell DWR4",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2022-11-05T16:30:00Z",
+    "time_end": "2026-12-12T06:30:00Z",
+    "latitude_min": -28.18,
+    "longitude_min": 153.58,
+    "TIME": "2026-12-12T17:30:00Z",
+    "significant_wave_height": 1.03,
+    "wave_mean_period": 0,
+    "peak_wave_direction": 0,
+    "peak_wave_period": 0
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1cfe",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     151.5,
+     -23.9
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41134,
+    "url": "Department_of_Environment_and_Science-Queensland/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/GLADSTONE/2026/DES-QLD_20261201_GLADSTONE_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 84724,
+    "institution": "Queensland Department of Environment and Science/Gladstone Ports Corporation",
+    "institut_for_filter": "Queensland Department of Environment and Science",
+    "site_name": "Gladstone",
+    "instrument": "Datawell DWR MkIII",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2022-11-05T16:30:00Z",
+    "time_end": "2026-12-12T06:30:00Z",
+    "latitude_min": -23.9,
+    "longitude_min": 151.5,
+    "TIME": "2026-12-12T17:30:00Z",
+    "significant_wave_height": 0.35,
+    "wave_mean_period": 3.1,
+    "peak_wave_direction": 52,
+    "peak_wave_period": 3
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1cf6",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     151.3996,
+     -33.7723
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41125,
+    "url": "Department_of_Planning_and_Environment-New_South_Wales/Manly_Hydraulics_Laboratory/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/SYDNEY/2026/MHL_20261201_SYDNEY_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 62910,
+    "institution": "Manly Hydraulics Laboratory -NSW Department of Planning, Industry and Environment",
+    "institut_for_filter": "Manly Hydraulics Laboratory -NSW Department of Planning, Industry and Environment",
+    "site_name": "Sydney",
+    "instrument": "Datawell DWR MkIII",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2022-11-05T17:00:00Z",
+    "time_end": "2026-12-12T06:00:00Z",
+    "latitude_min": -33.83,
+    "longitude_min": 151.28,
+    "TIME": "2026-12-12T17:00:00Z",
+    "significant_wave_height": 1.06,
+    "wave_mean_period": 6.6,
+    "peak_wave_direction": 148,
+    "peak_wave_period": 10.3
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1bca",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     136.61,
+     -36.0575
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41086,
+    "url": "Bureau_of_Meteorology/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/CAPE-DU-COUEDIC/2026/BOM_20261201_CAPE-DU-COUEDIC_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 63806,
+    "institution": "Bureau Of Meteorology",
+    "institut_for_filter": "Bureau Of Meteorology",
+    "site_name": "Cape Du Couedic",
+    "instrument": "Triaxys",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2023-07-31T21:30:00Z",
+    "time_end": "2026-12-11T20:30:00Z",
+    "latitude_min": -36.07,
+    "longitude_min": 136.58,
+    "TIME": "2026-12-12T07:30:00Z",
+    "significant_wave_height": 2.02,
+    "wave_mean_period": 9.9,
+    "peak_wave_direction": 180,
+    "peak_wave_period": 10.5
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1ba3",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     145.05,
+     -42.2033
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41087,
+    "url": "Bureau_of_Meteorology/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/CAPE-SORELL/2026/BOM_20261201_CAPE-SORELL_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 63658,
+    "institution": "Bureau Of Meteorology",
+    "institut_for_filter": "Bureau Of Meteorology",
+    "site_name": "Cape Sorell",
+    "instrument": "Triaxys",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2022-11-05T16:30:00Z",
+    "time_end": "2026-12-11T19:30:00Z",
+    "latitude_min": -42.22,
+    "longitude_min": 145.03,
+    "TIME": "2026-12-12T06:30:00Z",
+    "significant_wave_height": 1.99,
+    "wave_mean_period": 8.8,
+    "peak_wave_direction": 208,
+    "peak_wave_period": 10.5
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1b2d",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     115.68,
+     -31.98
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41142,
+    "url": "Department_of_Transport-Western_Australia/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/COTTESLOE/2026/DOT-WA_20261201_COTTESLOE_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 44053,
+    "institution": "Department of Transport WA",
+    "institut_for_filter": "Department of Transport WA",
+    "site_name": "Cottesloe",
+    "instrument": "Datawell DWR MkIII",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2022-11-06T07:00:00Z",
+    "time_end": "2026-12-11T16:00:00Z",
+    "latitude_min": -31.98,
+    "longitude_min": 115.68,
+    "TIME": "2026-12-12T03:00:00Z",
+    "significant_wave_height": 0.73,
+    "wave_mean_period": 5.3,
+    "peak_wave_direction": 280,
+    "peak_wave_period": 14.4
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1896",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     151.5,
+     -23.9
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41134,
+    "url": "Department_of_Environment_and_Science-Queensland/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/GLADSTONE/2026/DES-QLD_20261201_GLADSTONE_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 84724,
+    "institution": "Queensland Department of Environment and Science/Gladstone Ports Corporation",
+    "institut_for_filter": "Queensland Department of Environment and Science",
+    "site_name": "Gladstone",
+    "instrument": "Datawell DWR MkIII",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2022-11-05T16:30:00Z",
+    "time_end": "2026-12-12T06:30:00Z",
+    "latitude_min": -23.9,
+    "longitude_min": 151.5,
+    "TIME": "2026-12-11T09:30:00Z",
+    "significant_wave_height": 0.46,
+    "wave_mean_period": 3.2,
+    "peak_wave_direction": 0,
+    "peak_wave_period": 3.7
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1513",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     147.97,
+     -37.9
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41088,
+    "url": "Gippsland-Ports-Victoria/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/LAKES-ENTRANCE/2026/GP-VIC_20261201_LAKES-ENTRANCE_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 84906,
+    "institution": "Gippsland Ports",
+    "institut_for_filter": "Gippsland Ports",
+    "site_name": "Lakes Entrance",
+    "instrument": "Datawell DWR MkIII",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2022-11-05T18:10:00Z",
+    "time_end": "2026-12-12T07:40:00Z",
+    "latitude_min": -37.9,
+    "longitude_min": 147.97,
+    "TIME": "2026-12-10T09:40:00Z",
+    "significant_wave_height": null,
+    "wave_mean_period": null,
+    "peak_wave_direction": null,
+    "peak_wave_period": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1512",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     147.97,
+     -37.9
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41088,
+    "url": "Gippsland-Ports-Victoria/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/LAKES-ENTRANCE/2026/GP-VIC_20261201_LAKES-ENTRANCE_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 84906,
+    "institution": "Gippsland Ports",
+    "institut_for_filter": "Gippsland Ports",
+    "site_name": "Lakes Entrance",
+    "instrument": "Datawell DWR MkIII",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2022-11-05T18:10:00Z",
+    "time_end": "2026-12-12T07:40:00Z",
+    "latitude_min": -37.9,
+    "longitude_min": 147.97,
+    "TIME": "2026-12-10T09:31:00Z",
+    "significant_wave_height": 1.13,
+    "wave_mean_period": 4.7,
+    "peak_wave_direction": null,
+    "peak_wave_period": 6.8
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-148d",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     144.7124,
+     -38.3161
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41083,
+    "url": "Deakin_University/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/WEEROONA-BAY/2026/VIC-DEAKIN-UNI_20261201_WEEROONA-BAY_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 68738,
+    "institution": "Deakin University",
+    "institut_for_filter": "Deakin University",
+    "site_name": "Weeroona Bay",
+    "instrument": "SOFAR Spotter-V3",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2026-10-29T15:15:00Z",
+    "time_end": "2026-12-09T19:15:00Z",
+    "latitude_min": -38.3162,
+    "longitude_min": 144.7121,
+    "TIME": "2026-12-10T06:15:00Z",
+    "significant_wave_height": 0.43,
+    "wave_mean_period": 9.28,
+    "peak_wave_direction": 325.957,
+    "peak_wave_period": 12.8
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-1487",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     142.3316,
+     -38.6112
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41078,
+    "url": "IMOS/COASTAL-WAVE-BUOYS/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/BOB/2026/IMOS_COASTAL-WAVE-BUOYS_20261201_BOB_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 84569,
+    "institution": "IMOS Coastal Wave Buoys Facility",
+    "institut_for_filter": "IMOS Coastal Wave Buoys Facility",
+    "site_name": "Bob",
+    "instrument": "SOFAR Smart Mooring",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2025-02-18T18:10:00Z",
+    "time_end": "2026-12-09T19:10:00Z",
+    "latitude_min": -38.64373,
+    "longitude_min": 142.21515,
+    "TIME": "2026-12-10T06:10:00Z",
+    "significant_wave_height": null,
+    "wave_mean_period": null,
+    "peak_wave_direction": 191.603,
+    "peak_wave_period": 12.8
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "aodn_wave_nrt_v2_timeseries_map.fid-65f8e99_1a26bda1fdc_-144f",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     151.2723,
+     -33.7465
+    ]
+   },
+   "geometry_name": "geom",
+   "properties": {
+    "file_id": 41103,
+    "url": "IMOS/COASTAL-WAVE-BUOYS/WAVE-BUOYS/REALTIME/WAVE-PARAMETERS/COLLAROY-NARRABEEN/2026/IMOS_COASTAL-WAVE-BUOYS_20261201_COLLAROY-NARRABEEN_RT_WAVE-PARAMETERS_monthly.nc",
+    "size": 68726,
+    "institution": "IMOS Coastal Wave Buoys Facility",
+    "institut_for_filter": "IMOS Coastal Wave Buoys Facility",
+    "site_name": "Collaroy Narrabeen",
+    "instrument": "SOFAR Spotter-V3",
+    "wave_buoy_type": "directional",
+    "platform": "moored surface buoy",
+    "water_depth": null,
+    "time_start": "2024-04-15T14:02:19Z",
+    "time_end": "2026-12-09T18:40:00Z",
+    "latitude_min": -33.88442,
+    "longitude_min": 151.04312,
+    "TIME": "2026-12-10T05:40:00Z",
+    "significant_wave_height": 0.775,
+    "wave_mean_period": 5.507,
+    "peak_wave_direction": 106.858,
+    "peak_wave_period": 11.378
+   }
+  }
+ ],
+ "totalFeatures": 13,
+ "numberMatched": 13,
+ "numberReturned": 13,
+ "timeStamp": "2026-12-12T20:05:45.197Z"
+}
