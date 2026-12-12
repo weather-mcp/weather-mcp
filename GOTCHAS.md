@@ -10057,6 +10057,27 @@ fixed in `bfffe57a`.
 
 ---
 
+## G248 — A burst limit counts one cold answer's parallel requests, so the limit decides how many parts an answer may have
+
+**Trigger:** one section that fetches several files of the same keyless upstream at once, when the upstream publishes a
+limit per few seconds rather than per day.
+
+**Rule:** count the requests of one cold answer against the burst limit before choosing the parts, and leave room for a
+second process. Space live tests, probes and hand requests by more than the limit's window, and treat them as one budget.
+
+**Why:** data.gov.sg documents 6 keyless requests in 10 seconds for this API family. The Singapore section with both wind files would make
+exactly 6, so any second server or a live test beside it loses lines. With 4 there is room for one repeat. The cache does
+not help: the burst is the first call of each process.
+
+**Verify:** `grep -c "read: (service)" src/handlers/singaporeSection.ts` prints 4, one per file.
+
+**Evidence:** 2026-12-12, singapore-station-weather design, from the published limit. No 429 was seen in 20 cold starts spaced 15 s
+apart, and the limit itself was not tested; `1d5c902b`.
+
+**Status:** active. Related: [G20], [G194]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
