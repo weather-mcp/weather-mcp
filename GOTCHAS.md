@@ -10037,6 +10037,26 @@ nothing, because wave heights change slowly: the offset showed only as a minimum
 
 ---
 
+## G247 — Moving the query point can put every positive-control station out of range, and two empty outputs then compare equal
+
+**Trigger:** a before/after comparison that runs one station fixture at several query points, where the code picks stations
+by distance.
+
+**Rule:** build the positive-control stations at each query point, and assert the headings they must render before comparing
+the two outputs. A label such as "every part shown" is a claim the test has to check.
+
+**Why:** the "every NOAA part shown" rows used stations beside Sydney but queried Auckland, Boston and Alice Springs. Both
+sides printed one coverage line, so the rows passed without comparing a single populated part.
+
+**Verify:** drop one populated block on the path under test; the test must fail at every point, not only at the fixture's own.
+
+**Evidence:** 2026-12-12, pacific-marine-observations diff review (codex M1): that mutation left 13 marine test files green;
+fixed in `bfffe57a`.
+
+**Status:** active. Related: [G10], [G54]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
