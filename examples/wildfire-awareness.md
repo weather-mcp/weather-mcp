@@ -11,16 +11,14 @@ you're getting.
 **Claude Code answered** (using `get_wildfire_info`):
 
 <!-- answer -->
-There are **2 active fires within 300 km of Denver, but none close enough to threaten the city** — the safety assessment comes back at the lowest "Awareness" tier.
+There are **2 fires within 300 km of Denver, and the server rates the situation at its lowest tier, "Awareness".** That is a reading of distance and containment. It is not a promise about smoke.
 
 Each distance is measured to the nearest edge of the fire's mapped perimeter, not to the spot where it started, and the report says so under every distance:
 
-- **Willow** — the nearest, 82 miles away near Leadville: 7,259 acres, 92% contained.
-- **Aspen Acres** — the big one, 106 miles away near Beulah: 102,003 acres, 96% contained after 151 days.
+- **Willow** is the nearest, 82 miles away near Leadville: 7,259 acres, 100% contained. The server leaves a fully contained fire out of its danger assessment and says so.
+- **Aspen Acres** is the big one, 106 miles away near Beulah: 102,003 acres, 96% contained after 165 days.
 
-A fire NIFC has published no containment figure for would read `not reported` instead, and the server would still treat it as uncontained when it picks the fire that drives the danger tier.
-
-For Denver itself the practical question is smoke, not flame — let's check the air quality next.
+For Denver itself the practical question is smoke, not flame, so the air quality check comes next.
 <!-- /answer -->
 
 <!-- capture:wildfires -->
@@ -58,9 +56,9 @@ get_wildfire_info({
 
 ### Status
 **Size:** 7259 acres (2937 hectares)
-**Containment:** 92% █████████░
+**Containment:** 100% ██████████
 **Discovery Date:** 6/28/2026
-**Days Active:** 152
+**Days Active:** 166
 
 ---
 
@@ -76,12 +74,14 @@ get_wildfire_info({
 **Size:** 102003 acres (41279 hectares)
 **Containment:** 96% █████████░
 **Discovery Date:** 6/29/2026
-**Days Active:** 151
+**Days Active:** 165
 
 ---
 
 
 ## Safety Assessment
+
+ℹ️ Nearest fire (Willow, 132.3 km) is 100% contained and excluded from the danger assessment.
 
 ℹ️ **AWARENESS** - Wildfire detected within 300 km
 - Stay informed about fire progression
@@ -100,9 +100,9 @@ get_wildfire_info({
 **And for smoke / air quality** (using `get_air_quality`):
 
 <!-- answer-2 -->
-**Your run is fine.** US AQI is **54 — "Moderate"** — and the smoke signal specifically, PM2.5, is 6.5 μg/m³, so the distant fires aren't putting meaningful smoke at street level in Denver right now. Only unusually sensitive people are advised to trim prolonged outdoor exertion.
+**US AQI is 57, "Moderate".** The smoke signal, PM2.5, reads 21 μg/m³. The report says air quality is acceptable, and that unusually sensitive people may want to cut back on prolonged outdoor exertion. The European AQI scale rates the same hour 64 ("Poor"), so the two scales differ here.
 
-The UV index at this 2 AM reading is 0.0 (Low), so sunscreen isn't a concern either.
+This report does not trace the particles to any fire. It is a single reading for 11:00 PM, and the UV index at that hour is 0.0 (Low). Check again before you head out.
 <!-- /answer-2 -->
 
 <!-- capture:air-quality -->
@@ -127,9 +127,9 @@ get_air_quality({
 **Timezone:** America/Denver
 **Elevation:** 1599m
 
-**Observation Time:** 11/28/2026, 2:00:00 AM
+**Observation Time:** 12/11/2026, 11:00:00 PM
 
-## 🟡 US Air Quality Index: 54
+## 🟡 US Air Quality Index: 57
 
 **Category:** Moderate (Yellow)
 **Description:** Air quality is acceptable
@@ -147,15 +147,15 @@ Air quality is acceptable; however, unusually sensitive people may experience mi
 
 ## Pollutant Concentrations
 
-**PM2.5 (Fine Particulate Matter):** 6.5 μg/m³
-**PM10 (Coarse Particulate Matter):** 6.8 μg/m³
-**Ozone (O₃):** 32 μg/m³
-**Nitrogen Dioxide (NO₂):** 28 μg/m³
-**Sulfur Dioxide (SO₂):** 0.40 μg/m³
-**Carbon Monoxide (CO):** 172 μg/m³
-**Aerosol Optical Depth:** 0.060 (atmospheric haze indicator)
+**PM2.5 (Fine Particulate Matter):** 21 μg/m³
+**PM10 (Coarse Particulate Matter):** 22 μg/m³
+**Ozone (O₃):** 17 μg/m³
+**Nitrogen Dioxide (NO₂):** 68 μg/m³
+**Sulfur Dioxide (SO₂):** 1.7 μg/m³
+**Carbon Monoxide (CO):** 222 μg/m³
+**Aerosol Optical Depth:** 0.130 (atmospheric haze indicator)
 
-*European AQI: 42 (Moderate)*
+*European AQI: 64 (Poor)*
 ````
 
 </details>
@@ -164,13 +164,13 @@ Air quality is acceptable; however, unusually sensitive people may experience mi
 **And the fire-weather side of it** (using `get_current_conditions` with `include_fire_weather`):
 
 <!-- answer-3 -->
-**Nothing to worry about today.** It's clear and 52°F at the reporting station. NOAA rates the seasonal fire risk **Low** — winter season — so Haines, Grassland Fire Danger, and Red Flag Threat simply aren't being calculated right now.
+**NOAA's seasonal fire risk is Low for now (winter), so Haines, Grassland Fire Danger, and Red Flag Threat are not being calculated.** The station reports 34°F, with a wind chill of 27°F.
 
-What it *does* give you is the smoke-dispersion picture: a **502 ft mixing height (very poor dispersion)** with a 7 mph transport wind. That combination is worth knowing — if something did ignite, the smoke would sit low rather than lift away.
+The report does give a smoke-dispersion picture: a **688 ft mixing height (very poor dispersion)** with a 10 mph transport wind. If something did ignite, the smoke would tend to sit low rather than lift away.
 
-One thing is not seasonal. On the US Drought Monitor map of 2026-11-24, **all of Denver County is in D2 Severe Drought**, unchanged from four weeks earlier. That figure is a share of the county's area, not a reading at your point, but it means the cold is sitting on dry ground.
+A Low seasonal rating does not mean wet ground. On the US Drought Monitor map of 2026-12-08, **51% of Denver County is in D2 Severe Drought** and 100% is at least abnormally dry (D0). The drought area is unchanged from four weeks earlier. These are shares of the county's area, not a reading at your point.
 
-Note where these numbers come from: NOAA **publishes** fire-weather indices for US points, so on this path the server reports them rather than deriving anything. It reads the forecast hour that contains the time you asked, and converts NOAA's metres and km/h to feet and mph.
+Note where these numbers come from: NOAA **publishes** fire-weather indices for US points, so on this path the server reports them rather than deriving anything.
 <!-- /answer-3 -->
 
 <!-- capture:denver-fire-weather -->
@@ -193,16 +193,15 @@ get_current_conditions({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KBJC
-**Time:** Nov 28, 2026, 1:15 AM MST (47 minutes ago)
+**Time:** Dec 11, 2026, 11:15 PM MST (32 minutes ago)
 
-**Conditions:** Clear
-**Temperature:** 52°F
-**Dewpoint:** 27°F
-**Humidity:** 37%
-**Wind:** 6 mph from 220°
-**Pressure:** 29.85 inHg
+**Temperature:** 34°F
+**Feels Like (Wind Chill):** 27°F
+**Dewpoint:** 25°F
+**Humidity:** 69%
+**Wind:** 8 mph from 270°
+**Pressure:** 29.67 inHg
 **Visibility:** 10.0 miles (clear)
-**Cloud Cover:** Clear
 
 ## Fire Weather
 
@@ -210,12 +209,12 @@ get_current_conditions({
 Winter season with minimal fire risk due to cold temperatures, snow cover, or high humidity. Fire danger indices are calculated during dry, warm periods with elevated fire potential.
 
 **Atmospheric Monitoring:**
-**Mixing Height:** 502 ft (very poor dispersion)
-**Transport Wind:** 7 mph (moderate smoke transport)
+**Mixing Height:** 688 ft (very poor dispersion)
+**Transport Wind:** 10 mph (moderate smoke transport)
 
 *Fire danger indices (Haines Index, Grassland Fire Danger, Red Flag Threat) are calculated during elevated fire risk periods, typically during dry seasons or when Red Flag conditions are possible.*
 
-🏜️ **Drought (US Drought Monitor, map of 2026-11-24):** Denver County, CO — 100% of the county in D2 Severe Drought, 100% at least abnormally dry (D0). Drought area (D1–D4) unchanged from four weeks earlier.
+🏜️ **Drought (US Drought Monitor, map of 2026-12-08):** Denver County, CO — 51% of the county in D2 Severe Drought, 100% at least abnormally dry (D0). Drought area (D1–D4) unchanged from four weeks earlier.
 
 ---
 *Data source: NOAA National Weather Service*
@@ -233,16 +232,16 @@ Winter season with minimal fire risk due to cold temperatures, snow cover, or hi
 **Claude Code answered** (using `get_wildfire_info`):
 
 <!-- answer-4 -->
-**7 satellite heat detections in the last 3 days within 200 km, in 6 clusters.** The nearest is 52.7 km northwest of the city: a single daytime hotspot, 3 days old, seen by NOAA-21. That distance puts the server's safety tier at **Awareness**, the lowest.
+**9 satellite heat detections in the last 3 days within 200 km of Athens, in 5 clusters, and the server's safety tier is High Alert.** The nearest cluster is 19.9 km west-northwest: one night-time hotspot seen by NOAA-20 about 30.4 hours ago, peak intensity 1.1 MW. A second cluster sits 24.1 km northwest. Both are inside the 25 km distance that sets the tier.
 
 Read this differently from the Denver answer, because it *is* different data:
 
-- Outside the US there are **hotspots, not incidents.** There are no fire names, no acreage, no containment percentages — because no agency is publishing them here. What a satellite sees is heat.
-- Some detections may not be wildfires at all. The server says so up front: detections can be industrial heat sources, gas flares, or agricultural burns. The nearest cluster's peak intensity is only 4.0 MW, which is small.
+- Outside the US there are **hotspots, not incidents.** There are no fire names, no acreage, no containment percentages. What a satellite sees is heat.
+- Some detections may not be wildfires at all. The server says so up front: detections can be industrial heat sources, gas flares, or agricultural burns.
 - Two satellites contribute, so one fire seen on two overpasses counts every detection. Each cluster names the satellites that saw it.
 - An empty result would not have been an all-clear either. Cloud cover hides fires from satellites, and small or new fires can slip between overpasses.
 
-So: a few small heat signatures in the region, none recent. Check the nearest clusters against local news and the Greek fire service before the trip, and check again closer to it.
+The report adds a separate **fire danger forecast from EFFIS**, the European Forest Fire Information System: Low for Saturday (FWI 2.2), Sunday (4.5) and Monday (2.9). That rates how readily a fire would start and spread in the forecast weather. It is not a sign that nothing is burning, and it does not cancel the detections above. Check the nearby clusters against local news and the Greek fire service.
 <!-- /answer-4 -->
 
 <!-- capture:athens-hotspots -->
@@ -272,82 +271,91 @@ get_wildfire_info({
 
 ⚠️ Satellite heat detections — not managed incident data. No fire names, sizes, or containment are available; detections may include industrial heat sources, gas flares, or agricultural burns.
 
-🔥 **7 satellite fire detections in the last 3 days, grouped into 6 clusters within 200 km**
+🔥 **9 satellite fire detections in the last 3 days, grouped into 5 clusters within 200 km**
 
 ## Detection Cluster 1
 
-**Detections:** 1 hotspot (1 day / 0 night)
-**Distance:** 52.7 km (32.75 mi) NW
-**Center:** 38.2843, 23.2617
-**Peak intensity:** 4.0 MW (fire radiative power)
-**Newest detection:** 3 days ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-21 (VIIRS)
-
----
-
-## Detection Cluster 2
-
-**Detections:** 1 hotspot (1 day / 0 night)
-**Distance:** 71.9 km (44.68 mi) E
-**Center:** 38.0606, 24.5424
-**Peak intensity:** 2.5 MW (fire radiative power)
-**Newest detection:** 3 days ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-21 (VIIRS)
-
----
-
-## Detection Cluster 3
-
-**Detections:** 1 hotspot (1 day / 0 night)
-**Distance:** 110.3 km (68.54 mi) ESE
-**Center:** 37.7315, 24.9430
-**Peak intensity:** 5.1 MW (fire radiative power)
-**Newest detection:** 3 days ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-21 (VIIRS)
-
----
-
-## Detection Cluster 4
-
-**Detections:** 1 hotspot (1 day / 0 night)
-**Distance:** 140.9 km (87.55 mi) NW
-**Center:** 38.8300, 22.5241
-**Peak intensity:** 10.6 MW (fire radiative power)
-**Newest detection:** 3 days ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-21 (VIIRS)
-
----
-
-## Detection Cluster 5
-
-**Detections:** 1 hotspot (1 day / 0 night)
-**Distance:** 142.8 km (88.73 mi) NW
-**Center:** 38.8216, 22.4856
-**Peak intensity:** 3.0 MW (fire radiative power)
-**Newest detection:** 3 days ago
+**Detections:** 1 hotspot (0 day / 1 night)
+**Distance:** 19.9 km (12.37 mi) WNW
+**Center:** 38.0398, 23.5113
+**Peak intensity:** 1.1 MW (fire radiative power)
+**Newest detection:** 30.4 hours ago
 **Confidence:** 1 nominal
 **Satellite:** NOAA-20 (VIIRS)
 
 ---
 
+## Detection Cluster 2
 
-*Note: 1 additional cluster found within radius (showing nearest 5 only — use detail="full" for more)*
+**Detections:** 2 hotspots (0 day / 2 night)
+**Distance:** 24.1 km (14.98 mi) NW
+**Center:** 38.1285, 23.5233
+**Peak intensity:** 1.7 MW (fire radiative power)
+**Newest detection:** 30.4 hours ago
+**Confidence:** 2 nominal
+**Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
+
+---
+
+## Detection Cluster 3
+
+**Detections:** 3 hotspots (0 day / 3 night)
+**Distance:** 58.2 km (36.16 mi) W
+**Center:** 37.9206, 23.0689
+**Peak intensity:** 2.0 MW (fire radiative power)
+**Newest detection:** 29.6 hours ago
+**Confidence:** 3 nominal
+**Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
+
+---
+
+## Detection Cluster 4
+
+**Detections:** 2 hotspots (2 day / 0 night)
+**Distance:** 161.5 km (100.35 mi) NNW
+**Center:** 39.2272, 22.7673
+**Peak intensity:** 10.7 MW (fire radiative power)
+**Newest detection:** 3 days ago
+**Confidence:** 2 nominal
+**Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
+
+---
+
+## Detection Cluster 5
+
+**Detections:** 1 hotspot (0 day / 1 night)
+**Distance:** 175.2 km (108.86 mi) NNW
+**Center:** 39.3866, 22.8072
+**Peak intensity:** 0.7 MW (fire radiative power)
+**Newest detection:** 29.6 hours ago
+**Confidence:** 1 nominal
+**Satellite:** NOAA-21 (VIIRS)
+
+---
+
 
 ## Safety Assessment
 
-ℹ️ **AWARENESS** - Satellite fire detections within 200 km
-- Stay informed about fire activity in the area
-- Air quality may be affected by smoke
+🟠 **HIGH ALERT** - Satellite fire detections within 25 km
+- Monitor fire conditions closely
+- Prepare for possible evacuation
+- Watch for smoke and changing conditions
 
 
 ---
 *Data source: NASA FIRMS (Fire Information for Resource Management System)*
 *We acknowledge the use of data from NASA FIRMS (https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System (ESDIS).*
 *Satellite detections update with each polar overpass. Always consult official sources for evacuation orders and emergency information.*
+
+## Fire Danger Forecast (EFFIS)
+
+*Fire Weather Index from the ECMWF forecast for the grid cell (about 8 km), with EFFIS's danger classes. It rates how readily a fire would start and spread in the forecast weather. It does not say whether a fire is burning, and EFFIS's answer carries no issue time.*
+
+- **Sat Dec 12:** Low (FWI 2.2)
+- **Sun Dec 13:** Low (FWI 4.5)
+- **Mon Dec 14:** Low (FWI 2.9)
+
+*Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0. FWI rounded to one decimal.*
 ````
 
 </details>
@@ -356,14 +364,14 @@ get_wildfire_info({
 **And the conditions themselves** (using `get_current_conditions` with `include_fire_weather`):
 
 <!-- answer-5 -->
-**Conditions right now are calm — Fosberg index 5 (Low)** — on an overcast morning (64°F, 78% humidity, 5 mph wind gusting to 13), and the index is deliberately a *now* number, not a forecast.
+**Conditions right now: Fosberg index 1 (Low)**, on an overcast morning (55°F, 89% humidity, 2 mph wind gusting to 6). The index is a *now* number, not a forecast.
 
-The dryness lines agree: **vapour-pressure deficit 0.5 kPa (low drying power)** and **topsoil moisture 0.34 m³/m³ (wet)**, with today's range topping out at 65°F. That says little about next week — a dry, windy afternoon would move the index fast — so check again closer to the day.
+The dryness lines are **vapour-pressure deficit 0.2 kPa (low drying power)** and **topsoil moisture 0.37 m³/m³ (wet)**, with today's range topping out at 63°F. That says little about later days, so check again closer to the trip.
 
-Two honesty notes the server makes itself, worth repeating:
+Two notes the server makes itself, worth repeating:
 
-- **This index is computed here, not issued by an authority.** Greece has no equivalent of NOAA's published gridpoint indices, so the server derives Fosberg from temperature, humidity, and wind and labels it *"not an official fire-danger rating."* For an actual warning, heed the Hellenic Fire Service.
-- The underlying values are **model-interpolated, not a station observation** — the footer says so. If you want a real instrument reading, `source: "metar"` pulls the nearest airport.
+- **This index is computed here, not issued by an authority.** The server derives Fosberg from temperature, humidity, and wind and labels it *"not an official fire-danger rating."* It is a different measure from the EFFIS Fire Weather Index shown in the wildfire report above. For an actual warning, heed the Hellenic Fire Service.
+- The underlying values are **model-interpolated, not a station observation**, and the footer says so. If you want a real instrument reading, `source: "metar"` pulls the nearest airport.
 <!-- /answer-5 -->
 
 <!-- capture:athens-fire-weather -->
@@ -385,25 +393,25 @@ get_current_conditions({
 ````markdown
 # Current Weather Conditions
 
-**Time:** Nov 28, 2026, 11:00 AM GMT+2
+**Time:** Dec 12, 2026, 8:45 AM GMT+2
 
 **Conditions:** Overcast
-**Temperature:** 64°F
-**Today's Range:** High 65°F / Low 58°F
-**Dewpoint:** 57°F
-**Humidity:** 78%
-**Wind:** 5 mph from 170°, gusting to 13 mph
-**Pressure:** 29.95 inHg
-**Cloud Cover:** 100%
+**Temperature:** 55°F
+**Today's Range:** High 63°F / Low 46°F
+**Dewpoint:** 52°F
+**Humidity:** 89%
+**Wind:** 2 mph from 180°, gusting to 6 mph
+**Pressure:** 29.73 inHg
+**Cloud Cover:** 99%
 
 ## Fire Weather
 
-**🟢 Fosberg Fire Weather Index:** 5 (Low)
+**🟢 Fosberg Fire Weather Index:** 1 (Low)
 Computed from current temperature, humidity, and sustained wind. Higher values mean faster potential fire spread in fine fuels.
 
 **Dryness context:**
-- **Vapour-pressure deficit:** 0.5 kPa (low drying power)
-- **Topsoil moisture (top 1 cm):** 0.34 m³/m³ (wet)
+- **Vapour-pressure deficit:** 0.2 kPa (low drying power)
+- **Topsoil moisture (top 1 cm):** 0.37 m³/m³ (wet)
 
 *Derived by this server from Open-Meteo model data — not an official fire-danger rating. Heed warnings from your national fire authority.*
 
@@ -416,8 +424,8 @@ Computed from current temperature, humidity, and sustained wind. Higher values m
 
 ---
 
-**Features shown:** `get_wildfire_info` on both paths — NIFC named incidents in the US (containment, distance to the mapped perimeter, safety tier) and NASA FIRMS satellite heat detections everywhere else (clustered hotspots from NOAA-20 and NOAA-21, each cluster naming the satellites that saw it, no names or containment, never an all-clear) · `get_current_conditions` with `include_fire_weather` on both paths — NOAA's published indices in the US, followed by the county's weekly US Drought Monitor line, and a server-computed Fosberg index with dryness context elsewhere, each labeled for what it is · `get_air_quality` on the US path — US AQI scale, pollutant breakdown (PM2.5 is the smoke signal), UV index, health recommendations.
+**Features shown:** `get_wildfire_info` on both paths — NIFC named incidents in the US (containment, distance to the mapped perimeter, safety tier) and NASA FIRMS satellite heat detections everywhere else (clustered hotspots from NOAA-20 and NOAA-21, each cluster naming the satellites that saw it, no names or containment, never an all-clear), then the EFFIS fire danger forecast for the next days (an FWI and danger class, a forecast of conditions and not a sign that nothing is burning) · `get_current_conditions` with `include_fire_weather` on both paths — NOAA's published indices in the US, followed by the county's weekly US Drought Monitor line, and a server-computed Fosberg index with dryness context elsewhere, each labeled for what it is · `get_air_quality` on the US path — US AQI scale, pollutant breakdown (PM2.5 is the smoke signal), UV index, health recommendations.
 
 <!-- capture-stamp -->
-*Captured 2026-11-28 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-12 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->
