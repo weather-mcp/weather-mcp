@@ -57,6 +57,7 @@ import { NdbcService } from '../services/ndbc.js';
 import { ImosService } from '../services/imos.js';
 import { UsdmService } from '../services/usdm.js';
 import { SnotelService } from '../services/snotel.js';
+import { NeaSingaporeService } from '../services/neaSingapore.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
@@ -284,6 +285,10 @@ const usdmService = new UsdmService();
 // USDA NRCS SNOTEL (AWDB): passed to get_current_conditions only (the Mountain
 // Snowpack section), never to the summary, which does not reach it.
 const snotelService = new SnotelService();
+// NEA Singapore readings (data.gov.sg, keyless, Singapore Open Data Licence 1.0): passed to
+// get_current_conditions only (the Measured in Singapore section), never to the summary.
+// No coordinate is sent.
+const neaSingaporeService = new NeaSingaporeService();
 // NOAA SWPC (OVATION aurora grid, planetary Kp, NOAA scales): passed to get_space_weather
 // only, never to the summary or a prompt. Keyless; no coordinate is sent.
 const swpcService = new SwpcService();
@@ -1139,7 +1144,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_current_conditions':
             return await withAnalytics('get_current_conditions', async () =>
-              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService)
+              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService)
             );
 
           case 'get_alerts':

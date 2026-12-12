@@ -8,12 +8,14 @@ import { NCEIService } from '../services/ncei.js';
 import { AcisService } from '../services/acis.js';
 import { AviationWeatherService } from '../services/aviationWeather.js';
 import type { UsdmService } from '../services/usdm.js';
+import type { NominatimService } from '../services/nominatim.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine, prependCriticalAlertBanner } from '../utils/locationResolver.js';
 import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './criticalAlertBanner.js';
 import { resolveDroughtLine } from './droughtMonitorLine.js';
 import { fetchSnowpackSection, type SnowpackSource } from './snowpackSection.js';
+import { buildSingaporeSection, type SingaporeReadingsSource } from './singaporeSection.js';
 import { validateOptionalBoolean, validateSource, CURRENT_CONDITIONS_SOURCES } from '../utils/validation.js';
 import { convertToFahrenheit } from '../utils/temperatureConversion.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
@@ -172,7 +174,9 @@ export async function handleGetCurrentConditions(
   aviationWeatherService?: AviationWeatherService,
   criticalAlertBanner?: boolean,
   usdmService?: UsdmService,
-  snotelService?: SnowpackSource
+  snotelService?: SnowpackSource,
+  neaService?: SingaporeReadingsSource,
+  nominatimService?: NominatimService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the location lookup and before
   // the drought promise, so a refused request makes no request at all.
@@ -234,6 +238,13 @@ export async function handleGetCurrentConditions(
   // service (the summary, every older caller) nothing is computed.
   const snowpackPromise = snotelService
     ? fetchSnowpackSection(snotelService, latitude, longitude, prefs, Date.now())
+    : undefined;
+
+  // The measured Singapore readings start here for the same reasons, on the same
+  // terms: outside its box `buildSingaporeSection` requests nothing, it never
+  // rejects, its own wait bounds it, and no service means nothing is computed.
+  const singaporePromise = neaService
+    ? buildSingaporeSection(neaService, nominatimService, latitude, longitude, resolved.country_code, prefs)
     : undefined;
 
   let output: string;
@@ -355,6 +366,12 @@ export async function handleGetCurrentConditions(
   const snowpack = snowpackPromise ? await snowpackPromise : '';
   if (snowpack) {
     output += `${snowpack}\n`;
+  }
+
+  // The estimates above stay as they are; the measured readings follow them.
+  const singapore = singaporePromise ? await singaporePromise : '';
+  if (singapore) {
+    output += `\n${singapore}\n`;
   }
 
   return prependCriticalAlertBanner(prependLocationLine({
