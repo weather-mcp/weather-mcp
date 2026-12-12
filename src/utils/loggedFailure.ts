@@ -18,8 +18,9 @@
  * the current-conditions drought line, the
  * current-conditions snowpack section, the get_space_weather sections, the
  * get_alerts Environment Agency flood warnings section, the get_air_quality
- * ECCC AQHI section, the get_wildfire_info EFFIS fire danger section and the
- * get_agricultural_weather season total. A
+ * ECCC AQHI section, the get_wildfire_info EFFIS fire danger section, the
+ * get_river_conditions German gauge section and the get_agricultural_weather
+ * season total. A
  * contract path never does: it propagates the error whatever the mark says.
  */
 

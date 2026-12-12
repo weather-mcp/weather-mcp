@@ -81,6 +81,8 @@ src/
 │   │                                #   per failure (the service's when it logged), never rejects; appended below the footer on every path; not in the summary
 │   ├── fireDangerSection.ts         # get_wildfire_info's EFFIS fire danger section: EFFIS box gate (no request, no log outside), local dates, three single-day pulls
 │   │                                #   at once, never rejects; one warn unless the service logged a failed day; appended after a successful FIRMS render only
+│   ├── germanGaugeSection.ts        # get_river_conditions' German gauge section: Germany box gate (no timer, request or log outside), nearest gauge per waterway within 25 km
+│   │                                #   (none → no country lookup), country `de` (positive test), one 6 s wait; silent omit + one warn unless the service logged; never rejects; not in the summary
 │   ├── spaceWeatherHandler.ts       # get_space_weather: Kp now + NOAA G, R and S scales, SWPC watches and warnings in effect, complete-day Kp outlook
 │   │                                #   with R/S chances, OVATION overhead probability at the nearest cell + darkness;
 │   │                                #   four fetches concurrent, each failure one not-an-all-clear line; isError only when all four fail
