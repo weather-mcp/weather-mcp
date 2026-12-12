@@ -214,7 +214,7 @@ const SOURCE_BASE =
   'Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0.';
 
 const MASKED_LINE =
-  'EFFIS publishes no fire danger value for this grid cell for these three days. That is not a low-danger rating.';
+  'EFFIS publishes no fire danger value for this grid cell for today or the next two days. That is not a low-danger rating.';
 
 function dayLine(day: EffisDay): string {
   const label = formatDayLabel(day.date);
@@ -234,8 +234,9 @@ export function formatFireDangerSection(days: readonly EffisDay[]): string | nul
   if (days.some((d) => d.result.state === 'value')) {
     return [
       HEADING,
-      days.map(dayLine).join('\n'),
+      // Above the list: a low class can follow a high fire-detection tier in the same report.
       DESCRIPTION,
+      days.map(dayLine).join('\n'),
       `*${SOURCE_BASE} FWI rounded to one decimal.*`,
     ].join('\n\n');
   }

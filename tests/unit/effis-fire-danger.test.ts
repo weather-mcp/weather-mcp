@@ -155,11 +155,11 @@ describe('formatFireDangerSection', () => {
       [
         '## Fire Danger Forecast (EFFIS)',
         '',
+        "*Fire Weather Index from the ECMWF forecast for the grid cell (about 8 km), with EFFIS's danger classes. It rates how readily a fire would start and spread in the forecast weather. It does not say whether a fire is burning, and EFFIS's answer carries no issue time.*",
+        '',
         '- **Sat Dec 12:** Low (FWI 4.8)',
         '- **Sun Dec 13:** Low (FWI 5.7)',
         '- **Mon Dec 14:** not available',
-        '',
-        "*Fire Weather Index from the ECMWF forecast for the grid cell (about 8 km), with EFFIS's danger classes. It rates how readily a fire would start and spread in the forecast weather. It does not say whether a fire is burning, and EFFIS's answer carries no issue time.*",
         '',
         '*Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0. FWI rounded to one decimal.*',
       ].join('\n'),
@@ -181,7 +181,7 @@ describe('formatFireDangerSection', () => {
       [
         '## Fire Danger Forecast (EFFIS)',
         '',
-        'EFFIS publishes no fire danger value for this grid cell for these three days. That is not a low-danger rating.',
+        'EFFIS publishes no fire danger value for this grid cell for today or the next two days. That is not a low-danger rating.',
         '',
         '*Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0.*',
       ].join('\n'),

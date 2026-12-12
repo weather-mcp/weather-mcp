@@ -48,12 +48,12 @@ const NOW = new Date('2026-12-12T12:00:00Z');
 /** What every successful EFFIS fake below renders, whole, with the separators the handler adds. */
 const APPENDED =
   '\n## Fire Danger Forecast (EFFIS)\n\n' +
-  '- **Sat Dec 12:** Low (FWI 4.8)\n' +
-  '- **Sun Dec 13:** Moderate (FWI 15.7)\n' +
-  '- **Mon Dec 14:** High (FWI 30.2)\n\n' +
   "*Fire Weather Index from the ECMWF forecast for the grid cell (about 8 km), with EFFIS's danger classes. " +
   'It rates how readily a fire would start and spread in the forecast weather. It does not say whether a fire ' +
   "is burning, and EFFIS's answer carries no issue time.*\n\n" +
+  '- **Sat Dec 12:** Low (FWI 4.8)\n' +
+  '- **Sun Dec 13:** Moderate (FWI 15.7)\n' +
+  '- **Mon Dec 14:** High (FWI 30.2)\n\n' +
   '*Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, ' +
   '© European Union, CC BY 4.0. FWI rounded to one decimal.*\n';
 

@@ -106,7 +106,7 @@ describe('buildFireDangerSection', () => {
   it('gives the masked form when every day is masked, with no warn', async () => {
     const { service } = fake([masked, masked, masked]);
     const text = await run(service);
-    expect(text).toContain('EFFIS publishes no fire danger value for this grid cell for these three days.');
+    expect(text).toContain('EFFIS publishes no fire danger value for this grid cell for today or the next two days.');
     expect(warn).not.toHaveBeenCalled();
   });
 
