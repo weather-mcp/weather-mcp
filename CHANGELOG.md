@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.79.0] - 2026-12-12
+
 In Singapore the server had no measured weather beyond one airport. Before sunrise its estimate, which assumes full sun,
 could call the heat "Very High" while the official instruments read "Low". This release shows those official readings
 below the report.
@@ -4053,7 +4055,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.78.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.0...HEAD
+[1.79.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.78.0...v1.79.0
 [1.78.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.77.0...v1.78.0
 [1.77.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.76.0...v1.77.0
 [1.76.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.1...v1.76.0
