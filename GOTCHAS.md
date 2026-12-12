@@ -10078,6 +10078,25 @@ seen in 20 cold starts about 15 s or more apart, and the limit itself was not te
 
 ---
 
+## G249 — A `budgetSpent` callback runs only inside a tool budget, so a service's ordinary tests never reach it
+
+**Trigger:** a new service that joins its pulls through `sharedPull`.
+
+**Rule:** add a row for it to `SITES` in `tests/unit/shared-pull-sites-feeds.test.ts`. The two cases there cover a budget
+spent at entry and one that ends while the pull is in flight.
+
+**Why:** the wiring test checks that the map is joined through `sharedPull`, not what the callback does. With no budget in
+scope the callback is skipped, so a wrong text, or an error not marked as logged, passes every other test.
+
+**Verify:** replace the callback in `src/services/neaSingapore.ts` with one that throws a sentinel; both `nea getWbgt`
+cases must fail.
+
+**Evidence:** 2026-12-12, singapore-station-weather diff review (gemini M1): that mutation left four test files green.
+
+**Status:** active. Related: [G185], [G195]. Not lintable.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
