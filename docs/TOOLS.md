@@ -26,7 +26,7 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 10. [get_weather_imagery](#10-get_weather_imagery) — Radar, precipitation, and satellite imagery
 11. [get_lightning_activity](#11-get_lightning_activity) — Strike detection, global
 12. [get_river_conditions](#12-get_river_conditions) — River levels/flooding, global
-13. [get_wildfire_info](#13-get_wildfire_info) — Active fires, global (US: NIFC incidents; elsewhere: NASA FIRMS satellite detections)
+13. [get_wildfire_info](#13-get_wildfire_info) — Active fires, global (US: NIFC incidents; elsewhere: NASA FIRMS satellite detections, with the EFFIS fire danger forecast for Europe, North Africa and much of the Middle East)
 
 **Saved Locations**
 
@@ -1356,6 +1356,37 @@ Country routing matches `get_alerts`: saved/geocoded locations use their known c
 - Detection clusters within search radius, nearest first
 - A `**Satellites:**` line naming the satellites that contributed, and a note naming any satellite left out (stale) or whose request failed
 - Per cluster: detection count, distance + bearing, centroid, peak fire radiative power (MW), newest detection age, day/night mix, confidence summary, the satellites that detected it. As on the NIFC path, the miles figure is derived from the **displayed** kilometres at two decimals
+- The fire danger forecast below, for points in its area (automatic)
+
+**Fire danger forecast (EFFIS):** for a point in Europe, North Africa or much of the Middle East, the satellite answer is followed by a `## Fire Danger Forecast (EFFIS)` section. It needs no parameter and no key, and it is the same at every `detail` level. It shows the Fire Weather Index (FWI) that the European Forest Fire Information System (EFFIS, Copernicus) publishes from the ECMWF forecast, for today and the next two days in the point's local calendar:
+
+```
+## Fire Danger Forecast (EFFIS)
+
+*Fire Weather Index from the ECMWF forecast for the grid cell (about 8 km), with EFFIS's danger classes. It rates how readily a fire would start and spread in the forecast weather. It does not say whether a fire is burning, and EFFIS's answer carries no issue time.*
+
+- **Sat Dec 12:** High (FWI 22.4)
+- **Sun Dec 13:** High (FWI 29.9)
+- **Mon Dec 14:** High (FWI 26.5)
+
+*Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0. FWI rounded to one decimal.*
+```
+
+The class is EFFIS's own, read from the FWI as displayed, so the two can never disagree:
+
+| Class | FWI |
+|---|---|
+| Low | below 11.2 |
+| Moderate | 11.2 to 21.2 |
+| High | 21.3 to 37.9 |
+| Very High | 38.0 to 49.9 |
+| Extreme | 50.0 to 70.0 |
+| Very Extreme | above 70.0 |
+
+- **It is not the safety tier.** The class rates the forecast weather. The safety tier below rates the distance to detected fires. The two can differ: a HIGH ALERT can stand above a Low class, and the Low class does not lower it.
+- **When it appears.** Only under a satellite (FIRMS) answer, for a point from 25°N to 72°N and 25°W to 50°E. It is not shown on the NIFC path, under a satellite answer that failed, or in `get_weather_summary`.
+- **Missing days.** A day with no usable value reads `not available` while another day has one. When EFFIS publishes no value for the grid cell on any of the three days, the section says so in place of the list: `EFFIS publishes no fire danger value for this grid cell for today or the next two days. That is not a low-danger rating.` EFFIS's answer gives no reason.
+- **When it is absent.** If no day has a value and any request failed or came back empty, the section is left out with no message. Its absence says nothing about the fire danger.
 
 **Both modes** include the 4-level safety assessment, banded on the nearest uncontained fire's distance (NIFC) or the nearest detection cluster's distance (FIRMS) **as displayed** (rounded to 0.1 km), so the tier can never disagree with the number shown:
 - **EXTREME DANGER** (≤5 km): Evacuate if advised
@@ -1365,7 +1396,7 @@ Country routing matches `get_alerts`: saved/geocoded locations use their known c
 
 On the NIFC path the tier is banded on the distance to the mapped perimeter, so a large fire whose edge is near selects the tier its edge earns, however far away it started. A fire whose containment **displays** as `100%` is excluded from the assessment, and the report says so by name; the tier keys on the nearest fire that is not. A wildfire with no published location selects **no** tier, because a tier is a claim about a distance. The assessment names it instead and says not to read the section as an all-clear; when it is the only uncontained wildfire, no tier line is printed at all.
 
-**Note:** US data from NIFC WFIGS (Wildland Fire Interagency Geospatial Services); global detections from NASA FIRMS (Fire Information for Resource Management System). Always consult official sources for evacuation orders — in the US, https://inciweb.nwcg.gov/
+**Note:** US data from NIFC WFIGS (Wildland Fire Interagency Geospatial Services); global detections from NASA FIRMS (Fire Information for Resource Management System); fire danger forecast from the [European Forest Fire Information System (EFFIS)](https://forest-fire.emergency.copernicus.eu/), Copernicus Emergency Management Service, © European Union, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Always consult official sources for evacuation orders — in the US, https://inciweb.nwcg.gov/
 
 ### 14. save_location
 Save a location with an alias for easy reuse in weather queries.

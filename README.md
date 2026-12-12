@@ -3,12 +3,12 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-15%2C228%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-15%2C338%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 21 tools, zero API keys, zero signup, zero cost.**
 
-Weather MCP is a [Model Context Protocol](https://modelcontextprotocol.io) server that connects AI assistants (Claude, Cursor, Cline, Zed, and any other MCP client) to live weather data: forecasts, current conditions, alerts, air quality, marine conditions, lightning, radar, rivers, wildfires, aviation weather, and 85+ years of historical weather. It's built entirely on free public data sources — NOAA, the NOAA Aviation Weather Center, the NOAA Storm Prediction Center, the NOAA Climate Prediction Center, NOAA Tides & Currents (CO-OPS), the NOAA National Data Buoy Center, the US Drought Monitor, USDA NRCS SNOTEL, the Regional Climate Centers (RCC ACIS), Open-Meteo, MET Norway, USGS, NIFC, NASA FIRMS, RainViewer, and Blitzortung.org — so there is nothing to sign up for and no key to paste in. (A few optional keys unlock extras — see [Optional API keys](#optional-api-keys) — but no tool ever requires one.)
+Weather MCP is a [Model Context Protocol](https://modelcontextprotocol.io) server that connects AI assistants (Claude, Cursor, Cline, Zed, and any other MCP client) to live weather data: forecasts, current conditions, alerts, air quality, marine conditions, lightning, radar, rivers, wildfires, aviation weather, and 85+ years of historical weather. It's built entirely on free public data sources — NOAA, the NOAA Aviation Weather Center, the NOAA Storm Prediction Center, the NOAA Climate Prediction Center, NOAA Tides & Currents (CO-OPS), the NOAA National Data Buoy Center, the US Drought Monitor, USDA NRCS SNOTEL, the Regional Climate Centers (RCC ACIS), Open-Meteo, MET Norway, USGS, NIFC, NASA FIRMS, Copernicus EFFIS, RainViewer, and Blitzortung.org — so there is nothing to sign up for and no key to paste in. (A few optional keys unlock extras — see [Optional API keys](#optional-api-keys) — but no tool ever requires one.)
 
 ```bash
 claude mcp add weather -- npx -y @dangahagan/weather-mcp@latest
@@ -58,7 +58,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 15,228 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 15,338 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 21 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -81,7 +81,7 @@ All 21 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 | `get_weather_imagery` | Precipitation radar (static or 2-hour animated loops) + GOES and Himawari-9 satellite imagery; `composite: true` returns a finished radar or satellite map as an image | 🌍 Global |
 | `get_lightning_activity` | Real-time strike detection with 4-level proximity safety assessment | 🌍 Global |
 | `get_river_conditions` | US: NWPS gauge levels, flood stages, streamflow, rise/fall trends, forecast series. Great Britain: Environment Agency observed river levels against each gauge's published typical range. Canada: ECCC hydrometric station levels and discharge, observed and unbanded. Elsewhere: GloFAS modeled discharge snapped to the nearest river channel, with ensemble forecast | 🌍 Global |
-| `get_wildfire_info` | US: named incidents with containment, size, and safety guidance from the nearest *uncontained* fire. Elsewhere: NASA FIRMS satellite heat detections (VIIRS, near real-time), clustered with distance, bearing, and intensity | 🌍 Global |
+| `get_wildfire_info` | US: named incidents with containment, size, and safety guidance from the nearest *uncontained* fire. Elsewhere: NASA FIRMS satellite heat detections (VIIRS, near real-time), clustered with distance, bearing, and intensity; for Europe, North Africa and much of the Middle East, also the Copernicus EFFIS fire danger forecast (Fire Weather Index and class) for today and the next two days | 🌍 Global |
 | `get_aviation_weather` | For an airport (ICAO `station`, e.g. `KJFK`) or a point: SIGMETs and G-AIRMETs whose area contains the point, the TAF (the airport's own, or the nearest TAF airport's) raw and decoded, that airport's raw METAR, and pilot reports within 100 nm from the last 3 hours. Always aviation units and UTC; an empty or failed hazard feed is never shown as an all-clear. Not an official flight briefing | 🌍 Global (G-AIRMETs: contiguous US) |
 | `get_space_weather` | The current planetary Kp index and NOAA's geomagnetic storm, radio blackout and solar radiation storm scales, the SWPC watches and warnings in effect, a Kp outlook by UTC day with radio blackout and solar radiation storm chances, and NOAA's OVATION probability of aurora overhead at the point, with whether it is dark there now; a section that could not be retrieved says so and is never shown as quiet; cloud cover is not included | 🌍 Global |
 | `get_agricultural_weather` | The next 7 days for farming at a point: daily growing degree days for corn, soybean, wheat or cotton (or a base you choose), reference evapotranspiration (ET0) and precipitation, and daily mean soil temperature at four depths and soil moisture in five layers; with a planting date, a season-to-date degree-day total. Modelled by DWD ICON for the grid cell, not measured in the field; a grid cell over water or ice says so instead of showing soil | 🌍 Global |
@@ -167,6 +167,7 @@ All free, all public, no authentication required:
 | [JMA](https://www.jma.go.jp/bosai/warning/) | Official Japanese weather warnings from the disaster-prevention XML feed, matched by class10 warning area — Government Standard Terms of Use; attribution `出典：気象庁ホームページ` | Japan |
 | [NIFC WFIGS](https://data-nifc.opendata.arcgis.com/) | Active wildfire perimeters and incidents | US |
 | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) | Satellite fire detections (VIIRS, near real-time) | Global |
+| [Copernicus EFFIS](https://forest-fire.emergency.copernicus.eu/) | Fire Weather Index forecast and danger class for today and the next two days (the `get_wildfire_info` fire danger section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Europe, North Africa and much of the Middle East |
 | [RainViewer](https://www.rainviewer.com/api.html) | Precipitation radar imagery | Global |
 | [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | GOES GeoColor and Himawari-9 infrared satellite imagery; base map and outlines for composited maps | Americas, East Asia, Australia, Pacific (satellite), Global (base map) |
 | [Blitzortung.org](https://www.blitzortung.org/) | Community lightning detection network | Global |
@@ -176,6 +177,10 @@ Open-Meteo allows 10,000 requests/day for non-commercial use; caching keeps typi
 Composited maps (`get_weather_imagery` with `composite: true`) carry the acknowledgment NASA requests for GIBS imagery, alongside the RainViewer radar credit or the satellite credit (NOAA GOES, or Himawari-9 from the Japan Meteorological Agency via NASA GIBS):
 
 > Imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
+
+The `get_wildfire_info` fire danger section carries the EFFIS credit. The Fire Weather Index values are rounded to one decimal:
+
+> Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0.
 
 ## Installation
 
@@ -414,8 +419,8 @@ Being honest about what free public data can and can't do:
 | Current conditions | ✅ (model data, or real station observations via `source="metar"`) | Station observations via NOAA (richer detail) |
 | Weather alerts | ✅ US, Canada, 38 European countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, and Japan keyless; ~45+ more territories with an optional key | NWS zone-level precision; Europe and India country-level; Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia and New Zealand polygon-level; Japan warning-area level |
 | River conditions | ✅ (GloFAS modeled discharge; Environment Agency gauge observations in Great Britain; ECCC hydrometric station observations in Canada, unbanded) | Gauge observations + official flood stages via NWPS |
-| Wildfires | ✅ (FIRMS satellite detections) | Named incidents with acreage + containment via NIFC |
-| Fire weather | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor category on every source |
+| Wildfires | ✅ (FIRMS satellite detections; EFFIS fire danger forecast in Europe, North Africa and much of the Middle East) | Named incidents with acreage + containment via NIFC |
+| Fire weather (`get_current_conditions`) | ✅ (computed Fosberg index + dryness context) | NOAA-published Haines, grassland, red-flag indices; the county's (or county-equivalent's) weekly US Drought Monitor category on every source |
 | Aviation weather (TAF, METAR, SIGMETs, pilot reports) | ✅ (international SIGMETs as received by the Aviation Weather Center) | G-AIRMETs (contiguous US only) |
 | Pollen | 🇪🇺 Europe keyless (CAMS, grains/m³); elsewhere needs an optional key | Universal Pollen Index with `GOOGLE_POLLEN_API_KEY` |
 
@@ -426,8 +431,9 @@ Being honest about what free public data can and can't do:
 - International current conditions default to **model-interpolated** values at the exact coordinates. `source="metar"` returns a **real instrument reading** instead — but from the nearest airport, which may be tens of km away and up to an hour old. The output always names the station, its distance and bearing, and the observation age, so the tradeoff is visible rather than assumed. METAR coverage follows airports, so remote land and open ocean have real gaps.
 - Historical data older than 7 days comes from reanalysis models (9–25km grid), not direct station observations, and trails real time by ~5 days.
 - Non-US wildfire results are **satellite heat detections, not managed incidents** — no fire names, sizes, or containment percentages exist in the data, detections can include industrial heat sources or agricultural burns, and a clear result is not an all-clear (cloud cover hides fires; small or new fires evade detection). The output frames all of this explicitly. Keyless data covers the last 24 hours; an optional free [`FIRMS_MAP_KEY`](https://firms.modaps.eosdis.nasa.gov/api/map_key/) unlocks targeted queries and up to 5 days of detection history (`day_range`).
+- The EFFIS fire danger section on `get_wildfire_info` is a **forecast of fire weather for a grid cell of about 8 km, not a report of fires**. A Low class does not mean that nothing is burning, and it can appear under a detected fire nearby. EFFIS publishes no value for some cells, and for some cells only at some times of year; the section then says so and gives no class. It is left out silently when EFFIS cannot be reached, so its absence says nothing about the fire danger. `get_weather_summary` does not include it.
 - Frostbite-risk and heat-stress (WBGT) lines, on current conditions (every source, including `source="metar"`) and on forecast days (both the NOAA and Open-Meteo paths), are **estimated by this server** from temperature, humidity, and wind — not agency-published ratings. The exception is the NOAA forecast's heat line: where the NWS grid publishes a usable WBGT forecast for the day, the line uses NWS's value, says `(NWS forecast)`, and carries no full-sun caveat; the estimate below applies where it does not. The NWS HeatRisk line on NOAA forecast days (contiguous US) is NWS's own rating, in NWS's words. Where NWS publishes a wind chill (a NOAA station on current conditions, the NWS grid on a NOAA forecast), the frostbite line bands off that published value; elsewhere the wind chill is computed with the standard 2001 North American model; the frostbite time bands are adapted from Environment Canada's published categories and the estimated WBGT is the Australian Bureau of Meteorology's *simplified* estimate, which assumes full sun and light wind and so can overestimate in shade or overcast; the heat line says so when the reading is at night or under an overcast sky. Exertion thresholds also genuinely shift with acclimatization. Treat both as context, not as an occupational-safety determination.
-- Non-US fire weather is a **Fosberg Fire Weather Index computed by this server** from current model values — or, with `source="metar"`, from the station's reported values — not an agency-published rating — US locations get NOAA's own Haines/grassland/red-flag indices instead. The output says which it is and defers to national fire authorities; its category bands are a project heuristic.
+- Non-US fire weather on `get_current_conditions` is a **Fosberg Fire Weather Index computed by this server** from current model values — or, with `source="metar"`, from the station's reported values — not an agency-published rating — US locations get NOAA's own Haines/grassland/red-flag indices instead. The output says which it is and defers to national fire authorities; its category bands are a project heuristic. The fire danger forecast on `get_wildfire_info` is a different index: it uses EFFIS's own Fire Weather Index and EFFIS's own classes, so the two are not comparable.
 - The US Drought Monitor line in the fire-weather section is **county level**: its percentages are shares of the county's (or county-equivalent's) area on the latest weekly map, not a reading at the point. It appears only where Census.gov returns a county and USDM publishes a statistic for it, and it is left out silently when either lookup fails, so its absence does not mean there is no drought.
 - The mountain snowpack section on current conditions is **measured at the SNOTEL site, not at the requested point**, and snowpack changes sharply with elevation and exposure; the section names the site's elevation and its distance and direction from the point, and says so on every answer. It appears only within 25 km of an active SNOTEL site (western US and Alaska) and is left out silently when NRCS cannot be reached, so its absence does not mean there is no snow. `get_weather_summary` does not include it.
 - Canadian river readings come from ECCC hydrometric stations and are **observed but unbanded**: ECCC publishes no flood thresholds, so the output shows no flood category and points to the provincial river forecast centre. Each level is a height above the station's own datum, not a water depth, and the output says so.
@@ -445,7 +451,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 15,228 tests
+npm test && npm run test:live   # Run all 15,338 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```
@@ -488,4 +494,4 @@ Contributions are welcome — this is a single-maintainer project and issues, PR
 
 ---
 
-*Weather data provided by NOAA (including the Aviation Weather Center), the US Drought Monitor, USDA NRCS SNOTEL, the Regional Climate Centers (ACIS), Open-Meteo, MET Norway, USGS, NIFC, RainViewer, and Blitzortung.org. This project is not affiliated with or endorsed by any of these providers. Do not rely on this server as your sole source for safety-critical decisions — always consult official warnings and forecasts.*
+*Weather data provided by NOAA (including the Aviation Weather Center), the US Drought Monitor, USDA NRCS SNOTEL, the Regional Climate Centers (ACIS), Open-Meteo, MET Norway, USGS, NIFC, Copernicus EFFIS, RainViewer, and Blitzortung.org. This project is not affiliated with or endorsed by any of these providers. Do not rely on this server as your sole source for safety-critical decisions — always consult official warnings and forecasts.*

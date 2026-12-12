@@ -430,6 +430,9 @@ export const CacheConfig = {
     swpcScales: 15 * MINUTE,
     // The message log: a warning is issued minutes before onset; upstream max-age is 60.
     swpcAlerts: 5 * MINUTE,
+    // EFFIS fire danger (FWI): one parsed day per 2 dp point and date. The ECMWF runs behind it are at
+    // most a few a day. An absent answer and a failure are never written.
+    effisFireDanger: 3 * HOUR,
   },
 } as const;
 

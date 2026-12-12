@@ -8321,7 +8321,8 @@ read of response.data" fails `expected 1 to be +0`.
 
 **Rule:** run the capture with `DOTENV_CONFIG_PATH=$PWD/.env npm run examples <filter>`. Before staging,
 diff every `Source:`/`Data source:` line and every "requires a free … key" line against the committed
-capture. A changed source is a stop, not drift.
+capture. A changed source is a stop, not drift. Check the delivered window too: the keyed `athens-hotspots`
+capture says `last 3 days`, and a FIRMS fallback keeps the same source line over a shorter window.
 
 **Why:** `scripts/capture-examples.mjs:275` passes `process.env` to the server, and since v1.36.0 the
 server reads `.env` only through `DOTENV_CONFIG_PATH` (`src/config/envFile.ts`). A plain run is keyless, and
@@ -8333,7 +8334,8 @@ file and `*Source: NCEI*` → `*Source: Open-Meteo*` in the other.
 `git diff examples/historical-climate.md | grep Source:` shows `-*Source: NCEI*` / `+*Source: Open-Meteo*`.
 Restore with `git restore examples/`.
 
-**Evidence:** 2026-11-28, `current-conditions-time-zone` T1 (`54af72d`).
+**Evidence:** 2026-11-28, `current-conditions-time-zone` T1 (`54af72d`). 2026-12-12, effis-fire-danger T6 (`6b1ff0d0`): the source-line
+diff was clean, and the window was the separate check.
 
 **Status:** active. Lint candidate: the capture script could warn when `DOTENV_CONFIG_PATH` is unset and a
 selected capture's committed output names a keyed source.
@@ -9949,6 +9951,29 @@ the render leaves the seasonal block out.
 shape has been seen live.
 
 **Status:** active. Related: [G4], [G7], [G162], [G197]. Not lintable.
+
+---
+
+## G243 — A gridded product's fill value says "no value", never why, because the mask can move with the season
+
+**Trigger:** rendering or documenting a masked cell of a gridded upstream (a raster, a WMS `GetFeatureInfo` answer, a
+model grid) whose fill value you first saw over sea, desert or ice.
+
+**Rule:** state only that the source publishes no value for the cell, and that this is not a low reading. Name a cause
+in output, a comment or a doc only when the answer itself carries it. Before writing the sentence, probe inland points
+in two seasons.
+
+**Why:** Copernicus EFFIS answers `-9999` for open sea, and also for Trondheim, Jyväskylä, Davos and Bergen in
+December, where the same cells hold a value in summer. The design's first copy said "open sea, desert or ice", which
+would have been false for a city.
+
+**Verify:** `npx vitest run --project live tests/live/effis-fire-danger.test.ts --reporter=verbose --silent=false`: the
+Bay of Biscay row is `masked`. `tests/unit/effis-fire-danger.test.ts` pins the masked sentence, which gives no cause.
+
+**Evidence:** 2026-12-12, effis-fire-danger: the impl plan's correction C2 to the design, and T5's live read
+(Trondheim and Biscay both masked).
+
+**Status:** active. Related: [G4], [G56]. Not lintable.
 
 ---
 
