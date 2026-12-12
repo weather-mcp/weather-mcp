@@ -61,6 +61,7 @@ import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import { EcccAqhiService } from '../services/ecccAqhi.js';
+import { PegelonlineService } from '../services/pegelonline.js';
 import { GeocodingService } from '../services/geocoding.js';
 import type { LocationStore } from '../services/locationStore.js';
 import { RequestSpacer } from '../utils/requestSpacer.js';
@@ -161,6 +162,12 @@ const environmentAgencyService = new EnvironmentAgencyService();
  */
 const ecccHydrometricService = new EcccHydrometricService();
 const ecccAqhiService = new EcccAqhiService();
+
+/**
+ * Initialize the WSV PEGELONLINE service for the German river gauges in get_river_conditions.
+ * No API key required - Data licence Germany Zero 2.0 (DL-DE Zero 2.0), keyless
+ */
+const pegelonlineService = new PegelonlineService();
 
 /**
  * Initialize the NCEI service for climate normals (optional)
@@ -1182,7 +1189,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_river_conditions':
             return await withAnalytics('get_river_conditions', async () =>
-              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService)
+              handleGetRiverConditions(args, noaaService, locationStore, geocodingService, openMeteoService, nominatimService, environmentAgencyService, ecccHydrometricService, pegelonlineService)
             );
 
           case 'get_wildfire_info':

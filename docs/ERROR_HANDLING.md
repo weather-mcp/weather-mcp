@@ -893,7 +893,9 @@ and it is not retried, because the same request would get the same answer. On a 
 The optional sections that use these services (climate records, the observed station record, pollen, FIRMS feed freshness) leave
 themselves out, exactly as they do on any other failure. The EFFIS fire danger section has its own
 limit and treats an oversize answer as a failed day
-(see [EFFIS Fire Danger Section Failures](#effis-fire-danger-section-failures)).
+(see [EFFIS Fire Danger Section Failures](#effis-fire-danger-section-failures)). The German river gauge
+section also has its own limit and is left out on an oversize answer
+(see [German River Gauge Section Failures](#german-river-gauge-section-failures)).
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
 `returned status <N>` message and is not retried.
@@ -1447,6 +1449,40 @@ The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) 
 path (elsewhere) also return an error response on failure. On the Environment Agency path that means a
 failed station-list or readings request; a failed typical-range request does not, as above. A failed ECCC station or reading request
 is never rendered as "no station found".
+
+### German River Gauge Section Failures
+
+`get_river_conditions`'s `## Measured River Gauges (Germany)` section (WSV PEGELONLINE, below the
+modeled answer) is garnish. It never fails the call and never makes it an error result, and no
+PEGELONLINE request is retried. **The section is omitted silently** when:
+
+- the gauge request fails, takes longer than its limit of 5 seconds or less, or returns an answer that
+  is too large or is not a usable gauge list;
+- the country lookup fails. Raw coordinates need this lookup; a saved place or a `city_name` normally
+  carries its country already;
+- the section is not ready within 6 seconds. It runs beside the model request, so this is a limit on
+  the section, not time added to every call.
+
+The modeled answer is unaffected, and nothing in the result says that the section is missing. Its
+absence says nothing about the river. It is also absent, with no failure, where no gauge within 25 km
+has a current reading. When the model request itself fails, the call fails with the model's error and
+no gauges are shown.
+
+These lines in the section are normal output, not failures:
+
+- `no current reading` — the gauge offers this reading, but there is no usable value from the last
+  24 hours.
+- `not shown, because the operator has put a notice on this reading: "<text>"` — the value is withheld.
+  The text is the operator's own, in German. It does not say what the withheld value is.
+- `stale, older than 3 hours` — the reading is shown with its age.
+
+Each failed gauge request is logged once to stderr as `PEGELONLINE request failed`, with the status and
+error code only. A failure the client did not log is logged once as
+`German river gauge section omitted`, with the error class and code. An expired 6-second wait is logged
+as one info line, `German river gauge section omitted: wait expired`. None of these lines carries a
+coordinate or a gauge name. A failed answer is not cached, so the next call asks again. A request still
+running when the wait expires can finish, and a successful answer is cached for the next call. See
+[get_river_conditions](TOOLS.md#12-get_river_conditions).
 
 ### Climate Normals: NCEI Token Rejected
 

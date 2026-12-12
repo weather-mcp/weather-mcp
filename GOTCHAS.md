@@ -9975,6 +9975,43 @@ Bay of Biscay row is `masked`. `tests/unit/effis-fire-danger.test.ts` pins the m
 
 **Status:** active. Related: [G4], [G56]. Not lintable.
 
+## G244 — A section timeout leaves the resolver's own logger active
+
+**Trigger:** a section races work that calls a shared helper (`resolveCountryCode`) against a timer, returns on expiry
+and lets the helper finish in the background.
+
+**Rule:** name which layer writes each log line. In the late-rejection test, reject the parked helper after expiry,
+drain the work, and count the section's lines apart from the helper's. Do not silence the helper to make "no second
+line" true.
+
+**Why:** the section's expiry flag suppresses only the section's own late warning. A helper that catches, logs and
+returns a fallback never reads that flag, so an assertion of one log line in all fails for the right behaviour. A
+parked helper that resolves, rather than rejects, never reaches that catch, so the row passes without testing it.
+
+**Verify:** `npx vitest run tests/unit/german-gauge-section.test.ts`: the parked-lookup row expects one expiry info, no
+section warn, and the resolver's one warning.
+
+**Evidence:** 2026-12-12, germany-river-gauges: plan review codex R2; `d6dd3792`.
+
+**Status:** active. Related: [G123], [G222]. Not lintable.
+
+## G245 — A verbatim upstream reason printed where a value should be reads as a statement about the value
+
+**Trigger:** rendering an upstream's own notice, comment or status text in place of a reading the server withholds.
+
+**Rule:** say in the server's words that the reading is missing because of the notice, then quote the notice. Read the
+line live on a station whose notice is a standing note, not a fault, and compare it with the withheld value.
+
+**Why:** at Diez Hafen the discharge comment is "Darstellung erst ab 20,0 m³/s" (shown only from 20.0 m³/s). Printed as
+`not shown — operator notice: "…"`, it told a German reader that the flow was below 20 while the feed held 49.6. Every
+unit test passed, because the fixture notices were faults.
+
+**Verify:** `grep -n "because the operator has put a notice" src/utils/pegelGauges.ts` finds the two forms.
+
+**Evidence:** 2026-12-12, germany-river-gauges T6 live read; `488a0166`.
+
+**Status:** active. Related: [G11], [G203]. Not lintable.
+
 ---
 
 ## Graveyard

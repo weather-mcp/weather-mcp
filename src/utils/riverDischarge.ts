@@ -12,6 +12,8 @@
  */
 
 import { calculateDistance, bearingDegrees, compassPoint } from './distance.js';
+import { cubicMetersPerSecondToCubicFeetPerSecond } from './units.js';
+import type { UnitPreferences } from '../config/units.js';
 import type { OpenMeteoFloodResponse } from '../types/openmeteo.js';
 
 /** Probe offsets in degrees — one GloFAS cell pitch either side of center. */
@@ -424,4 +426,32 @@ export function formatSnapNote(
     return undefined;
   }
   return `Nearest modeled river channel: ~${rounded} km ${bearing} of requested point`;
+}
+
+/**
+ * Render a discharge value at a sensible precision for its magnitude — large
+ * rivers run to five figures, minor drainage to two decimal places.
+ */
+export function formatDischargeValue(cms: number): string {
+  if (cms >= 100) {
+    return Math.round(cms).toLocaleString('en-US');
+  }
+  if (cms >= 1) {
+    return cms.toFixed(1);
+  }
+  return cms.toFixed(2);
+}
+
+/**
+ * Discharge in the API's native m³/s, with ft³/s alongside under imperial
+ * preferences. Discharge takes no per-call unit parameter (design D5); it
+ * follows WEATHER_UNITS, using the same imperial/metric resolution as distance.
+ */
+export function formatDischarge(cms: number, prefs: UnitPreferences): string {
+  const metric = `${formatDischargeValue(cms)} m³/s`;
+  if (prefs.distance !== 'mi') {
+    return metric;
+  }
+  const cfs = cubicMetersPerSecondToCubicFeetPerSecond(cms);
+  return `${metric} (${formatDischargeValue(cfs)} ft³/s)`;
 }

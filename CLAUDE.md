@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.76.0 (Production Ready)
+- **Version:** 1.77.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -50,7 +50,8 @@ src/
 │   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor or Himawari-9
 │   │                                #   clean infrared + outlines, no-coverage note off every disk; outlines best-effort on radar and satellite)
 │   ├── lightningHandler.ts
-│   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / ECCC hydrometric (CA; box + country 'ca', ahead of the US box) / Open-Meteo Flood (elsewhere)
+│   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / ECCC hydrometric (CA; box + country 'ca', ahead of the US box) / Open-Meteo Flood (elsewhere); on `auto` the German gauge section is started beside the
+│   │                                #   model request and appended below the complete model answer (a supplement, not a route)
 │   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere); EFFIS fire danger section started beside FIRMS, appended only when FIRMS succeeded
 │   ├── aviationWeatherHandler.ts    # get_aviation_weather — station or point; hazards first (SIGMET / G-AIRMET at the
 │   │                                #   point, every not-an-all-clear state), TAF (own or nearest, tiered search), TAF
@@ -81,6 +82,8 @@ src/
 │   │                                #   per failure (the service's when it logged), never rejects; appended below the footer on every path; not in the summary
 │   ├── fireDangerSection.ts         # get_wildfire_info's EFFIS fire danger section: EFFIS box gate (no request, no log outside), local dates, three single-day pulls
 │   │                                #   at once, never rejects; one warn unless the service logged a failed day; appended after a successful FIRMS render only
+│   ├── germanGaugeSection.ts        # get_river_conditions' German gauge section: Germany box gate (no timer, request or log outside), nearest gauge per waterway within 25 km
+│   │                                #   (none → no country lookup), country `de` (positive test), one 6 s wait; silent omit + one warn unless the service logged; never rejects; not in the summary
 │   ├── spaceWeatherHandler.ts       # get_space_weather: Kp now + NOAA G, R and S scales, SWPC watches and warnings in effect, complete-day Kp outlook
 │   │                                #   with R/S chances, OVATION overhead probability at the nearest cell + darkness;
 │   │                                #   four fetches concurrent, each failure one not-an-all-clear line; isError only when all four fail
@@ -122,6 +125,7 @@ src/
 │   ├── snotel.ts            # USDA NRCS AWDB — SNOTEL active-site list (whole, cached) and one site's 8-day WTEQ/SNWD with medians; only the station triplet is sent, never a coordinate; never retried
 │   ├── swpc.ts              # NOAA Space Weather Prediction Center — OVATION aurora grid, planetary Kp (observed/estimated/predicted), NOAA scales and the message log (alerts.json, the parsed 30-day log cached whole); four global files, no coordinate sent; parsed values cached; never retried
 │   ├── effis.ts             # Copernicus EFFIS fire danger (WMS GetFeatureInfo HTML, one Fire Weather Index per 2 dp point and local date); garnish: no retry, fixed messages, logs { service, status, code }; `value` and `masked` cached, `absent` and failures never; parse before the cache write; keyless
+│   ├── pegelonline.ts       # PEGELONLINE river gauges (German federal waterways) — the stations near one 2 dp point with their current readings in one JSON request (26 km); garnish: no retry, fixed messages, logs { service, status, code }; every parsed list cached, `[]` included, failures never; parse before the cache write; keyless
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records and NCEI 1991-2020 daily station normals (station list per
 │   │                        #   place, table per station, both on `ttl.normals`, single-flight; no retry);
@@ -188,7 +192,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section, the EFFIS fire danger section, the agricultural season total) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section, the EFFIS fire danger section, the German gauge section, the agricultural season total) to skip their own warn (pure)
 │   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast, station-list or observations failure after the point resolved; read only by the get_forecast, get_current_conditions and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
@@ -200,7 +204,7 @@ src/
 │   ├── modelComparison.ts / ensembleSpread.ts        # Forecast agreement + member spread (pure)
 │   ├── fireWeather.ts / thermalStress.ts             # Fire indices incl. Fosberg; wind chill, frostbite, WBGT; per-day published wind-chill and WBGT picks (`pickDailyPublishedWindChill`, `pickDailyPublishedWbgt` with `NWS_WBGT_MAX_INTERVAL_MS`) (pure)
 │   ├── nwsHeatRisk.ts       # NWS gridpoint HeatRisk (0-4): level at an instant (1-4 only, else null), NWS's own level names and wording, the HeatRisk line (pure)
-│   ├── firmsHotspots.ts / metarStation.ts / riverDischarge.ts  # FIRMS parse+cluster; METAR picker; GloFAS cell snap (pure)
+│   ├── firmsHotspots.ts / metarStation.ts / riverDischarge.ts  # FIRMS parse+cluster; METAR picker; GloFAS cell snap and the discharge text (`formatDischarge`, shared with the German gauge section) (pure)
 │   ├── tafForecast.ts       # TAF airport pick (tier-accepted, nearest by distance), spherical-cap search box shared with PIREPs (every longitude when the cap reaches a pole; one or two slices at ±180°), forecast-group decode by field name (pure)
 │   ├── gibsScanTime.ts      # NASA GIBS `layer-time-actual` scan time: exact `YYYY-MM-DDTHH:MM:SSZ` read by components, round-tripped, 5-minute future skew; window summary (single / range / none); the single-frame line and composite sentence (pure)
 │   ├── zuluTime.ts          # `YYYY-MM-DD HH:MMZ` and range formatting from getUTC* accessors; non-finite → undefined (pure)
@@ -238,6 +242,7 @@ src/
 │   ├── spaceWeather.ts      # NOAA SWPC: OVATION grid parse (cap refuses, cells validated, 255 = no value), nearest 1° cell across 0/360, Kp rows by field name (now = latest non-predicted block containing now; complete predicted UTC days), scales classified by shape, R and S scales and probabilities (letters-only text, probability ≤ 100), NOAA G words, section copy (pure)
 │   ├── swpcAlerts.ts        # NOAA SWPC message log (alerts.json): header lines by name (code, serial, Issue Time via a month table), kind by code prefix, watch day list with year rollover, cap refuses (G8), zero usable refuses (G4); in effect computed per call: warnings by validity window with extension supersession and cancellation, latest watch only, unreadable watch/warning named, ALT/SUM of the last 24 h less any a same-code cancel names by serial (the cancel lists as `Cancelled:`); section copy (pure)
 │   ├── effisFireDanger.ts   # Copernicus EFFIS fire danger (Fire Weather Index): domain box (a request filter, never a claim), 2 dp point and WMS GetFeatureInfo params, three local dates through Luxon, single-day HTML parse by row label (one FWI row; exponent accepted; `-9999` masked, empty absent, anything else throws), EFFIS's six classes banded on the displayed number, section copy (pure)
+│   ├── pegelGauges.ts       # PEGELONLINE river gauges (German federal waterways): Germany request box (a filter, never a claim), 2 dp point and request params (26 km, no page limit), station parse by field name (non-array, > 500 entries and a non-empty list with no readable station refuse, G4/G8), reading classifier at a handed clock (comment or `commented` state → notice; `out-dated` state, unit, offset stamp, 24 h age, −2 to 40 °C water temperature → else none; over 3 h stale), selection (true-point distance ≤ 25 km, seas dropped, a shown value required before the nearest gauge per waterway, then the nearest N, ties by name), section copy (pure)
 │   ├── strikeBuffer.ts      # Blitzortung message parser (size, JSON, typed coordinates/time, future skew) and the bounded strike buffer (pure)
 │   └── version.ts
 ├── config/
@@ -293,7 +298,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions, water level and observed water temperature (25 km; the nearest station with an active sensor), the nearest NDBC buoy (50 km), each part stating its own failure; worldwide, an automatic modelled section below it — sea surface temperature and the next 48 hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation; tide list omitted where the CO-OPS list renders; garnish, silent omit)
 10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES and Himawari-9 satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan (Americas, eastern Pacific) or Himawari-9 clean infrared scan (East Asia, Australia, western Pacific) (a no-coverage note elsewhere), as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
-12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, ECCC hydrometric station readings in Canada (level and discharge, unbanded: ECCC publishes no flood thresholds), Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback
+12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, ECCC hydrometric station readings in Canada (level and discharge, unbanded: ECCC publishes no flood thresholds), Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback; in Germany on `auto`, below the complete model answer, an automatic `## Measured River Gauges (Germany)` section (WSV PEGELONLINE, federal waterways only): the nearest gauge with a current reading on each of the nearest 3 waterways (6 at `full`) within a fixed 25 km, with level, discharge and water temperature, each with its own age (stale over 3 h, not shown over 24 h), an operator-noticed reading withheld with the notice verbatim; no flood level, unbanded; one request at 2 dp, country `de` by positive test; garnish, silent omit, 6 s section wait, absence asserts nothing; not on a forced source
 13. **get_wildfire_info** - NIFC named incidents in the US, NASA FIRMS satellite heat detections elsewhere; `source` override, no cross-fallback; below a successful FIRMS answer, for a point in the EFFIS box (25–72°N, 25°W–50°E), an automatic `## Fire Danger Forecast (EFFIS)` section: Fire Weather Index and EFFIS's own class for today and the next two local days (ECMWF forecast, one request per day at 2 dp, 5 s cap each); a masked cell is stated as no value with no cause given; garnish, silent omit, absence is never an all-clear; not under a failed FIRMS answer, not in the summary
 14. **save_location** / 15. **list_saved_locations** / 16. **get_saved_location** / 17. **remove_saved_location** - Saved-location management
 18. **get_aviation_weather** - Aviation weather for an ICAO `station` or a location (never both): SIGMETs and G-AIRMETs whose area contains the point, the TAF (own or nearest, raw + decoded by field name), the TAF airport's raw METAR, PIREPs within 100 nm / 3 h; aviation units and Zulu times whatever the unit settings; hazards are contract (a failed, empty, oversize, cycle-changing or untestable feed is never "none"), METAR and PIREPs garnish; G-AIRMETs contiguous US only; `full`/`all` presets; not reached by `get_weather_summary`
@@ -667,6 +672,7 @@ via `src/utils/unitFormat.ts`.
 - **CPC ENSO discussion page (`ensoStatus`):** 6 hours (raw page cached whole; CPC updates it monthly, on the second Thursday)
 - **CPC 6-10 / 8-14 day outlooks (`cpcOutlook`):** 3 hours (the four parsed layers of one 2 dp point as one entry, written only when all four parse; CPC issues daily at about 1500 ET, and the section prints the issue date)
 - **EFFIS fire danger (`effisFireDanger`):** 3 hours (one parsed day per 2 dp point and local date; `value` and `masked` only, an empty answer or a failure is never written)
+- **PEGELONLINE gauges (`pegelGauges`):** 10 minutes (the parsed stations near one 2 dp point, an empty list included; ages, staleness and selection computed per call; a failure is never written)
 - **SWPC OVATION aurora grid (`swpcAurora`):** 5 minutes (parsed grid cached whole; NOAA refreshes the nowcast every few minutes)
 - **SWPC planetary Kp and NOAA scales (`swpcKp`, `swpcScales`):** 15 minutes (parsed files cached whole; Kp periods are 3 hours)
 - **SWPC message log (`swpcAlerts`):** 5 minutes (the parsed 30-day log cached whole; in effect computed per call)
@@ -942,15 +948,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.76.0 — Production Ready ✅
-- **Test Coverage:** 15,338 tests, 100% pass rate
+- **Version:** 1.77.0 — Production Ready ✅
+- **Test Coverage:** 15,492 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.77.0:** Measured river gauges for Germany's federal waterways in get_river_conditions, with no key
 - **New in v1.76.0:** A fire danger forecast for Europe, North Africa and much of the Middle East in get_wildfire_info, with no key
 - **New in v1.75.1:** Two alert all-clears the server had not earned are gone
-- **New in v1.75.0:** Keyless weather alerts for Thailand (TMD), and safer handling of bad fields in national alert feeds and NOAA observations
 
 ## Useful References
 
@@ -973,7 +979,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-12 (v1.76.0)
+**Last Updated:** 2026-12-12 (v1.77.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
