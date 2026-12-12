@@ -122,6 +122,7 @@ src/
 │   ├── snotel.ts            # USDA NRCS AWDB — SNOTEL active-site list (whole, cached) and one site's 8-day WTEQ/SNWD with medians; only the station triplet is sent, never a coordinate; never retried
 │   ├── swpc.ts              # NOAA Space Weather Prediction Center — OVATION aurora grid, planetary Kp (observed/estimated/predicted), NOAA scales and the message log (alerts.json, the parsed 30-day log cached whole); four global files, no coordinate sent; parsed values cached; never retried
 │   ├── effis.ts             # Copernicus EFFIS fire danger (WMS GetFeatureInfo HTML, one Fire Weather Index per 2 dp point and local date); garnish: no retry, fixed messages, logs { service, status, code }; `value` and `masked` cached, `absent` and failures never; parse before the cache write; keyless
+│   ├── pegelonline.ts       # PEGELONLINE river gauges (German federal waterways) — the stations near one 2 dp point with their current readings in one JSON request (26 km); garnish: no retry, fixed messages, logs { service, status, code }; every parsed list cached, `[]` included, failures never; parse before the cache write; keyless
 │   ├── firms.ts             # NASA FIRMS satellite fire detections (global)
 │   ├── acis.ts              # RCC ACIS — US daily temperature records and NCEI 1991-2020 daily station normals (station list per
 │   │                        #   place, table per station, both on `ttl.normals`, single-flight; no retry);

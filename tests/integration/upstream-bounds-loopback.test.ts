@@ -17,6 +17,7 @@ import { NCEIService, NCEI_MAX_RESPONSE_BYTES } from '../../src/services/ncei.js
 import { EcccHydrometricService, ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES } from '../../src/services/ecccHydrometric.js';
 import { EcccAqhiService, ECCC_AQHI_MAX_RESPONSE_BYTES } from '../../src/services/ecccAqhi.js';
 import { EffisService } from '../../src/services/effis.js';
+import { PegelonlineService } from '../../src/services/pegelonline.js';
 import { formatErrorForUser, type ApiError } from '../../src/errors/ApiError.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { logger, LogLevel } from '../../src/utils/logger.js';
@@ -29,7 +30,7 @@ const PROXY_VARS = [
 // Synthetic, and spelled so a leak-scan hit on this file is recognisable (G112).
 const NCEI_FIXTURE_TOKEN = 'tk-ncei-hyg-7731';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize';
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize';
 
 interface Fixture {
   server: http.Server;
@@ -102,7 +103,7 @@ beforeAll(async () => {
       res.end();
       return;
     }
-    const size = mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
+    const size = mode === 'pegel-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(jsonPadded(size));
   });
@@ -243,5 +244,24 @@ describe('upstream response bounds on the real transport', () => {
     expect(origin.hits).toBe(1);
     expect(target.hits).toBe(0);
     expectCleanRender(error, 'EFFIS returned status 301');
+  });
+
+  it('(m) PEGELONLINE rejects a body one byte over its cap, once', async () => {
+    mode = 'pegel-oversize';
+    const service = new PegelonlineService({ baseUrl: origin.url });
+    const error = await rejection(service.getStationsNear(51.43, 6.77));
+    expect(error.message).toBe('PEGELONLINE response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'PEGELONLINE response too large');
+  });
+
+  it('(n) PEGELONLINE does not follow a 301 and ends in the fixed status text', async () => {
+    mode = 'redirect';
+    const service = new PegelonlineService({ baseUrl: origin.url });
+    const error = await rejection(service.getStationsNear(51.43, 6.77));
+    expect(error.message).toBe('PEGELONLINE returned status 301');
+    expect(origin.hits).toBe(1);
+    expect(target.hits).toBe(0);
+    expectCleanRender(error, 'PEGELONLINE returned status 301');
   });
 });
