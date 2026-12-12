@@ -79,6 +79,8 @@ src/
 │   │                                #   pre-filter, Census county gate, garnish (never rejects, one warn per failure), started before the source arms
 │   ├── snowpackSection.ts           # get_current_conditions' SNOTEL section: box gate, nearest site within 25 km, season gate; silent omit + one warn
 │   │                                #   per failure (the service's when it logged), never rejects; appended below the footer on every path; not in the summary
+│   ├── fireDangerSection.ts         # get_wildfire_info's EFFIS fire danger section: EFFIS box gate (no request, no log outside), local dates, three single-day pulls
+│   │                                #   at once, never rejects; one warn unless the service logged a failed day; appended after a successful FIRMS render only
 │   ├── spaceWeatherHandler.ts       # get_space_weather: Kp now + NOAA G, R and S scales, SWPC watches and warnings in effect, complete-day Kp outlook
 │   │                                #   with R/S chances, OVATION overhead probability at the nearest cell + darkness;
 │   │                                #   four fetches concurrent, each failure one not-an-all-clear line; isError only when all four fail
