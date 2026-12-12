@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Outside the US, `get_wildfire_info` could tell you where satellites saw heat, but not how ready the land was to burn. For Europe, North Africa and much of the Middle East it now also shows the official European fire danger forecast for today and the next two days, with no key.
+
 ### Added
 
 - **A fire danger forecast in `get_wildfire_info` for Europe, North Africa and much of the Middle East, with no key.** The tool showed only fires that satellites had already detected there. Below those detections it now adds a `## Fire Danger Forecast (EFFIS)` section for today and the next two days, for example `- **Sat Dec 12:** High (FWI 22.4)`. The number is the Fire Weather Index from the ECMWF forecast, and the class is EFFIS's own (the European Forest Fire Information System, part of Copernicus). It rates how readily a fire would start and spread in the forecast weather. It does not say whether a fire is burning, so a Low class can stand below a detected fire, and the section says this above the days. Where EFFIS publishes no value for the place, the section says so and adds that this is not a low-danger rating. If EFFIS cannot be reached, the section is left out and the rest of the answer is unchanged; its absence says nothing about the fire danger. US answers from NIFC do not change, and `get_weather_summary` does not include the section.
+
+### Changed
+
+- **Dependencies** — `axios` 1.21 → 1.22, `mqtt` 5.16.1 → 5.17.0 and `jose` 6.2.18 → 6.2.19, which only the `weather-mcp-http` entry uses (Dependabot #144, #146, #147 and #148, combined in #149); development-only bumps to ESLint, `typescript-eslint`, the Vitest coverage plugin and `@types/node`. No behaviour change.
 
 ## [1.75.1] - 2026-12-11
 
