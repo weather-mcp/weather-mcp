@@ -80,7 +80,7 @@ const DENVER = { latitude: 39.7392, longitude: -104.9903 };
 
 const HEADING = '## Measured in Singapore (NEA)';
 const NOTE =
-  "*Measured by instruments, and separate from the values above. Each line is one station's reading, and NEA may correct it later. NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially at night or under cloud.*";
+  "*Readings from NEA's own instruments, separate from the main report above. Each line is one station's reading, and NEA may correct it later. NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially when the sun is down, low or behind cloud.*";
 const LICENCE =
   "*Contains information from the National Environment Agency's WBGT, rainfall, air temperature and relative humidity readings, accessed on 2026-12-13 from data.gov.sg, which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence).*";
 

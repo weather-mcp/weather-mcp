@@ -365,9 +365,9 @@ export function selectNeaReading(
 
 const HEADING = '## Measured in Singapore (NEA)';
 const NOTE_BASE =
-  "Measured by instruments, and separate from the values above. Each line is one station's reading, and NEA may correct it later.";
+  "Readings from NEA's own instruments, separate from the main report above. Each line is one station's reading, and NEA may correct it later.";
 const NOTE_WBGT =
-  ' NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially at night or under cloud.';
+  ' NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially when the sun is down, low or behind cloud.';
 
 const DATASET_NAMES: Record<NeaProduct, string> = {
   wbgt: 'WBGT',

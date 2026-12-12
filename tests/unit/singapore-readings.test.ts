@@ -925,7 +925,7 @@ const CITY_METRIC = [
   '- **Temperature:** 26.5°C (79.7°F). At Scotts Road, 2.8 km (1.7 mi) away, 6:03 AM (11 minutes ago)',
   '- **Humidity:** 100%. At Scotts Road, 2.8 km (1.7 mi) away, 6:03 AM (11 minutes ago)',
   '',
-  "*Measured by instruments, and separate from the values above. Each line is one station's reading, and NEA may correct it later. NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially at night or under cloud.*",
+  "*Readings from NEA's own instruments, separate from the main report above. Each line is one station's reading, and NEA may correct it later. NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially when the sun is down, low or behind cloud.*",
   '',
   "*Contains information from the National Environment Agency's WBGT, rainfall, air temperature and relative humidity readings, accessed on 2026-12-13 from data.gov.sg, which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence).*"
 ].join('\n');
@@ -938,7 +938,7 @@ const CITY_IMPERIAL = [
   '- **Temperature:** 79.7°F (26.5°C). At Scotts Road, 1.7 mi (2.8 km) away, 6:03 AM (11 minutes ago)',
   '- **Humidity:** 100%. At Scotts Road, 1.7 mi (2.8 km) away, 6:03 AM (11 minutes ago)',
   '',
-  "*Measured by instruments, and separate from the values above. Each line is one station's reading, and NEA may correct it later. NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially at night or under cloud.*",
+  "*Readings from NEA's own instruments, separate from the main report above. Each line is one station's reading, and NEA may correct it later. NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially when the sun is down, low or behind cloud.*",
   '',
   "*Contains information from the National Environment Agency's WBGT, rainfall, air temperature and relative humidity readings, accessed on 2026-12-13 from data.gov.sg, which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence).*"
 ].join('\n');
@@ -972,7 +972,7 @@ describe('formatSingaporeSection', () => {
     expect(text).not.toContain('Heat stress');
     expect(text).not.toContain('WBGT');
     expect(text).toContain(
-      "*Measured by instruments, and separate from the values above. Each line is one station's reading, and NEA may correct it later.*"
+      "*Readings from NEA's own instruments, separate from the main report above. Each line is one station's reading, and NEA may correct it later.*"
     );
     expect(text).toContain("National Environment Agency's rainfall, air temperature and relative humidity readings,");
     expect(text.split('\n\n')).toHaveLength(4);
