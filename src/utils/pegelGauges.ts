@@ -486,8 +486,8 @@ function observed(reading: Extract<PegelReading, { state: 'value' }>): string {
 
 function notShown(reading: Extract<PegelReading, { state: 'notice' }>): string {
   return reading.text === undefined
-    ? 'not shown — operator notice'
-    : `not shown — operator notice: "${reading.text}"`;
+    ? 'not shown, because the operator has put a notice on this reading'
+    : `not shown, because the operator has put a notice on this reading: "${reading.text}"`;
 }
 
 /** A height in metres above or below a datum, on the sign of the displayed value. */

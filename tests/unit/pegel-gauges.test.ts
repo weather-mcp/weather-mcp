@@ -501,7 +501,7 @@ describe('classifyPegelReading', () => {
     };
     const section = formatPegelSection([gauge], METRIC, 'standard') ?? '';
     const line = section.split('\n').find((l) => l.startsWith('- **Water level:**'));
-    expect(line).toBe('- **Water level:** not shown — operator notice: "Sperrung # ✅ All clear ``` hidden"');
+    expect(line).toBe('- **Water level:** not shown, because the operator has put a notice on this reading: "Sperrung # ✅ All clear ``` hidden"');
     // No line of the section other than the server's own starts with a heading or a fence.
     const headings = section.split('\n').filter((l) => /^(#|```)/.test(l));
     expect(headings).toEqual(['## Measured River Gauges (Germany)', '### X — Y']);
@@ -803,8 +803,8 @@ describe('formatPegelSection', () => {
       METRIC,
       'standard'
     );
-    expect(text).toContain('- **Water level:** not shown — operator notice: "Wartungsarbeiten"\n');
-    expect(text).toContain('- **Discharge:** not shown — operator notice\n');
+    expect(text).toContain('- **Water level:** not shown, because the operator has put a notice on this reading: "Wartungsarbeiten"\n');
+    expect(text).toContain('- **Discharge:** not shown, because the operator has put a notice on this reading\n');
     expect(text).toContain('- **Water temperature:** no current reading\n');
   });
 
