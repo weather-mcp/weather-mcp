@@ -57,9 +57,11 @@ export const COOPS_NO_DATA_PATTERN = /no (?:predictions )?data was found/i;
 export const OBSERVED_SECTION_HEADING = '## 🌊 Observed Water Levels, Tides and Buoys';
 export const OBSERVED_SECTION_INTRO =
   '*Observed and preliminary data from NOAA CO-OPS and NDBC — not for navigation.*';
+/** The four NOAA parts read their lists and found nothing. Stands alone above an Australian wave buoy part. */
+export const OBSERVED_NOAA_NONE_NEARBY =
+  'No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km.';
 export const OBSERVED_COVERAGE_LINE =
-  'No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km. ' +
-  'Observed water levels and buoys are US-centred (NOAA CO-OPS, NDBC).';
+  `${OBSERVED_NOAA_NONE_NEARBY} Observed water levels and buoys are US-centred (NOAA CO-OPS, NDBC).`;
 
 export type ObservedPart = 'tide' | 'waterLevel' | 'buoy';
 
@@ -505,9 +507,14 @@ export function formatWaterLevelLines(
 /**
  * Assemble the section from rendered part blocks. Empty `blocks` renders nothing unless
  * `coverage` is true (every part had a read index and found no station): then the coverage line.
+ * `intro` is replaced only when a part from another publisher rendered.
  */
-export function formatObservedSection(blocks: readonly string[], coverage = false): string {
+export function formatObservedSection(
+  blocks: readonly string[],
+  coverage = false,
+  intro = OBSERVED_SECTION_INTRO
+): string {
   if (blocks.length === 0 && !coverage) return '';
   const body = blocks.length > 0 ? blocks.join('\n\n') : OBSERVED_COVERAGE_LINE;
-  return [OBSERVED_SECTION_HEADING, OBSERVED_SECTION_INTRO, '', body].join('\n');
+  return [OBSERVED_SECTION_HEADING, intro, '', body].join('\n');
 }

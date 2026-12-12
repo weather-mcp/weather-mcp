@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.77.0 (Production Ready)
+- **Version:** 1.78.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -42,9 +42,10 @@ src/
 │   │                                #   country lookup) → country `ca` (positive test) → observation + forecast concurrently; garnish,
 │   │                                #   never rejects, one warn per failure nobody logged; one ref'd 6 s wait, expiry → one info and no section
 │   ├── marineConditionsHandler.ts
-│   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level, water temperature and buoy: four parts fetched
-│   │                                #   concurrently (water temperature only when the dispatch passes its source), never rejects; per-part failure line;
-│   │                                #   coverage line only when all four read their lists and found nothing
+│   ├── observedWaterSection.ts      # get_marine_conditions observed tides, water level, water temperature, buoy and Australian wave buoy: five parts
+│   │                                #   fetched concurrently (water temperature only when the dispatch passes its source; the wave buoy only with its source and
+│   │                                #   inside the IMOS request box), never rejects; per-part failure line; coverage line only when the four NOAA parts read
+│   │                                #   their lists and found nothing; the wave buoy states a failure, never an absence, and is rendered last
 │   ├── modelledWaterSection.ts      # get_marine_conditions modelled SST and high/low tide windows (Open-Meteo Marine), below the observed section on both
 │   │                                #   paths; garnish, never rejects, one warn per failure; tide list omitted when the CO-OPS list renders
 │   ├── weatherImageryHandler.ts     # get_weather_imagery (+ composite radar maps; satellite composites: GOES GeoColor or Himawari-9
@@ -119,6 +120,7 @@ src/
 │   │                        #   selection) and the `water_temperature` `date=latest` product (own 2,000-row cap, no datum);
 │   │                        #   requests name a station id, never a coordinate; no retry; 403 is a throttle
 │   ├── ndbc.ts              # NOAA NDBC — the national latest_obs.txt buoy file, fetched whole; no retry
+│   ├── imos.ts              # IMOS / AODN wave buoys (GeoServer WFS) — the national last-7-hours wave rows in one JSON request (`geom` named, no coordinate sent); garnish: no retry, fixed messages, logs { service, status, code } (+ `securityEvent` over the row cap); parsed rows cached under one clockless key on `ttl.imosWaveBuoys`, parse before the cache write, failures never; keyless
 │   ├── cpc.ts               # NOAA Climate Prediction Center — the ENSO diagnostic discussion page, raw HTML cached whole (parsed by utils/ensoStatus.ts); never retried; garnish
 │   ├── cpcOutlook.ts        # NOAA CPC 6-10 and 8-14 day outlooks — ArcGIS point query per window and variable on mapservices.weather.noaa.gov (request shape and parse in utils/cpcOutlook.ts); the four parsed layers of a 2 dp point cached as one entry, only when all four parse; a parse failure warns once inside the shared pull; never retried; garnish
 │   ├── usdm.ts              # US Drought Monitor county statistics (cumulative, 35-day window, FIPS only) and the Census geographies county lookup (coordinate at 4 dp); garnish: no retry, fixed messages, logs { service, status, code }; parsed rows and the not-covered null cached
@@ -192,7 +194,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section, the EFFIS fire danger section, the German gauge section, the agricultural season total) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section, the EFFIS fire danger section, the German gauge section, the agricultural season total, the Australian wave buoy part) to skip their own warn (pure)
 │   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast, station-list or observations failure after the point resolved; read only by the get_forecast, get_current_conditions and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
@@ -234,6 +236,7 @@ src/
 │   ├── coopsWaterTemp.ts    # CO-OPS observed water temperature: the `expand=sensors` water-temperature index parsed with a per-row sensor state (active / none / unknown; an explicit `sensors: null` is none, a missing block fails open), nearest non-`none` station within 25 km, `water_temperature` `date=latest` body classification (own 2,000-row cap refuses, station identity check, error beside data never data), newest-reading selection (3 h, 5 min future skew, -5..50 °C, all-zero flags; an unusable newest row refuses an older reading), part copy with `singleLineText` station labels (pure)
 │   ├── modelledTide.ts      # Open-Meteo Marine sea level + SST: parse by field name (120-sample cap refuses, G8), UTC stamps via Date.UTC, high/low extrema (plateau = one, both neighbours finite) with 0.08 m display-value persistence pruning, 0.20 m small-range line, 48 h window, section copy (pure)
 │   ├── buoyObs.ts           # NDBC latest_obs parse by header name, nearest fresh buoy within 50 km / 3 h, buoy lines (pure)
+│   ├── imosBuoys.ts         # Australian wave buoys (IMOS/AODN WFS): box, request params, parse by field name (`TIME` only, never `time_end`; row cap and `numberMatched` check refuse, no usable height refuses, G4/G8; Bureau rows dropped; period 0 = no period and no direction), nearest buoy within 50 km (newest row per site decides, 6 h limit, stale over 3 h, no older row stands in), part and failure copy (pure)
 │   ├── kmz.ts               # Bounded KMZ reader: first .kml entry, stored or Deflate, 1 MiB in / 4 MiB out, 16 entries (pure; unwired)
 │   ├── tropicalCyclones.ts  # NHC feed and cone-KML parse, cone URL allowlist, containment across 180°, 1,000 km / 24 h
 │   │                        #   qualification, the tropical cyclone line (pure; unwired)
@@ -295,7 +298,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 6. **check_service_status** - Reachability check for NOAA and Open-Meteo — each probe reads its own HTTP status, so a rate limit, an error answer, an empty answer and no answer render apart, and a no-answer on both points at the local network first; names the upstreams it does not probe; cache performance metrics
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
 8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`; near a Canadian AQHI community (nearest within 25 km, country `ca`), an automatic `## Air Quality Health Index (Canada)` section between the primary index and UV: ECCC's observed AQHI and its public period forecast (Québec and parts of the North publish no observation and say so; an observation over 3 h or a forecast over 24 h old is stated as such; garnish, silent omit, 6 s section wait; not in the summary)
-9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions, water level and observed water temperature (25 km; the nearest station with an active sensor), the nearest NDBC buoy (50 km), each part stating its own failure; worldwide, an automatic modelled section below it — sea surface temperature and the next 48 hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation; tide list omitted where the CO-OPS list renders; garnish, silent omit)
+9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions, water level and observed water temperature (25 km; the nearest station with an active sensor), the nearest NDBC buoy (50 km), each part stating its own failure; for a point in the IMOS request box (8–48°S, 108–160°E) an automatic `### Wave buoy (Australia)` part, last in the observed section: the nearest IMOS/AODN wave buoy within 50 km whose newest reading has a height and is at most 6 h old (stale over 3 h), with operator and age (one national request, no coordinate sent, 30 s cap, no retry; Bureau of Meteorology buoys dropped; a failure is one stated line, no buoy in range is silent, and it has no say in the NOAA coverage line); worldwide, an automatic modelled section below it — sea surface temperature and the next 48 hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation; tide list omitted where the CO-OPS list renders; garnish, silent omit)
 10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES and Himawari-9 satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan (Americas, eastern Pacific) or Himawari-9 clean infrared scan (East Asia, Australia, western Pacific) (a no-coverage note elsewhere), as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
 12. **get_river_conditions** - NOAA NWPS gauges in the US, Environment Agency observed levels in Great Britain, ECCC hydrometric station readings in Canada (level and discharge, unbanded: ECCC publishes no flood thresholds), Open-Meteo Flood/GloFAS modeled discharge elsewhere; `source` override, no cross-fallback; in Germany on `auto`, below the complete model answer, an automatic `## Measured River Gauges (Germany)` section (WSV PEGELONLINE, federal waterways only): the nearest gauge with a current reading on each of the nearest 3 waterways (6 at `full`) within a fixed 25 km, with level, discharge and water temperature, each with its own age (stale over 3 h, not shown over 24 h), an operator-noticed reading withheld with the notice verbatim; no flood level, unbanded; one request at 2 dp, country `de` by positive test; garnish, silent omit, 6 s section wait, absence asserts nothing; not on a forced source
@@ -673,6 +676,7 @@ via `src/utils/unitFormat.ts`.
 - **CPC 6-10 / 8-14 day outlooks (`cpcOutlook`):** 3 hours (the four parsed layers of one 2 dp point as one entry, written only when all four parse; CPC issues daily at about 1500 ET, and the section prints the issue date)
 - **EFFIS fire danger (`effisFireDanger`):** 3 hours (one parsed day per 2 dp point and local date; `value` and `masked` only, an empty answer or a failure is never written)
 - **PEGELONLINE gauges (`pegelGauges`):** 10 minutes (the parsed stations near one 2 dp point, an empty list included; ages, staleness and selection computed per call; a failure is never written)
+- **IMOS/AODN wave buoys (`imosWaveBuoys`):** 15 minutes (the parsed national last-7-hours rows under one key; the feed refreshes hourly; age, staleness and selection computed per call; a failure is never written)
 - **SWPC OVATION aurora grid (`swpcAurora`):** 5 minutes (parsed grid cached whole; NOAA refreshes the nowcast every few minutes)
 - **SWPC planetary Kp and NOAA scales (`swpcKp`, `swpcScales`):** 15 minutes (parsed files cached whole; Kp periods are 3 hours)
 - **SWPC message log (`swpcAlerts`):** 5 minutes (the parsed 30-day log cached whole; in effect computed per call)
@@ -948,15 +952,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.77.0 — Production Ready ✅
-- **Test Coverage:** 15,492 tests, 100% pass rate
+- **Version:** 1.78.0 — Production Ready ✅
+- **Test Coverage:** 15,632 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.78.0:** Measured waves from Australian buoys in get_marine_conditions, with no key
 - **New in v1.77.0:** Measured river gauges for Germany's federal waterways in get_river_conditions, with no key
 - **New in v1.76.0:** A fire danger forecast for Europe, North Africa and much of the Middle East in get_wildfire_info, with no key
-- **New in v1.75.1:** Two alert all-clears the server had not earned are gone
 
 ## Useful References
 
@@ -979,7 +983,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-12 (v1.77.0)
+**Last Updated:** 2026-12-12 (v1.78.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

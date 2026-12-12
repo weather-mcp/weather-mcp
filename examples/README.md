@@ -10,7 +10,7 @@ Each file in this folder is a realistic session: a user prompt, the answer **Cla
 |---|---|---|
 | [Planning a weekend trip](./weekend-trip-planning.md) | Tokyo | Forecast by free-text city name, moon phase & twilight (`include_astronomy`), live radar with a committed snapshot, Japan Meteorological Agency warnings with Japanese names and English glosses |
 | [A hazardous-weather day](./severe-weather-day.md) | Oklahoma City | One-call weather summary, full alert text (`detail: "full"`), animated radar |
-| [A day on the water](./boating-and-marine.md) | Sydney | Marine forecast (waves, swell, currents), real-time lightning detection, metric units |
+| [A day on the water](./boating-and-marine.md) | Sydney | Marine forecast (waves, swell, currents), a measured reading from a nearby wave buoy, real-time lightning detection, metric units |
 | [Traveling abroad](./international-travel.md) | Paris | Real airport station observations anywhere on earth (`source: "metar"`), European pollen levels |
 | [River levels, four ways](./river-and-flood.md) | Memphis + Manaus + York + Toronto | US flood-stage gauges vs. Environment Agency observed levels in Great Britain vs. ECCC hydrometric stations in Canada (readings, no flood bands) vs. global modeled discharge — same tool, honest about the difference |
 | [Wildfire season check-in](./wildfire-awareness.md) | Denver + Athens | US named incidents (containment, distance) vs. global satellite hotspots — plus NOAA's published fire indices vs. a server-computed Fosberg index, each labeled for what it is |
@@ -117,7 +117,7 @@ check_service_status({})
 
 Both checked services answered. This confirms they are reachable; it does not confirm that every request will succeed.
 
-**Not checked by this tool:** NOAA river gauges (NWPS); NOAA NCEI; Aviation Weather Center METAR; Open-Meteo (forecast, air quality, marine, flood, ensemble, seasonal and geocoding hosts); Census.gov geocoder; Nominatim (OpenStreetMap); MET Norway; MeteoAlarm; MSC GeoMet; JMA; NDMA SACHET, PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM, MetService, INMET, SMN Argentina and TMD; Google Weather; Google Pollen; Environment Agency; NIFC; NASA FIRMS; NASA GIBS; RainViewer; Blitzortung; RCC ACIS; NOAA Storm Prediction Center; NOAA CO-OPS (Tides & Currents); NOAA NDBC buoys; NOAA National Hurricane Center; NOAA Climate Prediction Center; US Drought Monitor; USDA NRCS SNOTEL; NOAA Space Weather Prediction Center; Copernicus EFFIS; WSV PEGELONLINE. A failure in one of these is not diagnosable here.
+**Not checked by this tool:** NOAA river gauges (NWPS); NOAA NCEI; Aviation Weather Center METAR; Open-Meteo (forecast, air quality, marine, flood, ensemble, seasonal and geocoding hosts); Census.gov geocoder; Nominatim (OpenStreetMap); MET Norway; MeteoAlarm; MSC GeoMet; JMA; NDMA SACHET, PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM, MetService, INMET, SMN Argentina and TMD; Google Weather; Google Pollen; Environment Agency; NIFC; NASA FIRMS; NASA GIBS; RainViewer; Blitzortung; RCC ACIS; NOAA Storm Prediction Center; NOAA CO-OPS (Tides & Currents); NOAA NDBC buoys; NOAA National Hurricane Center; NOAA Climate Prediction Center; US Drought Monitor; USDA NRCS SNOTEL; NOAA Space Weather Prediction Center; Copernicus EFFIS; WSV PEGELONLINE; IMOS/AODN wave buoys. A failure in one of these is not diagnosable here.
 ````
 
 </details>

@@ -19,8 +19,8 @@
  * current-conditions snowpack section, the get_space_weather sections, the
  * get_alerts Environment Agency flood warnings section, the get_air_quality
  * ECCC AQHI section, the get_wildfire_info EFFIS fire danger section, the
- * get_river_conditions German gauge section and the get_agricultural_weather
- * season total. A
+ * get_river_conditions German gauge section, the get_agricultural_weather
+ * season total and the get_marine_conditions Australian wave buoy part. A
  * contract path never does: it propagates the error whatever the mark says.
  */
 

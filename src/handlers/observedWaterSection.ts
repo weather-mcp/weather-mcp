@@ -1,6 +1,7 @@
 /**
  * The observed-water section of `get_marine_conditions`: tide predictions, the current water level,
- * the current water temperature and the nearest buoy observation (NOAA CO-OPS and NDBC).
+ * the current water temperature and the nearest buoy observation (NOAA CO-OPS and NDBC), and the
+ * nearest Australian wave buoy (IMOS/AODN).
  *
  * Stated garnish (`.devdocs/plan-marine-tides-buoys.md` §2, impl plan GD1-GD3, GD8):
  * - `fetchObservedWaterData` never rejects. Each part runs in its own `try/catch` and resolves to a
@@ -13,16 +14,26 @@
  *   water-temperature part is absent or `none-nearby` (plan-coops-water-temperature GD7).
  * - The water-temperature part runs only when its source is supplied (a trailing optional argument
  *   that only the dispatch passes), so a caller with four-method CO-OPS stubs never reaches it.
+ * - The Australian wave buoy part runs only when its source is supplied and the point is inside
+ *   `isInImosDomain`. The box is a request filter and no country is looked up: the part names one
+ *   buoy and its distance, and claims nothing about a country (G53, G99). It states a failure and
+ *   never an absence: no buoy in range renders nothing. It takes no part in the coverage-line test,
+ *   because that line speaks for NOAA only; when both are due the line comes first
+ *   (plan-pacific-marine-observations S8).
  * - The render needs the handler's timezone, so it runs after the report exists
  *   (`appendObservedSection`).
  *
- * Logs name the part only: no coordinate, no station id.
+ * Logs name the part only: no coordinate, no station id, no site or operator name. A wave-buoy
+ * failure its service already logged is not logged again.
  */
 
 import type { CoopsService } from '../services/coops.js';
+import type { ImosService } from '../services/imos.js';
 import type { NdbcService } from '../services/ndbc.js';
 import { logger } from '../utils/logger.js';
+import { wasLogged } from '../utils/loggedFailure.js';
 import {
+  OBSERVED_NOAA_NONE_NEARBY,
   TIDE_CAP_KM,
   datumForStation,
   formatNoRecentReadingBlock,
@@ -48,6 +59,14 @@ import {
   selectWaterTempReading,
   type WaterTempReading,
 } from '../utils/coopsWaterTemp.js';
+import {
+  IMOS_SECTION_INTRO,
+  formatImosBuoyBlock,
+  formatImosFailureBlock,
+  isInImosDomain,
+  selectNearestImosBuoy,
+  type NearestImosBuoy,
+} from '../utils/imosBuoys.js';
 
 /** The CO-OPS methods the section calls. */
 export type ObservedCoopsSource = Pick<
@@ -58,6 +77,8 @@ export type ObservedCoopsSource = Pick<
 export type ObservedWaterTempSource = Pick<CoopsService, 'getWaterTempStations' | 'getLatestWaterTemperature'>;
 /** The NDBC method the section calls. */
 export type ObservedNdbcSource = Pick<NdbcService, 'getLatestObservations'>;
+/** The IMOS method the Australian wave buoy part calls. */
+export type ObservedWaveBuoySource = Pick<ImosService, 'getRecentWaves'>;
 
 /** Outcomes every part can have. `failed` covers a fetch failure, a throttle, an unusable body and an incomplete set. */
 type CommonOutcome =
@@ -92,6 +113,10 @@ export type WaterTempOutcome =
   | { kind: 'shown'; near: NearestStation; reading: WaterTempReading }
   | { kind: 'no-data'; station: CoopsStationRow };
 
+export type WaveBuoyAuOutcome =
+  | CommonOutcome
+  | { kind: 'shown'; near: NearestImosBuoy };
+
 export interface ObservedWaterData {
   /** The instant every part was judged against (window, staleness). */
   nowMs: number;
@@ -100,12 +125,14 @@ export interface ObservedWaterData {
   buoy: BuoyOutcome;
   /** Present only when the water-temperature source was supplied; absent means not requested. */
   waterTemp?: WaterTempOutcome;
+  /** Present only when the wave-buoy source was supplied and the point is inside the request box. */
+  waveBuoyAu?: WaveBuoyAuOutcome;
 }
 
 const FAILED = { kind: 'failed' } as const;
 const NONE_NEARBY = { kind: 'none-nearby' } as const;
 
-function logPartFailure(part: ObservedPart | 'waterTemp'): void {
+function logPartFailure(part: ObservedPart | 'waterTemp' | 'waveBuoyAu'): void {
   logger.warn('Observed water section part failed', { part, securityEvent: false });
 }
 
@@ -220,8 +247,27 @@ async function fetchWaterTemp(
   }
 }
 
+async function fetchWaveBuoyAu(
+  lat: number,
+  lon: number,
+  source: ObservedWaveBuoySource,
+  nowMs: number
+): Promise<WaveBuoyAuOutcome> {
+  try {
+    const rows = await source.getRecentWaves(nowMs);
+    const near = selectNearestImosBuoy(rows, lat, lon, nowMs);
+    return near === null ? NONE_NEARBY : { kind: 'shown', near };
+  } catch (error) {
+    // One warn per failure: the service owns it when it logged.
+    if (!wasLogged(error)) logPartFailure('waveBuoyAu');
+    return FAILED;
+  }
+}
+
 /**
- * Fetch the parts concurrently: three always, the water temperature only when its source is given. Never rejects: every part resolves to an outcome (GD2).
+ * Fetch the parts concurrently: three always, the water temperature only when its source is given,
+ * the Australian wave buoy only when its source is given and the point is inside the request box.
+ * Never rejects: every part resolves to an outcome (GD2).
  */
 export async function fetchObservedWaterData(
   lat: number,
@@ -229,18 +275,25 @@ export async function fetchObservedWaterData(
   coops: ObservedCoopsSource,
   ndbc: ObservedNdbcSource,
   nowMs: number,
-  waterTemp?: ObservedWaterTempSource
+  waterTemp?: ObservedWaterTempSource,
+  waveBuoys?: ObservedWaveBuoySource
 ): Promise<ObservedWaterData> {
-  const [tide, waterLevel, buoy, waterTempOutcome] = await Promise.all([
+  const [tide, waterLevel, buoy, waterTempOutcome, waveBuoyAu] = await Promise.all([
     fetchTide(lat, lon, coops, nowMs),
     fetchWaterLevel(lat, lon, coops),
     fetchBuoy(lat, lon, ndbc, nowMs),
     waterTemp === undefined ? undefined : fetchWaterTemp(lat, lon, waterTemp, nowMs),
+    waveBuoys === undefined || !isInImosDomain(lat, lon) ? undefined : fetchWaveBuoyAu(lat, lon, waveBuoys, nowMs),
   ]);
-  // The key only when the part was requested, so a result compared with toEqual stays exact.
-  return waterTempOutcome === undefined
-    ? { nowMs, tide, waterLevel, buoy }
-    : { nowMs, tide, waterLevel, buoy, waterTemp: waterTempOutcome };
+  // Each optional key only when its part was requested, so a result compared with toEqual stays exact.
+  return {
+    nowMs,
+    tide,
+    waterLevel,
+    buoy,
+    ...(waterTempOutcome !== undefined ? { waterTemp: waterTempOutcome } : {}),
+    ...(waveBuoyAu !== undefined ? { waveBuoyAu } : {}),
+  };
 }
 
 /**
@@ -248,19 +301,19 @@ export async function fetchObservedWaterData(
  * the water temperature is absent or `none-nearby`; otherwise the heading, the not-for-navigation
  * line and each part that has something to say, in the order tide, water level, water temperature,
  * buoy. `none-nearby` and `datum-unavailable` render nothing for their part.
+ * An Australian wave buoy block (a reading or a failure) comes last, under its own intro, and below
+ * the coverage line when that line is earned; with no such block the text is the same as without the part.
  * Returns `''` only when no part has anything to say and the coverage line is not earned (a
  * `datum-unavailable` part beside two `none-nearby` parts).
  */
 export function renderObservedSection(data: ObservedWaterData, timezone: string): string {
-  const { nowMs, tide, waterLevel, buoy, waterTemp } = data;
-  if (
+  const { nowMs, tide, waterLevel, buoy, waterTemp, waveBuoyAu } = data;
+  // The line names NOAA stations only, so the Australian part is not in this test (S8).
+  const coverage =
     tide.kind === 'none-nearby' &&
     waterLevel.kind === 'none-nearby' &&
     buoy.kind === 'none-nearby' &&
-    (waterTemp === undefined || waterTemp.kind === 'none-nearby')
-  ) {
-    return formatObservedSection([], true);
-  }
+    (waterTemp === undefined || waterTemp.kind === 'none-nearby');
 
   const blocks: string[] = [];
 
@@ -329,7 +382,16 @@ export function renderObservedSection(data: ObservedWaterData, timezone: string)
       break;
   }
 
-  return formatObservedSection(blocks);
+  if (waveBuoyAu === undefined || waveBuoyAu.kind === 'none-nearby') {
+    return formatObservedSection(blocks, coverage);
+  }
+  // `formatObservedSection` drops its coverage line when a block renders, so it goes in as a block,
+  // without its sentence that buoys are US-centred, which an Australian part directly below would contradict.
+  if (coverage) blocks.push(OBSERVED_NOAA_NONE_NEARBY);
+  blocks.push(
+    waveBuoyAu.kind === 'shown' ? formatImosBuoyBlock(waveBuoyAu.near, timezone) : formatImosFailureBlock()
+  );
+  return formatObservedSection(blocks, false, IMOS_SECTION_INTRO);
 }
 
 /**

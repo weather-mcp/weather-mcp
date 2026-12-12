@@ -5,15 +5,16 @@
 **Claude Code answered** (using `get_marine_conditions`):
 
 <!-- answer -->
-Conditions off the Heads are rated 🟢 **Slight** on the WMO sea-state scale, and the report's safety line reads *Good conditions for most activities*:
+Conditions off the Heads are rated 🟢 **Slight** right now on the WMO sea-state scale, and the report's safety line reads *Good conditions for most activities*:
 
-- **Significant wave height 1.0 m**, mostly swell: 0.9 m of east-north-easterly swell, with a small 0.2 m wind wave from the north-west. The 6.8 s period means a short, lumpy swell rather than long rollers.
-- **Currents** are noticeable — 2.33 knots setting SW.
-- Looking ahead: waves build into the "Moderate" band at **1.3 m Friday and Saturday** and **1.4 m Sunday**, with the swell swinging round to the south-south-east over the weekend.
-- **Water temperature** is about **21 °C (70 °F)**, modelled.
-- **Tides (modelled):** for tomorrow, Saturday, a high between 6 and 7 AM, a low between noon and 2 PM, and another high between 6 and 7 PM. These are hour windows from an ocean model, not the official tide tables.
+- **Now (modelled):** significant wave height is **1.0 m**. Most of it is a 0.7 m swell from the south-south-east, with almost no wind wave. The 10.1 s period means long rollers rather than short chop.
+- **Measured nearby:** the Sydney wave buoy, 9.8 km north-east of this point, read **1.1 m** at 5:00 AM, with a 12.1 s peak period from the south-south-east. That reading was 2.8 hours old and is not quality controlled. It describes the water at the buoy, not at the Heads.
+- **Tomorrow, Monday (modelled):** waves up to **1.2 m**, at the top of the "Slight" band. Today peaks a little higher, at 1.3 m ("Moderate"), and Tuesday a little lower, at 1.1 m.
+- **Currents (modelled)** are modest now: 0.97 knots setting SW.
+- **Water temperature** is about **23 °C (73 °F)**, modelled.
+- **Tides (modelled):** for Monday, a high between midnight and 1 AM, a low between 5 and 6 AM, another high between noon and 1 PM, and another low between 7 and 8 PM. These are hour windows from an ocean model, not the official tide tables.
 
-A pleasant day for most boats, building a little by Sunday. All of this is model data and not for navigation — check the official coastal waters forecast and the published tide tables before you cast off.
+On these figures tomorrow suits most boats. The forecast is model data, the buoy is one reading from another spot, and neither is for navigation. Check the official coastal waters forecast and the published tide tables before you cast off.
 <!-- /answer -->
 
 <!-- capture:marine -->
@@ -41,7 +42,7 @@ get_marine_conditions({
 
 ⚠️ **DISCLAIMER:** This data is modeled and may have limited accuracy in coastal areas. **NOT suitable for coastal navigation.** Always consult official marine forecasts for safety-critical decisions.
 
-**Observation Time:** Dec 4, 2026, 9:15 AM
+**Observation Time:** Dec 13, 2026, 7:45 AM
 
 ## 🟢 Current Conditions: Slight
 
@@ -50,26 +51,26 @@ get_marine_conditions({
 
 ## 🌊 Wave Conditions
 
-**Significant Wave Height:** 1.0m (3.3ft) (Slight)
-**Wave Direction:** ENE (68°)
-**Wave Period:** 6.8s
+**Significant Wave Height:** 1.0m (3.4ft) (Slight)
+**Wave Direction:** SE (141°)
+**Wave Period:** 10.1s
 
 ### Wind Waves
 
-**Height:** 0.2m (0.7ft)
-**Direction:** NW (319°)
-**Period:** 2.0s
+**Height:** 0.0m (0.1ft)
+**Direction:** NNE (15°)
+**Period:** 0.2s
 
 ### Swell
 
-**Height:** 0.9m (3.1ft)
-**Direction:** ENE (62°)
-**Period:** 5.3s
+**Height:** 0.7m (2.4ft)
+**Direction:** SSE (161°)
+**Period:** 9.9s
 
 ## 🌀 Ocean Currents
 
-**Velocity:** 1.20 m/s (2.33 knots)
-**Direction:** SW (231°)
+**Velocity:** 0.50 m/s (0.97 knots)
+**Direction:** SW (225°)
 
 ---
 
@@ -77,26 +78,26 @@ get_marine_conditions({
 
 **Next 3 days:**
 
-**Fri, Dec 4:**
-  • Max Wave Height: 1.3m (4.3ft) (Moderate)
-  • Wave Direction: ENE (69°)
-  • Max Wave Period: 7.5s
-  • Swell Height: 1.1m (3.5ft)
-  • Swell Direction: ENE (61°)
-
-**Sat, Dec 5:**
-  • Max Wave Height: 1.3m (4.4ft) (Moderate)
-  • Wave Direction: SE (141°)
-  • Max Wave Period: 8.7s
-  • Swell Height: 1.0m (3.3ft)
-  • Swell Direction: SSE (148°)
-
-**Sun, Dec 6:**
-  • Max Wave Height: 1.4m (4.5ft) (Moderate)
-  • Wave Direction: SE (134°)
+**Sun, Dec 13:**
+  • Max Wave Height: 1.3m (4.2ft) (Moderate)
+  • Wave Direction: SE (137°)
   • Max Wave Period: 11.2s
-  • Swell Height: 1.0m (3.3ft)
-  • Swell Direction: SSE (166°)
+  • Swell Height: 0.8m (2.8ft)
+  • Swell Direction: SE (137°)
+
+**Mon, Dec 14:**
+  • Max Wave Height: 1.2m (4.0ft) (Slight)
+  • Wave Direction: ESE (118°)
+  • Max Wave Period: 9.1s
+  • Swell Height: 0.7m (2.4ft)
+  • Swell Direction: SE (126°)
+
+**Tue, Dec 15:**
+  • Max Wave Height: 1.1m (3.7ft) (Slight)
+  • Wave Direction: SE (127°)
+  • Max Wave Period: 8.6s
+  • Swell Height: 0.7m (2.3ft)
+  • Swell Direction: ESE (114°)
 
 ---
 
@@ -116,25 +117,35 @@ get_marine_conditions({
 ⚪ marks a report with no wave-height data. Markers describe the sea state at the point, not a hazard forecast — consult official marine warnings.
 
 ## 🌊 Observed Water Levels, Tides and Buoys
-*Observed and preliminary data from NOAA CO-OPS and NDBC — not for navigation.*
+*Observed and preliminary data from NOAA CO-OPS, NOAA NDBC and Australian wave buoys (IMOS/AODN) — not for navigation.*
 
-No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km. Observed water levels and buoys are US-centred (NOAA CO-OPS, NDBC).
+No NOAA tide or water-level station lies within 25 km of this point, and no reporting NDBC buoy within 50 km.
+
+### Wave buoy (Australia)
+- **Station:** Sydney, 9.8 km (6.1 mi) NE of this point
+- **Operator:** Manly Hydraulics Laboratory -NSW Department of Planning, Industry and Environment
+- **Observed:** Dec 13, 2026, 5:00 AM GMT+11 (2.8 hours ago)
+- **Waves:** height 1.1m (3.6ft), peak period 12.1s, from SSE (168°)
+
+*One buoy's reading, not quality controlled. It may sit in different water from this point, for example inside a bay or across a headland.*
+
+*Source: Data was sourced from Australia's Integrated Marine Observing System (IMOS) - IMOS is enabled by the National Collaborative Research Infrastructure strategy (NCRIS). AODN, CC BY 4.0.*
 
 ## 🌊 Modelled Tide and Sea Temperature
 *Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*
 
-**Sea surface temperature (modelled):** 70.2°F (21.2°C)
+**Sea surface temperature (modelled):** 73.0°F (22.8°C)
 
 ### Modelled high and low tide
 Hour windows over the next 48 hours. On open coasts the official high or low can fall up to about two hours outside its window. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.
-- Low: Fri Dec 4, between 11:00 AM and 12:00 PM GMT+11, -0.16 m (-0.5 ft)
-- High: Fri Dec 4, between 5:00 PM and 6:00 PM GMT+11, +0.54 m (+1.8 ft)
-- Low: Fri Dec 4, between 11:00 PM and 12:00 AM GMT+11, -0.31 m (-1.0 ft)
-- High: Sat Dec 5, between 6:00 AM and 7:00 AM GMT+11, +0.81 m (+2.7 ft)
-- Low: Sat Dec 5, between 12:00 PM and 2:00 PM GMT+11, -0.24 m (-0.8 ft)
-- High: Sat Dec 5, between 6:00 PM and 7:00 PM GMT+11, +0.44 m (+1.4 ft)
-- Low: Sun Dec 6, between 12:00 AM and 1:00 AM GMT+11, -0.36 m (-1.2 ft)
-- High: Sun Dec 6, between 7:00 AM and 8:00 AM GMT+11, +0.82 m (+2.7 ft)
+- High: Sun Dec 13, between 11:00 AM and 12:00 PM GMT+11, +0.93 m (+3.1 ft)
+- Low: Sun Dec 13, between 6:00 PM and 7:00 PM GMT+11, -0.25 m (-0.8 ft)
+- High: Mon Dec 14, between 12:00 AM and 1:00 AM GMT+11, +0.47 m (+1.5 ft)
+- Low: Mon Dec 14, between 5:00 AM and 6:00 AM GMT+11, -0.01 m (0.0 ft)
+- High: Mon Dec 14, between 12:00 PM and 1:00 PM GMT+11, +0.90 m (+3.0 ft)
+- Low: Mon Dec 14, between 7:00 PM and 8:00 PM GMT+11, -0.25 m (-0.8 ft)
+- High: Tue Dec 15, between 1:00 AM and 2:00 AM GMT+11, +0.46 m (+1.5 ft)
+- Low: Tue Dec 15, between 6:00 AM and 7:00 AM GMT+11, -0.01 m (0.0 ft)
 *In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*
 ````
 
@@ -169,13 +180,13 @@ get_lightning_activity({
 
 **Location:** -33.8688, 151.2093
 **Search Radius:** 250 km
-**Time Window:** 60 minutes (2026-12-03T21:26:26.298Z to 2026-12-03T22:26:26.298Z)
+**Time Window:** 60 minutes (2026-12-12T19:47:51.465Z to 2026-12-12T20:47:51.465Z)
 
 ## 🟢 Safety Status: SAFE (LIMITED DATA)
 
 No lightning strikes observed during the limited monitoring period. This does NOT confirm the absence of lightning activity.
 
-⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 1.1 of the requested 60 minutes (since 2026-12-03T22:25:21.128Z). An absence of strikes in this report does not confirm an absence of lightning. Re-check in a few minutes or consult official weather services before making safety decisions.
+⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 1.1 of the requested 60 minutes (since 2026-12-12T20:46:46.300Z). An absence of strikes in this report does not confirm an absence of lightning. Re-check in a few minutes or consult official weather services before making safety decisions.
 
 *Why: lightning is monitored via a live feed that only begins buffering strikes once an area is first queried, so a location’s first lookup starts near zero coverage and builds over the following minutes. Saved locations are pre-warmed at startup. Historical strikes cannot be backfilled.*
 
@@ -197,7 +208,7 @@ No lightning strikes detected in the search area during the time window.
 ⚠️ **DISCLAIMER:** Lightning data from Blitzortung.org community network. Data may have 5-15 minute delay. For life-safety decisions, consult official weather services and local emergency management. When thunder roars, go indoors!
 
 ---
-*Generated: 2026-12-03T22:26:26.298Z*
+*Generated: 2026-12-12T20:47:51.465Z*
 *Data source: Blitzortung.org*
 ````
 
@@ -206,8 +217,8 @@ No lightning strikes detected in the search area during the time window.
 
 ---
 
-**Features shown:** `get_marine_conditions` with `forecast_days` (waves, swell, period, currents, safety assessment, modelled tide windows and sea surface temperature) · `get_lightning_activity` real-time strike detection with `radius`/`timeWindow` and a 4-level safety assessment · metric units for an Australian location.
+**Features shown:** `get_marine_conditions` with `forecast_days` (waves, swell, period, currents, safety assessment, a measured reading from the nearest Australian wave buoy, modelled tide windows and sea surface temperature) · `get_lightning_activity` real-time strike detection with `radius`/`timeWindow` and a 4-level safety assessment · metric units for an Australian location.
 
 <!-- capture-stamp -->
-*Captured 2026-12-03 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-12 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

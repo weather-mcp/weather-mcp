@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.78.0] - 2026-12-12
+
+For a place on the Australian coast, `get_marine_conditions` gave modelled waves alone, although Australian agencies publish live readings from their wave buoys. It now also shows what the nearest reporting buoy measured, with the buoy's name, its distance and the age of the reading, and no key.
+
+### Added
+
+- **Measured waves from Australian buoys in `get_marine_conditions`, with no key.** For a place in Australia the tool gave only modelled waves. When a wave buoy within 50 km has a recent reading, the answer now also has a `### Wave buoy (Australia)` part with what that buoy measured, for example `- **Waves:** height 1.1m (3.6ft), peak period 12.1s, from SSE (168°)`. It gives the buoy's name, distance, operator and the age of the reading. A reading over 3 hours old is marked stale, and one over 6 hours old is not shown. It is one buoy's reading, not quality controlled, and the buoy may sit in different water from your point. The data comes from the Australian Ocean Data Network and the Integrated Marine Observing System (IMOS), and Bureau of Meteorology buoys are left out. Many buoys go silent for days, so many places have none to show: on 2026-12-12, 21 of about 78 had reported in the last 6 hours, and Melbourne and Perth had no reading. The part is then left out, which says nothing about the sea. If the feed cannot be reached, the part says so in one line. The first answer near Australia can take a few seconds longer, and waits at most 30 seconds for the buoys. The modelled waves do not change, and `get_weather_summary` does not include the part.
+
 ## [1.77.0] - 2026-12-12
 
 For a place in Germany, `get_river_conditions` answered with a computer model alone, although the national waterways administration publishes live gauge readings. It now also shows what nearby gauges on the federal waterways measured, with the age of every reading and no key.
@@ -4037,7 +4045,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.77.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.78.0...HEAD
+[1.78.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.77.0...v1.78.0
 [1.77.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.76.0...v1.77.0
 [1.76.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.1...v1.76.0
 [1.75.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.0...v1.75.1

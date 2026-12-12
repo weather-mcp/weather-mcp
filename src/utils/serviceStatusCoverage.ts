@@ -82,6 +82,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('NOAA Space Weather Prediction Center', ['swpc.ts'], ['services.swpc.noaa.gov']),
   entry('Copernicus EFFIS', ['effis.ts'], ['maps.effis.emergency.copernicus.eu']),
   entry('WSV PEGELONLINE', ['pegelonline.ts'], ['www.pegelonline.wsv.de']),
+  entry('IMOS/AODN wave buoys', ['imos.ts'], ['geoserver-123.aodn.org.au']),
 ]);
 
 // Semicolons, not commas: several provider labels contain commas.

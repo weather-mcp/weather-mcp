@@ -1133,8 +1133,8 @@ product and error class (no office, no coordinate).
 
 ### Marine Observed Water Section
 
-`get_marine_conditions` ends with observed tides, water levels, water temperature and buoys from NOAA CO-OPS and NDBC
-(see [`get_marine_conditions`](TOOLS.md#9-get_marine_conditions)). The section is extra to the
+`get_marine_conditions` ends with observed tides, water levels, water temperature and buoys from NOAA CO-OPS and NDBC,
+and near some Australian coasts with a wave buoy reading from IMOS/AODN (see [`get_marine_conditions`](TOOLS.md#9-get_marine_conditions)). The section is extra to the
 marine report, so it **never fails the tool**. It is not silent, though: where it has no station
 in range it prints a coverage line, and that line is a claim. So each part **states its own
 failure**:
@@ -1143,6 +1143,7 @@ failure**:
 - `The current water level could not be retrieved.`
 - `The water temperature could not be retrieved.`
 - `Buoy observations could not be retrieved.`
+- `Australian wave buoy readings could not be retrieved.`
 
 A part fails when its request times out, cannot connect, answers with an error status, a redirect
 or an oversize body, or answers with a body that cannot be read. A CO-OPS **403** is its throttle,
@@ -1156,7 +1157,7 @@ or more than 2,000 readings. It never fails the tool. It makes one request, and 
 is tried.
 
 **The coverage line needs station lists that were read in full.** The coverage line appears only
-when all four parts read their full station lists or buoy file and find no eligible station in
+when all four NOAA parts read their full station lists or buoy file and find no eligible station in
 range. A list that failed, was cut off at its size limit, or skipped a station row it could not read
 (a row that is not an object, or has no id or no usable position), makes that part a failure line, even when the retained
 part of the list had a station in range: that station may not be the nearest. Such a list is not
@@ -1177,9 +1178,30 @@ omitted only when that refusal leaves every other part with no block to display,
 coverage line would be false.
 
 There is **no retry**: each lookup is one request, so a slow or dead upstream adds no repeated
-latency. A failed request is not cached. Each failed part logs one stderr warning that names the
+latency. A failed request is not cached. Each failed NOAA part logs one stderr warning that names the
 part only (no coordinate, no station id), and the CO-OPS or NDBC client may log its own line with
 the HTTP status and error code.
+
+**The Australian wave buoy part** fails when:
+
+- its request cannot connect, is rate limited, answers with an error status or a redirect, or takes
+  longer than 30 seconds (or `API_TIMEOUT_MS`, if that is shorter);
+- the answer is larger than 1 MiB, is not a list of readings, states a count that differs from its
+  list, or holds more than 2,000 readings;
+- no reading in the national list has a usable wave height.
+
+The server asks for the buoys only for a point between 8° and 48° S and between 108° and 160° E. A
+failure there prints the line even when no buoy is near. This part has no say in the coverage line,
+which speaks for NOAA only, so the failure line can stand below the coverage line.
+
+**No Australian buoy in range prints nothing.** The part is left out when no buoy within 50 km has a
+newest reading with a usable wave height from the last 6 hours. This is common, because many
+buoys go silent for days. It says nothing about the sea. `stale, older than 3 hours` beside a reading
+is not a failure either: the feed refreshes hourly and can run that late.
+
+Each failed buoy request is logged once to stderr as `IMOS wave buoy request failed`, with the status
+and error code and no coordinate, buoy name or operator. The section adds no second warning. The
+failure is not cached, so the next call asks again.
 
 **An Open-Meteo failure still fails the tool.** When the marine model cannot be reached, the tool
 returns its error as before, and no observed section is shown: the section is never a fallback for
