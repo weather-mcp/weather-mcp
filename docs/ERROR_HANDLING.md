@@ -891,7 +891,9 @@ It means the service answered with more data than this server accepts. It is not
 and it is not retried, because the same request would get the same answer. On a safety path
 (`get_alerts`, `get_wildfire_info`) it is an error, never an empty "no alerts" or "no fires" answer.
 The optional sections that use these services (climate records, the observed station record, pollen, FIRMS feed freshness) leave
-themselves out, exactly as they do on any other failure.
+themselves out, exactly as they do on any other failure. The EFFIS fire danger section has its own
+limit and treats an oversize answer as a failed day
+(see [EFFIS Fire Danger Section Failures](#effis-fire-danger-section-failures)).
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
 `returned status <N>` message and is not retried.
@@ -1379,6 +1381,28 @@ a server failure**: the rest of the report is complete, and there is nothing to 
   **still listed**, after every located fire, and the safety assessment names it and says not to
   read the section as an all-clear. It selects no danger tier. Each such fire is recorded once to
   the **stderr log** as a data-quality warning carrying the incident name only.
+
+### EFFIS Fire Danger Section Failures
+
+`get_wildfire_info`'s `## Fire Danger Forecast (EFFIS)` section (Copernicus EFFIS, below a satellite
+answer) is garnish. It never fails the call and never makes it an error result, and no EFFIS request
+is retried. The section makes one request for each of its three days, each with a limit of 5 seconds
+or less.
+
+- **Some days fail.** When at least one day has a value, every other day reads `not available`.
+- **No day has a value, and a request failed or came back empty.** **The section is omitted
+  silently.** The satellite answer is unaffected, and nothing in the result says so.
+- **EFFIS publishes no value for the grid cell on all three days.** This is not a failure. The section
+  reads `EFFIS publishes no fire danger value for this grid cell for today or the next two days. That
+  is not a low-danger rating.`
+- **The satellite answer itself failed.** The error block stands alone, with `isError: true`. The
+  section is not shown under it, because a low class there could read as an all-clear.
+
+The section's absence says nothing about the fire danger. Each failed request is logged once to
+stderr as `EFFIS request failed`, with the status and error code only. A section left out for a
+reason the client did not log is logged once as `EFFIS fire danger section omitted`. Neither line
+carries a coordinate or a date. A failed or empty answer is not cached, so the next call asks again.
+See [get_wildfire_info](TOOLS.md#13-get_wildfire_info).
 
 ### River Gauge (NWPS) Errors
 
