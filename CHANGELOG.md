@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.78.0] - 2026-12-12
+
 For a place on the Australian coast, `get_marine_conditions` gave modelled waves alone, although Australian agencies publish live readings from their wave buoys. It now also shows what the nearest reporting buoy measured, with the buoy's name, its distance and the age of the reading, and no key.
 
 ### Added
@@ -4043,7 +4045,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.77.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.78.0...HEAD
+[1.78.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.77.0...v1.78.0
 [1.77.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.76.0...v1.77.0
 [1.76.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.1...v1.76.0
 [1.75.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.75.0...v1.75.1
