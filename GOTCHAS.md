@@ -9430,6 +9430,8 @@ re-times minutes later stayed under 15.2 s: the tail is real but rare, so one pr
 **Verify:** the cold read in a fresh process at a point nobody has queried that session; zero cap-length failures.
 
 **Evidence:** 2026-12-05, ea-typical-range-failure T4 HALT; rev 2 raised the cap to 30 s (Dan's call).
+2026-12-12, pacific-marine-observations T5: a 10 s cap was set from probes of 3.3 to 8.8 s; live, 4 of 25 requests took over 10 s
+to the first byte and 2 of 7 cold servers printed the failure line on a working feed. The cap is now 30 s.
 
 **Status:** active. Lint candidate: no.
 
@@ -10011,6 +10013,27 @@ unit test passed, because the fixture notices were faults.
 **Evidence:** 2026-12-12, germany-river-gauges T6 live read; `488a0166`.
 
 **Status:** active. Related: [G11], [G203]. Not lintable.
+
+---
+
+## G246 — Two time columns in one feed can disagree by a fixed offset, and the one that looks like metadata may be the wrong one
+
+**Trigger:** reading an observation time from a feed that publishes more than one time field, or any time labelled `Z`
+whose writer you have not checked.
+
+**Rule:** compare the column you will read with a second publisher of the same readings over many rows, and look for the
+shift with the smallest error. Then never read the other column, and keep it in the fixture so a test fails if it is read.
+
+**Why:** the AODN wave buoy layer carries `TIME` and `time_end`, both stamped `Z`. `time_end` is exactly 11 hours behind at
+all 78 sites. Read the wrong way round, a 12-hour-old wave height would look like a fresh one. One agreeing pair proves
+nothing, because wave heights change slowly: the offset showed only as a minimum over about 320 readings per buoy.
+
+**Verify:** `grep -n "time_end" src/utils/imosBuoys.ts` finds only the comment that says it is never read.
+
+**Evidence:** 2026-12-12, pacific-marine-observations design probe: 7 Queensland buoys against the state's own CSV match at
+0 h (mean error 0.005 m; 0.02 m or more at 1 h); `009f166b`.
+
+**Status:** active. Related: [G72], [G162]. Not lintable.
 
 ---
 
