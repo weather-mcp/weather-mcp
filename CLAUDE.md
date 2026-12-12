@@ -119,6 +119,7 @@ src/
 │   │                        #   selection) and the `water_temperature` `date=latest` product (own 2,000-row cap, no datum);
 │   │                        #   requests name a station id, never a coordinate; no retry; 403 is a throttle
 │   ├── ndbc.ts              # NOAA NDBC — the national latest_obs.txt buoy file, fetched whole; no retry
+│   ├── imos.ts              # IMOS / AODN wave buoys (GeoServer WFS) — the national last-7-hours wave rows in one JSON request (`geom` named, no coordinate sent); garnish: no retry, fixed messages, logs { service, status, code } (+ `securityEvent` over the row cap); parsed rows cached under one clockless key on `ttl.imosWaveBuoys`, parse before the cache write, failures never; keyless
 │   ├── cpc.ts               # NOAA Climate Prediction Center — the ENSO diagnostic discussion page, raw HTML cached whole (parsed by utils/ensoStatus.ts); never retried; garnish
 │   ├── cpcOutlook.ts        # NOAA CPC 6-10 and 8-14 day outlooks — ArcGIS point query per window and variable on mapservices.weather.noaa.gov (request shape and parse in utils/cpcOutlook.ts); the four parsed layers of a 2 dp point cached as one entry, only when all four parse; a parse failure warns once inside the shared pull; never retried; garnish
 │   ├── usdm.ts              # US Drought Monitor county statistics (cumulative, 35-day window, FIPS only) and the Census geographies county lookup (coordinate at 4 dp); garnish: no retry, fixed messages, logs { service, status, code }; parsed rows and the not-covered null cached
