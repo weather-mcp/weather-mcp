@@ -1185,7 +1185,7 @@ the HTTP status and error code.
 **The Australian wave buoy part** fails when:
 
 - its request cannot connect, is rate limited, answers with an error status or a redirect, or takes
-  longer than 20 seconds (or `API_TIMEOUT_MS`, if that is shorter);
+  longer than 30 seconds (or `API_TIMEOUT_MS`, if that is shorter);
 - the answer is larger than 1 MiB, is not a list of readings, states a count that differs from its
   list, or holds more than 2,000 readings;
 - no reading in the national list has a usable wave height.

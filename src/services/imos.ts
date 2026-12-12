@@ -46,9 +46,10 @@ const IMOS_PATH = '/geoserver/aodn/ows';
 /**
  * Per-request cap, applied as the smaller of this and the client timeout. The server usually answers
  * in 3 to 4 s but at times takes over 10 s to its first byte (4 of 25 requests on 2026-12-12, the
- * longest complete answer 12.5 s), so a 10 s cap stated failures on a working feed.
+ * longest complete answer 12.5 s), so a 10 s cap stated failures on a working feed. It equals the
+ * default client timeout, so it binds only when an operator raised that one (G224).
  */
-export const IMOS_REQUEST_TIMEOUT_MS = 20_000;
+export const IMOS_REQUEST_TIMEOUT_MS = 30_000;
 
 export interface ImosServiceConfig {
   timeout?: number;
