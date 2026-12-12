@@ -48,6 +48,8 @@ import {
   readingAgeMinutes,
   selectNearestStations
 } from '../utils/ecccGauges.js';
+import type { PegelonlineService } from '../services/pegelonline.js';
+import { buildGermanGaugeSection } from './germanGaugeSection.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { RateLimitError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger } from '../utils/logger.js';
@@ -301,6 +303,14 @@ type RenderOutcome = { text: string; failed: boolean };
  * behaves exactly as it did before this arm existed. A
  * forced `noaa` never reaches this arm, so a Toronto request forced to NWPS
  * keeps its disclosure and never answers from ECCC (no cross-fallback).
+ *
+ * **The German gauge section is a supplement, not a route.** On `auto` only, when
+ * the model answers, `buildGermanGaugeSection` runs beside the model request and
+ * its text goes below the complete model answer; a forced `openmeteo` asked for
+ * the model alone. It tests the Germany box before it asks for gauges, so a point
+ * elsewhere costs nothing, and the gauges before the country, so a German point
+ * with no federal waterway near costs no lookup. It never rejects: a failed model
+ * still fails the call, and a failed section leaves the model answer unchanged.
  */
 export async function handleGetRiverConditions(
   args: unknown,
@@ -310,7 +320,8 @@ export async function handleGetRiverConditions(
   openMeteoService?: OpenMeteoService,
   nominatimService?: NominatimService,
   eaService?: EnvironmentAgencyService,
-  ecccService?: EcccHydrometricService
+  ecccService?: EcccHydrometricService,
+  pegelService?: PegelonlineService
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
   // An unknown `source` is refused first, before the location lookup and before
   // any request.
@@ -400,7 +411,26 @@ export async function handleGetRiverConditions(
   } else if (route === 'eccc') {
     output = await formatECCCRiverConditions(ecccService, latitude, longitude, args, detail);
   } else {
+    // `requestedSource`, not `route`: a forced `openmeteo` reaches this branch too.
+    let germanGauges: Promise<string> | undefined;
+    if (requestedSource === 'auto' && openMeteoService && pegelService) {
+      // The renderer's own checks, in its order, so a call it is about to refuse
+      // starts no gauge request and throws the same error.
+      const forecastDays = (args as RiverConditionsArgs)?.forecast_days;
+      if (forecastDays !== undefined) {
+        validatePositiveInteger(forecastDays, 'forecast_days', 1, 210);
+      }
+      const prefs = resolveUnitPreferences(args as UnitArgs);
+      // Never rejects, so it may be left unawaited when the model rejects below.
+      germanGauges = buildGermanGaugeSection(
+        pegelService, nominatimService, latitude, longitude, resolved.country_code, prefs, detail
+      );
+    }
     output = await formatOpenMeteoRiverConditions(openMeteoService, latitude, longitude, args, detail);
+    const section = await germanGauges;
+    if (section) {
+      output += `\n${section}\n`;
+    }
   }
 
   return prependLocationLine({
