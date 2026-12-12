@@ -439,6 +439,10 @@ export const CacheConfig = {
     // Australian wave buoys (IMOS/AODN): the national last-7-hours rows under one key. The feed refreshes
     // hourly. Age and selection are computed at read time; a failure is never written.
     imosWaveBuoys: 15 * MINUTE,
+    // NEA Singapore readings: each parsed national file under its own key. WBGT is published every 15 minutes,
+    // rain every 5 and air temperature and humidity about every minute. Age and selection are computed at
+    // read time; a failure is never written.
+    singaporeReadings: 5 * MINUTE,
   },
 } as const;
 
