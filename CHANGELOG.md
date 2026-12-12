@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+For a place on the Australian coast, `get_marine_conditions` gave modelled waves alone, although Australian agencies publish live readings from their wave buoys. It now also shows what the nearest reporting buoy measured, with the buoy's name, its distance and the age of the reading, and no key.
+
 ### Added
 
 - **Measured waves from Australian buoys in `get_marine_conditions`, with no key.** For a place in Australia the tool gave only modelled waves. When a wave buoy within 50 km has a recent reading, the answer now also has a `### Wave buoy (Australia)` part with what that buoy measured, for example `- **Waves:** height 1.1m (3.6ft), peak period 12.1s, from SSE (168°)`. It gives the buoy's name, distance, operator and the age of the reading. A reading over 3 hours old is marked stale, and one over 6 hours old is not shown. It is one buoy's reading, not quality controlled, and the buoy may sit in different water from your point. The data comes from the Australian Ocean Data Network and the Integrated Marine Observing System (IMOS), and Bureau of Meteorology buoys are left out. Many buoys go silent for days, so many places have none to show: on 2026-12-12, 21 of about 78 had reported in the last 6 hours, and Melbourne and Perth had no reading. The part is then left out, which says nothing about the sea. If the feed cannot be reached, the part says so in one line. The first answer near Australia can take a few seconds longer, and waits at most 30 seconds for the buoys. The modelled waves do not change, and `get_weather_summary` does not include the part.
