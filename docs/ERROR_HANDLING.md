@@ -239,6 +239,32 @@ response is unaffected, and when the observation itself fails, the error is the
 same as before. The section's absence is not a statement that there is no snow.
 See [Mountain snowpack section](TOOLS.md#mountain-snowpack-section).
 
+The `## Measured in Singapore (NEA)` section on `get_current_conditions` comes
+from four national files on data.gov.sg: heat stress (WBGT), rain, air
+temperature and relative humidity. If one file fails, its line is left out with
+no message and the other lines still show. A file fails when its request fails,
+takes longer than 5 seconds, or returns an answer that is too large or not
+usable. The whole section is left out with no message when all four files fail,
+when the country lookup fails, or when the section is not ready within 6
+seconds. It runs beside the main report, so the 6 seconds are a limit on the
+section, not time added to every call. None of these is an error result, and the
+main report is unaffected. A line is also absent, with no failure, when no
+station within 10 km has a value or the newest reading is more than 60 minutes
+old. A missing line or section says nothing about the heat or the rain. When the
+main report itself fails, the error is the same as before and no readings are
+shown.
+
+There is no retry, and that includes a rate limit (HTTP 429). Without a key,
+data.gov.sg allows 6 requests in 10 seconds, and a first call makes four. Two
+servers that start together can therefore pass the limit, and some lines are
+then missing. Wait a few seconds and ask again. A good file is cached for 5
+minutes; a failed one is not cached, so the next call requests it again. Each
+failed file is logged once to stderr as `NEA Singapore request failed`, with the
+product, the status and the error code. A failed country lookup logs its own
+warning. An expired wait is one info line, `Singapore readings section omitted:
+wait expired`. The NEA lines carry no coordinate and no station name. See
+[Singapore readings section](TOOLS.md#singapore-readings-section).
+
 A field in a NOAA station observation that cannot be read is left out, with no
 message, the same as a field the station did not send. That is a value of the
 wrong type, or a measurement with no unit: the server does not guess a unit,
@@ -895,7 +921,8 @@ themselves out, exactly as they do on any other failure. The EFFIS fire danger s
 limit and treats an oversize answer as a failed day
 (see [EFFIS Fire Danger Section Failures](#effis-fire-danger-section-failures)). The German river gauge
 section also has its own limit and is left out on an oversize answer
-(see [German River Gauge Section Failures](#german-river-gauge-section-failures)).
+(see [German River Gauge Section Failures](#german-river-gauge-section-failures)). Each NEA Singapore
+file has a limit too, and an oversize file drops only its own line of the Singapore readings section.
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
 `returned status <N>` message and is not retried.

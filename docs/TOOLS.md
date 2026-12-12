@@ -54,6 +54,7 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 Also in this document:
 - [US Drought Monitor line](#us-drought-monitor-line)
 - [Mountain snowpack section](#mountain-snowpack-section)
+- [Singapore readings section](#singapore-readings-section)
 - [Life-threatening alert banner](#life-threatening-alert-banner)
 - [Tool titles and approval hints](#tool-titles-and-approval-hints)
 - [Finding Coordinates](#finding-coordinates)
@@ -411,8 +412,10 @@ A rate limit, a 5xx or a network failure at NOAA is not a fallback: you see the 
 **`source="metar"` — real station observations worldwide.** A METAR is the
 routine observation an airport issues, usually near :53 past the hour, with
 off-cycle `SPECI` reports when conditions change sharply. It is a genuine
-instrument reading rather than a model estimate, and it is the only way this
-tool returns an observation outside the US. Sourced from NOAA's Aviation
+instrument reading rather than a model estimate. Outside the US it is the only
+source whose main report is an observation. (In Singapore, a separate
+[section of NEA readings](#singapore-readings-section) also follows the default
+report.) Sourced from NOAA's Aviation
 Weather Center (keyless), it works globally — including inside the US, where
 it is a useful second opinion carrying flight category and the raw METAR text.
 
@@ -451,6 +454,13 @@ SNOTEL site in the western US or Alaska, the answer ends with a
 equivalent, its percent of median, snow depth and the median peak. There is no
 parameter, and the section is the **site's** measurement, not the point's. See
 [Mountain snowpack section](#mountain-snowpack-section).
+
+**Measured readings in Singapore (automatic, on the Open-Meteo and METAR
+sources).** In Singapore the answer ends with a `## Measured in Singapore (NEA)`
+section: heat stress (WBGT) with NEA's own level, rain, temperature and humidity,
+each from the nearest station within 10 km that has a value, with its distance and
+age. There is no parameter, and the main report does not change. See
+[Singapore readings section](#singapore-readings-section).
 
 **Example:**
 ```
@@ -499,6 +509,8 @@ What's the weather right now in Tokyo?
 - Thermal-stress context in extreme conditions (automatic, see below)
 - The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site
   (automatic; for example a US mountain point queried with `source="openmeteo"`)
+- The [Singapore readings section](#singapore-readings-section) in Singapore
+  (automatic)
 - **No** life-threatening alert banner at an international point. It is gated on the location being one NWS serves, not on the source or the data path — so a point in an NWS-served territory, whose weather still renders through Open-Meteo, is eligible for it
 - All timestamps in the location's local timezone, with the zone abbreviation (`GMT+1` where the time-zone data has no short name)
 
@@ -540,7 +552,9 @@ full-sun outdoor estimate that can overestimate in shade, overcast, or strong
 wind. The exertion bands follow the widely used flag-condition categories and
 are likewise a project heuristic, since acclimatization genuinely shifts them.
 Both numbers are **computed by this server**, not observed or agency-published,
-and the heat line carries that caveat inline.
+and the heat line carries that caveat inline. In Singapore, the
+[NEA section](#singapore-readings-section) below the report can also show a WBGT
+that NEA measured; it is a separate reading and does not change this line.
 
 **Night and overcast.** When the source reports that the full-sun assumption did
 not hold at observation time, the heat line's caveat says so and says the actual
@@ -605,6 +619,7 @@ absence of a bonus line needs no announcement.
   answer then carries a `## Fire Weather` section holding only that line
 - The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site,
   also on the no-station answer
+- The [Singapore readings section](#singapore-readings-section) in Singapore
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 
 Any field the station did not report is omitted. The alert banner, by contrast, **is** available here:
@@ -2157,6 +2172,73 @@ Median peak 17.4 in around Apr 26.
 - **Not in `get_weather_summary`.** The summary's current-conditions section does
   not include it.
 
+## Singapore readings section
+
+In Singapore, `get_current_conditions` ends with measurements from the
+instruments of the National Environment Agency (NEA), published on
+[data.gov.sg](https://data.gov.sg/). The section needs no parameter and no key.
+It follows the default Open-Meteo report and the `source="metar"` report. For
+example:
+
+```
+## Measured in Singapore (NEA)
+
+- **Heat stress (WBGT):** 78.3°F (25.7°C), NEA level: Low. 15-minute average at Upper Pickering Street, 0.3 mi (0.5 km) away, stamped 6:45 AM (20 minutes ago)
+- **Rain:** 0.00 in (0.0 mm). 5-minute total at S234, 0.3 mi (0.5 km) away, stamped 6:55 AM (10 minutes ago)
+- **Temperature:** 79.5°F (26.4°C). At Scotts Road, 1.7 mi (2.8 km) away, 6:58 AM (7 minutes ago)
+- **Humidity:** 100%. At Scotts Road, 1.7 mi (2.8 km) away, 6:58 AM (7 minutes ago)
+
+*Readings from NEA's own instruments, separate from the main report above. Each line is one station's reading, and NEA may correct it later. NEA measured the WBGT in this section. If the main report also shows an estimated WBGT, it assumes full sun and can differ substantially when the sun is down, low or behind cloud.*
+
+*Contains information from the National Environment Agency's WBGT, rainfall, air temperature and relative humidity readings, accessed on 2026-12-13 from data.gov.sg, which is made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence).*
+```
+
+- **Four readings.** Heat stress as wet-bulb globe temperature (WBGT, a
+  15-minute average), rain (a 5-minute total), air temperature and relative
+  humidity. Wind is not included.
+- **One station per line.** Each line uses the nearest station that has a value
+  for that reading, within a fixed 10 km of the point. The four lines can
+  therefore name different stations. Each gives the station's distance, its time
+  and its age. Some stations have only an id for a name, such as `S234`. Nothing
+  is interpolated to the point.
+- **Rain is what one gauge caught in 5 minutes.** `0.0 mm` does not mean that it
+  is dry at your point, or that it was dry earlier.
+- **Heat-stress level.** The word after `NEA level:` is NEA's own (`Low`,
+  `Moderate` or `High`). The server adds no level of its own. If NEA gives any
+  other word, the line shows the value with no level. The section gives no heat
+  advice.
+- **Two WBGT values can appear.** The 🥵 line in the main report is this server's
+  estimate, and the section does not change it. The estimate assumes full sun;
+  NEA's value is measured. They can differ a lot when the sun is down, low or
+  behind cloud. On one answer for Changi before sunrise, the estimate was 32°C
+  and NEA's reading was 26.1°C.
+- **Age.** A reading more than 60 minutes old is not shown. The server keeps each
+  downloaded file for 5 minutes, and works out the age again on every call.
+- **Units.** Temperature and WBGT follow the temperature unit, with the other
+  unit in brackets. Distance does the same. Rain follows the precipitation unit;
+  inches carry the millimetres beside them. Times are Singapore time, in the
+  12-hour or 24-hour format you use.
+- **What is sent.** The server downloads up to four national files, which are the
+  same for every point, and picks the stations locally. No coordinate goes to
+  data.gov.sg. A point outside a box drawn around Singapore makes no request. The
+  box also holds parts of Johor and the Riau Islands, so the section appears only
+  when the place's country is Singapore. A place saved or found by name normally
+  carries its country. For raw coordinates, the server looks the country up with
+  Nominatim, and only when a station in range has a reading to show.
+- **When it is absent.** One missing line means that its file failed, or that no
+  station in range had a current value. The section is left out with no message
+  when no line is left, when the country lookup fails, or when the section is not
+  ready within 6 seconds. There is no retry. A missing line or section says
+  nothing about the heat or the rain. When the main report itself fails, the
+  error answer carries no section. See
+  [Error handling](ERROR_HANDLING.md).
+- **Not in `get_weather_summary`.** The summary's current-conditions section does
+  not include it.
+- **Licence.** The data is published under the
+  [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).
+  The last line of the section is the licence notice. It names only the readings
+  shown and gives the date they were accessed.
+
 ## Life-threatening alert banner
 
 When the National Weather Service has a life-threatening alert active for the
@@ -2347,7 +2429,7 @@ Weather output defaults to **imperial** units and can be switched to **metric** 
 "Wind in knots for the marina"                → wind_speed_unit: "kn"
 ```
 
-**Note:** Fire-weather heights/transport wind, NWPS river gauge stage, and the marine tool's wave output use their domain-standard units and are not affected by this setting. `get_aviation_weather` output is always in aviation units (knots, statute miles, feet, nautical miles, UTC) and ignores every unit setting. The Environment Agency river level in Great Britain and the ECCC station level in Canada **are** affected: both are published in metres and follow the distance preference (metres under `km`, feet under `mi`). The measured German gauges are affected too: the level and the height of gauge zero follow the distance preference, and the water temperature follows the temperature preference.
+**Note:** Fire-weather heights/transport wind, NWPS river gauge stage, and the marine tool's wave output use their domain-standard units and are not affected by this setting. `get_aviation_weather` output is always in aviation units (knots, statute miles, feet, nautical miles, UTC) and ignores every unit setting. The Environment Agency river level in Great Britain and the ECCC station level in Canada **are** affected: both are published in metres and follow the distance preference (metres under `km`, feet under `mi`). The measured German gauges are affected too: the level and the height of gauge zero follow the distance preference, and the water temperature follows the temperature preference. So are the [Singapore readings](#singapore-readings-section): they follow the temperature, precipitation, distance and time-format preferences, and temperatures and distances also show the other unit in brackets.
 
 ## Error Handling & Service Status
 
