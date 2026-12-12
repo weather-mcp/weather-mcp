@@ -20,6 +20,7 @@ vi.mock('axios', () => ({
 
 import { CpcService } from '../../src/services/cpc.js';
 import { NdbcService } from '../../src/services/ndbc.js';
+import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NhcService } from '../../src/services/nhc.js';
 import { SnotelService } from '../../src/services/snotel.js';
 import { SpcService } from '../../src/services/spc.js';
@@ -68,6 +69,13 @@ const SITES: Site[] = [
     make: () => new NdbcService(),
     call: s => (s as NdbcService).getLatestObservations(),
     body: () => text('ndbc-latest-obs.txt')
+  },
+  {
+    name: 'nea getWbgt',
+    message: 'NEA Singapore request timed out',
+    make: () => new NeaSingaporeService(),
+    call: s => (s as NeaSingaporeService).getWbgt(),
+    body: () => json('nea-singapore/wbgt.json')
   },
   {
     name: 'nhc getActiveStorms',
