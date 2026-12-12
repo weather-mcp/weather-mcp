@@ -505,9 +505,14 @@ export function formatWaterLevelLines(
 /**
  * Assemble the section from rendered part blocks. Empty `blocks` renders nothing unless
  * `coverage` is true (every part had a read index and found no station): then the coverage line.
+ * `intro` is replaced only when a part from another publisher rendered.
  */
-export function formatObservedSection(blocks: readonly string[], coverage = false): string {
+export function formatObservedSection(
+  blocks: readonly string[],
+  coverage = false,
+  intro = OBSERVED_SECTION_INTRO
+): string {
   if (blocks.length === 0 && !coverage) return '';
   const body = blocks.length > 0 ? blocks.join('\n\n') : OBSERVED_COVERAGE_LINE;
-  return [OBSERVED_SECTION_HEADING, OBSERVED_SECTION_INTRO, '', body].join('\n');
+  return [OBSERVED_SECTION_HEADING, intro, '', body].join('\n');
 }
