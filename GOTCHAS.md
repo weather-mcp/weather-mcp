@@ -10173,6 +10173,46 @@ also remove a good file: `gh release upload --clobber` deletes the old asset bef
 
 **Status:** active. Related: [G47].
 
+## G255 — On a host that many publishers share, the host name does not say whose empty list it is
+
+**Trigger:** adding a national CAP feed served from a shared bucket or alert hub (`cap-sources.s3.amazonaws.com`, any
+"alert hub" host), or any feed whose quiet answer is believed because a link in it names the right host.
+
+**Rule:** set `checkQuietLinkPath: true` and give `allowedPathPrefixes` the publisher's own folder, with its closing `/`.
+Do not turn the path check on for a feed with its own host: MetService's quiet channel links to its home page, so a path
+rule would turn its honest empty list into an error.
+
+**Why:** the quiet-envelope check compared the channel link's host only. Two publishers in one bucket pass each other's
+check, so an empty list of one, served at the other's address, would read "no active warnings nationwide".
+
+**Verify:** in `tests/unit/national-cap-sb-tc-feeds.test.ts`, drop `checkQuietLinkPath` from a row: both sibling-link rows
+go red.
+
+**Evidence:** 2026-12-12, international-cap-expansion plan review (codex-R1), `68351384` and `5ea4873c`.
+
+**Status:** active. Related: [G4], [G8].
+
+---
+
+## G256 — A publisher's drawn area can leave out places that its own warning names
+
+**Trigger:** adding an alert feed with inline polygons, and choosing between `polygonSource: 'inline'` and `'none'`.
+
+**Rule:** before you trust a polygon to exclude a point, read the feed's history and test the polygons against the towns
+that the warning texts name. If named towns fall outside, use `'none'` and list at country level.
+
+**Why:** a point outside a complete ring set gets a ✅. With a careless drawing, that is a false all-clear for a place the
+warning names.
+
+**Verify:** `get_alerts` at Providenciales while a warning is in force: it is listed at country level.
+
+**Evidence:** 2026-12-12 probe: Providenciales was inside 2 of 36 drawn Turks and Caicos areas, 34 of them named for the
+whole territory; 28 of 260 Solomon Islands documents left out a capital of a province that they name.
+
+**Status:** active. Feeds added before this one were not measured (roadmap idea row). Related: [G217], [G255].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

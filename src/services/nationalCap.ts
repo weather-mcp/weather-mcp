@@ -144,7 +144,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap) is set on `co`, `sa`, `nz`, `br`, `ar`, `th` and `id` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb` and `tc` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb` and `tc`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `sb` and `tc`. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -351,6 +351,53 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // Item pubDate runs about 7 hours earlier than the CAP `sent`. It is only the cache stamp; the
     // rendered times come from the document.
     strictIndexShape: true
+  },
+  sb: {
+    name: 'Solomon Islands',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/sb-met-en/rss.xml',
+    indexKind: 'rss',
+    // The drawn areas leave out places that the warnings name, so they cannot say that a warning does
+    // not cover a point. Of 260 documents that name a province, 28 leave at least one named provincial
+    // capital outside the area (history read 2026-12-12).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Solomon Islands Meteorological Service',
+    attribution: 'Solomon Islands Meteorological Service, via its public CAP feed (public domain)',
+    // The WMO Register of Alerting Authorities lists this exact index URL for the service. The bucket is
+    // shared by many publishers, so the path prefix is the publisher check: a prefix of `/` would accept
+    // another country's documents as this one's.
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/sb-met-en/'],
+    // Licence (RSS channel `copyright`): public domain; the attribution renders in every response.
+    // No age window: the index keeps about 10 days, and the lifecycle filter drops what has expired.
+    // No bound overrides: documents are 4-18 KB (over 100x under the 2 MB default). The publisher states
+    // no request rate, so there is no requestsPerMinute.
+    strictIndexShape: true,
+    // The bucket host alone does not show whose index this is, so a quiet channel's link must be in this
+    // publisher's own folder. Another publisher's empty index must never read as an all-clear here.
+    checkQuietLinkPath: true
+  },
+  tc: {
+    name: 'Turks and Caicos Islands',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/tc-gov-en/rss.xml',
+    indexKind: 'rss',
+    // As for `sb`: of 36 documents with a drawn area, 34 name the whole territory, but Providenciales,
+    // where most people live, is inside only 2 of the areas (history read 2026-12-12).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'TCI Emergency Alerts service',
+    attribution: 'TCI Emergency Alerts (Turks and Caicos Islands), via its public CAP feed (public domain)',
+    // Also listed in the WMO register with this exact index URL, in the same shared bucket, so the path
+    // prefix is again the publisher check.
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/tc-gov-en/'],
+    // Public domain, about 10 days of index, small documents (longest ring 67 points) and no stated
+    // request rate, so no window, bound or rate is set.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // This publisher's `senderName` is an individual forecaster and not an office, and the render prints
+    // the field.
+    omitSenderName: true
   }
 };
 
@@ -624,7 +671,9 @@ export class NationalCapService {
    * `indexMaxAgeDays` has no window, one with no `maxDocumentBytes` gets the parser's default, and
    * one without `strictIndexShape: true` is not strict, so IN/PH/MX parse exactly as before.
    * A strict feed also gets `quietLinkHosts`, the hosts its member-less RSS channel `link` may name
-   * (`allowedHosts` plus `quietIndexLinkHosts`); a feed that is not strict gets none.
+   * (`allowedHosts` plus `quietIndexLinkHosts`); a feed that is not strict gets none. With
+   * `checkQuietLinkPath` it also gets `quietLinkPathPrefixes`, its own `allowedPathPrefixes`. The key
+   * is absent for every other feed, so only the link's host is checked there.
    * Every feed asks for `reportUnquietEnvelope`, which changes no entry and only reports (`parseIndex`).
    * Synchronous: callers compute it after the index `await` and pass it straight to `parseCapIndex`.
    */
@@ -633,6 +682,7 @@ export class NationalCapService {
     maxBytes?: number;
     strict?: boolean;
     quietLinkHosts?: string[];
+    quietLinkPathPrefixes?: string[];
     reportUnquietEnvelope: true;
   } {
     const notBeforeMs = hasIndexWindow(feed)
@@ -646,6 +696,7 @@ export class NationalCapService {
       maxBytes: feed.maxDocumentBytes,
       strict: true,
       quietLinkHosts: [...feed.allowedHosts, ...(feed.quietIndexLinkHosts ?? [])],
+      ...(feed.checkQuietLinkPath === true ? { quietLinkPathPrefixes: feed.allowedPathPrefixes } : {}),
       reportUnquietEnvelope: true
     };
   }

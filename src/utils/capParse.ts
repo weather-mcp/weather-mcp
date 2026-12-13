@@ -1,7 +1,8 @@
 /**
  * Pure XML parsing utilities for the national CAP 1.2 alert feeds — SACHET
  * (India, NDMA), PAGASA (Philippines), BMKG (Indonesia), SMN-CONAGUA
- * (Mexico), IDEAM (Colombia), NCM (Saudi Arabia), MetService (New Zealand), INMET (Brazil), SMN (Argentina) and TMD (Thailand).
+ * (Mexico), IDEAM (Colombia), NCM (Saudi Arabia), MetService (New Zealand), INMET (Brazil), SMN (Argentina), TMD (Thailand),
+ * the Solomon Islands Meteorological Service and TCI Emergency Alerts (Turks and Caicos Islands).
  *
  * Zero I/O, zero logging: XML strings in, typed records (or a thrown, fixed,
  * sanitized message) out. The service layer owns fetching, caching, and
@@ -345,7 +346,9 @@ function isoDatePartRoundTrips(text: string): boolean {
  * A maintenance body that keeps the feed's title is therefore refused (G4).
  * `quietLinkHosts` is read only under `strict`; absent or empty, no RSS link
  * qualifies and every member-less RSS index throws. It is independent of the
- * age window. Without it, and without a window, the parse is unchanged (the
+ * age window. `quietLinkPathPrefixes` (opt-in, read only under `strict`) also requires that link to
+ * sit in one of the named folders, for a host that many publishers share; absent, only the host is
+ * checked. Without `strict`, and without a window, the parse is unchanged (the
  * loose path: no envelope walk, non-elements dropped). A windowed index that
  * is not strict has the any-one-field quiet rule instead: Atom `id`, `updated`
  * or `title` text (Mexico); RSS channel `title`, `link` or `description` text,
@@ -366,6 +369,7 @@ export function parseCapIndex(
     strict?: boolean;
     quietLinkHosts?: readonly string[];
     reportUnquietEnvelope?: boolean;
+    quietLinkPathPrefixes?: readonly string[];
   } = {}
 ): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number; unquietEnvelope?: true } {
   const parsed = parseXml(xml, options.maxBytes);
@@ -419,7 +423,9 @@ export function parseCapIndex(
       return parseCheckedMembers(
         rss.channel,
         'item',
-        strict ? channel => isQuietRssChannel(channel, quietLinkHosts) : hasRssChannelMetadata,
+        strict
+          ? channel => isQuietRssChannel(channel, quietLinkHosts, options.quietLinkPathPrefixes)
+          : hasRssChannelMetadata,
         rssIndexEntry,
         inWindow,
         options.reportUnquietEnvelope === true
@@ -578,8 +584,18 @@ function isQuietAtomFeed(feed: RawRecord): boolean {
  * with no userinfo or port, on a host in `quietLinkHosts` (the live NCM channel links to its own
  * index host; MetService's to `www.metservice.com`). A maintenance body that keeps only the title,
  * or links off the list or over `http:`, is refused (G4). Never throws.
+ *
+ * With `quietLinkPathPrefixes` the link must also pass `isAllowedFeedUrl` for those prefixes, which
+ * reads the normalised path, so `/own/../other/` is judged as `/other/`. Each prefix is compared as
+ * a whole folder, so `/own` does not accept `/own-other/`. A path that still holds a `%` after
+ * normalisation is refused: an escaped slash or a malformed escape can hide another folder, and a
+ * refusal here is an error, never a false all-clear. An empty list accepts no link.
  */
-function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]): boolean {
+function isQuietRssChannel(
+  channel: RawRecord,
+  quietLinkHosts: readonly string[],
+  quietLinkPathPrefixes?: readonly string[]
+): boolean {
   if (!hasFeedText(channel.title)) {
     return false;
   }
@@ -593,12 +609,21 @@ function isQuietRssChannel(channel: RawRecord, quietLinkHosts: readonly string[]
   } catch {
     return false;
   }
-  return (
+  const onQuietHost =
     parsed.protocol === 'https:' &&
     parsed.username === '' &&
     parsed.password === '' &&
     parsed.port === '' &&
-    quietLinkHosts.includes(parsed.hostname)
+    quietLinkHosts.includes(parsed.hostname);
+  if (!onQuietHost || quietLinkPathPrefixes === undefined) {
+    return onQuietHost;
+  }
+  return (
+    !parsed.pathname.includes('%') &&
+    isAllowedFeedUrl(link, {
+      allowedHosts: [...quietLinkHosts],
+      allowedPathPrefixes: quietLinkPathPrefixes.map(prefix => (prefix.endsWith('/') ? prefix : `${prefix}/`))
+    })
   );
 }
 
@@ -1471,7 +1496,12 @@ function lifecycleOnlyCancel(
  * `polygonSource: 'inline'` reads rings from every `area[].polygon[]` in the
  * *selected* info block. `polygonSource: 'linked-parameter'` sets
  * `linkedPolygonUrl` and leaves `polygons: []` for the service to fill after
- * fetching that URL.
+ * fetching that URL. `polygonSource: 'none'` reads no geometry at all: it
+ * leaves `polygons: []` and sets none of the geometry flags, because nothing
+ * failed. The warning is then listed at country level.
+ *
+ * `omitSenderName` leaves `senderName` undefined, for a feed that names an
+ * individual there. `sender` stays, because the lifecycle filter matches on it.
  *
  * `polygonUnavailable`/`geometryTrimmed` are normally the service's call,
  * with one exception handled here: an inline document whose `<polygon>`
@@ -1482,7 +1512,7 @@ function lifecycleOnlyCancel(
  */
 export function flattenCapAlert(
   doc: CapAlertDocument,
-  feed: Pick<NationalCapFeed, 'preferLanguage' | 'polygonSource' | 'maxPointsPerRing'>,
+  feed: Pick<NationalCapFeed, 'preferLanguage' | 'polygonSource' | 'maxPointsPerRing' | 'omitSenderName'>,
   countryCode: string
 ): NationalCapWarning | undefined {
   if (!doc.identifier) {
@@ -1517,7 +1547,7 @@ export function flattenCapAlert(
     headline: info.headline,
     description: info.description,
     instruction: info.instruction,
-    senderName: info.senderName,
+    senderName: feed.omitSenderName === true ? undefined : info.senderName,
     areaDesc,
     responseType: info.responseType,
     web: info.web,
@@ -1528,6 +1558,11 @@ export function flattenCapAlert(
 
   if (feed.polygonSource === 'linked-parameter') {
     warning.linkedPolygonUrl = linkedPolygonUrl(info);
+    return warning;
+  }
+
+  // Without this branch the feed would fall through to the inline path and its rings would be read.
+  if (feed.polygonSource === 'none') {
     return warning;
   }
 

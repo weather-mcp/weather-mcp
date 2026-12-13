@@ -188,7 +188,7 @@ const acisService = new AcisService();
 /**
  * Initialize the Aviation Weather service (aviationweather.gov, the AWC data API)
  * Keyless (no signup) — one instance backs source="metar" on get_current_conditions,
- * the only source that returns real station instrument readings outside the US, and
+ * which returns real station instrument readings at airports worldwide, and
  * every request of get_aviation_weather (station info, TAF, METAR, SIGMET, G-AIRMET, PIREP).
  */
 const aviationWeatherService = new AviationWeatherService();
@@ -237,9 +237,10 @@ const googlePollenService = new GooglePollenService();
 /**
  * Initialize the national CAP alert services for India (NDMA SACHET), the
  * Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM),
- * Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN) and Thailand (TMD). Keyless jurisdictional
- * authorities, so they sit ahead of the Google branch in get_alerts routing
- * exactly as NOAA/ECCC/MeteoAlarm do; no API key required.
+ * Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD),
+ * the Solomon Islands (Solomon Islands Meteorological Service) and the Turks and Caicos Islands
+ * (TCI Emergency Alerts). Keyless jurisdictional authorities, so they sit ahead of
+ * the Google branch in get_alerts routing exactly as NOAA/ECCC/MeteoAlarm do; no API key required.
  */
 const nationalCapService = new NationalCapService();
 
@@ -298,7 +299,8 @@ const swpcService = new SwpcService();
  * Optional keyed alerts fallback for the "elsewhere" branch of get_alerts; without
  * GOOGLE_WEATHER_API_KEY the keyless authorities are entirely unaffected — NOAA,
  * ECCC, MeteoAlarm, the national CAP feeds of India, the Philippines,
- * Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand, Brazil, Argentina and Thailand, and JMA in Japan — and the elsewhere branch returns the
+ * Indonesia, Mexico, Colombia, Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the
+ * Solomon Islands and the Turks and Caicos Islands, and JMA in Japan — and the elsewhere branch returns the
  * not-covered message unchanged.
  */
 const googleWeatherService = new GoogleWeatherService();
@@ -511,7 +513,7 @@ export const TOOL_DEFINITIONS = {
         },
         source: {
           type: 'string' as const,
-          description: 'Data source: "auto" (default, selects NOAA for US or Open-Meteo for international), "noaa" (US only), "openmeteo" (global), or "metar" (global airport station observations). Choose "metar" when the user wants an ACTUAL or REAL observation rather than a model estimate — "what is the station actually reporting?", "measured", "observed conditions", "METAR", "airport weather", "flight category", "raw observation". It is the only source that returns real instrument readings outside the US. It reports from the nearest airport, which may be tens of kilometers from the requested point, and always states the station, its distance, and the age of the observation.',
+          description: 'Data source: "auto" (default, selects NOAA for US or Open-Meteo for international), "noaa" (US only), "openmeteo" (global), or "metar" (global airport station observations). Choose "metar" when the user wants an ACTUAL or REAL observation rather than a model estimate — "what is the station actually reporting?", "measured", "observed conditions", "METAR", "airport weather", "flight category", "raw observation". It returns real instrument readings outside the US, at airports worldwide. It reports from the nearest airport, which may be tens of kilometers from the requested point, and always states the station, its distance, and the age of the observation.',
           enum: [...CURRENT_CONDITIONS_SOURCES],
           default: 'auto'
         },
@@ -524,7 +526,7 @@ export const TOOL_DEFINITIONS = {
   get_alerts: {
     name: 'get_alerts' as const,
     ...TOOL_METADATA.get_alerts,
-    description: 'Get active weather alerts, watches, warnings, and advisories for a location. Coverage: the United States (NOAA), Canada (Environment and Climate Change Canada), European MeteoAlarm member countries, Japan (JMA), and the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN) and Thailand (TMD). For points in England, also returns Environment Agency flood warnings. All of the above are keyless. With an optional `GOOGLE_WEATHER_API_KEY`, official alerts are also available for ~45+ more territories (Australia and others) via the Google Weather API. Use this for safety-critical weather information when asked about "any alerts?", "weather warnings?", "is it safe?", "dangerous weather?", or "weather watches?". For forecast data, use get_forecast instead.',
+    description: 'Get active weather alerts, watches, warnings, and advisories for a location. Coverage: the United States (NOAA), Canada (Environment and Climate Change Canada), European MeteoAlarm member countries, Japan (JMA), and the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN) and Thailand (TMD). National CAP feeds also cover the Solomon Islands and the Turks and Caicos Islands, matched at country level. For points in England, also returns Environment Agency flood warnings. All of the above are keyless. With an optional `GOOGLE_WEATHER_API_KEY`, official alerts are also available for ~45+ more territories (Australia and others) via the Google Weather API. Use this for safety-critical weather information when asked about "any alerts?", "weather warnings?", "is it safe?", "dangerous weather?", or "weather watches?". For forecast data, use get_forecast instead.',
     inputSchema: {
       type: 'object' as const,
       properties: {

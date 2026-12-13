@@ -1,7 +1,8 @@
 /**
  * Live integration smoke for the national CAP 1.2 alert feeds (T8,
  * NDMA SACHET / India, PAGASA / Philippines, BMKG / Indonesia, SMN-CONAGUA /
- * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand, INMET / Brazil, SMN / Argentina, TMD / Thailand — see
+ * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand, INMET / Brazil, SMN / Argentina, TMD / Thailand, Solomon Islands
+ * Meteorological Service and Turks and Caicos Islands Government — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
@@ -78,8 +79,8 @@ import type { NationalCapResult } from '../../src/types/cap.js';
 import { capDocumentSmokeVerdict } from '../helpers/liveCapDocumentOutcome.js';
 import { skipUnverified } from '../helpers/liveSkip.js';
 
-/** The ten national CAP feeds this file smoke-tests. */
-const FEED_CODES = ['in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br', 'ar', 'th'] as const;
+/** The twelve national CAP feeds this file smoke-tests. */
+const FEED_CODES = ['in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br', 'ar', 'th', 'sb', 'tc'] as const;
 
 /**
  * BMKG's document/polygon path (`getWarnings('id')`) is only exercised when
@@ -108,11 +109,12 @@ const MX_SMOKE_MAX_ENTRIES = 40;
  * service's own 40 s refresh deadline bounds every case inside the 120 s live timeout; a gate that
  * trips logs a skip and leaves the uncapped run to a scratch driver.
  */
-const CAP_SMOKE_MAX_ENTRIES = { co: 20, sa: 60, nz: 20, br: 60, ar: 40, th: 20 } as const;
+const CAP_SMOKE_MAX_ENTRIES = { co: 20, sa: 60, nz: 20, br: 60, ar: 40, th: 20, sb: 40, tc: 20 } as const;
 // br is windowed (7 days): its gate counts windowed entries. About 60 documents at fan-out 6,
 // about 10 s by the probe's 7.0 s for 45.
 // ar has no `indexMaxAgeDays`: the gate counts every indexed entry (97 on 2026-12-05).
 // th has no `indexMaxAgeDays` either: 2 entries on 2026-12-11, 7 on 2026-12-02.
+// sb and tc: 5 and 3 entries on 2026-12-12; their indexes keep about 10 days.
 
 /**
  * The host of a published link, for a log line only. Total: a link the publisher wrote that does not
@@ -519,8 +521,8 @@ describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-o
   });
 });
 
-describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina and TMD freshness and document path (fan-out guarded, tolerant of network flake)', () => {
-  for (const cc of ['co', 'sa', 'nz', 'br', 'ar', 'th'] as const) {
+describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands and Turks and Caicos freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+  for (const cc of ['co', 'sa', 'nz', 'br', 'ar', 'th', 'sb', 'tc'] as const) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
     it(`${cc}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async (ctx) => {
       const service = new NationalCapService();
@@ -647,7 +649,7 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina a
           expect(typeof warning.identifier).toBe('string');
           expect(warning.identifier.length).toBeGreaterThan(0);
           expect(warning.countryCode).toBe(cc);
-          if ((cc === 'co' || cc === 'th') && warning.language !== undefined) {
+          if ((cc === 'co' || cc === 'th' || cc === 'sb' || cc === 'tc') && warning.language !== undefined) {
             expect(warning.language.toLowerCase().startsWith('en')).toBe(true);
           }
           if (cc === 'br' && warning.language !== undefined) {
@@ -655,6 +657,17 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina a
           }
           if (cc === 'ar' && warning.language !== undefined) {
             expect(warning.language.toLowerCase().startsWith('es')).toBe(true);
+          }
+
+          if (cc === 'sb' || cc === 'tc') {
+            // Our settings, not the publisher's content (G33): these feeds read no geometry, so a
+            // warning carries no ring and is never marked as a failed polygon load.
+            expect(warning.polygons.length).toBe(0);
+            expect(warning.polygonUnavailable).toBeUndefined();
+          }
+          if (cc === 'tc') {
+            // The comparison is a boolean so a failure never prints the person's name.
+            expect(warning.senderName === undefined, 'tc must omit senderName').toBe(true);
           }
 
           for (const ring of warning.polygons) {
@@ -669,6 +682,10 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina a
             }
           }
         }
+      }
+
+      if (cc === 'sb' || cc === 'tc') {
+        expect(result.polygonUnavailableCount).toBe(0);
       }
 
       expect(typeof result.unavailableCount).toBe('number');
