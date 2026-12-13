@@ -919,7 +919,7 @@ npm test              # All tests passing (100%)
 npm audit             # Broad pre-commit check: all deps, moderate
 ```
 
-The publish path enforces a stricter, narrower gate: `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass. CI runs the gate on Node 22, 24 and 26 (`engines` is `>=22.7.0`), and `./scripts/smoke-tarball.sh` (install the packed tarball into an empty project, start both entries) runs in CI and in `publish.yml` before `npm publish`, and `publish.yml` publishes the tarball it smoked. Actions are pinned by SHA and npm by exact version in `publish.yml`. `./scripts/check-doc-versions.sh` also fails on a `src/` directory with no map row, on a module in an enumerated directory that the map does not name (`types/` and `analytics/` are excluded), and on a committed home path.
+The publish path enforces a stricter, narrower gate: `npm audit --omit=dev --audit-level=high`, in `publish.yml` and in `prepublishOnly`, with no bypass. CI runs the gate on Node 22, 24 and 26 (`engines` is `>=22.7.0`), and `./scripts/smoke-tarball.sh` (install the packed tarball into an empty project, start both entries) runs in CI and in `publish.yml` before `npm publish`, and `publish.yml` publishes the tarball it smoked. `./scripts/pack-mcpb.sh` and `./scripts/smoke-mcpb.sh` (pack the Claude Desktop bundle, unpack it and start it from its own manifest) run in CI on Node 22 and 24, and `bundle.yml` runs them again on a published release before it attaches `weather-mcp.mcpb`. Actions are pinned by SHA and npm by exact version in `publish.yml`, and the npm pin is the same in `ci.yml`, `publish.yml` and `bundle.yml`. `./scripts/check-doc-versions.sh` also fails on a `src/` directory with no map row, on a module in an enumerated directory that the map does not name (`types/` and `analytics/` are excluded), and on a committed home path.
 
 ### Linting
 
@@ -958,7 +958,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.79.0 — Production Ready ✅
-- **Test Coverage:** 15,801 tests, 100% pass rate
+- **Test Coverage:** 15,881 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

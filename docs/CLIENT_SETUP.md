@@ -8,9 +8,11 @@ This guide covers how to set up the Weather MCP Server with various AI assistant
 
 Before setting up with any client, you need **Node.js 22.7.0 or newer** installed. This applies to the stdio server and to the remote HTTP server (`weather-mcp-http`).
 
+The exception is the Claude Desktop file on macOS and Windows. Claude Desktop includes its own Node.js, so that route needs none. See [Install the bundle](#install-the-bundle).
+
 ## Installation Options
 
-You have two options for installing the Weather MCP Server:
+You have two options for installing the Weather MCP Server. (Claude Desktop on macOS and Windows has a third: a file you open, with no Node.js and no JSON. See [Install the bundle](#install-the-bundle).)
 
 ### Option 1: Via npm/npx (Recommended)
 
@@ -67,7 +69,42 @@ Every setting is optional and goes in the client's `env` block, shown in the exa
 - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
 - **Linux:** `~/.config/Claude/claude_desktop_config.json`
 
-### Quick Setup
+### Install the bundle
+
+**Platform:** macOS and Windows. Claude Desktop on these systems includes its own Node.js, so you need none.
+
+This file has been checked with plain Node.js (22 and 24, and the server's start-up exchange on 22.7.0). **It has not been tried in Claude Desktop itself.** If you try it, please report what you see on the [issue tracker](https://github.com/weather-mcp/weather-mcp/issues).
+
+1. Download [`weather-mcp.mcpb`](https://github.com/weather-mcp/weather-mcp/releases/latest/download/weather-mcp.mcpb). The file is about 8 MB and unpacks to about 27 MB. It is not signed.
+2. Double-click the file. Or, in Claude Desktop, go to Settings > Desktop app, select **Manage** next to **Extensions**, and drag the file onto that page. Then select **Install** and confirm.
+3. To change a setting later, open the extension from the same **Manage** page.
+
+A new release is attached to its GitHub release a few minutes after the release is published. Until then the download link answers 404. Try again later.
+
+**Settings.** All six are optional. Claude Desktop shows them under these titles:
+
+| Title | Default | What it does |
+|-------|---------|--------------|
+| Units | `imperial` | `imperial` or `metric`. |
+| Tools | `basic` | `basic`, `standard`, `full` or `all`, or a list such as `basic,+air_quality`. More tools use more of each conversation. |
+| NCEI token (optional) | empty | US climate normals from NCEI's own service. Free registration. Empty uses the keyless source. |
+| NASA FIRMS map key (optional) | empty | Wildfire detections for up to 5 days. Free registration. Empty gives the last 24 hours. Needs the wildfire tool (`+wildfire` in Tools). |
+| Google Pollen key (optional) | empty | Pollen outside Europe. Needs a Google Cloud billing account. Needs the air quality tool (`+air_quality` in Tools). |
+| Google Weather key (optional) | empty | Official alerts in more countries. Needs a Google Cloud billing account. |
+
+Any other setting in the [Settings](#settings) section needs the JSON route below.
+
+**Updates are by hand.** An extension you install from a file is not updated for you. To update, download the new file and install it the same way.
+
+**Restart after a settings change.** Upstream reports that a saved setting may need a full quit and reopen of Claude Desktop before it takes effect ([modelcontextprotocol/mcpb#304](https://github.com/modelcontextprotocol/mcpb/issues/304)). We have not checked this.
+
+**Keys on the settings page.** Upstream also reports that the settings page can show a value marked as sensitive in plain text ([modelcontextprotocol/mcpb#244](https://github.com/modelcontextprotocol/mcpb/issues/244)). We have not checked this either. Do not enter a key while someone can see your screen.
+
+What the server sends to other services is in [SECURITY.md](../SECURITY.md#what-leaves-your-machine-and-what-stays-on-it).
+
+If you want a setting the bundle does not list, or Linux, use the JSON route below.
+
+### Quick Setup (JSON file)
 
 1. Open Claude Desktop Settings from the menu bar (Claude > Settings...)
 2. Go to the **Developer** tab
@@ -422,15 +459,19 @@ After configuring any client, test the connection with these simple queries:
 3. **Test historical data:**
    > "What was the weather in Chicago on January 1, 2024?" (41.8781, -87.6298)
 
+   The default `basic` tool set has no historical tool. With the Claude Desktop bundle, add `+historical` to the Tools setting first, or skip this test.
+
 ---
 
 ## Troubleshooting
 
 ### Server Not Connecting
 
-1. **Verify the path:** Make sure the path to `dist/index.js` is absolute and correct
-2. **Check Node.js:** Ensure Node.js 22.7.0 or newer is installed: `node --version`
-3. **Rebuild the project:** Run `npm run build` in the weather-mcp directory
+The first three checks apply to the JSON route. If you installed the bundle, skip to step 4 and check that the extension is on (Settings > Desktop app, **Manage** next to **Extensions**).
+
+1. **Verify the path (JSON route only):** Make sure the path to `dist/index.js` is absolute and correct
+2. **Check Node.js (JSON route only):** Ensure Node.js 22.7.0 or newer is installed: `node --version`
+3. **Rebuild the project (JSON route only):** Run `npm run build` in the weather-mcp directory
 4. **Restart the client:** Most clients need a restart after configuration changes
 5. **Check logs:** Look for MCP-related errors in your client's console/logs
 
@@ -439,7 +480,7 @@ After configuring any client, test the connection with these simple queries:
 1. **Look for MCP indicators:** Most clients show an icon or status when MCP servers are connected
 2. **Check server status:** In clients with UI (like Zed), verify the server indicator is green
 3. **Permissions:** Some clients (like Cline) may require you to approve tool usage first
-4. **Configuration syntax:** Verify your JSON configuration is valid (no trailing commas, proper quotes)
+4. **Configuration syntax (JSON route only):** Verify your JSON configuration is valid (no trailing commas, proper quotes)
 
 ### "No historical data available" Errors
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A Claude Desktop file, `weather-mcp.mcpb`, attached to each release.** On macOS and Windows you can download it from `https://github.com/weather-mcp/weather-mcp/releases/latest/download/weather-mcp.mcpb` and open it, with no Node.js to install and no JSON to edit. It has six optional settings: Units, Tools, and four keys (NCEI, NASA FIRMS, Google Pollen, Google Weather). Anything else needs the JSON route in `docs/CLIENT_SETUP.md`. It is about 8 MB. The file is not signed, and an installed copy is updated by hand with the new file. It has been checked with plain Node.js 22 and 24, and its start-up exchange on 22.7.0. It has not been tried in Claude Desktop itself. The link answers 404 for a few minutes after each release, while the file is built.
+
 ## [1.79.0] - 2026-12-12
 
 In Singapore the server had no measured weather beyond one airport. Before sunrise its estimate, which assumes full sun,
