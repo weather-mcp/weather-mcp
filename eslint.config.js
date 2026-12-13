@@ -79,7 +79,7 @@ export default tseslint.config(
 
   // Node CLIs; their output is stdout, so no no-console.
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'tools/**/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
   },

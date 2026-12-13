@@ -1,0 +1,86 @@
+name: Claude Desktop bundle
+
+# Builds weather-mcp.mcpb from a release's tag and attaches it to that release.
+# Separate from publish.yml: that workflow ends before the release exists, and its job holds
+# the npm identity token, which must never sit beside write access to this repository.
+# Two jobs: build installs and runs npm packages with read access only; attach can write, and
+# runs nothing but gh.
+# The npm version below is also in ci.yml and publish.yml. Bump all three by hand, together.
+
+on:
+  release:
+    types: [published]
+  # For a re-run. Works only for tags whose tree has scripts/pack-mcpb.sh.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach to, such as v1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# The tag comes from outside, so every script reads it as "$TAG", never as an expression.
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+concurrency:
+  group: bundle-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      # No npm cache: what is released is installed from the lockfile, not from another run.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # Node 22 bundles npm 10, which refuses the lockfile (see ci.yml).
+      - name: Update npm
+        run: npm install -g npm@11.21.3 && npm --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      # Refuses when the tag is not v + package.json's version.
+      - name: Pack
+        run: ./scripts/pack-mcpb.sh --tag "$TAG" "$RUNNER_TEMP/weather-mcp.mcpb"
+
+      - name: Smoke
+        run: ./scripts/smoke-mcpb.sh "$RUNNER_TEMP/weather-mcp.mcpb"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weather-mcp-mcpb
+          path: ${{ runner.temp }}/weather-mcp.mcpb
+          if-no-files-found: error
+          overwrite: true # so re-running every job does not stop on the earlier copy
+          retention-days: 7
+
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # to add the file to the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: weather-mcp-mcpb
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" weather-mcp.mcpb --clobber --repo "$GITHUB_REPOSITORY"

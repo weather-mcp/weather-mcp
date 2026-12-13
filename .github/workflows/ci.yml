@@ -98,3 +98,11 @@ jobs:
       # build above (npm pack runs none).
       - name: Tarball smoke
         run: ./scripts/smoke-tarball.sh
+
+      # Packs the Claude Desktop bundle and starts it from its own manifest. Not on 26: Claude
+      # Desktop runs the bundle on its own Node, last seen at 24.
+      - name: Bundle smoke
+        if: matrix.node-version != 26
+        run: |
+          ./scripts/pack-mcpb.sh "$RUNNER_TEMP/weather-mcp.mcpb"
+          ./scripts/smoke-mcpb.sh "$RUNNER_TEMP/weather-mcp.mcpb"

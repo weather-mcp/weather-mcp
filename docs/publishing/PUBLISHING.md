@@ -11,10 +11,10 @@ For experienced users, here's the recommended publishing workflow:
 3. **Review & edit** → `git diff` — especially CHANGELOG wording if it was seeded from commit subjects
 4. **Commit & push** → `git add -A && git commit -m "chore: Release vX.Y.Z" && git push origin main`
 5. **Build & test** → Run `npm run build` and `npm test`, the offline gate (CI and `publish.yml` re-run it). Run `npm run test:live` once, by hand, and triage any failure
-6. **Tag & create GitHub release** → `git tag vX.Y.Z && git push origin vX.Y.Z`, then `gh release create vX.Y.Z`
+6. **Tag & create GitHub release** → `git tag vX.Y.Z && git push origin vX.Y.Z`, then `gh release create vX.Y.Z`. Publishing the release starts `bundle.yml`, which builds the Claude Desktop file and attaches it ([Step 3.2](#32-the-claude-desktop-bundle))
 7. **npm publish (automated)** → Pushing the `vX.Y.Z` tag triggers `.github/workflows/publish.yml`, which verifies versions match, builds, tests, audits the shipped dependency tree (`npm audit --omit=dev --audit-level=high`) after the tests and before publishing, packs the package once, smokes that tarball (installs it into an empty project and starts both entries), publishes **the same file** to npm with provenance, and then checks that npm serves it with the same `sha512` integrity; a mismatch fails the run. A high or critical advisory in a shipped dependency stops the release. There is no bypass flag: a blocked publish is a decision to record in the open in the CHANGELOG's `### Security` section. Auth is via npm Trusted Publishing (OIDC) — configured on npmjs.com under the package's Settings → Trusted Publisher (repo `weather-mcp/weather-mcp`, workflow `publish.yml`); no token or secret needed. Manual fallback: `npm publish --access public`.
 8. **Publish to MCP registry (manual)** → Run `./mcp-publisher login github` then `./mcp-publisher publish`. This cannot be automated in CI: GitHub Actions OIDC authenticates the `io.github.weather-mcp/*` namespace (the repo owner), but this server is registered as `io.github.dgahagan/*`, which requires interactive login as the `dgahagan` GitHub user.
-9. **Verify** → Check npm, GitHub releases, MCP registry, and documentation consistency (`./scripts/check-doc-versions.sh`). A **⚠ warning on an otherwise green publish run** is not a problem: it means npm accepted and signed the tarball but was still not serving it when the `Verify publication` step finished polling at ~10 minutes. The release shipped and is propagating. Confirm with `curl -s https://registry.npmjs.org/@dangahagan/weather-mcp | jq -r '.["dist-tags"].latest'` — do not re-run the workflow and do not `npm publish` by hand, because the version already exists. To confirm the served bytes as well, compare `npm view @dangahagan/weather-mcp@X.Y.Z dist.integrity` with the integrity the run's **Pack** step logged; a re-run skips Publish and Verify, so this is the check after a warning.
+9. **Verify** → Check npm, GitHub releases (including that `weather-mcp.mcpb` is attached: [Step 3.2](#32-the-claude-desktop-bundle)), MCP registry, and documentation consistency (`./scripts/check-doc-versions.sh`). A **⚠ warning on an otherwise green publish run** is not a problem: it means npm accepted and signed the tarball but was still not serving it when the `Verify publication` step finished polling at ~10 minutes. The release shipped and is propagating. Confirm with `curl -s https://registry.npmjs.org/@dangahagan/weather-mcp | jq -r '.["dist-tags"].latest'` — do not re-run the workflow and do not `npm publish` by hand, because the version already exists. To confirm the served bytes as well, compare `npm view @dangahagan/weather-mcp@X.Y.Z dist.integrity` with the integrity the run's **Pack** step logged; a re-run skips Publish and Verify, so this is the check after a warning.
 
 See detailed instructions below for each step.
 
@@ -79,6 +79,7 @@ Before you begin:
 - [ ] npm publication verified (`npm view @dangahagan/weather-mcp version`)
 - [ ] Git tag created (if not already)
 - [ ] GitHub release created with release notes
+- [ ] `bundle.yml` run is green and `weather-mcp.mcpb` is on the release (see [Step 3.2](#32-the-claude-desktop-bundle))
 - [ ] MCP Registry updated (`./mcp-publisher publish`)
 - [ ] MCP Registry verified (check `isLatest: true`)
 
@@ -744,6 +745,34 @@ MIT License - see [LICENSE](https://github.com/weather-mcp/weather-mcp/blob/main
 
 ---
 
+### 3.2 The Claude Desktop bundle
+
+Publishing the GitHub release starts `.github/workflows/bundle.yml`. Nothing else watches this file, so check it by hand.
+
+What the workflow does. It has two jobs. The `build` job checks out the release's tag with read access only. It installs dependencies, builds, runs `./scripts/pack-mcpb.sh --tag "$TAG"` and then `./scripts/smoke-mcpb.sh` on the file. The pack step refuses when the tag is not `v` plus the version in `package.json`. The `attach` job downloads the file and runs `gh release upload` with `--clobber`, and nothing else. It is the only job that can write to the repository. The `publish.yml` workflow is separate and is not involved.
+
+A failed build or smoke changes nothing: npm and the release stay as they were, and no file is attached. Until a run succeeds, the download link in the README answers 404 for a new release.
+
+Check the result:
+
+```bash
+gh release view vX.Y.Z --json assets
+# download the file, then run the smoke on it from a checkout:
+./scripts/smoke-mcpb.sh weather-mcp.mcpb
+```
+
+To re-run, either re-run the failed job in the Actions tab (the built file is kept 7 days) or start a new run:
+
+```bash
+gh workflow run bundle.yml -f tag=vX.Y.Z
+```
+
+A re-run replaces the asset with a new build of the same tag. A failed attach on a re-run can leave the asset missing, because `--clobber` deletes the old file first. Check with `gh release view`, then re-run the failed job or dispatch again. A dispatch works only for a tag whose tree has `scripts/pack-mcpb.sh`; for an older tag it fails at the pack step.
+
+The workflow file used is the one at the released tag, so the first release that holds `bundle.yml` is also its first real run. The file is not signed. `ci.yml` also packs and smokes the bundle on Node 22 and 24 for every change, so a break shows before a release.
+
+---
+
 ## Step 4: Git Tag Workflow
 
 Choose the workflow that best fits your process.
@@ -1043,7 +1072,7 @@ npx @dangahagan/weather-mcp@latest
 **Check published documentation:**
 1. Visit https://github.com/weather-mcp/weather-mcp/blob/main/README.md
 2. Verify version badges show correct version (if present)
-3. Verify test counts are accurate (15,801 tests)
+3. Verify test counts are accurate (15,881 tests)
 4. Verify all documentation links work
 5. Check CHANGELOG.md shows new release at top
 
@@ -1179,7 +1208,7 @@ The complete publishing workflow:
 4. ✅ Commit and push version updates
 5. ✅ Build and test (`npm run build && npm test`), then `npm run test:live` once
 6. ✅ Publish to npm (`npm publish --access public`)
-7. ✅ Create GitHub release (`gh release create` or web UI)
+7. ✅ Create GitHub release (`gh release create` or web UI), then check that `bundle.yml` attached `weather-mcp.mcpb` ([Step 3.2](#32-the-claude-desktop-bundle))
 8. ✅ Publish to MCP Registry (`./mcp-publisher login github && ./mcp-publisher publish`)
 9. ✅ Verify all publications and documentation consistency (`./scripts/check-doc-versions.sh`)
 10. ✅ Test installation with npx

@@ -213,7 +213,7 @@ references across the docs. Then `./scripts/check-doc-versions.sh` verifies the 
 2. Commit: `git commit -m "chore: Release vX.Y.Z"`
 3. Push `main`: `git push origin main`
 4. Tag and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`
-5. Create the GitHub release, with notes taken from the new `CHANGELOG.md` section
+5. Create the GitHub release, with notes taken from the new `CHANGELOG.md` section. This starts `bundle.yml`, which attaches `weather-mcp.mcpb`; check it ([`PUBLISHING.md`](docs/publishing/PUBLISHING.md#32-the-claude-desktop-bundle))
 6. Publish to the MCP registry: `./mcp-publisher login github && ./mcp-publisher publish`
 
 **Do not run `npm publish` by hand.** Pushing the `vX.Y.Z` tag is what publishes the
