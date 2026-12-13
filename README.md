@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-15%2C881%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-15%2C961%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 21 tools, zero API keys, zero signup, zero cost.**
@@ -58,7 +58,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 15,881 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 15,961 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 21 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -209,6 +209,28 @@ Or in any MCP client's configuration:
 
 **Claude Desktop (macOS and Windows), no Node.js and no JSON:** download [`weather-mcp.mcpb`](https://github.com/weather-mcp/weather-mcp/releases/latest/download/weather-mcp.mcpb) and open it. Claude Desktop shows an install dialog. The file is checked with plain Node.js. It has not been tried in Claude Desktop itself. Setup steps and the six settings are in [docs/CLIENT_SETUP.md](./docs/CLIENT_SETUP.md#install-the-bundle).
 
+**Docker (Linux, macOS, Windows), no Node.js:**
+
+```bash
+docker run -i --rm \
+  -v weather-mcp-data:/home/node/.weather-mcp \
+  -e ENABLED_TOOLS=all \
+  ghcr.io/weather-mcp/weather-mcp:latest
+```
+
+- **Keep `-i`.** The server talks to your client over standard input. Without `-i` it exits at once, and the client gets no reply. Nothing in the log names the flag.
+- **The volume keeps your saved locations** between runs. `~/.weather-mcp` inside the image is `/home/node/.weather-mcp`. A named volume works with no other setup. The default tool set has no `save_location`, so `ENABLED_TOOLS=all` is in the example. Drop it if you do not save locations.
+- **Settings go in with `-e`**, for example `-e WEATHER_UNITS=metric`. Any variable in [Configuration](#configuration) works.
+- **Pin a tag if you want a fixed version.** `latest` is the newest release. A version tag such as `1.79.2` (no `v`) stays put. To pin by digest, use `ghcr.io/weather-mcp/weather-mcp@sha256:<digest>`.
+- **Podman:** use `podman` in place of `docker`. With a named volume, no other flag is needed.
+- **A folder on your machine instead of a named volume:** create the folder first, and make sure user id 1000 can write to it. Docker creates a missing folder as root, and saving a location then fails. `--user` with a named volume fails too. Details for Podman and SELinux are in [docs/CLIENT_SETUP.md](./docs/CLIENT_SETUP.md#option-3-docker-or-podman).
+- **Check where it came from.** Each release image carries signed build provenance: `gh attestation verify oci://ghcr.io/weather-mcp/weather-mcp:<version> --repo weather-mcp/weather-mcp`.
+- **Build it yourself:** `git clone https://github.com/weather-mcp/weather-mcp.git && cd weather-mcp && docker build -t weather-mcp .`, then run `weather-mcp` in place of the published name.
+
+The image is about 220 MB, for `linux/amd64` and `linux/arm64`, and runs as user id 1000. It is built on `node:24-alpine`, the official Node.js image, with the digest written in the Dockerfile. The slim image is 61 MB larger. Node 26 became an LTS line only in late 2026. A distroless image has no shell or `wget`, which the smoke test and the documented health check use.
+
+To serve the HTTP entry from a container instead, see [docs/REMOTE_HOSTING.md](./docs/REMOTE_HOSTING.md#running-it).
+
 **Global install:**
 
 ```bash
@@ -226,7 +248,7 @@ npm run build
 
 Then point your MCP client at `node /absolute/path/to/weather-mcp/dist/index.js`.
 
-Requires Node.js 22.7.0 or newer, except for the Claude Desktop file above, which needs no separate Node.js install. No API keys, tokens, or accounts needed — see [Optional API keys](#optional-api-keys) for the four that add optional extras, and [Optional dependency](#optional-dependency) if you want a smaller install.
+Requires Node.js 22.7.0 or newer, except for the Claude Desktop file and the Docker image above, which need no separate Node.js install (the image needs Docker or Podman). No API keys, tokens, or accounts needed — see [Optional API keys](#optional-api-keys) for the four that add optional extras, and [Optional dependency](#optional-dependency) if you want a smaller install.
 
 ### Works with
 
@@ -237,6 +259,7 @@ Claude Desktop, Claude Code, Cline, Cursor, Zed, VS Code (GitHub Copilot), LM St
 - **npx users:** nothing to do — `@latest` always fetches the newest version.
 - **Global install:** `npm install -g @dangahagan/weather-mcp@latest`
 - **From source:** `git pull && npm install && npm run build`
+- **Docker:** `docker pull ghcr.io/weather-mcp/weather-mcp:latest`. `docker run` keeps using the `latest` image it already has, so pull first. A pinned version tag does not change.
 - **Claude Desktop file:** a file you installed by hand is not updated for you. Download the new file and install it the same way.
 
 Restart your MCP client after upgrading. See [CHANGELOG.md](./CHANGELOG.md) for release notes.
@@ -460,7 +483,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 15,881 tests
+npm test && npm run test:live   # Run all 15,961 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```

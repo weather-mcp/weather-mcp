@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.79.2] - 2026-12-12
+
+Running this server in a container, or hosting its HTTP version, meant writing your own Dockerfile. There is now a ready-made image for both. No tool and no weather output changes.
+
+### Added
+
+- **A container image, `ghcr.io/weather-mcp/weather-mcp`.** Run the server with Docker or Podman and no Node.js: `docker run -i --rm -v weather-mcp-data:/home/node/.weather-mcp ghcr.io/weather-mcp/weather-mcp:latest`. The `-i` is required. The volume keeps your saved locations; add `-e ENABLED_TOOLS=all` to get the tool that saves them. The same image runs the remote HTTP server, and `docs/REMOTE_HOSTING.md` has a Compose file for it. It is about 220 MB, for `linux/amd64` and `linux/arm64`, and does not run as root. Each release gets a version tag and `latest`, and is signed so that `gh attestation verify` can show where it was built. Setup, with the notes for Podman and host folders, is in `docs/CLIENT_SETUP.md`.
+
 ## [1.79.1] - 2026-12-12
 
 Using this server in Claude Desktop meant installing Node.js and editing a JSON file by hand. Each release now also carries one file that you download and open instead. No tool and no weather output changes.
@@ -4063,7 +4071,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.2...HEAD
+[1.79.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.1...v1.79.2
 [1.79.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.0...v1.79.1
 [1.79.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.78.0...v1.79.0
 [1.78.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.77.0...v1.78.0
