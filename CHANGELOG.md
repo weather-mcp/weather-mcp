@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Some weather stations in the United States report in but send no readings. Until now the answer named the station and the time and stopped there, so you could not tell a silent station from a fault in the server.
+
 ### Fixed
 
 - **A NOAA station that sends no readings now gets a note.** The National Weather Service sometimes answers for a station with an observation that has no temperature, dew point, wind speed or barometric pressure. `get_current_conditions` and `get_weather_summary` then named the station and the time, and did not say that the readings were missing. They now say so, and they point to `source: "metar"` for an airport report. An observation with even one of the four values has no note.
