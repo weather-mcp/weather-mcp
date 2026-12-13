@@ -119,8 +119,9 @@ ERRORS=$((ERRORS+MAP_ERRORS))
 echo ""
 echo "🏠 Checking tracked files for absolute home paths..."
 HOME_PLACEHOLDERS='you|user|node'
-HOME_HITS=$(git grep -n -E '(/var)?/home/[A-Za-z0-9_-]+/|/Users/[A-Za-z0-9_.-]+/|[A-Z]:\\Users\\' -- . |
-  grep -vE "/home/(${HOME_PLACEHOLDERS})/" || true)
+# Each match on its own (-o): a bind mount holds a real path and /home/node/ on one line.
+HOME_HITS=$(git grep -n -o -E '(/var)?/home/[A-Za-z0-9_-]+/|/Users/[A-Za-z0-9_.-]+/|[A-Z]:\\Users\\' -- . |
+  grep -vE ":(/var)?/home/(${HOME_PLACEHOLDERS})/\$" || true)
 if [ -z "$HOME_HITS" ]; then
   echo "✅ Home paths: ${GREEN}none outside the placeholders (/home/you/, /home/user/, /home/node/)${NC}"
 else

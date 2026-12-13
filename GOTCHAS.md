@@ -7479,7 +7479,8 @@ with `node:20-alpine` (20.20.2) both entries start.
 path, typically to prove the stack is kept out of a log.
 
 **Rule:** use a non-home path (`/opt/app/x.js`). The script allows only the placeholders `/home/you/`
-and `/home/user/`. Any other `/home/<name>/`, `/Users/<name>/` or `C:\Users\` path fails it.
+and `/home/user/`, and the container's `/home/node/`. Any other `/home/<name>/`, any `/Users/<name>/` and any Windows
+user folder fails it.
 
 **Why:** `./scripts/check-doc-versions.sh` fails on any committed home path, test files included, and
 `/release` runs it. The gate (`build`/`lint`/`test`/`audit`) does not run it, so the fixture is green
@@ -10143,6 +10144,34 @@ also remove a good file: `gh release upload --clobber` deletes the old asset bef
 **Evidence:** 4 runs of 4 left the issuer container running, 2026-12-12; fixed in `d5b68799`.
 
 **Status:** active. `tests/integration/smoke-image.test.ts` locks the one-per-call form. Related: [G37].
+
+## G253 — A job that decides "am I the newest?" before a long build can be overtaken before it pushes
+
+**Trigger:** a release job that chooses a moving tag (`latest`) and pushes it in a later step.
+
+**Rule:** serialise the whole job with one fixed `concurrency` group and `cancel-in-progress: false`, so the choice and the push cannot interleave. Never put the tag in the group name: that serialises nothing.
+
+**Why:** two releases can overlap (this repo has pushed release tags 12 minutes apart). Each reads the tag list, the newer pushes `latest`, then the older pushes it again. Limit: GitHub keeps one waiting job per group, so a third release cancels the waiting one, and that version needs its job re-run.
+
+**Verify:** `npx vitest run tests/unit/publish-workflow.test.ts`.
+
+**Evidence:** docker-image diff review codex-R1, 2026-12-12; found by reading, never observed.
+
+**Status:** active; locked by the test above. Related: [G20].
+
+## G254 — A filter that drops whole lines hides a second hit on the same line
+
+**Trigger:** `grep PATTERN | grep -v ALLOWED` over text where one line can hold both a bad match and an allowed one.
+
+**Rule:** print each match on its own (`grep -o`) and filter the match, anchored at both ends.
+
+**Why:** a bind mount puts a host path and `/home/node/` on one line. The line filter saw the allowed path and dropped the private one with it.
+
+**Verify:** stage a line that holds a made-up account's home path and `/home/node/`; `./scripts/check-doc-versions.sh` names it. Remove the line.
+
+**Evidence:** docker-image diff review codex-R2, 2026-12-12; reproduced, nothing had leaked.
+
+**Status:** active. Related: [G47].
 
 ## Graveyard
 

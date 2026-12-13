@@ -32,8 +32,12 @@ VOLUME=""
 WORK=$(mktemp -d)
 cleanup() {
   local name
-  for name in ${CONTAINERS[@]+"${CONTAINERS[@]}"}; do "$ENGINE" rm -f "$name" >/dev/null 2>&1 || true; done
-  if [ -n "$VOLUME" ]; then "$ENGINE" volume rm -f "$VOLUME" >/dev/null 2>&1 || true; fi
+  for name in ${CONTAINERS[@]+"${CONTAINERS[@]}"}; do
+    "$ENGINE" rm -f "$name" >/dev/null 2>&1 || echo "smoke-image: could not remove container $name" >&2
+  done
+  if [ -n "$VOLUME" ]; then
+    "$ENGINE" volume rm -f "$VOLUME" >/dev/null 2>&1 || echo "smoke-image: could not remove volume $VOLUME" >&2
+  fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
