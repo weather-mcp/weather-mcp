@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.80.4] - 2026-12-13
+
 When the server had no permission to read your saved locations, it told you to repair a file that had nothing wrong with it. It now names the real cause.
 
 ### Fixed
@@ -4118,7 +4120,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.4...HEAD
+[1.80.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.3...v1.80.4
 [1.80.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.2...v1.80.3
 [1.80.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.1...v1.80.2
 [1.80.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.0...v1.80.1
