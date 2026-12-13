@@ -357,10 +357,24 @@ describe('CoopsService latest water level', () => {
   });
 
   it('a 2000-row water-level answer is data, is cached and logs nothing', async () => {
-    const row = { t: '2026-11-29 05:18', v: '7.774', q: 'p' };
-    mockGet.mockResolvedValue({ status: 200, data: { data: Array.from({ length: 2000 }, () => row) } });
+    const startMs = Date.UTC(2026, 10, 20, 0, 0);
+    const lastMs = startMs + 1999 * 6 * 60000;
+    const stamp = (ms: number): string => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+    const rows = Array.from({ length: 2000 }, (_, i) => ({
+      t: stamp(startMs + i * 6 * 60000),
+      v: i === 1999 ? '9.123' : '2.000',
+      q: 'p'
+    }));
+    mockGet.mockResolvedValue({ status: 200, data: { data: rows } });
     const s = new CoopsService();
-    await expect(s.getLatestWaterLevel('8443970', 'MLLW')).resolves.toMatchObject({ kind: 'data', product: 'water_level' });
+    // The second call is answered from the cache: the newest row must survive both ways.
+    for (let call = 0; call < 2; call++) {
+      const outcome = await s.getLatestWaterLevel('8443970', 'MLLW');
+      if (outcome.kind !== 'data' || outcome.product !== 'water_level') throw new Error(`unexpected ${outcome.kind}`);
+      expect(outcome.readings).toHaveLength(2000);
+      expect(outcome.readings.at(-1)).toEqual({ timeMs: lastMs, feet: 9.123, quality: 'p' });
+    }
+    expect(mockGet).toHaveBeenCalledTimes(1);
     expect(sizes(s).data).toBe(1);
     expect(logger.warn).not.toHaveBeenCalled();
   });
