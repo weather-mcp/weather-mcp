@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.80.0] - 2026-12-13
+
 In the Solomon Islands and the Turks and Caicos Islands, `get_alerts` answered "not yet available" unless you had a Google key, although both countries publish their warnings openly. Those warnings now work with no key.
 
 ### Added
@@ -4081,7 +4083,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.0...HEAD
+[1.80.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.2...v1.80.0
 [1.79.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.1...v1.79.2
 [1.79.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.0...v1.79.1
 [1.79.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.78.0...v1.79.0
