@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Running this server in a container, or hosting its HTTP version, meant writing your own Dockerfile. There is now a ready-made image for both. No tool and no weather output changes.
+
 ### Added
 
 - **A container image, `ghcr.io/weather-mcp/weather-mcp`.** Run the server with Docker or Podman and no Node.js: `docker run -i --rm -v weather-mcp-data:/home/node/.weather-mcp ghcr.io/weather-mcp/weather-mcp:latest`. The `-i` is required. The volume keeps your saved locations; add `-e ENABLED_TOOLS=all` to get the tool that saves them. The same image runs the remote HTTP server, and `docs/REMOTE_HOSTING.md` has a Compose file for it. It is about 220 MB, for `linux/amd64` and `linux/arm64`, and does not run as root. Each release gets a version tag and `latest`, and is signed so that `gh attestation verify` can show where it was built. Setup, with the notes for Podman and host folders, is in `docs/CLIENT_SETUP.md`.
