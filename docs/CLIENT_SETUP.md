@@ -278,7 +278,13 @@ To enable specific tools to run without asking for permission each time:
 
 ### Setup Instructions
 
-#### Method 1: Using Cursor Settings (Recommended)
+#### Install button (quickest)
+
+[![Install in Cursor](https://img.shields.io/badge/Install_in-Cursor-000000)](https://cursor.com/install-mcp?name=weather&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBkYW5nYWhhZ2FuL3dlYXRoZXItbWNwQGxhdGVzdCJdfQ%3D%3D)
+
+Cursor opens and asks you to confirm. The button runs the server with `npx`, so you need Node.js 22.7.0 or newer.
+
+#### Method 1: Using Cursor Settings
 
 1. Open Cursor
 2. Go to **Settings** (Cmd/Ctrl + ,)
@@ -361,33 +367,49 @@ To enable specific tools to run without asking for permission each time:
 ## VS Code (GitHub Copilot)
 
 **Platform:** macOS, Windows, Linux
-**Extension:** GitHub Copilot with MCP support
-**Official Docs:** https://code.visualstudio.com/docs/copilot/chat/mcp-servers
+**Extension:** GitHub Copilot
+**Official Docs:** https://code.visualstudio.com/docs/copilot/customization/mcp-servers
 
 ### Setup Instructions
 
-1. Ensure you have the latest version of GitHub Copilot extension
-2. Open VS Code settings (Cmd/Ctrl + ,)
-3. Search for "MCP" or navigate to Extensions > GitHub Copilot
-4. Configure MCP servers in one of these locations:
-   - **User settings:** Available in all workspaces
-   - **Workspace settings:** Specific to current project
+#### Install button (quickest)
 
-5. Add the weather server configuration to settings.json:
+[![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-007ACC)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522weather%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540dangahagan%252Fweather-mcp%2540latest%2522%255D%257D)
+[![Install in VS Code Insiders](https://img.shields.io/badge/Install_in-VS_Code_Insiders-24BFA5)](https://vscode.dev/redirect?url=vscode-insiders%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522weather%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540dangahagan%252Fweather-mcp%2540latest%2522%255D%257D)
+
+VS Code opens and shows you the server's settings before it installs anything. The button runs the server with `npx`, so you need Node.js 22.7.0 or newer.
+
+#### Method 1: Guided setup
+
+1. Open the Command Palette (Cmd/Ctrl + Shift + P) and run **MCP: Add Server**
+2. Choose the option for a command (stdio)
+3. Enter the command `npx -y @dangahagan/weather-mcp@latest`
+4. Enter `weather` as the server ID
+5. Choose **Global**, then **Copilot Global**, to use the server in all your workspaces
+
+#### Method 2: Configuration file
+
+1. Create or edit one of these files:
+   - **All your workspaces:** `~/.copilot/mcp-config.json`
+   - **One project:** `.mcp.json` in the project's root folder
+2. Add the weather server configuration:
 
 ```json
 {
-  "github.copilot.chat.mcp.servers": {
+  "mcpServers": {
     "weather": {
-      "command": "node",
-      "args": ["/absolute/path/to/weather-mcp/dist/index.js"]
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@dangahagan/weather-mcp@latest"],
+      "tools": ["*"]
     }
   }
 }
 ```
 
-6. Reload VS Code
-7. The weather tools will be available in Copilot Chat
+The weather tools are then available in Copilot Chat. VS Code can ask you to trust the server first.
+
+VS Code no longer recommends `.vscode/mcp.json` for new setups.
 
 ---
 
