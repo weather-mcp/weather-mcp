@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.80.5] - 2026-12-13
+
 A reading about one hour old was shown as "1 hours ago". This release corrects the wording.
 
 ### Fixed
@@ -4126,7 +4128,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.5...HEAD
+[1.80.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.4...v1.80.5
 [1.80.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.3...v1.80.4
 [1.80.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.2...v1.80.3
 [1.80.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.1...v1.80.2
