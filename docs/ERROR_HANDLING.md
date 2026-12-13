@@ -283,6 +283,16 @@ shown with `**Time:** not readable in the station's report` and the warning
 Parts that need the date, such as climate normals and the seasonal fire rating,
 are left out.
 
+NWS sometimes answers for a station with an observation that has no value for
+temperature, dew point, wind speed or barometric pressure. `get_current_conditions`
+and `get_weather_summary` first look in that station's recent observations for a
+reading. If none has one, the report shows the empty observation with this note
+under the header: `ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.** For an airport report, call get_current_conditions with source "metar".`
+The note gives no reason, because NWS gives none. The server does not move on to
+another station for this. An observation with even one of the four values has no
+note. To get a reading, call `get_current_conditions` with `source: "metar"`, or
+ask again later. `get_weather_summary` does not accept `source: "metar"`.
+
 `include_severe_weather` on `get_forecast` is an optional section too. If its
 gridpoint fetch fails, the forecast shows the note `Severe weather probability
 data could not be retrieved right now; try again later.` and the rest of the
