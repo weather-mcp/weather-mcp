@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_marine_conditions` shows the water level when NOAA answers with several days of readings.** For the latest water level, NOAA sometimes sends up to three days of readings instead of one. The server then said that the water level could not be retrieved. It now shows the newest reading.
+
 ## [1.80.2] - 2026-12-13
 
 Some weather stations in the United States report in but send no readings. Until now the answer named the station and the time and stopped there, so you could not tell a silent station from a fault in the server.

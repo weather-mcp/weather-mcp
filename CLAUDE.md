@@ -233,7 +233,7 @@ src/
 │   ├── tides.ts             # CO-OPS index parse, the shared station-index refusal (error key, empty list, count mismatch;
 │   │                        #   applied by the service before cache), skipped index rows counted (`dropped`), an incomplete
 │   │                        #   index (`isIncompleteIndex`: trimmed or dropped) backs no claim, nearest station within 25 km,
-│   │                        #   datum (MLLW / LWD), body classification, observed-section copy and tide / water-level lines
+│   │                        #   datum (MLLW / LWD), body classification (the `date=latest` water-level list has its own 2,000-row cap, which refuses), observed-section copy and tide / water-level lines
 │   │                        #   (3 h staleness; the water-level newest unusable instant refuses an older reading), station
 │   │                        #   labels through `singleLineText` (pure)
 │   ├── coopsWaterTemp.ts    # CO-OPS observed water temperature: the `expand=sensors` water-temperature index parsed with a per-row sensor state (active / none / unknown; an explicit `sensors: null` is none, a missing block fails open), nearest non-`none` station within 25 km, `water_temperature` `date=latest` body classification (own 2,000-row cap refuses, station identity check, error beside data never data), newest-reading selection (3 h, 5 min future skew, -5..50 °C, all-zero flags; an unusable newest row refuses an older reading), part copy with `singleLineText` station labels (pure)
@@ -958,7 +958,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.80.2 — Production Ready ✅
-- **Test Coverage:** 16,143 tests, 100% pass rate
+- **Test Coverage:** 16,151 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
