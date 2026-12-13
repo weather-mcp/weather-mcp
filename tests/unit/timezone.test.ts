@@ -300,7 +300,25 @@ describe('Timezone Utilities', () => {
     });
 
     it('should cross into the hours band at exactly 60 minutes', () => {
-      expect(formatObservationAge(60)).toBe('1 hours ago');
+      expect(formatObservationAge(60)).toBe('1 hour ago');
+    });
+
+    it('should say "1 hour ago" while the rounded hours display as 1', () => {
+      expect(formatObservationAge(61)).toBe('1 hour ago');
+      expect(formatObservationAge(62)).toBe('1 hour ago');
+    });
+
+    it('should return to the plural once the rounded hours are not 1', () => {
+      expect(formatObservationAge(63)).toBe('1.1 hours ago');
+      expect(formatObservationAge(120)).toBe('2 hours ago');
+    });
+
+    it('should never print "1 hours ago" for any whole minute from 63 to 2879', () => {
+      for (let m = 63; m <= 2879; m++) {
+        const text = formatObservationAge(m);
+        expect(text, `minute ${m}`).toMatch(/^\d+(\.\d)? hours ago$/);
+        expect(text, `minute ${m}`).not.toBe('1 hours ago');
+      }
     });
 
     it('should format a mid-range value with one decimal hour', () => {

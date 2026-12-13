@@ -10222,6 +10222,27 @@ whole territory; 28 of 260 Solomon Islands documents left out a capital of a pro
 
 ---
 
+## G257 — A stubbed country-gated section stays silent when the probe passes raw coordinates and no country lookup
+
+**Trigger:** driving a built handler with fake services to read a section that renders only for a country (Singapore,
+the German gauges, the Canadian AQHI).
+
+**Rule:** give the probe a `nominatimService` fake whose `reverseCountry` answers the country, as well as the section's own
+service. Then read the section's heading in the output before you compare anything.
+
+**Why:** raw coordinates carry no country, the section needs a positive country test, and its failure is silent by
+design. Both builds then print nothing, and the two outputs match.
+
+**Verify:** call `handleGetCurrentConditions` at 1.29, 103.85 with a NEA fake only: there is no Singapore section. Add the
+`reverseCountry` fake: the section renders.
+
+**Evidence:** 2026-12-13, observation-age-plural plan review (codex-R1); the gates are in
+`src/handlers/singaporeSection.ts`, `germanGaugeSection.ts` and `aqhiSection.ts`.
+
+**Status:** active. Related: G108, G166.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
