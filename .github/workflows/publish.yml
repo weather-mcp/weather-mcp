@@ -178,6 +178,11 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # One group for every tag: two releases at once must choose and push `latest` in turn, or the
+    # older one could push it last. GitHub keeps one waiting job, so a third one cancels it.
+    concurrency:
+      group: publish-image
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write

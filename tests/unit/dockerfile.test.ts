@@ -94,7 +94,10 @@ describe('Dockerfile stages', () => {
     const installs = commands.filter((c) => /^npm (ci|prune)\b/.test(c));
     expect(installs.some((c) => c.startsWith('npm ci'))).toBe(true);
     expect(installs.some((c) => c.startsWith('npm prune'))).toBe(true);
-    for (const c of installs) expect(c).toContain('--ignore-scripts');
+    for (const c of installs) {
+      const flags = c.split(/\s+/).filter((word) => /^--(no-)?ignore-scripts/.test(word));
+      expect(flags).toEqual(['--ignore-scripts']);
+    }
   });
 });
 
@@ -124,7 +127,9 @@ describe('.dockerignore allowlist', () => {
 });
 
 describe('Dockerfile labels', () => {
-  const label = instructions.filter((i) => i.op === 'LABEL').map((i) => i.args).join(' ');
+  // The final stage only: a label in the build stage never reaches the image.
+  const final = stages[1]?.body ?? [];
+  const label = final.filter((i) => i.op === 'LABEL').map((i) => i.args).join(' ');
   const labels = new Map<string, string>();
   for (const m of label.matchAll(/([A-Za-z0-9_.-]+)="([^"]*)"/g)) labels.set(m[1] as string, m[2] as string);
 
@@ -160,8 +165,8 @@ describe('Dockerfile labels', () => {
   it('takes version and revision from build arguments that default to unknown', () => {
     expect(labels.get('org.opencontainers.image.version')).toBe('${VERSION}');
     expect(labels.get('org.opencontainers.image.revision')).toBe('${REVISION}');
-    const args = instructions.filter((i) => i.op === 'ARG').map((i) => i.args);
-    expect(args).toContain('VERSION=unknown');
-    expect(args).toContain('REVISION=unknown');
+    const before = final.slice(0, final.findIndex((i) => i.op === 'LABEL'));
+    const args = before.filter((i) => i.op === 'ARG').map((i) => i.args);
+    expect(args).toEqual(['VERSION=unknown', 'REVISION=unknown']);
   });
 });

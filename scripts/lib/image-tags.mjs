@@ -14,7 +14,7 @@ import { resolve } from 'node:path';
 export const IMAGE = 'ghcr.io/weather-mcp/weather-mcp';
 
 const NUMBER = '(0|[1-9]\\d*)';
-const RELEASE = new RegExp(`^v${NUMBER}\\.${NUMBER}\\.${NUMBER}(-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$`);
+const RELEASE = new RegExp(`^v${NUMBER}\\.${NUMBER}\\.${NUMBER}(-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`);
 
 /** The three numbers of a plain vX.Y.Z tag, or null for any other name. */
 function plainVersion(name) {

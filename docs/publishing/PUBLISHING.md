@@ -780,6 +780,8 @@ What they do. `image` builds the amd64 image, runs `./scripts/smoke-image.sh` on
 
 A failure leaves npm published. Re-run only the failed job, never the whole workflow. A re-run of `image` pushes a new build, so the version tag can then point to a new digest, and the old attestation does not cover it. Re-run `attest-image` after it.
 
+Only one `image` job runs at a time, so that two releases cannot set `latest` in the wrong order. GitHub keeps one more waiting. If a third release arrives in that time, the waiting job is cancelled and its version has no image: re-run that job.
+
 The BuildKit builder image in `publish.yml` is pinned by digest. Dependabot does not move that pin. When you raise the Buildx action, raise the builder with it.
 
 A new package can start private. If the pull below fails, the owner makes it public in the package's settings on GitHub. That step cannot be undone.
@@ -1098,7 +1100,7 @@ npx @dangahagan/weather-mcp@latest
 **Check published documentation:**
 1. Visit https://github.com/weather-mcp/weather-mcp/blob/main/README.md
 2. Verify version badges show correct version (if present)
-3. Verify test counts are accurate (15,959 tests)
+3. Verify test counts are accurate (15,961 tests)
 4. Verify all documentation links work
 5. Check CHANGELOG.md shows new release at top
 

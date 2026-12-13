@@ -199,9 +199,20 @@ describe('image', () => {
     const tags = step('image', 'Choose the tags');
     expect(value(tags, 'id')).toBe('tags');
     expect(value(tags, 'shell')).toBe('bash');
-    expect(block(tags, 'run').join('\n')).toContain(
-      `git ls-remote --tags --refs origin 'v*' | node scripts/lib/image-tags.mjs "$GITHUB_REF_NAME"`,
-    );
+    expect(block(tags, 'run')).toEqual([
+      '|',
+      `TAGS=$(git ls-remote --tags --refs origin 'v*' | node scripts/lib/image-tags.mjs "$GITHUB_REF_NAME")`,
+      'echo "$TAGS"',
+      '{',
+      "echo 'tags<<END_OF_TAGS'",
+      'echo "$TAGS"',
+      'echo END_OF_TAGS',
+      '} >> "$GITHUB_OUTPUT"',
+    ]);
+  });
+
+  it('lets one image job run at a time, whatever the tag, so latest cannot go back', () => {
+    expect(block(job('image'), 'concurrency')).toEqual(['group: publish-image', 'cancel-in-progress: false']);
   });
 });
 

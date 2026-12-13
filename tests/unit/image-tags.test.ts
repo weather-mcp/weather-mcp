@@ -38,6 +38,10 @@ describe('imageTags', () => {
     expect(imageTags('v2.0.0-rc.1', ['v1.80.0', 'v2.0.0-rc.1'])).toEqual(['2.0.0-rc.1']);
   });
 
+  it('accepts a hyphen inside a pre-release part, as npm does', () => {
+    expect(imageTags('v1.80.0-rc--a.1', ['v1.80.0-rc--a.1'])).toEqual(['1.80.0-rc--a.1']);
+  });
+
   it('does not let a higher pre-release take latest from a plain tag', () => {
     expect(imageTags('v1.80.0', ['v1.80.0', 'v2.0.0-rc.1'])).toEqual(['1.80.0', 'latest']);
   });
