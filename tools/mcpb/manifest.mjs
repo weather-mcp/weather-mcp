@@ -24,7 +24,7 @@ export const SETTINGS = [
     key: 'tools',
     variable: 'ENABLED_TOOLS',
     title: 'Tools',
-    description: 'basic, standard, full or all, or a list such as basic,+air_quality. More tools use more of each conversation.',
+    description: 'basic (a small starter set), standard, full or all, or a list such as basic,+air_quality. More tools use more of each conversation. A misspelled name is ignored, and with no valid name there are no tools.',
     default: 'basic',
     sensitive: false,
   },

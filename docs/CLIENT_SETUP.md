@@ -86,7 +86,7 @@ A new release is attached to its GitHub release a few minutes after the release 
 | Title | Default | What it does |
 |-------|---------|--------------|
 | Units | `imperial` | `imperial` or `metric`. |
-| Tools | `basic` | `basic`, `standard`, `full` or `all`, or a list such as `basic,+air_quality`. More tools use more of each conversation. |
+| Tools | `basic` | `basic` (a small starter set), `standard`, `full` or `all`, or a list such as `basic,+air_quality`. More tools use more of each conversation. A misspelled name is ignored, and with no valid name the server starts with no tools. |
 | NCEI token (optional) | empty | US climate normals from NCEI's own service. Free registration. Empty uses the keyless source. |
 | NASA FIRMS map key (optional) | empty | Wildfire detections for up to 5 days. Free registration. Empty gives the last 24 hours. Needs the wildfire tool (`+wildfire` in Tools). |
 | Google Pollen key (optional) | empty | Pollen outside Europe. Needs a Google Cloud billing account. Needs the air quality tool (`+air_quality` in Tools). |
