@@ -69,8 +69,10 @@ fi
 #    each other apart; that grain is accepted (plan-release-governance-gates).
 # 2. No absolute home path in a committed file (bindings, "Never in a committed
 #    file"). The /release leak scan reads only the outgoing diff. The two
-#    placeholder usernames are the documented examples; anything else is a real
-#    path. The owner's own name is never written here, for the same reason.
+#    placeholder usernames are the documented examples, and `node` is the
+#    account in the public base image (the Dockerfile and the Docker docs name
+#    its home); anything else is a real path. The owner's own name is never
+#    written here, for the same reason.
 echo ""
 echo "🗺️  Checking the src/ architecture map in CLAUDE.md..."
 EXCLUDED_DIRS="types analytics"
@@ -116,11 +118,11 @@ ERRORS=$((ERRORS+MAP_ERRORS))
 
 echo ""
 echo "🏠 Checking tracked files for absolute home paths..."
-HOME_PLACEHOLDERS='you|user'
+HOME_PLACEHOLDERS='you|user|node'
 HOME_HITS=$(git grep -n -E '(/var)?/home/[A-Za-z0-9_-]+/|/Users/[A-Za-z0-9_.-]+/|[A-Z]:\\Users\\' -- . |
   grep -vE "/home/(${HOME_PLACEHOLDERS})/" || true)
 if [ -z "$HOME_HITS" ]; then
-  echo "✅ Home paths: ${GREEN}none outside the placeholders (/home/you/, /home/user/)${NC}"
+  echo "✅ Home paths: ${GREEN}none outside the placeholders (/home/you/, /home/user/, /home/node/)${NC}"
 else
   while IFS= read -r hit; do
     echo "❌ Home path in a committed file: ${RED}${hit}${NC}"

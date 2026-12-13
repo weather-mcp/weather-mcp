@@ -80,3 +80,20 @@ updates:
     commit-message:
       prefix: "chore(deps)"
       include: "scope"
+
+  # The Dockerfile pins node:24-alpine by digest; Dependabot moves the digest. A new Node
+  # major is a decision (the image follows an LTS line), so only minor and patch updates arrive.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    labels:
+      - "dependencies"
+      - "automated"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"

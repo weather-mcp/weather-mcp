@@ -1,0 +1,10 @@
+# An allowlist: ignore everything, then admit only what the Dockerfile copies.
+# A checkout holds private files (.env, registry tokens, saved forecasts); a list of
+# exclusions would miss the next one. Keep this in step with the COPY lines.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src
+!LICENSE
+!README.md
