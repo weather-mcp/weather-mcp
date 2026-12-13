@@ -127,7 +127,6 @@ describe('LocationStoreUnreadableError: reason', () => {
       const storePath = join(tempDir, 'locations.json');
       const bytes = '{"home":{"name":"Seattle, WA","latitude":47.6062,"longitude":-122.3321}}';
       writeFileSync(storePath, bytes, { mode: 0o600 });
-      const modeBefore = statSync(storePath).mode & 0o777;
       const listing = readdirSync(tempDir).sort();
       lock(storePath);
       const store = new LocationStore(storePath);
@@ -136,12 +135,12 @@ describe('LocationStoreUnreadableError: reason', () => {
         const error = caught(() => op(store));
         expect(error.reason).toBe('permission');
         expect(error.message).toBe(permissionLocal(storePath));
-        expect(error.message).not.toContain('JSON');
+        // Checked while the lock is in force: the restore below would hide a change.
+        expect(statSync(storePath).mode & 0o777).toBe(0);
       }
 
-      chmodSync(storePath, modeBefore);
+      chmodSync(storePath, 0o600);
       expect(readFileSync(storePath, 'utf-8')).toBe(bytes);
-      expect(statSync(storePath).mode & 0o777).toBe(modeBefore);
       expect(readdirSync(tempDir).sort()).toEqual(listing);
     });
 
@@ -160,6 +159,7 @@ describe('LocationStoreUnreadableError: reason', () => {
         const error = caught(() => op(store));
         expect(error.reason).toBe('permission');
         expect(error.message).toBe(permissionLocal(storePath));
+        expect(statSync(dir).mode & 0o777).toBe(0);
       }
 
       chmodSync(dir, 0o700);
@@ -193,11 +193,12 @@ describe('LocationStoreUnreadableError: reason', () => {
     });
   });
 
+  // The messages disagree with the codes on purpose: only `code` may pick the reason.
   describe('mocked read failures', () => {
     it('EPERM gives permission', () => {
       const storePath = join(tempDir, 'locations.json');
       vi.mocked(readFileSync).mockImplementationOnce(() => {
-        throw Object.assign(new Error(`EPERM: operation not permitted, open '${storePath}'`), { code: 'EPERM' });
+        throw Object.assign(new Error(`operation not permitted, open '${storePath}'`), { code: 'EPERM' });
       });
 
       const error = caught(() => new LocationStore(storePath).count());
@@ -209,7 +210,7 @@ describe('LocationStoreUnreadableError: reason', () => {
     it('EIO gives read', () => {
       const storePath = join(tempDir, 'locations.json');
       vi.mocked(readFileSync).mockImplementationOnce(() => {
-        throw Object.assign(new Error(`EIO: i/o error, read '${storePath}'`), { code: 'EIO' });
+        throw Object.assign(new Error(`EACCES: i/o error, read '${storePath}'`), { code: 'EIO' });
       });
 
       const error = caught(() => new LocationStore(storePath).count());
