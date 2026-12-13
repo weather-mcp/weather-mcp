@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.80.2] - 2026-12-13
+
+Some weather stations in the United States report in but send no readings. Until now the answer named the station and the time and stopped there, so you could not tell a silent station from a fault in the server.
+
+### Fixed
+
+- **A NOAA station that sends no readings now gets a note.** The National Weather Service sometimes answers for a station with an observation that has no temperature, dew point, wind speed or barometric pressure. `get_current_conditions` and `get_weather_summary` then named the station and the time, and did not say that the readings were missing. They now say so, and they point to `source: "metar"` for an airport report. An observation with even one of the four values has no note.
+
 ## [1.80.1] - 2026-12-13
 
 To add this server to Cursor or VS Code, you had to copy a block of JSON into the right file. Now you can click a button. The server itself has not changed.
@@ -4096,7 +4104,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.2...HEAD
+[1.80.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.1...v1.80.2
 [1.80.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.0...v1.80.1
 [1.80.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.2...v1.80.0
 [1.79.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.1...v1.79.2
