@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.80.3] - 2026-12-13
+
 Near United States coasts, `get_marine_conditions` sometimes said that it could not get the current water level, although NOAA had sent it. This release fixes that.
 
 ### Fixed
@@ -4110,7 +4112,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.3...HEAD
+[1.80.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.2...v1.80.3
 [1.80.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.1...v1.80.2
 [1.80.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.0...v1.80.1
 [1.80.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.2...v1.80.0
