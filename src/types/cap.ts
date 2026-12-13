@@ -202,8 +202,13 @@ export interface NationalCapFeed {
   indexUrl: string;
   /** Feed format ('rss' | 'atom'). */
   indexKind: 'rss' | 'atom';
-  /** Polygon source ('inline' = within CAP doc, 'linked-parameter' = via Parameter URL). */
-  polygonSource: 'inline' | 'linked-parameter';
+  /**
+   * Polygon source ('inline' = within CAP doc, 'linked-parameter' = via Parameter URL, 'none' = not
+   * read). `'none'` is for a publisher whose drawn areas leave out places that its warnings name, so
+   * they cannot include or exclude a point. Every warning of that feed is listed at country level.
+   * That is a decision and not a load failure, so `polygonUnavailable` stays unset.
+   */
+  polygonSource: 'inline' | 'linked-parameter' | 'none';
   /** Preferred language code (e.g., "en", "tl", "id") for flattening. */
   preferLanguage: string;
   /** Attribution string for licensing/credit. */
@@ -279,6 +284,20 @@ export interface NationalCapFeed {
    * it. Independent of `upgradeHttpLinks`. Default: off, so every other feed is unchanged.
    */
   linkHostAliases?: Readonly<Record<string, string>>;
+  /**
+   * When `true`, `senderName` is left out of every warning of this feed. Set it where the publisher
+   * puts an individual's name there and not an office, because the render prints the field. `sender`
+   * is kept, because cancellations and updates match on it; it is never rendered or logged.
+   * Default: off.
+   */
+  omitSenderName?: boolean;
+  /**
+   * When `true`, the channel `link` of a strict RSS index must also sit under `allowedPathPrefixes`
+   * for the index to read as quiet. Set it where many publishers share one host, so that the host
+   * alone does not show whose index this is. Ignored unless `strictIndexShape` is `true`.
+   * Default: off, so only the link's host is checked.
+   */
+  checkQuietLinkPath?: boolean;
 }
 
 /** Result of fetching and parsing a national CAP feed. */
