@@ -291,8 +291,8 @@ describe('NationalCapService', () => {
   // Feed map
   // ------------------------------------------------------------------
   describe('feed map', () => {
-    it('has exactly ten entries, routed by isNationalCapCountry', () => {
-      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'br', 'co', 'id', 'in', 'mx', 'nz', 'ph', 'sa', 'th']);
+    it('has exactly twelve entries, routed by isNationalCapCountry', () => {
+      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'br', 'co', 'id', 'in', 'mx', 'nz', 'ph', 'sa', 'sb', 'tc', 'th']);
       expect(isNationalCapCountry('in')).toBe(true);
       expect(isNationalCapCountry('ph')).toBe(true);
       expect(isNationalCapCountry('id')).toBe(true);
@@ -303,6 +303,8 @@ describe('NationalCapService', () => {
       expect(isNationalCapCountry('br')).toBe(true);
       expect(isNationalCapCountry('ar')).toBe(true);
       expect(isNationalCapCountry('th')).toBe(true);
+      expect(isNationalCapCountry('sb')).toBe(true);
+      expect(isNationalCapCountry('tc')).toBe(true);
       expect(isNationalCapCountry('au')).toBe(false);
     });
 
@@ -336,6 +338,12 @@ describe('NationalCapService', () => {
       );
       expect(NATIONAL_CAP_FEEDS.th.attribution).toBe(
         'TMD (Thai Meteorological Department), via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.sb.attribution).toBe(
+        'Solomon Islands Meteorological Service, via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.tc.attribution).toBe(
+        'TCI Emergency Alerts (Turks and Caicos Islands), via its public CAP feed (public domain)'
       );
     });
 

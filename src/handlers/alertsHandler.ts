@@ -1434,7 +1434,9 @@ const COUNTRY_NAMES_NEEDING_ARTICLE = new Set([
   'Netherlands',
   'United States',
   'United Kingdom',
-  'Czech Republic'
+  'Czech Republic',
+  'Solomon Islands',
+  'Turks and Caicos Islands'
 ]);
 
 function withArticle(countryName: string): string {

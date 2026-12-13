@@ -47,7 +47,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('MSC GeoMet', ['geomet.ts', 'ecccHydrometric.ts', 'ecccAqhi.ts'], ['api.weather.gc.ca']),
   entry('JMA', ['jma.ts'], ['www.data.jma.go.jp']),
   entry(
-    'NDMA SACHET, PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM, MetService, INMET, SMN Argentina and TMD',
+    'NDMA SACHET, PAGASA, BMKG, SMN-CONAGUA, IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands Meteorological Service and TCI Emergency Alerts',
     ['nationalCap.ts'],
     [
       'sachet.ndma.gov.in',
@@ -60,7 +60,8 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
       'apiprevmet3.inmet.gov.br',
       'ssl.smn.gob.ar',
       'www3.smn.gob.ar',
-      'www.tmd.go.th'
+      'www.tmd.go.th',
+      'cap-sources.s3.amazonaws.com'
     ]
   ),
   entry('Google Weather', ['googleWeather.ts'], ['weather.googleapis.com']),

@@ -105,8 +105,8 @@ export function isGooglePollenKeyAvailable(): boolean {
  *
  * If not provided:
  * - US, Canadian, European, Indian, Philippine, Indonesian, Mexican, Colombian,
- *   Saudi Arabian, New Zealand, Brazilian, Argentine, Thai and Japanese
- *   alerts continue to work keyless
+ *   Saudi Arabian, New Zealand, Brazilian, Argentine, Thai, Solomon Islands,
+ *   Turks and Caicos and Japanese alerts continue to work keyless
  * - Alerts outside these regions are unavailable
  * - No setup required
  *
