@@ -9803,6 +9803,10 @@ pages never satisfies the count. GeoMet's identity is the GeoJSON `id` together 
 `properties.feature_id`: `feature_id` names a warning *area*, and live (2026-12-08) one area carried two
 active alerts, so deduping on it alone hides a real warning.
 
+A single-page reader may refuse any `next` link, and then its `limit` must sit well above the largest
+real answer: GeoMet sends `next` whenever the rows returned equal `limit`, even when nothing follows
+(live 2026-12-13, `swob-realtime`: `limit=11` on 11 matches gave 11 rows and a `next` link).
+
 **Why:** judging completeness on the last page alone lets an empty final page that omits both
 signals erase page 1's shortfall: page 1 says `numberMatched 3` with one feature, page 2 answers
 `features: []` with no count and no link, and the read is cached and rendered as complete. Taking
@@ -9814,6 +9818,7 @@ the count from the last page alone also yields "M − N more" of zero or less af
 **Evidence:** 2026-12-08, alert-feed-completeness T1 (`18826f1a`); distinct-feature rule and the
 `feature_id` finding in `afda2810` (diff-review `codex-C1`). Filed as `codex-R3` of that
 plan's review, against the impl plan's last-page rule before any code was written.
+The single-page case: canada-swob-observations T1 (`84f229bb`), `src/utils/swobReadings.ts`.
 
 **Status:** active. Related: [G4] (a 200 is not data), [G8] (a trimmed list is never "none"),
 [G197] (read `numberMatched` through a finite-number guard).
@@ -10240,6 +10245,26 @@ design. Both builds then print nothing, and the two outputs match.
 `src/handlers/singaporeSection.ts`, `germanGaugeSection.ts` and `aqhiSection.ts`.
 
 **Status:** active. Related: G108, G166.
+
+---
+
+## G258 — A warm country cache can fake a "no lookup" count, and a place saved by coordinates has no country
+
+**Trigger:** counting country lookups for a section that skips them when the location already carries a country
+(saved or geocoded places), in a live drive or a dispatch test.
+
+**Rule:** use a fresh process, seed the scratch store with an entry that has `country_code`, and make the saved alias the
+first call. Then call the same point by raw coordinates and expect one lookup, as the control.
+
+**Why:** a place saved from `latitude` and `longitude` stores no `country_code`, so its alias still needs the lookup. And
+once any call has looked the point up, the cached country makes the next count zero, whether or not the skip works.
+
+**Verify:** `grep -n 'country_code' src/handlers/savedLocationsHandler.ts src/utils/locationResolver.ts`.
+
+**Evidence:** 2026-12-13, canada-swob-observations plan triage (codex-R4). In the T5 live drive, saved Blaine with `US`
+gave 0 station requests and 0 lookups, then raw Blaine gave 1 and 1.
+
+**Status:** active. Related: G257.
 
 ---
 
