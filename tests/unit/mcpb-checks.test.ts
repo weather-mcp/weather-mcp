@@ -56,6 +56,7 @@ describe('contentProblems', () => {
       { name: 'a home path in a dependency', rel: 'node_modules/two/x.js', content: homePath('home', 'alice') },
       { name: 'the /home/you/ placeholder', rel: 'README.md', content: 'cd /home/you/weather-mcp' },
       { name: 'the /home/user/ placeholder', rel: 'README.md', content: 'cd /home/user/weather-mcp' },
+      { name: 'the container home /home/node/', rel: 'README.md', content: '-v weather-mcp:/home/node/.weather-mcp' },
       { name: 'a URL that ends in /home/', rel: 'README.md', content: '[SNOTEL](https://example.gov/wcc/home/) | snow and/or ice' },
       { name: 'a binary file', rel: 'dist/x.bin', content: Buffer.from([0x00, 0xff, 0xfe, 0x80, 0xc3]) },
     ];

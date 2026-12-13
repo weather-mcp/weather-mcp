@@ -13,7 +13,7 @@ const TOP_LEVEL = ['LICENSE', 'README.md', 'dist', 'manifest.json', 'node_module
 // The same match as scripts/check-doc-versions.sh. A name is needed between the slashes, so a
 // URL that ends in "/home/" does not count.
 const HOME_PATH = /(?:\/var)?\/home\/([A-Za-z0-9_-]+)\/|\/Users\/[A-Za-z0-9_.-]+\/|[A-Z]:\\Users\\/g;
-const HOME_PLACEHOLDERS = ['you', 'user'];
+const HOME_PLACEHOLDERS = ['you', 'user', 'node'];
 
 function holdsHomePath(bytes) {
   // latin1 maps every byte to one character, so a binary file cannot break the match.
