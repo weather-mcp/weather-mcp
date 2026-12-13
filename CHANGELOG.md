@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.80.2] - 2026-12-13
+
 Some weather stations in the United States report in but send no readings. Until now the answer named the station and the time and stopped there, so you could not tell a silent station from a fault in the server.
 
 ### Fixed
@@ -4102,7 +4104,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.2...HEAD
+[1.80.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.1...v1.80.2
 [1.80.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.0...v1.80.1
 [1.80.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.2...v1.80.0
 [1.79.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.1...v1.79.2
