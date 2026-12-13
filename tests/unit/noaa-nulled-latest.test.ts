@@ -24,6 +24,8 @@ import type {
   ObservationResponse,
   StationCollectionResponse,
 } from '../../src/types/noaa.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
+import { formatInTimezoneWithZone } from '../../src/utils/timezone.js';
 import { textOf } from '../helpers/toolResult.js';
 
 /** Washington, DC — inside the US routing boxes, so auto routes to NOAA. */
@@ -303,5 +305,210 @@ describe('NOAA current conditions with a nulled latest observation', () => {
     expect(text).toContain('**Temperature:** 70°F');
     expect(text).toContain('(30 minutes ago)');
     expect(text).not.toContain('59°F');
+  });
+});
+
+/** The note, whole, as the user reads it. */
+const NO_CORE_NOTE =
+  'ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.** For an airport report, call get_current_conditions with source "metar".';
+
+type CoreField = 'temperature' | 'dewpoint' | 'windSpeed' | 'barometricPressure';
+
+function noteLineCount(text: string): number {
+  return text.split('\n').filter(line => line === NO_CORE_NOTE).length;
+}
+
+function callHandlerWith(noaa: ReturnType<typeof buildNoaaFake>, extra: Record<string, unknown>) {
+  const support = buildSupportFakes();
+  return handleGetCurrentConditions(
+    { ...US_COORDS, ...extra },
+    noaa as unknown as NOAAService,
+    support.openMeteo as unknown as OpenMeteoService,
+    support.ncei as unknown as NCEIService,
+    support.locationStore as unknown as LocationStore,
+    support.geocoding as unknown as GeocodingService
+  );
+}
+
+/** A nulled body with no visibility, so nothing prints after the note but the rule. */
+function buildNulledNoVisibility(stationId: string, timestamp: string): ObservationResponse {
+  const obs = buildNulledObservation(stationId, timestamp);
+  (obs.properties as unknown as Record<string, unknown>).visibility = { unitCode: 'wmoUnit:m', value: null };
+  return obs;
+}
+
+describe('NOAA current conditions: note for an empty core', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const nulledAt = minutesAgo(5);
+  const timeLine = (): string =>
+    `**Time:** ${formatInTimezoneWithZone(nulledAt, 'America/New_York', 'medium', '12h')} (5 minutes ago)`;
+
+  const rejectedList = (): ReturnType<typeof buildNoaaFake> =>
+    buildNoaaFake(ONE_STATION, { KAAA: buildNulledObservation('KAAA', nulledAt) }, { KAAA: 'error' });
+  const emptyList = (): ReturnType<typeof buildNoaaFake> =>
+    buildNoaaFake(ONE_STATION, { KAAA: buildNulledObservation('KAAA', nulledAt) }, { KAAA: listOf() });
+  const allNulledList = (): ReturnType<typeof buildNoaaFake> =>
+    buildNoaaFake(
+      ONE_STATION,
+      { KAAA: buildNulledObservation('KAAA', nulledAt) },
+      { KAAA: listOf(buildNulledObservation('KAAA', minutesAgo(65))) }
+    );
+
+  it('prints the note once for a rejected, empty or all-nulled list', async () => {
+    for (const make of [rejectedList, emptyList, allNulledList]) {
+      const text = textOf(await callHandler(make()));
+      expect(noteLineCount(text)).toBe(1);
+    }
+  });
+
+  it('pins the whole header, both blank lines around the note, with a visibility line after', async () => {
+    const text = textOf(await callHandler(rejectedList()));
+
+    expect(text).toBe(
+      [
+        '# Current Weather Conditions',
+        '',
+        '**Station:** https://api.weather.gov/stations/KAAA',
+        timeLine(),
+        '',
+        NO_CORE_NOTE,
+        '',
+        '**Visibility:** 10.0 miles (clear)',
+        '',
+        '---',
+        '*Data source: NOAA National Weather Service*',
+        '',
+      ].join('\n')
+    );
+  });
+
+  it('keeps one blank line before the rule when nothing prints after the note', async () => {
+    const noaa = buildNoaaFake(
+      ONE_STATION,
+      { KAAA: buildNulledNoVisibility('KAAA', nulledAt) },
+      { KAAA: 'error' }
+    );
+    const text = textOf(await callHandler(noaa));
+
+    expect(text).toContain(`\n${NO_CORE_NOTE}\n\n---\n`);
+    expect(text).not.toContain(`${NO_CORE_NOTE}\n\n\n`);
+    expect(noteLineCount(text)).toBe(1);
+  });
+
+  it('prints no note when a usable list entry replaces the nulled body', async () => {
+    const noaa = buildNoaaFake(
+      ONE_STATION,
+      { KAAA: buildNulledObservation('KAAA', nulledAt) },
+      { KAAA: listOf(buildObservation('KAAA', minutesAgo(40), { tempC: 25, windKmh: 18 })) }
+    );
+    const text = textOf(await callHandler(noaa));
+
+    expect(noaa.getObservations).toHaveBeenCalledTimes(1);
+    expect(text).toContain('**Temperature:**');
+    expect(noteLineCount(text)).toBe(0);
+    expect(text).not.toContain('no readable temperature, dew point');
+  });
+
+  it('prints no note for a normal latest', async () => {
+    const noaa = buildNoaaFake(
+      ONE_STATION,
+      { KAAA: buildObservation('KAAA', minutesAgo(30), { tempC: 20, windKmh: 10 }) },
+      {}
+    );
+    const text = textOf(await callHandler(noaa));
+
+    expect(noteLineCount(text)).toBe(0);
+    expect(text).not.toContain('no readable temperature, dew point');
+  });
+
+  const CORE_FIELDS: Array<[CoreField, string]> = [
+    ['temperature', 'wmoUnit:degC'],
+    ['dewpoint', 'wmoUnit:degC'],
+    ['windSpeed', 'wmoUnit:km_h-1'],
+    ['barometricPressure', 'wmoUnit:Pa'],
+  ];
+
+  it.each(CORE_FIELDS)('prints no note when only %s is non-null, and its value is 0', async (field, unitCode) => {
+    const obs = buildNulledObservation('KAAA', nulledAt);
+    (obs.properties as unknown as Record<string, unknown>)[field] = { unitCode, value: 0 };
+    const noaa = buildNoaaFake(ONE_STATION, { KAAA: obs });
+    const text = textOf(await callHandler(noaa));
+
+    expect(noteLineCount(text)).toBe(0);
+    expect(text).not.toContain('no readable temperature, dew point');
+  });
+
+  it('prints the note once, after the no-readable-time warning, for an undated pick', async () => {
+    // A zone-free stamp is not an instant (G162): the pick is undated.
+    const noaa = buildNoaaFake(
+      ONE_STATION,
+      { KAAA: buildNulledObservation('KAAA', '2026-08-13T11:55:00') },
+      { KAAA: 'error' }
+    );
+    const text = textOf(await callHandler(noaa));
+    const lines = text.split('\n');
+    const warning = lines.findIndex(line => line.includes('**This observation has no readable time**'));
+    const note = lines.indexOf(NO_CORE_NOTE);
+
+    expect(noteLineCount(text)).toBe(1);
+    expect(warning).toBeGreaterThan(-1);
+    expect(note).toBeGreaterThan(warning);
+    expect(lines[warning + 1]).toBe('');
+    expect(lines[note - 1]).toBe('');
+    expect(lines[note + 1]).toBe('');
+  });
+
+  it('puts the substitution note first and this note second, each its own paragraph', async () => {
+    const stations = buildStations([['KAAA', 'Alpha Field'], ['KBBB', 'Bravo Field']]);
+    const noaa = buildNoaaFake(
+      stations,
+      {
+        // Nearest: stale, with readings (becomes the fallback candidate).
+        KAAA: buildObservation('KAAA', minutesAgo(600), { tempC: 25, windKmh: 18 }),
+        // Next: fresh and nulled.
+        KBBB: buildNulledObservation('KBBB', minutesAgo(5)),
+      },
+      { KBBB: 'error' }
+    );
+    const text = textOf(await callHandler(noaa));
+    const lines = text.split('\n');
+    const sub = lines.findIndex(line => line.startsWith('*Nearest station (KAAA)'));
+    const note = lines.indexOf(NO_CORE_NOTE);
+
+    expect(sub).toBeGreaterThan(-1);
+    expect(noteLineCount(text)).toBe(1);
+    expect(note).toBeGreaterThan(sub);
+    expect(lines[sub + 1]).toBe('');
+    expect(lines[note - 1]).toBe('');
+  });
+
+  it('prints the note once through get_weather_summary', async () => {
+    const noaa = rejectedList();
+    const support = buildSupportFakes();
+    const result = await handleGetWeatherSummary(
+      { ...US_COORDS, include: ['current'] },
+      noaa as unknown as NOAAService,
+      support.openMeteo as unknown as OpenMeteoService,
+      support.ncei as unknown as NCEIService,
+      support.locationStore as unknown as LocationStore,
+      support.geocoding as unknown as GeocodingService
+    );
+    const text = textOf(result);
+
+    expect(noteLineCount(text)).toBe(1);
+  });
+
+  it('prints the same note line in metric', async () => {
+    const text = textOf(await callHandlerWith(rejectedList(), { units: 'metric' }));
+
+    expect(noteLineCount(text)).toBe(1);
   });
 });
