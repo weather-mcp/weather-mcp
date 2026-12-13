@@ -188,7 +188,7 @@ const acisService = new AcisService();
 /**
  * Initialize the Aviation Weather service (aviationweather.gov, the AWC data API)
  * Keyless (no signup) — one instance backs source="metar" on get_current_conditions,
- * the only source that returns real station instrument readings outside the US, and
+ * which returns real station instrument readings at airports worldwide, and
  * every request of get_aviation_weather (station info, TAF, METAR, SIGMET, G-AIRMET, PIREP).
  */
 const aviationWeatherService = new AviationWeatherService();
@@ -511,7 +511,7 @@ export const TOOL_DEFINITIONS = {
         },
         source: {
           type: 'string' as const,
-          description: 'Data source: "auto" (default, selects NOAA for US or Open-Meteo for international), "noaa" (US only), "openmeteo" (global), or "metar" (global airport station observations). Choose "metar" when the user wants an ACTUAL or REAL observation rather than a model estimate — "what is the station actually reporting?", "measured", "observed conditions", "METAR", "airport weather", "flight category", "raw observation". It is the only source that returns real instrument readings outside the US. It reports from the nearest airport, which may be tens of kilometers from the requested point, and always states the station, its distance, and the age of the observation.',
+          description: 'Data source: "auto" (default, selects NOAA for US or Open-Meteo for international), "noaa" (US only), "openmeteo" (global), or "metar" (global airport station observations). Choose "metar" when the user wants an ACTUAL or REAL observation rather than a model estimate — "what is the station actually reporting?", "measured", "observed conditions", "METAR", "airport weather", "flight category", "raw observation". It returns real instrument readings outside the US, at airports worldwide. It reports from the nearest airport, which may be tens of kilometers from the requested point, and always states the station, its distance, and the age of the observation.',
           enum: [...CURRENT_CONDITIONS_SOURCES],
           default: 'auto'
         },
