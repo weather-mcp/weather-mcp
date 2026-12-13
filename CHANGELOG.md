@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+To add this server to Cursor or VS Code, you had to copy a block of JSON into the right file. Now you can click a button. The server itself has not changed.
+
 ### Added
 
 - **Install buttons for Cursor, VS Code and VS Code Insiders, in the README and the client setup guide.** A button opens the editor with the settings filled in, and the editor asks you before it installs anything. You still need Node.js 22.7.0 or newer.
