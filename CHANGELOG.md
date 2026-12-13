@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A `glama.json` file, so that this project's listing on Glama can be claimed and kept up to date.** It changes nothing in the server. The registry guide now has the claim steps, and it no longer explains how to publish on Smithery, whose publishing tools stopped on October 31, 2026.
+
 ## [1.80.0] - 2026-12-13
 
 In the Solomon Islands and the Turks and Caicos Islands, `get_alerts` answered "not yet available" unless you had a Google key, although both countries publish their warnings openly. Those warnings now work with no key.
