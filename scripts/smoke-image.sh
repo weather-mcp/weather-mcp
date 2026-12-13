@@ -31,14 +31,16 @@ VOLUME=""
 
 WORK=$(mktemp -d)
 cleanup() {
-  if [ "${#CONTAINERS[@]}" -gt 0 ]; then "$ENGINE" rm -f "${CONTAINERS[@]}" >/dev/null 2>&1 || true; fi
+  local name
+  for name in ${CONTAINERS[@]+"${CONTAINERS[@]}"}; do "$ENGINE" rm -f "$name" >/dev/null 2>&1 || true; done
   if [ -n "$VOLUME" ]; then "$ENGINE" volume rm -f "$VOLUME" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 # Every container is named before it starts, so cleanup also finds one that outlived its client.
-# Newest first: Podman refuses to remove a container whose network another one still uses.
+# Newest first, and one per call: Podman refuses to remove a container whose network another one
+# still uses, even when both are named in the same call.
 name_container() {
   NAME="$PREFIX-$1"
   CONTAINERS=("$NAME" ${CONTAINERS[@]+"${CONTAINERS[@]}"})

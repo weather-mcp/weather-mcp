@@ -206,7 +206,10 @@ describe('smoke-image.sh checks', () => {
     const result = smoke([IMAGE]);
     expect(result.stderr).toBe(`smoke-image: files check: /app differs; ${found}\n`);
     expect(result.status).toBe(1);
-    expect(verbs('docker')).toEqual(['image', 'run', 'run', 'rm']);
+    expect(verbs('docker')).toEqual(['image', 'run', 'run', 'rm', 'rm']);
+    // One container per call, newest first: Podman keeps the older one otherwise.
+    const names = calls('docker').slice(1, 3).map((line) => / --name (\S+) /.exec(line)?.[1]);
+    expect(calls('docker').slice(3)).toEqual([`rm -f ${names[1]}`, `rm -f ${names[0]}`]);
   });
 
   it('fails, prints the container log and removes the container when no container can run', () => {
