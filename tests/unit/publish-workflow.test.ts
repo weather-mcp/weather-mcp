@@ -159,6 +159,11 @@ describe('image', () => {
     expect(value(step('image', 'actions/checkout'), 'persist-credentials')).toBe('false');
   });
 
+  it('pins the builder image by digest', () => {
+    const options = value(step('image', 'Set up Buildx'), 'driver-opts');
+    expect(options).toMatch(/^image=moby\/buildkit:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
+  });
+
   it('smokes the image it built and loaded', () => {
     const build = step('image', 'Build the amd64 image');
     expect(value(build, 'platforms')).toBe('linux/amd64');
