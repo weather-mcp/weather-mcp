@@ -533,10 +533,10 @@ describe('the age and the clock of a file', () => {
     expect(selectNeaReading(feedOf(NOW - 119_999, stations), 1.3, 103.85, NOW)?.ageMinutes).toBe(1);
   });
 
-  it('prints 60 minutes ago at the edge, never 1 hours ago, and just now for the skew', () => {
+  it('prints 1 hour ago at the edge, and just now for the skew', () => {
     const edge = shownOrThrow(selectNeaReading(feedOf(NOW - 3_600_000, stations), 1.3, 103.85, NOW));
     const edgeText = shownOrThrow(formatSingaporeSection({ temperature: edge }, METRIC, NOW));
-    expect(edgeText).toContain('(60 minutes ago)');
+    expect(edgeText).toContain('(1 hour ago)');
     expect(edgeText).not.toContain('hours ago');
     const skew = shownOrThrow(selectNeaReading(feedOf(NOW + 300_000, stations), 1.3, 103.85, NOW));
     expect(shownOrThrow(formatSingaporeSection({ temperature: skew }, METRIC, NOW))).toContain('(just now)');

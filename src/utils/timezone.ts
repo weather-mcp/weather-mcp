@@ -237,9 +237,10 @@ export function formatTimeRangeInTimezone(
  * Format an observation age (in minutes) as a human-readable "N ago" string.
  *
  * Bands: 'just now' at 0, whole minutes under an hour, one-decimal hours
- * under 48 h, and whole days beyond that. The first three bands match the
- * expression this replaced verbatim (METAR's picker rejects anything over
- * 6 h, so the days band is unreachable from that call site).
+ * under 48 h, and whole days beyond that. Each band uses the singular when
+ * its displayed number is exactly 1 (so 60 to 62 minutes read "1 hour ago").
+ * METAR's picker rejects anything over 6 h, so the days band is unreachable
+ * from that call site.
  *
  * @param ageMinutes - Observation age in minutes (non-negative)
  * @returns Human-readable age string (e.g., "just now", "5 minutes ago", "2.5 hours ago", "3 days ago")
@@ -255,7 +256,7 @@ export function formatObservationAge(ageMinutes: number): string {
 
   if (ageMinutes < 48 * 60) {
     const hours = Math.round((ageMinutes / 60) * 10) / 10;
-    return `${hours} hours ago`;
+    return `${hours} hour${hours === 1 ? '' : 's'} ago`;
   }
 
   const days = Math.round(ageMinutes / 1440);

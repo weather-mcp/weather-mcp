@@ -408,18 +408,13 @@ function clockText(ms: number, prefs: UnitPreferences): string {
   return zoned.toFormat(prefs.timeFormat === '24h' ? 'HH:mm' : 'h:mm a');
 }
 
-/** `formatObservationAge` prints `1 hours ago` at 60; this line prints minutes for that one value. */
-function ageText(ageMinutes: number): string {
-  return ageMinutes === 60 ? '60 minutes ago' : formatObservationAge(ageMinutes);
-}
-
 function placeText(reading: NeaReading, prefs: UnitPreferences): string {
   const name = singleLineText(reading.name) ?? 'unnamed station';
   return `${name}, ${distanceText(reading.distanceKm, prefs)}`;
 }
 
 function when(reading: NeaReading, prefs: UnitPreferences): string {
-  return `${clockText(reading.observedAtMs, prefs)} (${ageText(reading.ageMinutes)})`;
+  return `${clockText(reading.observedAtMs, prefs)} (${formatObservationAge(reading.ageMinutes)})`;
 }
 
 function datasetList(shown: readonly NeaProduct[]): string {
