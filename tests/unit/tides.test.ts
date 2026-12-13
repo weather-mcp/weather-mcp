@@ -12,6 +12,7 @@ import {
   TIDE_CAP_KM,
   TIDE_WINDOW_HOURS,
   WATER_LEVEL_MAX_AGE_HOURS,
+  WATER_LEVEL_MAX_ROWS,
   classifyCoopsBody,
   datumForStation,
   formatHeight,
@@ -64,6 +65,7 @@ describe('exported constants are pinned to literals (G160)', () => {
     expect(TIDE_CAP_KM).toBe(25);
     expect(COOPS_INDEX_MAX_ROWS).toBe(20000);
     expect(PREDICTIONS_MAX).toBe(200);
+    expect(WATER_LEVEL_MAX_ROWS).toBe(2000);
     expect(COOPS_MAX_RESPONSE_BYTES).toBe(16777216);
     expect(WATER_LEVEL_MAX_AGE_HOURS).toBe(3);
     expect(TIDE_WINDOW_HOURS).toBe(48);
@@ -326,14 +328,14 @@ describe('classifyCoopsBody', () => {
     });
   });
 
-  it('is unusable (trimmed) one past PREDICTIONS_MAX and data at exactly the cap', () => {
+  it('is unusable (trimmed) one past each cap (predictions 200, water level 2000) and data at exactly the cap', () => {
     const make = (n: number) =>
       Array.from({ length: n }, (_, i) => ({ t: '2026-11-29 04:38', v: String(i), type: 'H' }));
     expect(classifyCoopsBody({ predictions: make(200) }).kind).toBe('data');
     expect(classifyCoopsBody({ predictions: make(201) })).toEqual({ kind: 'unusable', reason: 'trimmed' });
     const reads = (n: number) => Array.from({ length: n }, () => ({ t: '2026-11-29 04:38', v: '1' }));
-    expect(classifyCoopsBody({ data: reads(200) }).kind).toBe('data');
-    expect(classifyCoopsBody({ data: reads(201) })).toEqual({ kind: 'unusable', reason: 'trimmed' });
+    expect(classifyCoopsBody({ data: reads(2000) }).kind).toBe('data');
+    expect(classifyCoopsBody({ data: reads(2001) })).toEqual({ kind: 'unusable', reason: 'trimmed' });
   });
 
   it('classifies "No data was found" as no-data', () => {
@@ -589,5 +591,52 @@ describe('section and part copy (GD3)', () => {
     expect(out).not.toContain(OBSERVED_COVERAGE_LINE);
     // coverage is ignored when a part rendered: it would contradict the part
     expect(formatObservedSection(['### Tide predictions\na'], true)).not.toContain(OBSERVED_COVERAGE_LINE);
+  });
+});
+
+describe('a long date=latest water-level answer (measured 2026-12-13: 719 rows)', () => {
+  const START = Date.UTC(2026, 11, 10, 20, 0);
+  const STATION = near();
+  const stamp = (ms: number): string => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+  /** 719 rows at 6-minute steps; the last row carries a value no other row has. */
+  function rows(lastValue = '9.123'): Array<{ t: string; v: string; q: string }> {
+    return Array.from({ length: 719 }, (_, i) => ({
+      t: stamp(START + i * 6 * 60000),
+      v: i === 718 ? lastValue : '2.000',
+      q: 'p',
+    }));
+  }
+  function render(list: Array<{ t: string; v: string; q: string }>, nowMs: number): string {
+    const out = classifyCoopsBody({ data: list });
+    if (out.kind !== 'data' || out.product !== 'water_level') throw new Error(`unexpected ${out.kind}`);
+    return formatWaterLevelLines(STATION, out.readings, 'MLLW', nowMs, 'UTC', out.unusableAtMs);
+  }
+  const NOW_LONG = Date.UTC(2026, 11, 13, 19, 55);
+
+  it('has the measured shape', () => {
+    const list = rows();
+    expect(list).toHaveLength(719);
+    expect(list[718]?.t).toBe('2026-12-13 19:48');
+  });
+
+  it('shows the newest reading and its age of 7 minutes', () => {
+    const out = flat(render(rows(), NOW_LONG));
+    const lines = out.split('\n');
+    expect(lines[2]).toBe('**Water level:** 9.1 ft (2.78 m) above MLLW (preliminary, not quality-controlled)');
+    expect(lines[3]).toBe('**Observed:** Dec 13, 2026, 7:48 PM UTC (7 minutes ago)');
+  });
+
+  it('gives the same output in reverse order', () => {
+    expect(render(rows().reverse(), NOW_LONG)).toBe(render(rows(), NOW_LONG));
+  });
+
+  it('a blank newest value gives the no-recent-reading block', () => {
+    expect(render(rows(''), NOW_LONG)).toBe(formatNoRecentReadingBlock('waterLevel', STATION.station));
+  });
+
+  it('a newest row 3 h 1 min old gives the no-recent-reading block', () => {
+    expect(render(rows(), Date.UTC(2026, 11, 13, 22, 49))).toBe(
+      formatNoRecentReadingBlock('waterLevel', STATION.station)
+    );
   });
 });

@@ -32,8 +32,13 @@ export const TIDE_CAP_KM = 25;
 export const COOPS_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 /** Index rows kept (3,502 measured). One past this trims. */
 export const COOPS_INDEX_MAX_ROWS = 20000;
-/** Prediction / reading entries kept. A 48 h hilo answer is a handful; more than this is anomalous. */
+/** Prediction entries kept. A 48 h hilo answer is a handful; more than this is anomalous. Bounds `predictions` only. */
 export const PREDICTIONS_MAX = 200;
+/**
+ * Water-level rows kept. `date=latest` normally answers one row, but on 2026-12-13 it answered 200 rows (the UTC
+ * day so far) and 719 rows (three days). One row past this refuses the answer (G8).
+ */
+export const WATER_LEVEL_MAX_ROWS = 2000;
 /** A water-level reading older than this renders the no-recent-reading line. */
 export const WATER_LEVEL_MAX_AGE_HOURS = 3;
 /** Forward window of the tide list. */
@@ -303,7 +308,8 @@ export function datumForStation(station: Pick<CoopsStationRow, 'greatlakes'>): C
 /**
  * Classify a datagetter body (parsed JSON, or the plain-text string of a 400). Data requires a plain object
  * with no `error` key and a `predictions` or `data` array. An `error` object is never data, whatever else
- * the body carries. A non-empty array with no usable entry, or one past `PREDICTIONS_MAX`, is `unusable`.
+ * the body carries. A non-empty array with no usable entry, or a `predictions` array past `PREDICTIONS_MAX`
+ * or a `data` array past `WATER_LEVEL_MAX_ROWS`, is `unusable`.
  */
 export function classifyCoopsBody(body: unknown): CoopsBodyOutcome {
   if (typeof body === 'string') {
@@ -341,7 +347,7 @@ export function classifyCoopsBody(body: unknown): CoopsBodyOutcome {
 
   if (Array.isArray(body.data)) {
     const list: unknown[] = body.data;
-    if (list.length > PREDICTIONS_MAX) return { kind: 'unusable', reason: 'trimmed' };
+    if (list.length > WATER_LEVEL_MAX_ROWS) return { kind: 'unusable', reason: 'trimmed' };
     const readings: WaterLevelReading[] = [];
     let unusableAtMs: number | undefined;
     for (const item of list) {

@@ -7937,6 +7937,9 @@ per-instance cache keyed on the coordinates.
 the fake was called exactly once. A driver that cannot show the fake's call count has not
 shown that the body under test reached the parser.
 
+The same holds for a built server: one process per build and body mode. When the cache key is a station,
+a change of units or a nearby point served by the same station is still the same case.
+
 **Why:** the cache is per instance and keyed on 2-dp coordinates, and the base often
 *caches* the very answer under test — the lenient read stored `''` as covered-empty. The
 next case at the same point is then served from the cache, its fake is never called, and
@@ -8482,6 +8485,10 @@ throttle carrying "No data was found" gets cached as no-data. Every number is a 
 alone is a lookback ending now (a forward window needs `begin_date`); `gmt` timestamps carry no zone
 suffix (build them with `Date.UTC`, G162).
 
+`date=latest` does not promise one row: an answer can hold the UTC day so far (200 rows) or three days
+(719). Give a `date=latest` list its own row cap, refuse past it (G8), and pick the newest row by its
+time, never by its position.
+
 **Why:** measured live 2026-11-29: a 303-request burst at about 34 req/s drew 403s for a minute, and
 the same "no data" condition answered 200 on one product and 400 on another.
 
@@ -8489,6 +8496,8 @@ the same "no data" condition answered 200 on one product and 400 on another.
 
 **Evidence:** 2026-11-29, marine-tides-buoys T1/T3 (`7747369`, `2ac4380`); `classifyCoopsBody`
 (`src/utils/tides.ts`), the 3a path in `src/services/coops.ts`.
+
+2026-12-13, coops-water-level-row-cap (`e7969487`): 3 long water-level answers in 336 calls.
 
 **Status:** active.
 
