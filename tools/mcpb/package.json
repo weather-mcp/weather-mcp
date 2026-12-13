@@ -1,0 +1,10 @@
+{
+  "name": "weather-mcp-packer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "//": "Packs the Claude Desktop bundle. Project: https://github.com/modelcontextprotocol/mcpb (MIT). Pinned exactly and locked, installed with npm ci --ignore-scripts. Open advisories on 2026-12-12 with no fix: zod below 4.6.6 and tmp up to 0.2.5. Accepted: the tool reads only our own files.",
+  "dependencies": {
+    "@anthropic-ai/mcpb": "2.1.2"
+  }
+}

@@ -134,6 +134,8 @@ release nobody here has reviewed. Geohash encoding for lightning subscriptions i
 vendored in `src/vendor/ngeohash.ts` (from `ngeohash` 0.6.4, MIT, notice kept in
 the file) rather than installed.
 
+`tools/mcpb/` holds the tool that packs the Claude Desktop file. It is a build tool with its own `package.json` and lockfile. It is outside the published package and outside the bundle, and it never runs on a user's machine. `npm audit` at the repository root does not see it, but GitHub's dependency alerts may list it. On 2026-12-12 `npm audit` in that folder reported 6 vulnerabilities (3 low, 3 high), with no fix available. The root causes are `tmp` (GHSA-52f5-9888-hmc6, low; GHSA-ph9p-34f9-6g65, high) and `zod` below 4.6.6 (GHSA-mrhx-c7xc-m3w5, high). The other entries inherit these. They are accepted because the tool runs only in the build, on this project's own files. Re-check them when upstream ships a fix. The bundle itself is not signed.
+
 These are the runtime dependencies `package.json` declares:
 
 - `@modelcontextprotocol/sdk` - Official MCP SDK from Anthropic
