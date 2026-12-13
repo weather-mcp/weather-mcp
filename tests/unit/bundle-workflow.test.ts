@@ -58,6 +58,9 @@ const { top, jobs } = cutJobs(lines);
 const build = jobs.get('build') ?? '';
 const attach = jobs.get('attach') ?? '';
 
+/** The actions a job uses, in order, without their pins. */
+const actions = (job: string): string[] => [...job.matchAll(/\buses: ([\w./-]+)@/g)].map((m) => m[1]);
+
 const count = (text: string, part: string): number => text.split(part).length - 1;
 
 describe('bundle.yml', () => {
@@ -95,6 +98,7 @@ describe('bundle.yml', () => {
     for (const word of ['npm', 'npx', 'node ', 'scripts/', 'checkout', 'setup-node']) {
       expect(attach, word).not.toContain(word);
     }
+    expect(actions(attach)).toEqual(['actions/download-artifact']);
   });
 
   it('puts no expression inside a script', () => {
@@ -115,6 +119,12 @@ describe('bundle.yml', () => {
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(attach).toMatch(/^ {4}needs: build$/m);
+    expect(actions(build)).toEqual(['actions/checkout', 'actions/setup-node', 'actions/upload-artifact']);
+    // A step that can be skipped or ignored would let an unchecked file through.
+    expect(all).not.toMatch(/\bif:|continue-on-error:/);
+    const artifact = (job: string): string | undefined => /^ {10}name: (\S+)$/m.exec(job)?.[1];
+    expect(artifact(build)).toBe('weather-mcp-mcpb');
+    expect(artifact(attach)).toBe('weather-mcp-mcpb');
   });
 });
 

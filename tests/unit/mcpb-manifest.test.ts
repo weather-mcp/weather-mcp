@@ -65,7 +65,15 @@ describe('bundle manifest: settings', () => {
       'GOOGLE_WEATHER_API_KEY',
     ]);
     expect(Object.keys(manifest.user_config)).toEqual(SETTINGS.map((r) => r.key));
-    expect(Object.keys(manifest.server.mcp_config.env)).toEqual(SETTINGS.map((r) => r.variable));
+    // Written out, so a key crossed with another provider's setting is seen here: the smoke cannot see it.
+    expect(manifest.server.mcp_config.env).toEqual({
+      WEATHER_UNITS: '${user_config.units}',
+      ENABLED_TOOLS: '${user_config.tools}',
+      NCEI_API_TOKEN: '${user_config.ncei}',
+      FIRMS_MAP_KEY: '${user_config.firms}',
+      GOOGLE_POLLEN_API_KEY: '${user_config.google_pollen}',
+      GOOGLE_WEATHER_API_KEY: '${user_config.google_weather}',
+    });
   });
 
   it('sets the defaults and marks only the four keys sensitive', () => {
@@ -79,15 +87,25 @@ describe('bundle manifest: settings', () => {
     for (const field of Object.values(manifest.user_config)) {
       expect(field.type).toBe('string');
       expect(field.required).toBe(false);
-      expect(typeof field.default).toBe('string');
     }
+    const emitted = Object.entries(manifest.user_config).map(([key, f]) => [key, f.default, f.sensitive]);
+    expect(emitted).toEqual([
+      ['units', 'imperial', false],
+      ['tools', 'basic', false],
+      ['ncei', '', true],
+      ['firms', '', true],
+      ['google_pollen', '', true],
+      ['google_weather', '', true],
+    ]);
   });
 
   it('names a variable the server reads', () => {
     const source = ['src/config/api.ts', 'src/config/tools.ts', 'src/config/units.ts']
       .map(read).join('\n');
     for (const r of SETTINGS) {
-      expect(source, r.variable).toContain(r.variable);
+      // units.ts reads its variables through a helper that takes the name.
+      const read = r.variable === 'WEATHER_UNITS' ? `'${r.variable}'` : `process.env.${r.variable}`;
+      expect(source, r.variable).toContain(read);
     }
   });
 
