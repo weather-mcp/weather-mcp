@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.79.1] - 2026-12-12
+
 Using this server in Claude Desktop meant installing Node.js and editing a JSON file by hand. Each release now also carries one file that you download and open instead. No tool and no weather output changes.
 
 ### Added
@@ -4061,7 +4063,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.1...HEAD
+[1.79.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.79.0...v1.79.1
 [1.79.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.78.0...v1.79.0
 [1.78.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.77.0...v1.78.0
 [1.77.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.76.0...v1.77.0
