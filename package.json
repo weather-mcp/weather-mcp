@@ -35,7 +35,8 @@
     "audit:fix": "npm audit fix",
     "stress": "node scripts/stress-harness.mjs",
     "examples": "node scripts/capture-examples.mjs",
-    "generate:jma-areas": "node scripts/generate-jma-areas.mjs"
+    "generate:jma-areas": "node scripts/generate-jma-areas.mjs",
+    "pack:mcpb": "bash scripts/pack-mcpb.sh"
   },
   "keywords": [
     "mcp",
