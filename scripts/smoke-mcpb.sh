@@ -2,6 +2,7 @@
 # Unpacks a Claude Desktop bundle, checks its content, and starts the server as its manifest says.
 # Usage: smoke-mcpb.sh FILE.mcpb
 #   The file is only read. No user settings are given, so the manifest's defaults must be enough.
+#   A very short checkout path, such as /app, can match ordinary text in a dependency and fail the check.
 # Exit 2: wrong usage, checked before any npm call. Exit 1: a failed check.
 # Not part of `npm test`.
 set -euo pipefail
