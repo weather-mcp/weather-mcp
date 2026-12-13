@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+In the Solomon Islands and the Turks and Caicos Islands, `get_alerts` answered "not yet available" unless you had a Google key, although both countries publish their warnings openly. Those warnings now work with no key.
+
+### Added
+
+- **Weather alerts for the Solomon Islands and the Turks and Caicos Islands, with no key.** `get_alerts` and `get_weather_summary` now read the public alert feeds of the Solomon Islands Meteorological Service and of TCI Emergency Alerts. Every warning in force is listed for the whole country, with a note that it may not affect your exact location: each warning comes with a drawn area, but that area can leave out places the warning names, so the server does not use it. A ✅ means that no warning is in force anywhere in the country, and a feed that cannot be read gives an error, not an all-clear. The `**Sender:**` line is left out for the Turks and Caicos, because the feed puts an individual's name there. If you set a Google Weather key, points in these two countries no longer use it.
+
+### Changed
+
+- **The `source` description of `get_current_conditions` no longer says that METAR is the only source of real readings outside the US.** It now says that METAR gives real station readings at airports worldwide. Some places have other measured sources, so "only" was wrong.
+
 ## [1.79.2] - 2026-12-12
 
 Running this server in a container, or hosting its HTTP version, meant writing your own Dockerfile. There is now a ready-made image for both. No tool and no weather output changes.
