@@ -7,9 +7,10 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launcherScript } from '../../tools/mcpb/checks.mjs';
 
 /**
- * Runs scripts/pack-mcpb.sh for real, from a copy of the files it needs in a temporary
+ * Runs scripts/pack-mcpb.sh and scripts/smoke-mcpb.sh for real, from a copy of the files it needs in a temporary
  * folder (never the repo's own dist/, G79). A stub `npm` first on PATH logs every call and
  * exits 1: that keeps the test offline, and the call count is the positive control (G60).
  */
@@ -44,12 +45,14 @@ interface Tree {
   log: string;
 }
 
-/** A minimal checkout: the script, package.json and an empty tools/mcpb. */
+/** A minimal checkout: the two scripts, package.json and an empty tools/mcpb. */
 function makeTree(withDist: boolean): Tree {
   const root = tempDir('mcpb-tree-');
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'tools/mcpb'), { recursive: true });
-  copyFileSync(join(REPO, 'scripts/pack-mcpb.sh'), join(root, 'scripts/pack-mcpb.sh'));
+  for (const script of ['scripts/pack-mcpb.sh', 'scripts/smoke-mcpb.sh']) {
+    copyFileSync(join(REPO, script), join(root, script));
+  }
   copyFileSync(join(REPO, 'package.json'), join(root, 'package.json'));
   if (withDist) {
     mkdirSync(join(root, 'dist'));
@@ -60,8 +63,8 @@ function makeTree(withDist: boolean): Tree {
   return { root, log };
 }
 
-function run(tree: Tree, args: string[], cwd: string = tree.root) {
-  const result = spawnSync('bash', [join(tree.root, 'scripts/pack-mcpb.sh'), ...args], {
+function run(tree: Tree, args: string[], cwd: string = tree.root, script = 'pack-mcpb.sh') {
+  const result = spawnSync('bash', [join(tree.root, 'scripts', script), ...args], {
     cwd,
     encoding: 'utf8',
     env: {
@@ -168,5 +171,54 @@ describe('pack-mcpb.sh reaches npm (positive control)', () => {
     const result = run(tree, ['x.mcpb'], caller);
     expect(result.status).toBe(2);
     expect(result.calls).toBe(0);
+  });
+});
+
+describe('smoke-mcpb.sh', () => {
+  const smoke = (tree: Tree, args: string[], cwd?: string) => run(tree, args, cwd, 'smoke-mcpb.sh');
+
+  const rows: Array<{ name: string; args: string[]; message: RegExp }> = [
+    { name: 'no argument', args: [], message: /usage/ },
+    { name: 'two arguments', args: ['real.mcpb', 'real.mcpb'], message: /usage/ },
+    { name: 'a missing file', args: ['absent.mcpb'], message: /absent\.mcpb is not a \.mcpb file/ },
+    { name: 'a file with another ending', args: ['package.json'], message: /package\.json is not a \.mcpb file/ },
+  ];
+  for (const row of rows) {
+    it(`refuses ${row.name} with exit 2 and no npm call`, () => {
+      const tree = makeTree(false);
+      writeFileSync(join(tree.root, 'real.mcpb'), '');
+      const result = smoke(tree, row.args);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toMatch(row.message);
+      expect(result.calls).toBe(0);
+    });
+  }
+
+  it('with a file beside the caller, calls the stub npm once and exits 1 (positive control)', () => {
+    const tree = makeTree(false);
+    const caller = tempDir('mcpb-caller-');
+    writeFileSync(join(caller, 'real.mcpb'), '');
+    const result = smoke(tree, ['real.mcpb'], caller);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/installing the packer failed/);
+    expect(result.calls).toBe(1);
+  });
+});
+
+describe('launcherScript, run by /bin/sh', () => {
+  it('passes every value and argument through unchanged, and an empty value as set', () => {
+    const awkward = 'a b\'c"d $HOME `id` \\ *';
+    const print = 'process.stdout.write(JSON.stringify([process.env.AWKWARD, process.env.EMPTY, process.env.ABSENT ?? null, process.argv.slice(1)]))';
+    const launcher = join(tempDir('mcpb-launcher-'), 'launcher');
+    writeFileSync(launcher, launcherScript({
+      command: process.execPath,
+      args: ['-e', print, awkward, ''],
+      env: { AWKWARD: awkward, EMPTY: '' },
+    }));
+    chmodSync(launcher, 0o755);
+    const result = spawnSync(launcher, [], { encoding: 'utf8' });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual([awkward, '', null, [awkward, '']]);
   });
 });
