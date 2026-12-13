@@ -9,6 +9,31 @@ permissions:
   contents: read
 
 jobs:
+  # Builds the container image natively on both published platforms and runs it. Pushes nothing.
+  # arm64 starts for real only here: the release builds it without running it.
+  image:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # For the smoke script, which needs no npm install. The image builds with its own Node.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Build image
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          docker build --build-arg VERSION="$VERSION" --build-arg REVISION="$GITHUB_SHA" -t weather-mcp:ci .
+
+      - name: Image smoke
+        run: ./scripts/smoke-image.sh weather-mcp:ci
+
   build-and-test:
     runs-on: ubuntu-latest
     strategy:
