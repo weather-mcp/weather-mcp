@@ -13,7 +13,8 @@
  *   caller renders the part failed). The skipped-row warn carries counts only.
  *   The tide and water-level indexes, like the water-temperature index, throw
  *   fixed text uncached on an `error` key, an empty list or a disagreeing `count`.
- * - A datagetter body goes through `classifyCoopsBody` (`src/utils/tides.ts`).
+ * - A datagetter body goes through `classifyCoopsBody` (`src/utils/tides.ts`). The predictions list
+ *   is capped at 200 rows; the water-level `data` array has its own 2,000-row cap.
  *   `data`, `no-data` and `datum-unavailable` are answers and are cached for the
  *   product's TTL; `error` and `unusable` throw and are not cached.
  * - CO-OPS refuses a datum with HTTP 400 and a JSON `{ error: { message } }`
@@ -41,6 +42,7 @@ import {
   COOPS_INDEX_MAX_ROWS,
   COOPS_MAX_RESPONSE_BYTES,
   PREDICTIONS_MAX,
+  WATER_LEVEL_MAX_ROWS,
   STATION_INDEX_SHAPE_ERROR,
   TIDE_WINDOW_HOURS,
   classifyCoopsBody,
@@ -260,7 +262,7 @@ export class CoopsService {
             format: 'json',
             application: 'weather-mcp',
           });
-          const outcome = this.acceptOutcome(classifyCoopsBody(body));
+          const outcome = this.acceptOutcome(classifyCoopsBody(body), PREDICTIONS_MAX);
           if (CacheConfig.enabled) {
             this.dataCache.set(cacheKey, outcome, CacheConfig.ttl.tidePredictions);
           }
@@ -293,7 +295,7 @@ export class CoopsService {
             format: 'json',
             application: 'weather-mcp',
           });
-          const outcome = this.acceptOutcome(classifyCoopsBody(body));
+          const outcome = this.acceptOutcome(classifyCoopsBody(body), WATER_LEVEL_MAX_ROWS);
           if (CacheConfig.enabled) {
             this.dataCache.set(cacheKey, outcome, CacheConfig.ttl.waterLevelLatest);
           }
@@ -399,7 +401,7 @@ export class CoopsService {
   }
 
   /** Pass an answer through; throw (fixed text, uncached) for an `error` or `unusable` body. */
-  private acceptOutcome(outcome: CoopsBodyOutcome): CoopsDataOutcome {
+  private acceptOutcome(outcome: CoopsBodyOutcome, maxEntries: number): CoopsDataOutcome {
     if (outcome.kind === 'error') {
       logger.warn('CO-OPS answered with an error', { service: 'CO-OPS' });
       throw new Error('CO-OPS answered with an error');
@@ -409,7 +411,7 @@ export class CoopsService {
         // R1 / G8: the pure classifier refuses an over-cap array; the service logs it.
         logger.warn('CO-OPS data array exceeds the entry cap', {
           service: 'CO-OPS',
-          maxEntries: PREDICTIONS_MAX,
+          maxEntries,
           securityEvent: true,
         });
       } else {

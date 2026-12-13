@@ -289,6 +289,17 @@ describe('CoopsService tide predictions', () => {
     expect(sizes(s).data).toBe(0);
   });
 
+  it('an over-cap predictions array logs the literal 200', async () => {
+    const entry = { t: '2026-11-29 07:26', v: '9.64', type: 'H' };
+    mockGet.mockResolvedValue({ status: 200, data: { predictions: Array.from({ length: 201 }, () => entry) } });
+    await expect(new CoopsService().getTidePredictions('8443970', NOW)).rejects.toThrow();
+    expect(logger.warn).toHaveBeenCalledWith('CO-OPS data array exceeds the entry cap', {
+      service: 'CO-OPS',
+      maxEntries: 200,
+      securityEvent: true
+    });
+  });
+
   it('a predictions array at the cap is data and logs nothing', async () => {
     const entry = { t: '2026-11-29 07:26', v: '9.64', type: 'H' };
     mockGet.mockResolvedValue({ status: 200, data: { predictions: Array.from({ length: PREDICTIONS_MAX }, () => entry) } });
@@ -330,6 +341,28 @@ describe('CoopsService latest water level', () => {
     });
     expect(await s.getLatestWaterLevel('8443970', 'MLLW')).toBe(outcome);
     expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('a 2001-row water-level answer throws the shape text, is not cached and logs maxEntries 2000', async () => {
+    const row = { t: '2026-11-29 05:18', v: '7.774', q: 'p' };
+    mockGet.mockResolvedValue({ status: 200, data: { data: Array.from({ length: 2001 }, () => row) } });
+    const s = new CoopsService();
+    await expect(s.getLatestWaterLevel('8443970', 'MLLW')).rejects.toThrow(/^CO-OPS answer was not in the expected shape$/);
+    expect(sizes(s).data).toBe(0);
+    expect(logger.warn).toHaveBeenCalledWith('CO-OPS data array exceeds the entry cap', {
+      service: 'CO-OPS',
+      maxEntries: 2000,
+      securityEvent: true
+    });
+  });
+
+  it('a 2000-row water-level answer is data, is cached and logs nothing', async () => {
+    const row = { t: '2026-11-29 05:18', v: '7.774', q: 'p' };
+    mockGet.mockResolvedValue({ status: 200, data: { data: Array.from({ length: 2000 }, () => row) } });
+    const s = new CoopsService();
+    await expect(s.getLatestWaterLevel('8443970', 'MLLW')).resolves.toMatchObject({ kind: 'data', product: 'water_level' });
+    expect(sizes(s).data).toBe(1);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('sends datum=LWD when asked, under its own key', async () => {
