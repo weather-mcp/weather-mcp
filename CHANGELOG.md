@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Near United States coasts, `get_marine_conditions` sometimes said that it could not get the current water level, although NOAA had sent it. This release fixes that.
+
 ### Fixed
 
 - **`get_marine_conditions` shows the water level when NOAA answers with several days of readings.** For the latest water level, NOAA sometimes sends up to three days of readings instead of one. The server then said that the water level could not be retrieved. It now shows the newest reading.
