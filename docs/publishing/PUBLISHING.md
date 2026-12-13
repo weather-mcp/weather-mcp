@@ -12,9 +12,9 @@ For experienced users, here's the recommended publishing workflow:
 4. **Commit & push** → `git add -A && git commit -m "chore: Release vX.Y.Z" && git push origin main`
 5. **Build & test** → Run `npm run build` and `npm test`, the offline gate (CI and `publish.yml` re-run it). Run `npm run test:live` once, by hand, and triage any failure
 6. **Tag & create GitHub release** → `git tag vX.Y.Z && git push origin vX.Y.Z`, then `gh release create vX.Y.Z`. Publishing the release starts `bundle.yml`, which builds the Claude Desktop file and attaches it ([Step 3.2](#32-the-claude-desktop-bundle))
-7. **npm publish (automated)** → Pushing the `vX.Y.Z` tag triggers `.github/workflows/publish.yml`, which verifies versions match, builds, tests, audits the shipped dependency tree (`npm audit --omit=dev --audit-level=high`) after the tests and before publishing, packs the package once, smokes that tarball (installs it into an empty project and starts both entries), publishes **the same file** to npm with provenance, and then checks that npm serves it with the same `sha512` integrity; a mismatch fails the run. A high or critical advisory in a shipped dependency stops the release. There is no bypass flag: a blocked publish is a decision to record in the open in the CHANGELOG's `### Security` section. Auth is via npm Trusted Publishing (OIDC) — configured on npmjs.com under the package's Settings → Trusted Publisher (repo `weather-mcp/weather-mcp`, workflow `publish.yml`); no token or secret needed. Manual fallback: `npm publish --access public`.
+7. **npm publish (automated)** → Pushing the `vX.Y.Z` tag triggers `.github/workflows/publish.yml`, which verifies versions match, builds, tests, audits the shipped dependency tree (`npm audit --omit=dev --audit-level=high`) after the tests and before publishing, packs the package once, smokes that tarball (installs it into an empty project and starts both entries), publishes **the same file** to npm with provenance, and then checks that npm serves it with the same `sha512` integrity; a mismatch fails the run. A high or critical advisory in a shipped dependency stops the release. There is no bypass flag: a blocked publish is a decision to record in the open in the CHANGELOG's `### Security` section. Auth is via npm Trusted Publishing (OIDC) — configured on npmjs.com under the package's Settings → Trusted Publisher (repo `weather-mcp/weather-mcp`, workflow `publish.yml`); no token or secret needed. Manual fallback: `npm publish --access public`. Two more jobs then start, `image` and `attest-image`: they build and push the container image and sign it ([Step 3.3](#33-the-container-image)).
 8. **Publish to MCP registry (manual)** → Run `./mcp-publisher login github` then `./mcp-publisher publish`. This cannot be automated in CI: GitHub Actions OIDC authenticates the `io.github.weather-mcp/*` namespace (the repo owner), but this server is registered as `io.github.dgahagan/*`, which requires interactive login as the `dgahagan` GitHub user.
-9. **Verify** → Check npm, GitHub releases (including that `weather-mcp.mcpb` is attached: [Step 3.2](#32-the-claude-desktop-bundle)), MCP registry, and documentation consistency (`./scripts/check-doc-versions.sh`). A **⚠ warning on an otherwise green publish run** is not a problem: it means npm accepted and signed the tarball but was still not serving it when the `Verify publication` step finished polling at ~10 minutes. The release shipped and is propagating. Confirm with `curl -s https://registry.npmjs.org/@dangahagan/weather-mcp | jq -r '.["dist-tags"].latest'` — do not re-run the workflow and do not `npm publish` by hand, because the version already exists. To confirm the served bytes as well, compare `npm view @dangahagan/weather-mcp@X.Y.Z dist.integrity` with the integrity the run's **Pack** step logged; a re-run skips Publish and Verify, so this is the check after a warning.
+9. **Verify** → Check npm, GitHub releases (including that `weather-mcp.mcpb` is attached: [Step 3.2](#32-the-claude-desktop-bundle)), MCP registry, the container image ([Step 3.3](#33-the-container-image)), and documentation consistency (`./scripts/check-doc-versions.sh`). A **⚠ warning on an otherwise green publish run** is not a problem: it means npm accepted and signed the tarball but was still not serving it when the `Verify publication` step finished polling at ~10 minutes. The release shipped and is propagating. Confirm with `curl -s https://registry.npmjs.org/@dangahagan/weather-mcp | jq -r '.["dist-tags"].latest'` — do not re-run the workflow and do not `npm publish` by hand, because the version already exists. To confirm the served bytes as well, compare `npm view @dangahagan/weather-mcp@X.Y.Z dist.integrity` with the integrity the run's **Pack** step logged; a re-run skips Publish and Verify, so this is the check after a warning.
 
 See detailed instructions below for each step.
 
@@ -80,6 +80,7 @@ Before you begin:
 - [ ] Git tag created (if not already)
 - [ ] GitHub release created with release notes
 - [ ] `bundle.yml` run is green and `weather-mcp.mcpb` is on the release (see [Step 3.2](#32-the-claude-desktop-bundle))
+- [ ] `image` and `attest-image` runs are green, and the image checks pass (see [Step 3.3](#33-the-container-image))
 - [ ] MCP Registry updated (`./mcp-publisher publish`)
 - [ ] MCP Registry verified (check `isLatest: true`)
 
@@ -771,6 +772,31 @@ A re-run replaces the asset with a new build of the same tag. A failed attach on
 
 The workflow file used is the one at the released tag, so the first release that holds `bundle.yml` is also its first real run. The file is not signed. `ci.yml` also packs and smokes the bundle on Node 22 and 24 for every change, so a break shows before a release.
 
+### 3.3 The container image
+
+Pushing the `vX.Y.Z` tag also starts two jobs in `publish.yml`, after the npm job succeeds: `image` and `attest-image`.
+
+What they do. `image` builds the amd64 image, runs `./scripts/smoke-image.sh` on it, then logs in to ghcr.io and pushes `ghcr.io/weather-mcp/weather-mcp` for `linux/amd64` and `linux/arm64`. The tags are the version without `v` (`X.Y.Z`), and `latest` only when no higher plain release tag exists, so a re-run of an old release does not move `latest` back. It builds arm64 but does not start it: `ci.yml` starts both platforms on every change. `attest-image` signs the pushed digest with build provenance, and does nothing else. The two jobs are separate on purpose: npm trusts the `publish.yml` file, so an identity token in any job there is a right to publish to npm. Keep the token out of `image`.
+
+A failure leaves npm published. Re-run only the failed job, never the whole workflow. A re-run of `image` pushes a new build, so the version tag can then point to a new digest, and the old attestation does not cover it. Re-run `attest-image` after it.
+
+The BuildKit builder image in `publish.yml` is pinned by digest. Dependabot does not move that pin. When you raise the Buildx action, raise the builder with it.
+
+A new package can start private. If the pull below fails, the owner makes it public in the package's settings on GitHub. That step cannot be undone.
+
+Check the result, from a machine that is not signed in to ghcr.io:
+
+```bash
+docker pull ghcr.io/weather-mcp/weather-mcp:X.Y.Z
+docker buildx imagetools inspect ghcr.io/weather-mcp/weather-mcp:X.Y.Z    # both platforms listed
+docker buildx imagetools inspect ghcr.io/weather-mcp/weather-mcp:latest   # same digest, when X.Y.Z is the newest release
+docker inspect --format '{{json .Config.Labels}}' ghcr.io/weather-mcp/weather-mcp:X.Y.Z   # version and revision match the tag
+gh attestation verify oci://ghcr.io/weather-mcp/weather-mcp:X.Y.Z --repo weather-mcp/weather-mcp
+./scripts/smoke-image.sh ghcr.io/weather-mcp/weather-mcp:X.Y.Z            # from a checkout
+```
+
+These commands have not been run against a published image. The first release that holds these jobs is their first real run. Nothing local tests the login, the push or the signing.
+
 ---
 
 ## Step 4: Git Tag Workflow
@@ -1072,7 +1098,7 @@ npx @dangahagan/weather-mcp@latest
 **Check published documentation:**
 1. Visit https://github.com/weather-mcp/weather-mcp/blob/main/README.md
 2. Verify version badges show correct version (if present)
-3. Verify test counts are accurate (15,881 tests)
+3. Verify test counts are accurate (15,959 tests)
 4. Verify all documentation links work
 5. Check CHANGELOG.md shows new release at top
 

@@ -330,6 +330,14 @@ statements apply to that entry, not to the stdio server.
   applies to every caller together, and each tool call is bounded by the
   larger of `API_TIMEOUT_MS` and 55 seconds.
 
+### Container image
+
+The image `ghcr.io/weather-mcp/weather-mcp` runs the server as user id 1000 (`node`), not root. Saved locations and the caches are stored in `/home/node/.weather-mcp` inside the container. That directory is `0700` in the image, and the server creates its files `0600`. A named volume there keeps them between runs. The server also runs with `--read-only --cap-drop ALL` (keep the data volume writable), and the Compose file in [docs/REMOTE_HOSTING.md](docs/REMOTE_HOSTING.md#running-it) sets both.
+
+Each release image carries signed build provenance from GitHub Actions. Check it with `gh attestation verify oci://ghcr.io/weather-mcp/weather-mcp:<version> --repo weather-mcp/weather-mcp`. The base image is pinned by digest in the Dockerfile.
+
+An image is as fresh as its release. A fix in the base image, or in the Node.js that comes with it, reaches users with our next release. There is no scheduled rebuild. Pull a new image after each release.
+
 ## Security Testing
 
 ### Current Security Controls

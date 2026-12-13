@@ -8,11 +8,11 @@ This guide covers how to set up the Weather MCP Server with various AI assistant
 
 Before setting up with any client, you need **Node.js 22.7.0 or newer** installed. This applies to the stdio server and to the remote HTTP server (`weather-mcp-http`).
 
-The exception is the Claude Desktop file on macOS and Windows. Claude Desktop includes its own Node.js, so that route needs none. See [Install the bundle](#install-the-bundle).
+There are two exceptions. The Claude Desktop file on macOS and Windows needs none, because Claude Desktop includes its own Node.js (see [Install the bundle](#install-the-bundle)). The Docker image needs Docker or Podman in place of Node.js (see [Option 3](#option-3-docker-or-podman)).
 
 ## Installation Options
 
-You have two options for installing the Weather MCP Server. (Claude Desktop on macOS and Windows has a third: a file you open, with no Node.js and no JSON. See [Install the bundle](#install-the-bundle).)
+You have three options for installing the Weather MCP Server. (Claude Desktop on macOS and Windows has one more: a file you open, with no Node.js and no JSON. See [Install the bundle](#install-the-bundle).)
 
 ### Option 1: Via npm/npx (Recommended)
 
@@ -51,6 +51,44 @@ npm run build
 ```
 
 Then note the absolute path to your `weather-mcp/dist/index.js` file.
+
+### Option 3: Docker or Podman
+
+No Node.js needed. The image is `ghcr.io/weather-mcp/weather-mcp`, for `linux/amd64` and `linux/arm64`. This client configuration runs it and passes one setting through:
+
+```json
+{
+  "mcpServers": {
+    "weather": {
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-v",
+        "weather-mcp-data:/home/node/.weather-mcp",
+        "-e",
+        "ENABLED_TOOLS=all",
+        "ghcr.io/weather-mcp/weather-mcp:latest"
+      ]
+    }
+  }
+}
+```
+
+Each setting you want goes in as another `"-e", "NAME=value"` pair before the image name. To use Podman, put `podman` in `command`.
+
+Things to know:
+
+- **`-i` is required.** The server reads your client's messages from standard input. Without `-i` it exits at once and the client gets no reply. Nothing in the log names the flag.
+- **The named volume keeps saved locations.** The default tool set (`basic`) has no `save_location`, so the example sets `ENABLED_TOOLS=all`. Leave the volume and that setting out if you do not save locations.
+- **Do not add `--user` with a named volume.** The volume's folder is owned by user id 1000, with mode 0700, so any other user cannot write to it.
+- **A folder on your machine instead of a volume.** Create it first, and make sure user id 1000 can write to it. If it does not exist, Docker creates it as root, and saving fails with `Failed to save locations to /home/node/.weather-mcp/locations.json`. If another id owns the folder, add `--user ID:ID` with that id.
+- **Rootless Podman with a folder on your machine** needs `--userns=keep-id:uid=1000,gid=1000`. Without it your own id becomes root inside the container, and the folder is not writable. On a system with SELinux, add `:z` to the volume (`-v /path/to/folder:/home/node/.weather-mcp:z`). Without it, SELinux refuses access. `:z` relabels the folder, so use it only on a folder made for this.
+- **The image does not update itself.** Run `docker pull ghcr.io/weather-mcp/weather-mcp:latest`, then restart your client. The `npx` hint in the start-up log does not apply in a container.
+- **Read-only.** The server also runs with `--read-only --cap-drop ALL` (keep the volume).
+
+The image holds the stdio server, so the same configuration works in every client below: use it in place of the `npx` entry. To serve many people over HTTP, see [Remote Hosting](./REMOTE_HOSTING.md#running-it).
 
 ### Settings
 

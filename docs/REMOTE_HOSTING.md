@@ -86,9 +86,61 @@ Rules for the two URLs:
   and at least `/` as the path. Write `https://weather.example.net/`, not
   `https://weather.example.net`.
 
-Node.js **22.7.0 or newer** is required, for `weather-mcp-http` and for the stdio server alike.
+Node.js **22.7.0 or newer** is required, for `weather-mcp-http` and for the stdio server alike. The container image carries its own Node.js, so it needs only Docker or Podman.
 
 ## Running it
+
+### In a container
+
+The image is `ghcr.io/weather-mcp/weather-mcp`. It starts the stdio server by default, so a command of `node dist/http.js` selects this entry. Save this as `compose.yaml`, set the two URLs, and run `docker compose up -d`:
+
+```yaml
+services:
+  weather-mcp:
+    image: ghcr.io/weather-mcp/weather-mcp:latest
+    command: ["node", "dist/http.js"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    environment:
+      # Required. The URL clients connect to; it is also the token audience.
+      WEATHER_HTTP_PUBLIC_URL: https://weather.example.net/mcp
+      # Required. Your authorization server's issuer URL, exactly as its metadata states it.
+      WEATHER_OAUTH_ISSUER: https://auth.example.net/realms/home
+    ports:
+      # Only this machine can connect. Your reverse proxy forwards to it.
+      - "127.0.0.1:3939:3939"
+    volumes:
+      - weather-mcp-data:/home/node/.weather-mcp
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3939/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  weather-mcp-data:
+```
+
+Check it:
+
+```bash
+docker compose ps                      # the service reaches "healthy"
+curl http://127.0.0.1:3939/healthz     # answers with no token
+```
+
+- **The image binds `0.0.0.0`.** The settings table above says the default is `127.0.0.1`, and that holds outside the image. Inside a container the server must listen on all addresses, or nothing can reach it. The published address, `127.0.0.1:3939` in the file, is what keeps it private to the machine. Do not change it to `3939:3939` unless you want every host on your network to reach the port.
+- **A missing setting does not show at `up`.** `docker compose up -d` reports success even when `WEATHER_HTTP_PUBLIC_URL` or `WEATHER_OAUTH_ISSUER` is missing or wrong. The container then restarts in a loop. The reason is in `docker compose logs weather-mcp`.
+- **The proxy must pass `Host` unchanged.** Otherwise the answer is `403 Invalid Host`. See [Behind a reverse proxy](#behind-a-reverse-proxy).
+- **Saved locations live in the named volume,** `weather-mcp-data`. `read_only: true` and `cap_drop: [ALL]` are in the file; the server works with both.
+- **Update** with `docker compose pull && docker compose up -d`. Pin a version tag (for example `:1.79.2`) in place of `latest` if you want updates only when you choose.
+
+To keep data in a folder on the host instead of the named volume, create the folder first (Docker makes a missing one as root, and saving then fails), and make sure user id 1000 can write to it. If another id owns the folder, add `user: "ID:ID"` with that id. With a named volume, do not set `user`: the volume's folder is owned by 1000 with mode 0700.
+
+On a system with SELinux, add `:z` to the folder's volume line. Without it SELinux refuses access. `:z` relabels the folder, so use it only on a folder made for this. With rootless Podman, your own id becomes root inside the container, and a host folder is not writable. Add `--userns=keep-id:uid=1000,gid=1000` to a `podman run` command to fix that. A named volume needs neither. We ran `podman run` with these flags. We did not run Compose under Podman.
+
+### Without a container
 
 ```bash
 npm install -g @dangahagan/weather-mcp
@@ -99,6 +151,8 @@ weather-mcp-http
 ```
 
 From a source checkout, `npm run build && npm run start:http` does the same.
+
+### Both ways
 
 At startup the server reads the issuer's metadata **before** it binds the port. When it is ready it
 logs one line, `Weather MCP HTTP server listening`, with the host, port and issuer origin.
