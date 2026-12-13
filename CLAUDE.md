@@ -83,6 +83,7 @@ src/
 │   │                                #   per failure (the service's when it logged), never rejects; appended below the footer on every path; not in the summary
 │   ├── singaporeSection.ts          # get_current_conditions' NEA Singapore section: box gate (no timer, request or log outside), four national files at once, nearest station with a value per product within 10 km,
 │   │                                #   country `sg` (positive test, only after a reading exists), one 6 s wait; each failed file drops its one line, one warn unless the service logged; never rejects; not in the summary
+│   ├── swobSection.ts               # get_current_conditions' Canadian station section: Canada box gate (no timer, request or log outside), a supplied non-`ca` country code ends it before the timer, one SWOB request, nearest station with a usable temperature within 25 km, country `ca` (positive test, only after a reading exists), one 6 s wait; silent omit + one warn unless the service logged; never rejects; not in the summary
 │   ├── fireDangerSection.ts         # get_wildfire_info's EFFIS fire danger section: EFFIS box gate (no request, no log outside), local dates, three single-day pulls
 │   │                                #   at once, never rejects; one warn unless the service logged a failed day; appended after a successful FIRMS render only
 │   ├── germanGaugeSection.ts        # get_river_conditions' German gauge section: Germany box gate (no timer, request or log outside), nearest gauge per waterway within 25 km
