@@ -9,7 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Install buttons for Cursor, VS Code and VS Code Insiders, in the README and the client setup guide.** A button opens the editor with the settings filled in, and the editor asks you before it installs anything. You still need Node.js 22.7.0 or newer.
 - **A `glama.json` file, so that this project's listing on Glama can be claimed and kept up to date.** It changes nothing in the server. The registry guide now has the claim steps, and it no longer explains how to publish on Smithery, whose publishing tools stopped on October 31, 2026.
+
+### Fixed
+
+- **The VS Code steps in the client setup guide work with current versions.** They named a setting that VS Code no longer documents. They now use **MCP: Add Server**, or the configuration files that Copilot reads today.
 
 ## [1.80.0] - 2026-12-13
 

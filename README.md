@@ -14,7 +14,13 @@ Weather MCP is a [Model Context Protocol](https://modelcontextprotocol.io) serve
 claude mcp add weather -- npx -y @dangahagan/weather-mcp@latest
 ```
 
-That's the whole install for Claude Code. For any other MCP client, add this to its MCP config:
+That's the whole install for Claude Code. For Cursor or VS Code, use a button (you need Node.js 22.7.0 or newer). The editor asks you before it installs anything:
+
+[![Install in Cursor](https://img.shields.io/badge/Install_in-Cursor-000000)](https://cursor.com/install-mcp?name=weather&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBkYW5nYWhhZ2FuL3dlYXRoZXItbWNwQGxhdGVzdCJdfQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-007ACC)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522weather%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540dangahagan%252Fweather-mcp%2540latest%2522%255D%257D)
+[![Install in VS Code Insiders](https://img.shields.io/badge/Install_in-VS_Code_Insiders-24BFA5)](https://vscode.dev/redirect?url=vscode-insiders%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522weather%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540dangahagan%252Fweather-mcp%2540latest%2522%255D%257D)
+
+For any other MCP client, add this to its MCP config:
 
 ```json
 {
