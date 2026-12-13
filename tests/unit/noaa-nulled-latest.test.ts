@@ -390,7 +390,7 @@ describe('NOAA current conditions: note for an empty core', () => {
     );
   });
 
-  it('keeps one blank line before the rule when nothing prints after the note', async () => {
+  it('keeps one blank line after the note when no reading follows it', async () => {
     const noaa = buildNoaaFake(
       ONE_STATION,
       { KAAA: buildNulledNoVisibility('KAAA', nulledAt) },
@@ -401,6 +401,17 @@ describe('NOAA current conditions: note for an empty core', () => {
     expect(text).toContain(`\n${NO_CORE_NOTE}\n\n---\n`);
     expect(text).not.toContain(`${NO_CORE_NOTE}\n\n\n`);
     expect(noteLineCount(text)).toBe(1);
+
+    // A section can follow the note directly too, not only the rule.
+    const withRain = buildNulledNoVisibility('KAAA', nulledAt);
+    (withRain.properties as unknown as Record<string, unknown>).precipitationLastHour = {
+      unitCode: 'wmoUnit:mm',
+      value: 2.5,
+    };
+    const rainText = textOf(
+      await callHandler(buildNoaaFake(ONE_STATION, { KAAA: withRain }, { KAAA: 'error' }))
+    );
+    expect(rainText).toContain(`\n${NO_CORE_NOTE}\n\n## `);
   });
 
   it('prints no note when a usable list entry replaces the nulled body', async () => {
@@ -485,9 +496,10 @@ describe('NOAA current conditions: note for an empty core', () => {
 
     expect(sub).toBeGreaterThan(-1);
     expect(noteLineCount(text)).toBe(1);
-    expect(note).toBeGreaterThan(sub);
+    expect(note).toBe(sub + 2);
     expect(lines[sub + 1]).toBe('');
-    expect(lines[note - 1]).toBe('');
+    expect(lines[note + 1]).toBe('');
+    expect(lines[note + 2]).not.toBe('');
   });
 
   it('prints the note once through get_weather_summary', async () => {
