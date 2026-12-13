@@ -385,6 +385,7 @@ VS Code opens and shows you the server's settings before it installs anything. T
 2. Choose the option for a command (stdio)
 3. Enter the command `npx -y @dangahagan/weather-mcp@latest`
 4. Enter `weather` as the server ID
+5. Choose **Global**, then **Copilot Global**, to use the server in all your workspaces
 
 #### Method 2: Configuration file
 
