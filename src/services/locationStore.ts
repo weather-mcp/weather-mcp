@@ -31,6 +31,9 @@ import {
   validateSavedLocationInput
 } from '../utils/savedLocationShape.js';
 
+/** Why the store refused its file; see `LocationStoreUnreadableError`. */
+export type LocationStoreUnreadableReason = 'content' | 'permission' | 'read';
+
 /**
  * Thrown when `~/.weather-mcp/locations.json` exists but cannot be read, parsed,
  * or does not hold a plain JSON object at the top level.
@@ -40,29 +43,56 @@ import {
  * unreadable file is refused by every read and every write — it is never renamed,
  * copied, or overwritten. `ENOENT`, and only `ENOENT`, means an empty store.
  *
- * The message is fixed apart from the path. The underlying cause goes to the log,
- * never into the message.
+ * The message is fixed apart from the path and the three forms below, one for each
+ * `reason`. The underlying cause goes to the log, never into the message.
+ *
+ * - `content`: the file was read but is not a JSON object (the default).
+ * - `permission`: the read failed with `EACCES` or `EPERM`. The file may not even
+ *   exist: a folder the server cannot enter gives the same code.
+ * - `read`: any other read failure except `ENOENT` (a directory, `EIO`, `ELOOP`).
  *
  * `remoteMessage` is the same statement for a caller on another machine (the
  * HTTP entry): no path, and a remedy addressed to someone who cannot touch the
  * file. `errorTextForCaller` (`src/errors/ApiError.ts`) picks between the two.
+ * No `code` or `syscall` property: that pair marks a runtime error to it.
  */
 export class LocationStoreUnreadableError extends Error {
   readonly storePath: string;
   readonly remoteMessage: string;
+  readonly reason: LocationStoreUnreadableReason;
 
-  constructor(storePath: string) {
-    super(
-      `Saved locations file could not be read: ${storePath}\n\n` +
-      'The file was not modified. To recover, either repair it so it contains a valid JSON object,\n' +
-      'or move it aside (rename or delete it) to start with an empty list. No restart is needed.'
-    );
+  constructor(storePath: string, reason: LocationStoreUnreadableReason = 'content') {
+    const head = `Saved locations file could not be read: ${storePath}\n\n`;
+    const tail = 'Saved locations will work again as soon as that is done; no restart is needed.';
+    const remoteHead = 'The saved locations file on the server could not be read.\n\n';
+    let local: string;
+    let remote: string;
+    if (reason === 'permission') {
+      local =
+        'The server does not have permission to read it. The file was not modified. To recover, check the owner\n' +
+        'and the permissions of the file and of the folder that holds it: the account that runs the server must\n' +
+        'be able to open the folder, and to read and write both. No restart is needed.';
+      remote =
+        "The server does not have permission to read it. The file was not modified. The server's operator must\n" +
+        'check the owner and the permissions of the file and of the folder that holds it.\n' + tail;
+    } else if (reason === 'read') {
+      local =
+        'The file was not modified. To recover, check that the path is an ordinary file that can be opened.\n' +
+        "The cause is in the server's error log. No restart is needed.";
+      remote =
+        "The file was not modified. The server's operator must check the file. The cause is in the server's log.\n" + tail;
+    } else {
+      local =
+        'The file was not modified. To recover, either repair it so it contains a valid JSON object,\n' +
+        'or move it aside (rename or delete it) to start with an empty list. No restart is needed.';
+      remote =
+        "The file was not modified. The server's operator must repair it or move it aside.\n" + tail;
+    }
+    super(head + local);
     this.name = 'LocationStoreUnreadableError';
     this.storePath = storePath;
-    this.remoteMessage =
-      'The saved locations file on the server could not be read.\n\n' +
-      "The file was not modified. The server's operator must repair it or move it aside.\n" +
-      'Saved locations will work again as soon as that is done; no restart is needed.';
+    this.reason = reason;
+    this.remoteMessage = remoteHead + remote;
   }
 }
 
@@ -150,10 +180,15 @@ export class LocationStore {
         return Object.create(null) as SavedLocationsStore;
       }
       // Any other read failure (EISDIR, EACCES, EIO, ENOTDIR) is unreadable, not empty.
+      // Only the code picks the text: the errno message holds the path.
+      const code = (error as NodeJS.ErrnoException).code;
       logger.error('Failed to read saved locations', error as Error, {
         path: this.storePath
       });
-      throw new LocationStoreUnreadableError(this.storePath);
+      throw new LocationStoreUnreadableError(
+        this.storePath,
+        code === 'EACCES' || code === 'EPERM' ? 'permission' : 'read'
+      );
     }
 
     let parsed: unknown;
