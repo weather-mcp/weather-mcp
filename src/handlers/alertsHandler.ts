@@ -13,6 +13,10 @@
  *     listed at country level, because SACHET serves geometry from a separate
  *     endpoint that returns 403 to server-side clients
  *     (see .devdocs/archive/completed/plan-national-cap-alerts.md D1),
+ *   Solomon Islands / Turks and Caicos Islands → their national CAP feeds
+ *     (Solomon Islands Meteorological Service, TCI Emergency Alerts), listed at
+ *     country level, because the areas they draw leave out places that their
+ *     warnings name,
  *   Japan → JMA's disaster-prevention XML feed, matched to the requested point
  *     by a committed class10 area geometry artifact (src/data/jmaAreas.ts),
  *   elsewhere → the optional keyed Google Weather API fallback when a
@@ -263,10 +267,12 @@ export async function handleGetAlerts(
   }
 
   // 3b. National CAP feeds (India, the Philippines, Indonesia, Mexico, Colombia,
-  //     Saudi Arabia, New Zealand, Brazil, Argentina, Thailand): keyless jurisdictional authorities, so
+  //     Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the Solomon Islands,
+  //     the Turks and Caicos Islands): keyless jurisdictional authorities, so
   //     they sit ahead of Google exactly as
-  //     NOAA/ECCC/MeteoAlarm do. Unlike Europe these carry polygon geometry,
-  //     so warnings are matched to the requested point.
+  //     NOAA/ECCC/MeteoAlarm do. Unlike Europe most of these carry polygon geometry
+  //     that can be used, so warnings are matched to the requested point; the rest
+  //     are listed at country level.
   if (countryCode && isNationalCapCountry(countryCode) && nationalCapService) {
     return handleNationalCapAlerts(resolved, nationalCapService, countryCode, active_only, detail);
   }
@@ -870,16 +876,20 @@ function notFullAllClearSentence(unavailableCount: number, indexTrimmed: boolean
 
 /**
  * National CAP renderer (India, the Philippines, Indonesia, Mexico, Colombia,
- * Saudi Arabia, New Zealand, Brazil, Argentina, Thailand) — the fifth
- * CAP-shaped renderer, built from the same helpers as the MeteoAlarm and
- * Google ones rather than forking them.
+ * Saudi Arabia, New Zealand, Brazil, Argentina, Thailand, the Solomon Islands,
+ * the Turks and Caicos Islands) — the fifth CAP-shaped renderer, built from the
+ * same helpers as the MeteoAlarm and Google ones rather than forking them.
  *
- * What is different here: these feeds publish **polygon geometry**, so
+ * What is different here: most of these feeds publish **polygon geometry**, so
  * warnings are split into those whose rings contain the requested point and
  * those with no usable geometry at all. A warning whose rings exclude the
  * point is for somewhere else and is not shown; a warning with no rings is
  * never dropped — it falls back to a country-level block carrying the same
  * caveat Europe gets, because dropping it would be a fabricated all-clear.
+ * The Solomon Islands and the Turks and Caicos Islands always take that block:
+ * their geometry is skipped on purpose (`polygonSource: 'none'`), because the
+ * areas they draw leave out places that their warnings name, so a point outside
+ * every ring could still be under a warning.
  *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
@@ -2107,7 +2117,7 @@ function notCoveredResult(
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;
   output += `Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and `;
-  output += `India (NDMA SACHET), matched at country level; and Japan (JMA), `;
+  output += `the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts) and India (NDMA SACHET), matched at country level; and Japan (JMA), `;
   output += `matched to your point by warning area.\n`;
 
   if (reverseLookupFailed) {
