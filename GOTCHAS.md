@@ -10116,6 +10116,34 @@ also remove a good file: `gh release upload --clobber` deletes the old asset bef
 
 ---
 
+## G251 — An identity token in any job of `publish.yml` is a right to publish to npm
+
+**Trigger:** adding a job or a step to `.github/workflows/publish.yml`, or giving one `id-token: write` (signing, attestation, a cloud login).
+
+**Rule:** only `publish-npm` and `attest-image` hold `id-token: write`. A job that runs third-party actions or a build never does. `attest-image` runs one pinned GitHub action and no script: pass it what it needs as a job output, and do not add a step.
+
+**Why:** npm's trusted publisher is bound to the repository and the workflow **file**, not to a job. Any job in the file that can ask for an identity token can exchange it for npm publish rights, so a compromised build action there could publish the package.
+
+**Verify:** `npx vitest run tests/unit/publish-workflow.test.ts`: the permissions test fails when a third token appears.
+
+**Evidence:** plan-docker-image D6, 2026-12-12 (`e71b2fc8`). Related: [G39].
+
+**Status:** active; locked by the test above.
+
+## G252 — Podman refuses `rm -f a b` when one container uses the other's network, and a hidden error leaves it running
+
+**Trigger:** a script that removes containers in a trap, or that shares a network with `--network container:<name>`, when it must also work with Podman.
+
+**Rule:** remove one container per call, the dependent one first. After a change to the cleanup, list what is left under **both** engines; a passing run proves nothing about it.
+
+**Why:** Docker removes both in one call, in any order. Podman 6.2.0 checks the dependency for the whole call and refuses the network's owner ("has dependent containers which must be removed before it"), even when both names are given newest first. With `>/dev/null 2>&1 || true` the script still exits 0.
+
+**Verify:** run `scripts/smoke-image.sh` with `CONTAINER_ENGINE` set to Podman, then `podman ps -a --filter name=weather-mcp-smoke` prints no container.
+
+**Evidence:** 4 runs of 4 left the issuer container running, 2026-12-12; fixed in `d5b68799`.
+
+**Status:** active. `tests/integration/smoke-image.test.ts` locks the one-per-call form. Related: [G37].
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
