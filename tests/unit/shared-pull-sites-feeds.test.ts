@@ -19,6 +19,7 @@ vi.mock('axios', () => ({
 }));
 
 import { CpcService } from '../../src/services/cpc.js';
+import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NhcService } from '../../src/services/nhc.js';
@@ -160,6 +161,13 @@ const SITES: Site[] = [
     make: () => new UsdmService(),
     call: s => (s as UsdmService).getCountyRows('17031', USDM_NOW),
     body: () => text('usdm-county-17031.json')
+  },
+  {
+    name: 'eccc-swob getReadingsNear',
+    message: 'ECCC station readings request timed out',
+    make: () => new EcccSwobService(),
+    call: s => (s as EcccSwobService).getReadingsNear(51.18, -115.57),
+    body: () => json('eccc-swob/banff.json')
   }
 ];
 
