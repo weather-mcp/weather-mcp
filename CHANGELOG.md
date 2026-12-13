@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A reading about one hour old was shown as "1 hours ago". This release corrects the wording.
+
 ### Fixed
 
 - **A reading about one hour old now says "1 hour ago".** Between 60 and 62 minutes, an age was shown as "1 hours ago". It now reads "1 hour ago". You see this in current conditions, river gauges, marine observations and wildfire detections. The Singapore section now prints "1 hour ago" where it printed "60 minutes ago".
