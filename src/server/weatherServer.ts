@@ -58,6 +58,7 @@ import { ImosService } from '../services/imos.js';
 import { UsdmService } from '../services/usdm.js';
 import { SnotelService } from '../services/snotel.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
+import { EcccSwobService } from '../services/ecccSwob.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
@@ -290,6 +291,10 @@ const snotelService = new SnotelService();
 // get_current_conditions only (the Measured in Singapore section), never to the summary.
 // No coordinate is sent.
 const neaSingaporeService = new NeaSingaporeService();
+// ECCC hourly station readings (SWOB on MSC GeoMet, keyless, ECCC Data Server End-use Licence):
+// passed to get_current_conditions only (the Measured nearby section), never to the summary.
+// The request sends a box around the 2 dp point.
+const ecccSwobService = new EcccSwobService();
 // NOAA SWPC (OVATION aurora grid, planetary Kp, NOAA scales): passed to get_space_weather
 // only, never to the summary or a prompt. Keyless; no coordinate is sent.
 const swpcService = new SwpcService();
@@ -1146,7 +1151,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_current_conditions':
             return await withAnalytics('get_current_conditions', async () =>
-              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService)
+              handleGetCurrentConditions(args, noaaService, openMeteoService, nceiService, locationStore, geocodingService, acisService, aviationWeatherService, true, usdmService, snotelService, neaSingaporeService, nominatimService, ecccSwobService)
             );
 
           case 'get_alerts':
