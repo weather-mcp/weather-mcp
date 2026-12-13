@@ -1576,13 +1576,31 @@ then answers.
 
 Every saved-locations tool — and every weather tool called with `location_name`, and any
 `WEATHER_DEFAULT_LOCATION` set to a saved alias — reports this when
-`~/.weather-mcp/locations.json` exists but cannot be read:
+`~/.weather-mcp/locations.json` cannot be read. The first line is always the same, with the path.
+The rest depends on the cause:
+
+- **The content is not a JSON object** (the file was read, and it is bad JSON, an array, or empty):
 
 ```
 Saved locations file could not be read: /home/you/.weather-mcp/locations.json
 
 The file was not modified. To recover, either repair it so it contains a valid JSON object,
 or move it aside (rename or delete it) to start with an empty list. No restart is needed.
+```
+
+- **The server does not have permission to read it** (`EACCES` or `EPERM`). Below the path line:
+
+```
+The server does not have permission to read it. The file was not modified. To recover, check the owner
+and the permissions of the file and of the folder that holds it: the account that runs the server must
+be able to open the folder, and to read and write both. No restart is needed.
+```
+
+- **Another read failure** (for example, a directory at that path). Below the path line:
+
+```
+The file was not modified. To recover, check that the path is an ordinary file that can be opened.
+The cause is in the server's error log. No restart is needed.
 ```
 
 **Over the HTTP entry (`weather-mcp-http`) the message names no path.** Its callers are on other
@@ -1595,6 +1613,25 @@ The file was not modified. The server's operator must repair it or move it aside
 Saved locations will work again as soon as that is done; no restart is needed.
 ```
 
+For a permission failure it reads:
+
+```
+The saved locations file on the server could not be read.
+
+The server does not have permission to read it. The file was not modified. The server's operator must
+check the owner and the permissions of the file and of the folder that holds it.
+Saved locations will work again as soon as that is done; no restart is needed.
+```
+
+For another read failure it reads:
+
+```
+The saved locations file on the server could not be read.
+
+The file was not modified. The server's operator must check the file. The cause is in the server's log.
+Saved locations will work again as soon as that is done; no restart is needed.
+```
+
 The operator finds the path and the cause in the server's stderr log, as below.
 
 **The file is never modified, renamed, copied, or replaced.** The server does not quarantine it,
@@ -1603,7 +1640,10 @@ bytes are exactly where you left them, which is what makes repairing them possib
 
 **A missing file is not this error.** If `locations.json` does not exist, that is an empty store
 and every tool behaves normally — the first `save_location` creates the directory and the file.
-This error means the file *is* there and the server will not guess at its contents. A zero-byte
+For a content error, the file *is* there and the server will not guess at its contents. For a
+permission error, the file may or may not be there: a folder the server cannot enter gives the same
+error whether the file exists or not. The server cannot tell, so it refuses and does not report an
+empty list. A zero-byte
 file is unreadable like any other: a new instance that caught an older one mid-write would
 otherwise read "empty", save, and replace the whole file with one entry.
 
@@ -1611,18 +1651,28 @@ otherwise read "empty", save, and replace the whole file with one entry.
 error); the top level is not a JSON object (an array, `null`, a string, a number); or the path
 cannot be read at all (it is a directory, or permissions deny it). The underlying cause is written
 to the **stderr log** with the path. It is deliberately kept out of the message, which stays
-fixed apart from the path. For a file that is not valid JSON, the log names only the error type
+fixed apart from the path and these three forms. For a file that is not valid JSON, the log names only the error type
 (`SyntaxError`) and the path, never the parser's message, because that message can quote your saved
 locations. This holds even with `LOG_PII=true`. A read-permission or directory failure logs the
 system error, which names the path and never the file's contents.
 
-**Two remedies, both yours to choose:**
+**Two remedies for a content error, both yours to choose:**
 
 1. **Repair it.** Open the file and make it a valid JSON object — `{}` is a valid empty store.
    Your saved locations come back as soon as the JSON parses.
 2. **Move it aside.** Rename or delete it and start with an empty list.
 
-**Neither needs a restart.** The server reads the file on every operation rather than caching it,
+**For a permission error, change the permissions, and do not delete the file:** its content may be
+good. Run `ls -ld` on the file and on the folder that holds it, and check the owner and the mode. The
+account that runs the server needs read and write permission on the file, and read, write and execute
+permission on the folder (execute is what lets it open the folder). The server itself creates the
+file with mode `0600` and the folder with `0700`. Each folder above it also needs execute permission.
+In a container, see the notes in [Client Setup](./CLIENT_SETUP.md#option-3-docker-or-podman).
+
+**For another read failure,** look in the stderr log. It names the path and the system error.
+
+**None of these needs a restart,** unless you change how a container starts (another `--user`, or a
+`:z` mount): that starts the container again in any case. The server reads the file on every operation rather than caching it,
 so the next tool call picks up your repair immediately. That same property is why a save made in
 one MCP client is visible to the others without restarting them.
 

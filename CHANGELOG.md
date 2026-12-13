@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A saved-locations file that the server may not read now says so.** When the server had no permission to read `locations.json`, or to open its folder, the error told you to repair the JSON, although the file was fine. It now says that the server does not have permission, and it tells you to check the owner and the permissions of the file and its folder. Any other read failure, such as a directory at that path, now says that the cause is in the log. The file is still never changed.
+
 ## [1.80.3] - 2026-12-13
 
 Near United States coasts, `get_marine_conditions` sometimes said that it could not get the current water level, although NOAA had sent it. This release fixes that.

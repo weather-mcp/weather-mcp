@@ -253,7 +253,7 @@ remote caller's normals and climate-trend locations on the host. To remove the r
 Remote callers never receive a path on the server or the text of a runtime error:
 
 - The saved-location tools print no `Storage location` line, and their errors ask the operator to
-  repair the file rather than naming it.
+  check or repair the file rather than naming it.
 - An error from the runtime or a library (a programming error, a file-system error, a raw network
   error) reads `The server could not complete this request because of an internal error. The
   server's log has the details.` Its class and code are in the stderr log.
