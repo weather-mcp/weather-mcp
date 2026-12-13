@@ -10097,6 +10097,25 @@ cases must fail.
 
 ---
 
+## G250 — The Claude Desktop bundle is attached by a `release` event, which a release made with an Actions token never sends
+
+**Trigger:** moving `gh release create` into a workflow, changing `bundle.yml`, or a release with no `weather-mcp.mcpb`.
+
+**Rule:** create the GitHub release as a person, or start the bundle by hand with `gh workflow run bundle.yml -f tag=vX.Y.Z`.
+After every release check that the file is attached: `gh release view vX.Y.Z --json assets`.
+
+**Why:** GitHub starts no workflow for an event caused by a job's own `GITHUB_TOKEN`, except `workflow_dispatch` and
+`repository_dispatch`. Nothing goes red: the release looks complete and the README's download link answers 404. A re-run can
+also remove a good file: `gh release upload --clobber` deletes the old asset before it uploads the new one.
+
+**Verify:** `grep -c "gh release create" .github/workflows/*.yml` gives 0 for every file.
+
+**Evidence:** 2026-12-12, mcpb-bundle. From GitHub's documentation and `gh release upload --help`, not from a failed run.
+
+**Status:** active. Related: [G98]. Lint candidate: the Verify line.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
