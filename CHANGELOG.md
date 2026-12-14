@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.0] - 2026-12-13
+
 Forecasts for places in Malaysia now include the official forecast for the district from the Malaysian Meteorological Department, below the model forecast. Until now a Malaysian place had only the model. No key is needed.
 
 ### Added
@@ -4154,7 +4156,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.0...HEAD
+[1.82.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.1...v1.82.0
 [1.81.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.0...v1.81.1
 [1.81.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.5...v1.81.0
 [1.80.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.4...v1.80.5
