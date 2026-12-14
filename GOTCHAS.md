@@ -10213,7 +10213,10 @@ go red.
 **Trigger:** adding an alert feed with inline polygons, and choosing between `polygonSource: 'inline'` and `'none'`.
 
 **Rule:** before you trust a polygon to exclude a point, read the feed's history and test the polygons against the towns
-that the warning texts name. If named towns fall outside, use `'none'` and list at country level.
+that the warning texts name. If named towns fall outside, use `'none'` and list at country level. The fail line: a
+warning names a unit as a whole, and a town in that unit is more than 5 km outside the rings, in more than one tested
+document in ten. One pattern is not this fault: a place list made from the drawn area (Brazil, Argentina, some New
+Zealand watches). There the area is the more exact statement.
 
 **Why:** a point outside a complete ring set gets a ✅. With a careless drawing, that is a false all-clear for a place the
 warning names.
@@ -10221,10 +10224,14 @@ warning names.
 **Verify:** `get_alerts` at Providenciales while a warning is in force: it is listed at country level.
 
 **Evidence:** 2026-12-12 probe: Providenciales was inside 2 of 36 drawn Turks and Caicos areas, 34 of them named for the
-whole territory; 28 of 260 Solomon Islands documents left out a capital of a province that they name.
+whole territory; 28 of 260 Solomon Islands documents left out a capital of a province that they name. 2026-12-14, the
+Philippines: 47 of 62 archived documents fail, with 260 of 3,567 town tests more than 5 km outside (Vigan 9.4 km,
+Romblon 14.8 km, Cuyo 145 km). PAGASA draws each province with one fixed outline of 4 to 59 points.
 
-**Status:** active. Feeds added before this one were not measured (roadmap idea row). Related: [G217], [G255].
-
+**Status:** active. All nine feeds that read polygons were measured on 2026-12-14. PH fails and now has `'none'`. TH,
+CO, NZ, ID, SA and BR pass. AR passes on the 7 documents that name an area; 113 name none and cannot be tested. MX names
+states and draws parts of them; a roadmap row has the numbers. Measure again when a feed changes its source. Related:
+[G217], [G255].
 ---
 
 ## G257 — A stubbed country-gated section stays silent when the probe passes raw coordinates and no country lookup
