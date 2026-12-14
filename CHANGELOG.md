@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+This release gives a reading more often in the United States, where the nearest NOAA station has none.
+
 ### Changed
 
 - **Current conditions now show a nearby station when the nearest one has no readings.** NWS sometimes answers for a station with no temperature, dew point, wind speed or pressure. The report now shows the next station within 25 km that has readings, and a note names both stations and the distance. Lake Tahoe is one such place. A station farther than 25 km is never used for this. If none in range has readings, the report is as before, with its note that points to `source="metar"`.
