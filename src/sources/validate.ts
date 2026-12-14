@@ -145,10 +145,15 @@ function coverageProblems(product: SourceProduct): string[] {
     if (area.length === 0) {
       problems.push('the area names no country');
     }
+    const seen = new Set<string>();
     for (const code of area) {
       if (!KNOWN_COUNTRIES.has(code)) {
         problems.push(`country code "${code}" is unknown`);
       }
+      if (seen.has(code)) {
+        problems.push(`country code "${code}" is listed more than once`);
+      }
+      seen.add(code);
     }
   }
 
@@ -163,17 +168,22 @@ function coverageProblems(product: SourceProduct): string[] {
 function boundProblems(product: SourceProduct): string[] {
   const problems: string[] = [];
   const { budget, coverage, freshness } = product;
+  // Only the radius and the stale limit may be null. The commands run without the compiler, so a
+  // null in any other bound is refused here.
   const bounds: Array<readonly [string, number | null]> = [
-    ['radiusKm', coverage.radiusKm],
+    ...(coverage.radiusKm === null ? [] : [['radiusKm', coverage.radiusKm] as const]),
     ['requestsPerAnswer', budget.requestsPerAnswer],
     ['timeoutMs', budget.timeoutMs],
     ['maxResponseBytes', budget.maxResponseBytes],
   ];
   if ('maxAgeMs' in freshness) {
-    bounds.push(['maxAgeMs', freshness.maxAgeMs], ['staleAfterMs', freshness.staleAfterMs]);
+    bounds.push(['maxAgeMs', freshness.maxAgeMs]);
+    if (freshness.staleAfterMs !== null) {
+      bounds.push(['staleAfterMs', freshness.staleAfterMs]);
+    }
   }
   for (const [name, value] of bounds) {
-    if (value !== null && !(Number.isFinite(value) && value > 0)) {
+    if (value === null || !Number.isFinite(value) || value <= 0) {
       problems.push(`${name} must be finite and positive, but it is ${value}`);
     }
   }

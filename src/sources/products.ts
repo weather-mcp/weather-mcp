@@ -276,8 +276,13 @@ const OPEN_METEO_FORECAST: SourceProduct = {
   },
 };
 
-/** The index URL, hosts, size limit and credit all come from the feed's own entry. */
-function warningFeed(product: {
+/**
+ * The index URL, hosts, size limit and credit all come from the feed's own entry.
+ *
+ * An unknown feed code gives a record with those facts empty, not an exception: this runs while the
+ * module loads, so a throw would hide every problem that the validator can name.
+ */
+export function warningFeed(product: {
   id: SourceProductId;
   title: string;
   producerId: ProducerId;
@@ -288,7 +293,9 @@ function warningFeed(product: {
   evidence: readonly string[];
   note: string | null;
 }): SourceProduct {
-  const feed = NATIONAL_CAP_FEEDS[product.feedCode];
+  const feed = Object.prototype.hasOwnProperty.call(NATIONAL_CAP_FEEDS, product.feedCode)
+    ? NATIONAL_CAP_FEEDS[product.feedCode]
+    : undefined;
   return {
     id: product.id,
     aliases: [],
@@ -297,7 +304,7 @@ function warningFeed(product: {
     lineage: [],
     channel: {
       distributorId: product.distributorId,
-      hosts: feed.allowedHosts,
+      hosts: feed?.allowedHosts ?? [],
       adapter: FEED_ADAPTER_ID,
       feedCode: product.feedCode,
     },
@@ -314,14 +321,14 @@ function warningFeed(product: {
       // The index, then at most one document for each entry kept from it.
       requestsPerAnswer: 1 + MAX_INDEX_ITEMS,
       timeoutMs: CacheConfig.apiTimeoutMs,
-      maxResponseBytes: feed.maxDocumentBytes ?? MAX_DOCUMENT_BYTES,
+      maxResponseBytes: feed?.maxDocumentBytes ?? MAX_DOCUMENT_BYTES,
       cacheTtl: 'alerts',
     },
     access: 'keyless',
     rights: {
       basis: product.basis,
-      evidenceUrl: feed.indexUrl,
-      attribution: feed.attribution,
+      evidenceUrl: feed?.indexUrl ?? '',
+      attribution: feed?.attribution ?? '',
       reviewedOn: '2026-12-14',
     },
     probe: { id: 'national-cap-index' },

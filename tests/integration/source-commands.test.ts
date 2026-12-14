@@ -87,6 +87,7 @@ describe('the source commands', () => {
     const probe = "fetch('http://127.0.0.1:8099/').then(() => console.log('connected'), e => console.log(e.cause?.code ?? e.code));";
     const result = run(['--eval', probe]);
     expect(result.stdout.trim()).toBe('EBLOCKED');
+    expect(otherStderr(result.stderr)).toEqual(['EBLOCKED connect attempt']);
   });
 
   it('names script files that exist in package.json', () => {

@@ -280,6 +280,12 @@ describe('validateRegistry', () => {
   });
 
   describe('coverage', () => {
+    it('refuses a country code that is listed twice', () => {
+      expect(check([gauge(product => { product.coverage.area = ['CA', 'US', 'CA']; })])).toEqual([
+        'alpha: country code "CA" is listed more than once',
+      ]);
+    });
+
     it.each(['ZZ', 'UK', 'ca', 'constructor'])('refuses country code %s', code => {
       expect(check([gauge(product => { product.coverage.area = ['CA', code]; })])).toEqual([
         `alpha: country code "${code}" is unknown`,
@@ -324,6 +330,15 @@ describe('validateRegistry', () => {
           `alpha: ${name} must be finite and positive, but it is ${value}`
         );
       }
+    });
+
+    // The commands run without the compiler, so a null can reach the validator.
+    it.each(SETTERS)('refuses a null %s unless the schema allows it', (name, set) => {
+      const problems = check([gauge(product => { set(product, null as unknown as number); })]);
+      const optional = name === 'radiusKm' || name === 'staleAfterMs';
+      expect(problems.filter(problem => problem.includes(name) && problem.endsWith('it is null'))).toEqual(
+        optional ? [] : [`alpha: ${name} must be finite and positive, but it is null`]
+      );
     });
 
     it('accepts a small positive bound', () => {

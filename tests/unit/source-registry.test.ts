@@ -4,7 +4,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { IMPERIAL_PREFERENCES } from '../../src/config/units.js';
 import { NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
-import { SOURCE_REGISTRY, UNMAPPED_SERVICES } from '../../src/sources/products.js';
+import { OpenMeteoService } from '../../src/services/openmeteo.js';
+import { SOURCE_REGISTRY, UNMAPPED_SERVICES, warningFeed } from '../../src/sources/products.js';
 import { ADAPTERS, PREDICATES, REGISTRY_CONTEXT } from '../../src/sources/references.js';
 import { SOURCE_PRODUCT_IDS } from '../../src/sources/schema.js';
 import type { PredicateId, SourceProduct, SourceProductId } from '../../src/sources/schema.js';
@@ -120,9 +121,45 @@ describe('hosts', () => {
     expect(REGISTRY_CONTEXT.hostsByFile[file]).toEqual(expect.arrayContaining(definedHosts(file)));
   });
 
+  // The status list gives openmeteo.ts every Open-Meteo host and every probed host, so it cannot say
+  // which one the forecast uses. The client can.
+  it('of the forecast equal the host of the forecast client', () => {
+    const service = new OpenMeteoService() as unknown as { forecastClient: { defaults: { baseURL: string } } };
+    expect(product('open-meteo-forecast').channel.hosts).toEqual([
+      new URL(service.forecastClient.defaults.baseURL).hostname,
+    ]);
+  });
+
   it('of the warning feeds equal the allowed hosts of each feed', () => {
     expect(product('smn-argentina-cap').channel.hosts).toEqual(NATIONAL_CAP_FEEDS.ar.allowedHosts);
     expect(product('tci-emergency-alerts-cap').channel.hosts).toEqual(NATIONAL_CAP_FEEDS.tc.allowedHosts);
+  });
+});
+
+describe('a warning feed with an unknown feed code', () => {
+  it.each(['zz', 'constructor'])('%s is reported beside an unrelated problem, and throws nothing', feedCode => {
+    const broken = warningFeed({
+      id: 'smn-argentina-cap',
+      title: 'SMN Argentina weather warnings',
+      producerId: 'smn-argentina',
+      distributorId: 'smn-argentina',
+      feedCode,
+      country: 'AR',
+      basis: 'licence',
+      evidence: [],
+      note: null,
+    });
+    const swob = product('eccc-swob');
+    const products = SOURCE_REGISTRY.products.map(item => {
+      if (item.id === 'smn-argentina-cap') return broken;
+      return item === swob ? { ...swob, budget: { ...swob.budget, timeoutMs: 0 } } : item;
+    });
+    expect(validateRegistry({ ...SOURCE_REGISTRY, products }, REGISTRY_CONTEXT)).toEqual([
+      'eccc-swob: timeoutMs must be finite and positive, but it is 0',
+      'smn-argentina-cap: no host is listed',
+      `smn-argentina-cap: feed code "${feedCode}" is unknown`,
+      'smn-argentina-cap: the product is approved with no rights evidence URL',
+    ]);
   });
 });
 

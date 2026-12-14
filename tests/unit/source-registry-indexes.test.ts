@@ -95,6 +95,15 @@ describe('coverageReport', () => {
     ]);
   });
 
+  it('lists a product once under each of its countries, beside the others there', () => {
+    const swob = real('eccc-swob');
+    const wide: SourceProduct = { ...swob, coverage: { ...swob.coverage, area: ['SG', 'CA'] } };
+    expect(coverageReport(registryOf([real('nea-wbgt'), wide]), REGISTRY_CONTEXT).rows).toEqual([
+      { capability: 'observations', area: 'CA', products: ['eccc-swob'] },
+      { capability: 'observations', area: 'SG', products: ['eccc-swob', 'nea-wbgt'] },
+    ]);
+  });
+
   it('reports the real registry', () => {
     const report = coverageReport(SOURCE_REGISTRY, REGISTRY_CONTEXT);
     const canada = report.rows.find(row => row.capability === 'observations' && row.area === 'CA');
