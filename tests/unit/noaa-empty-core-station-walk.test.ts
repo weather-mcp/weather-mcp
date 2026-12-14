@@ -27,7 +27,7 @@ import type {
   StationCollectionResponse,
 } from '../../src/types/noaa.js';
 import { formatInTimezoneWithZone } from '../../src/utils/timezone.js';
-import { remainingToolBudgetMs } from '../../src/utils/toolBudget.js';
+import { remainingToolBudgetMs, runWithToolBudget } from '../../src/utils/toolBudget.js';
 import { textOf } from '../helpers/toolResult.js';
 
 /** Washington, DC — inside the US routing boxes, so auto routes to NOAA. */
@@ -104,6 +104,8 @@ interface StationFixture {
   latest?: ObservationResponse;
   /** Left out: an empty list. */
   list?: ObservationResponse[];
+  /** When present, the station-list entry itself, as the body would hold it. */
+  entry?: unknown;
 }
 
 const ALPHA: StationFixture = {
@@ -118,13 +120,29 @@ const CHARLIE: StationFixture = {
 };
 const STALE_AT = minutesAgo(480);
 
+/** A wall clock with no zone: recent in the host's own zone, and not an instant (G162). */
+function zoneFreeMinutesAgo(minutes: number): string {
+  const at = new Date(NOW.getTime() - minutes * 60_000);
+  const two = (value: number): string => String(value).padStart(2, '0');
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}` +
+    `T${two(at.getHours())}:${two(at.getMinutes())}:00`;
+}
+
 function buildNoaaFake(fixtures: StationFixture[]) {
   const stations = {
     type: 'FeatureCollection',
-    features: fixtures.map(({ id, name, geometry, timeZone }) => ({
-      geometry,
-      properties: { stationIdentifier: id, name, timeZone: timeZone ?? 'America/New_York' },
-    })),
+    features: fixtures.map(fixture =>
+      'entry' in fixture
+        ? fixture.entry
+        : {
+            geometry: fixture.geometry,
+            properties: {
+              stationIdentifier: fixture.id,
+              name: fixture.name,
+              timeZone: fixture.timeZone ?? 'America/New_York',
+            },
+          }
+    ),
   } as unknown as StationCollectionResponse;
   const find = (id: string): StationFixture | undefined => fixtures.find(fixture => fixture.id === id);
   /** Budget left when each read started, in request order. */
@@ -255,6 +273,7 @@ describe('NOAA station walk past a report with no core reading', () => {
       ['failing', { latest: undefined }, true],
       ['stale with readings', { latest: buildObservation('KBBB', STALE_AT, 18) }, true],
       ['undated', { latest: buildUndated('KBBB') }, true],
+      ['timed with no zone', { latest: buildObservation('KBBB', zoneFreeMinutesAgo(10), 18) }, true],
       ['beyond 25 km', { geometry: north(100) }, false],
       ['with no geometry', { geometry: undefined }, false],
       ['with a null geometry', { geometry: null }, false],
@@ -280,6 +299,27 @@ describe('NOAA station walk past a report with no core reading', () => {
 
     expect(stationLine(text)).toBe(shows('KBBB'));
     expect(latestIds(noaa)).toEqual(['KAAA', 'KBBB']);
+  });
+
+  it.each<[string, unknown]>([
+    ['null', null],
+    ['with no properties', { geometry: north(12) }],
+    ['with no station identifier', { geometry: north(12), properties: {} }],
+  ])('skips a station entry that is %s and reads the next one', async (_label, entry) => {
+    const bad: StationFixture = { id: 'BAD', name: 'Bad', entry };
+    const noaa = buildNoaaFake([ALPHA, bad, bad, bad, BRAVO]);
+    const text = await render(noaa);
+
+    expect(stationLine(text)).toBe(shows('KBBB'));
+    expect(latestIds(noaa)).toEqual(['KAAA', 'KBBB']);
+  });
+
+  it('starts no extra read when the tool budget is spent', async () => {
+    const noaa = buildNoaaFake([ALPHA, BRAVO]);
+    const text = await runWithToolBudget(0, () => render(noaa));
+
+    expect(stationLine(text)).toBe(shows('KAAA'));
+    expect(latestIds(noaa)).toEqual(['KAAA']);
   });
 
   it('uses a station just under 25 km and not one just over (case 6)', async () => {

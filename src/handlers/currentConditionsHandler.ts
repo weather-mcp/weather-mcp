@@ -803,22 +803,26 @@ async function formatNOAACurrentConditions(
 
   // Look for a fresh report with readings near the requested point. An answer
   // is already held, so this is garnish: here a failed station does use an
-  // attempt, and an error only ends the search. A station that is far away, or
+  // attempt, and a bad station entry is skipped. A station that is far away, or
   // whose position is not known, could be another island, so it is skipped with
   // no request.
   const findNearbyReading = async (): Promise<{ candidate: ObservationCandidate; distanceKm: number } | null> => {
     let attempts = fetched;
-    try {
-      for (const station of laterStations) {
-        if (attempts >= maxStationAttempts || remainingToolBudgetMs() === 0) {
-          return null;
-        }
+    for (const station of laterStations) {
+      if (attempts >= maxStationAttempts || remainingToolBudgetMs() === 0) {
+        return null;
+      }
+      try {
         const distanceKm = stationDistanceKm(station, latitude, longitude);
-        if (distanceKm === null || distanceKm > emptyCoreSearchKm) {
+        const stationId: unknown = station.properties.stationIdentifier;
+        if (
+          distanceKm === null || distanceKm > emptyCoreSearchKm ||
+          typeof stationId !== 'string' || stationId === ''
+        ) {
           continue;
         }
         attempts++;
-        const report = await readStation(station.properties.stationIdentifier);
+        const report = await readStation(stationId);
         if (
           report === null ||
           !isUsableObservationMember(report.observation) ||
@@ -831,9 +835,9 @@ async function formatNOAACurrentConditions(
         if (ageMinutes <= staleAcceptanceMinutes) {
           return { candidate: { observation, station, ageMinutes, unreadable }, distanceKm };
         }
+      } catch {
+        // A malformed station entry is skipped (G197); the next one can still answer.
       }
-    } catch {
-      // A malformed station entry. The held report is still the answer.
     }
     return null;
   };
