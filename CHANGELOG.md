@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+This release corrects a false error that `remove_saved_location` could give after it had removed the location.
+
 ### Fixed
 
 - **`remove_saved_location` no longer reports an error after it has removed the location.** The tool read the file again after the change, to count what was left. If the file became unreadable at that moment, the answer was an error that said nothing had changed. The count now comes from what the server saved. The answer reads the same as before. This was seen only in a test.
