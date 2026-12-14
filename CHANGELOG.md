@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The official MET Malaysia district forecast in `get_forecast`, with no key.** For a place in Malaysia the tool gave only a model forecast. Below it, a daily forecast now adds a `## MET Malaysia district forecast` section with the Malaysian Meteorological Department's own forecast for the district, for up to 7 days. Each day has the morning, afternoon and night, with the low and high, for example `| Mon, Dec 14 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |` for Kuching. The server translates the wording from Malay, and shows any wording it does not know in Malay. The forecast is for the whole district, not for your exact point, and the section names the district. It can differ from the model forecast, which does not change. District boundaries are simplified, so a point close to a district line can get the neighbour's forecast. Some newer districts, such as Siburan and Bario, have their own MET Malaysia forecast that the server cannot match to a place; the section then shows the older district and says so. Lojing and some small islands, such as Sipadan, have no section. The source gives no issue time, and the section is not a warning service. If the source is slow, limits requests or fails, or if the server cannot confirm that the place is in Malaysia, the section is left out, which says nothing about the weather. Hourly forecasts and `get_weather_summary` do not include it. The forecast is used under CC BY 4.0, and the boundaries, from the Department of Statistics Malaysia, under its Open Data License.
+
 ## [1.81.1] - 2026-12-13
 
 Version 1.81.0 did not reach npm or the container registry, because a release check failed. This release delivers it: for a place in Canada, `get_current_conditions` now also shows what a nearby government weather station last measured. The full description is under 1.81.0 below.

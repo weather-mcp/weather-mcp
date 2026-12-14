@@ -52,6 +52,7 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 21. [get_climate_trend](#21-get_climate_trend) — Observed temperature and precipitation trend per decade since 1950 (ERA5 reanalysis), global
 
 Also in this document:
+- [MET Malaysia district forecast section](#met-malaysia-district-forecast-section)
 - [US Drought Monitor line](#us-drought-monitor-line)
 - [Mountain snowpack section](#mountain-snowpack-section)
 - [Singapore readings section](#singapore-readings-section)
@@ -369,6 +370,7 @@ reason it strips `compare_models`.
 - A precipitation amount line, automatically, on each NOAA daily forecast period: `**Precipitation:** 0.16 in` (or `4.1 mm`), in the period's header lines, after the chance line when that is shown. It is NWS's forecast liquid precipitation (QPF) from the forecast grid, shared out over the period by how much of each grid interval falls inside it. For a period already under way, NWS starts the period at the current hour, so its amount covers only the rain still ahead and shrinks as the period goes on. It shows only when the amount rounds above zero in your precipitation unit, so a period of 0.12 mm or less has no line in inches. It does not depend on `include_precipitation_probability`. A period that the grid does not cover from start to end, a failed grid read, or a grid series in an unexpected unit has no line. No line does not mean no rain; the chance line tells you how likely rain is. The grid can be updated hours apart from the period text, so the amount and the text can disagree. Not on hourly NOAA output, not on the Open-Meteo path (which shows its own amounts), and not in `get_weather_summary`
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NOAA Climate Prediction Center's 6-10 and 8-14 day outlooks, automatically, on daily and hourly forecasts with `days` of 6 or more (the default `days: 7` included) at points in the contiguous US, Alaska and Hawaii (see [CPC 6-10 and 8-14 day outlook section](#cpc-6-10-and-8-14-day-outlook-section))
+- The official MET Malaysia forecast for the district, automatically, on daily forecasts at points in Malaysia: morning, afternoon and night, with the low and high, for up to 7 days (see [MET Malaysia district forecast section](#met-malaysia-district-forecast-section))
 - The NWS forecast discussion (when `include_discussion=true`)
 - Daily solar radiation and sunshine hours (when `include_solar=true`; see [Solar radiation section](#solar-radiation-section))
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
@@ -1976,7 +1978,7 @@ freezing drizzle or freezing rain, gets one line beneath `**Precipitation:**`:
 ## Solar radiation section
 
 With `include_solar: true`, `get_forecast` appends one section after the forecast (and after any
-SPC line and CPC outlook section), before the NWS discussion:
+SPC line, CPC outlook section and MET Malaysia section), before the NWS discussion:
 
 ```
 ## Solar
@@ -2096,6 +2098,101 @@ the solar section. For Kansas City on 2026-12-05 it read:
 **Absence says nothing.** A missing section is not a statement about the
 outlook: the section may have been skipped, or every request may have failed.
 For CPC's own maps see [cpc.ncep.noaa.gov](https://www.cpc.ncep.noaa.gov/).
+
+## MET Malaysia district forecast section
+
+For a place in Malaysia, a daily `get_forecast` also shows the official forecast
+of the Malaysian Meteorological Department (MET Malaysia) for the district,
+published on [data.gov.my](https://developer.data.gov.my/realtime-api/weather).
+The section needs no parameter and no key. It comes after the model forecast,
+which does not change, and before any solar section. For Kuching on 2026-12-14
+it read:
+
+```
+## MET Malaysia district forecast
+
+**District:** Kuching
+
+| Date | Morning | Afternoon | Night | Low / High |
+|---|---|---|---|---|
+| Mon, Dec 14 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
+| Tue, Dec 15 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
+| Wed, Dec 16 | No rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
+| Thu, Dec 17 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
+| Fri, Dec 18 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
+| Sat, Dec 19 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
+| Sun, Dec 20 | Scattered rain | Scattered thunderstorms | Scattered rain | 75°F / 93°F |
+
+*MET Malaysia also forecasts Siburan separately. If your point is there, this is not its forecast.*
+
+*Official forecast for the whole district, separate from the model forecast above; the two can differ. The source gives no issue time. Translated from Malay by this server; wording it does not know is shown in Malay. It is not a warning service.*
+
+*Source: MET Malaysia via data.gov.my (CC BY 4.0). District boundaries: Department of Statistics Malaysia (DOSM), simplified; approximate near a district line.*
+```
+
+- **When.** Daily forecasts only, on the Open-Meteo path and the MET Norway
+  fallback. It does not appear with `granularity` set to `"hourly"`,
+  `"minutely"` or `"seasonal"`, with `compare_models` or `ensemble_spread`, or
+  with `source: "noaa"`. `get_weather_summary` does not show it.
+- **Which district.** The server finds the district whose official boundary holds
+  the point, and names it. A point in no district, such as a jetty or a beach,
+  takes the nearest district within 2 km. You cannot choose the district. The
+  name can be one you do not expect: George Town is in `Timur Laut`, and the
+  Perhentian islands are in `Besut`.
+- **One forecast for the whole district.** It is not a forecast for your exact
+  point. A district can hold a coast, a town and mountains.
+- **Boundaries are approximate near a line.** The server uses a simplified copy of
+  the boundaries, so a point close to a district line can get the neighbour's
+  forecast.
+- **Districts that MET Malaysia forecasts separately.** Siburan, Gedong, Sebuyau,
+  Lingga, Pantu, Bario, Membakut and Sook have their own forecast, but the
+  boundary source still draws them inside an older district. A point there gets
+  the older district, and the section says so. At Bario, for example, it shows
+  `Miri` and the line `MET Malaysia also forecasts Bario separately. If your point
+  is there, this is not its forecast.`
+- **Places with no section.** MET Malaysia has no district forecast for Lojing
+  (`Kecil Lojing` in the boundary source). Some small islands, Sipadan among them,
+  have no boundary in the source and are too far from a district that has one. A
+  point in any of these gets no section.
+- **Days.** From today, in Malaysian time, for as many days as you ask for, up to
+  7. A longer request still gets at most 7 rows. A day that the source does not
+  give, or gives twice, has no row.
+- **Columns.** Morning, afternoon and night, then the day's low and high. The
+  source gives no wind, humidity or rain amount. `—` means that the source gave no
+  value. The temperature cell also reads `—` when the pair cannot be right: a low
+  above the high, or a value outside 10 to 45°C.
+- **Translation.** The source is in Malay. The server translates the wording it
+  knows, such as `Hujan di beberapa tempat` to `Scattered rain`. It shows any
+  other wording in Malay, as published, and cuts it after 80 characters.
+- **No issue time.** The source does not say when a forecast was made, so the
+  section cannot say it either.
+- **Not a warning service.** The section shows no weather warnings, and a quiet
+  forecast does not mean that none is in force. MET Malaysia publishes its
+  warnings separately.
+- **Units.** The temperatures follow your temperature unit. The source gives whole
+  degrees Celsius.
+- **What is sent.** The server downloads one national file, which is the same for
+  every place, and finds the district locally from a boundary file in the package.
+  No coordinate or district goes to data.gov.my. A point that is not in a
+  Malaysian district or within 2 km of one makes no request, and neither does a
+  place whose known country is not Malaysia. A place saved or found by name
+  normally carries its country. For raw coordinates, the server looks the country
+  up with Nominatim, and only when there is a forecast to show.
+- **Caching.** The server keeps the national file for 60 minutes, and picks the
+  days again on every call.
+- **When it is absent.** The section is left out with no message when the source is
+  slow, limits requests or fails, when the country lookup fails or does not give
+  Malaysia, or when the section is not ready within 7 seconds. There is no retry
+  within the call. A failure is not kept, so the next call asks again. A missing
+  section says nothing about the weather. When the forecast itself fails, the
+  error answer carries no section. See
+  [Error handling](ERROR_HANDLING.md#met-malaysia-district-forecast-failures).
+- **Licences.** The forecast is from MET Malaysia, under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The boundaries are
+  from the Department of Statistics Malaysia (DOSM), under its
+  [Open Data License](https://github.com/dosm-malaysia/data-open/blob/main/LICENSE.md).
+  This server simplified them and matched them to MET Malaysia's districts. They
+  are not official boundaries.
 
 ## US Drought Monitor line
 

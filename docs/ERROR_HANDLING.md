@@ -955,7 +955,9 @@ limit and treats an oversize answer as a failed day
 section also has its own limit and is left out on an oversize answer
 (see [German River Gauge Section Failures](#german-river-gauge-section-failures)). Each NEA Singapore
 file has a limit too, and an oversize file drops only its own line of the Singapore readings section. The
-Canadian station readings section has its own limit, and an oversize answer leaves the section out.
+Canadian station readings section has its own limit, and an oversize answer leaves the section out. The
+MET Malaysia district forecast section does the same
+(see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)).
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
 `returned status <N>` message and is not retried.
@@ -1174,6 +1176,35 @@ status and code, or `CPC outlook response unusable` with the error class), as
 `CPC outlook dates disagree; variable omitted` for mismatched dates. When the tool
 call has less than 10 seconds left, the section is skipped with one info line. The absence of the
 section says nothing about the outlook.
+
+### MET Malaysia District Forecast Failures
+
+`get_forecast`'s MET Malaysia section (see
+[MET Malaysia district forecast section](TOOLS.md#met-malaysia-district-forecast-section)) is an
+addition to the model forecast. A failure in it is never an error result, and the forecast is
+unaffected. **The section is omitted silently** when:
+
+- the request to data.gov.my fails, takes longer than 6 seconds or is refused by the rate limit
+  (HTTP 429);
+- the answer is too large, empty or not usable;
+- the country lookup fails, or does not give Malaysia;
+- the section is not ready within 7 seconds. It runs beside the forecast, so the 7 seconds are a
+  limit on the section, not time added to every call.
+
+The section is also absent, with no failure, where the point has no district: Lojing and some small
+islands, such as Sipadan. A missing section says nothing about the weather. When the forecast itself
+fails, the error is the same as before and no section is shown.
+
+Nothing is retried within the call, and that includes a rate limit. A good answer is cached for 60
+minutes and serves every place in Malaysia. A failure is not cached, so the next call asks again.
+data.gov.my allows 4 weather requests a minute. Several calls in a row while the source is slow can
+pass that limit, and the section then stays absent for a short time. Wait a minute and ask again.
+
+A failed request, or an answer that is not usable, is logged once to stderr as
+`MET Malaysia request failed`, with the status and the error code. Any other failure in the section
+is logged once as `Malaysian forecast section omitted`, with the error class and code. A failed
+country lookup logs its own warning. An expired wait is one info line, `Malaysian forecast section
+omitted: wait expired`. The MET Malaysia lines carry no coordinate, district name or URL.
 
 ### Forecast Discussion Failures
 
