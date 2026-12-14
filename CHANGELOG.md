@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.1] - 2026-12-14
+
 Weather alerts for the Philippines could give an all-clear to a town whose province was under a warning. This release corrects that.
 
 ### Fixed
@@ -4162,7 +4164,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.1...HEAD
+[1.82.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.0...v1.82.1
 [1.82.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.1...v1.82.0
 [1.81.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.0...v1.81.1
 [1.81.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.5...v1.81.0
