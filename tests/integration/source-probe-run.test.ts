@@ -8,7 +8,7 @@ import type { RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { defaultServices } from '../../scripts/sources/probe/probes.js';
 import type { ProbeServices } from '../../scripts/sources/probe/probes.js';
@@ -19,6 +19,7 @@ import { NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
 import { SOURCE_REGISTRY } from '../../src/sources/products.js';
 import { SOURCE_PRODUCT_IDS } from '../../src/sources/schema.js';
 import type { SourceProductId } from '../../src/sources/schema.js';
+import { LogLevel, logger } from '../../src/utils/logger.js';
 import { clearProxyEnv } from '../helpers/sourceProbeEnv.js';
 import {
   CAP_INDEX_LINKS,
@@ -279,6 +280,10 @@ describe('hostile text from a source leaves no trace', () => {
   ])('%s', async (_name, answer, reason, exceptions = {}) => {
     // This option adds upstream text to the log on purpose, and a developer can have it set.
     vi.stubEnv('LOG_PII', undefined);
+    // The warnings must be printed, whatever LOG_LEVEL the shell sets.
+    const level = logger.getLevel();
+    onTestFinished(() => logger.setLevel(level));
+    logger.setLevel(LogLevel.WARN);
     server.reset(answer);
     const output: string[] = [];
     // One run for each, so that a 429 does not keep the next product from asking.

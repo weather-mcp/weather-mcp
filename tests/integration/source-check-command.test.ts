@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +36,12 @@ function otherStderr(stderr: string): string[] {
   return stderr.split('\n').filter(line => line !== '' && !line.startsWith('[ToolConfig]'));
 }
 
+/** Null in a copy with no `.git`, such as an unpacked archive. */
+function headCommit(): string | null {
+  if (!existsSync(join(ROOT, '.git'))) return null;
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+}
+
 const blocked = (stderr: string): string[] => stderr.split('\n').filter(line => line.startsWith('EBLOCKED'));
 
 describe('the source check command', () => {
@@ -52,7 +58,7 @@ describe('the source check command', () => {
       outcome: 'unverified',
       reason: 'no-host-answered',
     });
-    expect(report.revision === null || /^[0-9a-f]{40}$/.test(report.revision)).toBe(true);
+    expect(report.revision).toBe(headCommit());
     // The blocker's line proves that the probe tried.
     expect(blocked(result.stderr).length).toBeGreaterThan(0);
   });
