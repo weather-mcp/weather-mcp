@@ -274,6 +274,13 @@ src/
 │   ├── config.ts            # Env parsing, endpoint validation; salt generated only at the detailed level
 │   ├── transport.ts         # One bounded request with an absolute deadline, settle-once
 │   └── anonymizer.ts        # Event anonymisation; session hashing at the detailed level
+├── sources/                 # Reviewed definitions of weather products, read offline by `npm run sources:validate` and `sources:coverage`.
+│   │                        #   Nothing else in `src/` imports this directory, and a test holds that, so it changes no answer
+│   ├── schema.ts            # SourceProduct and registry types, the closed ID lists, ISO 3166-1 codes, SOURCE_SCHEMA_VERSION (pure)
+│   ├── references.ts        # What each ID points to: producers, adapters (service class and method, typed), coverage predicates (request filters, never a claim), reserved probe names; REGISTRY_CONTEXT, with hosts from serviceStatusCoverage.ts. Constructs no service
+│   ├── products.ts          # The nine product definitions (ECCC SWOB, four NEA, PEGELONLINE, Open-Meteo forecast, the AR and TC warning feeds) and UNMAPPED_SERVICES, every service file they do not fully cover
+│   ├── validate.ts          # validateRegistry: every problem in one list, in a fixed order: IDs, references, coverage, bounds, rights, approval, ambiguous contract routes, the unmapped list (pure)
+│   └── indexes.ts           # Lookup maps (ID and alias, capability, tool, service file, host) and the coverage report, approved definitions only, code-unit order (pure)
 ├── vendor/                  # Third-party code transcribed in, with upstream licence + provenance
 │   └── ngeohash.ts          # Geohash encode/decode/neighbor (ngeohash 0.6.4, MIT); proven by a differential test
 └── errors/
@@ -420,6 +427,7 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 - **Never trust the HTTP 200 alone.** Open-Meteo and others return 200 with all-null series for uncovered points (pollen outside Europe, flood at sea, ensemble probability). Guard with `!= null`, not `!== undefined` — JSON `null` survives `!== undefined` and then coerces to 0 in arithmetic/conversion (the v1.20.0 F1 and normals-averaging bugs). The Open-Meteo series types declare this honestly (`field?: (number | null)[]`), and so do the `current.*` and geocoding scalars (`field?: number | null`), so the compiler now enumerates the guard sites rather than certifying their absence; `finiteSampleAt` (`src/utils/finiteSample.ts`) is the shared accessor for reading one sample. `finiteOrNull`, beside it, is the result-side twin: a derived value that reaches a render goes through it, and a `null` takes the module's own "no value" path rather than a new message.
 - **An NWS gridpoint marine series of all zeros is a fill value for "not forecast", not a calm sea.** An office with no wave forecast for a cell fills the series with `0` rather than leaving it empty. A `0` inside a varying series is a reading; a wave period that displays as 0.0 s is absent, because zero is physically impossible for a period. `extractNOAAMarineConditions` checks `isAllZero` (`src/utils/gridpointSeries.ts`) before the unit guard, and returns `null` with no height, so the handler answers from Open-Meteo.
 - **A dead feed and a quiet region both answer with zero rows; only the clock tells them apart.** FIRMS products are freshness-checked on every call, by clock (the flat file's `Last-Modified`, `data_availability`'s `max_date`), and a stale product is named and excluded, never merged; a missing signal fails open (`src/utils/firmsProducts.ts`).
+- **A product fact lives in the module that uses it, and `src/sources/` references it.** A definition imports the radius, age limit, timeout, size limit or feed entry from its service or util. It does not repeat the number. A host or a credit that no module exports is written out, and `tests/unit/source-registry.test.ts` compares it with the code. Approval is a review decision. It says nothing about whether the upstream works today. The server does not import the registry.
 - **Parse CSV/JSON by field name, never by position.** Two live shapes of the same feed have differed in column order and count.
 - **A pushed feed is validated before it is buffered.** The Blitzortung strike buffer holds only strikes with finite, in-range coordinates and a time no later than ingest plus 5 minutes; `parseStrike` (`src/utils/strikeBuffer.ts`) is the only way in, and latitude or longitude 0 is valid. Rejects are counted per reason and warned at most once a minute, with no topic or payload text, because a per-message warn hands the broker the stderr write rate and copies its bytes into the log.
 - **Verify documented shapes live before building on them.** Documented field names, enum casing, duration formats, and error codes have all been wrong upstream (Google Weather: six divergences; FIRMS Area API counts calendar UTC days while flat files are rolling 24 h). Record the verified shape in the plan doc.
@@ -967,7 +975,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.82.6 — Production Ready ✅
-- **Test Coverage:** 16,795 tests, 100% pass rate
+- **Test Coverage:** 16,977 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
