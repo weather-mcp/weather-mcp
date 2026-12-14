@@ -7,6 +7,7 @@ import { OpenMeteoService } from '../services/openmeteo.js';
 import { CacheConfig } from '../config/cache.js';
 import { formatNotCheckedLine } from '../utils/serviceStatusCoverage.js';
 import type { ServiceProbeResult } from '../utils/serviceStatusProbe.js';
+import { UPGRADE_INSTRUCTIONS_URL, NPX_LATEST_COMMAND, DOCKER_PULL_COMMAND } from '../utils/version.js';
 
 type ProbedService = 'NOAA' | 'Open-Meteo';
 
@@ -109,8 +110,10 @@ export async function handleCheckServiceStatus(
     output += `**Installed Version:** ${serverVersion}\n`;
     output += `**Latest Release:** https://github.com/weather-mcp/weather-mcp/releases/latest\n`;
     output += `**Changelog:** https://github.com/weather-mcp/weather-mcp/blob/main/CHANGELOG.md\n`;
-    output += `**Upgrade Instructions:** See README.md "Upgrading to Latest Version" section\n\n`;
-    output += `*Tip: Use \`npx -y @dangahagan/weather-mcp@latest\` in your MCP config to always run the newest version.*\n\n`;
+    output += `**Upgrade Instructions:** ${UPGRADE_INSTRUCTIONS_URL}\n\n`;
+    output += `*Tip: To run the newest version, use \`${NPX_LATEST_COMMAND}\` in your MCP config. `;
+    output += `For the container image, run \`${DOCKER_PULL_COMMAND}\`. `;
+    output += `Then restart your MCP client, or recreate the container if it runs as a service.*\n\n`;
   }
 
   // NOAA Status
