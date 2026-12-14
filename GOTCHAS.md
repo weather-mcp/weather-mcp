@@ -10290,6 +10290,26 @@ stayed at 1.80.5. Local gate green on 22.23.2.
 
 ---
 
+## G260 — With no failure cached, every call in a slow minute asks again, and a small request limit turns one timeout into a row of 429s
+
+**Trigger:** adding a keyless source whose limit is a few requests a minute, or writing a probe driver that spaces only its
+cold reads.
+
+**Rule:** count the requests of the failure case too, not only of the cached one. A driver pauses after any answer that has
+no section, because the next call is a new request. Say in the docs that calls in a row can keep the section absent, and
+how long to wait.
+
+**Why:** a failure is never written to the cache, so the single national file is asked for again on every call until one
+succeeds. That is right for one slow read. At 4 requests a minute, four calls in a row use the limit, and the 429s that
+follow are failures too. The answers stay correct and the section is only left out, so no test or `isError` shows it.
+
+**Evidence:** 2026-12-14 03:00Z, malaysia-district-forecast T6 (`d0b579dc`): one read passed the 6 s cap, then 11 calls in
+a row had no section (4 timeouts, 7 answers of 429). With a 22 s pause after a failed read it did not recur.
+
+**Status:** active. Related: G169, G213, G234, G248.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
