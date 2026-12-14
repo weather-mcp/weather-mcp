@@ -2,7 +2,7 @@
  * Live integration smoke for the national CAP 1.2 alert feeds (T8,
  * NDMA SACHET / India, PAGASA / Philippines, BMKG / Indonesia, SMN-CONAGUA /
  * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand, INMET / Brazil, SMN / Argentina, TMD / Thailand, Solomon Islands
- * Meteorological Service and Turks and Caicos Islands Government — see
+ * Meteorological Service and TCI Emergency Alerts / Turks and Caicos Islands — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
