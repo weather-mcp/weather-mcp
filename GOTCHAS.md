@@ -10354,6 +10354,41 @@ pays for a country lookup and renders as a row of dashes.
 
 ---
 
+## G263 — A service can publish a URL that another module fetches
+
+**Trigger:** building an upstream inventory, or checking coverage by service file, product or host.
+
+**Rule:** trace each product from its first request through its last, including a URL that a service returns to a handler.
+Keep every requested host on the product. Leave out rewritten aliases and links that only credit a source. Check each
+product's hosts, as well as the union of all hosts.
+
+**Why:** a host can be required and never appear at a request site in the service. If another product uses the same host,
+a check on the union hides the missing one.
+
+**Evidence:** 2026-12-14, at `01da5d72`: `src/services/rainviewer.ts:90-114,202` reads metadata and builds tile URLs, and
+`src/handlers/weatherImageryHandler.ts:213-225` fetches the tiles. `src/services/usdm.ts` and `src/services/geocoding.ts`
+use one Census host for two purposes.
+
+**Status:** active. Related: [G105], [G218].
+
+---
+
+## G264 — A socket blocker under the `tsx` command fires on a script that makes no request
+
+**Trigger:** a test that proves a TypeScript or `.mjs` script works offline by blocking `net.Socket.prototype.connect`.
+
+**Rule:** start the script with `node --import tsx --import <blocker> script`, never with the `tsx` command. Give the test
+a control that makes a real connection attempt and sees the blocker's own code. Do not use port 9 in the control.
+
+**Why:** the `tsx` command opens a socket to its own child process, so the blocker fails a script that sends nothing.
+`fetch` refuses port 9 before it opens a socket, so a control on that port fails whether or not the blocker works.
+
+**Evidence:** 2026-12-14, weather-source-registry, `tests/integration/source-commands.test.ts`, on Node 22.23.
+
+**Status:** active. Related: [G41].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
