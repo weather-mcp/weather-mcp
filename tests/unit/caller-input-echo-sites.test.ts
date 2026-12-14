@@ -53,6 +53,7 @@ function fakeStore(): LocationStore {
     get: () => undefined,
     getAll: () => ({}),
     remove: () => false,
+    removeAndCount: () => undefined,
     count: () => 0,
   } as unknown as LocationStore;
 }

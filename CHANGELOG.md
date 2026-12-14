@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.6] - 2026-12-14
+
+This release corrects a false error that `remove_saved_location` could give after it had removed the location.
+
+### Fixed
+
+- **`remove_saved_location` no longer reports an error after it has removed the location.** The tool read the file again after the change, to count what was left. If the file became unreadable at that moment, the answer was an error that said nothing had changed. The count now comes from what the server saved. The answer reads the same as before. This was seen only in a test.
+
 ## [1.82.5] - 2026-12-14
 
 This release makes the marine report check that a NOAA tide or water-level answer is the one it asked for.
@@ -4196,7 +4204,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.6...HEAD
+[1.82.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.5...v1.82.6
 [1.82.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.4...v1.82.5
 [1.82.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.3...v1.82.4
 [1.82.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.2...v1.82.3

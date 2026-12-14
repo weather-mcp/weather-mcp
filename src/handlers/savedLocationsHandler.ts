@@ -850,9 +850,11 @@ export async function handleRemoveSavedLocation(
   }
 
   const alias = removeArgs.alias.toLowerCase().trim();
-  const existed = locationStore.remove(alias);
+  // No read of the file after the write: it could fail, and the error would deny the remove.
+  const remaining = locationStore.removeAndCount(alias);
 
-  if (!existed) {
+  // 0 is a success: the last location was removed.
+  if (remaining === undefined) {
     const available = Object.keys(locationStore.getAll());
     // Stored keys are hand-editable: quoteCallerValue shows an unsafe character as a visible escape.
     throw new CallerInputError(
@@ -862,8 +864,6 @@ export async function handleRemoveSavedLocation(
         : 'No saved locations.')
     );
   }
-
-  const remaining = locationStore.count();
 
   let output = `# Location Removed\n\n`;
   output += `Successfully removed location: ${aliasHeadingText(alias)}\n\n`;

@@ -452,21 +452,35 @@ export class LocationStore {
   }
 
   /**
-   * Remove a saved location
+   * Remove a saved location. Returns whether it was there.
    */
   remove(alias: string): boolean {
+    return this.removeAndCount(alias) !== undefined;
+  }
+
+  /**
+   * Remove a saved location and return how many are left.
+   *
+   * The count is of the object that was just saved, not of a second read. After the
+   * write, a second read can fail, or can see another client's write, and the caller
+   * would then report something untrue about a remove that worked.
+   *
+   * `0` means "removed, none left". `undefined` means "not there, nothing written".
+   * Test for `undefined`, never for a falsy value.
+   */
+  removeAndCount(alias: string): number | undefined {
     const locations = this.load();
     const normalized = alias.toLowerCase().trim();
 
     if (!LocationStore.owns(locations, normalized)) {
-      return false;
+      return undefined;
     }
 
     delete locations[normalized];
     this.save(locations);
 
     logger.info('Removed saved location', isPiiLoggingEnabled() ? { alias: normalized } : undefined);
-    return true;
+    return Object.keys(locations).length;
   }
 
   /**
