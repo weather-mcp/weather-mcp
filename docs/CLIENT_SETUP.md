@@ -85,7 +85,7 @@ Things to know:
 - **Do not add `--user` with a named volume.** The volume's folder is owned by user id 1000, with mode 0700, so any other user cannot read or write it. The error then says that the server does not have permission to read the saved locations file.
 - **A folder on your machine instead of a volume.** Create it first, and make sure user id 1000 can write to it. If it does not exist, Docker creates it as root, and saving fails with `Failed to save locations to /home/node/.weather-mcp/locations.json`. If another id owns the folder, add `--user ID:ID` with that id.
 - **Rootless Podman with a folder on your machine** needs `--userns=keep-id:uid=1000,gid=1000`. Without it your own id becomes root inside the container, and the folder is not writable. On a system with SELinux, add `:z` to the volume (`-v /path/to/folder:/home/node/.weather-mcp:z`). Without it, SELinux refuses access. `:z` relabels the folder, so use it only on a folder made for this.
-- **The image does not update itself.** Run `docker pull ghcr.io/weather-mcp/weather-mcp:latest`, then restart your client. The `npx` hint in the start-up log does not apply in a container.
+- **The image does not update itself.** Run `docker pull ghcr.io/weather-mcp/weather-mcp:latest`, then restart your client.
 - **Read-only.** The server also runs with `--read-only --cap-drop ALL` (keep the volume).
 
 The image holds the stdio server, so the same configuration works in every client below: use it in place of the `npx` entry. To serve many people over HTTP, see [Remote Hosting](./REMOTE_HOSTING.md#running-it).

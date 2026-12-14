@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.3] - 2026-12-14
+
+This release corrects the upgrade advice that the server gives. Weather answers look the same as before.
+
+### Fixed
+
+- **The upgrade advice now also fits the container image.** The tip in `check_service_status` and in the start-up log named only the `npx` command, which does not update a container image. Both now also give `docker pull ghcr.io/weather-mcp/weather-mcp:latest`. The upgrade link named a README section that does not exist, and now opens the right one.
+
 ## [1.82.2] - 2026-12-14
 
 This release tightens the check on the links that an alert feed supplies. Alerts look the same as before.
@@ -4172,7 +4180,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.3...HEAD
+[1.82.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.2...v1.82.3
 [1.82.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.1...v1.82.2
 [1.82.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.0...v1.82.1
 [1.82.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.1...v1.82.0

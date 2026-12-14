@@ -71,9 +71,9 @@ check_service_status({})
 **Installed Version:** 1.38.0
 **Latest Release:** https://github.com/weather-mcp/weather-mcp/releases/latest
 **Changelog:** https://github.com/weather-mcp/weather-mcp/blob/main/CHANGELOG.md
-**Upgrade Instructions:** See README.md "Upgrading to Latest Version" section
+**Upgrade Instructions:** https://github.com/weather-mcp/weather-mcp#upgrading
 
-*Tip: Use `npx -y @dangahagan/weather-mcp@latest` in your MCP config to always run the newest version.*
+*Tip: To run the newest version, use `npx -y @dangahagan/weather-mcp@latest` in your MCP config. For the container image, run `docker pull ghcr.io/weather-mcp/weather-mcp:latest`. Then restart your MCP client, or recreate the container if it runs as a service.*
 
 ## NOAA Weather API (Forecasts & Current Conditions)
 

@@ -17,6 +17,8 @@ import { SHUTDOWN_DEADLINE_MS } from '../../src/server/shutdown.js';
  * T1's `.unref()`'d housekeeping timers, a tree with no stdin trigger at all
  * (T3 reverted) also exits 0 on EOF, because the event loop simply drains once
  * nothing else is live. Only the coordinator's log line proves it ran.
+ *
+ * The last `describe` reads the start-up `Version check` line the same way.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -308,6 +310,33 @@ describe('shutdown deadline in a real process', () => {
       const deadline = lines.filter((line) => line.message === 'Shutdown deadline reached');
       expect(deadline).toHaveLength(1);
       expect(deadline[0]?.metadata).toEqual({ pendingStep: 'handle-free-hang', deadlineMs: 200 });
+    },
+    CASE_TIMEOUT_MS
+  );
+});
+
+describe('start-up upgrade advice', () => {
+  it(
+    'logs the upgrade link and the tip on stderr, and nothing on stdout',
+    async () => {
+      const { child, stdoutChunks, stderrChunks } = await spawnServer();
+
+      child.stdin.end();
+      await waitForExit(child, EXIT_TIMEOUT_MS);
+
+      expect(Buffer.concat(stdoutChunks).length).toBe(0);
+
+      const lines = parseLogLines(Buffer.concat(stderrChunks));
+      const versionCheck = lines.filter((line) => line.message === 'Version check');
+      expect(versionCheck).toHaveLength(1);
+      expect(versionCheck[0]?.metadata?.upgradeInstructions).toBe(
+        'https://github.com/weather-mcp/weather-mcp#upgrading'
+      );
+      expect(versionCheck[0]?.metadata?.autoUpdateTip).toBe(
+        'To run the newest version, use npx -y @dangahagan/weather-mcp@latest in your MCP config, ' +
+          'or for the container image run docker pull ghcr.io/weather-mcp/weather-mcp:latest, ' +
+          'then restart your MCP client'
+      );
     },
     CASE_TIMEOUT_MS
   );

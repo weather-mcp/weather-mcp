@@ -4,8 +4,8 @@
  * Locks: the honest both-up verdict (no "all services" / "requests should
  * succeed" coverage claim), the partial and both-not-ok verdicts rendered from
  * each probe's outcome, the not-checked line appended once after every branch,
- * the two probes running concurrently, and the version/cache sections rendering
- * unchanged. Every fixture is a result the real probe emits (pinned in
+ * the two probes running concurrently, the server-version block pinned whole, and
+ * the cache section rendering unchanged. Every fixture is a result the real probe emits (pinned in
  * tests/unit/service-status-probes.test.ts).
  *
  * The drift guard below reads `src/services/` with `readdirSync` and runs two
@@ -697,7 +697,7 @@ describe('handleCheckServiceStatus', () => {
     await resultPromise;
   });
 
-  it('leaves the server-version section unchanged from main', async () => {
+  it('pins the server-version section whole', async () => {
     const text = await renderStatus(NOAA_OK, OPENMETEO_OK);
     // Check Time is wall-clock; strip it (and its trailing blank line) before comparing.
     const withoutCheckTime = text.replace(/\*\*Check Time:\*\* .*\n\n/, '');
@@ -712,8 +712,10 @@ describe('handleCheckServiceStatus', () => {
       `**Installed Version:** 1.31.3-test\n` +
       `**Latest Release:** https://github.com/weather-mcp/weather-mcp/releases/latest\n` +
       `**Changelog:** https://github.com/weather-mcp/weather-mcp/blob/main/CHANGELOG.md\n` +
-      `**Upgrade Instructions:** See README.md "Upgrading to Latest Version" section\n\n` +
-      `*Tip: Use \`npx -y @dangahagan/weather-mcp@latest\` in your MCP config to always run the newest version.*\n\n`;
+      `**Upgrade Instructions:** https://github.com/weather-mcp/weather-mcp#upgrading\n\n` +
+      `*Tip: To run the newest version, use \`npx -y @dangahagan/weather-mcp@latest\` in your MCP config. ` +
+      `For the container image, run \`docker pull ghcr.io/weather-mcp/weather-mcp:latest\`. ` +
+      `Then restart your MCP client, or recreate the container if it runs as a service.*\n\n`;
 
     expect(withoutCheckTime.slice(0, noaaIdx)).toBe(expected);
   });

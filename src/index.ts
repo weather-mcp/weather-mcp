@@ -20,6 +20,7 @@ import { ArchiveTableStore, defaultArchiveTableDir } from './services/archiveTab
 import { startLightningPrewarm, type LightningPrewarmHandle } from './server/lightningPrewarm.js';
 import { createShutdown, SHUTDOWN_DEADLINE_MS } from './server/shutdown.js';
 import { installProcessGuards } from './server/processGuards.js';
+import { UPGRADE_INSTRUCTIONS_URL, NPX_LATEST_COMMAND, DOCKER_PULL_COMMAND } from './utils/version.js';
 
 /**
  * The shutdown flush's own deadline. It must end before the coordinator's, with room for the
@@ -114,8 +115,10 @@ async function main() {
     logger.info('Version check', {
       installedVersion: SERVER_VERSION,
       latestRelease: 'https://github.com/weather-mcp/weather-mcp/releases/latest',
-      upgradeInstructions: 'https://github.com/weather-mcp/weather-mcp#upgrading-to-latest-version',
-      autoUpdateTip: 'Use npx -y @dangahagan/weather-mcp@latest in MCP config for automatic updates'
+      upgradeInstructions: UPGRADE_INSTRUCTIONS_URL,
+      autoUpdateTip:
+        `To run the newest version, use ${NPX_LATEST_COMMAND} in your MCP config, ` +
+        `or for the container image run ${DOCKER_PULL_COMMAND}, then restart your MCP client`
     });
   } catch (error) {
     logger.error('Failed to start server', error as Error);
