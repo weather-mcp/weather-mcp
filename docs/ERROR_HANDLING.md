@@ -310,9 +310,23 @@ temperature, dew point, wind speed or barometric pressure. `get_current_conditio
 and `get_weather_summary` first look in that station's recent observations for a
 reading. If none has one, the report shows the empty observation with this note
 under the header: `ℹ️ **This station observation has no readable temperature, dew point, wind speed or barometric pressure.** For an airport report, call get_current_conditions with source "metar".`
-The note gives no reason, because NWS gives none. The server does not move on to
-another station for this. An observation with even one of the four values has no
-note. To get a reading, call `get_current_conditions` with `source: "metar"`, or
+The note gives no reason, because NWS gives none. Before it settles for that note,
+the server looks at the next stations on the list. It uses only stations within
+25 km (15.5 mi) of the requested point, and it reads at most three stations in
+all; a station that fails after the empty report counts as one of the three. All
+the extra reads together get at most 6 seconds, or what is left of the call if
+that is less. If one of those stations has a fresh report with a reading, the
+report shows it and says so, in one of two forms. When the empty report came from
+the nearest station: `*Nearest station (KAAA) gave no temperature, dew point, wind
+speed or pressure; showing Bravo Field (KBBB), 7.5 mi from the requested point,
+instead.*` When the nearest station failed, so the empty report came
+from a later one: `*A nearer station (KBBB) gave no temperature, dew point, wind
+speed or pressure; showing Charlie Field (KCCC), 12.4 mi from the requested point,
+instead.*` In metric, the distance reads like `12.0 km`. If no station in range has
+a reading, the empty observation and the note above stay. A fresh report with no
+readings is shown before an old report with readings, because an old reading shown
+as current is the worse error. An observation with even one of the four values has
+no note. To get a reading, call `get_current_conditions` with `source: "metar"`, or
 ask again later. `get_weather_summary` does not accept `source: "metar"`.
 
 `include_severe_weather` on `get_forecast` is an optional section too. If its

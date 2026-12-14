@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Current conditions now show a nearby station when the nearest one has no readings.** NWS sometimes answers for a station with no temperature, dew point, wind speed or pressure. Near Lake Tahoe or in Guam, the report now shows the next station within 25 km that has readings, and a note names both stations and the distance. A station farther than 25 km is never used for this. If none in range has readings, the report is as before, with its note that points to `source="metar"`.
+
 ## [1.82.3] - 2026-12-14
 
 This release corrects the upgrade advice that the server gives. Weather answers look the same as before.
