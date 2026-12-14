@@ -327,7 +327,7 @@ describe('Brazil in the coverage sentence and the description', () => {
     });
 
     expect(text).toContain(
-      '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon,'
+      '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon,'
     );
     expect(count(text, 'Brazil')).toBe(1);
     expect(count(text, 'Brazil (INMET)')).toBe(1);
