@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.4] - 2026-12-14
+
 This release gives a reading more often in the United States, where the nearest NOAA station has none.
 
 ### Changed
@@ -4186,7 +4188,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.4...HEAD
+[1.82.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.3...v1.82.4
 [1.82.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.2...v1.82.3
 [1.82.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.1...v1.82.2
 [1.82.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.0...v1.82.1
