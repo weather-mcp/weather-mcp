@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.81.1] - 2026-12-13
+
 Version 1.81.0 did not reach npm or the container registry, because a release check failed. This release delivers it: for a place in Canada, `get_current_conditions` now also shows what a nearby government weather station last measured. The full description is under 1.81.0 below.
 
 ### Fixed
@@ -4142,7 +4144,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.1...HEAD
+[1.81.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.0...v1.81.1
 [1.81.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.5...v1.81.0
 [1.80.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.4...v1.80.5
 [1.80.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.3...v1.80.4
