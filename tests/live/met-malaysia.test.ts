@@ -19,7 +19,7 @@
 import { describe, it, expect } from 'vitest';
 import { skipUnverified } from '../helpers/liveSkip.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
-import { translateMalayForecast, type MalaysiaForecastRow } from '../../src/utils/malaysiaForecast.js';
+import { selectMalaysiaDays, translateMalayForecast, type MalaysiaForecastRow } from '../../src/utils/malaysiaForecast.js';
 import {
   MALAYSIA_DISTRICTS,
   MALAYSIA_RETIRED_IDS,
@@ -60,7 +60,8 @@ describe('Live MET Malaysia district forecasts (data.gov.my)', () => {
 
     const today = new Date(Date.now() + MALAYSIA_UTC_OFFSET_MS).toISOString().slice(0, 10);
     const feedIds = new Set(rows.map((row) => row.districtId));
-    const idsToday = new Set(rows.filter((row) => row.date === today).map((row) => row.districtId));
+    // Through the selector, so a blank or repeated day does not count as a forecast.
+    const idsToday = new Set([...feedIds].filter((id) => selectMalaysiaDays(rows, id, 1, Date.now()).length > 0));
     const dates = [...new Set(rows.map((row) => row.date))].sort();
     const texts = rows.flatMap((row) => [row.morning, row.afternoon, row.night]);
     const published = [...new Set(texts.filter((text) => text !== undefined))].sort();

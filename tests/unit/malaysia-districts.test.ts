@@ -260,9 +260,9 @@ describe('the boundary builder', () => {
   });
 
   it('refuses a body that is not a FeatureCollection', () => {
-    expect(() => buildMalaysiaDistricts({ message: 'Not Found' }, [])).toThrow(
-      /^The boundary file is not a GeoJSON FeatureCollection$/
-    );
+    for (const body of [{ message: 'Not Found' }, { ...collection(ALPHA), type: 'Feature' }]) {
+      expect(() => buildMalaysiaDistricts(body, [])).toThrow(/^The boundary file is not a GeoJSON FeatureCollection$/);
+    }
   });
 
   // The two middle points of this border are equally far from its straight line, and either one

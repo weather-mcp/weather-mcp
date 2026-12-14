@@ -315,10 +315,12 @@ describe('buildMalaysiaForecastSection: routing', () => {
 
   it('all rows past, and a district with no row in the feed, give "" with no lookup and no log', async () => {
     const { module } = await freshSection();
-    const past = ROWS.filter((row) => row.date < '2026-12-14');
     const nominatim = fakeNominatim(async () => 'my');
-    expect(await build(module, fakeService(async () => past), nominatim, KUCHING)).toBe('');
-    // Kota Marudu (no row in the fixture).
+    // 00:00 on Dec 21 in Malaysia, one day after the last captured row.
+    vi.setSystemTime(Date.parse('2026-12-20T16:00:00.000Z'));
+    expect(ROWS.filter((row) => row.districtId === 'Ds504')).toHaveLength(7);
+    expect(await build(module, fakeService(async () => ROWS), nominatim, KUCHING)).toBe('');
+    vi.setSystemTime(NOW);
     const absent = ROWS.filter((row) => row.districtId !== 'Ds504');
     expect(await build(module, fakeService(async () => absent), nominatim, KUCHING)).toBe('');
     expect(nominatim.reverseCountry).not.toHaveBeenCalled();

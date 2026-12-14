@@ -222,8 +222,10 @@ describe('selectMalaysiaDays', () => {
 
   it('does not depend on the server time zone (G162, G259)', () => {
     const at = Date.parse('2026-12-15T16:00:00Z');
-    for (const zone of ['America/Los_Angeles', 'Asia/Tokyo', 'UTC']) {
+    for (const zone of ['America/New_York', 'America/Los_Angeles', 'Asia/Tokyo', 'UTC']) {
       process.env.TZ = zone;
+      // The sentinel: a date-only string is UTC midnight, so it is the 4th only west of UTC.
+      expect(new Date('2024-03-05').getDate()).toBe(zone.startsWith('America/') ? 4 : 5);
       expect(dates(selectMalaysiaDays(rows, 'Ds504', 1, at))).toEqual(['2026-12-16']);
     }
   });
@@ -235,6 +237,16 @@ describe('selectMalaysiaDays', () => {
     [16, 7]
   ])('days %i gives %i days', (days, expected) => {
     expect(selectMalaysiaDays(rows, 'Ds504', days, NOW)).toHaveLength(expected);
+  });
+
+  it('stops after seven dates when the feed has an eighth', () => {
+    const raw = rowsOf('Ds504');
+    raw.push({ ...copy([raw[0]])[0], date: '2026-12-21' });
+    const eight = parseMalaysiaForecast(raw);
+    expect(dates(eight)).toContain('2026-12-21');
+    const shown = dates(selectMalaysiaDays(eight, 'Ds504', 16, NOW));
+    expect(shown).toHaveLength(7);
+    expect(shown).not.toContain('2026-12-21');
   });
 
   it('gives nothing for days below one or not a number', () => {
@@ -436,7 +448,7 @@ describe('translateMalayForecast', () => {
 
   it('gives nothing for text with nothing to show', () => {
     expect(translateMalayForecast('')).toBeUndefined();
-    expect(translateMalayForecast(' ‮ ')).toBeUndefined();
+    expect(translateMalayForecast(' \u202e ')).toBeUndefined();
   });
 });
 
@@ -461,8 +473,8 @@ describe('cell safety', () => {
   });
 
   it('turns a bidi character into a space', () => {
-    const text = section({ morning_forecast: 'Hujan‮galat' });
-    expect(text).not.toContain('‮');
+    const text = section({ morning_forecast: 'Hujan\u202egalat' });
+    expect(text).not.toContain('\u202e');
     expect(cells(text)[1]).toBe('Hujan galat');
   });
 
