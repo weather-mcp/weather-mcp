@@ -10383,9 +10383,29 @@ a control that makes a real connection attempt and sees the blocker's own code. 
 **Why:** the `tsx` command opens a socket to its own child process, so the blocker fails a script that sends nothing.
 `fetch` refuses port 9 before it opens a socket, so a control on that port fails whether or not the blocker works.
 
-**Evidence:** 2026-12-14, weather-source-registry, `tests/integration/source-commands.test.ts`, on Node 22.23.
+The blocker must also leave a mark that the caller cannot catch, such as a line on stderr. The services swallow network
+errors by design, so a script that tries the network and swallows the failure exits 0.
+
+**Evidence:** 2026-12-14, weather-source-registry, `tests/integration/source-commands.test.ts`, on Node 22.23. The swallowed attempt: diff-review codex R5.
 
 **Status:** active. Related: [G41].
+
+---
+
+## G265 — A validator cannot report a bad reference that throws while the data module loads
+
+**Trigger:** a table of definitions, built when its module loads, that looks up a key in another table and reads its fields.
+
+**Rule:** look the key up by own key, and give the record empty values when it is missing. Let the validator name the
+problem. Test it through the function that builds the record, not with a record made by hand.
+
+**Why:** the throw happens at import, before the validator runs. The contributor gets a stack trace, and every other
+problem stays hidden. A test that starts from a finished record cannot see this.
+
+**Evidence:** 2026-12-14, weather-source-registry, diff-review codex R1. `feedCode: 'zz'` in `src/sources/products.ts`
+gave a `TypeError` in place of the list of problems.
+
+**Status:** active. Related: [G117].
 
 ---
 
