@@ -65,6 +65,7 @@ src/
 │   │                                #   silent omit + one log line per failed day (the SPC client's when it logged it), never rejects; not in the summary
 │   ├── cpcOutlookSection.ts         # get_forecast's NOAA CPC 6-10 / 8-14 day outlook section: country not-us or outside the CPC boxes → no request;
 │   │                                #   "equal chances" only with country us, never east of 180; four layers from one pull, a failed one "not available"; budget skip at 10 s; never rejects
+│   ├── malaysiaForecastSection.ts   # get_forecast's MET Malaysia district forecast section: Malaysia box gate (no geometry load, timer, request or log outside), one lazy geometry load (a failed one is not memoised: one warn, retried next call), a point in no named district ends it, a supplied non-`my` country code ends it before the timer, one national forecast request, days from the clock after the answer, country `my` (positive test, only after days exist), one 7 s wait; silent omit + one warn unless the service logged; never rejects; not in the summary
 │   ├── stormReportsSection.ts       # get_historical_weather's SPC storm-report section (US, ≤ 7 report days, 25 mi): per-day failure /
 │   │                                #   not-published lines, never rejects
 │   ├── observedDaysSection.ts       # get_historical_weather's RCC ACIS observed station-days section (isInUS and an NWS country code or none):
