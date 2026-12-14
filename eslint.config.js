@@ -30,20 +30,20 @@ export default tseslint.config(
   // import-x cannot resolve a '.js' specifier to its '.ts' file, and no-cycle silently
   // reports nothing.
   {
-    files: ['src/**/*.ts', 'tests/**/*.ts'],
+    files: ['src/**/*.ts', 'scripts/**/*.ts', 'tests/**/*.ts'],
     extends: [tseslint.configs.recommended, importX.flatConfigs.typescript],
     settings: { 'import-x/resolver-next': [createTypeScriptImportResolver()] },
     rules: { 'import-x/no-cycle': 'error' },
   },
 
   // Type-aware rules. They read types through tsconfig.eslint.json, a lint-only program over
-  // src/ and the four test directories. `npm run typecheck` also checks this program; the build
+  // src/, scripts/ and the test directories. `npm run typecheck` also checks this program; the build
   // never reads it. A file ESLint lints that
   // the program omits is a parse error, never a silent skip, so a new test directory fails lint
   // until it is added there. Types come from the TS 6 API; the build is TS 7 (CLAUDE.md,
   // "Linting"). In tests/, anything typed `any` is invisible to both rules (GOTCHAS G103).
   {
-    files: ['src/**/*.ts', 'tests/**/*.ts'],
+    files: ['src/**/*.ts', 'scripts/**/*.ts', 'tests/**/*.ts'],
     languageOptions: {
       parserOptions: {
         project: './tsconfig.eslint.json',
