@@ -1255,6 +1255,12 @@ or an oversize body, or answers with a body that cannot be read. A CO-OPS **403*
 and a 429 is a rate limit: both show as "could not be retrieved", like any other failure. The
 other parts and the marine report above still render.
 
+The water-level part also fails when the answer names another station than the one the server asked
+for. The tide and water-level parts also fail when the answer is for the other product: a water level
+instead of tide predictions, or the reverse. Such an answer is not cached, so the next call asks
+again. CO-OPS does not name the station in a tide-prediction answer, so the server cannot check that
+one.
+
 The water-temperature part fails when its station list cannot be read, is cut off at its size
 limit, skips a station row it could not read, carries an error, lists no station, or states a station count that differs from the list, when the reading request fails, is throttled or answers with an oversize body, or when the
 answer cannot be read: an error answer, a body of the wrong shape, an answer for another station,
