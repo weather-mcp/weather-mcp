@@ -147,6 +147,35 @@ When adding new features:
 - Update `docs/testing/TESTING_GUIDE.md` with new manual test scenarios
 - Ensure all existing tests still pass
 
+### Defining a Weather Product
+
+`src/sources/products.ts` holds one reviewed definition for each weather product. It covers nine
+products so far. The server does not read the definitions, so adding one changes no answer.
+
+To add a product:
+
+1. Add its ID to `SOURCE_PRODUCT_IDS` in `src/sources/schema.ts`, and to the list in
+   `tests/unit/source-registry.test.ts`. An ID is never reused. A renamed product keeps its former ID
+   in `aliases`.
+2. Add what it needs in `src/sources/references.ts`: a producer, an adapter (the service class and
+   method), and a coverage predicate if the code has one.
+3. Write the definition in `src/sources/products.ts`. Import each limit from the module that uses it,
+   and do not copy the number. Read the licence page, and put the day you read it in
+   `rights.reviewedOn`.
+4. Update `UNMAPPED_SERVICES` in the same file. Remove the service file if its products are now all
+   defined. Set it to `partial` if some are not.
+5. Run both commands. They need no network and no build:
+
+```bash
+npm run sources:validate
+npm run sources:coverage
+```
+
+For JSON, use `npm run --silent sources:coverage -- --format json`.
+
+The checks find a service file that nobody listed. They cannot find a second product that uses a
+service and host already defined, so look for one when you change a service.
+
 ## Documentation
 
 ### When to Update Documentation

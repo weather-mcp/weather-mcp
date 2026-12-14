@@ -10354,6 +10354,61 @@ pays for a country lookup and renders as a row of dashes.
 
 ---
 
+## G263 — A service can publish a URL that another module fetches
+
+**Trigger:** building an upstream inventory, or checking coverage by service file, product or host.
+
+**Rule:** trace each product from its first request through its last, including a URL that a service returns to a handler.
+Keep every requested host on the product. Leave out rewritten aliases and links that only credit a source. Check each
+product's hosts, as well as the union of all hosts.
+
+**Why:** a host can be required and never appear at a request site in the service. If another product uses the same host,
+a check on the union hides the missing one.
+
+**Evidence:** 2026-12-14, at `01da5d72`: `src/services/rainviewer.ts:90-114,202` reads metadata and builds tile URLs, and
+`src/handlers/weatherImageryHandler.ts:213-225` fetches the tiles. `src/services/usdm.ts` and `src/services/geocoding.ts`
+use one Census host for two purposes.
+
+**Status:** active. Related: [G105], [G218].
+
+---
+
+## G264 — A socket blocker under the `tsx` command fires on a script that makes no request
+
+**Trigger:** a test that proves a TypeScript or `.mjs` script works offline by blocking `net.Socket.prototype.connect`.
+
+**Rule:** start the script with `node --import tsx --import <blocker> script`, never with the `tsx` command. Give the test
+a control that makes a real connection attempt and sees the blocker's own code. Do not use port 9 in the control.
+
+**Why:** the `tsx` command opens a socket to its own child process, so the blocker fails a script that sends nothing.
+`fetch` refuses port 9 before it opens a socket, so a control on that port fails whether or not the blocker works.
+
+The blocker must also leave a mark that the caller cannot catch, such as a line on stderr. The services swallow network
+errors by design, so a script that tries the network and swallows the failure exits 0.
+
+**Evidence:** 2026-12-14, weather-source-registry, `tests/integration/source-commands.test.ts`, on Node 22.23. The swallowed attempt: diff-review codex R5.
+
+**Status:** active. Related: [G41].
+
+---
+
+## G265 — A validator cannot report a bad reference that throws while the data module loads
+
+**Trigger:** a table of definitions, built when its module loads, that looks up a key in another table and reads its fields.
+
+**Rule:** look the key up by own key, and give the record empty values when it is missing. Let the validator name the
+problem. Test it through the function that builds the record, not with a record made by hand.
+
+**Why:** the throw happens at import, before the validator runs. The contributor gets a stack trace, and every other
+problem stays hidden. A test that starts from a finished record cannot see this.
+
+**Evidence:** 2026-12-14, weather-source-registry, diff-review codex R1. `feedCode: 'zz'` in `src/sources/products.ts`
+gave a `TypeError` in place of the list of problems.
+
+**Status:** active. Related: [G117].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

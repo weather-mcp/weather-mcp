@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Nine weather products now have one checked definition each, for contributors.** A definition in `src/sources/` names who makes the data, how it reaches the server, the area and limits, the licence and the credit. `npm run sources:validate` checks every definition, and `npm run sources:coverage` lists them by subject and country, with the sources that have no definition yet. Both commands work offline. The server does not read the definitions, so no weather answer changes.
+
 ## [1.82.6] - 2026-12-14
 
 This release corrects a false error that `remove_saved_location` could give after it had removed the location.
