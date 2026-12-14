@@ -10216,7 +10216,8 @@ go red.
 that the warning texts name. If named towns fall outside, use `'none'` and list at country level. The fail line: a
 warning names a unit as a whole, and a town in that unit is more than 5 km outside the rings, in more than one tested
 document in ten. One pattern is not this fault: a place list made from the drawn area (Brazil, Argentina, some New
-Zealand watches). There the area is the more exact statement.
+Zealand watches). There the area is the more exact statement. Leave out closing messages (`AllClear`) when you count:
+the server never lists them.
 
 **Why:** a point outside a complete ring set gets a ✅. With a careless drawing, that is a false all-clear for a place the
 warning names.
@@ -10226,7 +10227,8 @@ warning names.
 **Evidence:** 2026-12-12 probe: Providenciales was inside 2 of 36 drawn Turks and Caicos areas, 34 of them named for the
 whole territory; 28 of 260 Solomon Islands documents left out a capital of a province that they name. 2026-12-14, the
 Philippines: 47 of 62 archived documents fail, with 260 of 3,567 town tests more than 5 km outside (Vigan 9.4 km,
-Romblon 14.8 km, Cuyo 145 km). PAGASA draws each province with one fixed outline of 4 to 59 points.
+Romblon 14.8 km, Cuyo 145 km). PAGASA draws each province with one fixed outline of 4 to 59 points. Without the
+`AllClear` messages it is 34 of 44.
 
 **Status:** active. All nine feeds that read polygons were measured on 2026-12-14. PH fails and now has `'none'`. TH,
 CO, NZ, ID, SA and BR pass. AR passes on the 7 documents that name an area; 113 name none and cannot be tested. MX names

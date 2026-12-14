@@ -250,6 +250,10 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
       expect(text).not.toContain('✅');
       expect(text).not.toContain('matched to your location');
       expect(text).not.toContain('could not be loaded');
+
+      const standard = (await call(VIGAN, { detail: 'standard' })).split('\n');
+      expect(standard).toContain(COUNTRY_LEVEL_LINE);
+      expect(standard).toContain('**Area:** Ilocos Norte; Pangasinan; La Union; Ilocos Sur');
     });
 
     it('counts the advisory at Vigan when only counts are asked for', async () => {
