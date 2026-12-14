@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Version 1.81.0 did not reach npm or the container registry, because a release check failed. This release delivers it: for a place in Canada, `get_current_conditions` now also shows what a nearby government weather station last measured. The full description is under 1.81.0 below.
+
+### Fixed
+
+- **The release check no longer depends on the time zone data in Node.js.** Alberta moved to one time all year in 2026, and Node.js versions disagree about it. The server takes local times from your own Node.js, so an older version can show winter times in Alberta one hour early. Update Node.js if you see this.
+
 ## [1.81.0] - 2026-12-13
 
 For a place in Canada, `get_current_conditions` gave model values, or one airport's report if you asked for it. It now also shows what a nearby government weather station last measured, with no key and nothing to set.
