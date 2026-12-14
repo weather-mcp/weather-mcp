@@ -275,6 +275,30 @@ describe('JmaService', () => {
     );
   });
 
+  it('refuses a document URL with an escaped slash before any fetch, and logs a securityEvent', async () => {
+    // The file name after the last real slash stays readable, so the entry reaches the link check.
+    const escapedHref = docUrl('180000').replace('/data/', '/data/..%2f..%2fother/');
+    expect(escapedHref).toContain('/developer/xml/data/..%2f..%2fother/');
+    const indexXml = atomFeed([atomEntry({ href: escapedHref, updated: '2026-09-03T04:28:53Z' })]);
+
+    mockGet.mockImplementation((url: string) => {
+      if (url === JMA_INDEX_URL) return xmlResponse(indexXml);
+      return Promise.reject(new Error(`unexpected fetch in test: ${url}`));
+    });
+
+    const service = makeService(() => Date.parse('2026-09-03T04:30:00Z'));
+    await expect(service.getWarnings('180000')).rejects.toThrow(
+      'JMA warning document URL is not permitted'
+    );
+
+    expect(mockGet).toHaveBeenCalledTimes(1); // index only
+    expect(callsTo(escapedHref)).toHaveLength(0);
+    expect(warnSpy).toHaveBeenCalledWith(
+      'Refused a JMA document URL outside the allowlist',
+      expect.objectContaining({ service: 'JMA', securityEvent: true })
+    );
+  });
+
   // ------------------------------------------------------------------
   // 19: positive controls on the index
   // ------------------------------------------------------------------

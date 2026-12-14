@@ -894,6 +894,33 @@ describe('NationalCapService', () => {
       expect(result.polygonUnavailableCount).toBe(1);
       expect(calledUrls()).not.toContain(badPolyUrl);
     });
+
+    it('never requests a SACHET Polygon URL with an escaped slash, keeps the warning and logs no URL', async () => {
+      const docUrl = 'https://sachet.ndma.gov.in/cap_public_website/al-doc';
+      const escapedPolyUrl = 'https://sachet.ndma.gov.in/cap_public_website/..%2fpoly';
+      const indexXml = rssIndex([{ guid: 'AL-GUID', link: docUrl }]);
+      mockGet.mockImplementation((url: string) => {
+        if (url === TEST_FEEDS.in.indexUrl) return xmlResponse(indexXml);
+        if (url === docUrl) return xmlResponse(sachetDoc({ identifier: 'AL-1', polygonUrl: escapedPolyUrl }));
+        return Promise.reject(new Error(`should never be requested: ${url}`));
+      });
+
+      const service = makeService();
+      const result = await service.getWarnings('in');
+
+      expect(calledUrls()).toEqual([TEST_FEEDS.in.indexUrl, docUrl]);
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0].polygons).toEqual([]);
+      expect(result.warnings[0].polygonUnavailable).toBe(true);
+      expect(result.polygonUnavailableCount).toBe(1);
+
+      const notAllowedWarnings = (warnSpy.mock.calls as Array<[string, Record<string, unknown>?]>).filter(
+        c => c[1]?.reason === 'url-not-allowed'
+      );
+      expect(notAllowedWarnings).toHaveLength(1);
+      expect(notAllowedWarnings[0][1]).toMatchObject({ securityEvent: true });
+      expect(JSON.stringify(notAllowedWarnings[0])).not.toMatch(/https?:\/\//);
+    });
   });
 
   // ------------------------------------------------------------------
