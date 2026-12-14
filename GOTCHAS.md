@@ -10409,6 +10409,44 @@ gave a `TypeError` in place of the list of problems.
 
 ---
 
+## G266 — A proxy's refusal looks like an answer from the source
+
+**Trigger:** reading a provider's health, a rate limit or a retry rule from the HTTP status of an `https:` request that
+went through `withRequestDeadline`.
+
+**Rule:** before you credit the host with an answer, check for a refused tunnel: an `https:` request, a socket that is not
+encrypted, and the status message `Proxy refused CONNECT`. Count the request, and drop its status and `Retry-After`.
+
+**Why:** `src/utils/proxyTunnel.ts` replays a proxy's 4xx or 5xx on the original request, and that request still names the
+provider's host. A proxy that wants a login then reads as every provider refusing, and a proxy's 429 as every provider
+throttling.
+
+**Evidence:** 2026-12-14, weather-source-probes, plan-review codex R1. The rows with a refusing proxy in
+`tests/integration/source-probe-observe.test.ts` and `source-probe-run.test.ts`.
+
+**Status:** active. Related: [G119].
+
+---
+
+## G267 — Node's HTTP client channels do not fire when their names say
+
+**Trigger:** subscribing to `http.client.*` through `diagnostics_channel`.
+
+**Rule:** count a request at its first event of any kind, by object identity. Read `http.client.response.finish` as "the
+headers arrived", not as "the body is complete". Remember the requests already counted, because a late error can arrive
+after the next observation starts. Do not use `http.client.request.created`: Node 22.7, the oldest supported version, does
+not have it.
+
+**Why:** a socket that fails at once, or a tunnel that fails, gives only `http.client.request.error`, with no
+`request.start`. A body that stalls or breaks off still shows status 200.
+
+**Evidence:** 2026-12-14, weather-source-probes, `scripts/sources/probe/observe.ts`. Counting only `start` turns 8 tests
+red.
+
+**Status:** active. Related: [G114].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
