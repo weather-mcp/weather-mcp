@@ -80,6 +80,11 @@ describe('classifyCoopsBody: product', () => {
     expect(reasonOf(both, WL_ASK)).toBe('product');
   });
 
+  it('an empty array of the other product is refused too', () => {
+    expect(reasonOf({ predictions: PRED_ROW, data: [] }, PRED_ASK)).toBe('product');
+    expect(reasonOf({ predictions: [], data: WL_ROW }, WL_ASK)).toBe('product');
+  });
+
   it('an over-cap list of the other product is product, not trimmed', () => {
     const longData = { data: new Array(WATER_LEVEL_MAX_ROWS + 1).fill(WL_ROW[0]) };
     const longPred = { predictions: new Array(PREDICTIONS_MAX + 1).fill(PRED_ROW[0]) };
@@ -118,12 +123,49 @@ describe('classifyCoopsBody: station', () => {
     ['no metadata', undefined],
     ['metadata without id', { name: 'Boston' }],
     ['id as a number', { id: 8443970 }],
+    ["another station's id as a number", { id: 9063020 }],
     ['id null', { id: null }],
     ['metadata null', null],
     ['metadata an array', [{ id: BUFFALO_ID }]],
   ])('water level reads as data: %s', (_name, metadata) => {
     const out = classifyCoopsBody(waterLevelWith(metadata), WL_ASK);
     expect(out.kind).toBe('data');
+  });
+});
+
+describe('classifyCoopsBody: a refused list is not read', () => {
+  function counted(row: unknown): { list: unknown[]; reads: () => number } {
+    let reads = 0;
+    const list: unknown[] = [];
+    Object.defineProperty(list, 0, {
+      enumerable: true,
+      configurable: true,
+      get: () => {
+        reads += 1;
+        return row;
+      },
+    });
+    return { list, reads: () => reads };
+  }
+
+  it.each([
+    ['predictions', PRED_ASK, 'data', WL_ROW[0]],
+    ['water level', WL_ASK, 'predictions', PRED_ROW[0]],
+  ] as const)('%s request, the other product', (_name, ask, key, row) => {
+    const { list, reads } = counted(row);
+    expect(reasonOf({ [key]: list }, ask)).toBe('product');
+    expect(reads()).toBe(0);
+  });
+
+  it.each([
+    ['predictions', PRED_ASK, 'predictions', PRED_ROW[0]],
+    ['water level', WL_ASK, 'data', WL_ROW[0]],
+  ] as const)('%s request, another station; the same list is read when the station matches', (_name, ask, key, row) => {
+    const { list, reads } = counted(row);
+    expect(reasonOf({ metadata: { id: BUFFALO_ID }, [key]: list }, ask)).toBe('station');
+    expect(reads()).toBe(0);
+    expect(classifyCoopsBody({ metadata: { id: BOSTON_ID }, [key]: list }, ask).kind).toBe('data');
+    expect(reads()).toBeGreaterThan(0);
   });
 });
 
@@ -180,6 +222,16 @@ const levelCall: Call = (s) => s.getLatestWaterLevel(BOSTON_ID, 'MLLW');
 const REFUSED_CASES: Array<{ name: string; call: Call; wrong: unknown; right: unknown; reason: string }> = [
   { name: 'predictions, wrong product', call: tideCall, wrong: BOSTON_WL, right: BOSTON_PRED, reason: 'product' },
   { name: 'water level, wrong product', call: levelCall, wrong: BOSTON_PRED, right: BOSTON_WL, reason: 'product' },
+  { name: 'predictions, empty list of the wrong product', call: tideCall, wrong: { data: [] }, right: BOSTON_PRED, reason: 'product' },
+  { name: 'water level, empty list of the wrong product', call: levelCall, wrong: { predictions: [] }, right: BOSTON_WL, reason: 'product' },
+  // CO-OPS names no station with predictions today; this holds the rule if it starts to.
+  {
+    name: 'predictions, wrong station',
+    call: tideCall,
+    wrong: { ...BOSTON_PRED, metadata: { id: BUFFALO_ID } },
+    right: { ...BOSTON_PRED, metadata: { id: BOSTON_ID } },
+    reason: 'station',
+  },
   { name: 'water level, wrong station', call: levelCall, wrong: BUFFALO_WL, right: BOSTON_WL, reason: 'station' },
 ];
 
@@ -263,7 +315,9 @@ describe('the observed section never shows a wrong reply as a value', () => {
   it('positive control: the correct bodies render both blocks with their values', async () => {
     const section = await sectionFor({ predictions: BOSTON_PRED, water_level: BOSTON_WL });
     expect(partBlock(section, PART_HEADINGS.waterLevel)).toContain('7.8 ft');
-    expect(partBlock(section, PART_HEADINGS.tide)).toContain('**Station:** BOSTON (8443970)');
+    const tide = partBlock(section, PART_HEADINGS.tide);
+    expect(tide).toContain('**Station:** BOSTON (8443970)');
+    expect(tide).toContain('9.6 ft (2.94 m)');
   });
 
   it("Buffalo's body for Boston's water level gives the failure line and no Buffalo height", async () => {
