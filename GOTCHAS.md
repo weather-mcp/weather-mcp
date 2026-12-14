@@ -10268,6 +10268,28 @@ gave 0 station requests and 0 lookups, then raw Blaine gave 1 and 1.
 
 ---
 
+## G259 — A test that pins a local time pins the Node build's time zone data, and CI runs a newer build
+
+**Trigger:** writing an expected string with a local hour or a zone abbreviation, above all for Alberta, British Columbia
+or the Northwest Territories, whose rules changed in 2026.
+
+**Rule:** pin the text in a zone with fixed rules (`America/Regina`, `UTC`). Where the code picks the zone from a
+coordinate, build the expected hour and label with Luxon from the same instant. Before a release with new time text, run
+the suite once under the newest Node of the line, not only under the local one.
+
+**Why:** Node carries its own time zone data. Node 22.23.2 has 2026a, where Banff is `MST` (UTC-7) in December. Node
+22.23.5 has 2026e, where it is UTC-6 and ICU prints `MDT`. Both are the same major version, so a green local gate says
+nothing. The product is right either way: it prints what its Node knows.
+
+**Verify:** `node -p process.versions.tz`; compare it with the `node:` line of the CI log.
+
+**Evidence:** 2026-12-13, v1.81.0: 15 tests failed in `publish.yml` after the tag and the release page existed, so npm
+stayed at 1.80.5. Local gate green on 22.23.2.
+
+**Status:** active. Related: G75, G176.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
