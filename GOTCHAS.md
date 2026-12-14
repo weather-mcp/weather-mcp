@@ -10310,6 +10310,41 @@ a row had no section (4 timeouts, 7 answers of 429). With a 22 s pause after a f
 
 ---
 
+## G261 — A "never rejects" section still rejects from its routing steps, and `!== undefined && !== ''` lets `null` through
+
+**Trigger:** writing or copying a garnish section whose early exits run before its `catch`, or testing an optional field of
+a third-party answer before a string call.
+
+**Rule:** a step outside the catch must not be able to throw. Test a country code with `typeof code === 'string'`, not with
+`!== undefined`. Fix the value where it enters too: a geocoder field is kept only when it has the declared type. Give each
+such section a test row with `null`.
+
+**Why:** the type says `string | undefined`, so the compiler accepts `.toLowerCase()`. The geocoder's answer is untyped JSON
+and can hold an explicit `null`. The rejection then fails the whole tool call, not the section.
+
+**Evidence:** 2026-12-14, diff-review codex B1 on malaysia-district-forecast, fixed `c12b0a02`. Copied from
+`swobSection.ts`, which was released with it in v1.81.1.
+
+**Status:** active. Related: G4, G24, G257.
+
+---
+
+## G262 — A value that is dropped at render has already counted as something to show
+
+**Trigger:** a section that asks "is there anything to show?" before a lookup, while a range or order check on the values
+sits in the formatter.
+
+**Rule:** decide that a value is unusable in the parser, so that the "anything to show" test and the render read the same row.
+
+**Why:** the check in the formatter runs last. A day whose only content is an impossible temperature pair passes the test,
+pays for a country lookup and renders as a row of dashes.
+
+**Evidence:** 2026-12-14, diff-review codex B2 on malaysia-district-forecast, fixed `c12b0a02`.
+
+**Status:** active. Related: G4, G257.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
