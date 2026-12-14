@@ -187,7 +187,7 @@ describe('a fresh answer is healthy, from the file that the product names', () =
     ['nea-air-temperature', 'file', neaStationBody('nea-air-temperature', NOW), 0, ['/v2/real-time/api/air-temperature']],
     ['nea-humidity', 'file', neaStationBody('nea-humidity', NOW), 0, ['/v2/real-time/api/relative-humidity']],
     ['pegelonline', 'point', pegelBody(NOW - 7 * MINUTE), 7, ['/stations.json?', 'latitude=50.94&longitude=6.96&']],
-    ['open-meteo-forecast', 'point', openMeteoBody(NOW), null, ['/forecast?latitude=52.52&longitude=13.41&', 'forecast_days=1&']],
+    ['open-meteo-forecast', 'point', openMeteoBody(NOW), null, ['/forecast?latitude=52.52&longitude=13.41&', 'forecast_days=1&', 'temperature_unit=celsius&']],
     ['smn-argentina-cap', 'index-only', capIndexBody(CAP_INDEX_LINKS.ar, capItem('ar', NOW)), null, ['/ar']],
     ['tci-emergency-alerts-cap', 'index-only', capIndexBody(CAP_INDEX_LINKS.tc, capItem('tc', NOW)), null, ['/tc']],
   ])('%s', async (id, scope, body, dataAgeMinutes, urlParts) => {
@@ -270,12 +270,12 @@ describe.each(FAMILIES)('$id', ({ id, asks, body, tooOldMs, renamed, wrongUnit }
     expect(server.requests).toEqual([]);
   });
 
-  it('body that breaks off', async () => {
+  it.each([200, 206])('body that breaks off after %i', async status => {
     const cut: RequestListener = (_req, res) => {
-      res.writeHead(200, { 'content-length': '100' });
+      res.writeHead(status, { 'content-length': '100' });
       res.write('{', () => res.destroy());
     };
-    await expectFailure(cut, 'connection-failed', 200);
+    await expectFailure(cut, 'connection-failed', status);
   });
 
   it.each<[number, ProbeReason]>([

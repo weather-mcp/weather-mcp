@@ -73,6 +73,11 @@ describe('classifyAsk: a proxy that refuses to connect', () => {
       dataAgeMinutes: null,
     });
   });
+
+  it('still names a host that the product does not register', () => {
+    const refused = request({ host: 'other.example', status: 429, retryAfter: '7', tunnelRefused: true });
+    expect(classify(BUG, refused)).toMatchObject({ reason: 'unexpected-host', httpStatus: null, retryAfterSeconds: null });
+  });
 });
 
 describe('classifyAsk: each rule wins over the next', () => {
@@ -128,11 +133,13 @@ describe('failureReason', () => {
   ];
 
   it.each(services)('reads each fixed sentence of %s', (name, target, unusable) => {
-    const reason = (message: string): string => failureReason(new Error(message));
+    const reason = (message: string, status = 200): string => failureReason(new Error(message), status);
     expect(reason(`${name} request timed out`)).toBe('timeout');
     expect(reason(`Unable to connect to the ${target}`)).toBe('connection-failed');
     expect(reason(`Unknown error occurred while contacting the ${target}`)).toBe('connection-failed');
     expect(reason(`${name} returned status 200`)).toBe('connection-failed');
+    expect(reason(`${name} returned status 206`, 206)).toBe('connection-failed');
+    expect(reason(`${name} returned status 200`, 206)).toBe('internal-error');
     expect(reason(`${name} response too large`)).toBe('too-large');
     expect(reason(unusable)).toBe('unusable-body');
   });
@@ -154,18 +161,19 @@ describe('failureReason', () => {
     ['a body with no daily data', new DataNotFoundError('OpenMeteo', 'No daily data'), 'unusable-body'],
     ['a refused argument', new InvalidLocationError('OpenMeteo', 'Forecast days'), 'internal-error'],
   ])('reads Open-Meteo: %s', (_name, error, reason) => {
-    expect(failureReason(error)).toBe(reason);
+    expect(failureReason(error, 200)).toBe(reason);
   });
 
   it.each<[string, unknown]>([
     ['a longer sentence', new Error('PEGELONLINE request timed out.')],
     ['part of a sentence', new Error('request timed out')],
     ['another status', new Error('PEGELONLINE returned status 2000')],
+    ['an error status', new Error('PEGELONLINE returned status 404')],
     ['a runtime error', new TypeError('x is not a function')],
     ['a plain string', 'PEGELONLINE request timed out'],
     ['undefined', undefined],
   ])('gives internal-error for %s', (_name, error) => {
-    expect(failureReason(error)).toBe('internal-error');
+    expect(failureReason(error, 200)).toBe('internal-error');
   });
 });
 

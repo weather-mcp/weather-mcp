@@ -10,6 +10,7 @@ import type { ProbedProduct } from '../../scripts/sources/probe/run.js';
 import { SOURCE_REGISTRY } from '../../src/sources/products.js';
 import { SOURCE_PRODUCT_IDS } from '../../src/sources/schema.js';
 import type { SourceProduct, SourceProductId } from '../../src/sources/schema.js';
+import { remainingToolBudgetMs } from '../../src/utils/toolBudget.js';
 
 const NOW = Date.UTC(2026, 11, 14, 10, 0, 0);
 const ECCC = 'api.weather.gc.ca';
@@ -40,6 +41,8 @@ interface Script {
   /** Null is a request that times out. */
   readonly status?: (host: string) => number | null;
   readonly services?: Partial<ProbeServices>;
+  /** Where the request at `index` really goes. */
+  readonly sentTo?: (host: string, index: number) => string;
   /** What a wait of `ms` does to the clock. */
   readonly waited?: (ms: number) => number;
 }
@@ -49,16 +52,21 @@ interface Played {
   /** Each request, with the clock at its start. */
   readonly asks: (readonly [host: string, startedMs: number])[];
   readonly waits: number[];
+  /** What was left of the probe's time at each request. */
+  readonly budgets: (number | undefined)[];
 }
 
 async function play(ids: readonly (SourceProductId | ProbedProduct)[], script: Script = {}): Promise<Played> {
   let clock = 0;
   const asks: [string, number][] = [];
   const waits: number[] = [];
+  const budgets: (number | undefined)[] = [];
 
   /** Publishes what Node publishes for a request, and sends nothing. */
-  const ask = async <T>(host: string, answer: T): Promise<T> => {
+  const ask = async <T>(expected: string, answer: T): Promise<T> => {
+    const host = script.sentTo?.(expected, asks.length) ?? expected;
     asks.push([host, clock]);
+    budgets.push(remainingToolBudgetMs());
     const request = { host, protocol: 'https:', socket: { encrypted: true } };
     channel('http.client.request.start').publish({ request });
     clock += script.takesMs?.(host) ?? 500;
@@ -89,7 +97,7 @@ async function play(ids: readonly (SourceProductId | ProbedProduct)[], script: S
       },
     }
   );
-  return { report, asks, waits };
+  return { report, asks, waits, budgets };
 }
 
 const reasonsOf = ({ report }: Played): unknown[] => report.results.map(({ product, reason }) => [product, reason]);
@@ -129,6 +137,11 @@ describe('spacing', () => {
     expect(waits).toEqual([1_500]);
     expect(asks).toEqual([[NEA, 0], [NEA, 500]]);
   });
+});
+
+it('each probe has 20 s of its own, and the spacing waits use it', async () => {
+  const { budgets } = await play(['eccc-swob', 'pegelonline']);
+  expect(budgets).toEqual([20_000, 18_000, 16_000, 20_000]);
 });
 
 describe('the run limit', () => {
@@ -180,6 +193,24 @@ describe('a 429', () => {
     ]);
     expect(played.report.results[2]).toMatchObject({ outcome: 'unverified', httpStatus: null, requests: 0 });
     expect(played.asks).toEqual([[NEA, 0], [PEGEL, 500]]);
+  });
+
+  it('stops the host that sent it, when the request went to another host', async () => {
+    const played = await play(['nea-wbgt', 'nea-rain', 'pegelonline'], {
+      status: host => (host === PEGEL ? 429 : 200),
+      sentTo: (host, index) => (index === 0 ? PEGEL : host),
+    });
+    expect(played.asks.map(([host]) => host)).toEqual([PEGEL, NEA]);
+    expect(reasonsOf(played)).toEqual([
+      ['nea-wbgt', 'rate-limited'],
+      ['nea-rain', 'no-usable-reading'],
+      ['pegelonline', 'host-rate-limited'],
+    ]);
+  });
+
+  it('from another host still ends the sample', async () => {
+    const played = await play(['eccc-swob'], { status: () => 429, sentTo: () => PEGEL });
+    expect(played.asks).toHaveLength(1);
   });
 
   it('is forgotten in the next run', async () => {

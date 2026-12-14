@@ -124,7 +124,12 @@ async function askSource(target: AskTarget, ask: Ask, deps: ProbeDeps, run: RunS
   const { requests, ending } = await observeRequests(ask);
   const nowMs = deps.now();
   // Every request counts here, because a result shows the status of one only.
-  if (requests.some(request => request.status !== null && !request.tunnelRefused)) run.hostAnswered = true;
+  for (const { host, status, tunnelRefused } of requests) {
+    if (status === null || tunnelRefused) continue;
+    run.hostAnswered = true;
+    // The host that said it, which is not always the host that the probe expected.
+    if (status === 429) run.limitedHosts.add(host);
+  }
 
   const judged = (): AskFacts['ending'] => {
     if (ending.settled === 'threw') return ending;
@@ -137,9 +142,10 @@ async function askSource(target: AskTarget, ask: Ask, deps: ProbeDeps, run: RunS
     }
   };
 
-  const classification = classifyAsk({ requests, registeredHosts: target.registeredHosts, ending: judged(), nowMs });
-  if (classification.reason === 'rate-limited') run.limitedHosts.add(target.host);
-  return { requests: requests.length, classification };
+  return {
+    requests: requests.length,
+    classification: classifyAsk({ requests, registeredHosts: target.registeredHosts, ending: judged(), nowMs }),
+  };
 }
 
 type Summary = Classification & { readonly sample: SampleClassification['sample'] | null };
@@ -178,8 +184,9 @@ export async function runOneProbe(
     if (run.limitedHosts.has(target.host)) return withoutAnswer('host-rate-limited');
     if (startedMs - run.startedMs >= RUN_LIMIT_MS) return withoutAnswer('run-limit');
     for (const ask of definition.asks(product, deps.services)) {
-      asked.push(await askSource(target, ask, deps, run));
-      if (run.limitedHosts.has(target.host)) break;
+      const result = await askSource(target, ask, deps, run);
+      asked.push(result);
+      if (result.classification.reason === 'rate-limited') break;
     }
     return summarize(definition.scope, asked);
   };

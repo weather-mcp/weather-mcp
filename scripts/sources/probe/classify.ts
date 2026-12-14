@@ -51,14 +51,17 @@ export interface SampleClassification extends Classification {
 
 type FailureReason = Extract<ProbeReason, 'timeout' | 'connection-failed' | 'too-large' | 'unusable-body'>;
 
+/** Stands in a sentence for the success status of the answer. */
+const SUCCESS = '{2xx}';
+
 /** The fixed sentences of one service. `name` begins a sentence, and `target` follows "to the". */
 function sentences(name: string, target: string, unusable: string): [string, FailureReason][] {
   return [
     [`${name} request timed out`, 'timeout'],
     [`Unable to connect to the ${target}`, 'connection-failed'],
     [`Unknown error occurred while contacting the ${target}`, 'connection-failed'],
-    // Status 200 in a failure means that the body broke off.
-    [`${name} returned status 200`, 'connection-failed'],
+    // A success status in a failure means that the body broke off.
+    [`${name} returned status ${SUCCESS}`, 'connection-failed'],
     [`${name} response too large`, 'too-large'],
     [unusable, 'unusable-body'],
   ];
@@ -77,19 +80,26 @@ const FAILURE_SENTENCES: ReadonlyMap<string, FailureReason> = new Map([
     return sentences(feed, feed, `${feed} index has an unexpected shape`);
   }),
   ['Open-Meteo API request failed', 'connection-failed'],
-  ['Open-Meteo API error (200)', 'connection-failed'],
+  [`Open-Meteo API error (${SUCCESS})`, 'connection-failed'],
   ['Open-Meteo response too large', 'too-large'],
 ]);
 
-/** The reason that a service's own error gives, or `internal-error` for any other thrown value. */
-export function failureReason(error: unknown): FailureReason | 'internal-error' {
+/**
+ * The reason that a service's own error gives, or `internal-error` for any other thrown value.
+ * `status` is the one that was seen on the network. A sentence that names another one is not known.
+ */
+export function failureReason(error: unknown, status: number | null): FailureReason | 'internal-error' {
   // Open-Meteo has one sentence for a timeout and a failed connection, so only the code tells.
   if (error instanceof ServiceUnavailableError) {
     if (error.causeCode === 'ECONNABORTED' || error.causeCode === 'ETIMEDOUT') return 'timeout';
     return isConnectionFailureCode(error.causeCode) ? 'connection-failed' : 'internal-error';
   }
   if (error instanceof DataNotFoundError) return 'unusable-body';
-  return (error instanceof Error ? FAILURE_SENTENCES.get(error.message) : undefined) ?? 'internal-error';
+  if (!(error instanceof Error)) return 'internal-error';
+  const sentence = error.message.replace(/(?<=returned status |API error \()\d+/, named =>
+    status !== null && isSuccess(status) && named === String(status) ? SUCCESS : named
+  );
+  return FAILURE_SENTENCES.get(sentence) ?? 'internal-error';
 }
 
 // ---------------------------------------------------------------------------
@@ -152,15 +162,18 @@ export function classifyAsk({ requests, registeredHosts, ending, nowMs }: AskFac
     dataAgeMinutes,
   });
 
+  const unexpectedHost = requests.some(request => !registeredHosts.includes(request.host));
   // First, so that a proxy's own status is never read as the source's.
-  if (requests.some(request => request.tunnelRefused)) return result('connection-failed');
+  if (requests.some(request => request.tunnelRefused)) {
+    return result(unexpectedHost ? 'unexpected-host' : 'connection-failed');
+  }
 
   const deciding = decidingItem(requests, request => request.status);
   if (deciding?.status === 429) return result('rate-limited', deciding);
-  if (requests.some(request => !registeredHosts.includes(request.host))) return result('unexpected-host', deciding);
+  if (unexpectedHost) return result('unexpected-host', deciding);
   const byStatus = statusReason(deciding?.status ?? null);
   if (byStatus !== undefined) return result(byStatus, deciding);
-  if (ending.settled === 'threw') return result(failureReason(ending.error), deciding);
+  if (ending.settled === 'threw') return result(failureReason(ending.error, deciding?.status ?? null), deciding);
   const { judgement } = ending;
   return result(judgement.reason, deciding, judgement.usable ? judgement.ageMinutes : null);
 }
