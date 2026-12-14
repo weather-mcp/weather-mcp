@@ -276,8 +276,9 @@ src/
 │   └── anonymizer.ts        # Event anonymisation; session hashing at the detailed level
 ├── sources/                 # Reviewed definitions of weather products, read offline by `npm run sources:validate` and `sources:coverage`.
 │   │                        #   Nothing else in `src/` imports this directory, and a test holds that, so it changes no answer
+│   │                        #   The live check of each product is outside `src/`, in `scripts/sources/probe/` (`npm run sources:check`; needs the network; `npm test` and CI run it only with the network blocked): probes.ts (one entry per probe ID, through the real service and selector), observe.ts (status and `Retry-After` from Node's diagnostics channels), classify.ts and judge.ts (outcome and reason), run.ts (one at a time, 2 s between two asks on a host, no retry), report.ts (a report that can hold no upstream text)
 │   ├── schema.ts            # SourceProduct and registry types, the closed ID lists, ISO 3166-1 codes, SOURCE_SCHEMA_VERSION (pure)
-│   ├── references.ts        # What each ID points to: producers, adapters (service class and method, typed), coverage predicates (request filters, never a claim), reserved probe names; REGISTRY_CONTEXT, with hosts from serviceStatusCoverage.ts. Constructs no service
+│   ├── references.ts        # What each ID points to: producers, adapters (service class and method, typed), coverage predicates (request filters, never a claim), what each probe asks; REGISTRY_CONTEXT, with hosts from serviceStatusCoverage.ts. Constructs no service
 │   ├── products.ts          # The nine product definitions (ECCC SWOB, four NEA, PEGELONLINE, Open-Meteo forecast, the AR and TC warning feeds) and UNMAPPED_SERVICES, every service file they do not fully cover
 │   ├── validate.ts          # validateRegistry: every problem in one list, in a fixed order: IDs, references, coverage, bounds, rights, approval, ambiguous contract routes, the unmapped list (pure)
 │   └── indexes.ts           # Lookup maps (ID and alias, capability, tool, service file, host) and the coverage report, approved definitions only, code-unit order (pure)
@@ -931,7 +932,7 @@ Note: MCP clients spawn `dist/index.js` at session start — a rebuild alone is 
 ```bash
 npm run build          # TypeScript compilation (0 errors)
 npm run lint           # ESLint (0 problems)
-npm run typecheck      # tsc over src/ and tests/ via tsconfig.eslint.json (0 errors)
+npm run typecheck      # tsc over src/, scripts/ and tests/ via tsconfig.eslint.json (0 errors)
 npm test              # All tests passing (100%)
 npm audit             # Broad pre-commit check: all deps, moderate
 ```
@@ -946,7 +947,7 @@ rule families: `typescript-eslint`'s `recommended` preset, `no-console` in `src/
 the logger, `src/index.ts`'s fatal record, the three config parsers and the `.env` loader that
 run before the logger exists — never a blanket `allow`), `import-x/no-cycle`, and the two type-aware promise
 rules `@typescript-eslint/no-floating-promises` and `@typescript-eslint/no-misused-promises`
-over `src/` and `tests/`. The typed rules read types through `tsconfig.eslint.json`, a
+over `src/`, `scripts/**/*.ts` and `tests/`. The typed rules read types through `tsconfig.eslint.json`, a
 program that `npm run typecheck` also checks and the build does not read: a linted file it omits
 is a parse error, so a new test directory must be added to its `include`. They roughly double the lint's wall time
 (about 18 s against about 9.5 s).
@@ -975,7 +976,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.82.6 — Production Ready ✅
-- **Test Coverage:** 16,988 tests, 100% pass rate
+- **Test Coverage:** 17,342 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

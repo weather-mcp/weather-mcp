@@ -3,6 +3,7 @@
   "compilerOptions": { "noEmit": true, "rootDir": "." },
   "include": [
     "src/**/*.ts",
+    "scripts/**/*.ts",
     "tests/unit/**/*.ts",
     "tests/integration/**/*.ts",
     "tests/live/**/*.ts",

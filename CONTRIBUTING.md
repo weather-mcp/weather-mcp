@@ -123,7 +123,7 @@ weather-mcp/
 npm run build
 ```
 
-2. Run the linter (ESLint, 0 problems expected), then the typechecker over `src/` and `tests/`:
+2. Run the linter (ESLint, 0 problems expected), then the typechecker over `src/`, `scripts/` and `tests/`:
 ```bash
 npm run lint
 npm run typecheck
@@ -164,7 +164,11 @@ To add a product:
    `rights.reviewedOn`.
 4. Update `UNMAPPED_SERVICES` in the same file. Remove the service file if its products are now all
    defined. Set it to `partial` if some are not.
-5. Run both commands. They need no network and no build:
+5. Set `probe` to the check that fits the product. If none fits, add its ID to `PROBE_IDS` in
+   `src/sources/schema.ts`, describe it in `references.ts`, and write it in
+   `scripts/sources/probe/probes.ts`, with its test cases in
+   `tests/integration/source-probe-families.test.ts`.
+6. Run both commands. They need no network and no build:
 
 ```bash
 npm run sources:validate
@@ -175,6 +179,37 @@ For JSON, use `npm run --silent sources:coverage -- --format json`.
 
 The checks find a service file that nobody listed. They cannot find a second product that uses a
 service and host already defined, so look for one when you change a service.
+
+#### Checking the live sources
+
+`npm run sources:check` asks each approved product's real source one small question, through the same
+code that the server uses. It needs the network. A full run makes 11 requests and takes about 15
+seconds.
+
+```bash
+npm run sources:check                                   # every approved product
+npm run sources:check -- --product eccc-swob            # one product
+npm run --silent sources:check -- --format json
+```
+
+| Outcome | Meaning |
+|---|---|
+| `healthy` | The server's own code got a value that it would show, or a valid empty warning list. |
+| `degraded` | Part of the answer was usable and part was not. |
+| `failed` | The source answered with something that the server cannot use, or did not answer while another source did. |
+| `rate-limited` | The source said that it had too many requests. Wait for the time that the report gives, or for a few minutes if it gives none. |
+| `unverified` | The check could not tell. No source answered, or the run stopped asking that host or reached its time limit. |
+
+The exit code is 0 when every product is healthy and 1 when one is not. It is 2 when the command
+refuses to run, for example for an unknown product.
+
+- **One product alone cannot tell a fault in the source from a fault in your network.** If it gets no
+  answer, the result is `unverified`. Run the full check to compare it with the others.
+- **A warning feed is checked by its list only.** No warning is opened, so `healthy` does not mean that
+  each warning can be read.
+- The report holds no message, address or place from a source, so you can paste it in an issue.
+
+The tests run the command with the network blocked. No test and no CI job asks a real source with it.
 
 ## Documentation
 
