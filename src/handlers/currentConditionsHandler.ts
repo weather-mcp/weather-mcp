@@ -31,6 +31,7 @@ import {
   formatPressureFromPa,
   formatTemperatureFromC,
   convertTemperatureFromC,
+  formatDistanceFromKm,
   formatElevationFromM,
   convertWindFromMps,
   convertDistanceFromKm,
@@ -71,7 +72,7 @@ import {
   type SunExposure
 } from '../utils/thermalStress.js';
 import { isSunUp } from '../utils/astronomy.js';
-import { milesToKm } from '../utils/distance.js';
+import { calculateDistance, milesToKm } from '../utils/distance.js';
 import { DataNotFoundError, InvalidLocationError, ServiceUnavailableError } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging } from '../utils/logger.js';
 import {
@@ -81,6 +82,7 @@ import {
   readableObservation
 } from '../utils/observationCore.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { remainingToolBudgetMs, runWithToolBudget } from '../utils/toolBudget.js';
 import { UnitPreferences } from '../config/units.js';
 import { DisplayThresholds } from '../config/displayThresholds.js';
 import { displayValue } from '../utils/displayBanding.js';
@@ -593,6 +595,26 @@ function hasPropertiesObject(observation: ObservationResponse): boolean {
 }
 
 /**
+ * Distance from the requested point to a station, or `null` when the station
+ * list gives no usable position. The body is not type-checked (G197), so the
+ * `[longitude, latitude]` pair is read as unknown.
+ */
+function stationDistanceKm(station: StationResponse, latitude: number, longitude: number): number | null {
+  const coordinates: unknown = station.geometry?.coordinates;
+  if (!Array.isArray(coordinates)) {
+    return null;
+  }
+  const [stationLongitude, stationLatitude] = coordinates as unknown[];
+  if (
+    typeof stationLongitude !== 'number' || !Number.isFinite(stationLongitude) || Math.abs(stationLongitude) > 180 ||
+    typeof stationLatitude !== 'number' || !Number.isFinite(stationLatitude) || Math.abs(stationLatitude) > 90
+  ) {
+    return null;
+  }
+  return calculateDistance(latitude, longitude, stationLatitude, stationLongitude);
+}
+
+/**
  * Format current conditions from NOAA station observations (US locations).
  */
 async function formatNOAACurrentConditions(
@@ -616,8 +638,13 @@ async function formatNOAACurrentConditions(
     throw new Error('No weather stations found near the specified location.');
   }
 
-  const { staleWarningMinutes, staleAcceptanceMinutes, maxStationAttempts } =
-    DisplayThresholds.currentConditions;
+  const {
+    staleWarningMinutes,
+    staleAcceptanceMinutes,
+    maxStationAttempts,
+    emptyCoreSearchKm,
+    emptyCoreSearchMs
+  } = DisplayThresholds.currentConditions;
   const now = Date.now();
 
   interface ObservationCandidate {
@@ -629,34 +656,24 @@ async function formatNOAACurrentConditions(
     unreadable: string[];
   }
 
-  // Walk the gridpoint's stations (nearest first). A fetch error skips to the
-  // next station without consuming a retry attempt — the pre-existing error
-  // tolerance covered the whole list, and capping it would let this path error
-  // where it used to succeed. Only successfully fetched observations count
-  // toward maxStationAttempts; the first success (the nearest that answered)
-  // is kept as the fallback when nothing fresh turns up. An observation with no
-  // readable time is never the fallback: the first one with a core reading (else
-  // the first one) is kept apart, as `undated`, and renders only when no station
-  // gave a dated reading.
-  let chosen: ObservationCandidate | null = null;
-  let fallback: ObservationCandidate | null = null;
-  let undated: ObservationCandidate | null = null;
-  // The nearest station's latest report had no readable time. Recorded before
-  // its list can replace that report, because the note below gives the reason.
-  let nearestLatestUndated = false;
-  let fetched = 0;
+  interface StationReport {
+    observation: ObservationResponse;
+    unreadable: string[];
+    /** The latest report had content but no readable time, before any list entry replaced it. */
+    latestUndated: boolean;
+  }
+
   // Our own field names, over every body the walk reads. Logged once, below.
   const unreadableFields = new Set<string>();
-  for (const station of stations.features) {
-    if (fetched >= maxStationAttempts) {
-      break;
-    }
-    const stationId = station.properties.stationIdentifier;
+
+  // Read one station's report. `null` means its latest observation could not be
+  // fetched.
+  const readStation = async (stationId: string): Promise<StationReport | null> => {
     let latest: ObservationResponse;
     try {
       latest = await noaaService.getLatestObservation(stationId);
     } catch {
-      continue; // Today's behavior: a dead station is silently skipped.
+      return null;
     }
     // A field with a wrong type is removed first, so a body whose core fields
     // are all unreadable counts as nulled below. The result is a copy when
@@ -667,13 +684,11 @@ async function formatNOAACurrentConditions(
     // (G4), and a 200 body can have no readable time. Read the station's recent
     // list once and take its newest usable, dated entry; on any failure keep
     // the body. The list call is not a station attempt, and the substitute
-    // keeps its own timestamp, so the age below is the reading's true age.
+    // keeps its own timestamp, so the age is the reading's true age.
     // The body itself may be null, whatever its type says (G197).
     const nulled = isObservationCoreEmpty(obs?.properties);
     const latestDated: boolean = isUsableObservationMember(obs);
-    if (station === stations.features[0] && !latestDated && hasPropertiesObject(obs)) {
-      nearestLatestUndated = true;
-    }
+    const latestUndated = !latestDated && hasPropertiesObject(obs);
     if (nulled || !latestDated) {
       try {
         const list = await noaaService.getObservations(stationId, undefined, undefined, 3);
@@ -705,6 +720,47 @@ async function formatNOAACurrentConditions(
         );
       }
     }
+    return { observation: obs, unreadable, latestUndated };
+  };
+
+  // Age of a dated report. Future-dated observations (clock skew) are treated
+  // as current.
+  const ageInMinutes = (obs: ObservationResponse): number =>
+    Math.max(0, Math.round((now - Date.parse(obs.properties.timestamp)) / 60000));
+
+  // Walk the gridpoint's stations (nearest first). A fetch error skips to the
+  // next station without consuming a retry attempt — the pre-existing error
+  // tolerance covered the whole list, and capping it would let this path error
+  // where it used to succeed. Only successfully fetched observations count
+  // toward maxStationAttempts. The first stale report is kept as the fallback
+  // when nothing fresh turns up. An observation with no readable time is never
+  // the fallback: the first one with a core reading (else the first one) is
+  // kept apart, as `undated`, and renders only when no station gave a dated
+  // report. A fresh report with an empty core ends this walk and is `held`: it
+  // is the answer unless the search below finds a near station with readings.
+  let chosen: ObservationCandidate | null = null;
+  let held: ObservationCandidate | null = null;
+  let fallback: ObservationCandidate | null = null;
+  let undated: ObservationCandidate | null = null;
+  // The nearest station's latest report had no readable time. Its list can
+  // replace that report, so the note below needs the reason kept.
+  let nearestLatestUndated = false;
+  let fetched = 0;
+  // Stations after the one that ended the walk, for the search below.
+  let laterStations: StationResponse[] = [];
+  for (const [index, station] of stations.features.entries()) {
+    if (fetched >= maxStationAttempts) {
+      break;
+    }
+    const stationId = station.properties.stationIdentifier;
+    const report = await readStation(stationId);
+    if (report === null) {
+      continue; // Today's behavior: a dead station is silently skipped.
+    }
+    const { observation: obs, unreadable } = report;
+    if (index === 0) {
+      nearestLatestUndated = report.latestUndated;
+    }
     fetched++;
     // The annotation stops the type guard from narrowing `obs` to `never` below.
     const dated: boolean = isUsableObservationMember(obs);
@@ -725,20 +781,73 @@ async function formatNOAACurrentConditions(
       });
       continue;
     }
-    // Future-dated observations (clock skew) are treated as current.
-    const ageMinutes = Math.max(0, Math.round((now - Date.parse(obs.properties.timestamp)) / 60000));
+    const ageMinutes = ageInMinutes(obs);
     const candidate: ObservationCandidate = { observation: obs, station, ageMinutes, unreadable };
+    if (ageMinutes <= staleAcceptanceMinutes) {
+      if (isObservationCoreEmpty(obs.properties)) {
+        held = candidate;
+        laterStations = stations.features.slice(index + 1);
+      } else {
+        chosen = candidate;
+      }
+      break;
+    }
     if (fallback === null) {
       fallback = candidate;
-    }
-    if (ageMinutes <= staleAcceptanceMinutes) {
-      chosen = candidate;
-      break;
     }
     logger.warn('Stale NOAA observation; trying next station', {
       station: stationId,
       ageMinutes
     });
+  }
+
+  // Look for a fresh report with readings near the requested point. An answer
+  // is already held, so this is garnish: here a failed station does use an
+  // attempt, and an error only ends the search. A station that is far away, or
+  // whose position is not known, could be another island, so it is skipped with
+  // no request.
+  const findNearbyReading = async (): Promise<{ candidate: ObservationCandidate; distanceKm: number } | null> => {
+    let attempts = fetched;
+    try {
+      for (const station of laterStations) {
+        if (attempts >= maxStationAttempts || remainingToolBudgetMs() === 0) {
+          return null;
+        }
+        const distanceKm = stationDistanceKm(station, latitude, longitude);
+        if (distanceKm === null || distanceKm > emptyCoreSearchKm) {
+          continue;
+        }
+        attempts++;
+        const report = await readStation(station.properties.stationIdentifier);
+        if (
+          report === null ||
+          !isUsableObservationMember(report.observation) ||
+          isObservationCoreEmpty(report.observation.properties)
+        ) {
+          continue;
+        }
+        const { observation, unreadable } = report;
+        const ageMinutes = ageInMinutes(observation);
+        if (ageMinutes <= staleAcceptanceMinutes) {
+          return { candidate: { observation, station, ageMinutes, unreadable }, distanceKm };
+        }
+      }
+    } catch {
+      // A malformed station entry. The held report is still the answer.
+    }
+    return null;
+  };
+
+  // One budget over the whole search, never one per station, and never longer
+  // than what the tool call has left: a nested budget replaces the outer one.
+  const nearby = held
+    ? await runWithToolBudget(
+        Math.min(emptyCoreSearchMs, remainingToolBudgetMs() ?? emptyCoreSearchMs),
+        findNearbyReading
+      )
+    : null;
+  if (nearby) {
+    chosen = nearby.candidate;
   }
 
   // One line for the whole walk: field names only, no place and no upstream text.
@@ -749,7 +858,10 @@ async function formatNOAACurrentConditions(
     });
   }
 
-  const picked = chosen ?? fallback ?? undated;
+  // A fresh report without readings still wins over a stale one with them: an
+  // old reading shown as current is the worse error.
+  const fresh = chosen ?? held;
+  const picked = fresh ?? fallback ?? undated;
   if (!picked) {
     // Every station fetch failed, or no answer had a report in it — exactly
     // today's terminal error.
@@ -764,20 +876,20 @@ async function formatNOAACurrentConditions(
   // Timezone from the chosen station (preferred), else a coordinate guess.
   const timezone = picked.station.properties.timeZone || guessTimezoneFromCoords(latitude, longitude);
 
-  // D2c: a fresh observation from a non-nearest station means the nearest one
-  // answered with stale data (it became the fallback candidate) — disclose the
-  // substitution. When the literal nearest station's fetch errored instead,
-  // there is no timestamp to show, so degrade to "recently". A pure error-skip
-  // with no staleness involved stays silent, as today. A nearest station whose
-  // report had no readable time is checked first: it did report, so neither
-  // "has not reported" sentence is true of it.
+  // D2c: a fresh observation beside a fallback means a nearer station answered
+  // with stale data — disclose the substitution. When the literal nearest
+  // station's fetch errored instead, there is no timestamp to show, so degrade
+  // to "recently". A pure error-skip with no staleness involved stays silent, as
+  // today. A nearest station whose report had no readable time is checked first:
+  // it did report, so neither "has not reported" sentence is true of it. Last, a station shown in place of
+  // a held report names the held station, which is not always the nearest.
   let substitutionNote = '';
   const nearest = stations.features[0];
   const nearestId = nearest.properties.stationIdentifier;
   const chosenName = `${picked.station.properties.name} (${picked.station.properties.stationIdentifier})`;
   if (!isUndated && nearestLatestUndated && picked.station !== nearest) {
     substitutionNote = `*Nearest station (${nearestId}) gave no readable observation time; showing ${chosenName} instead.*`;
-  } else if (chosen && fallback && chosen !== fallback) {
+  } else if (fresh && fallback && fresh !== fallback) {
     if (fallback.station === nearest) {
       const lastReport = formatInTimezoneWithZone(
         fallback.observation.properties.timestamp, timezone, 'medium', prefs.timeFormat
@@ -786,6 +898,11 @@ async function formatNOAACurrentConditions(
     } else {
       substitutionNote = `*Nearest station (${nearestId}) has not reported recently; showing ${chosenName} instead.*`;
     }
+  } else if (nearby && held) {
+    const heldLabel = held.station === nearest ? 'Nearest station' : 'A nearer station';
+    const heldId = held.station.properties.stationIdentifier;
+    const distance = formatDistanceFromKm(nearby.distanceKm, prefs);
+    substitutionNote = `*${heldLabel} (${heldId}) gave no temperature, dew point, wind speed or pressure; showing ${chosenName}, ${distance} from the requested point, instead.*`;
   }
 
   // Format current conditions
