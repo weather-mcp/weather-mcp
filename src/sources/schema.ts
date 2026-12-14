@@ -58,7 +58,7 @@ export const FEED_ADAPTER_ID: AdapterId = 'national-cap';
 export const PREDICATE_IDS = ['canada-gauge-box', 'singapore-box', 'pegel-domain'] as const;
 export type PredicateId = (typeof PREDICATE_IDS)[number];
 
-/** Reserved names. No probe code exists behind them yet. */
+/** Each has its code in `scripts/sources/probe/probes.ts`, which `npm run sources:check` runs. */
 export const PROBE_IDS = [
   'eccc-swob-station',
   'nea-station-file',

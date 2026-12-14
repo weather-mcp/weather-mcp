@@ -67,7 +67,7 @@ jobs:
         if: matrix.node-version == 22
         run: npm run lint
 
-      # Checks src/ and every test directory through tsconfig.eslint.json. tests/live/ is
+      # Checks src/, scripts/ and every test directory through tsconfig.eslint.json. tests/live/ is
       # checked here even though CI never runs it.
       - name: Typecheck
         if: matrix.node-version == 22

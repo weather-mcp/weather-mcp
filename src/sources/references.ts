@@ -55,7 +55,7 @@ export const PREDICATES: Readonly<Record<PredicateId, (latitude: number, longitu
   'pegel-domain': isInPegelDomain,
 };
 
-/** Reserved names. No code runs a probe yet. */
+/** What each probe asks. The code is in `scripts/sources/probe/probes.ts`, and the server never runs it. */
 export const PROBES: Readonly<Record<ProbeId, string>> = {
   'eccc-swob-station': 'Asks for the hourly rows near one ECCC station.',
   'nea-station-file': "Asks for one of NEA's national station files.",
