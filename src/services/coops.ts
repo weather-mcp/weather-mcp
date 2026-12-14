@@ -16,7 +16,8 @@
  * - A datagetter body goes through `classifyCoopsBody` (`src/utils/tides.ts`). The predictions list
  *   is capped at 200 rows; the water-level `data` array has its own 2,000-row cap.
  *   `data`, `no-data` and `datum-unavailable` are answers and are cached for the
- *   product's TTL; `error` and `unusable` throw and are not cached.
+ *   product's TTL; `error` and `unusable` throw and are not cached. A reply for the other
+ *   product, or one that names another station, is `unusable`.
  * - CO-OPS refuses a datum with HTTP 400 and a JSON `{ error: { message } }`
  *   body (measured 2026-11-29). A 4xx carrying that envelope (or a plain-text
  *   body naming the datum) is classified before the mapper, so a datum refusal
@@ -262,7 +263,7 @@ export class CoopsService {
             format: 'json',
             application: 'weather-mcp',
           });
-          const outcome = this.acceptOutcome(classifyCoopsBody(body), PREDICTIONS_MAX);
+          const outcome = this.acceptOutcome(classifyCoopsBody(body, { product: 'predictions', stationId: id }), PREDICTIONS_MAX);
           if (CacheConfig.enabled) {
             this.dataCache.set(cacheKey, outcome, CacheConfig.ttl.tidePredictions);
           }
@@ -295,7 +296,7 @@ export class CoopsService {
             format: 'json',
             application: 'weather-mcp',
           });
-          const outcome = this.acceptOutcome(classifyCoopsBody(body), WATER_LEVEL_MAX_ROWS);
+          const outcome = this.acceptOutcome(classifyCoopsBody(body, { product: 'water_level', stationId: id }), WATER_LEVEL_MAX_ROWS);
           if (CacheConfig.enabled) {
             this.dataCache.set(cacheKey, outcome, CacheConfig.ttl.waterLevelLatest);
           }
