@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Weather alerts for the Philippines could give an all-clear to a town whose province was under a warning. This release corrects that.
+
 ### Fixed
 
 - **A Philippine warning is no longer left out because of the area that PAGASA draws.** `get_alerts` compared your point with the area drawn in each PAGASA warning. PAGASA draws each province as a simple outline, and that outline can leave out towns in a province that the warning names. In an advisory from November 2025, at the highest severity (Extreme), PAGASA named Ilocos Sur, but its capital, Vigan, is outside the drawn area. With only that advisory in force, the answer for Vigan was `✅ No active weather alerts`. The server no longer uses these drawn areas. It now lists every PAGASA warning in force for the whole country, under a note that a warning may not affect your exact location. A ✅ now means that PAGASA has no warning in force anywhere in the Philippines. The cost is a longer list: in a typhoon, a person in Davao also sees the warnings for Luzon, so read the `**Area:**` line of each one. When more than 10 warnings are in force, use `detail="full"` to see more of them. `get_weather_summary` changes in the same way.
