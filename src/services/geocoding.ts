@@ -407,7 +407,8 @@ class OpenMeteoProvider implements GeocodingProvider {
         latitude: item.latitude,
         longitude: item.longitude,
         country: item.country,
-        country_code: item.country_code,
+        // An explicit null would pass a caller's `!== undefined` test and then break a string call.
+        country_code: typeof item.country_code === 'string' ? item.country_code : undefined,
         admin1: item.admin1,
         admin2: item.admin2,
         timezone: item.timezone,

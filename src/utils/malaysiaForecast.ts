@@ -262,6 +262,24 @@ function temperature(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
+function inRange(celsius: number): boolean {
+  return celsius >= MALAYSIA_TEMP_RANGE_C.min && celsius <= MALAYSIA_TEMP_RANGE_C.max;
+}
+
+/**
+ * A day's low and high. A side out of range, or a low above the high, drops both: the pair cannot
+ * be trusted. It is decided here and not at render, so that a day with nothing else to show is a
+ * blank day and never reaches the country lookup.
+ */
+function temperaturePair(low: unknown, high: unknown): { minC?: number; maxC?: number } {
+  const minC = temperature(low);
+  const maxC = temperature(high);
+  if ((minC !== undefined && !inRange(minC)) || (maxC !== undefined && !inRange(maxC))) {
+    return {};
+  }
+  return minC !== undefined && maxC !== undefined && minC > maxC ? {} : { minC, maxC };
+}
+
 function parseRow(raw: unknown): MalaysiaForecastRow | undefined {
   if (!isRecord(raw) || !isRecord(raw.location)) {
     return undefined;
@@ -278,8 +296,7 @@ function parseRow(raw: unknown): MalaysiaForecastRow | undefined {
   const morning = periodText(raw.morning_forecast);
   const afternoon = periodText(raw.afternoon_forecast);
   const night = periodText(raw.night_forecast);
-  const minC = temperature(raw.min_temp);
-  const maxC = temperature(raw.max_temp);
+  const { minC, maxC } = temperaturePair(raw.min_temp, raw.max_temp);
   if (morning !== undefined) row.morning = morning;
   if (afternoon !== undefined) row.afternoon = afternoon;
   if (night !== undefined) row.night = night;
@@ -470,22 +487,9 @@ function periodCell(value: string | undefined): string {
   return value === undefined ? NO_VALUE : (translateMalayForecast(value) ?? NO_VALUE);
 }
 
-function inRange(celsius: number): boolean {
-  return celsius >= MALAYSIA_TEMP_RANGE_C.min && celsius <= MALAYSIA_TEMP_RANGE_C.max;
-}
-
-/**
- * `low / high`. A temperature out of range, or a low above the high, drops the whole cell: the
- * pair cannot be trusted. One missing side shows `—` for that side only.
- */
+/** `low / high`. One missing side shows `—` for that side only. The parser has checked the pair. */
 function temperatureCell(row: MalaysiaForecastRow, prefs: UnitPreferences): string {
   const { minC, maxC } = row;
-  if ((minC !== undefined && !inRange(minC)) || (maxC !== undefined && !inRange(maxC))) {
-    return NO_VALUE;
-  }
-  if (minC !== undefined && maxC !== undefined && minC > maxC) {
-    return NO_VALUE;
-  }
   if (minC === undefined && maxC === undefined) {
     return NO_VALUE;
   }

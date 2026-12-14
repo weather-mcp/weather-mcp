@@ -174,8 +174,9 @@ export async function buildMalaysiaForecastSection(
   const district = pickMalaysiaDistrict(latitude, longitude, geometry.districts);
   if (district === undefined) return '';
 
-  // 3. A known country that is not Malaysia sends nothing. An empty code is no code.
-  if (resolvedCountryCode !== undefined && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'my') {
+  // 3. A known country that is not Malaysia sends nothing. An empty code is no code, and so is
+  // anything that is not a string: this step is outside the catch below, so it must not throw.
+  if (typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'my') {
     return '';
   }
 

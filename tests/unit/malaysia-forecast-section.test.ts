@@ -213,6 +213,25 @@ describe('buildMalaysiaForecastSection: routing', () => {
     expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
   });
 
+  it('a null code from a careless caller is no code, and does not reject', async () => {
+    const { module } = await freshSection();
+    const nominatim = fakeNominatim(async () => 'my');
+    const code = null as unknown as undefined;
+    const section = await build(module, fakeService(async () => ROWS), nominatim, KUCHING, code);
+    expect(section).toBe(expected('Ds504', 'Kuching', ['Siburan']));
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+  });
+
+  it('a day with only an impossible temperature pair is no day: no lookup and no section', async () => {
+    const { module } = await freshSection();
+    const location = { location_id: 'Ds504', location_name: 'Kuching' };
+    const other = { location: { location_id: 'Ds001', location_name: 'Langkawi' }, date: '2026-12-14', morning_forecast: 'Hujan' };
+    const rows = parseMalaysiaForecast([other, { location, date: '2026-12-14', min_temp: 33, max_temp: 22 }]);
+    const nominatim = fakeNominatim(async () => 'my');
+    expect(await build(module, fakeService(async () => rows), nominatim, KUCHING)).toBe('');
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+  });
+
   it('Bario renders Miri with the Bario line', async () => {
     const { module } = await freshSection();
     const section = await build(module, fakeService(async () => ROWS), fakeNominatim(async () => 'my'), BARIO);

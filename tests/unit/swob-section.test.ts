@@ -142,6 +142,14 @@ describe('buildSwobSection: routing', () => {
     expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
   });
 
+  it('a null code from a careless caller is no code, and does not reject', async () => {
+    const nominatim = fakeNominatim(async () => 'ca');
+    const code = null as unknown as undefined;
+    const section = await build(fakeService(async () => rowsOf('banff')), nominatim, BANFF, code);
+    expect(section).toBe(expected('banff', BANFF));
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+  });
+
   it('Blaine answering us: one request and one lookup, "" although a station is 4 km away', async () => {
     const service = fakeService(async () => rowsOf('blaine'));
     const nominatim = fakeNominatim(async () => 'us');

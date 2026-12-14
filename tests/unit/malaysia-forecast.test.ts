@@ -310,6 +310,23 @@ describe('temperatures in the section', () => {
     }
   });
 
+  it.each([
+    ['low above high', { min_temp: 33, max_temp: 22 }],
+    ['a lone 46 °C', { max_temp: 46 }]
+  ])('a row with only %s is blank, and a list of such rows is refused', (_name, temps) => {
+    const location = { location_id: 'Ds504', location_name: 'Kuching' };
+    const bad = { location, date: '2026-12-14', ...temps };
+    expect(() => parseMalaysiaForecast([bad])).toThrow(MALAYSIA_UNUSABLE_MESSAGE);
+    const good = { location, date: '2026-12-15', morning_forecast: 'Hujan' };
+    expect(dates(selectMalaysiaDays(parseMalaysiaForecast([good, bad]), 'Ds504', 7, NOW))).toEqual(['2026-12-15']);
+  });
+
+  it('a row with only a low of 25 °C is a day to show', () => {
+    const location = { location_id: 'Ds504', location_name: 'Kuching' };
+    const parsed = parseMalaysiaForecast([{ location, date: '2026-12-14', min_temp: 25 }]);
+    expect(selectMalaysiaDays(parsed, 'Ds504', 7, NOW)).toEqual([{ districtId: 'Ds504', date: '2026-12-14', minC: 25 }]);
+  });
+
   it('shows one side when the other is missing', () => {
     expect(cells(section({ min_temp: null, max_temp: 34 }))[4]).toBe('— / 93°F');
     expect(cells(section({ min_temp: 24, max_temp: undefined }))[4]).toBe('75°F / —');
