@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.81.0] - 2026-12-13
+
 For a place in Canada, `get_current_conditions` gave model values, or one airport's report if you asked for it. It now also shows what a nearby government weather station last measured, with no key and nothing to set.
 
 ### Added
@@ -4134,7 +4136,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.0...HEAD
+[1.81.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.5...v1.81.0
 [1.80.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.4...v1.80.5
 [1.80.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.3...v1.80.4
 [1.80.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.2...v1.80.3
