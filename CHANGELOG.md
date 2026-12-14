@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.5] - 2026-12-14
+
+This release makes the marine report check that a NOAA tide or water-level answer is the one it asked for.
+
+### Fixed
+
+- **`get_marine_conditions` now checks what a NOAA tide or water-level answer is for.** An answer of the wrong kind, or a water level for another station, is refused. The report then says that the part could not be retrieved, and the next call asks again. This is a precaution: no such answer has been seen.
+
 ## [1.82.4] - 2026-12-14
 
 This release gives a reading more often in the United States, where the nearest NOAA station has none.
@@ -4188,7 +4196,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.5...HEAD
+[1.82.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.4...v1.82.5
 [1.82.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.3...v1.82.4
 [1.82.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.2...v1.82.3
 [1.82.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.1...v1.82.2

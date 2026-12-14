@@ -141,7 +141,13 @@ export type CoopsBodyOutcome =
   | { kind: 'no-data' }
   | { kind: 'datum-unavailable' }
   | { kind: 'error' }
-  | { kind: 'unusable'; reason: 'envelope' | 'entries' | 'trimmed' };
+  | { kind: 'unusable'; reason: 'envelope' | 'entries' | 'trimmed' | 'product' | 'station' };
+
+/** What a datagetter request asked for: the product and the station id. */
+export interface CoopsExpectedReply {
+  product: 'predictions' | 'water_level';
+  stationId: string;
+}
 
 // ---------------------------------------------------------------------------
 // Low-level parsers
@@ -310,8 +316,13 @@ export function datumForStation(station: Pick<CoopsStationRow, 'greatlakes'>): C
  * with no `error` key and a `predictions` or `data` array. An `error` object is never data, whatever else
  * the body carries. A non-empty array with no usable entry, or a `predictions` array past `PREDICTIONS_MAX`
  * or a `data` array past `WATER_LEVEL_MAX_ROWS`, is `unusable`.
+ *
+ * With `expected`, two more checks run after the string and `error` branches and before either array is read
+ * (G208, G187): a body with the other product's array, or with both arrays, is `unusable` (`product`); a
+ * body whose `metadata.id` is a string that differs from the station asked for is `unusable` (`station`).
+ * Any other form of `metadata` passes. Without `expected`, the result is as it was.
  */
-export function classifyCoopsBody(body: unknown): CoopsBodyOutcome {
+export function classifyCoopsBody(body: unknown, expected?: CoopsExpectedReply): CoopsBodyOutcome {
   if (typeof body === 'string') {
     return COOPS_DATUM_ERROR_PATTERN.test(body)
       ? { kind: 'datum-unavailable' }
@@ -325,6 +336,15 @@ export function classifyCoopsBody(body: unknown): CoopsBodyOutcome {
     if (COOPS_DATUM_ERROR_PATTERN.test(message)) return { kind: 'datum-unavailable' };
     if (COOPS_NO_DATA_PATTERN.test(message)) return { kind: 'no-data' };
     return { kind: 'error' };
+  }
+
+  if (expected !== undefined) {
+    const otherArray = expected.product === 'predictions' ? body.data : body.predictions;
+    if (Array.isArray(otherArray)) return { kind: 'unusable', reason: 'product' };
+    const meta = body.metadata;
+    if (isPlainObject(meta) && typeof meta.id === 'string' && meta.id !== expected.stationId) {
+      return { kind: 'unusable', reason: 'station' };
+    }
   }
 
   if (Array.isArray(body.predictions)) {
