@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.81.0] - 2026-12-13
+
+For a place in Canada, `get_current_conditions` gave model values, or one airport's report if you asked for it. It now also shows what a nearby government weather station last measured, with no key and nothing to set.
+
+### Added
+
+- **A measured reading from a nearby Canadian weather station in `get_current_conditions`, with no key.** For a place in Canada the tool gave model values, or one airport's report with `source="metar"`. Below either answer it now adds a `## Measured nearby (Environment Canada)` section with the latest hourly report from one Environment and Climate Change Canada station, for example `- **Station:** BANFF CS, 1.2 mi (1.9 km) away, elevation 4,586 ft (1,398 m)` and `- **Temperature:** 20.1°F (-6.6°C)`. It gives the temperature, and the humidity, wind and last hour's precipitation when the station has them, with the time and age of the report. The station is the nearest one within 25 km whose newest report has a usable temperature. A report over 90 minutes old is not shown; an age of up to about 80 minutes is normal. It is one station's reading, not your point's, and it can differ most where the elevation differs. Some of the stations are at airports, so the section can repeat the one that `source="metar"` shows. Precipitation counts melted snow, and `0.0 mm` does not mean it is dry where you are. If no station in range has a usable report, if the data cannot be fetched, or if the server cannot confirm that the place is in Canada, the section is left out, which says nothing about the weather. The main report does not change, and `get_weather_summary` does not include the section. The data is used under the Data Server End-use Licence of Environment and Climate Change Canada.
+
 ## [1.80.5] - 2026-12-13
 
 A reading about one hour old was shown as "1 hours ago". This release corrects the wording.
@@ -4128,7 +4136,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.0...HEAD
+[1.81.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.5...v1.81.0
 [1.80.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.4...v1.80.5
 [1.80.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.3...v1.80.4
 [1.80.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.80.2...v1.80.3

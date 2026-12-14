@@ -265,6 +265,28 @@ warning. An expired wait is one info line, `Singapore readings section omitted:
 wait expired`. The NEA lines carry no coordinate and no station name. See
 [Singapore readings section](TOOLS.md#singapore-readings-section).
 
+The `## Measured nearby (Environment Canada)` section on `get_current_conditions`
+comes from one request to Environment and Climate Change Canada (ECCC). The whole
+section is left out with no message when that request fails, takes longer than 5
+seconds, or returns an answer that is too large or not usable. The same happens
+when the country lookup fails, or when the section is not ready within 6 seconds.
+It runs beside the main report, so the 6 seconds are a limit on the section, not
+time added to every call. None of these is an error result, and the main report is
+unaffected. The section is also absent, with no failure, when no ECCC station within
+25 km has a usable temperature in a report at most 90 minutes old. A missing section
+says nothing about the weather. When the main report itself fails, the error is the
+same as before and no reading is shown.
+
+There is no retry. A good answer is cached for 10 minutes; a failed one is not
+cached, so the next call requests it again. A failed request, or an answer that is
+not usable, is logged once to stderr as `ECCC station readings request failed`, with
+the status and the error code. Any other failure in the section is logged once as
+`Canadian station section omitted`, with the error class and code. A failed country
+lookup logs its own warning. An expired wait is one info line, `Canadian station
+section omitted: wait expired`. The ECCC lines carry no coordinate, station name or
+URL. See
+[Canadian station readings section](TOOLS.md#canadian-station-readings-section).
+
 A field in a NOAA station observation that cannot be read is left out, with no
 message, the same as a field the station did not send. That is a value of the
 wrong type, or a measurement with no unit: the server does not guess a unit,
@@ -932,7 +954,8 @@ limit and treats an oversize answer as a failed day
 (see [EFFIS Fire Danger Section Failures](#effis-fire-danger-section-failures)). The German river gauge
 section also has its own limit and is left out on an oversize answer
 (see [German River Gauge Section Failures](#german-river-gauge-section-failures)). Each NEA Singapore
-file has a limit too, and an oversize file drops only its own line of the Singapore readings section.
+file has a limit too, and an oversize file drops only its own line of the Singapore readings section. The
+Canadian station readings section has its own limit, and an oversize answer leaves the section out.
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
 `returned status <N>` message and is not retried.

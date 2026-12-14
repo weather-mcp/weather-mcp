@@ -55,6 +55,7 @@ Also in this document:
 - [US Drought Monitor line](#us-drought-monitor-line)
 - [Mountain snowpack section](#mountain-snowpack-section)
 - [Singapore readings section](#singapore-readings-section)
+- [Canadian station readings section](#canadian-station-readings-section)
 - [Life-threatening alert banner](#life-threatening-alert-banner)
 - [Tool titles and approval hints](#tool-titles-and-approval-hints)
 - [Finding Coordinates](#finding-coordinates)
@@ -415,7 +416,9 @@ off-cycle `SPECI` reports when conditions change sharply. It is a genuine
 instrument reading rather than a model estimate. Outside the US it is the only
 source whose main report is an observation. (In Singapore, a separate
 [section of NEA readings](#singapore-readings-section) also follows the default
-report.) Sourced from NOAA's Aviation
+report. In Canada, a separate
+[station reading](#canadian-station-readings-section) does, where one is near.)
+Sourced from NOAA's Aviation
 Weather Center (keyless), it works globally — including inside the US, where
 it is a useful second opinion carrying flight category and the raw METAR text.
 
@@ -461,6 +464,14 @@ section: heat stress (WBGT) with NEA's own level, rain, temperature and humidity
 each from the nearest station within 10 km that has a value, with its distance and
 age. There is no parameter, and the main report does not change. See
 [Singapore readings section](#singapore-readings-section).
+
+**Measured station reading in Canada (automatic, on the Open-Meteo and METAR
+sources).** Near one of Environment and Climate Change Canada's own stations, the
+answer ends with a `## Measured nearby (Environment Canada)` section: the
+temperature, humidity, wind and last hour's precipitation from one station within
+25 km, with its distance, elevation and age. There is no parameter, and the main
+report does not change. See
+[Canadian station readings section](#canadian-station-readings-section).
 
 **Example:**
 ```
@@ -512,6 +523,8 @@ What's the weather right now in Tokyo?
   (automatic; for example a US mountain point queried with `source="openmeteo"`)
 - The [Singapore readings section](#singapore-readings-section) in Singapore
   (automatic)
+- The [Canadian station readings section](#canadian-station-readings-section) near
+  an Environment and Climate Change Canada station in Canada (automatic)
 - **No** life-threatening alert banner at an international point. It is gated on the location being one NWS serves, not on the source or the data path — so a point in an NWS-served territory, whose weather still renders through Open-Meteo, is eligible for it
 - All timestamps in the location's local timezone, with the zone abbreviation (`GMT+1` where the time-zone data has no short name)
 
@@ -621,6 +634,9 @@ absence of a bonus line needs no announcement.
 - The [mountain snowpack section](#mountain-snowpack-section) near a SNOTEL site,
   also on the no-station answer
 - The [Singapore readings section](#singapore-readings-section) in Singapore
+- The [Canadian station readings section](#canadian-station-readings-section) near
+  an Environment and Climate Change Canada station in Canada, also on the no-station
+  answer
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
 
 Any field the station did not report is omitted. The alert banner, by contrast, **is** available here:
@@ -2241,6 +2257,82 @@ example:
   The last line of the section is the licence notice. It names only the readings
   shown and gives the date they were accessed.
 
+## Canadian station readings section
+
+For a point in Canada near one of Environment and Climate Change Canada's (ECCC)
+own weather stations, `get_current_conditions` ends with that station's latest
+hourly report. The section needs no parameter and no key. It follows the default
+Open-Meteo report and the `source="metar"` report, including the METAR
+no-station answer. For example:
+
+```
+## Measured nearby (Environment Canada)
+
+- **Station:** BANFF CS, 1.2 mi (1.9 km) away, elevation 4,586 ft (1,398 m)
+- **Observed:** Dec 13, 2026, 4:00 PM MST (46 minutes ago)
+- **Temperature:** 20.1°F (-6.6°C)
+- **Humidity:** 72%
+- **Wind:** 3 mph from the W (10-minute average), gusting to 9 mph
+- **Precipitation, last hour:** 0.00 in (0.0 mm)
+
+*One station's automatic reading, separate from the main report above. It can differ from conditions at your point, most of all where the elevation differs.*
+
+*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/licence/readme_en/*
+```
+
+- **One station for every line.** The section uses the nearest station within a
+  fixed 25 km whose newest hourly report has a usable temperature. All the lines
+  come from that one report. Nothing is interpolated to the point, and the main
+  report does not change.
+- **Which stations.** Only ECCC's own stations are used, not those of the
+  provinces or other networks. Some of them are at airports. The section can
+  therefore repeat a station that `source="metar"` already shows: at Banff, both
+  describe the same site at the same hour.
+- **Quality.** A value is shown only when ECCC marks it as having passed its
+  quality check. A humidity, wind or precipitation value that is missing or did
+  not pass drops its own line. Some city stations have no wind sensor, for example
+  `TORONTO CITY`.
+- **Age.** Stations report once an hour, and some reports arrive up to 20 minutes
+  after the hour. An age of up to about 80 minutes is therefore normal. A report
+  more than 90 minutes old is not shown. The server keeps each answer for 10
+  minutes, and works out the age again on every call.
+- **Elevation.** The station line gives the station's height, because temperature
+  changes with elevation. In the mountains a near station can be much higher or
+  lower than your point.
+- **Wind** is a 10-minute average. The gust is the peak of those same 10 minutes,
+  and it is shown only when it is above the average. An average that rounds to 0
+  reads `calm`.
+- **Precipitation** is one station's total for the hour, and it counts melted snow.
+  `0.0 mm` does not mean that no rain or snow falls at your point.
+- **What is not shown.** Dew point and sea-level pressure are left out, because
+  they carry no quality mark of the kind this section needs. The pressure that does
+  carry one is measured at the station's height, so it cannot be compared with the
+  pressure in the main report. Snow depth is left out too. Some stations do measure
+  it, so its absence here does not mean that there is no snow.
+- **Units.** Temperature, distance and elevation follow your units, with the other
+  unit in brackets. Wind follows the wind-speed unit. Precipitation follows the
+  precipitation unit; inches carry the millimetres beside them. The time is local
+  to your point, in the 12-hour or 24-hour format you use. Some zones show an
+  offset and not an abbreviation: St. John's reads `GMT-3:30`.
+- **What is sent.** The server rounds the coordinates to 2 decimal places and asks
+  ECCC for the stations in a box around that point. A point outside a larger box
+  drawn around Canada makes no request, and neither does a place whose known
+  country is not Canada. The larger box also holds much of the northern US, so the
+  section appears only when the place's country is Canada. A place saved or found
+  by name normally carries its country. For raw coordinates, the server looks the
+  country up with Nominatim, and only when a station in range has a reading to
+  show. A US border town gets no section, even with a Canadian station close by.
+- **When it is absent.** The section is left out with no message when no station in
+  range has a usable report, when the request or the country lookup fails, or when
+  the section is not ready within 6 seconds. There is no retry. Its absence says
+  nothing about the weather. When the main report itself fails, the error answer
+  carries no section. See [Error handling](ERROR_HANDLING.md).
+- **Not in `get_weather_summary`.** The summary's current-conditions section does
+  not include it.
+- **Licence.** The last line of the section is the licence notice. The data is
+  published under ECCC's
+  [Data Server End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/).
+
 ## Life-threatening alert banner
 
 When the National Weather Service has a life-threatening alert active for the
@@ -2431,7 +2523,7 @@ Weather output defaults to **imperial** units and can be switched to **metric** 
 "Wind in knots for the marina"                → wind_speed_unit: "kn"
 ```
 
-**Note:** Fire-weather heights/transport wind, NWPS river gauge stage, and the marine tool's wave output use their domain-standard units and are not affected by this setting. `get_aviation_weather` output is always in aviation units (knots, statute miles, feet, nautical miles, UTC) and ignores every unit setting. The Environment Agency river level in Great Britain and the ECCC station level in Canada **are** affected: both are published in metres and follow the distance preference (metres under `km`, feet under `mi`). The measured German gauges are affected too: the level and the height of gauge zero follow the distance preference, and the water temperature follows the temperature preference. So are the [Singapore readings](#singapore-readings-section): they follow the temperature, precipitation, distance and time-format preferences, and temperatures and distances also show the other unit in brackets.
+**Note:** Fire-weather heights/transport wind, NWPS river gauge stage, and the marine tool's wave output use their domain-standard units and are not affected by this setting. `get_aviation_weather` output is always in aviation units (knots, statute miles, feet, nautical miles, UTC) and ignores every unit setting. The Environment Agency river level in Great Britain and the ECCC station level in Canada **are** affected: both are published in metres and follow the distance preference (metres under `km`, feet under `mi`). The measured German gauges are affected too: the level and the height of gauge zero follow the distance preference, and the water temperature follows the temperature preference. So are the [Singapore readings](#singapore-readings-section): they follow the temperature, precipitation, distance and time-format preferences, and temperatures and distances also show the other unit in brackets. So are the [Canadian station readings](#canadian-station-readings-section): they follow the temperature, wind-speed, precipitation, distance and time-format preferences, and temperatures, distances and elevations also show the other unit in brackets.
 
 ## Error Handling & Service Status
 

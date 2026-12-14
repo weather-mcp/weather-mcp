@@ -443,6 +443,9 @@ export const CacheConfig = {
     // rain every 5 and air temperature and humidity about every minute. Age and selection are computed at
     // read time; a failure is never written.
     singaporeReadings: 5 * MINUTE,
+    // ECCC SWOB station rows: the parsed rows near one 2 dp point, an empty list included. Stations report
+    // hourly. Age and selection are computed at read time; a failure is never written.
+    swobReadings: 10 * MINUTE,
   },
 } as const;
 

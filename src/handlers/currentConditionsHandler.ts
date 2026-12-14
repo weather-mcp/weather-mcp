@@ -16,6 +16,7 @@ import { resolveCriticalAlertBanner, carryCriticalAlertBannerOnError } from './c
 import { resolveDroughtLine } from './droughtMonitorLine.js';
 import { fetchSnowpackSection, type SnowpackSource } from './snowpackSection.js';
 import { buildSingaporeSection, type SingaporeReadingsSource } from './singaporeSection.js';
+import { buildSwobSection, type SwobReadingsSource } from './swobSection.js';
 import { validateOptionalBoolean, validateSource, CURRENT_CONDITIONS_SOURCES } from '../utils/validation.js';
 import { convertToFahrenheit } from '../utils/temperatureConversion.js';
 import { resolveUnitPreferences, UnitArgs } from '../utils/unitPreferences.js';
@@ -180,7 +181,8 @@ export async function handleGetCurrentConditions(
   usdmService?: UsdmService,
   snotelService?: SnowpackSource,
   neaService?: SingaporeReadingsSource,
-  nominatimService?: NominatimService
+  nominatimService?: NominatimService,
+  swobService?: SwobReadingsSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the location lookup and before
   // the drought promise, so a refused request makes no request at all.
@@ -249,6 +251,14 @@ export async function handleGetCurrentConditions(
   // rejects, its own wait bounds it, and no service means nothing is computed.
   const singaporePromise = neaService
     ? buildSingaporeSection(neaService, nominatimService, latitude, longitude, resolved.country_code, prefs)
+    : undefined;
+
+  // The measured Canadian station reading starts here on the same terms: outside its
+  // request box, or for a known country that is not Canada, `buildSwobSection` requests
+  // nothing, it never rejects, and its own wait bounds it. The error path below
+  // abandons it and does not wait for it.
+  const swobPromise = swobService
+    ? buildSwobSection(swobService, nominatimService, latitude, longitude, resolved.country_code, prefs)
     : undefined;
 
   let output: string;
@@ -376,6 +386,11 @@ export async function handleGetCurrentConditions(
   const singapore = singaporePromise ? await singaporePromise : '';
   if (singapore) {
     output += `\n${singapore}\n`;
+  }
+
+  const swob = swobPromise ? await swobPromise : '';
+  if (swob) {
+    output += `\n${swob}\n`;
   }
 
   return prependCriticalAlertBanner(prependLocationLine({

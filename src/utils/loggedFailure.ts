@@ -17,7 +17,8 @@
  * the forecast CPC 6-10 / 8-14 day outlook section,
  * the current-conditions drought line, the
  * current-conditions snowpack section, the current-conditions Singapore
- * readings section, the get_space_weather sections, the
+ * readings section, the current-conditions Canadian station section, the
+ * get_space_weather sections, the
  * get_alerts Environment Agency flood warnings section, the get_air_quality
  * ECCC AQHI section, the get_wildfire_info EFFIS fire danger section, the
  * get_river_conditions German gauge section, the get_agricultural_weather
