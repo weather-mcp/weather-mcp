@@ -135,16 +135,16 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * per-country *code* is the SACHET polygon hop (`polygonSource:
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
  *
- * Optional per-feed fields, each set only on the entries that name it (`ph` sets none, `id` sets
- * only `strictIndexShape`, and `in` sets only `htmlIndexFallback`, so PH's Atom output and IN's RSS
- * output are the default):
+ * Optional per-feed fields, each set only on the entries that name it (`ph` sets only
+ * `polygonSource: 'none'`, `id` sets only `strictIndexShape`, and `in` sets only `htmlIndexFallback`, so
+ * PH's Atom index and IN's RSS index are read by the default rules):
  * `htmlIndexFallback` (also read an HTML index body, with the SACHET reader; `in` only),
  * `indexMaxAgeDays` (drop index entries provably older than the
  * window, before the item cap; a missing stamp is kept), `maxPointsPerRing`
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb` and `tc` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb` and `tc`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `sb` and `tc`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb` and `tc` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb` and `tc`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb` and `tc`. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -177,7 +177,12 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     name: 'Philippines',
     indexUrl: 'https://publicalert.pagasa.dost.gov.ph/feeds/',
     indexKind: 'atom',
-    polygonSource: 'inline',
+    // The drawn areas leave out places that the warnings name, so they cannot say that a warning does
+    // not cover a point. PAGASA draws each province with one fixed outline of 4 to 59 points. In 47 of
+    // 62 archived documents, a town in a province that the warning names is more than 5 km outside the
+    // outline: Vigan, the capital of Ilocos Sur, is 9.4 km outside (copies of 2025-11 to 2026-10, read
+    // 2026-12-14).
+    polygonSource: 'none',
     preferLanguage: 'en',
     publisher: 'PAGASA-DOST',
     attribution: 'PAGASA-DOST, via its public CAP feed (CC BY 4.0)',
