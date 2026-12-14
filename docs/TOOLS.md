@@ -2269,7 +2269,7 @@ no-station answer. For example:
 ## Measured nearby (Environment Canada)
 
 - **Station:** BANFF CS, 1.2 mi (1.9 km) away, elevation 4,586 ft (1,398 m)
-- **Observed:** Dec 13, 2026, 4:00 PM MST (46 minutes ago)
+- **Observed:** Dec 13, 2026, 5:00 PM MDT (46 minutes ago)
 - **Temperature:** 20.1°F (-6.6°C)
 - **Humidity:** 72%
 - **Wind:** 3 mph from the W (10-minute average), gusting to 9 mph

@@ -23,6 +23,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as realHop } from 'node:timers/promises';
+import { DateTime } from 'luxon';
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock, type MockInstance } from 'vitest';
 
 vi.hoisted(() => {
@@ -61,7 +62,7 @@ import { nominatimWithMock } from '../helpers/nominatimFakes.js';
 // Fixtures
 // ---------------------------------------------------------------------------
 
-/** The capture moment: 15:46 in Banff. */
+/** The capture moment. */
 const NOW = Date.parse('2026-12-13T22:46:00Z');
 
 function rowsOf(name: string): SwobRow[] {
@@ -89,12 +90,21 @@ const NOTES = [
   '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/licence/readme_en/*',
 ];
 
+/**
+ * The station's 22:00Z report in Banff's own zone, from the runtime's time zone data. Alberta's rules
+ * changed in 2026, so Node builds disagree about this hour and its label (G259). The layout is pinned in
+ * `swob-readings.test.ts`, in a zone with fixed rules.
+ */
+function banffTime(format: string): string {
+  return DateTime.fromISO('2026-12-13T22:00:00Z', { zone: 'America/Edmonton', locale: 'en-US' }).toFormat(format);
+}
+
 /** `units: metric` brings the 24-hour clock with it. */
 const BANFF_METRIC = [
   HEADING,
   '',
   '- **Station:** BANFF CS, 1.9 km (1.2 mi) away, elevation 1,398 m (4,586 ft)',
-  '- **Observed:** Dec 13, 2026, 15:00 MST (46 minutes ago)',
+  `- **Observed:** Dec 13, 2026, ${banffTime('HH:mm ZZZZ')} (46 minutes ago)`,
   '- **Temperature:** -6.0°C (21.2°F)',
   '- **Humidity:** 70%',
   '- **Wind:** 12 km/h from the SW (10-minute average), gusting to 22 km/h',
@@ -106,7 +116,7 @@ const BANFF_IMPERIAL = [
   HEADING,
   '',
   '- **Station:** BANFF CS, 1.2 mi (1.9 km) away, elevation 4,586 ft (1,398 m)',
-  '- **Observed:** Dec 13, 2026, 3:00 PM MST (46 minutes ago)',
+  `- **Observed:** Dec 13, 2026, ${banffTime('h:mm a ZZZZ')} (46 minutes ago)`,
   '- **Temperature:** 21.2°F (-6.0°C)',
   '- **Humidity:** 70%',
   '- **Wind:** 7 mph from the SW (10-minute average), gusting to 13 mph',

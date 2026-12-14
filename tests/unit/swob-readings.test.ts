@@ -91,7 +91,14 @@ function banffRow(overrides: Partial<SwobRow> = {}): SwobRow {
   return { ...rowsOf('banff')[0], ...overrides };
 }
 
-function section(reading: SwobReading | null, prefs = METRIC_12H, zone = 'America/Edmonton'): string {
+/**
+ * The render tests pass this zone, not Banff's own. It is UTC-6 all year, and has been since 1960, so
+ * the expected text does not depend on the Node build's time zone data. Alberta's rules changed in
+ * 2026, and Node builds disagree about Edmonton in winter (G259).
+ */
+const FIXED_ZONE = 'America/Regina';
+
+function section(reading: SwobReading | null, prefs = METRIC_12H, zone = FIXED_ZONE): string {
   if (reading === null) throw new Error('no reading');
   return formatSwobSection(reading, prefs, zone);
 }
@@ -100,7 +107,7 @@ const BANFF_METRIC = [
   '## Measured nearby (Environment Canada)',
   '',
   '- **Station:** BANFF CS, 1.9 km (1.2 mi) away, elevation 1,398 m (4,586 ft)',
-  '- **Observed:** Dec 13, 2026, 3:00 PM MST (46 minutes ago)',
+  '- **Observed:** Dec 13, 2026, 4:00 PM CST (46 minutes ago)',
   '- **Temperature:** -6.0°C (21.2°F)',
   '- **Humidity:** 70%',
   '- **Wind:** 12 km/h from the SW (10-minute average), gusting to 22 km/h',
@@ -712,7 +719,7 @@ describe('section copy', () => {
         '## Measured nearby (Environment Canada)',
         '',
         '- **Station:** BANFF CS, 1.2 mi (1.9 km) away, elevation 4,586 ft (1,398 m)',
-        '- **Observed:** Dec 13, 2026, 3:00 PM MST (46 minutes ago)',
+        '- **Observed:** Dec 13, 2026, 4:00 PM CST (46 minutes ago)',
         '- **Temperature:** 21.2°F (-6.0°C)',
         '- **Humidity:** 70%',
         '- **Wind:** 7 mph from the SW (10-minute average), gusting to 13 mph',
@@ -727,10 +734,10 @@ describe('section copy', () => {
 
   it('Banff, metric 24-hour and m/s, whole', () => {
     const text = section(pick('banff', BANFF), METRIC_MS);
-    expect(text).toContain('- **Observed:** Dec 13, 2026, 15:00 MST (46 minutes ago)');
+    expect(text).toContain('- **Observed:** Dec 13, 2026, 16:00 CST (46 minutes ago)');
     expect(text).toContain('- **Wind:** 3.2 m/s from the SW (10-minute average), gusting to 6.0 m/s');
     expect(text).toBe(
-      BANFF_METRIC.replace('3:00 PM', '15:00').replace(
+      BANFF_METRIC.replace('4:00 PM', '16:00').replace(
         '12 km/h from the SW (10-minute average), gusting to 22 km/h',
         '3.2 m/s from the SW (10-minute average), gusting to 6.0 m/s'
       )
@@ -747,13 +754,13 @@ describe('section copy', () => {
   });
 
   it('a report at local midnight reads 00:00 in 24-hour, never 24:00, and 12:00 AM in 12-hour', () => {
-    // 2026-12-14T07:00Z is midnight in Edmonton (MST, UTC-7).
-    const midnight = Date.parse('2026-12-14T07:00:00.000Z');
+    // 2026-12-14T06:00Z is midnight in Regina (CST, UTC-6).
+    const midnight = Date.parse('2026-12-14T06:00:00.000Z');
     const reading = selectSwobReading([banffRow({ observedAtMs: midnight })], BANFF[0], BANFF[1], midnight + 10 * MIN);
     const text24 = section(reading, METRIC_24H);
-    expect(text24).toContain('- **Observed:** Dec 14, 2026, 00:00 MST (10 minutes ago)');
+    expect(text24).toContain('- **Observed:** Dec 14, 2026, 00:00 CST (10 minutes ago)');
     expect(text24).not.toContain('24:00');
-    expect(section(reading, METRIC_12H)).toContain('- **Observed:** Dec 14, 2026, 12:00 AM MST (10 minutes ago)');
+    expect(section(reading, METRIC_12H)).toContain('- **Observed:** Dec 14, 2026, 12:00 AM CST (10 minutes ago)');
   });
 
   it('no AM/PM text holds U+202F or U+00A0, in a zone that ICU spaces differently', () => {
