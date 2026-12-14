@@ -69,6 +69,18 @@ export const DisplayThresholds = {
      * including the first attempt.
      */
     maxStationAttempts: 3,
+    /**
+     * How far (km) from the requested point another station may be. Applies
+     * only after a fresh report with no core readings is held; the limit is the
+     * one the other nearest-station sections use.
+     */
+    emptyCoreSearchKm: 25,
+    /**
+     * Time limit (ms) for all the extra station reads together, retries
+     * included. Applies only after a fresh report with no core readings is
+     * held, so an answer already exists.
+     */
+    emptyCoreSearchMs: 6_000,
   },
 
   /**

@@ -483,7 +483,7 @@ What's the weather right now in Tokyo?
 
 **Returns (US, via NOAA):**
 - The observation's time and age. When no nearby station gives a readable time, the report shows the reading, says that its time is not readable, and warns that it may be old
-- When the station's observation has no readable temperature, dew point, wind speed or barometric pressure, a note says so and points to `source="metar"` for an airport report. An observation with even one of the four values has no note
+- When the nearest station's observation has no readable temperature, dew point, wind speed or barometric pressure, the report shows the next station within 25 km (15.5 mi) that has readings, and a note names both stations and the distance. When no such station is found, a note says the observation has none of the four values and points to `source="metar"` for an airport report. An observation with even one of the four values has no note
 - Current temperature, humidity, wind, pressure
 - Heat index or wind chill (when applicable)
 - 24-hour temperature range

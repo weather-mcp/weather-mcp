@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.4] - 2026-12-14
+
+This release gives a reading more often in the United States, where the nearest NOAA station has none.
+
+### Changed
+
+- **Current conditions now show a nearby station when the nearest one has no readings.** NWS sometimes answers for a station with no temperature, dew point, wind speed or pressure. The report now shows the next station within 25 km that has readings, and a note names both stations and the distance. Lake Tahoe is one such place. A station farther than 25 km is never used for this. If none in range has readings, the report is as before, with its note that points to `source="metar"`.
+
 ## [1.82.3] - 2026-12-14
 
 This release corrects the upgrade advice that the server gives. Weather answers look the same as before.
@@ -4180,7 +4188,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.4...HEAD
+[1.82.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.3...v1.82.4
 [1.82.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.2...v1.82.3
 [1.82.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.1...v1.82.2
 [1.82.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.0...v1.82.1
