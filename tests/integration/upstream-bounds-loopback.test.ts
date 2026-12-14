@@ -21,6 +21,7 @@ import { PegelonlineService } from '../../src/services/pegelonline.js';
 import { ImosService } from '../../src/services/imos.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
+import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { formatErrorForUser, type ApiError } from '../../src/errors/ApiError.js';
 import { CacheConfig } from '../../src/config/cache.js';
 import { logger, LogLevel } from '../../src/utils/logger.js';
@@ -33,7 +34,7 @@ const PROXY_VARS = [
 // Synthetic, and spelled so a leak-scan hit on this file is recognisable (G112).
 const NCEI_FIXTURE_TOKEN = 'tk-ncei-hyg-7731';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize';
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize';
 
 interface Fixture {
   server: http.Server;
@@ -106,7 +107,7 @@ beforeAll(async () => {
       res.end();
       return;
     }
-    const size = mode === 'swob-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
+    const size = mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(jsonPadded(size));
   });
@@ -323,5 +324,24 @@ describe('upstream response bounds on the real transport', () => {
     expect(origin.hits).toBe(1);
     expect(target.hits).toBe(0);
     expectCleanRender(error, 'ECCC station readings returned status 301');
+  });
+
+  it('(u) MET Malaysia rejects a body one byte over its cap, once', async () => {
+    mode = 'malaysia-oversize';
+    const service = new MetMalaysiaService({ baseUrl: origin.url });
+    const error = await rejection(service.getDistrictForecasts());
+    expect(error.message).toBe('MET Malaysia response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'MET Malaysia response too large');
+  });
+
+  it('(v) MET Malaysia does not follow a 301 and ends in the fixed status text', async () => {
+    mode = 'redirect';
+    const service = new MetMalaysiaService({ baseUrl: origin.url });
+    const error = await rejection(service.getDistrictForecasts());
+    expect(error.message).toBe('MET Malaysia returned status 301');
+    expect(origin.hits).toBe(1);
+    expect(target.hits).toBe(0);
+    expectCleanRender(error, 'MET Malaysia returned status 301');
   });
 });

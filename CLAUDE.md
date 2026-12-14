@@ -118,6 +118,7 @@ src/
 │   │                        #   no coordinate sent; whole parsed feed cached); never retried; unwired
 │   ├── metno.ts             # MET Norway Locationforecast — Open-Meteo outage fallback for get_forecast;
 │   │                        #   If-Modified-Since revalidation, contact-bearing UA, 4-decimal coords
+│   ├── metMalaysia.ts       # MET Malaysia district forecasts (data.gov.my) — the national list (about 1,200 rows) in one request, no coordinate or district sent (request shape and parse in utils/malaysiaForecast.ts); garnish: no retry (a 429 included), fixed messages, logs { service, operation, status, code }; the parsed list cached whole under one key on `ttl.malaysiaForecast`, day choice at read time, parse before the cache write, failures never; 6 s cap; keyless
 │   ├── nifc.ts              # NIFC wildfire incidents (US)
 │   ├── coops.ts             # NOAA CO-OPS — tide and water-level station indexes, hi/lo predictions, latest water level;
 │   │                        #   the water-temperature index (`expand=sensors`, cached whole with a per-row sensor state, filtered at
