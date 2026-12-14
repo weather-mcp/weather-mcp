@@ -1,0 +1,1472 @@
+[
+ {
+  "location": {
+   "location_id": "Ds001",
+   "location_name": "Langkawi"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 25,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds001",
+   "location_name": "Langkawi"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 25,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds001",
+   "location_name": "Langkawi"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 25,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds001",
+   "location_name": "Langkawi"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 25,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds001",
+   "location_name": "Langkawi"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 25,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds001",
+   "location_name": "Langkawi"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 25,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds001",
+   "location_name": "Langkawi"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 25,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds002",
+   "location_name": "Perlis"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds002",
+   "location_name": "Perlis"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds002",
+   "location_name": "Perlis"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds002",
+   "location_name": "Perlis"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds002",
+   "location_name": "Perlis"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds002",
+   "location_name": "Perlis"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds002",
+   "location_name": "Perlis"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir menyeluruh",
+  "night_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_forecast": "Ribut petir menyeluruh",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds020",
+   "location_name": "Larut, Matang Dan Selama"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 23,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds020",
+   "location_name": "Larut, Matang Dan Selama"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 23,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds020",
+   "location_name": "Larut, Matang Dan Selama"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 23,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds020",
+   "location_name": "Larut, Matang Dan Selama"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 23,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds020",
+   "location_name": "Larut, Matang Dan Selama"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 23,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds020",
+   "location_name": "Larut, Matang Dan Selama"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 23,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds020",
+   "location_name": "Larut, Matang Dan Selama"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di kebanyakan tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 23,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds038",
+   "location_name": "Tanah Tinggi Cameron"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 17,
+  "max_temp": 24
+ },
+ {
+  "location": {
+   "location_id": "Ds038",
+   "location_name": "Tanah Tinggi Cameron"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 17,
+  "max_temp": 24
+ },
+ {
+  "location": {
+   "location_id": "Ds038",
+   "location_name": "Tanah Tinggi Cameron"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 17,
+  "max_temp": 24
+ },
+ {
+  "location": {
+   "location_id": "Ds038",
+   "location_name": "Tanah Tinggi Cameron"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 17,
+  "max_temp": 24
+ },
+ {
+  "location": {
+   "location_id": "Ds038",
+   "location_name": "Tanah Tinggi Cameron"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 17,
+  "max_temp": 24
+ },
+ {
+  "location": {
+   "location_id": "Ds038",
+   "location_name": "Tanah Tinggi Cameron"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 17,
+  "max_temp": 24
+ },
+ {
+  "location": {
+   "location_id": "Ds038",
+   "location_name": "Tanah Tinggi Cameron"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 17,
+  "max_temp": 24
+ },
+ {
+  "location": {
+   "location_id": "Ds058",
+   "location_name": "Kuala Lumpur"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds058",
+   "location_name": "Kuala Lumpur"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds058",
+   "location_name": "Kuala Lumpur"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds058",
+   "location_name": "Kuala Lumpur"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds058",
+   "location_name": "Kuala Lumpur"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds058",
+   "location_name": "Kuala Lumpur"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds058",
+   "location_name": "Kuala Lumpur"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Mendung",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds062",
+   "location_name": "Putrajaya"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds062",
+   "location_name": "Putrajaya"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds062",
+   "location_name": "Putrajaya"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds062",
+   "location_name": "Putrajaya"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds062",
+   "location_name": "Putrajaya"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds062",
+   "location_name": "Putrajaya"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds062",
+   "location_name": "Putrajaya"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Mendung",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds090",
+   "location_name": "Johor Bahru"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Pagi dan Petang",
+  "min_temp": 24,
+  "max_temp": 32
+ },
+ {
+  "location": {
+   "location_id": "Ds090",
+   "location_name": "Johor Bahru"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Pagi dan Petang",
+  "min_temp": 24,
+  "max_temp": 32
+ },
+ {
+  "location": {
+   "location_id": "Ds090",
+   "location_name": "Johor Bahru"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 32
+ },
+ {
+  "location": {
+   "location_id": "Ds090",
+   "location_name": "Johor Bahru"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Pagi dan Petang",
+  "min_temp": 24,
+  "max_temp": 32
+ },
+ {
+  "location": {
+   "location_id": "Ds090",
+   "location_name": "Johor Bahru"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di kebanyakan tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 32
+ },
+ {
+  "location": {
+   "location_id": "Ds090",
+   "location_name": "Johor Bahru"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di kebanyakan tempat",
+  "night_forecast": "Ribut petir di beberapa tempat",
+  "summary_forecast": "Ribut petir di kebanyakan tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 32
+ },
+ {
+  "location": {
+   "location_id": "Ds090",
+   "location_name": "Johor Bahru"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 24,
+  "max_temp": 32
+ },
+ {
+  "location": {
+   "location_id": "Ds504",
+   "location_name": "Kuching"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds504",
+   "location_name": "Kuching"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds504",
+   "location_name": "Kuching"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds504",
+   "location_name": "Kuching"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds504",
+   "location_name": "Kuching"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds504",
+   "location_name": "Kuching"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds504",
+   "location_name": "Kuching"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds508",
+   "location_name": "Simunjan"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds508",
+   "location_name": "Simunjan"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds508",
+   "location_name": "Simunjan"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds508",
+   "location_name": "Simunjan"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds508",
+   "location_name": "Simunjan"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds508",
+   "location_name": "Simunjan"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds508",
+   "location_name": "Simunjan"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Ribut petir di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds537",
+   "location_name": "Miri"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds537",
+   "location_name": "Miri"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds537",
+   "location_name": "Miri"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds537",
+   "location_name": "Miri"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds537",
+   "location_name": "Miri"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds537",
+   "location_name": "Miri"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds537",
+   "location_name": "Miri"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds549",
+   "location_name": "Putatan"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds549",
+   "location_name": "Putatan"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Hujan di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds549",
+   "location_name": "Putatan"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds549",
+   "location_name": "Putatan"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds549",
+   "location_name": "Putatan"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds549",
+   "location_name": "Putatan"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Hujan di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds549",
+   "location_name": "Putatan"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Hujan menyeluruh",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Hujan menyeluruh",
+  "summary_when": "Petang",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds554",
+   "location_name": "Kota Kinabalu"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds554",
+   "location_name": "Kota Kinabalu"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Hujan di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds554",
+   "location_name": "Kota Kinabalu"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds554",
+   "location_name": "Kota Kinabalu"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds554",
+   "location_name": "Kota Kinabalu"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds554",
+   "location_name": "Kota Kinabalu"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Hujan di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds554",
+   "location_name": "Kota Kinabalu"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Hujan di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Petang",
+  "min_temp": 25,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds565",
+   "location_name": "Sandakan"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Hujan di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Pagi dan Petang",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds565",
+   "location_name": "Sandakan"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Berangin",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds565",
+   "location_name": "Sandakan"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Berangin",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds565",
+   "location_name": "Sandakan"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Pagi dan Petang",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds565",
+   "location_name": "Sandakan"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Berangin",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Pagi dan Petang",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds565",
+   "location_name": "Sandakan"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Pagi dan Malam",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds565",
+   "location_name": "Sandakan"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Hujan di kebanyakan tempat",
+  "afternoon_forecast": "Hujan di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di kebanyakan tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 25,
+  "max_temp": 33
+ },
+ {
+  "location": {
+   "location_id": "Ds577",
+   "location_name": "Siburan"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds577",
+   "location_name": "Siburan"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds577",
+   "location_name": "Siburan"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds577",
+   "location_name": "Siburan"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds577",
+   "location_name": "Siburan"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds577",
+   "location_name": "Siburan"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Hujan di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds577",
+   "location_name": "Siburan"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Ribut petir di beberapa tempat",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 24,
+  "max_temp": 34
+ },
+ {
+  "location": {
+   "location_id": "Ds579",
+   "location_name": "Bario"
+  },
+  "date": "2026-12-20",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Malam",
+  "min_temp": 20,
+  "max_temp": 30
+ },
+ {
+  "location": {
+   "location_id": "Ds579",
+   "location_name": "Bario"
+  },
+  "date": "2026-12-19",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Malam",
+  "min_temp": 20,
+  "max_temp": 30
+ },
+ {
+  "location": {
+   "location_id": "Ds579",
+   "location_name": "Bario"
+  },
+  "date": "2026-12-18",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Hujan di beberapa tempat",
+  "summary_when": "Malam",
+  "min_temp": 20,
+  "max_temp": 30
+ },
+ {
+  "location": {
+   "location_id": "Ds579",
+   "location_name": "Bario"
+  },
+  "date": "2026-12-17",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 20,
+  "max_temp": 30
+ },
+ {
+  "location": {
+   "location_id": "Ds579",
+   "location_name": "Bario"
+  },
+  "date": "2026-12-16",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 20,
+  "max_temp": 30
+ },
+ {
+  "location": {
+   "location_id": "Ds579",
+   "location_name": "Bario"
+  },
+  "date": "2026-12-15",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Tiada Hujan",
+  "night_forecast": "Tiada Hujan",
+  "summary_forecast": "Tiada Hujan",
+  "summary_when": "Sepanjang Hari",
+  "min_temp": 20,
+  "max_temp": 30
+ },
+ {
+  "location": {
+   "location_id": "Ds579",
+   "location_name": "Bario"
+  },
+  "date": "2026-12-14",
+  "morning_forecast": "Tiada Hujan",
+  "afternoon_forecast": "Ribut petir di beberapa tempat",
+  "night_forecast": "Hujan di beberapa tempat",
+  "summary_forecast": "Ribut petir di beberapa tempat",
+  "summary_when": "Petang dan Malam",
+  "min_temp": 20,
+  "max_temp": 30
+ }
+]

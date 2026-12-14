@@ -15,6 +15,7 @@
  * SPC line, the forecast discussion, the forecast thermal-stress lines, the
  * historical storm-report section, the historical observed station-days section,
  * the forecast CPC 6-10 / 8-14 day outlook section,
+ * the forecast MET Malaysia district section,
  * the current-conditions drought line, the
  * current-conditions snowpack section, the current-conditions Singapore
  * readings section, the current-conditions Canadian station section, the

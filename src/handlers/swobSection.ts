@@ -100,8 +100,9 @@ export async function buildSwobSection(
 ): Promise<string> {
   // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
   if (!isInCanadaGaugeBox(latitude, longitude)) return '';
-  // 2. A known country that is not Canada sends nothing. An empty code is no code.
-  if (resolvedCountryCode !== undefined && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'ca') {
+  // 2. A known country that is not Canada sends nothing. An empty code is no code, and so is
+  // anything that is not a string: this step is outside the catch below, so it must not throw.
+  if (typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'ca') {
     return '';
   }
 

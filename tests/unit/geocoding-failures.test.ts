@@ -348,6 +348,18 @@ describe('GeocodingService failure attribution', () => {
     expect(gets.openmeteo).not.toHaveBeenCalled();
   });
 
+  it.each([null, 7, {}])('8b. an Open-Meteo match with the country code %j has no country code', async (code) => {
+    const { svc } = serviceWith({
+      census: resolve(EMPTY.census),
+      nominatim: resolve(EMPTY.nominatim),
+      openmeteo: resolve({ results: [{ name: 'Kuching', latitude: 1.55, longitude: 110.36, country_code: code }] }),
+    });
+    const results = await svc.geocode(US_QUERY, 1);
+
+    expect(results[0].source).toBe('openmeteo');
+    expect(results[0].country_code).toBeUndefined();
+  });
+
   it('9. a spacer rejection is reported as fixed text, never the raw error', async () => {
     const { svc, providers } = serviceWith({
       census: reject(httpError(503)),
