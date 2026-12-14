@@ -59,6 +59,7 @@ import { UsdmService } from '../services/usdm.js';
 import { SnotelService } from '../services/snotel.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
+import { MetMalaysiaService } from '../services/metMalaysia.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
@@ -273,6 +274,9 @@ const spcService = new SpcService();
 // never to the summary, which does not forward granularity.
 const cpcService = new CpcService();
 const cpcOutlookService = new CpcOutlookService();
+// MET Malaysia district forecasts (data.gov.my, keyless, CC BY 4.0): passed to get_forecast
+// only (the MET Malaysia district forecast section), never to the summary. No coordinate is sent.
+const metMalaysiaService = new MetMalaysiaService();
 // NOAA CO-OPS tides and water levels, and NDBC buoy observations: passed to
 // get_marine_conditions only (its observed-water section), never to the summary.
 const coopsService = new CoopsService();
@@ -1146,7 +1150,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         switch (name) {
           case 'get_forecast':
             return await withAnalytics('get_forecast', async () =>
-              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true, cpcOutlookService)
+              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true, cpcOutlookService, { service: metMalaysiaService, nominatimService })
             );
 
           case 'get_current_conditions':

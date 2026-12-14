@@ -28,6 +28,7 @@ import { DISCUSSION_OFFICE_UNAVAILABLE_LINE, resolveForecastDiscussion } from '.
 import { resolveSpcOutlookLines } from './spcOutlookLine.js';
 import { resolveCpcOutlookSection } from './cpcOutlookSection.js';
 import { CPC_OUTLOOK_MIN_DAYS } from '../utils/cpcOutlook.js';
+import { buildMalaysiaForecastSection, type MalaysiaForecastDeps } from './malaysiaForecastSection.js';
 import {
   renderThermalStressByDay,
   resolveForecastThermalStress,
@@ -448,7 +449,10 @@ export async function handleGetForecast(
   periodPrecipitation?: boolean,
   // Fourteenth and trailing (G93): only the `get_forecast` dispatch passes it; the
   // summary passes nine positionals, so the CPC 6-10 / 8-14 day outlook never reaches it.
-  cpcOutlookService?: CpcOutlookService
+  cpcOutlookService?: CpcOutlookService,
+  // Fifteenth and trailing (G93): only the `get_forecast` dispatch passes it; the
+  // summary passes nine positionals, so the MET Malaysia district forecast never reaches it.
+  malaysiaForecast?: MalaysiaForecastDeps
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the seasonal guards and before any
   // request, the location lookup included.
@@ -663,6 +667,18 @@ export async function handleGetForecast(
     ? resolveSolarSection(openMeteoService, latitude, longitude, days)
     : undefined;
 
+  // The MET Malaysia district forecast: garnish, never rejects, so it is safe to leave in flight
+  // when the forecast fails. Daily only: it is a day table, and the other views answer other
+  // questions. Not on a forced `noaa`, which can only refuse a Malaysian point.
+  const malaysiaPromise =
+    malaysiaForecast &&
+    granularity === 'daily' &&
+    !compare_models &&
+    !ensemble_spread &&
+    requestedSource !== 'noaa'
+      ? buildMalaysiaForecastSection(malaysiaForecast, latitude, longitude, resolved.country_code, days, prefs)
+      : undefined;
+
   // Use NOAA for US locations or if explicitly requested
   let result: { content: Array<{ type: string; text: string }> };
   // True when MET Norway, handed the forecast at the handoff point, answered first.
@@ -876,8 +892,9 @@ export async function handleGetForecast(
 
   // Appended after the forecast body; the location line and banner below are
   // prepended, so their order is unchanged.
-  // The SPC lines first, directly under the forecast body, then the solar section, then the
-  // discussion.
+  // The SPC lines first, directly under the forecast body, then the CPC outlook, the MET
+  // Malaysia district forecast, the solar section and the discussion. No point has both US
+  // lines and the Malaysian section.
   if (spcPromise) {
     const spcLines = await spcPromise;
     if (spcLines && result.content.length > 0 && result.content[0]?.type === 'text') {
@@ -888,6 +905,12 @@ export async function handleGetForecast(
     const outlook = await cpcOutlookPromise;
     if (outlook && result.content.length > 0 && result.content[0]?.type === 'text') {
       result.content[0].text += outlook;
+    }
+  }
+  if (malaysiaPromise) {
+    const section = await malaysiaPromise;
+    if (section && result.content.length > 0 && result.content[0]?.type === 'text') {
+      result.content[0].text += `\n${section}\n`;
     }
   }
   if (solarPromise) {
