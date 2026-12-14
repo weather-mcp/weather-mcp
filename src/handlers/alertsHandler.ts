@@ -2116,8 +2116,8 @@ function notCoveredResult(
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;
-  output += `Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and `;
-  output += `the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts) and India (NDMA SACHET), matched at country level; and Japan (JMA), `;
+  output += `Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and `;
+  output += `the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts) and India (NDMA SACHET), matched at country level; and Japan (JMA), `;
   output += `matched to your point by warning area.\n`;
 
   if (reverseLookupFailed) {

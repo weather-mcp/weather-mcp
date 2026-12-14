@@ -232,7 +232,7 @@ async function callAlerts(
 }
 
 const POLYGON_GROUP =
-  '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD), the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon, and the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts) and India (NDMA SACHET), matched at country level; and Japan (JMA), matched to your point by warning area.';
+  '— via their national CAP feeds — Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN), Thailand (TMD) and Indonesia (BMKG), matched by alert polygon, and the Philippines (PAGASA), the Solomon Islands (Solomon Islands Meteorological Service), the Turks and Caicos Islands (TCI Emergency Alerts) and India (NDMA SACHET), matched at country level; and Japan (JMA), matched to your point by warning area.';
 
 const DESCRIPTION_CAP_CLAUSE =
   'the official national CAP feeds of India (NDMA SACHET), the Philippines (PAGASA), Indonesia (BMKG), Mexico (SMN-CONAGUA), Colombia (IDEAM), Saudi Arabia (NCM), New Zealand (MetService), Brazil (INMET), Argentina (SMN) and Thailand (TMD).';

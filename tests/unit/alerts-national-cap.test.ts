@@ -252,7 +252,7 @@ describe('national CAP routing', () => {
     expect(text).not.toContain('Google');
   });
 
-  it('attributes polygon matching to the Philippines and Indonesia but not to India', async () => {
+  it('attributes polygon matching to Indonesia but not to the Philippines or India', async () => {
     const { text } = await callAlerts(NEW_DELHI, {
       country: 'in',
       google: makeGoogleFake(false),
@@ -262,8 +262,10 @@ describe('national CAP routing', () => {
     // SACHET serves geometry from an endpoint that 403s server-side clients,
     // so Indian warnings are listed at country level with a note. Claiming
     // uniform point-level precision for all three feeds overstates the answer.
-    expect(text).toContain('the Philippines (PAGASA) and Indonesia (BMKG), matched by alert polygon');
-    expect(text).toContain('India (NDMA SACHET), matched at country level');
+    expect(text).toContain('Thailand (TMD) and Indonesia (BMKG), matched by alert polygon');
+    expect(text).toContain('the Philippines (PAGASA)');
+    expect(text.indexOf('the Philippines (PAGASA)')).toBeGreaterThan(text.indexOf('matched by alert polygon'));
+    expect(text).toContain('and India (NDMA SACHET), matched at country level');
     expect(text).not.toContain('matched by alert polygon — India (NDMA SACHET)');
   });
 });
