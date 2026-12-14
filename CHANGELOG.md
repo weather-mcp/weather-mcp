@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+This release corrects the upgrade advice that the server gives. Weather answers look the same as before.
+
 ### Fixed
 
 - **The upgrade advice now also fits the container image.** The tip in `check_service_status` and in the start-up log named only the `npx` command, which does not update a container image. Both now also give `docker pull ghcr.io/weather-mcp/weather-mcp:latest`. The upgrade link named a README section that does not exist, and now opens the right one.
