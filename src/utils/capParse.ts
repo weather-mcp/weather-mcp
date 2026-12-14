@@ -736,10 +736,19 @@ export function normalizeIndexEntries(
 }
 
 /**
+ * An escaped slash or backslash, also where its percent sign is escaped again (`%2f`, `%252f`).
+ * No `g` flag: it would keep a position between `.test` calls.
+ */
+const ESCAPED_PATH_SEPARATOR = /%(?:25)*(?:2f|5c)/i;
+
+/**
  * Pure SSRF guard for every feed-supplied URL (index links, CAP document
  * URLs, SACHET `Polygon URL` parameters alike): `https:` only, hostname
  * **exactly** in the feed's allowlist (no port, no userinfo — a `user@host`
  * form is rejected), path starting with one of the feed's allowed prefixes.
+ * The path is also refused if it still holds an escaped slash or backslash
+ * after normalisation: a host that decodes it could serve another folder than
+ * the one the prefix test read. The query is not tested.
  * Never throws.
  */
 export function isAllowedFeedUrl(
@@ -766,6 +775,9 @@ export function isAllowedFeedUrl(
     return false;
   }
   if (!feed.allowedHosts.includes(parsed.hostname)) {
+    return false;
+  }
+  if (ESCAPED_PATH_SEPARATOR.test(parsed.pathname)) {
     return false;
   }
   return feed.allowedPathPrefixes.some(prefix => parsed.pathname.startsWith(prefix));

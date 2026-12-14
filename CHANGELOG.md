@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.2] - 2026-12-14
+
+This release tightens the check on the links that an alert feed supplies. Alerts look the same as before.
+
+### Security
+
+- **The server now refuses a link in an alert feed that holds an escaped slash or backslash (`%2f` or `%5c`).** It fetches such a feed's links only from the publisher's own folder, and an escaped slash could name a file outside it. No feed was seen to send one, and there is no known harm. An alert behind a refused link is reported as one that could not be loaded, never as an all-clear. If only the link to a warning's area is refused, the warning is still listed, for the whole country. If it is the link to the current bulletin for a place in Japan, `get_alerts` returns an error, and `get_weather_summary` marks its alerts section as unavailable.
+
 ## [1.82.1] - 2026-12-14
 
 Weather alerts for the Philippines could give an all-clear to a town whose province was under a warning. This release corrects that.
@@ -4164,7 +4172,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.2...HEAD
+[1.82.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.1...v1.82.2
 [1.82.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.0...v1.82.1
 [1.82.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.1...v1.82.0
 [1.81.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.81.0...v1.81.1

@@ -615,6 +615,41 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         expect(text).not.toContain('✅');
       });
 
+      // Synthetic: neither feed was seen to send an escaped slash.
+      const escapedLink = `${BUCKET}/${feed.folder}/..%2f${feed.otherFolder}/doc-9.xml`;
+
+      it('shows the good warning beside a link with an escaped slash, which it counts and never requests', async () => {
+        // Two messages with two GUIDs: a second link under one GUID is dropped before the link check.
+        serve({
+          [indexUrl(feed)]: channel(
+            channelHead(feed),
+            item(feed, feed.active.id, docUrl(feed, 0)) + item(feed, target.id, escapedLink)
+          ),
+          [docUrl(feed, 0)]: docXml(feed, feed.active),
+          [escapedLink]: docXml(feed, target)
+        });
+        const text = await call(feed, feed.outside);
+
+        expect(requested()).toEqual([indexUrl(feed), docUrl(feed, 0)]);
+        expect(text).toContain(`**Headline:** ${feed.headline}`);
+        expect(text).not.toContain('Earlier message');
+        expect(text).toContain(notLoaded(feed));
+        expect(text).not.toContain('✅');
+      });
+
+      it('gives no all-clear when the only link has an escaped slash', async () => {
+        // The link would answer with an expired warning, so a fetch would read as quiet.
+        serve({
+          [indexUrl(feed)]: channel(channelHead(feed), item(feed, feed.active.id, escapedLink)),
+          [escapedLink]: docXml(feed, { ...feed.active, expires: feed.expired })
+        });
+        const text = await call(feed, feed.outside);
+
+        expect(requested()).toEqual([indexUrl(feed)]);
+        expect(text).toContain(notLoaded(feed));
+        expect(text).not.toContain('✅');
+      });
+
       describe.each<Detail>(['summary', 'standard', 'full'])('at detail %s', detail => {
         const loadedMarker =
           detail === 'summary'

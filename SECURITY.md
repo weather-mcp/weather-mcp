@@ -261,7 +261,11 @@ The server shows text from weather agencies and geocoders verbatim, contained so
 - **URLs taken from a feed body are allowlisted before they are fetched.** The
   national CAP feeds supply their own document and geometry URLs; each is
   checked against that feed's exact HTTPS host list and path prefixes, with
-  userinfo and explicit ports rejected, before any request is made. Redirects
+  userinfo and explicit ports rejected, before any request is made. A path that
+  holds an escaped slash or backslash (`%2f`, `%5c`) is refused too, also where
+  its percent sign is escaped again (`%252f`): a host that decodes it could
+  serve a file from another folder. The links in the Japanese (JMA) feed go
+  through the same check. Redirects
   are **not followed** (`maxRedirects: 0`), so a 3xx cannot walk a request off
   an allowlisted host, and response size is capped at the transport as well as
   after reading. A refused URL is counted, logged as a security event, and
