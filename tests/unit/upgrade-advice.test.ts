@@ -57,10 +57,10 @@ describe('upgrade advice and the README', () => {
   });
 
   it('gives the npx command on every `claude mcp add` line', () => {
-    const lines = README.split('\n').filter((line) => line.startsWith('claude mcp add weather -- '));
+    const lines = README.split('\n').filter((line) => /^\s*claude\s+mcp\s+add\s/.test(line));
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) {
-      expect(line.slice('claude mcp add weather -- '.length).trim()).toBe(NPX_LATEST_COMMAND);
+      expect(line.trim()).toBe(`claude mcp add weather -- ${NPX_LATEST_COMMAND}`);
     }
   });
 });
