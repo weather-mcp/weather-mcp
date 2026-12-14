@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+This release makes the marine report check that a NOAA tide or water-level answer is the one it asked for.
+
 ### Fixed
 
 - **`get_marine_conditions` now checks what a NOAA tide or water-level answer is for.** An answer of the wrong kind, or a water level for another station, is refused. The report then says that the part could not be retrieved, and the next call asks again. This is a precaution: no such answer has been seen.
