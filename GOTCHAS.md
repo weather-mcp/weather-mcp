@@ -7927,6 +7927,8 @@ not the test.
 
 **Why:** the floor is a lower bound written for growth. Adding a site never trips it, so no earlier plan met it. Removing one does. The recon and the cross-vendor plan review both enumerated callers of the deleted symbols, and neither looked for counters of the construct.
 
+**Extension (2026-12-15, row 329):** moving a scanned construct out of the scanned directory is the quiet form of the same trap. `tests/unit/shared-pull-wiring.test.ts` scans `src/services/` only, so the single-flight map that moved into `src/utils/garnishJsonReader.ts` is not seen by it, and the test stays green. Give the moved construct its own test (here `tests/unit/garnish-json-reader.test.ts`), and say in `CLAUDE.md` that the scan does not cover it. Evidence: `03016ee4`, `0f03734a`, `d895b594`.
+
 **Verify:** `git grep -n -B2 'toBeGreaterThanOrEqual(' -- tests/unit | grep -i -A2 'non-vacuity'` lists the floors. Delete one `axios.create` call in a scratch copy of a service and run `npx vitest run tests/unit/http-deadline-wiring.test.ts`: it fails `expected N-1 to be greater than or equal to N`.
 
 **Evidence:** 2026-11-23, dead-code-ungated-files. T1 (`608fddd`) removed the USGS client: `expected 28 to be greater than or equal to 29`, so the floor became 28. T5 (`1af3447`) removed Open-Meteo's `geocodingClient`, so the floor became 27. The plan's F12 ledger did not list either edit.
