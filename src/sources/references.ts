@@ -10,7 +10,7 @@ import { isInPegelDomain } from '../utils/pegelGauges.js';
 import { STATUS_NOT_CHECKED, STATUS_PROBED_HOSTS, STATUS_PROBED_SOURCES } from '../utils/serviceStatusCoverage.js';
 import { isInSingaporeBox } from '../utils/singaporeReadings.js';
 import { SOURCE_PRODUCT_IDS } from './schema.js';
-import type { AdapterId, AdapterReference, PredicateId, ProbeId, ProducerId, RegistryContext } from './schema.js';
+import type { AdapterFamily, AdapterId, AdapterReference, PredicateId, ProbeId, ProducerId, RegistryContext } from './schema.js';
 
 /**
  * What each ID in a definition points to. Importing a service class opens no connection, and
@@ -32,20 +32,22 @@ export const PRODUCERS: Readonly<Record<ProducerId, string>> = {
 function adapter<S extends object>(
   file: string,
   service: { readonly name: string; readonly prototype: S },
-  method: NoInfer<keyof S & string>
+  method: NoInfer<keyof S & string>,
+  family?: AdapterFamily
 ): AdapterReference {
-  return { file, service: service.name, method, methodExists: typeof service.prototype[method] === 'function' };
+  const reference = { file, service: service.name, method, methodExists: typeof service.prototype[method] === 'function' };
+  return family === undefined ? reference : { ...reference, family };
 }
 
 export const ADAPTERS: Readonly<Record<AdapterId, AdapterReference>> = {
-  'eccc-swob': adapter('ecccSwob.ts', EcccSwobService, 'getReadingsNear'),
+  'eccc-swob': adapter('ecccSwob.ts', EcccSwobService, 'getReadingsNear', 'garnish-json'),
   'nea-wbgt': adapter('neaSingapore.ts', NeaSingaporeService, 'getWbgt'),
   'nea-rainfall': adapter('neaSingapore.ts', NeaSingaporeService, 'getRainfall'),
   'nea-temperature': adapter('neaSingapore.ts', NeaSingaporeService, 'getTemperature'),
   'nea-humidity': adapter('neaSingapore.ts', NeaSingaporeService, 'getHumidity'),
-  pegelonline: adapter('pegelonline.ts', PegelonlineService, 'getStationsNear'),
+  pegelonline: adapter('pegelonline.ts', PegelonlineService, 'getStationsNear', 'garnish-json'),
   'open-meteo-forecast': adapter('openmeteo.ts', OpenMeteoService, 'getForecast'),
-  'national-cap': adapter('nationalCap.ts', NationalCapService, 'getWarnings'),
+  'national-cap': adapter('nationalCap.ts', NationalCapService, 'getWarnings', 'national-cap'),
 };
 
 /** Request filters. Each box holds places outside the country, so none may back a coverage claim. */

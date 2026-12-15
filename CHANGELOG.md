@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Two keyless garnish sources now read through one shared reader, for contributors.** ECCC station readings and PEGELONLINE river gauges use `src/utils/garnishJsonReader.ts` for the request, the failure text, the log line and the cache. The source definitions now name the adapter family of each product, `garnish-json` or `national-cap`, and `npm run sources:coverage` lists them. `CONTRIBUTING.md` says which new sources of each family need only configuration and which need a design. No weather answer changes.
+
 ## [1.82.7] - 2026-12-14
 
 This release closes a way that `get_alerts` could give a false all-clear. If a national warning list put its warnings under an element name the server did not expect, the server read the list as empty and showed "no active alerts". Now it counts each such element as an alert it could not load, and the answer says so. It also adds tools for contributors that check the weather sources; these change no weather answer.

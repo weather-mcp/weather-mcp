@@ -51,6 +51,10 @@ export const ADAPTER_IDS = [
 ] as const;
 export type AdapterId = (typeof ADAPTER_IDS)[number];
 
+/** How a product's reader is built. A label for review and for rows 330 and 332; nothing at runtime reads it. */
+export const ADAPTER_FAMILIES = ['garnish-json', 'national-cap'] as const;
+export type AdapterFamily = (typeof ADAPTER_FAMILIES)[number];
+
 /** The one adapter that serves many feeds, so its products must say which. */
 export const FEED_ADAPTER_ID: AdapterId = 'national-cap';
 
@@ -203,6 +207,8 @@ export interface AdapterReference {
   readonly method: string;
   /** Resolved by whoever builds the context, so the validator imports no service. */
   readonly methodExists: boolean;
+  /** Absent when the adapter belongs to no family. */
+  readonly family?: AdapterFamily;
 }
 
 /** Everything a definition may refer to. Table values that the validator ignores are `unknown`. */

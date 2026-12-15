@@ -16,6 +16,7 @@ export interface CoverageReportShape {
   undefinedFiles: readonly string[];
   noRequestFiles: readonly string[];
   undefinedFeeds: readonly string[];
+  families?: readonly { family: string; products: readonly string[] }[];
 }
 
 export interface ValidateSummary {

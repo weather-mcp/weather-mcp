@@ -32,6 +32,13 @@ export interface CoverageReport {
   readonly noRequestFiles: readonly string[];
   /** National warning feed codes that no product names. */
   readonly undefinedFeeds: readonly string[];
+  /** Approved products by the family of their adapter. A family with no product is left out. */
+  readonly families: readonly FamilyRow[];
+}
+
+export interface FamilyRow {
+  readonly family: string;
+  readonly products: readonly string[];
 }
 
 // Code-unit order, not localeCompare: the same bytes on every machine.
@@ -47,6 +54,11 @@ function approved(registry: SourceRegistry): SourceProduct[] {
 function serviceFile(context: RegistryContext, product: SourceProduct): string | undefined {
   const { adapter } = product.channel;
   return Object.prototype.hasOwnProperty.call(context.adapters, adapter) ? context.adapters[adapter].file : undefined;
+}
+
+function familyOf(context: RegistryContext, product: SourceProduct): string | undefined {
+  const { adapter } = product.channel;
+  return Object.prototype.hasOwnProperty.call(context.adapters, adapter) ? context.adapters[adapter].family : undefined;
 }
 
 /** `products` arrive sorted by ID, so every list does too. Keys are added in code-unit order. */
@@ -109,6 +121,17 @@ export function coverageReport(registry: SourceRegistry, context: RegistryContex
   // Any record counts as a definition, held ones included.
   const usedFeeds = new Set(registry.products.flatMap(product => (product.channel.feedCode === undefined ? [] : [product.channel.feedCode])));
 
+  const familyCells = new Map<string, string[]>();
+  for (const product of approved(registry)) {
+    const family = familyOf(context, product);
+    if (family !== undefined) {
+      familyCells.set(family, [...(familyCells.get(family) ?? []), product.id]);
+    }
+  }
+  const families = [...familyCells]
+    .sort(([a], [b]) => byCodeUnit(a, b))
+    .map(([family, ids]) => ({ family, products: ids }));
+
   return {
     schemaVersion: SOURCE_SCHEMA_VERSION,
     rows,
@@ -116,5 +139,6 @@ export function coverageReport(registry: SourceRegistry, context: RegistryContex
     undefinedFiles: filesIn('none'),
     noRequestFiles: filesIn('no-upstream'),
     undefinedFeeds: sortedUnique(Object.keys(context.feeds).filter(code => !usedFeeds.has(code))),
+    families,
   };
 }
