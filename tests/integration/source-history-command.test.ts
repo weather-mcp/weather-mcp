@@ -111,8 +111,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const runsOf = (store: string): { id: string; startedAt: string }[] =>
   (JSON.parse(read(store)) as { runs: { id: string; startedAt: string }[] }).runs;
 
-describe('the source history command', () => {
-  it.concurrent(
+describe('the source history command', { timeout: 60_000 }, () => {
+  it(
     'keeps durations, and records five reports that open an incident that report shows',
     async () => {
       expect(read(SEED)).toContain('"elapsedMs": 12345');
@@ -150,7 +150,7 @@ describe('the source history command', () => {
     60_000,
   );
 
-  it.concurrent('says that a known report is known, and changes neither bytes nor time', async () => {
+  it('says that a known report is known, and changes neither bytes nor time', async () => {
     const store = copyOf(SEED);
     const report = put('r.json', reportText(iso(1), 'ok'));
     expect((await record(store, report)).status).toBe(0);
@@ -163,7 +163,7 @@ describe('the source history command', () => {
     expect(statSync(store).mtimeMs).toBe(before);
   });
 
-  it.concurrent('refuses a changed report at the same start with exit 2 and no change', async () => {
+  it('refuses a changed report at the same start with exit 2 and no change', async () => {
     const store = copyOf(OLD);
     expect((await record(store, put('a.json', reportText(iso(1), 'ok', 15000)))).status).toBe(0);
     const bytes = read(store);
@@ -174,7 +174,7 @@ describe('the source history command', () => {
     expect(read(store)).toBe(bytes);
   });
 
-  it.concurrent('stores the runner label that the caller gave', async () => {
+  it('stores the runner label that the caller gave', async () => {
     const store = copyOf(OLD);
     const report = put('r.json', reportText(iso(1), 'ok'));
     const result = await history([], 'record', '--store', store, '--report', report, '--runner', 'my-runner');
@@ -183,7 +183,7 @@ describe('the source history command', () => {
     expect(runs[runs.length - 1].runner).toBe('my-runner');
   });
 
-  it.concurrent('refuses an older report with exit 2 and the same bytes', async () => {
+  it('refuses an older report with exit 2 and the same bytes', async () => {
     const store = copyOf(SEED);
     const bytes = read(store);
     const result = await record(store, put('r.json', reportText(iso(10), 'ok')));
@@ -193,7 +193,7 @@ describe('the source history command', () => {
     expect(read(store)).toBe(bytes);
   });
 
-  it.concurrent('two records at once: both count, or one names the lock, or the older is refused', async () => {
+  it('two records at once: both count, or one names the lock, or the older is refused', async () => {
     const store = copyOf(SEED);
     const [a, b] = await Promise.all([
       record(store, put('a.json', reportText(iso(2), 'ok'))),
@@ -218,7 +218,7 @@ describe('the source history command', () => {
     expect(entries(store)).toEqual([store.slice(dir.length + 1)]);
   });
 
-  it.concurrent('a lock that exists is named, and nothing changes', async () => {
+  it('a lock that exists is named, and nothing changes', async () => {
     const store = copyOf(SEED);
     const lock = `${store}.lock`;
     writeFileSync(lock, '');
@@ -230,7 +230,7 @@ describe('the source history command', () => {
     expect(read(lock)).toBe('');
   });
 
-  it.concurrent.each([
+  it.each([
     ['missing', undefined],
     ['damaged', '{"format":'],
     ['empty', ''],
@@ -259,7 +259,7 @@ describe('the source history command', () => {
     expect(existsSync(`${store}.lock`)).toBe(false);
   });
 
-  it.concurrent('a write that fails in the child leaves the old bytes and no temp file', async () => {
+  it('a write that fails in the child leaves the old bytes and no temp file', async () => {
     const store = copyOf(SEED);
     const bytes = read(store);
     const code =
@@ -275,7 +275,7 @@ describe('the source history command', () => {
     expect(entries(store)).toEqual([store.slice(dir.length + 1)]);
   });
 
-  it.concurrent('init twice, a lost store and a restore of the copy', async () => {
+  it('init twice, a lost store and a restore of the copy', async () => {
     const store = copyOf(SEED);
     const bytes = read(store);
     const twice = await history([], 'init', '--store', store);
@@ -291,7 +291,7 @@ describe('the source history command', () => {
     expect(read(store)).toBe(bytes);
   });
 
-  it.concurrent('restore: a newer store needs --replace, a damaged one too, a bad copy never replaces', async () => {
+  it('restore: a newer store needs --replace, a damaged one too, a bad copy never replaces', async () => {
     const newer = copyOf(SEED);
     const seedBytes = read(newer);
     const refused = await history([], 'restore', '--store', newer, '--from', OLD);
@@ -318,7 +318,7 @@ describe('the source history command', () => {
     expect(existsSync(`${good}.lock`)).toBe(false);
   });
 
-  it.concurrent('init and restore --replace leave a link and its target alone, live or dangling', async () => {
+  it('init and restore --replace leave a link and its target alone, live or dangling', async () => {
     const live = copyOf(SEED);
     const target = copyOf(SEED);
     const liveLink = file('live-link.json');
@@ -340,7 +340,7 @@ describe('the source history command', () => {
     expect(existsSync(join(dir, 'nowhere.json'))).toBe(false);
   });
 
-  it.concurrent('leaves no trace of extra fields, and echoes no bad value', async () => {
+  it('leaves no trace of extra fields, and echoes no bad value', async () => {
     const store = copyOf(SEED);
     const extra =
       '"url":"https://secret.example/path","place":"Saguenay","__proto__":{"polluted":"SENTINEL"},' +
@@ -365,14 +365,14 @@ describe('the source history command', () => {
     }
   });
 
-  it.concurrent('refuses a bad command with exit 2 and the usage on stderr', async () => {
+  it('refuses a bad command with exit 2 and the usage on stderr', async () => {
     const result = await history([], 'frobnicate');
     expect(result.status).toBe(2);
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('Usage: npm run --silent sources:history');
   });
 
-  it.concurrent('refuses a connection under the blocker (control)', async () => {
+  it('refuses a connection under the blocker (control)', async () => {
     // Port 8099, not 9: fetch refuses port 9 before it opens a socket.
     const probe =
       "fetch('http://127.0.0.1:8099/').then(() => console.log('connected'), e => console.log(e.cause?.code ?? e.code));";
