@@ -181,6 +181,14 @@ npm run sources:coverage
 
 For JSON, use `npm run --silent sources:coverage -- --format json`.
 
+`npm run --silent sources:routes` lists, offline, which approved products a fixed set of points
+would select, with and without a known country. It makes no request. The server does not use the
+result, and the report does not say that a source covers a point.
+
+`coverage.area` and `coverage.predicate` of the ECCC SWOB and NEA products are checked against
+their sections by `tests/unit/source-routing-parity.test.ts`. A new supplement with its own section
+adds its rows there. Nothing enforces the new rows.
+
 To start a definition, run `sources:add` with a JSON file that describes the candidate. It needs no
 network. It previews by default: it prints the file names and what needs review, and writes nothing.
 Add `--write` to write the review files to `.claude/scratch/source-candidates/<productId>/`, or give

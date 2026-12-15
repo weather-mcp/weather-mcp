@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`npm run sources:routes` shows which weather products a point would select (for contributors).** It lists, offline, what a route selector (`src/sources/routing.ts`) decides at 13 fixed points, with and without a known country, and how long the selector takes on 1,000 synthetic products. `tests/unit/source-routing-parity.test.ts` checks the area and filter of the ECCC SWOB and NEA products against their sections. The server does not use the selector. No weather answer changes.
 - **`npm run sources:add` starts the definition of a new weather source, for contributors.** Give it a JSON file about one candidate. It previews the review files by default, and `--write` puts them in `.claude/scratch/source-candidates/`. A rerun does not replace a file you edited by hand. It refuses a host that is not in the reviewed list, and it never activates a source or changes anything under `src/`. No weather answer changes.
 
 ### Changed
