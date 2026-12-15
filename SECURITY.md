@@ -2,87 +2,12 @@
 
 ## Supported Versions
 
-We release patches for security vulnerabilities for the following versions:
+Security fixes ship in a new release. Only the latest release is supported, and fixes are not backported.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.82.x   | :white_check_mark: |
-| 1.81.x   | :white_check_mark: |
-| 1.80.x   | :white_check_mark: |
-| 1.79.x   | :white_check_mark: |
-| 1.78.x   | :white_check_mark: |
-| 1.77.x   | :white_check_mark: |
-| 1.76.x   | :white_check_mark: |
-| 1.75.x   | :white_check_mark: |
-| 1.74.x   | :white_check_mark: |
-| 1.73.x   | :white_check_mark: |
-| 1.72.x   | :white_check_mark: |
-| 1.71.x   | :white_check_mark: |
-| 1.70.x   | :white_check_mark: |
-| 1.69.x   | :white_check_mark: |
-| 1.68.x   | :white_check_mark: |
-| 1.67.x   | :white_check_mark: |
-| 1.66.x   | :white_check_mark: |
-| 1.65.x   | :white_check_mark: |
-| 1.64.x   | :white_check_mark: |
-| 1.63.x   | :white_check_mark: |
-| 1.62.x   | :white_check_mark: |
-| 1.61.x   | :white_check_mark: |
-| 1.60.x   | :white_check_mark: |
-| 1.59.x   | :white_check_mark: |
-| 1.58.x   | :white_check_mark: |
-| 1.57.x   | :white_check_mark: |
-| 1.56.x   | :white_check_mark: |
-| 1.55.x   | :white_check_mark: |
-| 1.54.x   | :white_check_mark: |
-| 1.53.x   | :white_check_mark: |
-| 1.52.x   | :white_check_mark: |
-| 1.51.x   | :white_check_mark: |
-| 1.50.x   | :white_check_mark: |
-| 1.49.x   | :white_check_mark: |
-| 1.48.x   | :white_check_mark: |
-| 1.47.x   | :white_check_mark: |
-| 1.46.x   | :white_check_mark: |
-| 1.45.x   | :white_check_mark: |
-| 1.44.x   | :white_check_mark: |
-| 1.43.x   | :white_check_mark: |
-| 1.42.x   | :white_check_mark: |
-| 1.41.x   | :white_check_mark: |
-| 1.40.x   | :white_check_mark: |
-| 1.39.x   | :white_check_mark: |
-| 1.38.x   | :white_check_mark: |
-| 1.37.x   | :white_check_mark: |
-| 1.36.x   | :white_check_mark: |
-| 1.35.x   | :white_check_mark: |
-| 1.34.x   | :white_check_mark: |
-| 1.33.x   | :white_check_mark: |
-| 1.32.x   | :white_check_mark: |
-| 1.31.x   | :white_check_mark: |
-| 1.30.x   | :white_check_mark: |
-| 1.29.x   | :white_check_mark: |
-| 1.28.x   | :white_check_mark: |
-| 1.27.x   | :white_check_mark: |
-| 1.26.x   | :white_check_mark: |
-| 1.25.x   | :white_check_mark: |
-| 1.24.x   | :white_check_mark: |
-| 1.23.x   | :white_check_mark: |
-| 1.22.x   | :white_check_mark: |
-| 1.21.x   | :white_check_mark: |
-| 1.20.x   | :white_check_mark: |
-| 1.19.x   | :white_check_mark: |
-| 1.18.x   | :white_check_mark: |
-| 1.14.x   | :white_check_mark: |
-| 1.13.x   | :white_check_mark: |
-| 1.8.x   | :white_check_mark: |
-| 1.7.x   | :white_check_mark: |
-| 1.6.x   | :white_check_mark: |
-| 1.5.x   | :white_check_mark: |
-| 1.4.x   | :white_check_mark: |
-| 1.3.x   | :white_check_mark: |
-| 1.2.x   | :white_check_mark: |
-| 1.1.x   | :white_check_mark: |
-| 1.0.x   | :white_check_mark: |
-| < 1.0   | :x:                |
+| Version | Supported |
+| ------- | --------- |
+| Latest release | :white_check_mark: |
+| Any older release | :x: Please upgrade |
 
 ## Reporting a Vulnerability
 
@@ -92,11 +17,9 @@ We take the security of the Weather MCP Server seriously. If you believe you hav
 
 **Please do NOT report security vulnerabilities through public GitHub issues.**
 
-Instead, please report them via one of the following methods:
+Instead, use GitHub's private reporting form: [report a vulnerability](https://github.com/weather-mcp/weather-mcp/security/advisories/new). Only the maintainers can see it.
 
-1. **GitHub Security Advisory** (Preferred): Use the [GitHub Security Advisory](https://github.com/weather-mcp/weather-mcp/security/advisories/new) feature
-2. **Email**: Send an email to the project maintainer via GitHub profile contact information
-3. **GitHub Issues**: For non-critical security concerns, you may open a regular issue with the `security` label
+For a hardening idea that is not a vulnerability, a regular issue is fine.
 
 ### What to Include
 
@@ -393,8 +316,8 @@ The following are **out of scope** for security reports:
 ## Additional Resources
 
 - [OWASP Top 10](https://owasp.org/www-project-top-ten/)
-- [Node.js Security Best Practices](https://nodejs.org/en/docs/guides/security/)
-- [npm Security Best Practices](https://docs.npmjs.com/security-best-practices)
+- [Node.js Security Best Practices](https://nodejs.org/learn/getting-started/security-best-practices)
+- [npm Threats and Mitigations](https://docs.npmjs.com/threats-and-mitigations/)
 - [GitHub Security Features](https://docs.github.com/en/code-security)
 
 ## Questions?
@@ -403,4 +326,4 @@ If you have questions about this security policy, please open a GitHub issue wit
 
 ---
 
-**Last Updated**: September 30, 2026
+**Last Updated**: December 15, 2026

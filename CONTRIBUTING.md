@@ -4,7 +4,7 @@ Thank you for your interest in contributing to Weather MCP Server! This document
 
 ## Code of Conduct
 
-This project aims to foster an open and welcoming environment. Please be respectful and constructive in all interactions.
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md). By taking part, you agree to keep to it.
 
 ## How to Contribute
 

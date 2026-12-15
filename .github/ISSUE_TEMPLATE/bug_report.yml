@@ -1,0 +1,64 @@
+name: Bug report
+description: A tool failed, or its answer was wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This tracker covers `@dangahagan/weather-mcp` only. For a copy from another npm scope, please report to its publisher.
+        Issues are public. Leave out API keys, and use a nearby town instead of your home address.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The server's version, not "latest".
+      placeholder: "1.82.8"
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      placeholder: Claude Desktop, Claude Code, Cursor, VS Code…
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - npx or npm
+        - Claude Desktop file (.mcpb)
+        - Docker or Podman
+        - From source
+        - Remote (weather-mcp-http)
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+      placeholder: get_forecast
+  - type: input
+    id: location
+    attributes:
+      label: Location
+      description: Many data sources depend on the country. A town is enough.
+      placeholder: Bend, Oregon
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or log
+      description: The tool's answer or the server's error output, if you have it.
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: Operating system and Node.js version
+      placeholder: macOS 26, Node.js 24

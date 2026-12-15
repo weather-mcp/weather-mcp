@@ -196,6 +196,24 @@ else
   ERRORS=$((ERRORS+1))
 fi
 
+# The GitHub About text lives in the repository settings, so no file check sees
+# it: it said 17 tools while the server had 21. A warning, never an error: the
+# count legitimately differs between adding a tool and releasing it, and an
+# offline run or one without `gh` must still pass.
+echo ""
+echo "🐙 Checking the GitHub About text..."
+ABOUT_REPO="weather-mcp/weather-mcp"
+ABOUT_TEXT=$(timeout 10 gh api "repos/${ABOUT_REPO}" --jq '.description // ""' 2>/dev/null) || ABOUT_TEXT=""
+ABOUT_COUNT=$(sed -nE 's/.*[^0-9]([0-9]+) weather tools.*/\1/p' <<< " $ABOUT_TEXT")
+if [ -z "$ABOUT_TEXT" ]; then
+  echo "⚠️  ${YELLOW}GitHub About text not checked${NC} — gh is missing, offline or not logged in"
+elif [ "$ABOUT_COUNT" = "$TOOL_COUNT" ]; then
+  echo "✅ GitHub About text: ${GREEN}${ABOUT_COUNT} weather tools${NC}"
+else
+  echo "⚠️  GitHub About text says ${YELLOW}${ABOUT_COUNT:-no} weather tools${NC}, expected ${TOOL_COUNT}"
+  echo "   After the release: gh repo edit ${ABOUT_REPO} --description \"…${TOOL_COUNT} weather tools…\""
+fi
+
 # Check for broken internal links
 echo ""
 echo "🔗 Checking for broken documentation links in README.md..."

@@ -56,7 +56,7 @@ Before you begin:
 - [ ] **Update README.md** → Update test counts, feature descriptions, remove outdated version references
 - [ ] **Update CLAUDE.md** → Update version, test count, last updated date; add new `src/` files to the map in `docs/ARCHITECTURE.md`
 - [ ] **Update docs/README.md** → Update version and test count
-- [ ] **Update SECURITY.md** → Update supported versions table
+- [ ] **Check the GitHub About text** → `./scripts/check-doc-versions.sh` warns when its tool count is wrong; fix it after the release with `gh repo edit`
 - [ ] **Create TEST_COVERAGE_REPORT** → (if minor/major release) Document new test coverage
 - [ ] **Update CODE_REVIEW.md** → (if major release or significant changes) Reflect current code quality
 - [ ] **Update SECURITY_AUDIT.md** → (if major release or security changes) Reflect current security posture
@@ -340,10 +340,9 @@ Please:
 2. Update README.md test counts and remove outdated version references
 3. Update CLAUDE.md version, test count, and last updated date
 4. Update docs/README.md version and test count
-5. Update SECURITY.md supported versions table
-6. Add a row to the map in docs/ARCHITECTURE.md for each new file under src/
-7. Run ./scripts/check-doc-versions.sh and fix any errors
-8. Provide a summary of all changes made
+5. Add a row to the map in docs/ARCHITECTURE.md for each new file under src/
+6. Run ./scripts/check-doc-versions.sh and fix any errors
+7. Provide a summary of all changes made
 
 After completing, I'll review and commit the changes.
 ```
@@ -391,10 +390,8 @@ This will identify all version mismatches and issues.
    - See DOCUMENTATION_MAINTENANCE.md Step 5 for details
 
 5. **SECURITY.md** (2 minutes)
-   - Update "Supported Versions" table (lines 9-14)
-   - Add new version row with ✅
-   - Mark old versions appropriately
-   - See DOCUMENTATION_MAINTENANCE.md Step 6 for details
+   - No version table to update: it names the latest release only
+   - Update the text if a release changes what leaves the machine
 
 **Step 3: Update Quality Documentation (if needed)**
 
@@ -446,7 +443,6 @@ git commit -m "docs: update documentation for vX.Y.Z release
 - Update version numbers across all documentation
 - Update test counts (XXX tests)
 - Update CHANGELOG with vX.Y.Z release notes
-- Update SECURITY.md supported versions
 - Update CODE_REVIEW.md and SECURITY_AUDIT.md (if applicable)
 
 See .devdocs/reference/DOCUMENTATION_MAINTENANCE.md for full checklist."
