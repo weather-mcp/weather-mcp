@@ -15,6 +15,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmdirSync,
   rmSync,
@@ -278,6 +279,34 @@ describe('a refused target makes nothing', () => {
     expect(readdirSync(alias)).toEqual(['child']);
   });
 
+  it('out as <link>/.. typed by the caller, where the link points into src (QA E16c)', () => {
+    mkdirSync(join(root, 'src', 'sources'));
+    const lnk = join(elsewhere, 'lnk');
+    mkdirSync(lnk);
+    symlinkSync(join(root, 'src', 'sources'), join(lnk, 'link2'));
+    // As typed: the kernel reads link2 first, so this is src, not lnk.
+    const typed = `${join(lnk, 'link2')}${sep}..`;
+    expectRefused({ out: typed });
+    expectRefused({ out: `${typed}${sep}below` });
+    expect(readdirSync(join(root, 'src'))).toEqual(['sources']);
+    expect(readdirSync(join(root, 'src', 'sources'))).toEqual([]);
+    expect(readdirSync(lnk)).toEqual(['link2']);
+  });
+
+  it('a . or .. part after the last folder that exists', () => {
+    const before = snapshot(elsewhere);
+    for (const typed of [
+      `${elsewhere}${sep}missing${sep}..${sep}x`,
+      `${elsewhere}${sep}missing${sep}.${sep}x`,
+      `${elsewhere}${sep}missing${sep}..`,
+    ]) {
+      expectKind(() => checkTarget(input({ out: typed })), 'bad-path');
+      expectKind(() => writeCandidate(input({ out: typed })), 'bad-path');
+    }
+    expect(snapshot(elsewhere)).toEqual(before);
+    expect(vi.mocked(openSync).mock.calls.some(call => call[1] === 'wx')).toBe(false);
+  });
+
   it.each(['src', 'tests', 'scripts', 'dist'])('out as the root with the product ID %s', id => {
     expectRefused({ out: root, productId: id });
   });
@@ -311,6 +340,46 @@ describe('a refused target makes nothing', () => {
   it('checkTarget writes nothing, also for an allowed target', () => {
     expect(checkTarget(input())).toBe(dir);
     expect(existsSync(out)).toBe(false);
+  });
+});
+
+describe('the folder checked, returned and written is the one the kernel resolves (QA Observation 1)', () => {
+  it('out through a link whose text ends in .., beside the root: the set lands where checkTarget says', () => {
+    // nested -> alias/.., alias -> <root>/src: the kernel reads nested as <root>.
+    const scratch = join(elsewhere, 'scratch');
+    mkdirSync(scratch);
+    symlinkSync(join(root, 'src'), join(scratch, 'alias'));
+    symlinkSync(`alias${sep}..`, join(scratch, 'nested'));
+    const typed = join(scratch, 'nested');
+    const landing = join(realpathSync.native(root), ID);
+
+    const target = checkTarget(input({ out: typed }));
+    expect(target).toBe(landing);
+    const result = writeCandidate(input({ out: typed }));
+    expect(result.outcome).toBe('written');
+    expect(result.candidateDir).toBe(landing);
+    for (const [name, text] of NEW) expect(readFileSync(join(landing, name), 'utf8')).toBe(text);
+    // Nothing else: the scratch folder holds its two links, src is empty.
+    expect(readdirSync(scratch).sort()).toEqual(['alias', 'nested']);
+    expect(readdirSync(join(root, 'src'))).toEqual([]);
+  });
+
+  it('a relative out is joined to the working folder as text, then resolved by the kernel', () => {
+    const lnk = join(elsewhere, 'lnk');
+    const deep = join(elsewhere, 'far', 'deep');
+    mkdirSync(lnk);
+    mkdirSync(deep, { recursive: true });
+    symlinkSync(deep, join(lnk, 'link2'));
+    const spy = vi.spyOn(process, 'cwd').mockReturnValue(lnk);
+    try {
+      const landing = join(realpathSync.native(join(elsewhere, 'far')), 'cands', ID);
+      expect(checkTarget(input({ out: `link2${sep}..${sep}cands` }))).toBe(landing);
+      expect(writeCandidate(input({ out: `link2${sep}..${sep}cands` })).candidateDir).toBe(landing);
+      expect(readdirSync(landing).sort()).toEqual([...CANDIDATE_FILE_NAMES, SCAFFOLD_MANIFEST_NAME].sort());
+      expect(readdirSync(lnk)).toEqual(['link2']);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

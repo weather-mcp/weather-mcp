@@ -16,7 +16,7 @@ import {
   writeSync,
 } from 'fs';
 import { createHash, randomBytes } from 'crypto';
-import { basename, dirname, join, resolve, sep } from 'path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'path';
 import { CANDIDATE_ID_MAX_CHARS, CANDIDATE_ID_PATTERN } from './input.js';
 
 /**
@@ -49,6 +49,7 @@ export const PROTECTED_FOLDERS = ['src', 'tests', 'scripts', '.devdocs', 'dist']
 export const SCAFFOLD_ERROR_KINDS = [
   'bad-id',
   'bad-name',
+  'bad-path',
   'protected',
   'dangling-link',
   'unreadable',
@@ -75,7 +76,7 @@ export type WriteOutcome = 'written' | 'replaced' | 'unchanged';
 
 export interface WriteResult {
   readonly outcome: WriteOutcome;
-  /** The candidate folder, resolved. */
+  /** The candidate folder, canonical (`canonicalOut`). */
   readonly candidateDir: string;
   /**
    * The folder that still holds the old set when it could not be removed after a good
@@ -139,6 +140,10 @@ function checkId(productId: unknown): string {
 /**
  * The real path of `path`, which need not exist: the real path of the nearest entry that `lstat`
  * finds, plus the rest. A dangling link on the way is refused, not read as absent (G101).
+ *
+ * `path` is walked as given, part by part, never normalised first: the kernel resolves a link
+ * before the `..` after it, and text normalisation does not. A `.` or `..` in the part that does
+ * not exist yet is refused, because `join` would normalise it as text.
  */
 function realPathOf(path: string, shown: string): string {
   const rest: string[] = [];
@@ -158,6 +163,12 @@ function realPathOf(path: string, shown: string): string {
     }
     rest.unshift(basename(at));
     at = parent;
+  }
+  if (rest.some(part => part === '.' || part === '..')) {
+    throw new ScaffoldError(
+      'bad-path',
+      `The path ${shown} has a . or .. part after the last folder that exists. Nothing was written.`
+    );
   }
   let real: string;
   try {
@@ -191,22 +202,28 @@ function isInside(path: string, folder: string): boolean {
 }
 
 /**
- * Checks where a candidate would go, and writes nothing. Returns the candidate folder, resolved.
- * Refuses an ID that is not the candidate ID shape, a path through a dangling link, and an `out`
- * or candidate folder that is, or is inside, a protected folder of `root`.
+ * `out` as the kernel finds it: absolute (a relative `out` is put after the working folder as
+ * text, not normalised), then the real path of its longest existing part plus the rest. This one
+ * path is checked, printed and written to, so they cannot differ.
+ */
+export function canonicalOut(out: string): string {
+  const absolute = isAbsolute(out) ? out : `${process.cwd()}${sep}${out}`;
+  return realPathOf(absolute, out);
+}
+
+/**
+ * Checks where a candidate would go, and writes nothing. Returns the candidate folder, canonical
+ * (`canonicalOut`). Refuses an ID that is not the candidate ID shape, a path through a dangling
+ * link, a `.` or `..` part that does not exist yet, and an `out` or candidate folder that is, or
+ * is inside, a protected folder of `root`.
  */
 export function checkTarget({ root, out, productId }: TargetInput): string {
   const id = checkId(productId);
   const rootResolved = resolve(root);
-  const outResolved = resolve(out);
-  const candidateResolved = join(outResolved, id);
+  const outCanonical = canonicalOut(out);
+  const candidate = join(outCanonical, id);
 
-  const paths = [
-    outResolved,
-    realPathOf(outResolved, out),
-    candidateResolved,
-    realPathOf(candidateResolved, candidateResolved),
-  ];
+  const paths = [outCanonical, candidate, realPathOf(candidate, candidate)];
   const rootReal = realOrNone(rootResolved);
   for (const name of PROTECTED_FOLDERS) {
     const folders = [join(rootResolved, name)];
@@ -222,7 +239,7 @@ export function checkTarget({ root, out, productId }: TargetInput): string {
       }
     }
   }
-  return candidateResolved;
+  return candidate;
 }
 
 // ---------------------------------------------------------------------------------------------

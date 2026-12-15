@@ -1,8 +1,19 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  appendFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -149,6 +160,45 @@ describe('sources:add', () => {
       expect(result.stdout.endsWith('Preview only. Nothing was written. Add --write to write these files.\n')).toBe(true);
     });
 
+    // QA Observation 1: the `Target:` line once named a folder other than the one written to.
+    const targetOf = (stdout: string): string => {
+      const line = stdout.split('\n').find(l => l.startsWith('Target: '));
+      expect(line).toBeDefined();
+      return (line ?? '').slice('Target: '.length);
+    };
+
+    it('--out through a link whose text ends in ..: the files land at the printed Target', () => {
+      // nested -> alias/.., alias -> <land>/inner, so the kernel reads nested as <land>.
+      const land = join(work, 'obs1-land');
+      const scratch = join(work, 'obs1-scratch');
+      mkdirSync(join(land, 'inner'), { recursive: true });
+      mkdirSync(scratch);
+      symlinkSync(join(land, 'inner'), join(scratch, 'alias'));
+      symlinkSync(`alias${sep}..`, join(scratch, 'nested'));
+      const result = add([inputFile('obs1.json', GARNISH), '--out', join(scratch, 'nested'), '--write']);
+      expect(result.status).toBe(0);
+      const target = targetOf(result.stdout);
+      expect(target).toBe(join(realpathSync.native(land), 'swob-pilot'));
+      expect(readdirSync(target)).toContain('.scaffold-manifest');
+      expect(readdirSync(land).sort()).toEqual(['inner', 'swob-pilot']);
+      expect(readdirSync(join(land, 'inner'))).toEqual([]);
+      expect(readdirSync(scratch).sort()).toEqual(['alias', 'nested']);
+    });
+
+    it('a relative --out of <link>/..: resolved by the kernel, not as text, from the current folder', () => {
+      const typedIn = join(work, 'obs1-typed');
+      const far = join(work, 'obs1-far');
+      mkdirSync(typedIn);
+      mkdirSync(join(far, 'deep'), { recursive: true });
+      symlinkSync(join(far, 'deep'), join(typedIn, 'link2'));
+      const result = add([inputFile('obs1b.json', GARNISH), '--out', `link2${sep}..`, '--write'], typedIn);
+      expect(result.status).toBe(0);
+      const target = targetOf(result.stdout);
+      expect(target).toBe(join(realpathSync.native(far), 'swob-pilot'));
+      expect(readdirSync(target)).toContain('.scaffold-manifest');
+      expect(readdirSync(typedIn)).toEqual(['link2']);
+    });
+
     it('a national-cap preview names the alert safety review as a blocker', () => {
       const result = add([inputFile('c.json', CAP), '--out', join(work, 'cap-preview-out')]);
       expect(result.status).toBe(0);
@@ -279,6 +329,8 @@ describe('sources:add', () => {
       expect(result.stdout).toContain('Refused (1)');
       expect(result.stdout).toContain('id-collision:');
       expect(result.stdout).toContain('Refused. Nothing was written.');
+      // QA Observation 3: no folder is named for a candidate that is not written.
+      expect(result.stdout).not.toContain('Target:');
       expect(existsSync(outFor('collision'))).toBe(false);
     });
 

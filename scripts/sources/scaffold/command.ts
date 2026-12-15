@@ -1,5 +1,5 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from 'fs';
-import { join, resolve } from 'path';
+import { isAbsolute, join, resolve, sep } from 'path';
 import { SOURCE_REGISTRY } from '../../../src/sources/products.js';
 import { REGISTRY_CONTEXT } from '../../../src/sources/references.js';
 import { generate } from './generate.js';
@@ -164,7 +164,10 @@ export function runAdd(argv: readonly string[], { root, cwd }: { readonly root: 
   }
   const { input } = read;
 
-  const out = args.out === null ? join(root, ADD_DEFAULT_OUT) : resolve(cwd, args.out);
+  // Not `resolve(cwd, ...)`: that drops a `..` as text before the kernel resolves the link in front
+  // of it. checkTarget canonicalises this one path, and the same path is printed and written.
+  const out =
+    args.out === null ? join(root, ADD_DEFAULT_OUT) : isAbsolute(args.out) ? args.out : `${cwd}${sep}${args.out}`;
   let candidateDir: string;
   try {
     candidateDir = checkTarget({ root, out, productId: input.productId });
@@ -178,7 +181,7 @@ export function runAdd(argv: readonly string[], { root, cwd }: { readonly root: 
   const names = [...set.files.keys()];
   const head = [
     `Candidate: ${input.productId} (${input.family})`,
-    `Target: ${candidateDir}`,
+    ...(refused ? [] : [`Target: ${candidateDir}`]),
     `Files (${names.length + (names.length > 0 ? 1 : 0)})`,
     ...(names.length === 0 ? ['  none'] : [...names, '.scaffold-manifest'].map(name => `  ${name}`)),
   ];
