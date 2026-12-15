@@ -158,7 +158,11 @@ To add a product:
    `tests/unit/source-registry.test.ts`. An ID is never reused. A renamed product keeps its former ID
    in `aliases`.
 2. Add what it needs in `src/sources/references.ts`: a producer, an adapter (the service class and
-   method), and a coverage predicate if the code has one.
+   method), and a coverage predicate if the code has one. Set the adapter's `family`, the last
+   argument of `adapter(...)`, only when the service reads through that family's shared code:
+   `garnish-json` when it reads through `src/utils/garnishJsonReader.ts`. A national warning feed
+   uses the existing `national-cap` adapter, which already has its family, and names its feed code.
+   Leave `family` unset for any other service. The two families are described below.
 3. Write the definition in `src/sources/products.ts`. Import each limit from the module that uses it,
    and do not copy the number. Read the licence page, and put the day you read it in
    `rights.reviewedOn`.
@@ -179,6 +183,78 @@ For JSON, use `npm run --silent sources:coverage -- --format json`.
 
 The checks find a service file that nobody listed. They cannot find a second product that uses a
 service and host already defined, so look for one when you change a service.
+
+`sources:validate` refuses a family that is not `garnish-json` or `national-cap`.
+`sources:coverage` lists the approved products of each family. The server does not read the
+family.
+
+#### The `garnish-json` family
+
+`src/utils/garnishJsonReader.ts` is the shared reader for keyless JSON garnish sources. ECCC SWOB
+(`src/services/ecccSwob.ts`) and PEGELONLINE (`src/services/pegelonline.ts`) read through it.
+
+The reader holds the order that the rules depend on. It builds one bounded client: no redirect is
+followed, the byte limit applies, and the deadline adapter owns the timer. It maps a request
+failure to the service's fixed texts. It parses the body before it writes the cache, so a failure
+is never cached, and an empty list is. It logs each failure once with
+`{ service, operation, status, code }` only, and marks the error as logged. Concurrent calls for
+one key make one request.
+
+The service keeps what belongs to the product: the base URL, the path, the request parameters, the
+point rounding, the cache and its key, the TTL entry in `src/config/cache.ts`, the timeout, the
+fixed messages and its public method. It also keeps its measured `<SERVICE>_MAX_RESPONSE_BYTES`
+limit and passes it to the reader. The parser is a pure function in `src/utils/` that throws on a
+body it cannot use.
+
+**Configuration only.** A new keyless source that answers one GET with a JSON body, which its own
+parser reads. The parsed value is cached whole under one key. The source is garnish: on a failure
+its section omits itself, and nothing claims coverage.
+
+**Needs a design.**
+
+- An API key.
+- A request spacer or a retry.
+- More than one request for one answer.
+- An answer that must not be cached. EFFIS does not cache its `absent` answer.
+- A log field beyond the four. NEA Singapore logs `product`.
+- A failure that must fail the tool call (a contract source), or any alert or coverage claim.
+
+**Tests.** A new source needs its own service test, as `tests/unit/eccc-swob-service.test.ts`
+does. It also needs a row in `SITES` in `tests/unit/shared-pull-sites-feeds.test.ts`. The
+answer for a spent tool budget runs only inside a budget, so the ordinary service tests never
+reach it.
+
+#### The `national-cap` family
+
+`NATIONAL_CAP_FEEDS` in `src/services/nationalCap.ts` holds one entry per national warning feed.
+One service reads all of them, and `get_alerts` finds a feed by its country code. An entry is data
+of type `NationalCapFeed` (`src/types/cap.ts`).
+
+**Every change to an alert feed gets the full safety review, also when only data changes.** A
+wrong setting can turn a failed or misread list into "no active alerts". That is a false all-clear
+on safety data.
+
+**Configuration only.** A new feed whose index is RSS or Atom (`indexKind`), whose documents are
+CAP 1.2, and whose behaviour fits the existing settings:
+
+- `name`, `indexUrl`, `indexKind`, `preferLanguage`, `attribution`, `publisher`;
+- `allowedHosts` and `allowedPathPrefixes` (required: no feed is fetched without them);
+- `polygonSource`: `'inline'`, `'linked-parameter'` or `'none'`. Before you choose `'inline'`, test
+  the drawn areas against the towns that the warnings name (`GOTCHAS.md` G256). If named towns fall
+  outside, choose `'none'`, and every warning is listed for the whole country;
+- `requestsPerMinute`, `indexMaxAgeDays`, `maxPointsPerRing`, `maxDocumentBytes`,
+  `documentFetchConcurrency`;
+- `strictIndexShape`, `quietIndexLinkHosts`, `checkQuietLinkPath`;
+- `htmlIndexFallback`, `upgradeHttpLinks`, `linkHostAliases`, `omitSenderName`.
+
+**Needs a design.**
+
+- A new index format. SACHET's HTML index needed one.
+- A new source of geometry.
+- A host that other publishers share. `checkQuietLinkPath` exists for this case, but the design
+  must show that the path names the publisher (`GOTCHAS.md` G255).
+- Any change to when an empty list is believed.
+- A change to the service, the parser or the lifecycle filter. Such a change reaches every feed.
 
 #### Checking the live sources
 
