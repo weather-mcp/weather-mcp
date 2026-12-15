@@ -1,0 +1,120 @@
+name: Weather source health
+
+# Checks the weather sources that are due, every hour, and keeps their history in an artifact.
+# Each run builds on the newest history artifact that this workflow uploaded on main, checks the products
+# that are due, records the report and uploads the new history. A run with nothing due uploads nothing.
+# Green means the run completed: read its report before you name a cause. Red means the run failed in the
+# runner, and it says nothing about the sources.
+# It publishes nothing and writes nothing outside its own artifact. It never runs on a push or a pull
+# request, so live traffic never comes from a pull request or a fork.
+# The npm version below is also in ci.yml, publish.yml and bundle.yml. Bump all four by hand, together.
+
+on:
+  # Away from the top of the hour, where GitHub delays and drops more scheduled runs.
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      products:
+        description: Product IDs to check now, due or not, separated by commas or spaces
+        required: false
+        type: string
+        default: ''
+      base-run:
+        description: Build on the history of this run instead of the newest one (rollback)
+        required: false
+        type: string
+        default: ''
+      start-fresh:
+        description: Start a new history. Earlier history is not carried over
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One run at a time reads and writes the history: the pick, the check and the upload are all inside it.
+concurrency:
+  group: source-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # A fork that enables Actions, and a dispatch from another branch, do nothing.
+    if: github.repository == 'weather-mcp/weather-mcp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # to list and download this workflow's earlier artifacts
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No npm cache: this job writes nothing that CI reads.
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # Node 22 bundles npm 10, which refuses the lockfile (see ci.yml).
+      - name: Update npm
+        run: npm install -g npm@11.21.3 && npm --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Prints base=found|first|fresh, artifact-id= and run-id=: whole numbers and fixed words only.
+      # The inputs arrive through env, never as expressions in the script.
+      - name: Find the history to build on
+        id: base
+        env:
+          WEATHER_GH_AUTH: ${{ github.token }}
+          BASE_RUN: ${{ inputs.base-run }}
+          START_FRESH: ${{ inputs.start-fresh }}
+        run: |
+          args=(base)
+          if [[ -n $BASE_RUN ]]; then
+            args+=(--base-run "$BASE_RUN")
+          fi
+          if [[ $START_FRESH == true ]]; then
+            args+=(--start-fresh)
+          fi
+          found=$(npm run --silent sources:schedule -- "${args[@]}")
+          printf '%s\n' "$found"
+          printf '%s\n' "$found" >>"$GITHUB_OUTPUT"
+
+      - name: Download the history
+        if: steps.base.outputs.base == 'found'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.base.outputs.artifact-id }}
+          run-id: ${{ steps.base.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/base
+
+      # Writes upload=true or upload=false last. A failure before that leaves no value, so nothing is uploaded.
+      - name: Check the due sources
+        id: run
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          BASE_DIR: ${{ runner.temp }}/base
+          OUT_DIR: ${{ runner.temp }}/out
+          PRODUCTS: ${{ inputs.products }}
+          BASE_RUN: ${{ inputs.base-run }}
+        run: ./scripts/sources/scheduled-run.sh
+
+      - name: Upload the history
+        if: steps.run.outputs.upload == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source-health-history
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          overwrite: true # so a re-run of this run can upload again
+          retention-days: 90

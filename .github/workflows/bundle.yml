@@ -5,7 +5,7 @@ name: Claude Desktop bundle
 # the npm identity token, which must never sit beside write access to this repository.
 # Two jobs: build installs and runs npm packages with read access only; attach can write, and
 # runs nothing but gh.
-# The npm version below is also in ci.yml and publish.yml. Bump all three by hand, together.
+# The npm version below is also in ci.yml, publish.yml and source-health.yml. Bump all four by hand, together.
 
 on:
   release:
