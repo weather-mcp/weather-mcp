@@ -3,6 +3,3 @@ contact_links:
   - name: Question or idea
     url: https://github.com/weather-mcp/weather-mcp/discussions
     about: Ask how to do something, or talk over an idea first.
-  - name: Security vulnerability
-    url: https://github.com/weather-mcp/weather-mcp/security/advisories/new
-    about: Report it privately. Please do not open a public issue.
