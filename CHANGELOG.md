@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Two keyless garnish sources now read through one shared reader, for contributors.** ECCC station readings and PEGELONLINE river gauges use `src/utils/garnishJsonReader.ts` for the request, the failure text, the log line and the cache. The source definitions now name the adapter family of each product, `garnish-json` or `national-cap`, and `npm run sources:coverage` lists them. `CONTRIBUTING.md` says which new sources of each family need only configuration and which need a design. No weather answer changes.
+- **The annotated `src/` map moved from `CLAUDE.md` to `docs/ARCHITECTURE.md`, for contributors.** `CLAUDE.md` keeps a short outline and is about a third smaller, so an AI assistant loads less at the start of each session. `./scripts/check-doc-versions.sh` now reads the map in its new place, and still fails when a `src/` module has no row. No weather answer changes.
 
 ## [1.82.7] - 2026-12-14
 

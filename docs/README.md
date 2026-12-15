@@ -46,6 +46,7 @@ extend coverage beyond their keyless path:
 
 ### 📁 Root Level Documentation
 - **[../CLAUDE.md](../CLAUDE.md)** - AI assistant development guide
+- **[ARCHITECTURE.md](./ARCHITECTURE.md)** - The annotated `src/` map: one row per module
 - **[../CONTRIBUTING.md](../CONTRIBUTING.md)** - Contribution guidelines
 - **[../SECURITY.md](../SECURITY.md)** - Security policy and vulnerability reporting
 - **[../CHANGELOG.md](../CHANGELOG.md)** - Version history

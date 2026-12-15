@@ -1626,9 +1626,9 @@ or `src/server/` — especially a small pure helper introduced as an internal
 refactor rather than as a user-visible feature — **or adds a directory under
 `src/` that the map has no row for at all**.
 
-**Rule:** adding a module is a **docs touch** on `CLAUDE.md`, and the design
-plan's `## Docs impact` must say so. Two edits, not one: a line in the
-`src/` architecture map, and a mention wherever `CLAUDE.md`'s conventions
+**Rule:** adding a module is a **docs touch** on `docs/ARCHITECTURE.md`, and the
+design plan's `## Docs impact` must say so. Two edits, not one: a line in that
+file's `src/` architecture map (in `CLAUDE.md` until 2026-12-15), and a mention wherever `CLAUDE.md`'s conventions
 section states the rule the module now enforces.
 
 **Why:** the release docs walk is driven by the changelog's `### Added` /
@@ -1643,7 +1643,7 @@ module at a time, and the file that new contributors and AI assistants read firs
 stops describing the tree.
 
 **Verify:** `for f in src/utils/*.ts src/services/*.ts src/config/*.ts src/server/*.ts; do
-grep -q "$(basename "$f")" CLAUDE.md || echo "MISSING FROM MAP: $f"; done`
+grep -q "$(basename "$f")" docs/ARCHITECTURE.md || echo "MISSING FROM MAP: $f"; done`
 Extend the glob whenever a new directory appears under `src/` — the loop can only
 report a file in a directory it was told to look in.
 
@@ -7283,7 +7283,7 @@ dependency upgrade that belongs to Dependabot ([G66] for the cooldown half).
 ## G142 — The architecture-map check for a subdirectory module is satisfied by any same-named file in the map
 
 **Trigger:** adding a module under an enumerated `src/<dir>/` whose basename already appears
-elsewhere in `CLAUDE.md`'s map, or adding a top-level `src/<name>.ts` whose name matches an
+elsewhere in `docs/ARCHITECTURE.md`'s map, or adding a top-level `src/<name>.ts` whose name matches an
 existing `src/<dir>/<name>.ts` (`src/http.ts` and `src/config/http.ts`).
 
 **Rule:** do not take the map check's silence as proof the subdirectory line exists. Plant the

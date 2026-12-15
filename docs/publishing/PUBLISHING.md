@@ -54,7 +54,7 @@ Before you begin:
 - [ ] **Run documentation version check** → `./scripts/check-doc-versions.sh` (fails on an unmapped module/directory or a committed home path)
 - [ ] **Update CHANGELOG.md** → Add new version entry with release notes
 - [ ] **Update README.md** → Update test counts, feature descriptions, remove outdated version references
-- [ ] **Update CLAUDE.md** → Update version, test count, project structure (if changed), last updated date
+- [ ] **Update CLAUDE.md** → Update version, test count, last updated date; add new `src/` files to the map in `docs/ARCHITECTURE.md`
 - [ ] **Update docs/README.md** → Update version and test count
 - [ ] **Update SECURITY.md** → Update supported versions table
 - [ ] **Create TEST_COVERAGE_REPORT** → (if minor/major release) Document new test coverage
@@ -341,7 +341,7 @@ Please:
 3. Update CLAUDE.md version, test count, and last updated date
 4. Update docs/README.md version and test count
 5. Update SECURITY.md supported versions table
-6. Update project structure in CLAUDE.md if new files were added
+6. Add a row to the map in docs/ARCHITECTURE.md for each new file under src/
 7. Run ./scripts/check-doc-versions.sh and fix any errors
 8. Provide a summary of all changes made
 
@@ -381,7 +381,7 @@ This will identify all version mismatches and issues.
 3. **CLAUDE.md** (5 minutes)
    - Update version (line ~10)
    - Update test count (line ~375)
-   - Update project structure if new files added (lines 18-48)
+   - Add a row to the map in `docs/ARCHITECTURE.md` for each new file under `src/`
    - Update "Last Updated" date (line ~398)
    - See DOCUMENTATION_MAINTENANCE.md Step 4 for details
 
