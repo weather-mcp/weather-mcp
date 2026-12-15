@@ -181,6 +181,45 @@ npm run sources:coverage
 
 For JSON, use `npm run --silent sources:coverage -- --format json`.
 
+To start a definition, run `sources:add` with a JSON file that describes the candidate. It needs no
+network. It previews by default: it prints the file names and what needs review, and writes nothing.
+Add `--write` to write the review files to `.claude/scratch/source-candidates/<productId>/`, or give
+another folder with `--out`. A rerun replaces the files it wrote. It refuses a file you edited by
+hand, and it names that file. It refuses a host that is in no reviewed list. The command never
+activates a source: it changes nothing under `src/`. The steps above stay the way to activate one.
+
+```bash
+npm run --silent sources:add -- candidate.json
+npm run --silent sources:add -- candidate.json --write
+```
+
+An input holds these fields. `feedCode` is for `national-cap` only. `radiusKm` is the distance the
+product answers within.
+
+```json
+{
+  "productId": "eccc-example",
+  "producerId": "eccc",
+  "family": "garnish-json",
+  "title": "ECCC example observations",
+  "cadence": "Hourly",
+  "hosts": ["api.weather.gc.ca"],
+  "capability": "observations",
+  "tool": "get_current_conditions",
+  "kind": "observed",
+  "coverage": { "area": ["CA"], "radiusKm": 25 },
+  "rights": {
+    "basis": "licence",
+    "evidenceUrl": "https://eccc-msc.github.io/open-data/licence/readme_en/",
+    "attribution": "Data Source: Environment and Climate Change Canada.",
+    "reviewedOn": "2026-12-15"
+  }
+}
+```
+
+The exit code is 0 for a preview or a write, 2 for a bad input or a refused candidate, and 3 for a
+target the command will not write to.
+
 The checks find a service file that nobody listed. They cannot find a second product that uses a
 service and host already defined, so look for one when you change a service.
 
