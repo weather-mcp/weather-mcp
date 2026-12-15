@@ -161,7 +161,7 @@ const BAD_MARKDOWN =
     '',
     '## Widespread failure',
     '',
-    'Most hosts checked have had a problem since 2026-12-05 04:00 UTC. Checks in these runs count neither for nor against an incident.',
+    'Most hosts checked have had a problem since 2026-12-05 04:00 UTC. Problem checks in these runs are not counted. Healthy checks still count.',
     '',
     'Products with a problem: `eccc-swob`, `nea-rain`.',
     '',

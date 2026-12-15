@@ -127,10 +127,10 @@ const REFUSAL_TEXT: Readonly<Record<Refusal, string>> = {
     'The run ID or the runner is not 1 to 64 letters, digits, dots, underscores or hyphens. Nothing is recorded.',
 };
 
-/** The newest run's start, or -1 for a history with no run, which is older than any with one. */
-const newestRunMs = (state: HistoryState): number => {
+/** The newest run's start, or -Infinity for a history with no run, which is older than any with one. */
+export const newestRunMs = (state: HistoryState): number => {
   const newest = state.runs[state.runs.length - 1];
-  return newest === undefined ? -1 : Date.parse(newest.startedAt);
+  return newest === undefined ? -Infinity : Date.parse(newest.startedAt);
 };
 
 function record(args: Extract<HistoryCommand, { command: 'record' }>, env: Environment): CommandResult {
@@ -139,7 +139,7 @@ function record(args: Extract<HistoryCommand, { command: 'record' }>, env: Envir
     report = readReportFile(args.report);
   } catch (error) {
     if (error instanceof StoreError) {
-      return fail(error.message, error.kind === 'missing' || error.kind === 'damaged' ? 2 : 3);
+      return fail(error.message, 2);
     }
     throw error;
   }

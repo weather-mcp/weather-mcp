@@ -6,9 +6,12 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { emptyState } from '../../scripts/sources/history/schema.js';
+import type { HistoryState } from '../../scripts/sources/history/schema.js';
 import {
   HISTORY_USAGE,
   parseHistoryArguments,
+  newestRunMs,
   registryEnvironment,
   runHistory,
 } from '../../scripts/sources/history/command.js';
@@ -196,6 +199,19 @@ describe('runHistory', () => {
     expect(readFileSync(store, 'utf8')).toBe(bytes);
   });
 
+  it('gives exit 2 for a report that is too large or is a folder, and changes nothing', () => {
+    run('init', '--store', store);
+    const bytes = readFileSync(store, 'utf8');
+    const over = join(dir, 'over.json');
+    writeFileSync(over, ' '.repeat(1_048_577));
+    for (const report of [over, dir]) {
+      const result = run('record', '--store', store, '--report', report, '--runner', 'ci');
+      expect(result).toMatchObject({ exitCode: 2, stdout: '' });
+      expect(result.stderr).toContain(report);
+    }
+    expect(readFileSync(store, 'utf8')).toBe(bytes);
+  });
+
   it('gives exit 3 for a missing store, and does not make one', () => {
     const report = writeReport('a.json', hoursAgo(2));
     expect(run('record', '--store', store, '--report', report, '--runner', 'ci').exitCode).toBe(3);
@@ -222,5 +238,27 @@ describe('runHistory', () => {
       expect(run('restore', '--store', store, '--from', copy, ...extra).exitCode).toBe(3);
     }
     expect(readFileSync(store, 'utf8')).toBe(bytes);
+  });
+});
+
+describe('newestRunMs', () => {
+  const stateOf = (starts: string[]): HistoryState => ({
+    ...emptyState('1960-01-01T00:00:00.000Z'),
+    runs: starts.map((startedAt, index) => ({
+      id: `r${index}`,
+      runner: 'ci',
+      revision: null,
+      startedAt,
+      elapsedMs: 1,
+      diagnosis: null,
+    })),
+  });
+
+  it('ranks a history with no run below one whose newest run is before 1970', () => {
+    const empty = newestRunMs(stateOf([]));
+    const old = newestRunMs(stateOf(['1969-12-31T23:59:59.999Z']));
+    expect(old).toBe(-1);
+    expect(empty < old).toBe(true);
+    expect(newestRunMs(stateOf(['1960-01-01T00:00:00.000Z']))).toBeGreaterThan(empty);
   });
 });

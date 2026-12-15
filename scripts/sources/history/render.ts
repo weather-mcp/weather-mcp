@@ -235,7 +235,7 @@ export function renderMarkdown(view: HistoryView): string {
   ];
   if (view.widespread !== null) {
     blocks.push(
-      `## Widespread failure\n\nMost hosts checked have had a problem since ${formatTime(view.widespread.since)}. Checks in these runs count neither for nor against an incident.\n\nProducts with a problem: ${codes(view.widespread.products)}.`
+      `## Widespread failure\n\nMost hosts checked have had a problem since ${formatTime(view.widespread.since)}. Problem checks in these runs are not counted. Healthy checks still count.\n\nProducts with a problem: ${codes(view.widespread.products)}.`
     );
   }
   if (view.runnerFault !== null) {
