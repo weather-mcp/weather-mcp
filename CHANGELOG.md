@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.7] - 2026-12-14
+
+This release closes a way that `get_alerts` could give a false all-clear. If a national warning list put its warnings under an element name the server did not expect, the server read the list as empty and showed "no active alerts". Now it counts each such element as an alert it could not load, and the answer says so. It also adds tools for contributors that check the weather sources; these change no weather answer.
+
 ### Added
 
 - **Nine weather products now have one checked definition each, for contributors.** A definition in `src/sources/` names who makes the data, how it reaches the server, the area and limits, the licence and the credit. `npm run sources:validate` checks every definition, and `npm run sources:coverage` lists them by subject and country, with the sources that have no definition yet. Both commands work offline. The server does not read the definitions, so no weather answer changes.
@@ -4215,7 +4219,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.7...HEAD
+[1.82.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.6...v1.82.7
 [1.82.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.5...v1.82.6
 [1.82.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.4...v1.82.5
 [1.82.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.3...v1.82.4
