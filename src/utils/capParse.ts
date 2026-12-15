@@ -359,6 +359,18 @@ function isoDatePartRoundTrips(text: string): boolean {
  * refuses: the entries are returned as today, and the key is absent (not `false`) otherwise, on
  * the loose path always. A non-quiet envelope that keeps members is a fact the service judges
  * against the active view (G4); a member-less one still throws.
+ *
+ * `reportUnknownMembers` (opt-in, trailing, checked path only) counts the envelope members the parse
+ * does not recognise and that could hold a warning: on RSS, the `rss` root's members other than
+ * `channel` plus the channel's members other than `item` and the 19 RSS 2.0 channel elements; on
+ * Atom, the feed's members other than `entry` and the 12 Atom 1.0 feed elements. Names are exact and
+ * case-sensitive, after the namespace prefix is removed. Only a structured member (a child element)
+ * counts, once per element; a scalar or attribute-only extension does not. The count runs after the
+ * error walk, so an `error` element or a nesting past the bound still throws. It is returned as
+ * `unknownMemberCount`, only when above 0, and it never names a member. A counted member makes the
+ * list non-empty for the quiet test, so a member-less or window-emptied envelope with one is not
+ * refused; the service counts it unavailable (G4). Off, absent or on the loose path, the parse is
+ * unchanged and the key is absent.
  */
 export function parseCapIndex(
   xml: string,
@@ -370,8 +382,15 @@ export function parseCapIndex(
     quietLinkHosts?: readonly string[];
     reportUnquietEnvelope?: boolean;
     quietLinkPathPrefixes?: readonly string[];
+    reportUnknownMembers?: boolean;
   } = {}
-): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number; unquietEnvelope?: true } {
+): {
+  entries: CapIndexEntry[];
+  trimmed: boolean;
+  nonElementCount?: number;
+  unquietEnvelope?: true;
+  unknownMemberCount?: number;
+} {
   const parsed = parseXml(xml, options.maxBytes);
   const notBeforeMs = options.notBeforeMs;
   const windowed = typeof notBeforeMs === 'number' && Number.isFinite(notBeforeMs);
@@ -419,6 +438,12 @@ export function parseCapIndex(
     if (windowed || strict) {
       assertNoEnvelopeError(rss, 'channel');
       assertNoEnvelopeError(rss.channel, 'item');
+      // Counted after the error walks, so an `error` element or a nesting past the bound still throws.
+      const unknownMemberCount =
+        options.reportUnknownMembers === true
+          ? countUnknownMembers(rss, undefined, RSS_ROOT_STANDARD_NAMES) +
+            countUnknownMembers(rss.channel, 'item', RSS_CHANNEL_STANDARD_NAMES)
+          : 0;
       const quietLinkHosts = options.quietLinkHosts ?? [];
       return parseCheckedMembers(
         rss.channel,
@@ -428,7 +453,8 @@ export function parseCapIndex(
           : hasRssChannelMetadata,
         rssIndexEntry,
         inWindow,
-        options.reportUnquietEnvelope === true
+        options.reportUnquietEnvelope === true,
+        unknownMemberCount
       );
     }
     const rawItems = Array.isArray(rss.channel.item)
@@ -449,13 +475,16 @@ export function parseCapIndex(
     assertNoEnvelopeError(feed, 'entry');
   }
   if (windowed || strict) {
+    const unknownMemberCount =
+      options.reportUnknownMembers === true ? countUnknownMembers(feed, 'entry', ATOM_FEED_STANDARD_NAMES) : 0;
     return parseCheckedMembers(
       feed,
       'entry',
       strict ? isQuietAtomFeed : hasAtomFeedMetadata,
       atomIndexEntry,
       inWindow,
-      options.reportUnquietEnvelope === true
+      options.reportUnquietEnvelope === true,
+      unknownMemberCount
     );
   }
   const rawEntries = Array.isArray(feed.entry) ? feed.entry.filter(isPlainObject) : [];
@@ -532,6 +561,78 @@ function isNonElementKey(key: string): boolean {
  */
 function isStructuredMember(value: unknown): value is RawRecord {
   return isPlainObject(value) && Object.keys(value).some(key => !isNonElementKey(key));
+}
+
+/**
+ * The RSS 2.0 `channel` elements. A channel member with one of these names is envelope metadata, not
+ * a warning, and is never counted by `countUnknownMembers`. Exact and case-sensitive, after
+ * `removeNSPrefix`.
+ */
+const RSS_CHANNEL_STANDARD_NAMES: ReadonlySet<string> = new Set([
+  'title',
+  'link',
+  'description',
+  'language',
+  'copyright',
+  'managingEditor',
+  'webMaster',
+  'pubDate',
+  'lastBuildDate',
+  'category',
+  'generator',
+  'docs',
+  'cloud',
+  'ttl',
+  'image',
+  'rating',
+  'textInput',
+  'skipHours',
+  'skipDays'
+]);
+
+/** The Atom 1.0 `feed` elements, as `RSS_CHANNEL_STANDARD_NAMES` is for an RSS channel. */
+const ATOM_FEED_STANDARD_NAMES: ReadonlySet<string> = new Set([
+  'author',
+  'category',
+  'contributor',
+  'generator',
+  'icon',
+  'id',
+  'link',
+  'logo',
+  'rights',
+  'subtitle',
+  'title',
+  'updated'
+]);
+
+/** The RSS 2.0 `rss` root elements: `channel` only. */
+const RSS_ROOT_STANDARD_NAMES: ReadonlySet<string> = new Set(['channel']);
+
+/**
+ * Count the envelope members a checked index does not recognise and could hold a warning: a key that
+ * is not `memberKey`, not in `standardNames` and not a non-element key (`isNonElementKey`), whose
+ * value is a structured member (`isStructuredMember`, at least one child element). Each array element
+ * counts once; a wrapper counts once, whatever it holds. A scalar, attribute-only or attributed-text
+ * member (a namespaced extension such as `dc:publisher` or `atom:link href=…`) is not counted: a
+ * warning always has child elements. No cap (G8): the parser's byte ceiling bounds it. Never returns a
+ * name, which is upstream text. Pure.
+ */
+function countUnknownMembers(
+  envelope: RawRecord,
+  memberKey: string | undefined,
+  standardNames: ReadonlySet<string>
+): number {
+  let count = 0;
+  for (const key of Object.keys(envelope)) {
+    if (key === memberKey || standardNames.has(key) || isNonElementKey(key)) {
+      continue;
+    }
+    const value = envelope[key];
+    const values: unknown[] = Array.isArray(value) ? value : [value];
+    count += values.filter(isStructuredMember).length;
+  }
+  return count;
 }
 
 /**
@@ -647,6 +748,11 @@ function isQuietRssChannel(
  * - With `reportUnquietEnvelope`, a list that keeps a member under an envelope `isQuiet` refuses
  *   returns `unquietEnvelope: true` (never `false`; absent otherwise). The key reports, it never
  *   refuses; the service judges it against the active view (G4). `isQuiet` runs once per call.
+ * - `unknownMemberCount` (trailing, default 0) is the caller's count of unrecognised structured
+ *   envelope members (`countUnknownMembers`). Above 0 it is returned as `unknownMemberCount` (absent
+ *   otherwise), and it skips the quiet refusal in both places, as a non-element does: a member-less
+ *   envelope and a window-emptied list are not the empty answer when something could not be read.
+ *   With the member key absent the member list is empty.
  */
 function parseCheckedMembers(
   envelope: RawRecord,
@@ -654,9 +760,17 @@ function parseCheckedMembers(
   isQuiet: (envelope: RawRecord) => boolean,
   toEntry: (member: RawRecord) => CapIndexEntry,
   inWindow: (stamp: unknown) => boolean,
-  reportUnquietEnvelope = false
-): { entries: CapIndexEntry[]; trimmed: boolean; nonElementCount?: number; unquietEnvelope?: true } {
-  if (!(memberKey in envelope)) {
+  reportUnquietEnvelope = false,
+  unknownMemberCount = 0
+): {
+  entries: CapIndexEntry[];
+  trimmed: boolean;
+  nonElementCount?: number;
+  unquietEnvelope?: true;
+  unknownMemberCount?: number;
+} {
+  const hasMemberKey = memberKey in envelope;
+  if (!hasMemberKey && unknownMemberCount === 0) {
     if (!isQuiet(envelope)) {
       throw new Error('Alert feed index has an unexpected shape');
     }
@@ -664,15 +778,18 @@ function parseCheckedMembers(
   }
   const stampKey = memberKey === 'entry' ? 'updated' : 'pubDate';
   const value = envelope[memberKey];
-  const members: unknown[] = Array.isArray(value) ? value : [value];
+  // With the member key absent and an unrecognised member counted, the list is empty, not
+  // `[undefined]`, which would read as a false non-element.
+  const members: unknown[] = !hasMemberKey ? [] : Array.isArray(value) ? value : [value];
   const elements = members.filter(isStructuredMember);
   const nonElementCount = members.length - elements.length;
   const kept = elements.filter(member => inWindow(member[stampKey]));
   // The window emptied the list: every member was an element and aged out. That is the same empty
   // answer as a member-less envelope, so it needs the same quiet envelope; one stale item must not
   // let a maintenance or foreign channel past the check (G4). A non-element member is not aged out:
-  // it is counted unavailable, so the list is not that empty answer.
-  const memberless = kept.length === 0 && nonElementCount === 0;
+  // it is counted unavailable, so the list is not that empty answer. An unrecognised structured
+  // envelope member is counted unavailable in the same way.
+  const memberless = kept.length === 0 && nonElementCount === 0 && unknownMemberCount === 0;
   let quiet: boolean | undefined;
   if (memberless) {
     quiet = isQuiet(envelope);
@@ -687,7 +804,8 @@ function parseCheckedMembers(
     entries,
     trimmed,
     ...(nonElementCount > 0 ? { nonElementCount } : {}),
-    ...(unquiet ? { unquietEnvelope: true as const } : {})
+    ...(unquiet ? { unquietEnvelope: true as const } : {}),
+    ...(unknownMemberCount > 0 ? { unknownMemberCount } : {})
   };
 }
 
