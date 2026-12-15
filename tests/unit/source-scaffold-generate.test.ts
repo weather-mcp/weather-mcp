@@ -434,7 +434,7 @@ describe('generate: docs-preview.md', () => {
     const text = file(setOf(input()), 'docs-preview.md');
     expect(text).toContain('Preview. Nothing here is published.');
     expect(text).toContain('## CHANGELOG.md, under [Unreleased]');
-    expect(text).toContain('## CLAUDE.md, the architecture map');
+    expect(text).toContain('## docs/ARCHITECTURE.md, the architecture map');
     expect(text).toContain('## docs/TOOLS.md, under ');
     expect(text).toContain('TODO(');
   });

@@ -18,6 +18,7 @@ here.
 | Question | File |
 |---|---|
 | How is the code organised? What are the conventions? | [`CLAUDE.md`](../CLAUDE.md) |
+| What does this module do, and what must it keep true? | [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) |
 | What does this tool accept and return? | [`docs/TOOLS.md`](../docs/TOOLS.md) |
 | What shipped when? | [`CHANGELOG.md`](../CHANGELOG.md) |
 | What trap will I fall into here? | [`GOTCHAS.md`](../GOTCHAS.md) |

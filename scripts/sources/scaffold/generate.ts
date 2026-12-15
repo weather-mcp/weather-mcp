@@ -481,7 +481,7 @@ function docsPreviewFile(input: CandidateInput): string {
       ? label('Bullet', `\`get_alerts\` adds a national warning feed for ${areaWords(input)}. TODO(matching: by drawn area, or for the whole country). Source: ${input.title}.`)
       : label('Bullet', `\`${input.tool}\`: TODO(behaviour: what the answer now shows, and where). Source: ${input.title}.`),
     '',
-    '## CLAUDE.md, the architecture map',
+    '## docs/ARCHITECTURE.md, the architecture map',
     '',
     cap
       ? label('Map line, the nationalCap.ts row', `add the feed code ${input.feedCode ?? ''} to the list of feeds. TODO(settings that differ from the other feeds). Source: ${input.title}.`)

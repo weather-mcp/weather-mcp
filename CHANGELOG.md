@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The annotated `src/` map moved from `CLAUDE.md` to `docs/ARCHITECTURE.md`, for contributors.** `CLAUDE.md` keeps a short outline and is about a third smaller, so an AI assistant loads less at the start of each session. `./scripts/check-doc-versions.sh` now reads the map in its new place, and still fails when a `src/` module has no row. No weather answer changes.
+
 ## [1.82.8] - 2026-12-15
 
 A small release. `get_current_conditions` sent four requests to Singapore's weather service for places just across the border, even when it already knew that the place was not in Singapore, and then did not use the files. It now skips them. Singapore's service limits how often it can be asked, so fewer wasted requests also leave more room for the answers that need them. The rest of this release is for contributors. No weather answer changes.
