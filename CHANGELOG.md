@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.10] - 2026-12-15
+
 A small release. When one optional Canadian source stopped answering, every Canadian `get_current_conditions` answer waited about 5 seconds for it. The server now notices and stops waiting. No answer changes while all sources are working.
 
 ### Changed
@@ -4254,7 +4256,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.10...HEAD
+[1.82.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.9...v1.82.10
 [1.82.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.8...v1.82.9
 [1.82.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.7...v1.82.8
 [1.82.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.6...v1.82.7
