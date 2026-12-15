@@ -83,6 +83,25 @@ describe('families in the coverage report', () => {
     expect(coverageReport({ ...SOURCE_REGISTRY, products: [odd] }, REGISTRY_CONTEXT).families).toEqual([]);
   });
 
+  it('reads a family from the adapter table\'s own keys, never from its prototype', () => {
+    const adapters: Record<string, AdapterReference> = Object.create({
+      inherited: { ...REGISTRY_CONTEXT.adapters['eccc-swob'], family: 'garnish-json' },
+    }) as Record<string, AdapterReference>;
+    const odd: SourceProduct = { ...real('eccc-swob'), channel: { ...real('eccc-swob').channel, adapter: 'inherited' as never } };
+    expect(coverageReport({ ...SOURCE_REGISTRY, products: [odd] }, { ...REGISTRY_CONTEXT, adapters }).families).toEqual([]);
+  });
+
+  it('sorts families in code-unit order, not in the order the products arrive', () => {
+    const adapters: Record<string, AdapterReference> = { ...REGISTRY_CONTEXT.adapters };
+    adapters['eccc-swob'] = { ...adapters['eccc-swob'], family: 'national-cap' };
+    adapters['pegelonline'] = { ...adapters['pegelonline'], family: 'garnish-json' };
+    const registry = { ...SOURCE_REGISTRY, products: [real('eccc-swob'), real('pegelonline')] };
+    expect(coverageReport(registry, { ...REGISTRY_CONTEXT, adapters }).families).toEqual([
+      { family: 'garnish-json', products: ['pegelonline'] },
+      { family: 'national-cap', products: ['eccc-swob'] },
+    ]);
+  });
+
   it('prints the section whole, and nothing for a report without the key', () => {
     const base = {
       schemaVersion: 1,

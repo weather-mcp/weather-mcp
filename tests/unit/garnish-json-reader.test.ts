@@ -275,6 +275,45 @@ describe('createGarnishJsonReader', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
       expect(setSpy).toHaveBeenCalledTimes(1);
     });
+
+    it('joins by key: A, B and A overlapping make two requests, and each key keeps its own value', async () => {
+      const settle: Record<string, (v: { data: unknown; status: number }) => void> = {};
+      mockGet.mockImplementation((url: string) => new Promise(res => { settle[url] = res; }));
+      const { reader } = build();
+      const start = (key: string, path: string) =>
+        reader.pull(OP, key, TTL, () => reader.read(OP, path, {}));
+      const a1 = start('key-a', '/a.json');
+      const b = start('key-b', '/b.json');
+      const a2 = start('key-a', '/a.json');
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      settle[`${BASE}/b.json`]?.({ data: { items: ['b'] }, status: 200 });
+      settle[`${BASE}/a.json`]?.({ data: { items: ['a'] }, status: 200 });
+      expect(await a1).toEqual([{ id: 'w-a' }]);
+      expect(await b).toEqual([{ id: 'w-b' }]);
+      expect(await a2).toEqual([{ id: 'w-a' }]);
+      expect(setSpy).toHaveBeenCalledTimes(2);
+      expect(cache.get('key-a')).toEqual([{ id: 'w-a' }]);
+      expect(cache.get('key-b')).toEqual([{ id: 'w-b' }]);
+    });
+
+    it('cache off: A, B and A overlapping make two requests, three right answers and no write', async () => {
+      (CacheConfig as { enabled: boolean }).enabled = false;
+      const settle: Record<string, (v: { data: unknown; status: number }) => void> = {};
+      mockGet.mockImplementation((url: string) => new Promise(res => { settle[url] = res; }));
+      const { reader } = build();
+      const start = (key: string, path: string) =>
+        reader.pull(OP, key, TTL, () => reader.read(OP, path, {}));
+      const a1 = start('key-a', '/a.json');
+      const b = start('key-b', '/b.json');
+      const a2 = start('key-a', '/a.json');
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      settle[`${BASE}/b.json`]?.({ data: { items: ['b'] }, status: 200 });
+      settle[`${BASE}/a.json`]?.({ data: { items: ['a'] }, status: 200 });
+      expect(await a1).toEqual([{ id: 'w-a' }]);
+      expect(await b).toEqual([{ id: 'w-b' }]);
+      expect(await a2).toEqual([{ id: 'w-a' }]);
+      expect(setSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('cache off (G169)', () => {
@@ -391,6 +430,11 @@ describe('createGarnishJsonReader', () => {
       mockGet.mockResolvedValueOnce({ data: { bad: SENTINEL }, status: 200 });
       thrown.push(await run(`c-${SENTINEL}`));
       thrown.push(await runWithToolBudget(0, () => run(`d-${SENTINEL}`)));
+      // A success whose body holds the sentinel, then a cache hit on the same key: neither logs anything.
+      mockGet.mockResolvedValueOnce({ data: { items: [SENTINEL] }, status: 200 });
+      expect(await run(`e-${SENTINEL}`)).toEqual([{ id: `w-${SENTINEL}` }]);
+      expect(await run(`e-${SENTINEL}`)).toEqual([{ id: `w-${SENTINEL}` }]);
+      expect(mockGet).toHaveBeenCalledTimes(4);
 
       expect(mockGet.mock.calls[0]?.[0]).toContain(SENTINEL); // the sentinel was sent
       for (const e of thrown) {
@@ -399,6 +443,9 @@ describe('createGarnishJsonReader', () => {
         expect(JSON.stringify(Object.entries(e as object))).not.toContain(SENTINEL);
       }
       expect(warnSpy).toHaveBeenCalledTimes(4);
+      expect(vi.mocked(logger.error)).not.toHaveBeenCalled();
+      expect(vi.mocked(logger.info)).not.toHaveBeenCalled();
+      expect(vi.mocked(logger.debug)).not.toHaveBeenCalled();
       for (const spy of spies) {
         for (const args of spy.mock.calls) {
           expect(JSON.stringify(args)).not.toContain(SENTINEL);
