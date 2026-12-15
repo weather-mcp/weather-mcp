@@ -278,7 +278,8 @@ says nothing about the weather. When the main report itself fails, the error is 
 same as before and no reading is shown.
 
 There is no retry. A good answer is cached for 10 minutes; a failed one is not
-cached, so the next call requests it again. A failed request, or an answer that is
+cached, so the next call requests it again, until three requests in a row have
+failed (see below). A failed request, or an answer that is
 not usable, is logged once to stderr as `ECCC station readings request failed`, with
 the status and the error code. Any other failure in the section is logged once as
 `Canadian station section omitted`, with the error class and code. A failed country
@@ -286,6 +287,19 @@ lookup logs its own warning. An expired wait is one info line, `Canadian station
 section omitted: wait expired`. The ECCC lines carry no coordinate, station name or
 URL. See
 [Canadian station readings section](TOOLS.md#canadian-station-readings-section).
+
+After three failed requests in a row, the server stops asking ECCC for station
+readings for 60 seconds, so a source that hangs does not slow every Canadian
+answer. When ECCC names a longer wait (`Retry-After`), the server keeps to it, up
+to 10 minutes. In that time the section is absent, as it is for any other failure,
+and a reading that is still in the cache is still shown. Then one call asks again.
+If it gets an answer, the section is back with no restart; if not, the source rests
+again. Requests that fail at the same moment count as one failure. An answer with no
+station, a refusal of one point, and a caller that ran out of time do not count. The
+other Canadian sources, alerts included, are not affected. The server logs
+`Optional source resting after repeated failures` once as a warning, with the kind
+of failure and the length of the rest, and `Optional source answering again` once as
+an info line.
 
 A field in a NOAA station observation that cannot be read is left out, with no
 message, the same as a field the station did not send. That is a value of the
