@@ -382,6 +382,28 @@ describe('NOAA substitute station: the note and its distance', () => {
     ]);
   });
 
+  it('measures east and west, not only north and south (case 16)', async () => {
+    // Same latitude as the request, 0.1 degrees of longitude east.
+    const east = { ...BRAVO, geometry: { type: 'Point', coordinates: [-76.9364, 38.8951] } };
+    expect(substitutionLines((await render([ALPHA, east])).text)).toEqual([
+      '*No report could be read from the nearest station (KAAA); showing Bravo Field (KBBB), 5.4 mi from the requested point, instead.*',
+    ]);
+    expect(substitutionLines((await render([ALPHA, east], METRIC)).text)).toEqual([
+      '*No report could be read from the nearest station (KAAA); showing Bravo Field (KBBB), 8.7 km from the requested point, instead.*',
+    ]);
+  });
+
+  it('leaves the distance out when it is not a finite number (case 17)', async () => {
+    // Exactly opposite the request: rounding makes the haversine result NaN.
+    const opposite = { ...BRAVO, geometry: { type: 'Point', coordinates: [103, -38.01] } };
+    for (const units of [{}, METRIC]) {
+      const { text } = await render([ALPHA, opposite], { latitude: 38.01, longitude: -77, ...units });
+      expect(substitutionLines(text)).toEqual([
+        '*No report could be read from the nearest station (KAAA); showing Bravo Field (KBBB) instead.*',
+      ]);
+    }
+  });
+
   it('gives the same notes through get_weather_summary (case 15)', async () => {
     const include = { include: ['current'] };
     const stale = await render([staleAlpha, BRAVO], include, handleGetWeatherSummary);

@@ -909,7 +909,7 @@ async function formatNOAACurrentConditions(
   const pickedId = displayId(picked.station);
   const chosenName = pickedName === undefined ? pickedId : `${pickedName} (${pickedId})`;
   const pickedKm = stationDistanceKm(picked.station, latitude, longitude);
-  const distancePhrase = pickedKm === null
+  const distancePhrase = pickedKm === null || !Number.isFinite(pickedKm)
     ? ''
     : `, ${formatDistanceFromKm(pickedKm, prefs)} from the requested point,`;
   const showing = `showing ${chosenName}${distancePhrase} instead.*`;
