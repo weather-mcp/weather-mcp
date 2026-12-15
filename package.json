@@ -26,6 +26,7 @@
     "sources:validate": "tsx scripts/sources/validate.mjs",
     "sources:coverage": "tsx scripts/sources/coverage.mjs",
     "sources:check": "tsx scripts/sources/check.mjs",
+    "sources:history": "tsx scripts/sources/history.mjs",
     "start": "node dist/index.js",
     "start:http": "node dist/http.js",
     "prepublishOnly": "npm run build && npm audit --omit=dev --audit-level=high",
