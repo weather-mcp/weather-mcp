@@ -10477,6 +10477,22 @@ the one in `noaa-substitute-distance.test.ts`, case 5.
 
 ---
 
+## G269 — A test station due north of the request cannot show a lost or wrong longitude
+
+**Trigger:** building station or place fixtures for a distance check.
+
+**Rule:** give at least one fixture a different longitude at the same latitude, and write its distance as a literal.
+
+**Why:** with every station on the requested meridian, code that ignores the station's longitude, or swaps in the
+request's own, prints the same distance and the suite stays green.
+
+**Evidence:** 2026-12-15, station-walk-distance diff review `codex-R2`: a wrong longitude passed all 32 cases of
+`tests/unit/noaa-substitute-distance.test.ts` until case 16, a station due east.
+
+**Status:** active. Related: [G268].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
