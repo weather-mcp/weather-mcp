@@ -29,7 +29,10 @@ import { CANDIDATE_ID_MAX_CHARS, CANDIDATE_ID_PATTERN } from './input.js';
  *   replacement moves the old set aside first, because `rename` does not replace a folder that
  *   has files in it.
  * - An existing set is replaced only when every entry in it is listed in its `.scaffold-manifest`
- *   and still has the listed hash. Anything else is manual work: the run is refused and names it.
+ *   and still has the listed hash, and the manifest is byte for byte what this command writes for
+ *   its rows. Anything else is manual work: the run is refused and names it.
+ * - Another process can still save into the folder while the new set is staged. So the old set is
+ *   checked again after it is moved aside, and an edit there moves it back and refuses the run.
  *
  * Every failure is a `ScaffoldError`. Its message holds a path and a fixed sentence, never the
  * text of a library error or of a file.
@@ -158,7 +161,9 @@ function realPathOf(path: string, shown: string): string {
   }
   let real: string;
   try {
-    real = realpathSync(at);
+    // The native call, as the kernel resolves: `<link>/..` is the parent of the link's target, not
+    // of the link. The JS `realpathSync` drops the `..` first, and the check then misses `src`.
+    real = realpathSync.native(at);
   } catch (error) {
     if (errnoCode(error) === 'ENOENT') {
       throw new ScaffoldError(
@@ -174,7 +179,7 @@ function realPathOf(path: string, shown: string): string {
 /** The real path of a protected folder, or `undefined` when it has none (absent, or a dangling link). */
 function realOrNone(path: string): string | undefined {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return undefined;
   }
@@ -269,15 +274,33 @@ function readEntry(path: string): Read {
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
-/** The manifest rows, name to hash. Every name is checked before any path is joined. */
-function readManifest(dir: string): { readonly rows: ReadonlyMap<string, string>; readonly bytes: Buffer } {
-  const path = join(dir, SCAFFOLD_MANIFEST_NAME);
+/** A manifest row: a plain entry name and the SHA-256 of its bytes. */
+type ManifestRow = readonly [name: string, sha256: string];
+
+/** The manifest text for these rows, sorted by name. The one place the manifest form is made. */
+function manifestTextOfRows(rows: readonly ManifestRow[]): string {
+  const files = [...rows]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([name, hash]) => ({ name, sha256: hash }));
+  return `${JSON.stringify({ format: SCAFFOLD_MANIFEST_FORMAT, version: SCAFFOLD_MANIFEST_VERSION, files }, null, 2)}\n`;
+}
+
+/**
+ * The manifest rows, name to hash. Every name is checked before any path is joined. The bytes must
+ * be what `manifestTextOfRows` writes for those rows, so an added field or a reordered row is
+ * refused rather than dropped by a rerun. `shown` is the folder the messages name.
+ */
+function readManifest(
+  dir: string,
+  shown: string
+): { readonly rows: ReadonlyMap<string, string>; readonly bytes: Buffer } {
+  const path = join(shown, SCAFFOLD_MANIFEST_NAME);
   const damaged = (why: string): ScaffoldError =>
     new ScaffoldError(
       'damaged-manifest',
-      `The manifest ${path} ${why}. The folder ${dir} is unchanged. Move it away to write a fresh candidate.`
+      `The manifest ${path} ${why}. The folder ${shown} is unchanged. Move it away to write a fresh candidate.`
     );
-  const read = readEntry(path);
+  const read = readEntry(join(dir, SCAFFOLD_MANIFEST_NAME));
   if (!read.ok) throw damaged(read.why);
   let parsed: unknown;
   try {
@@ -301,78 +324,98 @@ function readManifest(dir: string): { readonly rows: ReadonlyMap<string, string>
     if (typeof hash !== 'string' || !SHA256_PATTERN.test(hash)) throw damaged('has a row with no SHA-256 hash');
     rows.set(name, hash);
   }
+  if (!Buffer.from(manifestTextOfRows([...rows]), 'utf8').equals(read.bytes)) {
+    throw damaged('is not in the form this command writes, so it was changed by hand');
+  }
   return { rows, bytes: read.bytes };
 }
 
-type Existing =
-  | { readonly state: 'absent' }
-  | { readonly state: 'empty' }
-  | {
-      readonly state: 'set';
-      /** Entries found in the folder and verified against the manifest. */
-      readonly verified: readonly string[];
-      /** Listed names whose file is gone. They are written again. */
-      readonly missing: readonly string[];
-      readonly manifestBytes: Buffer;
-    };
+interface VerifiedSet {
+  readonly state: 'set';
+  /** Entries found in the folder and verified against the manifest. */
+  readonly verified: readonly string[];
+  /** Listed names whose file is gone. They are written again. */
+  readonly missing: readonly string[];
+  readonly manifestBytes: Buffer;
+}
 
-function inspect(dir: string): Existing {
+type Existing = { readonly state: 'absent' } | { readonly state: 'empty' } | VerifiedSet;
+
+/**
+ * A name in double quotes. Every character outside printable ASCII is written as a `\u` escape,
+ * and `"` and a backslash are escaped, so no control character in a name reaches the terminal.
+ */
+function quoteName(name: string): string {
+  const escaped = name.replace(/[^ -~]|["\\]/g, ch =>
+    ch === '"' || ch === '\\' ? `\\${ch}` : `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
+  return `"${escaped}"`;
+}
+
+/**
+ * What is at `dir`, checked against its manifest. `shown` is the path every message names: the
+ * live candidate path when `dir` is the old set moved aside, so a file is named where its owner
+ * saved it.
+ */
+function inspect(dir: string, shown: string = dir): Existing {
   try {
     const stat = lstatSync(dir);
     if (!stat.isDirectory()) {
       throw new ScaffoldError(
         'not-a-folder',
-        `The candidate path ${dir} is not a plain folder. A link or a file is refused. Nothing was written.`
+        `The candidate path ${shown} is not a plain folder. A link or a file is refused. Nothing was written.`
       );
     }
   } catch (error) {
     if (error instanceof ScaffoldError) throw error;
     if (errnoCode(error) === 'ENOENT') return { state: 'absent' };
-    throw new ScaffoldError('unreadable', `The candidate folder ${dir} cannot be read.`);
+    throw new ScaffoldError('unreadable', `The candidate folder ${shown} cannot be read.`);
   }
   let entries: string[];
   try {
     entries = readdirSync(dir).sort();
   } catch {
-    throw new ScaffoldError('unreadable', `The candidate folder ${dir} cannot be read.`);
+    throw new ScaffoldError('unreadable', `The candidate folder ${shown} cannot be read.`);
   }
   if (entries.length === 0) return { state: 'empty' };
   if (!entries.includes(SCAFFOLD_MANIFEST_NAME)) {
     throw new ScaffoldError(
       'no-manifest',
-      `The folder ${dir} has no ${SCAFFOLD_MANIFEST_NAME}, so this command did not write it. Nothing was written.`
+      `The folder ${shown} has no ${SCAFFOLD_MANIFEST_NAME}, so this command did not write it. ` +
+        `It holds ${entries.map(quoteName).join(', ')}. Nothing was written.`
     );
   }
-  const { rows, bytes } = readManifest(dir);
+  const { rows, bytes } = readManifest(dir, shown);
   const problems: string[] = [];
   const verified: string[] = [];
   for (const name of entries) {
     if (name === SCAFFOLD_MANIFEST_NAME) continue;
     const path = join(dir, name);
+    const named = join(shown, name);
     const expected = rows.get(name);
     if (expected === undefined) {
-      problems.push(`${path} is not listed in the manifest`);
+      problems.push(`${named} is not listed in the manifest`);
       continue;
     }
     let isFile: boolean;
     try {
       isFile = lstatSync(path).isFile();
     } catch {
-      problems.push(`${path} cannot be read`);
+      problems.push(`${named} cannot be read`);
       continue;
     }
     if (!isFile) {
-      problems.push(`${path} is not a regular file`);
+      problems.push(`${named} is not a regular file`);
       continue;
     }
     const read = readEntry(path);
     if (!read.ok) {
-      problems.push(`${path} ${read.why}`);
+      problems.push(`${named} ${read.why}`);
       continue;
     }
     // Hash the bytes, not the decoded text (G81).
     if (sha256(read.bytes) !== expected) {
-      problems.push(`${path} was changed after it was written`);
+      problems.push(`${named} was changed after it was written`);
       continue;
     }
     verified.push(name);
@@ -380,7 +423,7 @@ function inspect(dir: string): Existing {
   if (problems.length > 0) {
     throw new ScaffoldError(
       'manual-work',
-      `The candidate folder ${dir} holds work this command did not write: ${problems.join('; ')}. ` +
+      `The candidate folder ${shown} holds work this command did not write: ${problems.join('; ')}. ` +
         'Nothing was written. Move that work away, or the folder, and run again.'
     );
   }
@@ -394,8 +437,20 @@ function inspect(dir: string): Existing {
 // ---------------------------------------------------------------------------------------------
 
 function manifestText(buffers: ReadonlyMap<string, Buffer>): string {
-  const files = [...buffers.keys()].sort().map(name => ({ name, sha256: sha256(buffers.get(name) ?? Buffer.alloc(0)) }));
-  return `${JSON.stringify({ format: SCAFFOLD_MANIFEST_FORMAT, version: SCAFFOLD_MANIFEST_VERSION, files }, null, 2)}\n`;
+  return manifestTextOfRows([...buffers].map(([name, buf]): ManifestRow => [name, sha256(buf)]));
+}
+
+/** The old set, checked again after the move aside, is the set the first check verified. */
+function isSameSet(first: VerifiedSet, again: Existing | null): again is VerifiedSet {
+  const same = (a: readonly string[], b: readonly string[]): boolean =>
+    a.length === b.length && a.every((name, i) => name === b[i]);
+  return (
+    again !== null &&
+    again.state === 'set' &&
+    again.manifestBytes.equals(first.manifestBytes) &&
+    same(again.verified, first.verified) &&
+    same(again.missing, first.missing)
+  );
 }
 
 /** Creates `path` with `wx`, writes every byte (G102), then fsyncs. */
@@ -435,8 +490,8 @@ function removeFolder(dir: string, names: readonly string[]): boolean {
 
 /**
  * Writes the candidate set for `productId` into `<out>/<productId>/`. `'unchanged'` touches
- * nothing. Any failure before the new set is in place leaves the old set as it was and no temp
- * folder.
+ * nothing. Any failure before the new set is in place leaves the old set as it was. A temp folder
+ * that cannot be removed is named in the message.
  */
 export function writeCandidate({ root, out, productId, files }: WriteInput): WriteResult {
   const dir = checkTarget({ root, out, productId });
@@ -468,12 +523,17 @@ export function writeCandidate({ root, out, productId, files }: WriteInput): Wri
   }
 
   const outDir = dirname(dir);
-  const writeFailed = (): ScaffoldError =>
+  /** The sentence that names a temp folder left behind, or nothing. */
+  const leftAt = (left: string | null): string =>
+    left === null ? '' : ` The unfinished copy could not be removed and is still at ${left}.`;
+  const writeFailed = (left: string | null = null): ScaffoldError =>
     new ScaffoldError(
       'write-failed',
       existing.state === 'set'
-        ? `The candidate ${dir} could not be written. The old set is unchanged.`
-        : `The candidate ${dir} could not be written. Nothing was left behind.`
+        ? `The candidate ${dir} could not be written. The old set is unchanged.${leftAt(left)}`
+        : left === null
+          ? `The candidate ${dir} could not be written. Nothing was left behind.`
+          : `The candidate ${dir} could not be written.${leftAt(left)}`
     );
 
   try {
@@ -488,6 +548,8 @@ export function writeCandidate({ root, out, productId, files }: WriteInput): Wri
     throw writeFailed();
   }
   const written: string[] = [];
+  /** Removes the temp folder. Its path when that failed, else `null`. */
+  const discard = (): string | null => (removeFolder(tmp, written) ? null : tmp);
   try {
     for (const name of [...buffers.keys()].sort()) {
       written.push(name);
@@ -497,8 +559,7 @@ export function writeCandidate({ root, out, productId, files }: WriteInput): Wri
     written.push(SCAFFOLD_MANIFEST_NAME);
     writeFileWhole(join(tmp, SCAFFOLD_MANIFEST_NAME), manifest);
   } catch {
-    removeFolder(tmp, written);
-    throw writeFailed();
+    throw writeFailed(discard());
   }
 
   if (existing.state !== 'set') {
@@ -506,8 +567,7 @@ export function writeCandidate({ root, out, productId, files }: WriteInput): Wri
       // An empty folder is replaced by the rename.
       renameSync(tmp, dir);
     } catch {
-      removeFolder(tmp, written);
-      throw writeFailed();
+      throw writeFailed(discard());
     }
     return { outcome: 'written', candidateDir: dir, leftover: null };
   }
@@ -516,24 +576,50 @@ export function writeCandidate({ root, out, productId, files }: WriteInput): Wri
   try {
     renameSync(dir, old);
   } catch {
-    removeFolder(tmp, written);
-    throw writeFailed();
+    throw writeFailed(discard());
+  }
+  // Another process may have saved into the folder since the first check. Check it again where it
+  // now is, naming files by their live path, before the new set goes in.
+  let again: Existing | null;
+  let why: string | null = null;
+  try {
+    again = inspect(old, dir);
+  } catch (error) {
+    again = null;
+    if (error instanceof ScaffoldError) why = error.message;
+  }
+  if (!isSameSet(existing, again)) {
+    try {
+      renameSync(old, dir);
+    } catch {
+      const left = discard();
+      throw new ScaffoldError(
+        'manual-work',
+        `The candidate folder ${dir} changed while the new set was being written, and it could not be moved back. ` +
+          `It is whole in ${old}. Nothing new was written.${leftAt(left)}`
+      );
+    }
+    const left = discard();
+    throw new ScaffoldError(
+      'manual-work',
+      `${why ?? `The candidate folder ${dir} changed while the new set was being written. Nothing was written. Run again.`}${leftAt(left)}`
+    );
   }
   try {
     renameSync(tmp, dir);
   } catch {
-    removeFolder(tmp, written);
+    const left = discard();
     try {
       renameSync(old, dir);
     } catch {
       throw new ScaffoldError(
         'write-failed',
-        `The candidate ${dir} could not be written, and the old set could not be moved back. It is whole in ${old}.`
+        `The candidate ${dir} could not be written, and the old set could not be moved back. It is whole in ${old}.${leftAt(left)}`
       );
     }
-    throw writeFailed();
+    throw writeFailed(left);
   }
-  // The new set is in place. Remove only what step 2 found and verified, then the manifest.
-  const clean = removeFolder(old, [...existing.verified, SCAFFOLD_MANIFEST_NAME]);
+  // The new set is in place. Remove only what the second check found and verified, then the manifest.
+  const clean = removeFolder(old, [...again.verified, SCAFFOLD_MANIFEST_NAME]);
   return { outcome: 'replaced', candidateDir: dir, leftover: clean ? null : old };
 }

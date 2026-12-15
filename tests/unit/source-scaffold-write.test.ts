@@ -27,7 +27,7 @@ import {
 import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, sep } from 'path';
 import {
   PROTECTED_FOLDERS,
   SCAFFOLD_ENTRY_MAX_BYTES,
@@ -263,6 +263,21 @@ describe('a refused target makes nothing', () => {
     expect(existsSync(join(elsewhere, 'absent'))).toBe(false);
   });
 
+  it('out through a link whose text is <link>/.., which the kernel resolves into src', () => {
+    mkdirSync(join(root, 'src', 'services'));
+    const alias = join(elsewhere, 'alias');
+    mkdirSync(alias);
+    symlinkSync(join(root, 'src', 'services'), join(alias, 'child'));
+    const indirect = join(elsewhere, 'indirect');
+    // Not join(): it would drop the `..` before the link is made.
+    symlinkSync(`${join(alias, 'child')}${sep}..`, indirect);
+    expectRefused({ out: indirect });
+    expectRefused({ out: join(indirect, 'below') });
+    expect(readdirSync(join(root, 'src'))).toEqual(['services']);
+    expect(readdirSync(join(root, 'src', 'services'))).toEqual([]);
+    expect(readdirSync(alias)).toEqual(['child']);
+  });
+
   it.each(['src', 'tests', 'scripts', 'dist'])('out as the root with the product ID %s', id => {
     expectRefused({ out: root, productId: id });
   });
@@ -435,11 +450,127 @@ describe('a replacement', () => {
     for (const [name, text] of NEW) expect(readFileSync(join(dir, name), 'utf8')).toBe(text);
   });
 
+  describe('checks the old set again after it is moved aside', () => {
+    const live = (): string => join(dir, 'evidence.md');
+    const NOTE = 'my new review notes\n';
+
+    /** The first fsync of the staged set runs `act`, as an editor saving at that moment would. */
+    function atFirstFsync(act: () => void): void {
+      let n = 0;
+      vi.mocked(fsyncSync).mockImplementation(fd => {
+        actualFs.fsyncSync(fd);
+        n += 1;
+        if (n === 1) act();
+      });
+    }
+
+    it('an edit saved while the new set is staged is kept, and the run is refused naming the live file', () => {
+      atFirstFsync(() => actualFs.appendFileSync(live(), NOTE));
+      const error = expectKind(() => writeCandidate(input()), 'manual-work');
+      expect(error.message).toContain(`${live()} was changed`);
+      expect(error.message).not.toContain('-old-');
+      expect(readFileSync(live(), 'utf8')).toBe(`${OLD.get('evidence.md') ?? ''}${NOTE}`);
+      for (const [name, text] of OLD) if (name !== 'evidence.md') expect(readFileSync(join(dir, name), 'utf8')).toBe(text);
+      expect(outNames()).toEqual([ID]);
+    });
+
+    it('a file removed while the new set is staged refuses the run and is not written', () => {
+      atFirstFsync(() => actualFs.unlinkSync(live()));
+      const error = expectKind(() => writeCandidate(input()), 'manual-work');
+      expect(error.message).toContain(`The candidate folder ${dir} changed`);
+      expect(existsSync(live())).toBe(false);
+      expect(readFileSync(join(dir, 'probe.md'), 'utf8')).toBe(OLD.get('probe.md'));
+      expect(outNames()).toEqual([ID]);
+    });
+
+    it('an edit, when the old set cannot be moved back, is kept whole where it was moved and named', () => {
+      atFirstFsync(() => actualFs.appendFileSync(live(), NOTE));
+      vi.mocked(renameSync).mockClear();
+      vi.mocked(renameSync)
+        .mockImplementationOnce(actualFs.renameSync)
+        .mockImplementationOnce(() => {
+          throw errnoError('EXDEV');
+        });
+      const error = expectKind(() => writeCandidate(input()), 'manual-work');
+      const aside = outNames().filter(name => name.startsWith(`.${ID}-old-`));
+      expect(aside).toHaveLength(1);
+      expect(error.message).toContain(join(out, aside[0] ?? ''));
+      expect(readFileSync(join(out, aside[0] ?? '', 'evidence.md'), 'utf8')).toBe(`${OLD.get('evidence.md') ?? ''}${NOTE}`);
+      expect(outNames()).toEqual([aside[0]]);
+    });
+  });
+
   it('removes the old copy entry by entry, never recursively', () => {
     writeCandidate(input());
     const removed = vi.mocked(unlinkSync).mock.calls.map(call => String(call[0]));
     expect(removed.filter(path => path.includes(`.${ID}-old-`))).toHaveLength(7);
     expect(removed.at(-1)).toContain(SCAFFOLD_MANIFEST_NAME);
+  });
+});
+
+describe('a temp folder that cannot be removed after a failed write is named', () => {
+  /** The third fsync fails, and then the first staged file cannot be removed. */
+  function failStagingAndCleanup(): void {
+    let n = 0;
+    vi.mocked(fsyncSync).mockImplementation(fd => {
+      n += 1;
+      if (n === 3) throw errnoError('EIO');
+      actualFs.fsyncSync(fd);
+    });
+    vi.mocked(unlinkSync).mockImplementation(path => {
+      const text = String(path);
+      if (text.includes(`${sep}.${ID}-`) && text.endsWith(`${sep}coverage-cases.md`)) throw errnoError('EBUSY');
+      actualFs.unlinkSync(path);
+    });
+  }
+
+  const leftovers = (): string[] => outNames().filter(name => name.startsWith(`.${ID}-`));
+
+  it('on a fresh write', () => {
+    failStagingAndCleanup();
+    const error = expectKind(() => writeCandidate(input()), 'write-failed');
+    expect(leftovers()).toHaveLength(1);
+    expect(error.message).toContain(`still at ${join(out, leftovers()[0] ?? '')}`);
+    expect(error.message).not.toContain('Nothing was left behind');
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it('on a replacement, and the old set is unchanged', () => {
+    writeCandidate(input({ files: OLD }));
+    const before = snapshot(dir);
+    failStagingAndCleanup();
+    const error = expectKind(() => writeCandidate(input()), 'write-failed');
+    expect(leftovers()).toHaveLength(1);
+    expect(error.message).toContain('The old set is unchanged.');
+    expect(error.message).toContain(`still at ${join(out, leftovers()[0] ?? '')}`);
+    expect(snapshot(dir)).toEqual(before);
+  });
+});
+
+describe('a folder with no manifest is refused and what it holds is named', () => {
+  it('a folder that holds only a note', () => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'field-notes.md'), 'mine\n');
+    const error = expectKind(() => writeCandidate(input()), 'no-manifest');
+    expect(error.message).toContain(dir);
+    expect(error.message).toContain('"field-notes.md"');
+    expect(readdirSync(dir)).toEqual(['field-notes.md']);
+    expect(readFileSync(join(dir, 'field-notes.md'), 'utf8')).toBe('mine\n');
+    expect(outNames()).toEqual([ID]);
+  });
+
+  it('names every entry, sorted, with a control character, a quote and a backslash escaped', () => {
+    const bs = String.fromCharCode(92);
+    const esc = String.fromCharCode(0x1b);
+    const odd = `a${esc}[31m${String.fromCharCode(0x202e)}b"${bs}`;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'z.md'), 'z');
+    writeFileSync(join(dir, odd), 'x');
+    const error = expectKind(() => writeCandidate(input()), 'no-manifest');
+    const quoted = `"a${bs}u001b[31m${bs}u202eb${bs}"${bs}${bs}"`;
+    expect(error.message).toContain(`It holds ${quoted}, "z.md".`);
+    expect(error.message).not.toContain(esc);
+    expect(error.message).not.toContain(String.fromCharCode(0x202e));
   });
 });
 
@@ -515,6 +646,27 @@ describe('work this command did not write refuses the run and is named', () => {
     writeFileSync(join(dir, SCAFFOLD_MANIFEST_NAME), text);
     const before = snapshot(dir);
     expect(expectKind(() => writeCandidate(input()), 'damaged-manifest').message).toContain(SCAFFOLD_MANIFEST_NAME);
+    expect(snapshot(dir)).toEqual(before);
+  });
+
+  it('a manifest with a field added by hand, though every file still matches', () => {
+    const path = join(dir, SCAFFOLD_MANIFEST_NAME);
+    writeFileSync(path, readFileSync(path, 'utf8').replace('{\n', '{\n  "reviewNotes": "mine",\n'));
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toHaveProperty('reviewNotes', 'mine');
+    const before = snapshot(dir);
+    const error = expectKind(() => writeCandidate(input()), 'damaged-manifest');
+    expect(error.message).toContain(path);
+    expect(snapshot(dir)).toEqual(before);
+    expect(outNames()).toEqual([ID]);
+  });
+
+  it('a manifest with its rows reordered by hand', () => {
+    const path = join(dir, SCAFFOLD_MANIFEST_NAME);
+    const manifest = JSON.parse(readFileSync(path, 'utf8')) as { files: unknown[] };
+    manifest.files.reverse();
+    writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+    const before = snapshot(dir);
+    expectKind(() => writeCandidate(input()), 'damaged-manifest');
     expect(snapshot(dir)).toEqual(before);
   });
 

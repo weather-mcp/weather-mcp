@@ -229,19 +229,26 @@ describe('sources:add', () => {
       return result;
     };
 
-    it.each([
-      ['no argument', []],
-      ['an unknown flag', ['--force']],
-      ['a repeated --write', ['--write', '--write']],
-      ['a repeated --out', ['--out', 'a', '--out', 'b']],
-      ['two inputs', ['a.json', 'b.json']],
-      ['--out with no value', ['a.json', '--out']],
-    ])('%s prints the usage on stderr', (_name, args) => {
-      const result = add(args);
+    // Each row but the first names a valid input and asks to write, so a row passes only through its
+    // own guard: without it the write would run, and an out folder would exist.
+    it.each<[string, (file: string, outA: string, outB: string) => string[]]>([
+      ['no argument', () => []],
+      ['an unknown flag', (file, outA) => [file, '--out', outA, '--force', '--write']],
+      ['a repeated --write', (file, outA) => [file, '--out', outA, '--write', '--write']],
+      ['a repeated --out', (file, outA, outB) => [file, '--out', outA, '--out', outB, '--write']],
+      ['two inputs', (file, outA) => [file, file, '--out', outA, '--write']],
+      ['--out with no value', file => [file, '--write', '--out']],
+    ])('%s prints the usage on stderr', (name, argsOf) => {
+      const slug = name.replace(/[^a-z]+/g, '-');
+      const outA = outFor(`usage-${slug}-a`);
+      const outB = outFor(`usage-${slug}-b`);
+      const result = add(argsOf(inputFile(`usage-${slug}.json`, GARNISH), outA, outB));
       expect(result.status).toBe(2);
       expect(result.stdout).toBe('');
       expect(otherStderr(result.stderr)[0]).toBe('Usage: npm run --silent sources:add -- <input.json> [--out DIR] [--write]');
       expect(result.stderr).toContain('productId, producerId, family');
+      expect(existsSync(outA)).toBe(false);
+      expect(existsSync(outB)).toBe(false);
     });
 
     it('a missing file', () => {
