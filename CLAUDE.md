@@ -783,8 +783,17 @@ across vendors → `/plan-triage`) → `/run-plan` (interactive, in a session; i
 needs the Agent tool) → `.claude/scripts/post-run-pipeline.sh` (unattended
 diff reviews + diff triage) → `/test-drive` → `/release`. Beside the chain:
 `/quick-fix` for a change whose *risk* is trivial, `/quota-route` for
-deciding where a piece of work should run and whether it should run now, and
+deciding where a piece of work should run and whether it should run now,
+`/import-docs` to sort documents that were never work out of the queue, and
 occasionally `/converge` to find the item that makes the others cheap.
+`/batch [N | ITEM…]` runs backlog items one at a time in one session, each to
+the point the bindings' `<batch-release>` stops it; `/batch --dry-run` is the
+boundary check alone. A person pauses every batch worker on the machine with
+`.claude/scripts/batch-hold.sh set --until WHEN --reason TEXT`
+and lifts it with `batch-hold.sh clear`. The lead may also set one, only
+through its guarded form, capped, and it lifts only its own. A worker reads the
+hold and never writes it. `/lead` is an optional session that supervises the
+batch workers from disk; `.claude/scripts/lead-watch.sh` is its read-only watch.
 
 **Before launching any script** (`plan-pipeline.sh`, `plan-review-multi.sh`,
 `post-run-pipeline.sh`):
@@ -811,6 +820,14 @@ occasionally `/converge` to find the item that makes the others cheap.
   project on this machine. When `--wait` returns the run is over, and it exits
   with the run's own code: stop any monitor or shell you started for it before
   reading the results.
+
+**A commit may be checked before it runs.** Where `install.sh` wrote its hook
+into `.claude/settings.json`, a session's `git commit` — and `merge`,
+`cherry-pick`, `revert`, `am` or `rebase` — first runs
+`.claude/scripts/commit-preflight.sh`. It checks the author and committer
+identity against the bindings' `<commit-identity>`, and before a plain commit
+in this repository it runs the bindings' `<commit-checks>`. A denied commit's
+reason names what failed: fix that, then commit. Do not retry it unchanged.
 
 **Every stage ends with a `NEXT` block** — `PROCEED`, `FIX FIRST`, or `STOP`,
 then the exact next action. Follow the verb. A `FIX FIRST` that arrives after
