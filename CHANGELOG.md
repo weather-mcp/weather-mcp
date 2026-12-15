@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A small release. `get_current_conditions` sent four requests to Singapore's weather service for places just across the border, even when it already knew that the place was not in Singapore, and then did not use the files. It now skips them. Singapore's service limits how often it can be asked, so fewer wasted requests also leave more room for the answers that need them. The rest of this release is for contributors. No weather answer changes.
+
 ### Added
 
 - **`npm run sources:routes` shows which weather products a point would select (for contributors).** It lists, offline, what a route selector (`src/sources/routing.ts`) decides at 13 fixed points, with and without a known country, and how long the selector takes on 1,000 synthetic products. `tests/unit/source-routing-parity.test.ts` checks the area and filter of the ECCC SWOB and NEA products against their sections. The server does not use the selector. No weather answer changes.
