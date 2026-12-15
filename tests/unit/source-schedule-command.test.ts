@@ -86,7 +86,14 @@ const deps = (fetch: FetchLike, change: Partial<ScheduleDeps> = {}): ScheduleDep
   ...change,
 });
 
-const noFetch: FetchLike = () => Promise.reject(new Error('no request expected'));
+let noFetchCalls = 0;
+const noFetch: FetchLike = () => {
+  noFetchCalls += 1;
+  return Promise.reject(new Error('no request expected'));
+};
+beforeEach(() => {
+  noFetchCalls = 0;
+});
 
 describe('parseScheduleArguments', () => {
   it('reads each command with its flags', () => {
@@ -174,12 +181,25 @@ describe('base', () => {
       stderr: '',
       exitCode: 0,
     });
+    expect(noFetchCalls).toBe(0);
   });
 
   it('finds a named base run', async () => {
     const { fetch } = fakeFetch(FOUND_ROUTES);
     const result = await runSchedule(['base', '--base-run', '777'], deps(fetch));
     expect(result.stdout).toBe('base=found\nartifact-id=555\nrun-id=777\n');
+  });
+
+  it('finds the older run that is named, not the newest', async () => {
+    const newer = { ...artifact(556, 888), created_at: '2026-12-14T12:00:00Z' };
+    const { fetch, calls } = fakeFetch({
+      [LISTING]: () => json({ total_count: 2, artifacts: [newer, artifact(555, 777)] }),
+      [runPath(777)]: () => json({ id: 777, path: `.github/workflows/${WORKFLOW_FILE}` }),
+      [runPath(888)]: () => json({ id: 888, path: `.github/workflows/${WORKFLOW_FILE}` }),
+    });
+    const result = await runSchedule(['base', '--base-run', '777'], deps(fetch));
+    expect(result).toEqual({ stdout: 'base=found\nartifact-id=555\nrun-id=777\n', stderr: '', exitCode: 0 });
+    expect(calls.map(call => call.url)).toEqual([`${API}${LISTING}`, `${API}${runPath(777)}`]);
   });
 
   it('exits 1 with the reason and no stdout when there is no safe base', async () => {
@@ -193,6 +213,7 @@ describe('base', () => {
     expect(result.stderr).toContain('start-fresh');
     const both = await runSchedule(['base', '--start-fresh', '--base-run', '5'], deps(noFetch));
     expect(both).toMatchObject({ stdout: '', exitCode: 1 });
+    expect(noFetchCalls).toBe(0);
   });
 
   describe('a re-run', () => {
@@ -209,10 +230,12 @@ describe('base', () => {
         stderr: `${RERUN_REFUSAL}\n`,
         exitCode: 1,
       });
+      expect(noFetchCalls).toBe(0);
     });
 
     it('of a recovery at attempt 1 works', async () => {
       expect((await runSchedule(['base', '--start-fresh'], deps(noFetch, at('1')))).stdout).toBe('base=fresh\n');
+      expect(noFetchCalls).toBe(0);
       const { fetch } = fakeFetch(FOUND_ROUTES);
       expect((await runSchedule(['base', '--base-run', '777'], deps(fetch, at('1')))).exitCode).toBe(0);
     });
@@ -241,6 +264,7 @@ describe('base', () => {
     const variables = { ...VARIABLES, ...change };
     for (const argv of [['base'], ['base', '--start-fresh']]) {
       const result = await runSchedule(argv, deps(noFetch, { variables }));
+      expect(noFetchCalls).toBe(0);
       expect(result.exitCode).toBe(2);
       expect(result.stdout).toBe('');
       expect(result.stderr).toContain('WEATHER_GH_AUTH');
@@ -348,6 +372,9 @@ describe('due and missed', () => {
   };
   const fresh = (): HistoryState => emptyState(hoursAgo(100));
   const run = (...argv: string[]): ReturnType<typeof runSchedule> => runSchedule(argv, deps(noFetch));
+  afterEach(() => {
+    expect(noFetchCalls).toBe(0);
+  });
 
   it('due: every approved product of a new history, in registry order', async () => {
     expect(APPROVED).toHaveLength(9);

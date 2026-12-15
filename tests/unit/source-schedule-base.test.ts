@@ -112,7 +112,7 @@ describe('the constants', () => {
     expect(WORKFLOW_FILE).toBe('source-health.yml');
     expect(ARTIFACT_NAME).toBe('source-health-history');
     expect(PAGE_SIZE).toBe(100);
-    expect(MAX_PAGES).toBe(20);
+    expect(MAX_PAGES).toBe(40);
   });
 });
 
@@ -327,22 +327,25 @@ describe('the listing', () => {
       row(from + index, 9000 + from + index, '2026-12-01T00:00:00Z', {}, { head_branch: 'old' })
     );
 
+  const BAD_LISTING = 'The list of history artifacts is not in the expected form.';
   it.each([
-    ['rejects', new RequestFailed(403)],
-    ['rejects with no status', new Error('socket hang up')],
-    ['has no artifacts list', { total_count: 0 }],
-    ['has a string for its list', { total_count: 0, artifacts: '' }],
-    ['has no count', { artifacts: [] }],
-    ['has a negative count', { total_count: -1, artifacts: [] }],
-    ['is short of its count', { total_count: 2, artifacts: [GOOD] }],
-    ['is HTML', '<html>maintenance</html>'],
-    ['is null', null],
-  ])('is refused when it %s', async (_name, answer) => {
+    ['rejects', new RequestFailed(403), 'Could not read the history artifacts (HTTP 403).'],
+    ['rejects with no status', new Error('socket hang up'), 'Could not read the history artifacts.'],
+    ['has no artifacts list', { total_count: 0 }, BAD_LISTING],
+    ['has a string for its list', { total_count: 0, artifacts: '' }, BAD_LISTING],
+    ['has no count', { artifacts: [] }, BAD_LISTING],
+    ['has a negative count', { total_count: -1, artifacts: [] }, BAD_LISTING],
+    ['is short of its count', { total_count: 2, artifacts: [GOOD] }, 'The list of history artifacts ended short of its count.'],
+    ['is HTML', '<html>maintenance</html>', BAD_LISTING],
+    ['is null', null, BAD_LISTING],
+  ])('is refused when it %s', async (_name, answer, message) => {
+    // Every later route is good, so only the listing can have stopped the read.
     const { outcome, asked } = await run({
       [listingPath(1)]: answer,
-      [SUCCESS_PATH]: LIVE_NO_SUCCESS,
+      [runPath(50)]: runBody(50),
+      [SUCCESS_PATH]: ONE_SUCCESS,
     });
-    expect(outcome.kind).toBe('refused');
+    expect(outcome).toEqual({ kind: 'refused', message });
     expect(asked).toEqual([listingPath(1)]);
   });
 
@@ -375,8 +378,9 @@ describe('the listing', () => {
     const { outcome, asked } = await run({
       [listingPath(1)]: listing([bad]),
       [runPath(50)]: runBody(50),
+      [SUCCESS_PATH]: ONE_SUCCESS,
     });
-    expect(outcome.kind).toBe('refused');
+    expect(outcome).toEqual({ kind: 'refused', message: BAD_LISTING });
     expect(asked).toEqual([listingPath(1)]);
   });
 
@@ -392,18 +396,23 @@ describe('the listing', () => {
     ],
     ['no repository ID', { id: 50, head_repository_id: REPO_ID, head_branch: 'main' }],
   ])('refuses the listing for a workflow run that is %s', async (_name, workflowRun) => {
-    const { outcome } = await run({
+    const { outcome, asked } = await run({
       [listingPath(1)]: listing([{ ...GOOD, workflow_run: workflowRun } as Row]),
       [runPath(50)]: runBody(50),
+      [SUCCESS_PATH]: ONE_SUCCESS,
     });
-    expect(outcome.kind).toBe('refused');
+    expect(outcome).toEqual({ kind: 'refused', message: BAD_LISTING });
+    expect(asked).toEqual([listingPath(1)]);
   });
 
   it('refuses a row that is not an object', async () => {
-    const { outcome } = await run({
+    const { outcome, asked } = await run({
       [listingPath(1)]: { total_count: 2, artifacts: [GOOD, null] },
+      [runPath(50)]: runBody(50),
+      [SUCCESS_PATH]: ONE_SUCCESS,
     });
-    expect(outcome.kind).toBe('refused');
+    expect(outcome).toEqual({ kind: 'refused', message: BAD_LISTING });
+    expect(asked).toEqual([listingPath(1)]);
   });
 
   it('reads a second page', async () => {
@@ -445,40 +454,53 @@ describe('the listing', () => {
     expect(asked).toEqual([listingPath(1), listingPath(2)]);
   });
 
-  it('reads 20 pages and refuses a 21st', async () => {
+  it('reads 40 pages and refuses a 41st', async () => {
     const routes: Record<string, Answer> = {};
-    for (let number = 1; number <= 21; number += 1)
-      routes[listingPath(number)] = listing(page(number * 1000, 100), 2001);
+    for (let number = 1; number <= 41; number += 1)
+      routes[listingPath(number)] = listing(page(number * 1000, 100), 4001);
     const { outcome, asked } = await run(routes);
-    expect(outcome.kind).toBe('refused');
-    expect(asked).toHaveLength(20);
-    expect(asked[19]).toBe(listingPath(20));
+    expect(outcome).toEqual({ kind: 'refused', message: 'The list of history artifacts has too many pages.' });
+    expect(asked).toHaveLength(40);
+    expect(asked[39]).toBe(listingPath(40));
   });
 
-  it('accepts 20 full pages that meet the count', async () => {
+  it('accepts 40 full pages that meet the count', async () => {
     const routes: Record<string, Answer> = { [SUCCESS_PATH]: LIVE_NO_SUCCESS };
-    for (let number = 1; number <= 20; number += 1)
-      routes[listingPath(number)] = listing(page(number * 1000, 100), 2000);
+    for (let number = 1; number <= 40; number += 1)
+      routes[listingPath(number)] = listing(page(number * 1000, 100), 4000);
     const { outcome, asked } = await run(routes);
     expect(outcome).toEqual({ kind: 'first' });
-    expect(asked).toHaveLength(21);
+    expect(asked).toHaveLength(41);
+  });
+
+  it('finds its base in a listing of 2,161 rows', async () => {
+    // 2,160 hourly uploads in 90 days, plus one more; the usable row sits on the last page.
+    const routes: Record<string, Answer> = { [runPath(50)]: runBody(50) };
+    for (let number = 1; number <= 22; number += 1) {
+      const rows = number < 22 ? page(number * 1000, 100) : [...page(number * 1000, 60), GOOD];
+      routes[listingPath(number)] = listing(rows, 2161);
+    }
+    const { outcome, asked } = await run(routes);
+    expect(outcome).toEqual({ kind: 'found', artifactId: 500, runId: 50 });
+    expect(asked).toHaveLength(23);
   });
 });
 
 describe('the run lookup', () => {
   it.each([
-    ['rejects', new RequestFailed(500)],
-    ['has another ID', runBody(51)],
-    ['has no path', { ...runBody(50), path: undefined }],
-    ['is not an object', []],
-  ])('refuses, and never tries the next row, when it %s', async (_name, answer) => {
+    ['rejects', new RequestFailed(500), 'Could not read a workflow run (HTTP 500).'],
+    ['has another ID', runBody(51), 'A workflow run is not in the expected form.'],
+    ['has no path', { ...runBody(50), path: undefined }, 'A workflow run is not in the expected form.'],
+    ['is not an object', [], 'A workflow run is not in the expected form.'],
+  ])('refuses, and never tries the next row, when it %s', async (_name, answer, message) => {
     const older = row(400, 49, '2026-12-14T09:00:00Z');
     const { outcome, asked } = await run({
       [listingPath(1)]: listing([GOOD, older]),
       [runPath(50)]: answer,
       [runPath(49)]: runBody(49),
+      [SUCCESS_PATH]: ONE_SUCCESS,
     });
-    expect(outcome.kind).toBe('refused');
+    expect(outcome).toEqual({ kind: 'refused', message });
     expect(asked).toEqual([listingPath(1), runPath(50)]);
   });
 });
@@ -500,8 +522,12 @@ describe('base-run', () => {
   });
 
   it('refuses an unknown run', async () => {
-    const { outcome } = await run({ [listingPath(1)]: listing([GOOD]), [SUCCESS_PATH]: ONE_SUCCESS }, { baseRun: 77 });
-    expect(outcome.kind).toBe('refused');
+    const { outcome, asked } = await run(
+      { [listingPath(1)]: listing([GOOD]), [runPath(50)]: runBody(50), [SUCCESS_PATH]: ONE_SUCCESS },
+      { baseRun: 77 }
+    );
+    expect(outcome).toEqual({ kind: 'refused', message: 'The base run has no history artifact on main.' });
+    expect(asked).toEqual([listingPath(1)]);
   });
 
   it('refuses an expired one', async () => {
