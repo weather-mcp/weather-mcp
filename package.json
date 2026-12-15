@@ -25,6 +25,7 @@
     "dev:http": "tsx scripts/dev-entry.mjs src/http.ts",
     "sources:validate": "tsx scripts/sources/validate.mjs",
     "sources:coverage": "tsx scripts/sources/coverage.mjs",
+    "sources:add": "tsx scripts/sources/add.mjs",
     "sources:check": "tsx scripts/sources/check.mjs",
     "sources:history": "tsx scripts/sources/history.mjs",
     "sources:schedule": "tsx scripts/sources/schedule.mjs",
