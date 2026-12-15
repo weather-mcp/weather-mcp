@@ -247,8 +247,10 @@ export interface NationalCapFeed {
    * `error` element throws; an index with no `entry`/`item` element must carry the full quiet
    * envelope (Atom feed `id`, `updated` and `title`; RSS channel `title` and an `https:` `link` on
    * `allowedHosts` or `quietIndexLinkHosts`) or throw; and a present member that is not an element
-   * (`<entry/>`, `<item/>`, text) is counted unavailable rather than dropped. Default: off, so an
-   * existing feed parses exactly as before.
+   * (`<entry/>`, `<item/>`, text) is counted unavailable rather than dropped. An envelope member
+   * outside the RSS 2.0 / Atom 1.0 element names that has a child element (a renamed item tag) is
+   * counted unavailable as well; that count applies to a windowed feed (`indexMaxAgeDays`) too.
+   * Default: off, so an existing feed parses exactly as before.
    */
   strictIndexShape?: boolean;
   /**
@@ -317,7 +319,9 @@ export interface NationalCapResult {
    * (a 4xx other than 429). `unreachable`: the fetch failed any other way (timeout, connection
    * failure, 429, 5xx). `unsettled`: not settled by the refresh deadline.
    * `unusable + refused + unreachable + unsettled` plus the entries dropped at the index
-   * (normalisation drops plus SACHET HTML unpaired links) equals `unavailableCount`. Always set by
+   * (normalisation drops, SACHET HTML unpaired links, non-element members and unrecognised
+   * structured envelope members of a strict or windowed index: index losses that count towards
+   * `unavailableCount` without incrementing any document outcome) equals `unavailableCount`. Always set by
    * `NationalCapService`; optional so hand-built results need not carry it. The counts are not
    * printed. `get_alerts` reads `loaded` to tell a list that failed from a list with nothing in
    * force; an absent field reads as nothing loaded.

@@ -7,12 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.7] - 2026-12-14
+
+This release closes a way that `get_alerts` could give a false all-clear. If a national warning list put its warnings under an element name the server did not expect, the server read the list as empty and showed "no active alerts". Now it counts each such element as an alert it could not load, and the answer says so. It also adds tools for contributors that check the weather sources; these change no weather answer.
+
 ### Added
 
 - **Nine weather products now have one checked definition each, for contributors.** A definition in `src/sources/` names who makes the data, how it reaches the server, the area and limits, the licence and the credit. `npm run sources:validate` checks every definition, and `npm run sources:coverage` lists them by subject and country, with the sources that have no definition yet. Both commands work offline. The server does not read the definitions, so no weather answer changes.
 - **`npm run sources:check` tells contributors whether those nine sources still work.** It asks each source one small question through the server's own code, and says whether the server could use the answer. It keeps a fault in the source apart from a rate limit and from a fault in your own network. `--product` repeats one check, and `--format json` gives a report that holds no text from a source. The server does not run it, so no weather answer changes.
 - **`npm run sources:history` keeps a history of those checks.** It reads the reports of `sources:check` into one file, says what has been down and since when, and proposes when an incident opens or ends. A failure on most hosts at once is marked as one event, not one incident for each source. It writes no issue and changes no route. No weather answer changes.
 - **The nine source checks now run every hour on GitHub Actions, for contributors.** A run checks the products that are due, about every 6 hours, and keeps their history in a public artifact. A manual run can check chosen products, roll back to an earlier history, or start a new one. It publishes nothing and opens no issue. No weather answer changes.
+
+### Fixed
+
+- **`get_alerts` no longer shows "no active alerts" when a national warning list uses an element name the server does not know.** The answer now says how many alerts could not be loaded, and it does not give an all-clear. No feed has been seen doing this.
 
 ## [1.82.6] - 2026-12-14
 
@@ -4211,7 +4219,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.7...HEAD
+[1.82.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.6...v1.82.7
 [1.82.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.5...v1.82.6
 [1.82.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.4...v1.82.5
 [1.82.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.3...v1.82.4

@@ -163,6 +163,14 @@ and rendered the all-clear. A field the parser may skip on is allowed to be **ab
 or the guard throws. Pin one body whose outer element is an object and whose nested
 record is a string, through the service and through the dispatch.
 
+**Extended 2026-12-14** (cap-index-unknown-members, `42583c01`, `c495fb11`) — **a usable envelope can still hide
+unread members.** A checked CAP index read only its member key (`item` / `entry`), so a quiet channel whose warnings
+arrived under another tag (`<entry>` in RSS, an `<items>` wrapper, `<item>` beside `<channel>`) was an honest empty and
+rendered ✅. Count every **structured** envelope member outside the RSS 2.0 / Atom 1.0 element names as unread
+(`reportUnknownMembers`, `unknown-envelope-member` warn). Exclude by **name**, never by content: four live feeds (SA, TH,
+SB, TC) carry a channel `<image>` that holds both a `title` and a `link`, so a "looks like an item" test counts a logo.
+Scalar extensions (`dc:publisher`) are not counted: a warning always has child elements.
+
 **Wildfire feeds, 2026-11-25** (wildfire-feed-envelope, `666a97f` FIRMS, `83a9560` NIFC). Both
 `get_wildfire_info` authorities read any 200 as an answer. `parseFIRMSCsv` returns `[]` for an empty
 body, HTML, or a header without its required columns (every `indexOf` is `-1`, every row skipped), so a

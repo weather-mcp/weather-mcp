@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.82.6 (Production Ready)
+- **Version:** 1.82.7 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -105,7 +105,7 @@ src/
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings; copies of one CAP message (same sender, identifier, sent) merged before caching when their lifecycle fields agree, areas unioned; `responseType` parsed; green or `AllClear` entries named by `isMeteoAlarmNonWarning`, never listed or counted, one disclosure line
 │   ├── geomet.ts            # MSC GeoMet — Canadian alerts; reads to the last page (offset paging, at most 5 pages, never the `next` href); a read that stops short is marked incomplete, cached as incomplete, and never rendered as an all-clear
-│   ├── nationalCap.ts       # National CAP feeds — NDMA SACHET (IN), PAGASA (PH), BMKG (ID), SMN-CONAGUA (MX), INMET (BR), SMN (AR), TMD (TH), IDEAM (CO), NCM (SA), MetService (NZ), Solomon Islands Meteorological Service (SB), TCI Emergency Alerts (TC); per-feed index age window ahead of the item cap; per-feed ring and size bounds and document fan-out; opt-in strict index shape; an empty active view of a checked index needs the quiet envelope (refused at read time in `readView`, never cached); opt-in https upgrade of a feed's own links (AR); `polygonSource: 'none'` (read no geometry, so every warning is listed at country level: PH, SB, TC, whose drawn areas leave out places the warnings name); two opt-in per-feed settings for a bucket shared by many publishers: `omitSenderName` (leave `senderName` out of the parsed warning, so no render prints it: TC, whose sender field names an individual) and `checkQuietLinkPath` (an empty list is believed only when the feed's own channel link lies under the feed's `allowedPathPrefixes`, passed to the parser as `quietLinkPathPrefixes`: SB, TC; a sibling publisher's folder, or a `%2e%2e` form, is refused); per-feed link host alias to a listed host (AR: `forms.` → `ssl.smn.gob.ar`), the allowlist still the only gate; copies of one CAP message (same sender, identifier, sent) merged when their lifecycle fields agree, areas and rings unioned; a linked polygon fetched once per message and URL, its rings copied to every copy; first XML upstream; HTML index fallback (IN)
+│   ├── nationalCap.ts       # National CAP feeds — NDMA SACHET (IN), PAGASA (PH), BMKG (ID), SMN-CONAGUA (MX), INMET (BR), SMN (AR), TMD (TH), IDEAM (CO), NCM (SA), MetService (NZ), Solomon Islands Meteorological Service (SB), TCI Emergency Alerts (TC); per-feed index age window ahead of the item cap; per-feed ring and size bounds and document fan-out; opt-in strict index shape; an empty active view of a checked index needs the quiet envelope (refused at read time in `readView`, never cached); an unrecognised structured envelope member of a checked index counts as one unavailable alert (the service always asks the parser via `reportUnknownMembers`; counted in `refresh` and `getIndex`'s dropped total, warn reason `unknown-envelope-member`); opt-in https upgrade of a feed's own links (AR); `polygonSource: 'none'` (read no geometry, so every warning is listed at country level: PH, SB, TC, whose drawn areas leave out places the warnings name); two opt-in per-feed settings for a bucket shared by many publishers: `omitSenderName` (leave `senderName` out of the parsed warning, so no render prints it: TC, whose sender field names an individual) and `checkQuietLinkPath` (an empty list is believed only when the feed's own channel link lies under the feed's `allowedPathPrefixes`, passed to the parser as `quietLinkPathPrefixes`: SB, TC; a sibling publisher's folder, or a `%2e%2e` form, is refused); per-feed link host alias to a listed host (AR: `forms.` → `ssl.smn.gob.ar`), the allowlist still the only gate; copies of one CAP message (same sender, identifier, sent) merged when their lifecycle fields agree, areas and rings unioned; a linked polygon fetched once per message and URL, its rings copied to every copy; first XML upstream; HTML index fallback (IN)
 │   ├── googleWeather.ts     # Google Weather publicAlerts — optional keyed global alerts fallback
 │   ├── googlePollen.ts      # Google Pollen API — optional keyed global pollen fallback
 │   ├── environmentAgency.ts # EA flood-monitoring — GB river gauges, levels, typical ranges (station detail on its own 30 s cap; a failed fetch is stated on its gauge); flood warnings at a point (`/id/floods`, EA's own 1 km area filter, `alerts` TTL, parsed projection cached) (keyless, OGL v3)
@@ -226,7 +226,7 @@ src/
 │   ├── eaFloodWarnings.ts   # EA flood warnings: /id/floods parse by field name (non-object envelope or non-array items refuses, G4; > 200 items refuses, G8; a non-object entry counted unreadable), levels 1-3 in force (unknown level listed first, level 4 never), times as published with no zone (G162), section copy and the EA/OGL attribution (pure)
 │   ├── ecccAqhi.ts          # ECCC AQHI: community list parse by field name (unusable envelope, incomplete list and zero usable rows throw, G4/G8), nearest community within 25 km over the whole list, per-community observation and period-forecast classifiers (`value`/`stale`/`none`/`failed`; id check, newest row by stamp, 3 h / 24 h freshness, contradicted empty and nested nulls fail), the envelope validator the service runs before its cache write, 10+ value and band from the displayed integer, section copy with per-period local dates (pure)
 │   ├── ecccGauges.ts        # ECCC hydrometric: national station list and latest-reading parse by field name (unusable envelope, zero-usable page and unparsable DATETIME throw; an incomplete list keeps no stations, G8), nearest-station select over the whole list with full-set count, reading age and staleness (pure)
-│   ├── capParse.ts / pointInPolygon.ts  # CAP 1.2 XML → records, active filter, per-feed window and bounds, strict index shape (a checked parse that keeps members under a non-quiet envelope reports it under `reportUnquietEnvelope`; the service refuses the empty view), SACHET HTML index reader, feed-URL allowlist; ray-casting point-in-ring with an antimeridian (sign-flip ring) matcher (pure)
+│   ├── capParse.ts / pointInPolygon.ts  # CAP 1.2 XML → records, active filter, per-feed window and bounds, strict index shape (a checked parse that keeps members under a non-quiet envelope reports it under `reportUnquietEnvelope`; an unrecognised structured envelope member of a checked index is counted as `unknownMemberCount`, opt-in under `reportUnknownMembers`, so the list is never read as empty; the service refuses the empty view), SACHET HTML index reader, feed-URL allowlist; ray-casting point-in-ring with an antimeridian (sign-flip ring) matcher (pure)
 │   ├── capActiveFilter.ts   # CAP lifecycle filter shared by MeteoAlarm and national CAP: status, expiry, Cancel and Update matched by message identity (sender, identifier, sent); bare or ambiguous references retire only a unique match; `collapseAgreeingCapCopies`, the shared collapse that merges copies of one message only when every copy has one lifecycle signature (expires, msgType, status, references, referenceIdentities, onset, responseType) (pure)
 │   ├── jmaParse.ts          # JMA index + warning-document parsers; class10 level selection (pure); per area, counts the Kind entries it could not read (unreadKinds), and a reader treats that area as unconfirmed
 │   ├── metnoParse.ts        # met.no timeseries → daily across the 1 h/6 h seam; symbol gloss (pure, SI in/SI out)
@@ -977,15 +977,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.82.6 — Production Ready ✅
-- **Test Coverage:** 17,984 tests, 100% pass rate
+- **Version:** 1.82.7 — Production Ready ✅
+- **Test Coverage:** 18,235 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.82.7:** A national warning list with an unknown element name no longer reads as an all-clear
 - **New in v1.82.6:** Removing a saved location no longer gives a false error after the change is saved
 - **New in v1.82.5:** The marine report now checks what a NOAA tide or water-level answer is for
-- **New in v1.82.4:** Current conditions now show a nearby station when the nearest one has no readings
 
 ## Useful References
 
@@ -1008,7 +1008,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-14 (v1.82.6)
+**Last Updated:** 2026-12-14 (v1.82.7)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
