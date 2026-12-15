@@ -163,6 +163,26 @@ describe('the source history command', () => {
     expect(statSync(store).mtimeMs).toBe(before);
   });
 
+  it.concurrent('refuses a changed report at the same start with exit 2 and no change', async () => {
+    const store = copyOf(OLD);
+    expect((await record(store, put('a.json', reportText(iso(1), 'ok', 15000)))).status).toBe(0);
+    const bytes = read(store);
+    const result = await record(store, put('b.json', reportText(iso(1), 'ok', 16000)));
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('The report started at the same time as the newest run, which has another run ID');
+    expect(read(store)).toBe(bytes);
+  });
+
+  it.concurrent('stores the runner label that the caller gave', async () => {
+    const store = copyOf(OLD);
+    const report = put('r.json', reportText(iso(1), 'ok'));
+    const result = await history([], 'record', '--store', store, '--report', report, '--runner', 'my-runner');
+    expect(result.status).toBe(0);
+    const runs = (JSON.parse(read(store)) as { runs: { runner: string }[] }).runs;
+    expect(runs[runs.length - 1].runner).toBe('my-runner');
+  });
+
   it.concurrent('refuses an older report with exit 2 and the same bytes', async () => {
     const store = copyOf(SEED);
     const bytes = read(store);

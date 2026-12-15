@@ -664,6 +664,56 @@ describe('advance: incidents that open together', () => {
   });
 });
 
+describe('advance: scope and overrides', () => {
+  it('keeps two scopes of one product apart, and a scope change supersedes the open incident', () => {
+    const scoped = (t: number, scope: ProbeScope, reason: ProbeReason): CheckedReport => ({
+      revision: null,
+      startedAt: at(t),
+      elapsedMs: 15000,
+      results: [
+        {
+          product: 'pegelonline',
+          probe: PROBE_OF.pegelonline,
+          probeVersion: 1,
+          scope,
+          reason,
+          elapsedMs: 40,
+        },
+      ],
+    });
+    let state = START;
+    const changes: string[][] = [];
+    [
+      scoped(0, 'point', 'server-error'),
+      scoped(12 * HOUR, 'point', 'server-error'),
+      scoped(24 * HOUR, 'point', 'server-error'),
+      scoped(30 * HOUR, 'file', 'ok'),
+    ].forEach((report, index) => {
+      const out = advanced(state, report, `run-${index}`);
+      state = out.state;
+      changes.push(out.transitions.map(brief));
+    });
+    expect(changes).toEqual([[], [], [`opened ${pegelId(0)} unreachable`], [`superseded ${pegelId(0)} unreachable`]]);
+    expect(state.series.map(one => one.scope).sort()).toEqual(['file', 'point']);
+    expect(state.series.find(one => one.scope === 'point')?.incident).toBeNull();
+  });
+
+  it('reads the thresholds of run.overrides', () => {
+    const report = reportOf(0, { pegelonline: 'timeout', 'open-meteo-forecast': 'timeout' });
+    const run: RunFacts = {
+      id: 'run-0',
+      runner: 'test-runner',
+      products: PRODUCTS,
+      overrides: { pegelonline: { open: { checks: 1, spanMs: 0 } } },
+    };
+    const outcome = advance(deepFreeze(START), deepFreeze(report), run, Date.parse(report.startedAt));
+    if (outcome.kind !== 'advanced') throw new Error('Expected an advance.');
+    expect(outcome.transitions.map(brief)).toEqual([`opened ${pegelId(0)} unreachable`]);
+    expect(seriesOf(outcome.state, 'open-meteo-forecast').incident).toBeNull();
+    expect(seriesOf(outcome.state, 'open-meteo-forecast').problem).not.toBeNull();
+  });
+});
+
 describe('advance: a new probe version', () => {
   const v2 = (reason: ProbeReason): Checks => ({ ...CALM, pegelonline: { reason, probeVersion: 2 } });
 
