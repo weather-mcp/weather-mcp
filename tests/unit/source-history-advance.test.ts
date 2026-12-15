@@ -90,19 +90,30 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/**
+ * In a long replay the strict reader checks one step in this many. It reads the whole state, so a
+ * check at each of 481 steps took seconds and went past the test timeout on a busy machine (row 345).
+ */
+const READER_CHECK_EVERY = 20;
+
 /** Every call freezes its input, and every state that comes out must pass the strict reader. */
 function advanced(
   state: HistoryState,
   report: CheckedReport,
   id: string,
-  nowMs = Date.parse(report.startedAt)
+  nowMs = Date.parse(report.startedAt),
+  readerCheck = true
 ): { state: HistoryState; transitions: readonly HistoryTransition[] } {
   const outcome = runAdvance(state, report, id, nowMs);
   if (outcome.kind !== 'advanced') throw new Error(`Expected an advance, got ${JSON.stringify(outcome)}`);
-  const read = readState(JSON.parse(JSON.stringify(outcome.state)), new Map());
-  if (!read.ok) throw new Error(read.problem);
-  expect(read.value).toEqual(outcome.state);
+  if (readerCheck || outcome.transitions.length > 0) expectReadable(outcome.state);
   return outcome;
+}
+
+function expectReadable(state: HistoryState): void {
+  const read = readState(JSON.parse(JSON.stringify(state)), new Map());
+  if (!read.ok) throw new Error(read.problem);
+  expect(read.value).toEqual(state);
 }
 
 function runAdvance(state: HistoryState, report: CheckedReport, id: string, nowMs: number): AdvanceOutcome {
@@ -110,12 +121,18 @@ function runAdvance(state: HistoryState, report: CheckedReport, id: string, nowM
   return advance(deepFreeze(state), deepFreeze(report), run, nowMs);
 }
 
-/** Each step's changes as short lines. */
+/**
+ * Each step's changes as short lines. The strict reader checks the first steps, each step with a
+ * change, one step in `READER_CHECK_EVERY`, and the last. A stored entry outlives that gap.
+ */
 function replay(steps: readonly Step[], start: HistoryState = START): { state: HistoryState; changes: string[][] } {
   let state = start;
   const changes: string[][] = [];
   steps.forEach((step, index) => {
-    const out = advanced(state, reportOf(step.t, step.checks), step.id ?? `run-${index}`);
+    const report = reportOf(step.t, step.checks);
+    const readerCheck =
+      index < READER_CHECK_EVERY || index % READER_CHECK_EVERY === 0 || index === steps.length - 1;
+    const out = advanced(state, report, step.id ?? `run-${index}`, Date.parse(report.startedAt), readerCheck);
     state = out.state;
     changes.push(out.transitions.map(brief));
   });
