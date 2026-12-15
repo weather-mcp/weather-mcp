@@ -48,6 +48,17 @@ function listSection(title, items) {
   return [`${title} (${items.length})`, ...(items.length === 0 ? ['  none'] : items.map(item => `  ${item}`))];
 }
 
+// Only a report that carries `families` gets the section, so an older report prints as before.
+function familySection(families) {
+  if (families === undefined) {
+    return [];
+  }
+  const widest = Math.max(0, ...families.map(row => row.family.length));
+  const rows =
+    families.length === 0 ? ['  none'] : families.map(row => `  ${row.family.padEnd(widest)}  ${row.products.join(', ')}`);
+  return ['', `Products by adapter family (${families.length})`, ...rows];
+}
+
 function coverageText(report) {
   // Columns line up so a reader can scan by capability.
   const widest = pick => Math.max(...report.rows.map(row => pick(row).length));
@@ -65,6 +76,7 @@ function coverageText(report) {
     '',
     'Defined products by capability and area',
     ...rows,
+    ...familySection(report.families),
     '',
     ...listSection('Service files with a partial definition', report.partialFiles),
     '',

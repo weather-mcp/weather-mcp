@@ -1,4 +1,4 @@
-import { COUNTRY_CODES, FEED_ADAPTER_ID, SOURCE_SCHEMA_VERSION } from './schema.js';
+import { ADAPTER_FAMILIES, COUNTRY_CODES, FEED_ADAPTER_ID, SOURCE_SCHEMA_VERSION } from './schema.js';
 import type { RegistryContext, SourceProduct, SourceRegistry } from './schema.js';
 
 /**
@@ -294,6 +294,20 @@ function unmappedProblems(registry: SourceRegistry, context: RegistryContext): s
   return problems;
 }
 
+const KNOWN_FAMILIES: readonly unknown[] = ADAPTER_FAMILIES;
+
+// Every adapter in the context, used or not. An absent family is fine; `null` is not.
+function familyProblems(context: RegistryContext): string[] {
+  const problems: string[] = [];
+  for (const [id, adapter] of Object.entries(context.adapters)) {
+    const family: unknown = adapter.family;
+    if (family !== undefined && !KNOWN_FAMILIES.includes(family)) {
+      problems.push(`adapter "${id}": family "${String(family)}" is unknown`);
+    }
+  }
+  return problems;
+}
+
 export function validateRegistry(registry: SourceRegistry, context: RegistryContext): string[] {
   const problems: string[] = [];
   // Widened, because the type admits only the current version.
@@ -307,5 +321,6 @@ export function validateRegistry(registry: SourceRegistry, context: RegistryCont
     ...registry.products.flatMap(product => productProblems(product, context)),
     ...routeProblems(registry.products),
     ...unmappedProblems(registry, context),
+    ...familyProblems(context),
   ];
 }
