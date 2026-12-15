@@ -10526,6 +10526,22 @@ and "no request was sent" passes for the wrong reason.
 
 ---
 
+## G272 — A date that does not exist can match the HTTP form, and `Date.parse` rolls it into another day
+
+**Trigger:** reading a date header or any upstream date that decides how long something waits.
+
+**Rule:** after the form test, accept the date only when it prints back as the same text (`toUTCString`).
+
+**Why:** V8 reads `31 Feb` as a day in March and hour 24 as the next midnight. The result is a finite, later time, so no
+`NaN` check sees it. A test row with `99:99:99` proves nothing, because V8 refuses that one by itself.
+
+**Evidence:** 2026-12-15, weather-source-resilience diff review `codex-B1`: such a `Retry-After` rested a source for 10
+minutes in place of 60 seconds.
+
+**Status:** active. Related: [G162].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
