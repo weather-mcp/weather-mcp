@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.8] - 2026-12-15
+
 A small release. `get_current_conditions` sent four requests to Singapore's weather service for places just across the border, even when it already knew that the place was not in Singapore, and then did not use the files. It now skips them. Singapore's service limits how often it can be asked, so fewer wasted requests also leave more room for the answers that need them. The rest of this release is for contributors. No weather answer changes.
 
 ### Added
@@ -4232,7 +4234,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.7...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.8...HEAD
+[1.82.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.7...v1.82.8
 [1.82.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.6...v1.82.7
 [1.82.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.5...v1.82.6
 [1.82.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.4...v1.82.5
