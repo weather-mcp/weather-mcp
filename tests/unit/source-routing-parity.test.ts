@@ -280,6 +280,12 @@ function selectorDecisions(context: RoutingContext, row: Row): Map<string, Route
     longitude: row.point.longitude,
     countryCode: row.code,
   });
+  expect(routes.map(route => route.id)).toEqual(
+    SOURCE_REGISTRY.products
+      .filter(p => p.approval.state === 'approved' && p.capability === 'observations' && p.tool === 'get_current_conditions')
+      .map(p => p.id)
+      .sort()
+  );
   const byId = new Map(routes.map(route => [route.id, route.decision] as const));
   const picked = new Map<string, RouteDecision>();
   for (const product of row.pilot.products) {
@@ -303,6 +309,7 @@ interface Observed {
 interface SectionRun {
   readonly requests: ReadonlyMap<string, number>;
   readonly lookups: number;
+  readonly askedPoints: readonly (readonly unknown[])[];
   readonly output: string;
 }
 
@@ -347,6 +354,7 @@ async function runSection(row: Row): Promise<SectionRun> {
   const nominatim = lookup as unknown as NominatimService;
   let output: string;
   let requests: Map<string, number>;
+  let askedPoints: unknown[][] = [];
   if (row.pilot.id === 'swob') {
     const service = { getReadingsNear: vi.fn(async (): Promise<SwobRow[]> => swobRows(row)) };
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
@@ -363,6 +371,7 @@ async function runSection(row: Row): Promise<SectionRun> {
       vi.useRealTimers();
     }
     requests = new Map([['eccc-swob', service.getReadingsNear.mock.calls.length]]);
+    askedPoints = [...service.getReadingsNear.mock.calls];
   } else {
     const service = {
       getWbgt: vi.fn(async (): Promise<NeaFeed> => neaFeed(row, 28)),
@@ -385,7 +394,8 @@ async function runSection(row: Row): Promise<SectionRun> {
     }
     requests = new Map(NEA.products.map(product => [product.id, service[product.method as NeaMethod].mock.calls.length]));
   }
-  return { requests, lookups: vi.mocked(lookup.reverseCountry).mock.calls.length, output };
+  const lookupCalls = vi.mocked(lookup.reverseCountry).mock.calls;
+  return { requests, lookups: lookupCalls.length, askedPoints: [...askedPoints, ...lookupCalls], output };
 }
 
 function observedFor(run: SectionRun, productId: string): Observed {
@@ -523,6 +533,9 @@ describe('the section against what the literal means', () => {
       const observed = observedFor(run, product.id);
       const wanted = isKnownDifference(row, product.id) ? KNOWN_DIFFERENCE.section : meaning(row.decision, row);
       expect(observed, `${rowName(row)} | ${product.id}`).toEqual(wanted);
+    }
+    for (const asked of run.askedPoints) {
+      expect(asked, rowName(row)).toEqual([row.point.latitude, row.point.longitude]);
     }
     if (run.output !== '') expect(run.output.startsWith(row.pilot.heading), rowName(row)).toBe(true);
   });

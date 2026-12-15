@@ -11,6 +11,11 @@ import {
 import { measureSelector, syntheticScale } from '../../scripts/sources/routes/scale.js';
 import { selectRoutes, type RoutableProduct } from '../../src/sources/routing.js';
 
+vi.mock('../../src/sources/routing.js', async importOriginal => {
+  const real = await importOriginal<typeof import('../../src/sources/routing.js')>();
+  return { ...real, selectRoutes: vi.fn(real.selectRoutes) };
+});
+
 const TIMING = { coldMs: 1.5, warmMs: 0.25 };
 
 const ROWS: readonly RouteRow[] = [
@@ -141,7 +146,9 @@ describe('syntheticScale', () => {
 
   it('returns half of the products to one query, all of its capability and tool', () => {
     const routes = ask('forecasts', 0.5, -177.5);
-    expect(routes.length).toBe(500);
+    expect(routes.map(route => route.id)).toEqual(
+      Array.from({ length: 500 }, (_, index) => `synthetic-${String(2 * index + 1).padStart(4, '0')}`)
+    );
     const { registry } = syntheticScale(1000);
     const byId = new Map(registry.products.map(product => [product.id, product]));
     for (const route of routes) {
@@ -183,7 +190,9 @@ describe('syntheticScale', () => {
 
 describe('measureSelector', () => {
   it('reports the first call as cold and the median of the next 100 as warm', () => {
-    // Each call reads the clock twice. A clock that steps by the call number makes call c last c ms.
+    // Cold 7 ms; warm 10 x48, 1 x49, 2, 4 and 9000: median 3, mean 95.35.
+    const durations = [7, ...Array<number>(48).fill(10), 9000, 4, ...Array<number>(49).fill(1), 2];
+    const before = vi.mocked(selectRoutes).mock.calls.length;
     let calls = 0;
     let tick = 0;
     let reads = 0;
@@ -193,13 +202,14 @@ describe('measureSelector', () => {
         calls += 1;
         return tick;
       }
-      tick += calls;
+      expect(vi.mocked(selectRoutes).mock.calls.length - before).toBe(calls);
+      tick += durations[calls - 1] ?? NaN;
       return tick;
     };
-    const timing = measureSelector(now, 10);
-    expect(timing.coldMs).toBe(1);
-    // Calls 2..101 last 2..101 ms; the middle two of the sorted 100 are 51 and 52.
-    expect(timing.warmMs).toBe(51.5);
+    const timing = measureSelector(now);
+    expect(timing.coldMs).toBe(7);
+    expect(timing.warmMs).toBe(3);
+    for (const [registry] of vi.mocked(selectRoutes).mock.calls.slice(before)) expect(registry.products.length).toBe(1000);
     expect(reads).toBe(202);
   });
 });
