@@ -10456,6 +10456,43 @@ red.
 
 ---
 
+## G268 — A fake or a tracer can turn a successful null body into a failed request
+
+**Trigger:** copying a service fake, or wrapping a service method to trace it, where the caller treats a malformed answer
+differently from a failed request.
+
+**Rule:** give a failure its own sentinel (`undefined`, or a named value), and resolve every supplied body unchanged,
+`null` included. In trace code read every field with `?.`, so that logging cannot change which path runs.
+
+**Why:** `return latest ? resolve : reject` sends a `null` body down the failure path. The test for the malformed body
+then repeats the failed-request test and stays green. A tracer that reads `r.features` throws on `null` with the same
+effect, on both builds at once, so the two still agree.
+
+**Verify:** give a `null` latest body, then a failed request. Only the first trace holds the observation-list read.
+
+**Evidence:** 2026-12-15, station-walk-distance (`23ecb01e`): the fake in `noaa-empty-core-station-walk.test.ts` against
+the one in `noaa-substitute-distance.test.ts`, case 5.
+
+**Status:** active. Related: [G95], [G197], [G226].
+
+---
+
+## G269 — A test station due north of the request cannot show a lost or wrong longitude
+
+**Trigger:** building station or place fixtures for a distance check.
+
+**Rule:** give at least one fixture a different longitude at the same latitude, and write its distance as a literal.
+
+**Why:** with every station on the requested meridian, code that ignores the station's longitude, or swaps in the
+request's own, prints the same distance and the suite stays green.
+
+**Evidence:** 2026-12-15, station-walk-distance diff review `codex-R2`: a wrong longitude passed all 32 cases of
+`tests/unit/noaa-substitute-distance.test.ts` until case 16, a station due east.
+
+**Status:** active. Related: [G268].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

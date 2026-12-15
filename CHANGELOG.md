@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`get_current_conditions` and `get_weather_summary` now say how far away a substitute NOAA station is.** When the nearest station's report is old, has no readable time, or cannot be read, the report shows another station. The note now gives that station's distance. When the nearest station could not be read, there was no note at all; now one names both stations and gives no reason. The station chosen is the same as before.
 - **The annotated `src/` map moved from `CLAUDE.md` to `docs/ARCHITECTURE.md`, for contributors.** `CLAUDE.md` keeps a short outline and is about a third smaller, so an AI assistant loads less at the start of each session. `./scripts/check-doc-versions.sh` now reads the map in its new place, and still fails when a `src/` module has no row. No weather answer changes.
 - **The README tool table is now one line per tool.** The detail is in `docs/TOOLS.md`.
 - **`SECURITY.md` says that only the latest release gets security fixes**, and points to GitHub's private reporting form. It listed every version since 1.0 as supported. The release script no longer adds a row per release.

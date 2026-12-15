@@ -548,7 +548,9 @@ function undatedHead(id: string): string {
 
 /** The lines between `**Time:**` and the first measurement, without blanks. */
 function notes(text: string): string[] {
-  return linesOf(text).filter(line => line.startsWith('*Nearest') || line.startsWith('⚠️'));
+  return linesOf(text).filter(
+    line => line.startsWith('*Nearest') || line.startsWith('*No report') || line.startsWith('⚠️')
+  );
 }
 
 function expectNoBrokenTime(text: string): void {
@@ -560,6 +562,10 @@ const NOTE_1_BRAVO =
   '*Nearest station (KAAA) gave no readable observation time; showing Bravo Field (KBBB) instead.*';
 const NOTE_1_CHARLIE =
   '*Nearest station (KAAA) gave no readable observation time; showing Charlie Field (KCCC) instead.*';
+const UNREADABLE_NOTE_BRAVO =
+  '*No report could be read from the nearest station (KAAA); showing Bravo Field (KBBB) instead.*';
+const UNREADABLE_NOTE_CHARLIE =
+  '*No report could be read from the nearest station (KAAA); showing Charlie Field (KCCC) instead.*';
 const STALE_WARNING =
   '⚠️ **This observation is 2 days old** — the station may have stopped reporting. Conditions may have changed substantially.';
 const TERMINAL_ERROR = 'Unable to retrieve current conditions from nearby stations.';
@@ -681,12 +687,12 @@ for (const [name, timestamp] of UNREADABLE_TIMES) {
       expect(notes(without)).toEqual([STALE_WARNING]);
     });
 
-    it('13. at the second station adds no note when the nearest one failed', async () => {
+    it('13. at the second station leaves the note about a nearest one that failed', async () => {
       const { text } = await renderWorld({
         latest: { KAAA: REJECTS, KBBB: mild('KBBB', timestamp, 18), KCCC: mild('KCCC', minutesAgo(20), 25) },
       });
       expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KCCC')}`);
-      expect(notes(text)).toEqual([]);
+      expect(notes(text)).toEqual([UNREADABLE_NOTE_CHARLIE]);
     });
 
     it('14. at five stations costs three attempts, and the first one renders', async () => {
@@ -734,10 +740,10 @@ describe('15. a body with no properties object', () => {
       await expect(renderWorld({ latest: { KAAA: body } })).rejects.toThrow(TERMINAL_ERROR);
     });
 
-    it(`${name}: ahead of a fresh station, adds no note`, async () => {
+    it(`${name}: ahead of a fresh station, a note says it could not be read`, async () => {
       const { text } = await renderWorld({ latest: { KAAA: body, KBBB: mild('KBBB', minutesAgo(20), 18) } });
       expect(lineStarting(text, '**Station:**')).toBe(`**Station:** ${stationUrl('KBBB')}`);
-      expect(notes(text)).toEqual([]);
+      expect(notes(text)).toEqual([UNREADABLE_NOTE_BRAVO]);
     });
 
     it(`${name}: three of them use up the attempts`, async () => {

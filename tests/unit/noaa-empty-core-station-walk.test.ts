@@ -351,7 +351,7 @@ describe('NOAA station walk past a report with no core reading', () => {
 
     expect(stationLine(text)).toBe(shows('KCCC'));
     expect(substitutionLines(text)).toEqual([
-      `*Nearest station (KAAA) has not reported since ${staleSince}; showing Charlie Field (KCCC) instead.*`,
+      `*Nearest station (KAAA) has not reported since ${staleSince}; showing Charlie Field (KCCC), 12.4 mi from the requested point, instead.*`,
     ]);
   });
 
@@ -360,7 +360,7 @@ describe('NOAA station walk past a report with no core reading', () => {
 
     expect(stationLine(text)).toBe(shows('KCCC'));
     expect(substitutionLines(text)).toEqual([
-      '*Nearest station (KAAA) gave no readable observation time; showing Charlie Field (KCCC) instead.*',
+      '*Nearest station (KAAA) gave no readable observation time; showing Charlie Field (KCCC), 12.4 mi from the requested point, instead.*',
     ]);
   });
 
@@ -407,7 +407,7 @@ describe('NOAA station walk past a report with no core reading', () => {
 
     expect(stationLine(text)).toBe(shows('KBBB'));
     expect(substitutionLines(text)).toEqual([
-      `*Nearest station (KAAA) has not reported since ${staleSince}; showing Bravo Field (KBBB) instead.*`,
+      `*Nearest station (KAAA) has not reported since ${staleSince}; showing Bravo Field (KBBB), 7.5 mi from the requested point, instead.*`,
     ]);
     expect(text.split('\n')).toContain(NO_CORE_NOTE);
   });

@@ -82,6 +82,7 @@ import {
   readableObservation
 } from '../utils/observationCore.js';
 import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { singleLineText } from '../utils/upstreamText.js';
 import { remainingToolBudgetMs, runWithToolBudget } from '../utils/toolBudget.js';
 import { UnitPreferences } from '../config/units.js';
 import { DisplayThresholds } from '../config/displayThresholds.js';
@@ -745,6 +746,9 @@ async function formatNOAACurrentConditions(
   // The nearest station's latest report had no readable time. Its list can
   // replace that report, so the note below needs the reason kept.
   let nearestLatestUndated = false;
+  // The nearest station gave nothing to show: its request failed, or neither
+  // its latest report nor its list held an observation.
+  let nearestUnreadable = false;
   let fetched = 0;
   // Stations after the one that ended the walk, for the search below.
   let laterStations: StationResponse[] = [];
@@ -754,8 +758,11 @@ async function formatNOAACurrentConditions(
     }
     const stationId = station.properties.stationIdentifier;
     const report = await readStation(stationId);
+    if (index === 0) {
+      nearestUnreadable = report === null || !hasPropertiesObject(report.observation);
+    }
     if (report === null) {
-      continue; // Today's behavior: a dead station is silently skipped.
+      continue; // A dead station is skipped; the note below names the nearest one.
     }
     const { observation: obs, unreadable } = report;
     if (index === 0) {
@@ -806,7 +813,7 @@ async function formatNOAACurrentConditions(
   // attempt, and a bad station entry is skipped. A station that is far away, or
   // whose position is not known, could be another island, so it is skipped with
   // no request.
-  const findNearbyReading = async (): Promise<{ candidate: ObservationCandidate; distanceKm: number } | null> => {
+  const findNearbyReading = async (): Promise<ObservationCandidate | null> => {
     let attempts = fetched;
     for (const station of laterStations) {
       if (attempts >= maxStationAttempts || remainingToolBudgetMs() === 0) {
@@ -833,7 +840,7 @@ async function formatNOAACurrentConditions(
         const { observation, unreadable } = report;
         const ageMinutes = ageInMinutes(observation);
         if (ageMinutes <= staleAcceptanceMinutes) {
-          return { candidate: { observation, station, ageMinutes, unreadable }, distanceKm };
+          return { observation, station, ageMinutes, unreadable };
         }
       } catch {
         // A malformed station entry is skipped (G197); the next one can still answer.
@@ -851,7 +858,7 @@ async function formatNOAACurrentConditions(
       )
     : null;
   if (nearby) {
-    chosen = nearby.candidate;
+    chosen = nearby;
   }
 
   // One line for the whole walk: field names only, no place and no upstream text.
@@ -883,30 +890,45 @@ async function formatNOAACurrentConditions(
   // D2c: a fresh observation beside a fallback means a nearer station answered
   // with stale data — disclose the substitution. When the literal nearest
   // station's fetch errored instead, there is no timestamp to show, so degrade
-  // to "recently". A pure error-skip with no staleness involved stays silent, as
-  // today. A nearest station whose report had no readable time is checked first:
-  // it did report, so neither "has not reported" sentence is true of it. Last, a station shown in place of
-  // a held report names the held station, which is not always the nearest.
+  // to "recently". A nearest station whose report had no readable time is checked
+  // first: it did report, so neither "has not reported" sentence is true of it.
+  // A station shown in place of a held report names the held station, which is
+  // not always the nearest. Last, when no other note applies, a nearest station
+  // that gave nothing to show is named, with no reason: the walk does not tell a
+  // 404 from a timeout. When both are undated, no note is printed.
+  //
+  // Every note gives the distance of the station shown, because the walk has no
+  // distance limit. With no usable position the phrase is left out. Names and
+  // identifiers are upstream text, so each is cleaned to one line for display.
   let substitutionNote = '';
   const nearest = stations.features[0];
-  const nearestId = nearest.properties.stationIdentifier;
-  const chosenName = `${picked.station.properties.name} (${picked.station.properties.stationIdentifier})`;
+  const displayId = (station: StationResponse): string =>
+    singleLineText(station.properties.stationIdentifier) ?? 'no identifier';
+  const nearestId = displayId(nearest);
+  const pickedName = singleLineText(picked.station.properties.name);
+  const pickedId = displayId(picked.station);
+  const chosenName = pickedName === undefined ? pickedId : `${pickedName} (${pickedId})`;
+  const pickedKm = stationDistanceKm(picked.station, latitude, longitude);
+  const distancePhrase = pickedKm === null || !Number.isFinite(pickedKm)
+    ? ''
+    : `, ${formatDistanceFromKm(pickedKm, prefs)} from the requested point,`;
+  const showing = `showing ${chosenName}${distancePhrase} instead.*`;
   if (!isUndated && nearestLatestUndated && picked.station !== nearest) {
-    substitutionNote = `*Nearest station (${nearestId}) gave no readable observation time; showing ${chosenName} instead.*`;
+    substitutionNote = `*Nearest station (${nearestId}) gave no readable observation time; ${showing}`;
   } else if (fresh && fallback && fresh !== fallback) {
     if (fallback.station === nearest) {
       const lastReport = formatInTimezoneWithZone(
         fallback.observation.properties.timestamp, timezone, 'medium', prefs.timeFormat
       );
-      substitutionNote = `*Nearest station (${nearestId}) has not reported since ${lastReport}; showing ${chosenName} instead.*`;
+      substitutionNote = `*Nearest station (${nearestId}) has not reported since ${lastReport}; ${showing}`;
     } else {
-      substitutionNote = `*Nearest station (${nearestId}) has not reported recently; showing ${chosenName} instead.*`;
+      substitutionNote = `*Nearest station (${nearestId}) has not reported recently; ${showing}`;
     }
   } else if (nearby && held) {
     const heldLabel = held.station === nearest ? 'Nearest station' : 'A nearer station';
-    const heldId = held.station.properties.stationIdentifier;
-    const distance = formatDistanceFromKm(nearby.distanceKm, prefs);
-    substitutionNote = `*${heldLabel} (${heldId}) gave no temperature, dew point, wind speed or pressure; showing ${chosenName}, ${distance} from the requested point, instead.*`;
+    substitutionNote = `*${heldLabel} (${displayId(held.station)}) gave no temperature, dew point, wind speed or pressure; ${showing}`;
+  } else if (nearestUnreadable && picked.station !== nearest) {
+    substitutionNote = `*No report could be read from the nearest station (${nearestId}); ${showing}`;
   }
 
   // Format current conditions
