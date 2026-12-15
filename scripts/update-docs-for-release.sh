@@ -262,14 +262,7 @@ case " ${CHANGED_FILES} " in
     ;;
 esac
 
-# --- 8. SECURITY.md supported-versions row (minor/major bumps) -----------------
-MAJOR_MINOR=$(echo "$NEW_VERSION" | cut -d. -f1-2)
-if ! grep -q "| ${MAJOR_MINOR}.x" SECURITY.md; then
-  sed -i "0,/^| [0-9]/s//| ${MAJOR_MINOR}.x   | :white_check_mark: |\n&/" SECURITY.md
-  echo "📝 SECURITY.md: added ${MAJOR_MINOR}.x to supported versions"
-fi
-
-# --- 9. Verify -----------------------------------------------------------------
+# --- 8. Verify -----------------------------------------------------------------
 echo ""
 ./scripts/check-doc-versions.sh
 

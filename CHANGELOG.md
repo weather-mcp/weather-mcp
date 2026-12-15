@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A code of conduct, issue forms and a pull request template.**
+
 ### Changed
 
 - **The annotated `src/` map moved from `CLAUDE.md` to `docs/ARCHITECTURE.md`, for contributors.** `CLAUDE.md` keeps a short outline and is about a third smaller, so an AI assistant loads less at the start of each session. `./scripts/check-doc-versions.sh` now reads the map in its new place, and still fails when a `src/` module has no row. No weather answer changes.
+- **The README tool table is now one line per tool.** The detail is in `docs/TOOLS.md`.
+- **`SECURITY.md` says that only the latest release gets security fixes**, and points to GitHub's private reporting form. It listed every version since 1.0 as supported. The release script no longer adds a row per release.
+- **The documentation check also reads the GitHub About text, for contributors.** `./scripts/check-doc-versions.sh` warns when its tool count is not the server's.
 
 ## [1.82.8] - 2026-12-15
 

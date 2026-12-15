@@ -2544,11 +2544,10 @@ Both instinctive recoveries are wrong, and quietly:
   advice and committed first, `npm version patch` reads the *already bumped*
   `package.json` and you ship **1.25.9** with 1.25.8's notes. The version is
   permanent once tagged.
-- **Committing the partial state and hand-finishing it** skips steps 4–9
+- **Committing the partial state and hand-finishing it** skips steps 4–8
   entirely: the test count in five files, the tool count in six, the "New in"
-  line and its three-item prune, `Last Updated`, the social preview, and
-  `SECURITY.md`'s supported-versions row. `check-doc-versions.sh` catches the
-  counts; nothing catches the missing "New in" line.
+  line and its three-item prune, `Last Updated` and the social preview.
+  `check-doc-versions.sh` catches the counts; nothing catches the missing "New in" line.
 
 The red is real often enough that it must not be auto-retried — but the flake is
 common enough that the recovery is worth knowing by heart. Seen twice during

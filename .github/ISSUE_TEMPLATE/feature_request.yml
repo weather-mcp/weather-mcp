@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a data source, a tool or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to find out or do?
+      description: An example question you would ask your assistant helps most.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Country or region
+      placeholder: Worldwide, or for example Norway
+  - type: textarea
+    id: source
+    attributes:
+      label: Data source
+      description: If you know one, link its documentation and licence. Every tool must work without an API key.
