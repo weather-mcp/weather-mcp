@@ -365,6 +365,9 @@ describe('classifySourceFailure', () => {
       ['a date in the past', 'Tue, 15 Dec 2026 12:55:00 GMT', undefined, 60_000],
       ['a date in another form', '2026-12-15T13:05:00Z', undefined, 60_000],
       ['a date with no such time', 'Tue, 15 Dec 2026 99:99:99 GMT', undefined, 60_000],
+      ['a date with no such day', 'Wed, 31 Feb 2027 13:00:00 GMT', undefined, 60_000],
+      ['a date at hour 24', 'Tue, 15 Dec 2026 24:00:00 GMT', undefined, 60_000],
+      ['a leap day', 'Tue, 29 Feb 2028 13:00:00 GMT', 38_102_400_000, 600_000]
     ];
 
     it.each(cases)('%s', (_name, header, retryAfterMs, restMs) => {

@@ -171,8 +171,11 @@ function retryAfterMsOf(value: unknown, nowMs: number): number | undefined {
   if (/^\d+$/.test(value)) {
     waitMs = Number(value) * 1000;
   } else if (HTTP_DATE.test(value)) {
-    // The form is tested first, because `Date.parse` accepts text such as `-5`.
-    waitMs = Date.parse(value) - nowMs;
+    // The form is tested first, because `Date.parse` accepts text such as `-5`. The second test is
+    // for a date that does not exist: `Date.parse` reads 31 February as a day in March.
+    const at = new Date(value);
+    if (Number.isNaN(at.getTime()) || at.toUTCString() !== value) return undefined;
+    waitMs = at.getTime() - nowMs;
   } else {
     return undefined;
   }
