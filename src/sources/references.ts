@@ -45,7 +45,7 @@ export const ADAPTERS: Readonly<Record<AdapterId, AdapterReference>> = {
   'nea-rainfall': adapter('neaSingapore.ts', NeaSingaporeService, 'getRainfall'),
   'nea-temperature': adapter('neaSingapore.ts', NeaSingaporeService, 'getTemperature'),
   'nea-humidity': adapter('neaSingapore.ts', NeaSingaporeService, 'getHumidity'),
-  pegelonline: adapter('pegelonline.ts', PegelonlineService, 'getStationsNear'),
+  pegelonline: adapter('pegelonline.ts', PegelonlineService, 'getStationsNear', 'garnish-json'),
   'open-meteo-forecast': adapter('openmeteo.ts', OpenMeteoService, 'getForecast'),
   'national-cap': adapter('nationalCap.ts', NationalCapService, 'getWarnings', 'national-cap'),
 };
