@@ -56,6 +56,10 @@ interface Config {
   renamed: Array<{ label: string; xml: string; count: number }>;
   /** Standard envelope names, written out (G160). */
   standardNames: string[];
+  /** Names that are standard only in the other format or in another case: each is unknown here. */
+  lookalikeNames: string[];
+  /** The real children of the format's structured metadata member, never counted. */
+  realMetadata: Array<{ label: string; xml: string }>;
 }
 
 const RSS_CHANNEL_NAMES = [
@@ -94,6 +98,16 @@ const ATOM_FEED_NAMES = [
   'updated'
 ];
 
+// Exact, case-sensitive names per format: a name standard only in the other format, or in another case, is unknown.
+const RSS_LOOKALIKES = ['Image', 'author'];
+const ATOM_LOOKALIKES = ['Author', 'image'];
+const RSS_REAL_METADATA = [
+  { label: 'image{title,url,link}', xml: '<image><title>t</title><url>https://example.test/i.png</url><link>https://example.test</link></image>' }
+];
+const ATOM_REAL_METADATA = [
+  { label: 'author{name,uri}', xml: '<author><name>SMN</name><uri>https://example.test</uri></author>' }
+];
+
 const rssRenamed = [
   { label: '<entry>', xml: `<entry>${rssItemBody('u1')}</entry>`, count: 1 },
   { label: '<items> wrapping two <item>', xml: `<items><item>${rssItemBody('u1')}</item><item>${rssItemBody('u2')}</item></items>`, count: 1 }
@@ -122,7 +136,9 @@ const CONFIGS: Config[] = [
     real: RSS_REAL,
     old: RSS_OLD,
     renamed: rssRenamed,
-    standardNames: RSS_CHANNEL_NAMES
+    standardNames: RSS_CHANNEL_NAMES,
+    lookalikeNames: RSS_LOOKALIKES,
+    realMetadata: RSS_REAL_METADATA
   },
   {
     name: 'windowed RSS',
@@ -135,7 +151,9 @@ const CONFIGS: Config[] = [
     real: RSS_REAL,
     old: RSS_OLD,
     renamed: rssRenamed,
-    standardNames: RSS_CHANNEL_NAMES
+    standardNames: RSS_CHANNEL_NAMES,
+    lookalikeNames: RSS_LOOKALIKES,
+    realMetadata: RSS_REAL_METADATA
   },
   {
     name: 'strict windowed RSS',
@@ -148,7 +166,9 @@ const CONFIGS: Config[] = [
     real: RSS_REAL,
     old: RSS_OLD,
     renamed: rssRenamed,
-    standardNames: RSS_CHANNEL_NAMES
+    standardNames: RSS_CHANNEL_NAMES,
+    lookalikeNames: RSS_LOOKALIKES,
+    realMetadata: RSS_REAL_METADATA
   },
   {
     name: 'strict Atom',
@@ -161,7 +181,9 @@ const CONFIGS: Config[] = [
     real: ATOM_REAL,
     old: ATOM_OLD,
     renamed: atomRenamed,
-    standardNames: ATOM_FEED_NAMES
+    standardNames: ATOM_FEED_NAMES,
+    lookalikeNames: ATOM_LOOKALIKES,
+    realMetadata: ATOM_REAL_METADATA
   },
   {
     name: 'windowed Atom (Mexico-shaped)',
@@ -174,7 +196,9 @@ const CONFIGS: Config[] = [
     real: ATOM_REAL,
     old: ATOM_OLD,
     renamed: atomRenamed,
-    standardNames: ATOM_FEED_NAMES
+    standardNames: ATOM_FEED_NAMES,
+    lookalikeNames: ATOM_LOOKALIKES,
+    realMetadata: ATOM_REAL_METADATA
   },
   {
     name: 'strict windowed Atom',
@@ -187,7 +211,9 @@ const CONFIGS: Config[] = [
     real: ATOM_REAL,
     old: ATOM_OLD,
     renamed: atomRenamed,
-    standardNames: ATOM_FEED_NAMES
+    standardNames: ATOM_FEED_NAMES,
+    lookalikeNames: ATOM_LOOKALIKES,
+    realMetadata: ATOM_REAL_METADATA
   }
 ];
 
@@ -236,6 +262,36 @@ describe.each(CONFIGS)('$name with reportUnknownMembers', config => {
     const result = parse(config, `${config.meta}<${name}><x>1</x></${name}>${config.real('r1')}`);
     expect(result.entries.map(entry => entry.identifier)).toStrictEqual(['r1']);
     expect('unknownMemberCount' in result).toBe(false);
+  });
+
+  it.each(config.lookalikeNames)('the name %s is not standard here: a child element counts once', name => {
+    const result = parse(config, `${config.meta}<${name}><link>u</link></${name}>${config.real('r1')}`);
+    expect(result.entries.map(entry => entry.identifier)).toStrictEqual(['r1']);
+    expect(result.unknownMemberCount).toBe(1);
+  });
+
+  it.each(config.realMetadata)('the real metadata shape $label is not counted', ({ xml }) => {
+    const result = parse(config, `${config.meta}${xml}${config.real('r1')}`);
+    expect(result.entries.map(entry => entry.identifier)).toStrictEqual(['r1']);
+    expect('unknownMemberCount' in result).toBe(false);
+  });
+
+  it.each([
+    ['an empty sibling before a structured one', '<extra/><extra><link>u</link></extra>'],
+    ['a structured sibling before an empty one', '<extra><link>u</link></extra><extra/>']
+  ])('same-name siblings of mixed shape, %s, count only the structured one', (_label, xml) => {
+    expect(parse(config, `${config.meta}${xml}`)).toStrictEqual({
+      entries: [],
+      trimmed: false,
+      unknownMemberCount: 1
+    });
+  });
+
+  it('201 repeated unknown members beside a real member are all counted, with no cap', () => {
+    const [first] = config.renamed;
+    const result = parse(config, `${config.meta}${first.xml.repeat(201)}${config.real('r1')}`);
+    expect(result.entries.map(entry => entry.identifier)).toStrictEqual(['r1']);
+    expect(result.unknownMemberCount).toBe(201);
   });
 
   it.each([

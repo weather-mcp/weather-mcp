@@ -116,6 +116,14 @@ function membersNotReadWarns(): unknown[][] {
   return warnSpy.mock.calls.filter(call => call[0] === WARN_MESSAGE);
 }
 
+function expectNoMarker(): void {
+  for (const spy of [warnSpy, infoSpy, errorSpy, debugSpy]) {
+    for (const call of spy.mock.calls) {
+      expect(JSON.stringify(call)).not.toContain(MARKER);
+    }
+  }
+}
+
 function newService(): NationalCapService {
   return new NationalCapService({ now: () => new Date(START_MS) });
 }
@@ -157,11 +165,17 @@ for (const country of ['ar', 'mx'] as const) {
       expect(indexRequests(country)).toBe(1);
       expect(result.unavailableCount).toBe(1);
       expect(membersNotReadWarns()).toHaveLength(1);
-      for (const spy of [warnSpy, infoSpy, errorSpy, debugSpy]) {
-        for (const call of spy.mock.calls) {
-          expect(JSON.stringify(call)).not.toContain(MARKER);
-        }
-      }
+      expectNoMarker();
+    });
+
+    it('getIndex never puts the member name or its text into any logger argument', async () => {
+      const tag = `${RENAMED[country]}${MARKER}`;
+      serve(country, indexBody(country, [member(country, `${MARKER}-id`, tag)]));
+
+      await newService().getIndex(country);
+
+      expect(indexRequests(country)).toBe(1);
+      expectNoMarker();
     });
 
     it('getIndex reports the member in dropped, with no entries and no warn', async () => {
@@ -173,6 +187,10 @@ for (const country of ['ar', 'mx'] as const) {
       expect(result.entries).toEqual([]);
       expect(result.dropped).toBe(1);
       expect(membersNotReadWarns()).toEqual([]);
+      // Unfiltered: getIndex logs nothing, under any message and at any level.
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(infoSpy).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
     });
 
     it('a real warning beside a renamed member is still returned, with one unavailable', async () => {
@@ -214,16 +232,19 @@ for (const country of ['ar', 'mx'] as const) {
   });
 }
 
+// One `<item/>` (non-element), two `<entry>` (unknown), and one `<item>` with no link (dropped by normalisation).
+const MIXED_AR = ['<item/>', member('ar', 'x-1', 'entry'), member('ar', 'x-2', 'entry'), '<item><guid>nolink</guid></item>'];
+
 describe('ar: a non-element member and renamed members in one body', () => {
   it('logs two warns with their own counts, and unavailableCount is the sum', async () => {
     // One `<item/>` (a non-element member) and two `<entry>` elements (unrecognised members).
-    serve('ar', indexBody('ar', ['<item/>', member('ar', 'x-1', 'entry'), member('ar', 'x-2', 'entry')]));
+    serve('ar', indexBody('ar', MIXED_AR));
 
     const result = await newService().getWarnings('ar');
 
     expect(indexRequests('ar')).toBe(1);
     expect(result.warnings).toEqual([]);
-    expect(result.unavailableCount).toBe(3);
+    expect(result.unavailableCount).toBe(4);
     expect(membersNotReadWarns()).toEqual([
       [WARN_MESSAGE, { country: 'ar', count: 1, reason: 'non-element-member', securityEvent: true }],
       [WARN_MESSAGE, { country: 'ar', count: 2, reason: 'unknown-envelope-member', securityEvent: true }]
@@ -231,11 +252,11 @@ describe('ar: a non-element member and renamed members in one body', () => {
   });
 
   it('getIndex counts both kinds in dropped', async () => {
-    serve('ar', indexBody('ar', ['<item/>', member('ar', 'x-1', 'entry'), member('ar', 'x-2', 'entry')]));
+    serve('ar', indexBody('ar', MIXED_AR));
 
     const result = await newService().getIndex('ar');
 
     expect(result.entries).toEqual([]);
-    expect(result.dropped).toBe(3);
+    expect(result.dropped).toBe(4);
   });
 });
