@@ -10493,6 +10493,39 @@ request's own, prints the same distance and the suite stays green.
 
 ---
 
+## G270 — A station section starts before the provider is known, so a NOAA answer can also ask a Canadian source
+
+**Trigger:** counting requests to, or writing a test for, a source behind a `get_current_conditions` section.
+
+**Rule:** treat every point in the section's request box as a caller, whoever answers the main report. Use Seattle (in the
+Canadian box) and Denver (outside it) as the two US controls.
+
+**Why:** `buildSwobSection` is called before the provider branch, so that it runs beside the main report. Its country test
+comes after the answer. A US point in the box therefore sends one request that no reader ever sees.
+
+**Evidence:** 2026-12-15, weather-source-resilience: the plan said that the NOAA path never asks the source
+(`codex-R2`); the first test of it then refused NOAA for Seattle and passed for the wrong reason (`6150ec0a`).
+
+**Status:** active. Related: [G53], [G99].
+
+---
+
+## G271 — A fake clock on `Date` alone never ends a rest, a budget or a spacer wait
+
+**Trigger:** a test that moves time past a `RequestSpacer` wait, a tool budget or a circuit breaker's rest.
+
+**Rule:** move `performance.now` with a spy, or fake it by name. `vi.useFakeTimers({ toFake: ['Date'] })` moves only the
+clock that ages a reading.
+
+**Why:** these modules read the monotonic clock on purpose, and a section test fakes `Date` only. The rest then never ends,
+and "no request was sent" passes for the wrong reason.
+
+**Evidence:** 2026-12-15, weather-source-resilience, `tests/unit/eccc-swob-breaker.test.ts`.
+
+**Status:** active. Related: [G155].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
