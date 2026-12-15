@@ -211,6 +211,37 @@ refuses to run, for example for an unknown product.
 
 The tests run the command with the network blocked. No test and no CI job asks a real source with it.
 
+#### Keeping a history of the checks
+
+`npm run sources:history` keeps the reports of `sources:check` in one JSON file, and works out from them what has been
+down and for how long. It needs no network.
+
+```bash
+npm run --silent sources:check -- --format json > check.json    # exits 1 when a source is not healthy
+npm run --silent sources:history -- init --store history.json
+npm run --silent sources:history -- record --store history.json --report check.json --runner local
+npm run --silent sources:history -- report --store history.json                  # Markdown
+npm run --silent sources:history -- report --store history.json --format json
+```
+
+`sources:check` still writes its report when it exits 1, so record it either way.
+
+- **An incident opens** after 3 problem checks in a row that span at least 24 hours. A warning feed, and an answer in a form
+  the server cannot read, need only 2 checks that span at least 1 hour.
+- **An incident ends** after 2 healthy checks in a row. A rate limit or an unverified result changes nothing.
+- **Every change is only proposed.** Nothing opens an issue, holds a product or changes a route.
+- **Widespread:** when more than half of at least 3 hosts have a problem in one run, the history marks it once and does not
+  count those checks for any product. Look at your network or the runner first.
+- **Runner fault:** a run where every result is unverified. It changes nothing.
+- A new version of a probe starts a new series. An open incident in the old one ends as superseded, not as recovered.
+
+The exit code is 0 when the command did its work, also with an open incident. It is 2 for a bad argument or a bad report,
+and 3 when the history file is missing, damaged or locked. `record` never makes a missing file: use `init`, or `restore`.
+
+The file is the whole history, so a copy is a backup. `restore --store FILE --from COPY` checks the copy and puts it back. It
+refuses to replace a newer history, or a damaged one, unless you add `--replace`. If a command stops with a lock, check that
+no other command runs, then delete `FILE.lock`.
+
 ## Documentation
 
 ### When to Update Documentation

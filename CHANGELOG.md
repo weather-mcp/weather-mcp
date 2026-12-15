@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Nine weather products now have one checked definition each, for contributors.** A definition in `src/sources/` names who makes the data, how it reaches the server, the area and limits, the licence and the credit. `npm run sources:validate` checks every definition, and `npm run sources:coverage` lists them by subject and country, with the sources that have no definition yet. Both commands work offline. The server does not read the definitions, so no weather answer changes.
 - **`npm run sources:check` tells contributors whether those nine sources still work.** It asks each source one small question through the server's own code, and says whether the server could use the answer. It keeps a fault in the source apart from a rate limit and from a fault in your own network. `--product` repeats one check, and `--format json` gives a report that holds no text from a source. The server does not run it, so no weather answer changes.
+- **`npm run sources:history` keeps a history of those checks.** It reads the reports of `sources:check` into one file, says what has been down and since when, and proposes when an incident opens or ends. A failure on most hosts at once is marked as one event, not one incident for each source. It writes no issue and changes no route. No weather answer changes.
 
 ## [1.82.6] - 2026-12-14
 
