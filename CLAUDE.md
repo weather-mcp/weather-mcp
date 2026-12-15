@@ -276,7 +276,7 @@ src/
 │   └── anonymizer.ts        # Event anonymisation; session hashing at the detailed level
 ├── sources/                 # Reviewed definitions of weather products, read offline by `npm run sources:validate` and `sources:coverage`.
 │   │                        #   Nothing else in `src/` imports this directory, and a test holds that, so it changes no answer
-│   │                        #   The live check of each product is outside `src/`, in `scripts/sources/probe/` (`npm run sources:check`; needs the network; `npm test` and CI run it only with the network blocked): probes.ts (one entry per probe ID, through the real service and selector), observe.ts (status and `Retry-After` from Node's diagnostics channels), classify.ts and judge.ts (outcome and reason), run.ts (one at a time, 2 s between two asks on a host, no retry), report.ts (a report that can hold no upstream text)
+│   │                        #   The live check of each product is outside `src/`, in `scripts/sources/probe/` (`npm run sources:check`; needs the network; `npm test` and CI run it only with the network blocked): probes.ts (one entry per probe ID, through the real service and selector), observe.ts (status and `Retry-After` from Node's diagnostics channels), classify.ts and judge.ts (outcome and reason), run.ts (one at a time, 2 s between two asks on a host, no retry), report.ts (a report that can hold no upstream text); and `scripts/sources/history/` (`npm run sources:history`; no network): schema.ts (the history file and strict readers of it and of a check report), policy.ts (failure classes and when an incident opens and ends), advance.ts (one report → the next history and its proposed changes), render.ts (Markdown and JSON views), store.ts (one file, `wx` lock, atomic write, links refused), command.ts (init, record, report, restore)
 │   ├── schema.ts            # SourceProduct and registry types, the closed ID lists, ISO 3166-1 codes, SOURCE_SCHEMA_VERSION (pure)
 │   ├── references.ts        # What each ID points to: producers, adapters (service class and method, typed), coverage predicates (request filters, never a claim), what each probe asks; REGISTRY_CONTEXT, with hosts from serviceStatusCoverage.ts. Constructs no service
 │   ├── products.ts          # The nine product definitions (ECCC SWOB, four NEA, PEGELONLINE, Open-Meteo forecast, the AR and TC warning feeds) and UNMAPPED_SERVICES, every service file they do not fully cover
@@ -976,7 +976,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.82.6 — Production Ready ✅
-- **Test Coverage:** 17,342 tests, 100% pass rate
+- **Test Coverage:** 17,787 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
