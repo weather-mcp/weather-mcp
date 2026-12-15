@@ -10456,6 +10456,27 @@ red.
 
 ---
 
+## G268 — A fake or a tracer can turn a successful null body into a failed request
+
+**Trigger:** copying a service fake, or wrapping a service method to trace it, where the caller treats a malformed answer
+differently from a failed request.
+
+**Rule:** give a failure its own sentinel (`undefined`, or a named value), and resolve every supplied body unchanged,
+`null` included. In trace code read every field with `?.`, so that logging cannot change which path runs.
+
+**Why:** `return latest ? resolve : reject` sends a `null` body down the failure path. The test for the malformed body
+then repeats the failed-request test and stays green. A tracer that reads `r.features` throws on `null` with the same
+effect, on both builds at once, so the two still agree.
+
+**Verify:** give a `null` latest body, then a failed request. Only the first trace holds the observation-list read.
+
+**Evidence:** 2026-12-15, station-walk-distance (`23ecb01e`): the fake in `noaa-empty-core-station-walk.test.ts` against
+the one in `noaa-substitute-distance.test.ts`, case 5.
+
+**Status:** active. Related: [G95], [G197], [G226].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
