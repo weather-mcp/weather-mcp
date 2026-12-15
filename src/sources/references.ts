@@ -40,7 +40,7 @@ function adapter<S extends object>(
 }
 
 export const ADAPTERS: Readonly<Record<AdapterId, AdapterReference>> = {
-  'eccc-swob': adapter('ecccSwob.ts', EcccSwobService, 'getReadingsNear'),
+  'eccc-swob': adapter('ecccSwob.ts', EcccSwobService, 'getReadingsNear', 'garnish-json'),
   'nea-wbgt': adapter('neaSingapore.ts', NeaSingaporeService, 'getWbgt'),
   'nea-rainfall': adapter('neaSingapore.ts', NeaSingaporeService, 'getRainfall'),
   'nea-temperature': adapter('neaSingapore.ts', NeaSingaporeService, 'getTemperature'),
