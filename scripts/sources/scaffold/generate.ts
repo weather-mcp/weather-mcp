@@ -386,6 +386,10 @@ function coverageCasesFile(input: CandidateInput): string {
     label('Area', areaWords(input)),
     label('Service test', 'a new file like tests/unit/eccc-swob-service.test.ts'),
     label('Shared pull row', 'a row in SITES in tests/unit/shared-pull-sites-feeds.test.ts'),
+    label(
+      'Routing parity',
+      'tests/unit/source-routing-parity.test.ts; a new supplement with its own section adds its rows there'
+    ),
     '',
     '## In region',
     '',

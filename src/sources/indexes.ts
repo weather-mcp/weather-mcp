@@ -42,7 +42,7 @@ export interface FamilyRow {
 }
 
 // Code-unit order, not localeCompare: the same bytes on every machine.
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const sortedUnique = (values: readonly string[]): string[] => [...new Set(values)].sort(byCodeUnit);
 
