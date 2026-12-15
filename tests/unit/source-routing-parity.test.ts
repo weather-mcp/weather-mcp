@@ -13,8 +13,7 @@
  *   needs-country, no reading        1 request per product, 0 lookups, no section
  *   eligible                         1 request per product, 0 lookups, a section
  *
- * One known difference, and only one: the four NEA products inside the Singapore box with a known
- * code that is not `sg`. See KNOWN_DIFFERENCE.
+ * The two must agree on every row.
  *
  * Lookup and reading states are read by the sections only after a request, so they run only at
  * points inside the pilot's box with no code (G52). The pilot's own code runs at points outside the
@@ -180,32 +179,6 @@ const POINTS: readonly Point[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// The one known difference
-// ---------------------------------------------------------------------------
-
-/**
- * Inside the Singapore box with a known code that is not `sg`, the selector says `other-country`
- * (no request). `buildSingaporeSection` has no early country refusal: it makes one request per
- * product, then the supplied code short-circuits the lookup, fails the `sg` test, and the section
- * is `''`. This is the saving increment 2 would make; whether to make it is that plan's decision.
- */
-const KNOWN_DIFFERENCE = {
-  reason:
-    'NEA, inside the Singapore box, a known code that is not sg: the selector refuses before the request, ' +
-    'the section requests every file and then refuses on the code',
-  pilot: 'nea' as PilotId,
-  decision: 'other-country' as RouteDecision,
-  section: { requests: 1, lookups: 0, renders: false },
-  rows: [
-    { point: 'Singapore', code: 'us' },
-    { point: 'Johor Bahru, south', code: 'my' },
-    { point: 'Batam', code: 'id' },
-    { point: 'Singapore Strait', code: 'us' },
-  ],
-  products: ['nea-wbgt', 'nea-rain', 'nea-air-temperature', 'nea-humidity'],
-} as const;
-
-// ---------------------------------------------------------------------------
 // Rows: point x pilot x country state (x lookup and reading state, inside the box with no code)
 // ---------------------------------------------------------------------------
 
@@ -259,14 +232,6 @@ function rowsFor(point: Point, pilot: Pilot): Row[] {
 const ROWS: readonly Row[] = POINTS.flatMap(point => PILOTS.map(pilot => rowsFor(point, pilot))).flat();
 
 const rowName = (row: Row): string => `${row.point.name} | ${row.pilot.id} | ${row.state}`;
-
-function isKnownDifference(row: Row, productId: string): boolean {
-  return (
-    row.pilot.id === KNOWN_DIFFERENCE.pilot &&
-    (KNOWN_DIFFERENCE.products as readonly string[]).includes(productId) &&
-    KNOWN_DIFFERENCE.rows.some(known => known.point === row.point.name && known.code === row.code)
-  );
-}
 
 // ---------------------------------------------------------------------------
 // The selector
@@ -454,15 +419,6 @@ async function disagreements(context: RoutingContext): Promise<string[]> {
   return out;
 }
 
-/** The strings the helper must return for the real context: the known class, and nothing else. */
-function knownDifferenceTexts(): string[] {
-  return ROWS.flatMap(row =>
-    row.pilot.products
-      .filter(product => isKnownDifference(row, product.id))
-      .map(product => disagreementText(row, product.id, KNOWN_DIFFERENCE.decision, KNOWN_DIFFERENCE.section))
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -531,7 +487,7 @@ describe('the section against what the literal means', () => {
     const run = await runSection(row);
     for (const product of row.pilot.products) {
       const observed = observedFor(run, product.id);
-      const wanted = isKnownDifference(row, product.id) ? KNOWN_DIFFERENCE.section : meaning(row.decision, row);
+      const wanted = meaning(row.decision, row);
       expect(observed, `${rowName(row)} | ${product.id}`).toEqual(wanted);
     }
     for (const asked of run.askedPoints) {
@@ -542,20 +498,8 @@ describe('the section against what the literal means', () => {
 });
 
 describe('parity: the selector against the sections', () => {
-  it('the known difference has one class of four points and the four NEA products', () => {
-    expect(KNOWN_DIFFERENCE.reason).not.toBe('');
-    expect(KNOWN_DIFFERENCE.rows).toHaveLength(4);
-    // Every known row exists in the matrix, with the literal decision the class names.
-    for (const known of KNOWN_DIFFERENCE.rows) {
-      const row = ROWS.find(candidate => candidate.pilot === NEA && candidate.point.name === known.point && candidate.code === known.code);
-      expect(row, `${known.point} '${known.code}'`).toBeDefined();
-      expect(row?.decision).toBe(KNOWN_DIFFERENCE.decision);
-    }
-    expect(knownDifferenceTexts()).toHaveLength(16);
-  });
-
-  it('with the real registry and context, the rows that differ are exactly the known class', async () => {
-    expect(await disagreements(REGISTRY_CONTEXT)).toEqual(knownDifferenceTexts());
+  it('with the real registry and context, no row differs', async () => {
+    expect(await disagreements(REGISTRY_CONTEXT)).toEqual([]);
   });
 
   it('control: a canada-gauge-box that is always false names Banff and eccc-swob', async () => {

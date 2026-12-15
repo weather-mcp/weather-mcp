@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Current conditions no longer download Singapore's station files for a place that is known to be in another country.** The server asks for NEA's four files only near Singapore, and that area also takes in parts of Johor in Malaysia and the Riau Islands in Indonesia. For a saved or named place in those parts, such as a saved location in the south of Johor Bahru, `get_current_conditions` downloaded the files and then left the section out. It now sends nothing. The answer is the same as before. For raw coordinates nothing changes, because the country is not known until it is looked up.
 - **Two keyless garnish sources now read through one shared reader, for contributors.** ECCC station readings and PEGELONLINE river gauges use `src/utils/garnishJsonReader.ts` for the request, the failure text, the log line and the cache. The source definitions now name the adapter family of each product, `garnish-json` or `national-cap`, and `npm run sources:coverage` lists them. `CONTRIBUTING.md` says which new sources of each family need only configuration and which need a design. No weather answer changes.
+- **Dependencies** — `jose` 6.2.19 → 6.3.1, which only the `weather-mcp-http` entry uses (Dependabot #151); development-only bumps to `aedes` (#152), and to `@types/node`, `eslint-plugin-import-x` and `typescript-eslint` (#153). No behaviour change.
 
 ## [1.82.7] - 2026-12-14
 
