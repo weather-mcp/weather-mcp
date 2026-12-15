@@ -299,11 +299,27 @@ When the nearest station's observation has no readable time, `get_current_condit
 and `get_weather_summary` first look for a dated reading: in that station's
 recent observations, then at the next stations. If another station answers, a
 note says `Nearest station (<id>) gave no readable observation time; showing
-<name> (<id>) instead.` If no station gives a dated reading, the undated one is
-shown with `**Time:** not readable in the station's report` and the warning
-`This observation has no readable time, so its age is unknown. It may be old.`
+<name> (<id>), 7.5 mi from the requested point, instead.` If no station gives a
+dated reading, the undated one is shown with `**Time:** not readable in the
+station's report` and the warning `This observation has no readable time, so its
+age is unknown. It may be old.`
 Parts that need the date, such as climate normals and the seasonal fire rating,
 are left out.
+
+Two more cases have a note like this:
+
+- **The nearest station's newest report is over 6 hours old.** The note says
+  `Nearest station (<id>) has not reported since <time>; showing <name> (<id>),
+  7.5 mi from the requested point, instead.` If the nearest station could not be
+  read and the next one's report is old, it says `has not reported recently`.
+- **The nearest station could not be read.** The note says `No report could be
+  read from the nearest station (<id>); showing <name> (<id>), 7.5 mi from the
+  requested point, instead.` It gives no reason, because the server does not
+  separate a missing station from a timeout.
+
+In these three cases the station shown can be at any distance, so the note gives
+it, in miles or kilometres to match your units. When NWS gives no usable position
+for that station, the distance is left out.
 
 NWS sometimes answers for a station with an observation that has no value for
 temperature, dew point, wind speed or barometric pressure. `get_current_conditions`
