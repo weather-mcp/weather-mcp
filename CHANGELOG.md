@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`npm run sources:history` keeps a history of those checks.** It reads the reports of `sources:check` into one file, says what has been down and since when, and proposes when an incident opens or ends. A failure on most hosts at once is marked as one event, not one incident for each source. It writes no issue and changes no route. No weather answer changes.
 - **The nine source checks now run every hour on GitHub Actions, for contributors.** A run checks the products that are due, about every 6 hours, and keeps their history in a public artifact. A manual run can check chosen products, roll back to an earlier history, or start a new one. It publishes nothing and opens no issue. No weather answer changes.
 
+### Fixed
+
+- **`get_alerts` no longer shows "no active alerts" when a national warning list uses an element name the server does not know.** The answer now says how many alerts could not be loaded, and it does not give an all-clear. No feed has been seen doing this.
+
 ## [1.82.6] - 2026-12-14
 
 This release corrects a false error that `remove_saved_location` could give after it had removed the location.
