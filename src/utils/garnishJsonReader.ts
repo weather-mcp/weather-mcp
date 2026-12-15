@@ -27,10 +27,18 @@
  *   included;
  * - concurrent same-key pulls join through `sharedPull` only, with no `await` between the cache
  *   read and the join (G20). The budget answer is the request-timeout answer (G249).
+ *
+ * **The optional breaker.** A service can pass a `CircuitBreaker`, so a source that keeps failing
+ * is left alone for a while. It is for garnish only, like this module: a resting contract source
+ * would be a silent gap. The breaker sees requests and their parsed answers, nothing else. A cached
+ * value is served whatever its state, and a caller that stops waiting says nothing about the source,
+ * so the budget answer never reaches it. A skip sends nothing, throws a fixed text and is not
+ * cached. Its log line is `debug`, because the failures before it were already logged at `warn`.
  */
 
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios';
 import type { Cache } from './cache.js';
+import { classifySourceFailure, type CircuitBreaker, type Permit, type SourceOutcome } from './circuitBreaker.js';
 import { CacheConfig } from '../config/cache.js';
 import { logger } from './logger.js';
 import { markLogged } from './loggedFailure.js';
@@ -58,10 +66,19 @@ export interface GarnishJsonReaderConfig<T> {
   parse: (body: unknown) => T;
   /** Owned by the service, so its tests can read it. */
   cache: Cache<T>;
+  /** Owned by the service: one breaker per product. Without it every `read` sends its request. */
+  breaker?: CircuitBreaker;
+  /** The thrown text when the breaker refuses a request. Default `DEFAULT_SKIPPED_MESSAGE`. */
+  skippedMessage?: string;
 }
 
+const DEFAULT_SKIPPED_MESSAGE = 'Request skipped: the source is resting';
+
 export interface GarnishJsonReader<T> {
-  /** One GET of `${baseUrl}${path}` with `{ params }`, then the parse. Logs and marks on failure. */
+  /**
+   * One GET of `${baseUrl}${path}` with `{ params }`, then the parse. Logs and marks on failure.
+   * Sends nothing and throws while the breaker rests the source.
+   */
   read(operation: string, path: string, params: Record<string, unknown>): Promise<T>;
   /** Cache read, then one shared pull of `fetch` that writes the parsed value. */
   pull(operation: string, cacheKey: string, ttlMs: number, fetch: () => Promise<T>): Promise<T>;
@@ -105,11 +122,43 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     );
   }
 
+  function skip(operation: string): never {
+    logger.debug('Optional source request skipped', { service: config.service, operation });
+    const thrown = new Error(config.skippedMessage ?? DEFAULT_SKIPPED_MESSAGE);
+    markLogged(thrown);
+    throw thrown;
+  }
+
+  /** Tell the breaker what the request showed, and log a change of state. No permit, no breaker. */
+  function settle(operation: string, permit: Permit | undefined, outcome: SourceOutcome): void {
+    const { breaker, service } = config;
+    if (breaker === undefined || permit === undefined) return;
+    const state = breaker.settle(permit, outcome);
+    if (state === 'opened' && outcome.kind === 'failure') {
+      logger.warn('Optional source resting after repeated failures', {
+        service,
+        operation,
+        state,
+        failure: outcome.failure,
+        restMs: breaker.currentRestMs()
+      });
+    } else if (state === 'recovered') {
+      logger.info('Optional source answering again', { service, operation, state });
+    }
+    // A failed probe ('reopened') gets no line here: its own failure is logged.
+  }
+
   async function read(operation: string, path: string, params: Record<string, unknown>): Promise<T> {
+    // No await between the permit and the GET (G20). Every way out below settles the permit before
+    // it throws, because a probe that is never settled would rest the source for good.
+    const permit = config.breaker?.acquire();
+    if (permit === null) skip(operation);
+
     let response: AxiosResponse<unknown>;
     try {
       response = await client.get<unknown>(`${config.baseUrl}${path}`, { params });
     } catch (error) {
+      settle(operation, permit, classifySourceFailure(error, Date.now()));
       failRequest(operation, error);
     }
 
@@ -118,8 +167,10 @@ export function createGarnishJsonReader<T>(config: GarnishJsonReaderConfig<T>): 
     try {
       value = config.parse(response.data);
     } catch {
+      settle(operation, permit, { kind: 'failure', failure: 'payload' });
       fail(operation, response.status, 'UNUSABLE_BODY', new Error(config.unusableMessage));
     }
+    settle(operation, permit, { kind: 'success' });
     return value;
   }
 

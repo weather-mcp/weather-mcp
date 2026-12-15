@@ -247,6 +247,10 @@ is never cached, and an empty list is. It logs each failure once with
 `{ service, operation, status, code }` only, and marks the error as logged. Concurrent calls for
 one key make one request.
 
+The reader takes an optional circuit breaker (`src/utils/circuitBreaker.ts`), which stops the requests
+for a while after repeated failures. ECCC SWOB passes one. A service that passes none sends a request
+for every answer that is not cached.
+
 The service keeps what belongs to the product: the base URL, the path, the request parameters, the
 point rounding, the cache and its key, the TTL entry in `src/config/cache.ts`, the timeout, the
 fixed messages and its public method. It also keeps its measured `<SERVICE>_MAX_RESPONSE_BYTES`

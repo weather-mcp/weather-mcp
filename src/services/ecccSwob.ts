@@ -17,12 +17,20 @@
  * and picks the station against its own clock. Reads and writes both follow
  * `CacheConfig.enabled` (in the reader). A failure is never cached.
  *
+ * **Circuit breaker.** One breaker per service instance, so per product and never per host: after
+ * a run of failures the service sends no request for a rest, and `getReadingsNear` throws a fixed
+ * message the section drops like any other failure. A cached point is still answered. The breaker
+ * stores no reading. `CIRCUIT_BREAKER.enabled` is read at construction; off, no breaker is built.
+ *
  * No message or log argument carries a URL, a coordinate or a station name; logs carry
- * `{ service, operation, status, code }` only.
+ * `{ service, operation, status, code }`, and for the breaker the state, the failure kind and the
+ * rest.
  */
 
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
+import { CIRCUIT_BREAKER } from '../config/circuitBreaker.js';
+import { createCircuitBreaker } from '../utils/circuitBreaker.js';
 import { createGarnishJsonReader, type GarnishJsonReader } from '../utils/garnishJsonReader.js';
 import {
   SWOB_MAX_RESPONSE_BYTES,
@@ -84,7 +92,17 @@ export class EcccSwobService {
       },
       unusableMessage: SWOB_UNUSABLE_MESSAGE,
       parse: parseSwobRows,
-      cache: this.cache
+      cache: this.cache,
+      ...(CIRCUIT_BREAKER.enabled
+        ? {
+            breaker: createCircuitBreaker({
+              failureThreshold: CIRCUIT_BREAKER.failureThreshold,
+              restMs: CIRCUIT_BREAKER.restMs,
+              maxRestMs: CIRCUIT_BREAKER.maxRestMs
+            }),
+            skippedMessage: 'ECCC station readings request skipped: the source is resting'
+          }
+        : {})
     });
   }
 

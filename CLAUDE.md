@@ -167,7 +167,7 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 
 ### Garnish vs contract
 
-- **Garnish** (records, normals, composited images, pollen, fire-weather dryness lines): wrapped in one try/catch, degrades silently to "no section" or a one-line note; **no retries** (must not add latency on failure); plain `Error`s. The only garnish failure that *must* surface is a **rejected API key** — silence would hide a misconfiguration from someone who deliberately configured one. All four keys do: Google Pollen and FIRMS by their own classes, Google Weather, and `NCEI_API_TOKEN` (`NceiTokenRejectedError`, a note under the normals; CDO answers a refused token with HTTP **400**, not 401/403).
+- **Garnish** (records, normals, composited images, pollen, fire-weather dryness lines): wrapped in one try/catch, degrades silently to "no section" or a one-line note; **no retries** (must not add latency on failure); plain `Error`s. The only garnish failure that *must* surface is a **rejected API key** — silence would hide a misconfiguration from someone who deliberately configured one. All four keys do: Google Pollen and FIRMS by their own classes, Google Weather, and `NCEI_API_TOKEN` (`NceiTokenRejectedError`, a note under the normals; CDO answers a refused token with HTTP **400**, not 401/403). A circuit breaker (`src/utils/circuitBreaker.ts`) is for a garnish product only, one per product and never per host; a contract source never has one, because a request it skips would be a silent gap.
 - **Contract** (alerts, model comparison, ensemble spread, river/wildfire routing): failures **propagate** with the service's fixed sanitized message. A fabricated "✅ no alerts" from a failed fetch is a dangerous lie on safety data. Incompatible flag combinations are **validation errors thrown before any request**, never a silent downgrade to a different answer.
 - **A positive-assertion-only element may fail silently; nothing that claims coverage may.** The critical-alert banner (`src/utils/criticalAlert.ts` for the gate and copy, `src/handlers/criticalAlertBanner.ts` for the one fetch) omits itself on any failure with a single `securityEvent` warn (or the service's own warn, when the service already logged that failure — `src/utils/loggedFailure.ts`) and no retry — safe *only* because its absence asserts nothing. The moment a description, schema or doc says these tools "check for alerts", absence becomes an implied all-clear and the posture is no longer defensible. Keep the failure posture in one module rather than at each render site.
 - **A render that replaces the whole answer with an error block is an error result and carries `isError: true`; a note, caveat or disclosure on an answer is not.** The render returns whether its catch fired, and the handler sets the flag from that (`get_wildfire_info`, `get_river_conditions` NWPS). The flag is absent, not `false`, on success. Never infer it at the dispatch by matching text (G45).
@@ -729,7 +729,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.82.9 — Production Ready ✅
-- **Test Coverage:** 18,923 tests, 100% pass rate
+- **Test Coverage:** 19,018 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
