@@ -206,7 +206,7 @@ describe('NOAA current-conditions staleness (F2/D2)', () => {
     expect(noaa.getLatestObservation).toHaveBeenCalledTimes(3);
   });
 
-  it('silently skips a nearest station whose fetch errors (today\'s behavior)', async () => {
+  it('skips a nearest station whose fetch errors, and a note says it could not be read', async () => {
     const stations = buildStations([['KAAA', 'Alpha Field'], ['KBBB', 'Bravo Field']]);
     const noaa = buildNoaaFake(stations, {
       KAAA: 'error',
@@ -217,7 +217,10 @@ describe('NOAA current-conditions staleness (F2/D2)', () => {
 
     expect(text).toContain('**Station:** https://api.weather.gov/stations/KBBB');
     expect(text).toContain('(20 minutes ago)');
-    // No staleness was observed, so no substitution note and no warning.
+    expect(text.split('\n')).toContain(
+      '*No report could be read from the nearest station (KAAA); showing Bravo Field (KBBB) instead.*'
+    );
+    // No staleness was observed, so neither staleness sentence and no warning.
     expect(text).not.toContain(SUBSTITUTION);
     expect(text).not.toContain(STALE_WARNING);
     expect(noaa.getLatestObservation).toHaveBeenCalledTimes(2);
