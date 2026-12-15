@@ -214,8 +214,32 @@ describe('buildSingaporeSection: routing', () => {
     expect(await build(fakeService(), undefined, JOHOR_INSIDE)).toBe('');
   });
 
-  it('a supplied my gives "" even inside the box', async () => {
-    expect(await build(fakeService(), undefined, CITY, 'MY')).toBe('');
+  it.each([
+    ['MY', JOHOR_INSIDE],
+    ['my', CITY],
+    ['id', CITY],
+  ])('a supplied %s inside the box gives "" with zero calls, no timer and no log', async (code, point) => {
+    vi.useFakeTimers({ now: NOW });
+    const service = fakeService();
+    const nominatim = fakeNominatim(async () => 'sg');
+    const pending = build(service, nominatim, point, code);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await pending).toBe('');
+    expect(totalCalls(service)).toBe(0);
+    expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+    expect(infoSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an empty code', ''],
+    ['a null that got past the type', null as unknown as undefined],
+  ])('%s is no code: the files are read and the country is looked up', async (_name, code) => {
+    const service = fakeService();
+    const nominatim = fakeNominatim(async () => 'sg');
+    expect(await build(service, nominatim, CITY, code)).not.toBe('');
+    expect(totalCalls(service)).toBe(4);
+    expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
   });
 
   it.each([

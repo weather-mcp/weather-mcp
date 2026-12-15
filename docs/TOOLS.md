@@ -2338,7 +2338,8 @@ example:
   data.gov.sg. A point outside a box drawn around Singapore makes no request. The
   box also holds parts of Johor and the Riau Islands, so the section appears only
   when the place's country is Singapore. A place saved or found by name normally
-  carries its country. For raw coordinates, the server looks the country up with
+  carries its country, and a place known to be in another country makes no
+  request. For raw coordinates, the server looks the country up with
   Nominatim, and only when a station in range has a reading to show.
 - **When it is absent.** One missing line means that its file failed, or that no
   station in range had a current value. The section is left out with no message

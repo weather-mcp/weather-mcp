@@ -10,19 +10,21 @@
  * **Routing, in this order** (Pattern 8; each step ends with `''` when it fails):
  * 1. `isInSingaporeBox`: a request filter only, never rendered (G53). Outside
  *    it: no timer, no request, no country lookup, no log.
- * 2. The four files at once. Each is caught on its own, a synchronous throw
+ * 2. A supplied country code that is not `sg` (the box also holds parts of Johor
+ *    and the Riau Islands): the same, nothing is sent. An empty code is no code.
+ * 3. The four files at once. Each is caught on its own, a synchronous throw
  *    included: a failed file gives no reading for its product.
- * 3. `selectNeaReading` per file against `Date.now()` read after the answers
+ * 4. `selectNeaReading` per file against `Date.now()` read after the answers
  *    (a cached file never carries a clock). Nothing to show: no country lookup.
- * 4. The country is `sg`: a positive test, never `!== 'my'`. A supplied code
+ * 5. The country is `sg`: a positive test, never `!== 'my'`. A supplied code
  *    short-circuits the lookup and step 1 already passed, so the code always
  *    carries the geography (G99). No Nominatim service and no code, a failed
  *    lookup or any other code: no section. The resolver logs a failed lookup
  *    itself (G244).
- * 5. `formatSingaporeSection`.
+ * 6. `formatSingaporeSection`.
  *
- * **The wait.** Steps 2-5 race one ref'd timer of `NEA_SECTION_WAIT_MS` armed
- * after step 1 (G114), cleared in a `finally`, its callback bound to the
+ * **The wait.** Steps 3-6 race one ref'd timer of `NEA_SECTION_WAIT_MS` armed
+ * after step 2 (G114), cleared in a `finally`, its callback bound to the
  * scheduling context (G201). On expiry: one `info` and `''`. The work is not
  * cancelled (a late file is cached for the next call); its rejection handler is
  * attached before the race and its omission log is skipped once the wait has
@@ -121,11 +123,11 @@ async function singaporeWork(
   });
   if (!any) return '';
 
-  // 4. Country is `sg`, a positive test. The resolver warns on a failed lookup itself.
+  // 5. Country is `sg`, a positive test. The resolver warns on a failed lookup itself.
   const { countryCode } = await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService);
   if (countryCode?.toLowerCase() !== 'sg') return '';
 
-  // 5. Render.
+  // 6. Render.
   return formatSingaporeSection(readings, prefs, nowMs) ?? '';
 }
 
@@ -146,6 +148,11 @@ export async function buildSingaporeSection(
 ): Promise<string> {
   // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
   if (!isInSingaporeBox(latitude, longitude)) return '';
+  // 2. A known country that is not Singapore sends nothing. An empty code is no code, and so is
+  // anything that is not a string: this step is outside the catch below, so it must not throw.
+  if (typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'sg') {
+    return '';
+  }
 
   const state: WaitState = { expired: false };
   const EXPIRED = Symbol('expired');
