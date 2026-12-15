@@ -209,7 +209,7 @@ refuses to run, for example for an unknown product.
   each warning can be read.
 - The report holds no message, address or place from a source, so you can paste it in an issue.
 
-The tests run the command with the network blocked. No test and no CI job asks a real source with it.
+The tests run the command with the network blocked. No test and no CI job asks a real source with it, except the scheduled workflow described below.
 
 #### Keeping a history of the checks
 
@@ -241,6 +241,62 @@ and 3 when the history file is missing, damaged or locked. `record` never makes 
 The file is the whole history, so a copy is a backup. `restore --store FILE --from COPY` checks the copy and puts it back. It
 refuses to replace a newer history, or a damaged one, unless you add `--replace`. If a command stops with a lock, check that
 no other command runs, then delete `FILE.lock`.
+
+#### Scheduled checks
+
+The workflow `.github/workflows/source-health.yml` checks the sources on GitHub Actions. It runs at minute 23 of every hour, on
+`main` only, in `weather-mcp/weather-mcp` only. Each run builds on the newest history, checks the products that are due, records the
+report, and uploads the new history. It publishes nothing, and no pull request or push starts it.
+
+- **A product is due** when it has no history, or its last check is at least 5 h 30 min old. The interval is 6 hours. A product
+  whose last result was a rate limit or `unverified` is checked again after that interval, like any other. A run with nothing due
+  checks no source and uploads nothing.
+- **The history** is the artifact `source-health-history`. It is public, because the repository is public. It is kept 90 days. Each
+  upload holds the whole history, so the newest one is enough.
+- **The run summary** says what was checked and lists the windows in the last 14 days in which a product was not checked, then the
+  history report.
+- **Nothing is escalated yet.** A run opens no issue and sends no message. Read the summary.
+
+How to read a run:
+
+- **Green** means the run completed. It does not mean the sources are well. Read the report in the summary. Read the diagnosis and
+  the incident class before you name a cause. "Runner fault" says nothing about the sources. "Fault in the check itself" points to
+  the probe.
+- **Red** means the run failed in the runner or in the history. The last line of the log names the step. It says nothing about the
+  sources. Fix the cause, or dispatch the run again.
+
+The workflow has three inputs. Dispatch it from `main`:
+
+```bash
+# Check these products now, due or not. Separate IDs with commas or spaces.
+gh workflow run source-health.yml -f products="eccc-swob,open-meteo-forecast"
+
+# Roll back: build on the history of that run, not on the newest one.
+gh workflow run source-health.yml -f base-run=1234567890
+
+# Start a new history. The earlier history is not carried over.
+gh workflow run source-health.yml -f start-fresh=true
+```
+
+- **`products`** also works when nothing else is due. Without it, a manual run checks only what is due.
+- **`base-run`** takes a run number. The run builds on that run's history and always uploads, also when nothing is due, so the next
+  run builds on it. It refuses a run that is unknown, expired, from a fork, or from another workflow. List the runs with
+  `gh run list --workflow source-health.yml`.
+- **`start-fresh`** needs no earlier history and asks for none.
+- A re-run of a run that used `base-run` or `start-fresh` is refused. Dispatch again, after you read the latest history.
+- GitHub keeps one waiting run per group. A manual run that waits behind another can be cancelled when a later scheduled run
+  arrives. Look at the run list, and dispatch again if yours is gone.
+
+When something is wrong:
+
+- **Pause:** `gh workflow disable source-health.yml`. **Resume:** `gh workflow enable source-health.yml`. After a long pause, read
+  the "not checked" windows in the next summary.
+- **Roll back** a bad history with `base-run`, as above. The next runs build on the new upload.
+- **History lost:** when every earlier history has expired, or none was kept, the run stops and says so. Dispatch with
+  `start-fresh=true`.
+- **60-day disable:** GitHub turns off a scheduled workflow in a public repository after 60 days with no repository activity.
+  The workflow then shows as disabled in the Actions tab. Run `gh workflow enable source-health.yml`, or press Enable there. Then
+  dispatch it once.
 
 ## Documentation
 
