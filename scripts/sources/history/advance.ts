@@ -122,8 +122,9 @@ function checkRun(
   run: RunFacts,
   nowMs: number
 ): Refusal | 'already-recorded' | readonly Checked[] {
-  if (state.runs.some(known => known.id === run.id)) return 'already-recorded';
+  // The names first, so a bad name gives the same answer whether or not the run is known.
   if (!isRunName(run.id) || !isRunName(run.runner)) return 'bad-run-name';
+  if (state.runs.some(known => known.id === run.id)) return 'already-recorded';
   const startMs = msOf(report.startedAt);
   if (startMs > nowMs + MAX_FUTURE_MS) return 'future';
   // The run list is bounded, so a known ID can be gone from it. Such a report started before the

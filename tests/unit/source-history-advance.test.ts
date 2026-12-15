@@ -907,6 +907,14 @@ describe('advance: one run counts once', () => {
     expect(runAdvance(before, reportOf(-HOUR, pegel('ok')), 'first', BASE_MS)).toEqual({ kind: 'already-recorded' });
   });
 
+  it('refuses a bad runner name also when the run ID is known', () => {
+    const report = deepFreeze(reportOf(HOUR, pegel('ok')));
+    expect(advance(deepFreeze(before), report, { id: 'first', runner: '', products: PRODUCTS }, BASE_MS + HOUR)).toEqual({
+      kind: 'refused',
+      reason: 'bad-run-name',
+    });
+  });
+
   it('refuses a report that started before the newest run', () => {
     expect(runAdvance(before, reportOf(-1, pegel('ok')), 'other', BASE_MS)).toEqual({
       kind: 'refused',
