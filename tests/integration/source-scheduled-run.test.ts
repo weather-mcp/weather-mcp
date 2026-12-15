@@ -248,6 +248,25 @@ describe('the scheduled run script', { timeout: 60_000 }, () => {
     expect(result.output).toBe('upload=false\n');
   });
 
+  it('a run ID already in the history says so and does not upload', async () => {
+    const result = await run({
+      baseFiles: { 'history.json': BASE_HISTORY },
+      env: { ...TWO_DUE, STUB_RECORD_CHANGES: '0' },
+    });
+    expect(result.status).toBe(0);
+    expect(result.output).toBe('upload=false\n');
+    expect(read(join(result.out, 'report.md'))).toBe(
+      'This run checked 2 products: open-meteo-forecast, pegelonline. ' +
+        'This run ID is already in the history, so the new results are not recorded. ' +
+        `The report below is the earlier history.\n\n${STUB_REPORT_TAIL}`
+    );
+  });
+
+  it('a new run ID does not say it is already recorded', async () => {
+    const result = await run({ baseFiles: { 'history.json': BASE_HISTORY }, env: TWO_DUE });
+    expect(read(join(result.out, 'report.md'))).not.toContain('already in the history');
+  });
+
   it.each([
     ['first', 'This is the first run. The history starts with it.'],
     ['fresh', 'This run starts a new history. Earlier history is not carried over.'],

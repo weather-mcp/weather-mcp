@@ -8,7 +8,8 @@ export const WORKFLOW_FILE = 'source-health.yml';
 export const ARTIFACT_NAME = 'source-health-history';
 
 export const PAGE_SIZE = 100;
-export const MAX_PAGES = 20;
+// 2,160 hourly uploads in 90 days plus manual runs, with room: 40 pages of 100 rows is 4,000 rows.
+export const MAX_PAGES = 40;
 
 /** Thrown by a caller's `get`. The status is the only detail that reaches a message. */
 export class RequestFailed extends Error {

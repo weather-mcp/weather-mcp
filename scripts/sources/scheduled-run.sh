@@ -103,11 +103,25 @@ if ((${#ids[@]} > 0)); then
   recorded=$(npm run --silent sources:history -- record --store "$store" --report "$report" \
     --runner github-actions --run-id "$RUN_ID")
   printf '%s\n' "$recorded"
+  # Equal bytes to the base mean this run ID was already recorded, whatever record printed.
+  already=0
+  if [[ $BASE == found ]]; then
+    same=0
+    cmp -s -- "$base_store" "$store" || same=$?
+    case "$same" in
+      0) already=1 ;;
+      1) ;;
+      *) die 'The history could not be compared with the base.' ;;
+    esac
+  fi
   if ((${#ids[@]} == 1)); then
     status_line="This run checked 1 product: ${ids[0]}."
   else
     joined=$(printf '%s, ' "${ids[@]}")
     status_line="This run checked ${#ids[@]} products: ${joined%, }."
+  fi
+  if ((already == 1)); then
+    status_line="${status_line} This run ID is already in the history, so the new results are not recorded. The report below is the earlier history."
   fi
 else
   status_line='No product was due, so this run checked no source.'

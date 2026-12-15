@@ -284,6 +284,7 @@ gh workflow run source-health.yml -f start-fresh=true
   `gh run list --workflow source-health.yml`.
 - **`start-fresh`** needs no earlier history and asks for none.
 - A re-run of a run that used `base-run` or `start-fresh` is refused. Dispatch again, after you read the latest history.
+  A re-run of a plain run whose run ID is already in the history records nothing new, uploads nothing, and says so in its summary.
 - GitHub keeps one waiting run per group. A manual run that waits behind another can be cancelled when a later scheduled run
   arrives. Look at the run list, and dispatch again if yours is gone.
 
