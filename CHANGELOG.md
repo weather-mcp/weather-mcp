@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A small release. When one optional Canadian source stopped answering, every Canadian `get_current_conditions` answer waited about 5 seconds for it. The server now notices and stops waiting. No answer changes while all sources are working.
+
 ### Changed
 
 - **Canadian current conditions stay fast when ECCC's station readings stop answering.** The `## Measured nearby (Environment Canada)` section is optional, but while its source hung, every Canadian `get_current_conditions` answer waited about 5 seconds for it. After three failures in a row the server now stops asking for 60 seconds, or for up to 10 minutes when ECCC asks for a longer wait, and then tries once more. The section is absent in that time, as it was before. The cost: after ECCC recovers, the section can stay away for up to a minute more. Alerts and the other Canadian sources are not affected, and no answer changes while ECCC is working.
