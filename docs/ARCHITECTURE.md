@@ -139,6 +139,7 @@ src/
 │   │                        #   waits no longer than its own cap), the one-station `/StnData` requests 5 s; the normals list asks
 │   │                        #   for the two temperature normals only; the records-station key carries the
 │   │                        #   country class (`us` / `other`) only when a country is known
+│   ├── smhi.ts              # SMHI open data — the station list of one parameter (JSON, 24 h) and one station's daily CSV file for one period (text; latest-months 1 h, corrected-archive 7 days), single-flight through `sharedPull`; a real 404 on a file is cached as `null` ("no such file"), a 404 on a list is a failure; a proxy's refused tunnel is a connection failure and nothing is cached (G266); garnish: no retry, no breaker, fixed messages, logs `{ service, product, status, code }` only; files kept in a fixed 32-entry cache of compact arrays; the parse (`utils/smhiObserved.ts`) runs before the cache write
 │   ├── ncei.ts              # NCEI 1981-2010 climate normals (CDO; optional token, US)
 │   ├── aviationWeather.ts   # aviationweather.gov data API — METAR by box (worldwide station obs) and by station, TAF by
 │   │                        #   station and box, stationinfo, PIREP by box, SIGMET and G-AIRMET (fore 0/3/6) world feeds;

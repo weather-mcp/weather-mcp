@@ -450,6 +450,16 @@ export const CacheConfig = {
     // MET Malaysia district forecast: the parsed national list under one key. The source updates daily and
     // allows four requests a minute. The dates shown are picked at read time; a failure is never written.
     malaysiaForecast: 60 * MINUTE,
+    // SMHI station lists: the parsed list of one parameter. Stations open and close a few times a year.
+    // A failure is never written.
+    smhiStations: 24 * HOUR,
+    // SMHI station files, latest-months period: a file is rebuilt about hourly. A 404 shares the entry.
+    // A failure is never written.
+    smhiRecent: 1 * HOUR,
+    // SMHI station files, corrected-archive period: the archive gains a month at a time and the latest-months
+    // file overlaps it by as little as about a week, so a week-old copy cannot leave a gap. A 404 shares the
+    // entry. A failure is never written.
+    smhiArchive: 7 * DAY,
   },
 } as const;
 

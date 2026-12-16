@@ -24,6 +24,7 @@ import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NhcService } from '../../src/services/nhc.js';
+import { SmhiService } from '../../src/services/smhi.js';
 import { SnotelService } from '../../src/services/snotel.js';
 import { SpcService } from '../../src/services/spc.js';
 import { SwpcService } from '../../src/services/swpc.js';
@@ -190,6 +191,20 @@ const SITES: Site[] = [
     make: () => new MetMalaysiaService(),
     call: s => (s as MetMalaysiaService).getDistrictForecasts(),
     body: () => json('met-malaysia/forecast.json')
+  },
+  {
+    name: 'smhi getStations',
+    message: 'SMHI request timed out',
+    make: () => new SmhiService(),
+    call: s => (s as SmhiService).getStations('high'),
+    body: () => json('smhi/stations-high.json')
+  },
+  {
+    name: 'smhi getFile',
+    message: 'SMHI request timed out',
+    make: () => new SmhiService(),
+    call: s => (s as SmhiService).getFile('high', 98230, 'latest-months'),
+    body: () => text('smhi/recent-high-98230.csv')
   }
 ];
 

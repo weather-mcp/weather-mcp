@@ -151,7 +151,7 @@ function fieldsOf(value: unknown): Readonly<Record<string, unknown>> {
  * Our tunnel agent (`proxyTunnel.ts`) hands a proxy's refusal to the request as if the source had
  * answered it. A real answer to an https request always comes over an encrypted socket (G266).
  */
-function isRefusedTunnel(response: NonNullable<SourceError['response']>): boolean {
+export function isRefusedTunnel(response: NonNullable<SourceError['response']>): boolean {
   const request = fieldsOf(response.request);
   return (
     response.statusText === 'Proxy refused CONNECT' &&
