@@ -80,6 +80,20 @@ const SITES: Site[] = [
     body: () => json('nea-singapore/wbgt.json')
   },
   {
+    name: 'nea getPsi',
+    message: 'NEA Singapore request timed out',
+    make: () => new NeaSingaporeService(),
+    call: s => (s as NeaSingaporeService).getPsi(),
+    body: () => json('nea-singapore/psi.json')
+  },
+  {
+    name: 'nea getPm25',
+    message: 'NEA Singapore request timed out',
+    make: () => new NeaSingaporeService(),
+    call: s => (s as NeaSingaporeService).getPm25(),
+    body: () => json('nea-singapore/pm25.json')
+  },
+  {
     name: 'nhc getActiveStorms',
     message: 'NHC storm feed request timed out',
     make: () => new NhcService(),

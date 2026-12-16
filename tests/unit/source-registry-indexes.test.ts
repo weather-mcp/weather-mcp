@@ -109,7 +109,7 @@ describe('coverageReport', () => {
     const canada = report.rows.find(row => row.capability === 'observations' && row.area === 'CA');
     expect(canada?.products).toEqual(['eccc-swob']);
     expect(report.undefinedFiles).toHaveLength(32);
-    expect(report.partialFiles).toEqual(['nationalCap.ts', 'openmeteo.ts']);
+    expect(report.partialFiles).toEqual(['nationalCap.ts', 'neaSingapore.ts', 'openmeteo.ts']);
     expect(report.noRequestFiles).toEqual(['archiveTableStore.ts', 'gibs.ts', 'locationStore.ts']);
     expect(report.undefinedFeeds).toHaveLength(10);
     expect(report.undefinedFeeds).not.toContain('ar');
