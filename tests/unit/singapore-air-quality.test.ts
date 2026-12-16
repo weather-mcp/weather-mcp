@@ -242,6 +242,28 @@ describe('parseNeaRegionFile', () => {
     expect(() => parseNeaRegionFile('psi', bodyOf('psi', FIVE, '2026-12-16T12:00:00'))).toThrow();
   });
 
+  it('reads the PSI group and never a sub-index, which equals it in every capture', () => {
+    const body = clone(raw('psi')) as Body;
+    const readings = body.data.items[0].readings as Record<string, Record<string, unknown>>;
+    readings.psi_twenty_four_hourly.north = 101;
+    readings.pm25_sub_index.north = 50;
+    expect(parseNeaRegionFile('psi', body).regions.north).toBe(101);
+    delete (readings as Record<string, unknown>).psi_twenty_four_hourly;
+    expect(() => parseNeaRegionFile('psi', body)).toThrow(NEA_UNUSABLE_MESSAGE);
+  });
+
+  it('takes the first item when two share the newest stamp (G13)', () => {
+    const item = (north: number, timestamp: string) =>
+      bodyOf('psi', { ...FIVE, north }, timestamp).data.items[0];
+    const older = item(70, '2026-12-16T11:00:00+08:00');
+    const a = item(80, '2026-12-16T12:00:00+08:00');
+    const b = item(90, '2026-12-16T12:00:00+08:00');
+    const north = (items: Array<Record<string, unknown>>) =>
+      parseNeaRegionFile('psi', { code: 0, data: { items } }).regions.north;
+    expect(north([older, a, b])).toBe(80);
+    expect(north([older, b, a])).toBe(90);
+  });
+
   it('refuses a date that does not exist, and reads a real 29 February (G272)', () => {
     for (const stamp of ['2026-02-29T12:00:00+08:00', '2026-04-31T12:00:00+08:00']) {
       expect(() => parseNeaRegionFile('psi', bodyOf('psi', FIVE, stamp)), stamp).toThrow(NEA_UNUSABLE_MESSAGE);
