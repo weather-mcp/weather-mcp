@@ -11,7 +11,8 @@
  * The keyless limit is 6 calls per 10 seconds from one address, so the test never retries (G234).
  * It skips (reported skipped, with the reason as its note) only on the service's own fixed transport
  * messages, the 429 included. Anything else is rethrown, an unusable body and another 4xx included.
- * Every `expect` sits after that check.
+ * The order is: rethrow what is not a transport failure; check every file that arrived, each under its
+ * own name; skip if any file failed in transport; then assert that all four arrived, in order.
  */
 import { describe, it, expect } from 'vitest';
 import { skipUnverified } from '../helpers/liveSkip.js';
@@ -52,25 +53,28 @@ describe('Live NEA Singapore readings (data.gov.sg)', () => {
     const nowMs = Date.now();
 
     // Every failure is read before any skip, so a transport failure never hides an unusable body.
-    const failures = settled.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []));
-    for (const failure of failures) {
-      if (!isNeaTransportFailure(failure)) throw failure;
-    }
-    if (failures.length > 0) {
-      skipUnverified(ctx, `NEA Singapore: transport failure (${(failures[0] as Error).message})`);
+    const failed = settled.flatMap((result, index) =>
+      result.status === 'rejected' ? [{ product: products[index], reason: result.reason as unknown }] : []
+    );
+    for (const { reason } of failed) {
+      if (!isNeaTransportFailure(reason)) throw reason;
     }
 
-    const feeds = settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
-    const rows = feeds.map((feed: NeaFeed, index) => {
+    // The name comes from the index in `settled`, before the failed files are removed.
+    const rows = settled.flatMap((result, index) => {
+      if (result.status !== 'fulfilled') return [];
+      const feed: NeaFeed = result.value;
       const distances = feed.stations.map((station) =>
         calculateDistance(CITY.latitude, CITY.longitude, station.latitude, station.longitude)
       );
-      return {
-        product: products[index],
-        ageMs: nowMs - feed.observedAtMs,
-        nearestStationKm: Math.min(...distances),
-        reading: selectNeaReading(feed, CITY.latitude, CITY.longitude, nowMs),
-      };
+      return [
+        {
+          product: products[index],
+          ageMs: nowMs - feed.observedAtMs,
+          nearestStationKm: Math.min(...distances),
+          reading: selectNeaReading(feed, CITY.latitude, CITY.longitude, nowMs),
+        },
+      ];
     });
     for (const row of rows) {
       const shown =
@@ -80,7 +84,7 @@ describe('Live NEA Singapore readings (data.gov.sg)', () => {
       console.log(`NEA live ${row.product}: stamp ${(row.ageMs / 60_000).toFixed(1)} min old; city: ${shown}`);
     }
 
-    expect(rows.map((row) => row.product)).toEqual(['wbgt', 'rainfall', 'temperature', 'humidity']);
+    // Plain `expect`, so a failure throws before the skip below can replace it (G9).
     for (const row of rows) {
       expect(row.ageMs, `${row.product}: the stamp is under 60 minutes old`).toBeLessThan(SIXTY_MINUTES_MS);
       expect(row.ageMs, `${row.product}: the stamp is not in the future`).toBeGreaterThanOrEqual(-FUTURE_SKEW_MS);
@@ -89,5 +93,12 @@ describe('Live NEA Singapore readings (data.gov.sg)', () => {
         expect(row.reading, `${row.product}: a reading near the city centre`).not.toBeNull();
       }
     }
+
+    if (failed.length > 0) {
+      const named = failed.map((f) => `${f.product}: ${(f.reason as Error).message}`).join('; ');
+      skipUnverified(ctx, `NEA Singapore: transport failure (${named})`);
+    }
+
+    expect(rows.map((row) => row.product)).toEqual(['wbgt', 'rainfall', 'temperature', 'humidity']);
   });
 });
