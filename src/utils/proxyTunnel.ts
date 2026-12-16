@@ -23,6 +23,11 @@
  *   `ECONNRESET`. No origin request byte reaches the proxy on either path. A proxy that closes
  *   before answering is `ECONNRESET`; a socket error keeps its own code (G138) under a fixed
  *   message, because Node's names the proxy endpoint.
+ * - The origin's TLS runs over a stream wrapper (`TunnelStream`), never over the proxy socket itself.
+ *   Node 22.24.0, 24.24.0 and 26.15.0 fail a request whose new socket has unread bytes on its
+ *   descriptor (nodejs/node#68144). Over a live TCP socket the origin's handshake bytes are those
+ *   bytes; a wrapped socket has no descriptor to look at. Waiting for `secureConnect` before the
+ *   hand-over is worse, not better: a session ticket sent in a separate read then fails the request.
  * - No pooling: `keepAlive: false`. The tunnel it replaces sent `Connection: close` too.
  * - It logs nothing and never stringifies the proxy URL, which can carry credentials. No error it
  *   produces names the proxy host, port or userinfo.
@@ -34,7 +39,7 @@ import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
 import type { ClientRequest } from 'node:http';
-import type { Duplex } from 'node:stream';
+import { Duplex } from 'node:stream';
 import { getProxyForUrl } from 'proxy-from-env';
 
 /** A CONNECT answer whose header block has not ended by this many bytes is treated as a reset. */
@@ -119,6 +124,61 @@ function abortError(): Error {
 
 function resetError(message: string): Error {
   return Object.assign(new Error(message), { code: 'ECONNRESET' });
+}
+
+/**
+ * The connected proxy socket as a plain stream, so that the TLS over it has no descriptor. Bytes
+ * pass both ways with backpressure, and each side's end, error and close reaches the other.
+ */
+class TunnelStream extends Duplex {
+  /** True from `_read` until `push` says the buffer is full. */
+  private wanted = false;
+
+  constructor(private readonly socket: net.Socket) {
+    super();
+    // The origin's end must not make the proxy socket end and close itself: the close would reach TLS
+    // before a slow reader has the last of the body, and cut the response short. TLS ends it instead.
+    socket.allowHalfOpen = true;
+    socket.on('readable', () => this.pull());
+    socket.on('end', () => this.push(null));
+    // Never removed: a late error from the socket must not become an uncaught exception. The same
+    // error object goes on, so its code survives (G138).
+    socket.on('error', (err) => this.destroy(err));
+    socket.on('close', () => this.destroy());
+  }
+
+  private pull(): void {
+    let chunk: Buffer | null;
+    while (
+      this.wanted &&
+      !this.destroyed &&
+      (chunk = this.socket.read() as Buffer | null) !== null
+    ) {
+      this.wanted = this.push(chunk);
+    }
+  }
+
+  override _read(): void {
+    this.wanted = true;
+    this.pull();
+  }
+
+  override _write(
+    chunk: Buffer,
+    encoding: BufferEncoding,
+    callback: (error?: Error | null) => void
+  ): void {
+    this.socket.write(chunk, encoding, callback);
+  }
+
+  override _final(callback: (error?: Error | null) => void): void {
+    this.socket.end(callback);
+  }
+
+  override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
+    this.socket.destroy();
+    callback(error);
+  }
 }
 
 /** Node's `Agent.prototype.addRequest`, which `@types/node` does not declare. */
@@ -233,6 +293,7 @@ class TunnelAgent extends https.Agent {
         if (rest.length > 0) {
           socket.unshift(rest);
         }
+        const tunnel = new TunnelStream(socket);
         // Every caller TLS option rides through; the origin's address is the tunnel, not a dial.
         const tlsOptions: Record<string, unknown> = { ...options };
         for (const key of ['host', 'hostname', 'path', 'port']) {
@@ -247,9 +308,9 @@ class TunnelAgent extends https.Agent {
         let upgradeOptions: tls.ConnectionOptions;
         if (net.isIP(chosen) !== 0) {
           delete tlsOptions.servername;
-          upgradeOptions = { ...(tlsOptions as tls.ConnectionOptions), socket, host: originHost };
+          upgradeOptions = { ...(tlsOptions as tls.ConnectionOptions), socket: tunnel, host: originHost };
         } else {
-          upgradeOptions = { ...(tlsOptions as tls.ConnectionOptions), socket, servername: chosen };
+          upgradeOptions = { ...(tlsOptions as tls.ConnectionOptions), socket: tunnel, servername: chosen };
         }
         let upgraded: tls.TLSSocket;
         try {
@@ -258,7 +319,7 @@ class TunnelAgent extends https.Agent {
           // A synchronous throw here would escape the socket handler as an uncaught exception.
           // Keep a string code (G138), never the message: Node's names the origin.
           const code = (thrown as { code?: unknown } | null)?.code;
-          socket.on('error', () => undefined);
+          tunnel.destroy();
           socket.destroy();
           settle(
             Object.assign(
@@ -268,6 +329,8 @@ class TunnelAgent extends https.Agent {
           );
           return;
         }
+        // axios sets keep-alive on the outer socket, and over a stream that never reaches TCP.
+        socket.setKeepAlive?.(true, 60_000);
         settle(null, upgraded);
         return;
       }
