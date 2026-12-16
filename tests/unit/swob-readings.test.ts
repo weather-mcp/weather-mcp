@@ -866,3 +866,66 @@ describe('section copy', () => {
     expect(section({ ...reading!, name: '\n' })).toContain('- **Station:** unnamed station, ');
   });
 });
+
+describe('an impossible calendar date in the stamp (G272)', () => {
+  const CLOCK = Date.parse('2026-12-01T00:20:00.000Z');
+
+  /** A copy of the Banff feature as another station, one row, with its own stamp. */
+  function featureAt(id: string, name: string, stamp: string, latitude: number): Feature {
+    const feature = load('banff').features[0];
+    feature.properties['msc_id-value'] = id;
+    feature.properties['stn_nam-value'] = name;
+    feature.properties['date_tm-value'] = stamp;
+    feature.geometry = { type: 'Point', coordinates: [-115.55249, latitude, 1397.747] };
+    return feature;
+  }
+
+  function bodyOf(features: Feature[]): Body {
+    const body = load('banff');
+    body.features = features;
+    return body;
+  }
+
+  it('drops a date that does not exist, keeps the rest, and still reads a real one', () => {
+    for (const stamp of ['2026-02-29T22:00:00.000Z', '2026-04-31T22:00:00.000Z']) {
+      expect(() => parseSwobRows(banffWith({ 'date_tm-value': stamp }))).toThrow(new Error(SWOB_UNUSABLE_MESSAGE));
+      const body = bodyOf([
+        featureAt('S1', 'NEAR', stamp, 51.193404),
+        featureAt('S2', 'GOOD', '2026-12-13T22:00:00.000Z', 51.2)
+      ]);
+      expect(parseSwobRows(body).map((row) => row.stationId)).toEqual(['S2']);
+    }
+    expect(parseSwobRows(banffWith({ 'date_tm-value': '2024-02-29T22:00:00.000Z' }))[0].observedAtMs).toBe(
+      Date.parse('2024-02-29T22:00:00.000Z')
+    );
+    expect(parseSwobRows(banffWith({ 'date_tm-value': '2026-12-12T24:00:00Z' }))[0].observedAtMs).toBe(
+      Date.parse('2026-12-13T00:00:00.000Z')
+    );
+  });
+
+  it('a rolled stamp on the nearest station is not shown, and the other station in range is selected', () => {
+    for (const reversed of [false, true]) {
+      const features = [
+        featureAt('NEAR', 'NEAR', '2026-11-31T00:10:00.000Z', 51.193404),
+        featureAt('FAR', 'FAR', '2026-12-01T00:10:00.000Z', 51.25)
+      ];
+      if (reversed) features.reverse();
+      const rows = parseSwobRows(bodyOf(features));
+      expect(rows.map((row) => row.stationId)).toEqual(['FAR']);
+      expect(selectSwobReading(rows, BANFF[0], BANFF[1], CLOCK)?.stationId).toBe('FAR');
+    }
+  });
+
+  it('a rolled newest row is dropped and the older good row is used, in both list orders', () => {
+    for (const reversed of [false, true]) {
+      const features = [
+        featureAt('ONE', 'ONE', '2026-11-31T00:10:00.000Z', 51.193404),
+        featureAt('ONE', 'ONE', '2026-11-30T23:30:00.000Z', 51.193404)
+      ];
+      if (reversed) features.reverse();
+      const reading = selectSwobReading(parseSwobRows(bodyOf(features)), BANFF[0], BANFF[1], CLOCK);
+      expect(reading?.observedAtMs).toBe(Date.parse('2026-11-30T23:30:00.000Z'));
+      expect(reading?.ageMinutes).toBe(50);
+    }
+  });
+});
