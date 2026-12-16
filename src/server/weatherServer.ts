@@ -292,8 +292,8 @@ const usdmService = new UsdmService();
 // Snowpack section), never to the summary, which does not reach it.
 const snotelService = new SnotelService();
 // NEA Singapore readings (data.gov.sg, keyless, Singapore Open Data Licence 1.0): passed to
-// get_current_conditions only (the Measured in Singapore section), never to the summary.
-// No coordinate is sent.
+// get_current_conditions (the Measured in Singapore section) and get_air_quality (the PSI and PM2.5
+// section), never to the summary. No coordinate is sent.
 const neaSingaporeService = new NeaSingaporeService();
 // ECCC hourly station readings (SWOB on MSC GeoMet, keyless, ECCC Data Server End-use Licence):
 // passed to get_current_conditions only (the Measured nearby section), never to the summary.
@@ -653,7 +653,7 @@ export const TOOL_DEFINITIONS = {
   get_air_quality: {
     name: 'get_air_quality' as const,
     ...TOOL_METADATA.get_air_quality,
-    description: 'Get air quality data including AQI (Air Quality Index), pollutant concentrations, and UV index for a location, worldwide. Use this when asked about "air quality", "pollution", "AQI", "UV index", "safe to exercise outside", "pollen count", "allergy day", or health-related environmental conditions. Shows the appropriate AQI scale (US AQI for US locations, European EAQI elsewhere) with health recommendations. In Europe, pollen is included automatically in grains/m³ with no API key; elsewhere a grass/tree/weed Universal Pollen Index (0–5) is included only when an optional GOOGLE_POLLEN_API_KEY is configured, and without that key pollen is not available outside Europe. Near a Canadian AQHI community, Environment and Climate Change Canada\'s official Air Quality Health Index (observed and forecast) is added.',
+    description: 'Get air quality data including AQI (Air Quality Index), pollutant concentrations, and UV index for a location, worldwide. Use this when asked about "air quality", "pollution", "AQI", "UV index", "safe to exercise outside", "pollen count", "allergy day", or health-related environmental conditions. Shows the appropriate AQI scale (US AQI for US locations, European EAQI elsewhere) with health recommendations. In Europe, pollen is included automatically in grains/m³ with no API key; elsewhere a grass/tree/weed Universal Pollen Index (0–5) is included only when an optional GOOGLE_POLLEN_API_KEY is configured, and without that key pollen is not available outside Europe. Near a Canadian AQHI community, Environment and Climate Change Canada\'s official Air Quality Health Index (observed and forecast) is added. In Singapore, NEA\'s official 24-hour PSI and measured PM2.5 are added.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -1189,7 +1189,8 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_air_quality':
             return await withAnalytics('get_air_quality', async () =>
-              handleGetAirQuality(args, openMeteoService, locationStore, geocodingService, googlePollenService, ecccAqhiService, nominatimService)
+              // The empty slot is the summary's known country; here the resolved location carries it.
+              handleGetAirQuality(args, openMeteoService, locationStore, geocodingService, googlePollenService, ecccAqhiService, nominatimService, undefined, neaSingaporeService)
             );
 
           case 'get_marine_conditions':

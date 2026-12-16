@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.83.0] - 2026-12-16
+
+Singapore publishes official air quality readings every hour, but `get_air_quality` gave only model values there. On haze days the two can differ a lot. This release adds the official readings beside the model.
+
+### Added
+
+- **`get_air_quality` shows Singapore's official air quality readings.** For a place in Singapore, a new section gives the 24-hour PSI, with the National Environment Agency's own word, and the one-hour PM2.5 for each of NEA's five regions. Before, the answer held only model values. Each value says which period it covers. The server does not pick a region for you; the section links NEA's list of towns. The PSI is Singapore's own index, so do not compare it with the US or European AQI in the same answer. The section is automatic, needs no key and sends no coordinate to NEA's data service. It is left out when the readings are more than 2 hours old or cannot be reached, so a missing section says nothing about the air.
+
+### Fixed
+
+- **A Singapore reading with a date that does not exist is refused.** The server would have read 29 February in a common year as 1 March. No such reading has been seen. This also covers the Singapore section of `get_current_conditions`.
+
 ## [1.82.10] - 2026-12-15
 
 A small release. When one optional Canadian source stopped answering, every Canadian `get_current_conditions` answer waited about 5 seconds for it. The server now notices and stops waiting. No answer changes while all sources are working.
@@ -4256,7 +4268,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.10...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.83.0...HEAD
+[1.83.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.10...v1.83.0
 [1.82.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.9...v1.82.10
 [1.82.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.8...v1.82.9
 [1.82.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.7...v1.82.8

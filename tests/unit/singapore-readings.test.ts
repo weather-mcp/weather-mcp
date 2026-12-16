@@ -803,6 +803,17 @@ describe('refusals', () => {
     expect(outcomes).toEqual(['14', '14']);
   });
 
+  it('a date that does not exist is refused in both file shapes (G272)', () => {
+    for (const stamp of ['2026-02-29T06:00:00+08:00', '2026-04-31T06:00:00+08:00']) {
+      const wbgt = clone(fixture('wbgt'));
+      (dataOf(wbgt).records as Raw[])[0].datetime = stamp;
+      expect(() => parseNeaWbgt(wbgt), stamp).toThrow(NEA_UNUSABLE_MESSAGE);
+      const rain = clone(fixture('rainfall'));
+      (dataOf(rain).readings as Raw[])[0].timestamp = stamp;
+      expect(() => parseNeaStationFeed('rainfall', rain), stamp).toThrow(NEA_UNUSABLE_MESSAGE);
+    }
+  });
+
   it('a zone-less spelling that Date would accept is still refused', () => {
     for (const stamp of ['2026-12-13', '2026-12-13T06:00', '2026-12-13 06:00:00', '2026-12-13T06:00:00 +08:00', 1797112800000]) {
       const body = clone(fixture('wbgt'));

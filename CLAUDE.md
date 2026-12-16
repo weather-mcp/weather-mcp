@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.82.10 (Production Ready)
+- **Version:** 1.83.0 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -67,7 +67,7 @@ Full per-tool parameter reference: `docs/TOOLS.md`.
 5. **get_weather_summary** - One-call overview: current + forecast + alerts (+ optional air quality, lightning); renders the life-threatening alert banner **once**, above its own header, never once per section
 6. **check_service_status** - Reachability check for NOAA and Open-Meteo — each probe reads its own HTTP status, so a rate limit, an error answer, an empty answer and no answer render apart, and a no-answer on both points at the local network first; names the upstreams it does not probe; cache performance metrics
 7. **search_location** - Location search/geocoding (Nominatim/OSM)
-8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`; near a Canadian AQHI community (nearest within 25 km, country `ca`), an automatic `## Air Quality Health Index (Canada)` section between the primary index and UV: ECCC's observed AQHI and its public period forecast (Québec and parts of the North publish no observation and say so; an observation over 3 h or a forecast over 24 h old is stated as such; garnish, silent omit, 6 s section wait; not in the summary)
+8. **get_air_quality** - AQI + pollutants (Open-Meteo, global); pollen keyless in Europe (CAMS grains/m³), worldwide as a Universal Pollen Index with the optional `GOOGLE_POLLEN_API_KEY`; near a Canadian AQHI community (nearest within 25 km, country `ca`), an automatic `## Air Quality Health Index (Canada)` section between the primary index and UV: ECCC's observed AQHI and its public period forecast (Québec and parts of the North publish no observation and say so; an observation over 3 h or a forecast over 24 h old is stated as such; garnish, silent omit, 6 s section wait; not in the summary); in Singapore, an automatic `## Air Quality Measured in Singapore (NEA)` section in the same place: NEA's 24-hour PSI with its own word and the one-hour PM2.5 with none, for all five regions (no region is chosen for the point, and the PSI is never shown as an AQI), at most 2 h old (two national data.gov.sg files, no coordinate sent, 5 s cap each, no retry; a known non-`sg` country makes no request; country `sg` by positive test, looked up only after a reading exists; a failed file drops its column; garnish, silent omit, 6 s section wait, absence asserts nothing; not in the summary)
 9. **get_marine_conditions** - Wave height, swell, currents (Open-Meteo, global); near US coasts and the Great Lakes an automatic observed section — CO-OPS tide predictions, water level and observed water temperature (25 km; the nearest station with an active sensor), the nearest NDBC buoy (50 km), each part stating its own failure; for a point in the IMOS request box (8–48°S, 108–160°E) an automatic `### Wave buoy (Australia)` part, last in the observed section: the nearest IMOS/AODN wave buoy within 50 km whose newest reading has a height and is at most 6 h old (stale over 3 h), with operator and age (one national request, no coordinate sent, 30 s cap, no retry; Bureau of Meteorology buoys dropped; a failure is one stated line, no buoy in range is silent, and it has no say in the NOAA coverage line); worldwide, an automatic modelled section below it — sea surface temperature and the next 48 hours of high and low tide as hour windows (Open-Meteo Marine, against global mean sea level, not for navigation; tide list omitted where the CO-OPS list renders; garnish, silent omit)
 10. **get_weather_imagery** - Radar/precipitation imagery (RainViewer, global) and GOES and Himawari-9 satellite imagery (NASA GIBS); `composite: true` returns a finished radar map over a NASA GIBS base map, or the latest GOES GeoColor scan (Americas, eastern Pacific) or Himawari-9 clean infrared scan (East Asia, Australia, western Pacific) (a no-coverage note elsewhere), as an MCP image block
 11. **get_lightning_activity** - Real-time lightning detection (Blitzortung.org, global)
@@ -448,7 +448,7 @@ via `src/utils/unitFormat.ts`.
 - **EFFIS fire danger (`effisFireDanger`):** 3 hours (one parsed day per 2 dp point and local date; `value` and `masked` only, an empty answer or a failure is never written)
 - **PEGELONLINE gauges (`pegelGauges`):** 10 minutes (the parsed stations near one 2 dp point, an empty list included; ages, staleness and selection computed per call; a failure is never written)
 - **IMOS/AODN wave buoys (`imosWaveBuoys`):** 15 minutes (the parsed national last-7-hours rows under one key; the feed refreshes hourly; age, staleness and selection computed per call; a failure is never written)
-- **NEA Singapore readings (`singaporeReadings`):** 5 minutes (each parsed national file under its own key; age and selection computed per call; a failure is never written)
+- **NEA Singapore readings (`singaporeReadings`):** 5 minutes (each of the six parsed national files under its own key, PSI and PM2.5 included; age and selection computed per call; a failure is never written)
 - **ECCC station readings (`swobReadings`):** 10 minutes (the parsed hourly rows near one 2 dp point, an empty list included; age and selection computed per call; a failure is never written)
 - **MET Malaysia district forecast (`malaysiaForecast`):** 60 minutes (the parsed national list under one key; the source allows four requests a minute; the dates shown are picked per call; a failure is never written)
 - **SWPC OVATION aurora grid (`swpcAurora`):** 5 minutes (parsed grid cached whole; NOAA refreshes the nowcast every few minutes)
@@ -728,15 +728,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.82.10 — Production Ready ✅
-- **Test Coverage:** 19,018 tests, 100% pass rate
+- **Version:** 1.83.0 — Production Ready ✅
+- **Test Coverage:** 19,118 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.83.0:** `get_air_quality` shows Singapore's official 24-hour PSI and measured PM2.5
 - **New in v1.82.10:** Canadian current conditions stay fast when ECCC's station readings stop answering
 - **New in v1.82.9:** Current conditions say how far away a substitute NOAA station is, and name a nearest station that cannot be read
-- **New in v1.82.8:** Current conditions skip Singapore's station files for a place known to be in another country
 
 ## Useful References
 
@@ -760,7 +760,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-15 (v1.82.10)
+**Last Updated:** 2026-12-16 (v1.83.0)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

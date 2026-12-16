@@ -433,6 +433,9 @@ export const PRESETS = TOOL_PRESETS;
  * whose definition is 1,598 bytes: basic 14,722 and standard 23,686 unchanged (neither preset
  * carries the tool), full 41,694 (`all` the same). `full` raised from 41,000 to 42,000 on purpose,
  * leaving 306 bytes of headroom.
+ * Re-measured 2026-12-15 on the built dist with get_air_quality's description naming Singapore's PSI and
+ * PM2.5 (plan-international-observed-air-quality): basic 14,870 unchanged, standard 23,905, full 41,913
+ * (`all` the same), the last two 71 bytes longer. Budgets unchanged: `full` keeps 87 bytes of headroom.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

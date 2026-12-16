@@ -440,8 +440,9 @@ export const CacheConfig = {
     // hourly. Age and selection are computed at read time; a failure is never written.
     imosWaveBuoys: 15 * MINUTE,
     // NEA Singapore readings: each parsed national file under its own key. WBGT is published every 15 minutes,
-    // rain every 5 and air temperature and humidity about every minute. Age and selection are computed at
-    // read time; a failure is never written.
+    // rain every 5 and air temperature and humidity about every minute. The regional PSI and PM2.5 files
+    // are hourly, but an item can appear at any minute after the hour, so they share this entry rather
+    // than an hourly one. Age and selection are computed at read time; a failure is never written.
     singaporeReadings: 5 * MINUTE,
     // ECCC SWOB station rows: the parsed rows near one 2 dp point, an empty list included. Stations report
     // hourly. Age and selection are computed at read time; a failure is never written.

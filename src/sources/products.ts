@@ -401,6 +401,8 @@ export const UNMAPPED_SERVICES: readonly UnmappedService[] = [
   { file: 'nationalCap.ts', state: 'partial' },
   { file: 'ncei.ts', state: 'none' },
   { file: 'ndbc.ts', state: 'none' },
+  // PSI and PM2.5 have no definition yet (row 328 increment 2).
+  { file: 'neaSingapore.ts', state: 'partial' },
   { file: 'nhc.ts', state: 'none' },
   { file: 'nifc.ts', state: 'none' },
   { file: 'noaa.ts', state: 'none' },

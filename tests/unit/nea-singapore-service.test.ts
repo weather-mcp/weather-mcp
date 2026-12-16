@@ -37,12 +37,16 @@ const RAINFALL = capture('rainfall');
 const TEMPERATURE = capture('temperature');
 const HUMIDITY = capture('humidity');
 const NOT_FOUND = capture('not-found');
+const PSI = capture('psi');
+const PM25 = capture('pm25');
 
 const BODIES: Record<string, unknown> = {
   weather: WBGT,
   rainfall: RAINFALL,
   'air-temperature': TEMPERATURE,
-  'relative-humidity': HUMIDITY
+  'relative-humidity': HUMIDITY,
+  psi: PSI,
+  pm25: PM25
 };
 
 /** Answer each request with the capture its URL names. */
@@ -66,6 +70,10 @@ function axiosErr(props: { code?: string; message?: string; status?: number }) {
 
 function cacheOf(service: NeaSingaporeService): Cache<unknown> {
   return (service as unknown as { cache: Cache<unknown> }).cache;
+}
+
+function regionCacheOf(service: NeaSingaporeService): Cache<unknown> {
+  return (service as unknown as { regionCache: Cache<unknown> }).regionCache;
 }
 
 describe('NeaSingaporeService', () => {
@@ -273,6 +281,117 @@ describe('NeaSingaporeService', () => {
       expect((await a).stations.length).toBeGreaterThan(0);
       expect((await b).stations.length).toBeGreaterThan(0);
       expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+  });
+  describe('regional PSI and PM2.5 files', () => {
+    const METHODS = [
+      ['getPsi', 'psi', 'https://api-open.data.gov.sg/v2/real-time/api/psi', PSI],
+      ['getPm25', 'pm25', 'https://api-open.data.gov.sg/v2/real-time/api/pm25', PM25]
+    ] as const;
+
+    for (const [method, product, url, body] of METHODS) {
+      describe(method, () => {
+        it('sends one request to its own URL with no params, coordinate or date, and parses five regions', async () => {
+          mockGet.mockImplementation(() => ok(body));
+          const feed = await new NeaSingaporeService()[method]();
+          expect(Object.keys(feed.regions).sort()).toEqual(['central', 'east', 'north', 'south', 'west']);
+          expect(mockGet).toHaveBeenCalledTimes(1);
+          const call = mockGet.mock.calls[0] as [string, { params?: unknown }?];
+          expect(call[0]).toBe(url);
+          expect(call[1]?.params).toBeUndefined();
+        });
+
+        const cases: Array<[string, { status: number }, string]> = [
+          ['429', { status: 429 }, 'NEA Singapore rate limit exceeded'],
+          ['503', { status: 503 }, 'NEA Singapore server error (status 503)'],
+          ['404', { status: 404 }, 'NEA Singapore returned status 404']
+        ];
+        for (const [name, props, text] of cases) {
+          it(`maps ${name} to the fixed text: one request, one warn, marked logged`, async () => {
+            mockGet.mockImplementation(() =>
+              Promise.reject(
+                Object.assign(axiosErr(props), name === '404' ? { response: { status: 404, data: NOT_FOUND } } : {})
+              )
+            );
+            const error = await new NeaSingaporeService()[method]().catch((e: Error) => e);
+            expect((error as Error).message).toBe(text);
+            expect(mockGet).toHaveBeenCalledTimes(1);
+            expect(warnSpy).toHaveBeenCalledTimes(1);
+            expect(warnSpy.mock.calls[0]?.[1]).toMatchObject({ service: 'NEA', product });
+            expect(wasLogged(error)).toBe(true);
+          });
+        }
+
+        it('an unusable 200 logs UNUSABLE_BODY once and is not cached', async () => {
+          mockGet.mockImplementation(() => ok(NOT_FOUND));
+          const service = new NeaSingaporeService();
+          const error = await service[method]().catch((e: Error) => e);
+          expect((error as Error).message).toBe(NEA_UNUSABLE_MESSAGE);
+          expect(warnSpy).toHaveBeenCalledTimes(1);
+          expect(warnSpy.mock.calls[0]?.[1]).toMatchObject({
+            service: 'NEA',
+            product,
+            code: 'UNUSABLE_BODY',
+            status: 200
+          });
+          expect(wasLogged(error)).toBe(true);
+          expect(regionCacheOf(service).getStats().size).toBe(0);
+          await service[method]().catch(() => undefined);
+          expect(mockGet).toHaveBeenCalledTimes(2);
+        });
+
+        it('two concurrent cold calls make one request', async () => {
+          let release: (v: unknown) => void = () => undefined;
+          mockGet.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+          const service = new NeaSingaporeService();
+          const a = service[method]();
+          const b = service[method]();
+          release({ data: body, status: 200 });
+          await a;
+          await b;
+          expect(mockGet).toHaveBeenCalledTimes(1);
+        });
+
+        it('CACHE_ENABLED=false gives two requests and writes nothing (G169)', async () => {
+          (CacheConfig as { enabled: boolean }).enabled = false;
+          mockGet.mockImplementation(() => ok(body));
+          const service = new NeaSingaporeService();
+          await service[method]();
+          await service[method]();
+          expect(mockGet).toHaveBeenCalledTimes(2);
+          expect(regionCacheOf(service).getStats().size).toBe(0);
+        });
+      });
+    }
+
+    it('six files use six keys, and a repeat of each makes no request', async () => {
+      serveCaptures();
+      const service = new NeaSingaporeService();
+      const all = () => [
+        service.getWbgt(),
+        service.getRainfall(),
+        service.getTemperature(),
+        service.getHumidity(),
+        service.getPsi(),
+        service.getPm25()
+      ];
+      await Promise.all(all());
+      expect(mockGet).toHaveBeenCalledTimes(6);
+      expect(cacheOf(service).getStats().size).toBe(4);
+      expect(regionCacheOf(service).getStats().size).toBe(2);
+      await Promise.all(all());
+      expect(mockGet).toHaveBeenCalledTimes(6);
+    });
+
+    it('carries no URL or host in a message or a logger argument', async () => {
+      mockGet.mockImplementation(() => Promise.reject(axiosErr({ code: 'ECONNREFUSED' })));
+      const error = await new NeaSingaporeService().getPsi().catch((e: Error) => e);
+      mockGet.mockImplementation(() => ok(NOT_FOUND));
+      const error2 = await new NeaSingaporeService().getPm25().catch((e: Error) => e);
+      const text = JSON.stringify([(error as Error).message, (error2 as Error).message, warnSpy.mock.calls, errorSpy.mock.calls]);
+      for (const needle of ['http', 'data.gov', 'api-open']) {
+        expect(text).not.toContain(needle);
+      }
     });
   });
 });
