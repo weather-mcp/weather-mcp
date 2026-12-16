@@ -10542,6 +10542,23 @@ minutes in place of 60 seconds.
 
 ---
 
+## G273 — A captured index can equal one of its own sub-indices in every fixture, so no capture proves which one is read
+
+**Trigger:** parsing an index that its file publishes beside the parts it is made from (PSI, AQI).
+
+**Rule:** change a clone so the index and the part differ, then assert the index. Also delete only the index and expect a
+refusal.
+
+**Why:** an index of this kind is the highest of its parts. When one pollutant dominates, the two groups hold the same
+numbers, and a parser that reads the wrong group passes every test built on real captures.
+
+**Evidence:** 2026-12-16, Singapore air quality diff review `codex-M1`: `psi_twenty_four_hourly` equalled `pm25_sub_index`
+in all 25 captured items, and 194 tests passed with the wrong group preferred.
+
+**Status:** active. Related: [G10].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
