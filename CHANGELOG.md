@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.84.0] - 2026-12-16
+
+For places in Sweden, `get_historical_weather` gave only figures that a model works out for a grid cell. They can differ from what a thermometer or a rain gauge nearby recorded. This release adds the measured values from Sweden's own weather stations below the model figures.
+
+### Added
+
+- **`get_historical_weather` shows measured daily values from SMHI stations in Sweden.** Before, an answer for Sweden held only model values for a grid cell. For a place in Sweden it now ends with a section from the Swedish Meteorological and Hydrological Institute (SMHI): the daily high and low from one station, and precipitation from its own nearest station, back to 1940 where a station has the data. The section names each station, its distance and its elevation. It comes after all the hourly blocks and covers the whole range, even when `limit` cuts the hourly rows. Ranges up to 31 days get one row per day; longer ranges get the totals only. SMHI's days are not local calendar days: the high and low cover the 24 hours to 18:00 UTC, and precipitation covers the 24 hours from 06:00 UTC. Almost every recent temperature has a dagger (†), SMHI's mark for a value that is suspect or aggregated, such as recent data that is not checked yet. A day without a usable value reads `no value`, never 0. The section is automatic, needs no key and sends no coordinate to SMHI. It is left out when no station within 25 km has enough days, or when SMHI is slow or cannot be reached, so a missing section says nothing about the weather.
+
 ## [1.83.0] - 2026-12-16
 
 Singapore publishes official air quality readings every hour, but `get_air_quality` gave only model values there. On haze days the two can differ a lot. This release adds the official readings beside the model.
@@ -4268,7 +4276,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.83.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.0...HEAD
+[1.84.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.83.0...v1.84.0
 [1.83.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.10...v1.83.0
 [1.82.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.9...v1.82.10
 [1.82.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.8...v1.82.9

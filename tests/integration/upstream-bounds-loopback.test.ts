@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import http from 'node:http';
+import { gzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { NOAAService } from '../../src/services/noaa.js';
 import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
@@ -21,6 +22,7 @@ import { PegelonlineService } from '../../src/services/pegelonline.js';
 import { ImosService } from '../../src/services/imos.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
+import { SmhiService } from '../../src/services/smhi.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { formatErrorForUser, type ApiError } from '../../src/errors/ApiError.js';
 import { CacheConfig } from '../../src/config/cache.js';
@@ -34,7 +36,7 @@ const PROXY_VARS = [
 // Synthetic, and spelled so a leak-scan hit on this file is recognisable (G112).
 const NCEI_FIXTURE_TOKEN = 'tk-ncei-hyg-7731';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize';
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip';
 
 interface Fixture {
   server: http.Server;
@@ -105,6 +107,18 @@ beforeAll(async () => {
     if (mode === 'redirect') {
       res.writeHead(301, { location: `${target.url}/points/39.7456,-97.0892` });
       res.end();
+      return;
+    }
+    if (mode === 'smhi-gzip') {
+      // Small on the wire, one byte over the limit once decoded.
+      const body = gzipSync(Buffer.alloc(33_554_433, 0x20));
+      res.writeHead(200, { 'content-type': 'text/plain', 'content-encoding': 'gzip', 'content-length': body.length });
+      res.end(body);
+      return;
+    }
+    if (mode === 'smhi-oversize') {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end(Buffer.alloc(33_554_433, 0x20));
       return;
     }
     const size = mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;
@@ -343,5 +357,33 @@ describe('upstream response bounds on the real transport', () => {
     expect(origin.hits).toBe(1);
     expect(target.hits).toBe(0);
     expectCleanRender(error, 'MET Malaysia returned status 301');
+  });
+
+  it('(w) SMHI rejects a file body one byte over its cap, once', async () => {
+    mode = 'smhi-oversize';
+    const service = new SmhiService({ baseUrl: origin.url });
+    const error = await rejection(service.getFile('high', 98230, 'latest-months'));
+    expect(error.message).toBe('SMHI response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'SMHI response too large');
+  });
+
+  it('(x) SMHI does not follow a 301 and ends in the fixed status text', async () => {
+    mode = 'redirect';
+    const service = new SmhiService({ baseUrl: origin.url });
+    const error = await rejection(service.getStations('high'));
+    expect(error.message).toBe('SMHI returned status 301');
+    expect(origin.hits).toBe(1);
+    expect(target.hits).toBe(0);
+    expectCleanRender(error, 'SMHI returned status 301');
+  });
+
+  it('(y) SMHI refuses a gzip body that is small on the wire and over the cap once decoded', async () => {
+    mode = 'smhi-gzip';
+    const service = new SmhiService({ baseUrl: origin.url });
+    const error = await rejection(service.getFile('precip', 98230, 'corrected-archive'));
+    expect(error.message).toBe('SMHI response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'SMHI response too large');
   });
 });

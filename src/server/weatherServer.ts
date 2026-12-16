@@ -49,6 +49,7 @@ import { GooglePollenService } from '../services/googlePollen.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
 import { NationalCapService } from '../services/nationalCap.js';
 import { JmaService } from '../services/jma.js';
+import { SmhiService } from '../services/smhi.js';
 import { SpcService } from '../services/spc.js';
 import { CpcService } from '../services/cpc.js';
 import { CpcOutlookService } from '../services/cpcOutlook.js';
@@ -299,6 +300,10 @@ const neaSingaporeService = new NeaSingaporeService();
 // passed to get_current_conditions only (the Measured nearby section), never to the summary.
 // The request sends a box around the 2 dp point.
 const ecccSwobService = new EcccSwobService();
+// SMHI daily station values for Sweden (opendata-download-metobs.smhi.se, keyless, CC BY 4.0):
+// passed to get_historical_weather only (the Measured by SMHI stations section), never to the
+// summary, which does not reach that tool. No coordinate is sent, only a station number.
+const smhiService = new SmhiService();
 // NOAA SWPC (OVATION aurora grid, planetary Kp, NOAA scales): passed to get_space_weather
 // only, never to the summary or a prompt. Keyless; no coordinate is sent.
 const swpcService = new SwpcService();
@@ -1165,7 +1170,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
 
           case 'get_historical_weather':
             return await withAnalytics('get_historical_weather', async () =>
-              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService)
+              handleGetHistoricalWeather(args, noaaService, openMeteoService, locationStore, geocodingService, spcService, acisService, smhiService, nominatimService)
             );
 
           case 'get_weather_summary':

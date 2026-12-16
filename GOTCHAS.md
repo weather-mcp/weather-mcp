@@ -10280,7 +10280,9 @@ once any call has looked the point up, the cached country makes the next count z
 **Verify:** `grep -n 'country_code' src/handlers/savedLocationsHandler.ts src/utils/locationResolver.ts`.
 
 **Evidence:** 2026-12-13, canada-swob-observations plan triage (codex-R4). In the T5 live drive, saved Blaine with `US`
-gave 0 station requests and 0 lookups, then raw Blaine gave 1 and 1.
+gave 0 station requests and 0 lookups, then raw Blaine gave 1 and 1. 2026-12-16, international-station-history (codex-R4): the
+same is true of a national list. Once one town has read it, the next town's "cold" count is short by that request, so each
+cold count needs its own process.
 
 **Status:** active. Related: G257.
 
@@ -10431,7 +10433,9 @@ provider's host. A proxy that wants a login then reads as every provider refusin
 throttling.
 
 **Evidence:** 2026-12-14, weather-source-probes, plan-review codex R1. The rows with a refusing proxy in
-`tests/integration/source-probe-observe.test.ts` and `source-probe-run.test.ts`.
+`tests/integration/source-probe-observe.test.ts` and `source-probe-run.test.ts`. 2026-12-16, international-station-history
+(codex-R1): a service that caches a 404 as "no such file" must make this test first, or a proxy's 404 is kept for days.
+`isRefusedTunnel` in `src/utils/circuitBreaker.ts` is the shared test; see `src/services/smhi.ts`.
 
 **Status:** active. Related: [G119].
 
@@ -10556,6 +10560,25 @@ numbers, and a parser that reads the wrong group passes every test built on real
 in all 25 captured items, and 194 tests passed with the wrong group preferred.
 
 **Status:** active. Related: [G10].
+
+---
+
+## G274 — A rule for when a value is due can hide a value that is already published
+
+**Trigger:** a section that leaves out the newest day or hour until a fixed time, so that a late feed does not fail a
+coverage test.
+
+**Rule:** use the fixed time only to decide what counts against coverage. Read and show every value that the feed already
+has.
+
+**Why:** with one cutoff for both, the row reads `no value` while the file that was just read holds the number. The reader
+takes that for a gap in the record.
+
+**Evidence:** 2026-12-16, international-station-history T6, commit `63d7d9d8`. At 07:08 UTC the Stockholm row read
+`no value`, and SMHI's file held 2.6 mm. The test is "before 08:00 UTC, shows the precipitation of yesterday when the file
+already has it" in `tests/unit/smhi-section.test.ts`.
+
+**Status:** active. Related: G262.
 
 ---
 

@@ -86,6 +86,7 @@ export const STATUS_NOT_CHECKED: readonly NotCheckedUpstream[] = Object.freeze([
   entry('IMOS/AODN wave buoys', ['imos.ts'], ['geoserver-123.aodn.org.au']),
   entry('NEA Singapore (data.gov.sg)', ['neaSingapore.ts'], ['api-open.data.gov.sg']),
   entry('MET Malaysia (data.gov.my)', ['metMalaysia.ts'], ['api.data.gov.my']),
+  entry('SMHI station history', ['smhi.ts'], ['opendata-download-metobs.smhi.se']),
 ]);
 
 // Semicolons, not commas: several provider labels contain commas.

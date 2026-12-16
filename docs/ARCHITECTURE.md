@@ -26,7 +26,7 @@ src/
 │   ├── forecastHandler.ts           # get_forecast (+ compare_models, ensemble_spread, normals, astronomy)
 │   ├── currentConditionsHandler.ts  # get_current_conditions (NOAA / Open-Meteo / METAR; fire weather, thermal stress)
 │   ├── alertsHandler.ts             # get_alerts — routed by country (NOAA / GeoMet / MeteoAlarm / national CAP IN-PH-ID / JMA / Google fallback); GB: + EA flood warnings section
-│   ├── historicalWeatherHandler.ts
+│   ├── historicalWeatherHandler.ts  # get_historical_weather — NOAA observations (recent US dates) / Open-Meteo archive (hourly to 31 days, daily above); dates refused before any lookup; storm-report, RCC ACIS and SMHI sections started beside the main lookup, awaited after it in that order, appended to a successful answer only, so a failed main lookup never waits for them
 │   ├── weatherSummaryHandler.ts     # get_weather_summary — composite, fans out to the others
 │   ├── statusHandler.ts
 │   ├── locationHandler.ts           # search_location
@@ -63,6 +63,7 @@ src/
 │   │                                #   not-published lines, never rejects
 │   ├── observedDaysSection.ts       # get_historical_weather's RCC ACIS observed station-days section (isInUS and an NWS country code or none):
 │   │                                #   garnish, silent omit + one warn (class only), budget skips at 15 s / 10 s left with one info, never rejects
+│   ├── smhiSection.ts               # get_historical_weather's SMHI station section (Sweden): Sweden box gate, a supplied non-`se` country code or a range with no ended day ends it before the timer; the two station lists, country `se` (positive test, only after a station is in reach), then the files of the high, the low (same station) and precipitation, strictly one request at a time, at most two stations for each product, the nearest with 80 % of the usable days (a range of yesterday only, before precipitation is due, needs one published value instead); the high and the low share one place, from the days of both; a failed file ends its product and a 404 only adds no days; one 12 s wait, after which no new request starts; silent omit + one warn for each failure the service did not log; never rejects; not in the summary
 │   ├── forecastThermalStress.ts     # get_forecast's per-day heat-stress / frostbite lines, both paths: day gate; Open-Meteo: one garnish
 │   │                                #   hourly fetch; NOAA: the gridpoint the forecast already reads (every call), published wind chill where
 │   │                                #   present, NWS WBGT where usable (else estimated), ungated NWS HeatRisk line at local noon;
@@ -139,6 +140,7 @@ src/
 │   │                        #   waits no longer than its own cap), the one-station `/StnData` requests 5 s; the normals list asks
 │   │                        #   for the two temperature normals only; the records-station key carries the
 │   │                        #   country class (`us` / `other`) only when a country is known
+│   ├── smhi.ts              # SMHI open data — the station list of one parameter (JSON, 24 h) and one station's daily CSV file for one period (text; latest-months 1 h, corrected-archive 7 days), single-flight through `sharedPull`; a real 404 on a file is cached as `null` ("no such file"), a 404 on a list is a failure; a proxy's refused tunnel is a connection failure and nothing is cached (G266); garnish: no retry, no breaker, fixed messages, logs `{ service, product, status, code }` only; files kept in a fixed 32-entry cache of compact arrays; the parse (`utils/smhiObserved.ts`) runs before the cache write
 │   ├── ncei.ts              # NCEI 1981-2010 climate normals (CDO; optional token, US)
 │   ├── aviationWeather.ts   # aviationweather.gov data API — METAR by box (worldwide station obs) and by station, TAF by
 │   │                        #   station and box, stationinfo, PIREP by box, SIGMET and G-AIRMET (fore 0/3/6) world feeds;
@@ -199,7 +201,7 @@ src/
 │   ├── serviceStatusCoverage.ts  # check_service_status's probed/not-checked upstream lists; drift-guarded against src/services/ (pure)
 │   ├── serviceStatusProbe.ts     # check_service_status probe outcome type + 200/429/other classification; both probes import it (pure)
 │   ├── logger.ts            # Structured logging to stderr; LOG_LEVEL parsing; log redaction (coordinates, URLs, error text)
-│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section, the EFFIS fire danger section, the German gauge section, the agricultural season total, the Australian wave buoy part, the Singapore readings section, the Singapore air quality section, the Canadian station section, the Malaysian district forecast section) to skip their own warn (pure)
+│   ├── loggedFailure.ts     # markLogged / wasLogged: a WeakSet mark a service sets on an error it already logged, read only by the degrading handlers (banner, SPC line, discussion, forecast thermal-stress lines, storm-report section, observed station-days section, Swedish station section, drought line, snowpack section, space weather sections, the modelled marine section, the AQHI section, the EFFIS fire danger section, the German gauge section, the agricultural season total, the Australian wave buoy part, the Singapore readings section, the Singapore air quality section, the Canadian station section, the Malaysian district forecast section) to skip their own warn (pure)
 │   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast, station-list or observations failure after the point resolved; read only by the get_forecast, get_current_conditions and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
@@ -208,6 +210,7 @@ src/
 │   ├── normals.ts / records.ts / astronomy.ts        # Climate normals (US cascade, only at an isUsStationPoint: NCEI with a token → RCC ACIS station → Open-Meteo computed; garnish), US records (station filtered to the resolved country's class by ACIS `state`), almanac
 │   ├── acisNormals.ts       # ACIS station normals: MultiStnData station list (by field name, both temperature normals to qualify, cap refuses), nearest within 25 km over the whole list, StnData leap-year table by row date, station line, station-list cap (5-20 s, from the tool budget) (pure)
 │   ├── acisObserved.ts      # ACIS observed station days: MultiStnData smry_only coverage list (counts by field name, cap refuses), nearest temperature station within 25 km at 80 % of the usable days else nearest precipitation-only, StnData rows by expected date (row count and every date checked; T trace, S subsequent, <n>A accumulated, M missing) (pure)
+│   ├── smhiObserved.ts      # SMHI station history: station lists (owner exactly SMHI, bad members skipped, no usable member refuses), up to 2 candidates within 25 km whose listed period overlaps, daily CSV files read by header name below a variable preamble (date from the representative day only, values range-checked, G/Y marks, other letters withheld, compact arrays, 404 page and wrong element or station refuse), archive over recent per day, usable days from a handed clock (precipitation from 08:00 UTC), 80 % coverage, the station's place from the file's own position table with the move test, the Sweden box, the section's text (pure)
 │   ├── modelComparison.ts / ensembleSpread.ts        # Forecast agreement + member spread (pure)
 │   ├── fireWeather.ts / thermalStress.ts             # Fire indices incl. Fosberg; wind chill, frostbite, WBGT; per-day published wind-chill and WBGT picks (`pickDailyPublishedWindChill`, `pickDailyPublishedWbgt` with `NWS_WBGT_MAX_INTERVAL_MS`) (pure)
 │   ├── nwsHeatRisk.ts       # NWS gridpoint HeatRisk (0-4): level at an instant (1-4 only, else null), NWS's own level names and wording, the HeatRisk line (pure)

@@ -727,7 +727,7 @@ Get historical weather observations for a location.
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
 - `start_date` (required): Start date, `YYYY-MM-DD` only, and a real calendar date. A datetime (`2024-07-04T00:00:00Z`), any other form, and an impossible date such as `2024-02-30` are refused. 1940-01-01 or later; an earlier date is refused with the reason
 - `end_date` (required): End date, `YYYY-MM-DD` only, and a real calendar date, with the same refusals as `start_date`. The range is at most 366 days, both dates included; split a longer period into calls of a year or less
-- `limit` (optional): Max hourly observations to return (1-744, default: 168; 744 = the full 31-day hourly window). Applies to hourly output only — daily-granularity output for ranges over 31 days always shows the full range.
+- `limit` (optional): Max hourly observations to return (1-744, default: 168; 744 = the full 31-day hourly window). Applies to hourly output only — daily-granularity output for ranges over 31 days always shows the full range. The measured station sections at the end of an answer ignore it too.
 - `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
 
 *Coordinates not required when `location_name` or `city_name` is provided.
@@ -864,6 +864,88 @@ both the Open-Meteo archive path and the recent NOAA path, for any range the too
   station search can wait up to 20 seconds when the tool budget and configured API timeout allow it.
   The station's daily data request is capped at 5 seconds. Neither request is retried. A range that ended more than 7 days ago is cached for good; a
   more recent one for 1 hour.
+
+**Measured station history (automatic, Sweden):** For a place in Sweden, the response ends with daily
+values measured at stations of SMHI, the Swedish Meteorological and Hydrological Institute. The
+figures above the section come from a model for a grid cell. The section needs no parameter and no
+key. For example, Göteborg on the morning of 2026-12-16, in metric units:
+
+```
+## Measured by SMHI stations (Sweden)
+
+*High, low and precipitation: Göteborg A, 1.3 km from the point, elevation 3m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-06 | 7°C † | 2°C † | 0.0 mm |
+| 2026-12-07 | 8°C † | 1°C † | 0.3 mm |
+| 2026-12-08 | 7°C † | 0°C † | 0.0 mm |
+| 2026-12-09 | 2°C † | -3°C † | 1.4 mm |
+| 2026-12-10 | 6°C † | -2°C † | 0.0 mm |
+| 2026-12-11 | 0°C † | -5°C † | 0.0 mm |
+| 2026-12-12 | -2°C † | -7°C † | 0.0 mm |
+| 2026-12-13 | -4°C † | -10°C † | 0.0 mm |
+| 2026-12-14 | -1°C † | -9°C † | 1.6 mm |
+| 2026-12-15 | 7°C † | -1°C † | 4.2 mm |
+
+**Totals:** precipitation 7.5 mm · warmest high 8°C † (Dec 7) · coldest low -10°C † (Dec 13)
+
+*† SMHI marks this value as suspect or aggregated: roughly checked archive data, or recent data that is not checked yet.*
+
+*High and low cover the 24 hours to 18:00 UTC on the date. Precipitation covers the 24 hours from 06:00 UTC on the date. These are not local calendar days.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: SMHI, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
+```
+
+- **Where it is.** It is the last part of the answer, after all the hourly or daily blocks. An hourly
+  answer shows up to 168 blocks by default, so scroll to the end. The section covers the whole
+  range, even when `limit` cuts the hourly rows.
+- **Stations.** The high and the low always come from one station. Precipitation comes from its own
+  nearest station, so the section can name two. Only stations that SMHI owns are used. For each of
+  the two, the server tries the nearest two stations within 25 km that SMHI lists for the period. It
+  uses the first with a value on at least 80 % of the days that are due. Many places have a
+  precipitation station but no temperature station in range. The section then shows precipitation
+  only.
+- **Hours.** SMHI's days are not local calendar days. The high and the low cover the 24 hours to
+  18:00 UTC on the date. Precipitation covers the 24 hours from 06:00 UTC on the date, so rain on the
+  next morning can count for the day before. Some old precipitation days start at 07:00 UTC. The
+  section states the hours that SMHI's files give.
+- **The dagger (†).** This is SMHI's own quality mark. It means that the value is suspect or
+  aggregated: roughly checked archive data, or recent data that is not checked yet. Almost every
+  recent temperature has it. At three stations checked in December 2026, nearly every high and low
+  since 2013 had it. Some older precipitation has it too. The mark alone does not mean that a value is
+  wrong. A total, a warmest high or a coldest low that uses a marked value has the mark too.
+- **`no value`.** The station has no usable value for that day. It is never shown as 0, and it is not
+  in the totals, which then say `over N of M days`.
+- **Recent days.** The section runs through yesterday (UTC). Yesterday's precipitation usually
+  arrives between 06:00 and 08:00 UTC, so it can read `no value` in the morning. A range that is only
+  yesterday has no precipitation column until a station has published it.
+- **Rows.** There is one row for each day when the range is up to 31 days. A longer range shows
+  `Daily rows are shown for ranges up to 31 days.` and the totals for the whole range.
+- **Totals.** The warmest high and the coldest low are those of your range at that station, and
+  nothing more. The degree-day line near the top still uses the model's values.
+- **A station that moved.** The distance and the elevation are for the station's place on the last day
+  with a value. When the station moved 500 m or more during the range, the section says
+  `Moved during this range: <name>. The distance is for its last place.`
+- **Units.** Temperature, precipitation, distance and elevation follow your units. An amount too small
+  to print in inches reads `<0.01 in`.
+- **What is sent.** SMHI receives no coordinate. The server downloads SMHI's national station lists,
+  picks the stations itself, and asks for their files by number. A point outside a box drawn around
+  Sweden makes no request, and neither does a place whose known country is not Sweden. For raw
+  coordinates, the server looks the country up with Nominatim, and only when an SMHI station is in
+  range. Helsingør in Denmark gets no section, although a Swedish station is 9 km away.
+- **Caching.** The station lists are kept for 24 hours, a file of recent months for 1 hour and an
+  archive file for 7 days.
+- **When it is absent.** The section is left out with no message when no station qualifies, when the
+  range has no day before today (UTC), when SMHI or the country lookup fails, or when the section is
+  not ready within 12 seconds. A failure can also leave out only a column. There is no retry. **Its
+  absence says nothing about the weather, or about whether a station is near.** See
+  [Error handling](ERROR_HANDLING.md#swedish-station-history-section-failures).
+- **Licence.** The data is from SMHI under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the
+  credit.
 
 ### 5. get_weather_summary
 Get a combined weather overview for a location in a single call.
