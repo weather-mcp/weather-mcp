@@ -436,6 +436,9 @@ export const PRESETS = TOOL_PRESETS;
  * Re-measured 2026-12-15 on the built dist with get_air_quality's description naming Singapore's PSI and
  * PM2.5 (plan-international-observed-air-quality): basic 14,870 unchanged, standard 23,905, full 41,913
  * (`all` the same), the last two 71 bytes longer. Budgets unchanged: `full` keeps 87 bytes of headroom.
+ * Re-measured 2026-12-16 on the built dist with get_alerts' description naming Botswana, Belize, Madagascar
+ * and Nigeria (plan-cap-shared-bucket-first-six): basic 14,909, standard 23,944, full 41,952 (`all` the
+ * same), each 39 bytes longer. Budgets unchanged: `basic` keeps 91 bytes of headroom and `full` keeps 48.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
