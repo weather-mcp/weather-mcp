@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.85.0] - 2026-12-16
+
 Four more countries have official warnings without a key: Botswana, Belize, Madagascar and Nigeria. Their weather services often name the affected places only in the warning's description, so `get_alerts` shows that description by default there.
 
 ### Added
@@ -4298,7 +4300,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.85.0...HEAD
+[1.85.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.1...v1.85.0
 [1.84.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.0...v1.84.1
 [1.84.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.83.0...v1.84.0
 [1.83.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.10...v1.83.0
