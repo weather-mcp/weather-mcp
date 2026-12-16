@@ -65,7 +65,7 @@ export const SMHI_MAX_POSITIONS = 100;
 export const SMHI_FIRST_DAY = '1940-01-01';
 /** Two positions at least this far apart mean the station moved. */
 export const SMHI_MOVED_KM = 0.5;
-/** Yesterday's precipitation counts from this UTC hour on; before it, the window may still be open. */
+/** Yesterday's precipitation is due from this UTC hour on. One station read had none at 07:04 and had it at 08:02. */
 export const SMHI_PRECIP_READY_UTC_HOUR = 8;
 /** The hour value of a row whose start time cannot be read. */
 export const SMHI_HOUR_UNKNOWN = 255;
@@ -610,7 +610,7 @@ export function smhiRecentNeeded(archive: SmhiFile | null, lastDate: string, tod
   return (archive.days[archive.days.length - 1] as number) < last;
 }
 
-/** The last UTC date whose window has ended. Precipitation waits until 08:00 UTC for yesterday (a guess). */
+/** The last UTC date whose value is due: yesterday, but for precipitation only from 08:00 UTC on. */
 export function smhiLastUsableDate(element: SmhiElement, nowMs: number): string {
   if (!Number.isFinite(nowMs)) {
     throw new Error('Invalid observed date range');
@@ -621,7 +621,7 @@ export function smhiLastUsableDate(element: SmhiElement, nowMs: number): string 
   return dayText(today - behind);
 }
 
-/** The dates of the range whose window has ended, ascending. */
+/** The dates of the range whose value is due, ascending. Coverage counts these. */
 export function smhiUsableDates(element: SmhiElement, startDate: string, endDate: string, nowMs: number): string[] {
   const last = smhiLastUsableDate(element, nowMs);
   return expectedDates(startDate, endDate).filter(date => date <= last);
@@ -676,8 +676,8 @@ function findDay(file: SmhiFile | null, day: number): number {
 /**
  * The days of the range with a usable value. The archive wins on every day it has, a withheld
  * one included, because SMHI has checked it; the recent file fills only a day the archive lacks.
- * A withheld day is no value. Days come out ascending. The caller clips `endDate` to the last
- * usable date.
+ * A withheld day is no value. Days come out ascending. The caller ends the range at
+ * yesterday, UTC.
  */
 export function selectSmhiDays(
   archive: SmhiFile | null,

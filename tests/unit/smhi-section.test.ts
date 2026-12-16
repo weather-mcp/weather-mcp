@@ -284,6 +284,25 @@ describe('buildSmhiSection: which files are read', () => {
     expect(lineWith(text, '| 2026-12-15')).toMatch(/\| no value \|$/);
   });
 
+  it('before 08:00 UTC, shows the precipitation of yesterday when the file already has it', async () => {
+    vi.setSystemTime(Date.parse('2026-12-16T07:10:00Z'));
+    const published = fakeSmhi({
+      ...stockholmRecent(),
+      'precip 98230 latest-months': csv('precip', 98230, '2026-12-01', '2026-12-15', 2.6)
+    });
+    const text = await build(published, nominatimAnswering('se'), STOCKHOLM, '2026-12-12', '2026-12-15');
+    expect(text.split('\n').find((line) => line.startsWith('| 2026-12-15 '))).toMatch(/\| 2\.6 mm \|$/);
+
+    // Not published yet: the day has no value, and the three days that are due still qualify.
+    const pending = fakeSmhi({
+      ...stockholmRecent(),
+      'precip 98230 latest-months': csv('precip', 98230, '2026-12-01', '2026-12-14', 2.6)
+    });
+    const without = await build(pending, nominatimAnswering('se'), STOCKHOLM, '2026-12-12', '2026-12-15');
+    expect(without.split('\n').find((line) => line.startsWith('| 2026-12-15 '))).toMatch(/\| no value \|$/);
+    expect(without).toContain('precipitation 7.8 mm over 3 of 4 days');
+  });
+
   it('before 08:00 UTC, yesterday alone asks for no precipitation list', async () => {
     vi.setSystemTime(Date.parse('2026-12-16T07:59:00Z'));
     const fake = fakeSmhi(stockholmRecent());

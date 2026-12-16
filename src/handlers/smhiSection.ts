@@ -73,7 +73,7 @@ interface WaitState {
   expired: boolean;
 }
 
-/** What one call works on. `usable` holds the dates of the range whose window has ended. */
+/** What one call works on. `usable` holds the dates of the range whose value is due. */
 interface SectionContext {
   service: SmhiSource;
   state: WaitState;
@@ -136,7 +136,9 @@ async function readStation(
   stationId: number
 ): Promise<StationDays | undefined> {
   const { service, state, startDate, latitude, longitude } = context;
-  const lastDate = context.usable[element].at(-1);
+  // Read through yesterday for each element. Precipitation for yesterday counts as due only from
+  // 08:00 UTC, but a value that SMHI has already published is shown before that.
+  const lastDate = context.usable.high.at(-1);
   if (lastDate === undefined) return undefined;
 
   let archive: SmhiFile | null = null;
