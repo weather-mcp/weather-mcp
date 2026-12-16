@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **For contributors: `npm run sources:incidents` previews the issue that a weather source problem would get.** `preview` reads the history that `sources:history` keeps and prints each issue to open, update, close or reopen. It can add what a check from a second place found, and it can keep invented issues in a practice file. `replay` makes the small check of one open incident again. Neither command contacts an issue tracker, and no weather answer changes. See "Previewing incident reports" in `CONTRIBUTING.md`.
 
+### Fixed
+
+- **A station reading with a date that does not exist is left out, in Canada and Germany.** If a source sent a date such as 30 February, the server read it as a day in March. `get_current_conditions` in Canada and `get_river_conditions` in Germany could then show the reading with the wrong age. Such a reading is now treated as one with no date. No such reading has been seen.
+
 ## [1.84.0] - 2026-12-16
 
 For places in Sweden, `get_historical_weather` gave only figures that a model works out for a grid cell. They can differ from what a thermometer or a rain gauge nearby recorded. This release adds the measured values from Sweden's own weather stations below the model figures.
