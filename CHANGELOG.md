@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`get_air_quality` shows Singapore's official air quality readings.** For a place in Singapore, a new section gives the 24-hour PSI, with the National Environment Agency's own word, and the one-hour PM2.5 for each of NEA's five regions. Before, the answer held only model values. Each value says which period it covers. The server does not pick a region for you; the section links NEA's list of towns. The PSI is Singapore's own index, so do not compare it with the US or European AQI in the same answer. The section is automatic, needs no key and sends no coordinate to NEA's data service. It is left out when the readings are more than 2 hours old or cannot be reached, so a missing section says nothing about the air.
+
 ## [1.82.10] - 2026-12-15
 
 A small release. When one optional Canadian source stopped answering, every Canadian `get_current_conditions` answer waited about 5 seconds for it. The server now notices and stops waiting. No answer changes while all sources are working.

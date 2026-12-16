@@ -30,7 +30,7 @@ src/
 │   ├── weatherSummaryHandler.ts     # get_weather_summary — composite, fans out to the others
 │   ├── statusHandler.ts
 │   ├── locationHandler.ts           # search_location
-│   ├── airQualityHandler.ts         # get_air_quality (+ CAMS pollen, Google pollen fallback, ECCC AQHI section; primary scale by country in the US–Canada overlap, box elsewhere)
+│   ├── airQualityHandler.ts         # get_air_quality (+ CAMS pollen, Google pollen fallback, ECCC AQHI section, NEA Singapore PSI and PM2.5 section; primary scale by country in the US–Canada overlap, box elsewhere)
 │   ├── aqhiSection.ts               # get_air_quality's ECCC AQHI section: Canada box → nearest community within 25 km (none → no
 │   │                                #   country lookup) → country `ca` (positive test) → observation + forecast concurrently; garnish,
 │   │                                #   never rejects, one warn per failure nobody logged; one ref'd 6 s wait, expiry → one info and no section

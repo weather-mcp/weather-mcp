@@ -1001,6 +1001,35 @@ Contains information licenced under the Data Server End-use Licence of Environme
 
 The section is garnish and a positive assertion only. **Its absence says nothing about the air quality.** It is left out when neither part has anything to show, when the community list or the country lookup fails, or when it has not finished within 6 seconds. It runs at the same time as the main air-quality request. A failure is not retried, never fails the call and never makes it an error result. `get_weather_summary` does not show the AQHI section.
 
+**Singapore (NEA PSI and PM2.5):** for a place in Singapore, the answer gains a `## Air Quality Measured in Singapore (NEA)` section from Singapore's National Environment Agency (NEA). It sits after the primary AQI block and before the UV index. There is no parameter: it is automatic, and the `forecast` flag does not affect it.
+
+```
+## Air Quality Measured in Singapore (NEA)
+
+| Region | 24-hour PSI | 1-hour PM2.5 |
+|---|---|---|
+| North | 31 (Good) | 6 μg/m³ |
+| South | 33 (Good) | 9 μg/m³ |
+| East | 34 (Good) | 9 μg/m³ |
+| West | 38 (Good) | 9 μg/m³ |
+| Central | 40 (Good) | 6 μg/m³ |
+
+- **24-hour PSI:** covers the 24 hours to 12:00 PM, Singapore time (44 minutes ago)
+- **1-hour PM2.5:** one-hour average, stamped 12:00 PM, Singapore time (44 minutes ago)
+```
+
+A note and the licence line follow. How to read it:
+
+- **The two values cover different periods.** The Pollutant Standards Index (PSI) covers 24 hours and the PM2.5 covers one hour, so they can disagree when the air changes quickly.
+- **All five regions are shown, and none is chosen for your point.** NEA publishes a value per region, not per station or address. The positions in its files are places for a map label, so the nearest one is not always the right region. The note links NEA's own list of towns.
+- **The PSI is not an AQI.** It is Singapore's own index, so do not compare it with the US or European AQI in the same answer. The word beside it is NEA's: 0-50 Good, 51-100 Moderate, 101-200 Unhealthy, 201-300 Very unhealthy, above 300 Hazardous. It is chosen from the whole number shown. The one-hour PM2.5 has no word.
+- **A region with no usable value reads `not published`.** If one of the two files cannot be used, its column and its time line are left out.
+- **Readings more than 2 hours old are not shown.** Times are Singapore time and follow the server's 12-hour or 24-hour setting. A good file is cached for 5 minutes.
+
+The server downloads two national files from data.gov.sg and sends no coordinate. A point outside a box drawn around Singapore makes no request, and neither does a place whose known country is not Singapore. The place's country must be `sg`: a saved or geocoded location's country code is used as is; otherwise the coordinates go to Nominatim's reverse lookup, and only when a file has something to show. Johor Bahru, inside the box, gets no section.
+
+The section is garnish and a positive assertion only. **Its absence says nothing about the air quality.** It is left out when neither file has anything to show, when the country lookup fails, or when it has not finished within 6 seconds. A failure is not retried, never fails the call and never makes it an error result. `get_weather_summary` does not show the section. It ends with the licence line for the [Singapore Open Data Licence 1.0](https://data.gov.sg/open-data-licence).
+
 **Examples:**
 ```
 "What's the air quality in Los Angeles?"
@@ -1015,6 +1044,7 @@ The section is garnish and a positive assertion only. **Its absence says nothing
 - UV Index with sun protection guidance
 - Pollen — CAMS species in grains/m³ for Europe, or a Universal Pollen Index elsewhere when `GOOGLE_POLLEN_API_KEY` is set
 - Near a Canadian AQHI community: ECCC's observed AQHI and its period forecast, in its own section
+- In Singapore: NEA's 24-hour PSI and one-hour PM2.5 for its five regions, in their own section
 - Activity recommendations for sensitive groups
 - Optional 5-day hourly forecast
 

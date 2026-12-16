@@ -255,9 +255,11 @@ main report itself fails, the error is the same as before and no readings are
 shown.
 
 There is no retry, and that includes a rate limit (HTTP 429). Without a key,
-data.gov.sg allows 6 requests in 10 seconds, and a first call makes four. Two
-servers that start together can therefore pass the limit, and some lines are
-then missing. Wait a few seconds and ask again. A good file is cached for 5
+data.gov.sg allows 6 requests in 10 seconds, and a first call makes four. The
+Singapore section of `get_air_quality` makes two more to the same host, so one
+first call of each tool uses all six. A further request in those seconds, or a
+second server that starts at the same time, can pass the limit, and some lines
+are then missing. Wait a few seconds and ask again. A good file is cached for 5
 minutes; a failed one is not cached, so the next call requests it again. Each
 failed file is logged once to stderr as `NEA Singapore request failed`, with the
 product, the status and the error code. A failed country lookup logs its own
@@ -631,6 +633,29 @@ client did not log is logged once as `AQHI section omitted`, with the error clas
 expired 6-second wait is logged as one info line; the requests still running finish, and a
 successful answer is cached for the next call.
 
+### Singapore Air Quality Section Failures
+
+`get_air_quality`'s `## Air Quality Measured in Singapore (NEA)` section reads two national files on
+data.gov.sg, the 24-hour PSI and the one-hour PM2.5. It is garnish: it never fails the call and never
+makes it an error result. A file fails when its request fails, takes longer than 5 seconds, or returns an
+answer that is too large or not usable. **One failed file drops its column and its time line**, with no
+message, and the other column still shows. **The whole section is omitted silently** when both files fail,
+when the country lookup fails, or when the section has not finished within 6 seconds. A file whose newest
+reading is more than 2 hours old is not shown, and that is not a failure. The section's absence says
+nothing about the air quality. A region that reads `not published` had no usable value in a good file.
+
+There is no retry, and that includes a rate limit (HTTP 429). Without a key, data.gov.sg allows 6 requests
+in 10 seconds from one address. A first call of this tool makes two and a first call of
+`get_current_conditions` in Singapore makes four, so the two together use the whole allowance, and a
+further request can be refused. The effect is a missing column or section, never a wrong value. Wait a few
+seconds and ask again. A good file is cached for 5 minutes; a failed one is not cached.
+
+Each failed file is logged once to stderr as `NEA Singapore request failed`, with the product, the status
+and the error code. A failure the client did not log is logged once as `Singapore air quality section
+omitted`, with the error class and code. An expired wait is one info line, `Singapore air quality section
+omitted: wait expired`. No line carries a coordinate, a region or a request URL. See
+[get_air_quality](TOOLS.md#8-get_air_quality).
+
 ### MeteoAlarm (Europe) Errors
 
 `get_alerts` for a point in a MeteoAlarm country, and the alerts section of `get_weather_summary`
@@ -998,7 +1023,8 @@ limit and treats an oversize answer as a failed day
 (see [EFFIS Fire Danger Section Failures](#effis-fire-danger-section-failures)). The German river gauge
 section also has its own limit and is left out on an oversize answer
 (see [German River Gauge Section Failures](#german-river-gauge-section-failures)). Each NEA Singapore
-file has a limit too, and an oversize file drops only its own line of the Singapore readings section. The
+file has a limit too, and an oversize file drops only its own line of the Singapore readings section, or
+its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. The
 MET Malaysia district forecast section does the same
 (see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)).
