@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.84.1] - 2026-12-16
 
-A small release. Two optional sections, in Canada and Germany, accepted a date that does not exist and could then give a reading the wrong age. No answer changes while the sources send real dates.
+If you send requests through a proxy (`HTTPS_PROXY`) and run one of the December 2026 security releases of Node, weather requests could fail at random. This release fixes that. It also closes a small gap: two optional sections, in Canada and Germany, accepted a date that does not exist and could then give a reading the wrong age. That part changes no answer while the sources send real dates.
 
 ### Added
 
@@ -17,6 +17,7 @@ A small release. Two optional sections, in Canada and Germany, accepted a date t
 
 ### Fixed
 
+- **Requests through a proxy work on Node 22.24.0, 24.24.0 and 26.15.0.** With `HTTPS_PROXY` set, requests could fail at random on these versions with `ECONNRESET` or `socket hang up`. These are security releases of Node, with a new check that took the start of a normal secure connection for leftover data. Nothing changes on older versions of Node. Requests that do not use a proxy were not affected.
 - **A station reading with a date that does not exist is left out, in Canada and Germany.** If a source sent a date such as 30 February, the server read it as a day in March. `get_current_conditions` in Canada and `get_river_conditions` in Germany could then show the reading with the wrong age. Such a reading is now treated as one with no date. No such reading has been seen.
 
 ## [1.84.0] - 2026-12-16

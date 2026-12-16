@@ -731,12 +731,12 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.84.1 — Production Ready ✅
-- **Test Coverage:** 19,580 tests, 100% pass rate
+- **Test Coverage:** 19,596 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
-- **New in v1.84.1:** Canadian and German station readings with a date that does not exist are left out
+- **New in v1.84.1:** Requests through `HTTPS_PROXY` work on Node 22.24.0, 24.24.0 and 26.15.0; Canadian and German station readings with a date that does not exist are left out
 - **New in v1.84.0:** `get_historical_weather` shows measured daily values from SMHI stations in Sweden
 - **New in v1.83.0:** `get_air_quality` shows Singapore's official 24-hour PSI and measured PM2.5
 
