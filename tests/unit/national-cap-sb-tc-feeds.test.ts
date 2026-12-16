@@ -435,12 +435,16 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
       });
     });
 
-    it('only ph also reads no geometry, and no other feed sets the settings that only these two need', () => {
+    it('only ph and the four later feeds of the shared bucket also read no geometry, and no other feed sets the settings that a shared bucket or a named forecaster needs', () => {
+      const laterInBucket = ['bw', 'bz', 'mg', 'ng'];
       for (const [code, feed] of Object.entries(NATIONAL_CAP_FEEDS)) {
+        if (code !== 'tc') expect(feed.omitSenderName, code).toBeUndefined();
+        if (laterInBucket.includes(code)) continue;
+        expect(feed.descriptionAtStandard, code).toBeUndefined();
+        expect(feed.discloseImpossibleExpiry, code).toBeUndefined();
         if (code === 'sb' || code === 'tc') continue;
         if (code !== 'ph') expect(feed.polygonSource, code).not.toBe('none');
         expect(feed.checkQuietLinkPath, code).toBeUndefined();
-        expect(feed.omitSenderName, code).toBeUndefined();
       }
     });
   });

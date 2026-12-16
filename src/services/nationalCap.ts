@@ -161,7 +161,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb` and `tc` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb` and `tc`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb` and `tc`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg` and `ng` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg` and `ng`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg` and `ng`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `bw`, `bz`, `mg` and `ng`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `ng` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -420,6 +420,91 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // This publisher's `senderName` is an individual forecaster and not an office, and the render prints
     // the field.
     omitSenderName: true
+  },
+  bw: {
+    name: 'Botswana',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/bw-met-en/rss.xml',
+    indexKind: 'rss',
+    // The drawn areas leave out places that the warnings name, so they cannot say that a warning does
+    // not cover a point: 6 of the 13 documents that name a tested district do so (history of 2025 and
+    // 2026, read 2026-12-16).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Botswana Department of Meteorological Services',
+    attribution: 'Botswana Department of Meteorological Services, via its public CAP feed (public domain)',
+    // As for `sb` and `tc`, here and in the three rows below: the WMO register lists this exact index URL,
+    // and the bucket is shared, so the path prefix is the publisher check.
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/bw-met-en/'],
+    // Licence (RSS channel `copyright`): public domain; the attribution renders in every response.
+    // No unexpired document of 2025 or 2026 was missing from the index, so there is no window. Largest
+    // document 6,060 B, longest ring 49 points: the defaults hold. No stated request rate.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text is often only "Most Districts.", and the districts are in the description.
+    descriptionAtStandard: true
+  },
+  bz: {
+    name: 'Belize',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/bz-nms-en/rss.xml',
+    indexKind: 'rss',
+    // As for `bw`: the area "Coastal and offshore areas" leaves Corozal, a town on the coast, outside in
+    // 94 of 371 documents (history of 2025 and 2026, read 2026-12-16).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'National Meteorological Service of Belize',
+    attribution: 'National Meteorological Service of Belize, via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/bz-nms-en/'],
+    // Public domain. Largest document 4,766 B, longest ring 44 points and no stated request rate, so no
+    // window, bound or rate is set. Tsunami and earthquake statements also come through this feed, some
+    // of them "no threat"; they are listed as sent.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text is a broad zone, and the districts are in the description.
+    descriptionAtStandard: true
+  },
+  mg: {
+    name: 'Madagascar',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/mg-meteo-en/rss.xml',
+    indexKind: 'rss',
+    // As for `bw`: in 12 of 296 documents the area is drawn in the other half of the island from its own
+    // area text (history of 2025 and 2026, read 2026-12-16).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Météo Madagascar',
+    attribution: 'Météo Madagascar, via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/mg-meteo-en/'],
+    // Public domain. Largest document 7,880 B, longest ring 159 points and no stated request rate, so no
+    // window, bound or rate is set.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text can name the wrong half of the island, and only the description corrects it.
+    descriptionAtStandard: true
+  },
+  ng: {
+    name: 'Nigeria',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/ng-nimet-en/rss.xml',
+    indexKind: 'rss',
+    // As for `bw`: 130 of 189 documents leave the capital of a state that they name more than 5 km
+    // outside the drawn area (history of 2025 and 2026, read 2026-12-16).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'NiMet',
+    attribution: 'NiMet (Nigerian Meteorological Agency), via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/ng-nimet-en/'],
+    // Public domain. Largest document 4,959 B, longest ring 28 points and no stated request rate, so no
+    // window, bound or rate is set.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text is always "Some states in Nigeria will be affected.", and the states are in the
+    // description.
+    descriptionAtStandard: true,
+    // 3 of the 189 documents are new warnings sent with the dates of an earlier one, so they expired
+    // before they were sent. The correct message followed up to 10.6 hours later.
+    discloseImpossibleExpiry: true
   }
 };
 

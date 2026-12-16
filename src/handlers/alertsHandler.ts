@@ -1030,8 +1030,9 @@ async function handleNationalCapAlerts(
         ...countryLevel.slice(shownCountryLevel.length)
       ];
 
+      const showDescription = detail === 'full' || feed?.descriptionAtStandard === true;
       for (const warning of shownMatched) {
-        output += renderNationalCapWarning(warning, detail);
+        output += renderNationalCapWarning(warning, detail, showDescription);
       }
 
       // The count is computed from the block itself, never from the service's
@@ -1054,7 +1055,7 @@ async function handleNationalCapAlerts(
         }
         output += `**Country-level warnings** — *matched at country level (no usable area geometry for these alerts) — they may not affect your exact location:*\n\n`;
         for (const warning of shownCountryLevel) {
-          output += renderNationalCapWarning(warning, detail);
+          output += renderNationalCapWarning(warning, detail, showDescription);
         }
       } else if (countryLevel.length > 0) {
         // The matched block consumed the whole display cap, so the
@@ -1071,7 +1072,10 @@ async function handleNationalCapAlerts(
         output += remainderNote(remainder, 'warning', detail);
       }
       if (detail !== 'full') {
-        output += `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
+        // A feed whose descriptions are already printed above must not point to "full" for them.
+        output += showDescription
+          ? `*Showing standard detail. Use detail="full" to list up to ${FULL_DISPLAY_CAP} warnings and to add any web link.*\n\n`
+          : `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
       }
     }
   }
@@ -1468,8 +1472,15 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
     .join(' | ')}\n`;
 }
 
-/** One national-CAP warning block, shared by the matched and country-level lists. */
-function renderNationalCapWarning(warning: NationalCapWarning, detail: Detail): string {
+/**
+ * One national-CAP warning block, shared by the matched and country-level lists. `showDescription` is
+ * the caller's decision, because it depends on the feed as well as on `detail`.
+ */
+function renderNationalCapWarning(
+  warning: NationalCapWarning,
+  detail: Detail,
+  showDescription: boolean
+): string {
   const event = singleLineText(warning.event);
   const headline = singleLineText(warning.headline);
   const severity = singleLineText(warning.severity);
@@ -1505,8 +1516,9 @@ function renderNationalCapWarning(warning: NationalCapWarning, detail: Detail): 
   }
 
   // CAP text renders verbatim: description at full only, instruction at
-  // standard and full — the NOAA detail contract.
-  if (detail === 'full' && hasText(warning.description)) {
+  // standard and full — the NOAA detail contract. A feed that sets
+  // `descriptionAtStandard` prints its description at standard as well.
+  if (showDescription && hasText(warning.description)) {
     output += `\n**Description:**\n${fenceRawText(warning.description)}\n`;
   }
   if (hasText(warning.instruction)) {
