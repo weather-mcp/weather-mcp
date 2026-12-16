@@ -10612,6 +10612,36 @@ in `httpStatus` was read as good.
 
 ---
 
+## G276 — A TLS socket over a connected TCP socket fails at random when an `http` request gets it
+
+**Trigger:** an `Agent.createConnection` that returns a socket it made itself (a CONNECT tunnel, an upgrade), or `tls.connect({ socket })`
+with a live `net.Socket` in it. Also a `socket hang up` that starts with a new Node version.
+
+**Rule:** put a `Duplex` between the two, as `TunnelStream` in `src/utils/proxyTunnel.ts` does. The wrapper must:
+
+- set `allowHalfOpen = true` on the inner socket. Without it, the origin's end makes that socket end and close itself, and the close
+  cuts off a body that is still in the buffer;
+- forward the same error object, or the code is lost (G138);
+- destroy the inner socket in `_destroy`, or the deadline leaks it;
+- set TCP keep-alive on the inner socket itself. A call on the outer one does nothing, and raises nothing.
+
+**Why:** Node 22.24.0, 24.24.0 and 26.15.0 look for unread bytes on a new socket's descriptor before they send the request, and fail it with
+`ECONNRESET` if there are any (nodejs/node#68144). The origin's handshake bytes count. A wrapped socket has no descriptor. Waiting for
+`secureConnect` is not a fix: a server that sends its session ticket in a separate read failed 27 of 300 that way.
+
+**Tests that prove nothing here:** the full suite was green on 22.24.0 with the fault in place; only one CPU, or a forced pause after the
+hand-over, shows it. And a body test that reads at once misses the cut body: read 300 ms late, from an origin that closes.
+
+**Verify:** on Node 22.24.0 or later, pass the raw socket to `tls.connect` in `proxyTunnel.ts`.
+`tests/integration/proxy-tunnel-pending-read.test.ts` rows 1 and 2 go red. On any Node, drop the `allowHalfOpen` line: row 6 goes red.
+
+**Evidence:** 2026-12-16, node-pending-read-proxy-tunnel: `f41f94c6`, `b5e4cb89`. CI went red on an unrelated merge when the runner moved from
+22.23.5 to 22.24.0.
+
+**Status:** active. Related: [G138], [G150], [G266].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

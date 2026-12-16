@@ -290,7 +290,10 @@ describe('(h) an IP origin is upgraded with no SNI, and identity is checked agai
     expect(stream).toBe(upgraded);
     const options = upgrade.mock.calls[0]?.[0] as tls.ConnectionOptions;
     expect(options).not.toHaveProperty('servername');
-    expect(options.socket).toBe(proxySocket);
+    expect(options.socket).not.toBe(proxySocket);
+    expect(options.socket).not.toBeInstanceOf(net.Socket);
+    options.socket?.write('origin bytes');
+    expect(proxySocket.written.slice(1).map(String)).toEqual(['origin bytes']);
     expect(options.host).toBe('203.0.113.5');
   });
 });
