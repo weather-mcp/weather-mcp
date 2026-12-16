@@ -10241,7 +10241,8 @@ Romblon 14.8 km, Cuyo 145 km). PAGASA draws each province with one fixed outline
 
 **Status:** active. All nine feeds that read polygons were measured on 2026-12-14. PH fails and now has `'none'`. TH,
 CO, NZ, ID, SA and BR pass. AR passes on the 7 documents that name an area; 113 name none and cannot be tested. MX names
-states and draws parts of them; a roadmap row has the numbers. Measure again when a feed changes its source. Related:
+states and draws parts of them; a roadmap row has the numbers. Measure again when a feed changes its source. 2026-12-16:
+BW (6 of 13), BZ, MG and NG (130 of 189) fail and have `'none'`. Related:
 [G217], [G255].
 ---
 
@@ -10639,6 +10640,45 @@ hand-over, shows it. And a body test that reads at once misses the cut body: rea
 22.23.5 to 22.24.0.
 
 **Status:** active. Related: [G138], [G150], [G266].
+
+---
+
+## G277 — An expiry rule hides a new warning that its publisher sent with old dates
+
+**Trigger:** adding an alert feed, or any code that drops a warning because its `expires` has passed.
+
+**Rule:** read the feed's history and count the documents whose `expires` is at or before their own `sent`. If any is a real warning, set
+`discloseImpossibleExpiry`, or leave the feed out when there are many. Do not show the warning with its expiry removed: its onset is wrong too.
+
+**Why:** a forecaster copies the last message and forgets the dates. The message is dead when it arrives, the filter drops it, and the answer
+is a ✅ until the correct one follows.
+
+**Also check on a shared bucket:** the WMO register must name the exact feed URL (Pakistan's entry names none), and WMO's own warning site may read
+a newer feed than the register does (Vanuatu).
+
+**Verify:** `tests/unit/national-cap-impossible-expiry.test.ts`; make `unavailableAt` return the cached count and its first row goes red.
+
+**Evidence:** 2026-12-16, cap-shared-bucket-first-six: 3 of 189 Nigerian documents, corrected after 7 minutes, 22 minutes and 10.6 hours; 37 of
+434 from Vanuatu. Commit `b79c2c9c`. The other twelve national feeds are not measured (roadmap).
+
+**Status:** active. Related: [G4], [G239], [G256].
+
+---
+
+## G278 — A new national CAP feed moves feed counts in two suites, one of which never names the map
+
+**Trigger:** adding or removing an entry in `NATIONAL_CAP_FEEDS`.
+
+**Rule:** update `tests/unit/source-registry-indexes.test.ts` and `tests/integration/source-commands.test.ts` in the same commit, beside the
+counts in `national-cap-service`, `national-cap-index-error-publisher` and `national-cap-philippines-feed`.
+
+**Why:** the integration test pins the printed line `National warning feeds with no definition: <N>`. A grep for the map's name does not find it.
+
+**Verify:** `git grep -n "National warning feeds with no definition" tests/`.
+
+**Evidence:** 2026-12-16, plan review of cap-shared-bucket-first-six, before the build.
+
+**Status:** active.
 
 ---
 
