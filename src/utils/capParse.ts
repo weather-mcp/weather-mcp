@@ -1744,3 +1744,49 @@ export function flattenCapAlert(
 export function filterActiveCapWarnings(warnings: NationalCapWarning[], now: Date): NationalCapWarning[] {
   return filterCapLifecycle(warnings, now).filter(warning => !(warning.responseType ?? []).includes('AllClear'));
 }
+
+/** How long after its `sent` a warning with an impossible expiry is counted (`countImpossibleExpiries`): 24 hours. */
+export const IMPOSSIBLE_EXPIRY_NOTICE_MS = 86_400_000;
+
+/**
+ * How many warnings the expiry rule alone hides at `now` although their expiry is impossible:
+ * `expires` at or before `sent`. Such a message is usually a new warning sent with the dates of an
+ * earlier one, so the place may be under a warning that `filterActiveCapWarnings` has dropped, and
+ * the caller must not read the empty list as an all-clear.
+ *
+ * A record is a candidate when `sent` and `expires` both parse, `expires <= sent`, `expires <= now`
+ * (a future `expires` is still in force and already listed) and `now` is less than
+ * `IMPOSSIBLE_EXPIRY_NOTICE_MS` after `sent`. Past that limit it is an ordinary expired warning.
+ *
+ * A candidate counts when it would be in force without its expiry: that one record is replaced by a
+ * copy with no `expires`, and `filterActiveCapWarnings` judges the whole list. So a `Test`, a
+ * `Cancel`, an all-clear, and a message that a `Cancel` or a surviving `Update` retires never count,
+ * by the same rules that decide what is shown. Candidates are tested one at a time, with every other
+ * record as published, so an `Update` that has itself expired still retires nothing.
+ *
+ * The answer depends on the clock, so a caller computes it on each read and never caches it (G6).
+ * Pure: no input record is changed.
+ */
+export function countImpossibleExpiries(warnings: NationalCapWarning[], now: Date): number {
+  const nowMs = now.getTime();
+  let count = 0;
+  warnings.forEach((warning, index) => {
+    if (!warning.sent || !warning.expires) {
+      return;
+    }
+    // Read as the lifecycle filter reads `expires`. An unparseable time is NaN and fails every test.
+    const sentMs = new Date(warning.sent).getTime();
+    const expiresMs = new Date(warning.expires).getTime();
+    const isCandidate =
+      expiresMs <= sentMs && expiresMs <= nowMs && nowMs < sentMs + IMPOSSIBLE_EXPIRY_NOTICE_MS;
+    if (!isCandidate) {
+      return;
+    }
+    const withoutExpiry: NationalCapWarning = { ...warning, expires: undefined };
+    const list = warnings.map((other, position) => (position === index ? withoutExpiry : other));
+    if (filterActiveCapWarnings(list, now).includes(withoutExpiry)) {
+      count += 1;
+    }
+  });
+  return count;
+}

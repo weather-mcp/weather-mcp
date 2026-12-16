@@ -300,6 +300,20 @@ export interface NationalCapFeed {
    * Default: off, so only the link's host is checked.
    */
   checkQuietLinkPath?: boolean;
+  /**
+   * When `true`, a warning of this feed whose `expires` is at or before its own `sent` counts as
+   * unavailable for 24 hours after `sent` (`countImpossibleExpiries`, `src/utils/capParse.ts`). Set
+   * it where the publisher has sent new warnings with the dates of an earlier one: the expiry rule
+   * drops such a warning, so without the count the answer could be an all-clear. The warning itself
+   * is not shown, because its other dates are wrong too. Default: off, so it is only expired.
+   */
+  discloseImpossibleExpiry?: boolean;
+  /**
+   * When `true`, a warning's description prints at `detail: "standard"` as well as at `"full"`. Set
+   * it where the area text does not say which places a warning means and the description does.
+   * `"summary"` stays counts only. Default: off, so the description prints at `"full"` only.
+   */
+  descriptionAtStandard?: boolean;
 }
 
 /** Result of fetching and parsing a national CAP feed. */
