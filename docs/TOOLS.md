@@ -921,7 +921,7 @@ key. For example, Göteborg on the morning of 2026-12-16, in metric units:
   in the totals, which then say `over N of M days`.
 - **Recent days.** The section runs through yesterday (UTC). Yesterday's precipitation usually
   arrives between 06:00 and 08:00 UTC, so it can read `no value` in the morning. A range that is only
-  yesterday has no precipitation before 08:00 UTC.
+  yesterday has no precipitation column until a station has published it.
 - **Rows.** There is one row for each day when the range is up to 31 days. A longer range shows
   `Daily rows are shown for ranges up to 31 days.` and the totals for the whole range.
 - **Totals.** The warmest high and the coldest low are those of your range at that station, and

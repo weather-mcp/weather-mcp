@@ -510,6 +510,10 @@ export function parseSmhiFile(text: unknown, element: SmhiElement, station: numb
       throw unusable();
     }
     const cells = cellsOf(line);
+    // A row that was cut short is not a row that SMHI marked: it is not readable.
+    if (cells.length <= valueCol || cells.length <= qualityCol) {
+      continue;
+    }
     const day = dayNumber(cells[dateCol] ?? '');
     if (day === undefined) {
       continue;
@@ -728,12 +732,14 @@ function positionForDay(positions: readonly SmhiPosition[], day: number): SmhiPo
   return best;
 }
 
-/**
- * Where the station stood, for the last day with a value, measured from the point. The position
- * is the one in the day's own file that covers it. A day no position covers, or a place more than
- * `SMHI_RADIUS_KM` away, gives null: the station is not used. `moved` is true when two places of
- * days with a value are at least `SMHI_MOVED_KM` apart.
- */
+/** The days one element gave, and the files they came from. */
+export interface SmhiReadings {
+  days: readonly SmhiDay[];
+  archive: SmhiFile | null;
+  recent: SmhiFile | null;
+}
+
+/** Where a station stood for the days of one element. See `smhiStationPlace`. */
 export function smhiPlace(
   days: readonly SmhiDay[],
   archive: SmhiFile | null,
@@ -741,28 +747,42 @@ export function smhiPlace(
   latitude: number,
   longitude: number
 ): SmhiPlaceResult | null {
-  const lastDay = days[days.length - 1];
-  if (lastDay === undefined) {
-    return null;
+  return smhiStationPlace([{ days, archive, recent }], latitude, longitude);
+}
+
+/**
+ * Where one station stood, for the last day with a value in any of the readings, measured from the
+ * point. On a tie the first readings win. The position is the one in the day's own file that covers
+ * it. A day no position covers, or a place more than `SMHI_RADIUS_KM` away, gives null: the station
+ * is not used. `moved` is true when two places of days with a value are at least `SMHI_MOVED_KM` apart.
+ */
+export function smhiStationPlace(
+  readings: readonly SmhiReadings[],
+  latitude: number,
+  longitude: number
+): SmhiPlaceResult | null {
+  let lastDate = '';
+  let last: SmhiPosition | undefined;
+  const used = new Set<SmhiPosition>();
+  for (const { days, archive, recent } of readings) {
+    for (const day of days) {
+      const file = day.source === 'archive' ? archive : recent;
+      const position = file === null ? undefined : positionForDay(file.positions, dayNumber(day.date) as number);
+      if (position !== undefined) {
+        used.add(position);
+      }
+      if (day.date > lastDate) {
+        lastDate = day.date;
+        last = position;
+      }
+    }
   }
-  const positionOf = (day: SmhiDay): SmhiPosition | undefined => {
-    const file = day.source === 'archive' ? archive : recent;
-    return file === null ? undefined : positionForDay(file.positions, dayNumber(day.date) as number);
-  };
-  const last = positionOf(lastDay);
   if (last === undefined) {
     return null;
   }
   const distanceKm = calculateDistance(latitude, longitude, last.latitude, last.longitude);
   if (!Number.isFinite(distanceKm) || distanceKm > SMHI_RADIUS_KM) {
     return null;
-  }
-  const used = new Set<SmhiPosition>();
-  for (const day of days) {
-    const position = positionOf(day);
-    if (position !== undefined) {
-      used.add(position);
-    }
   }
   const places = [...used];
   let moved = false;

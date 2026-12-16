@@ -51,13 +51,13 @@ import {
   smhiHasCoverage,
   smhiPlace,
   smhiRecentNeeded,
+  smhiStationPlace,
   smhiUsableDates,
   type SmhiCandidate,
-  type SmhiDay,
   type SmhiElement,
   type SmhiFile,
   type SmhiPlaceResult,
-  type SmhiSectionLow,
+  type SmhiReadings,
   type SmhiSectionParts,
   type SmhiSectionProduct
 } from '../utils/smhiObserved.js';
@@ -86,8 +86,14 @@ interface SectionContext {
 }
 
 interface StationDays {
-  days: SmhiDay[];
+  readings: SmhiReadings;
   place: SmhiPlaceResult;
+}
+
+/** A product as rendered, and the readings its place came from. */
+interface FoundProduct {
+  product: SmhiSectionProduct;
+  readings: SmhiReadings;
 }
 
 function warnOmitted(state: WaitState, error: unknown): void {
@@ -117,9 +123,9 @@ async function partOrNothing<T>(state: WaitState, part: () => Promise<T | undefi
   }
 }
 
-/** The stations to try for a product. A product with no usable day asks for no list. */
+/** The stations to try for a product, for the range through yesterday. */
 async function candidatesFor(context: SectionContext, element: SmhiListElement): Promise<SmhiCandidate[]> {
-  const lastDate = context.usable[element].at(-1);
+  const lastDate = context.usable.high.at(-1);
   if (lastDate === undefined) return [];
   const stations = await ask(context.state, () => context.service.getStations(element));
   return chooseSmhiCandidates(stations, context.latitude, context.longitude, context.startDate, lastDate);
@@ -153,19 +159,27 @@ async function readStation(
 
   const days = selectSmhiDays(archive, recent, startDate, lastDate);
   const place = smhiPlace(days, archive, recent, latitude, longitude);
-  return place === null ? undefined : { days, place };
+  return place === null ? undefined : { readings: { days, archive, recent }, place };
 }
 
-/** The first candidate with enough days, in order. A failure leaves the loop: no second station. */
+/**
+ * The first candidate with enough days, in order. A failure leaves the loop: no second station.
+ * When no day is due yet (yesterday's precipitation, early in the day), a published value is enough.
+ */
 async function findProduct(
   context: SectionContext,
   element: SmhiListElement,
   candidates: readonly SmhiCandidate[]
-): Promise<SmhiSectionProduct | undefined> {
+): Promise<FoundProduct | undefined> {
+  const due = context.usable[element];
   for (const { station } of candidates) {
     const found = await readStation(context, element, station.id);
-    if (found !== undefined && smhiHasCoverage(found.days, context.usable[element])) {
-      return { stationId: station.id, stationName: station.name, ...found };
+    if (found !== undefined && (due.length === 0 || smhiHasCoverage(found.readings.days, due))) {
+      const { readings, place } = found;
+      return {
+        product: { stationId: station.id, stationName: station.name, days: readings.days, place },
+        readings,
+      };
     }
   }
   return undefined;
@@ -192,14 +206,17 @@ async function smhiWork(
   const parts: SmhiSectionParts = {};
   const high = await partOrNothing(state, () => findProduct(context, 'high', highCandidates));
   if (high !== undefined) {
-    parts.high = high;
-    const low: SmhiSectionLow | undefined = await partOrNothing(state, () =>
-      readStation(context, 'low', high.stationId)
-    );
-    if (low !== undefined) parts.low = low;
+    parts.high = high.product;
+    const low = await partOrNothing(state, () => readStation(context, 'low', high.product.stationId));
+    if (low !== undefined) {
+      // One station, one place: the days of both decide where it stood last and whether it moved.
+      const place = smhiStationPlace([high.readings, low.readings], latitude, longitude) ?? high.product.place;
+      parts.high = { ...high.product, place };
+      parts.low = { days: low.readings.days, place };
+    }
   }
   const precip = await partOrNothing(state, () => findProduct(context, 'precip', precipCandidates));
-  if (precip !== undefined) parts.precip = precip;
+  if (precip !== undefined) parts.precip = precip.product;
 
   // 5. Render. The table runs through yesterday, which is the high's last usable day.
   return formatSmhiSection(parts, { tableDates: context.usable.high, requestedDays: context.requestedDays }, prefs);

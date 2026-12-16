@@ -290,6 +290,51 @@ describe('SmhiService', () => {
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
+    it('asks for a recent file again after 1 hour, a list after 24 hours and an archive file or a 404 after 7 days', async () => {
+      const HOUR = 3_600_000;
+      const t0 = Date.parse('2026-12-16T09:00:00Z');
+      vi.useFakeTimers({ toFake: ['Date'], now: t0 });
+      try {
+        mockGet.mockImplementation((url: string) => {
+          if (url.endsWith('.json')) return ok(STATIONS_HIGH);
+          return url.includes('/station/1/') ? Promise.reject(axiosErr({ status: 404 })) : ok(HIGH_ARCHIVE);
+        });
+        const service = new SmhiService();
+        const asked = async (hours: number): Promise<string[]> => {
+          vi.setSystemTime(t0 + hours * HOUR);
+          mockGet.mockClear();
+          await service.getFile('high', 98230, 'latest-months');
+          await service.getStations('high');
+          await service.getFile('high', 98230, 'corrected-archive');
+          expect(await service.getFile('high', 1, 'corrected-archive')).toBeNull();
+          return mockGet.mock.calls.map((call) => String(call[0]).replace(/^.*parameter\/20/, ''));
+        };
+        const recent = '/station/98230/period/latest-months/data.csv';
+        const archive = ['/station/98230/period/corrected-archive/data.csv', '/station/1/period/corrected-archive/data.csv'];
+        expect(await asked(0)).toHaveLength(4);
+        expect(await asked(0.99)).toEqual([]);
+        expect(await asked(1.01)).toEqual([recent]);
+        expect(await asked(24.01)).toEqual([recent, '.json']);
+        const before = await asked(167.99);
+        expect(before).not.toContain(archive[0]);
+        expect(before).not.toContain(archive[1]);
+        expect(await asked(168.01)).toEqual(archive);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a file whose only row is cut short is refused, not kept', async () => {
+      const lines = HIGH_ARCHIVE.split(/\r?\n/);
+      const first = lines.findIndex((line) => line.startsWith('Från Datum')) + 1;
+      const cut = [...lines.slice(0, first), (lines[first] as string).split(';').slice(0, 3).join(';')].join('\n');
+      mockGet.mockImplementationOnce(() => ok(cut)).mockImplementation(() => ok(HIGH_ARCHIVE));
+      const service = new SmhiService();
+      await expect(service.getFile('high', 98230, 'latest-months')).rejects.toThrow(SMHI_UNUSABLE_MESSAGE);
+      expect((await service.getFile('high', 98230, 'latest-months'))?.days.length).toBeGreaterThan(0);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+
     it('with the cache off asks twice and writes nothing', async () => {
       (CacheConfig as { enabled: boolean }).enabled = false;
       mockGet.mockImplementation(() => ok(HIGH_ARCHIVE));

@@ -122,6 +122,10 @@ function fakeSmhi(answers: Record<string, Answer>): Fake {
   return { service, calls, mostAtOnce: () => most };
 }
 
+/** Two places of one station, 1.2 km and 6.8 km from the Stockholm point. */
+const NEAR: Point = { latitude: 59.34, longitude: 18.0686 };
+const FAR: Point = { latitude: 59.39, longitude: 18.0686 };
+
 const LIST_CALLS = ['list high', 'list precip'];
 const RECENT = ['high 98230 latest-months', 'low 98230 latest-months', 'precip 98230 latest-months'];
 
@@ -303,12 +307,44 @@ describe('buildSmhiSection: which files are read', () => {
     expect(without).toContain('precipitation 7.8 mm over 3 of 4 days');
   });
 
-  it('before 08:00 UTC, yesterday alone asks for no precipitation list', async () => {
+  it('before 08:00 UTC, yesterday alone shows its precipitation when the file already has it', async () => {
     vi.setSystemTime(Date.parse('2026-12-16T07:59:00Z'));
-    const fake = fakeSmhi(stockholmRecent());
+    const fake = fakeSmhi({
+      ...stockholmRecent(),
+      'precip 98230 latest-months': csv('precip', 98230, '2026-12-01', '2026-12-15', 2.6)
+    });
     const text = await build(fake, undefined, STOCKHOLM, '2026-12-15', '2026-12-15', 'se');
-    expect(fake.calls).toEqual(['list high', 'high 98230 latest-months', 'low 98230 latest-months']);
+    expect(header(text)).toBe('| Date | High | Low | Precip |');
+    expect(lineWith(text, '| 2026-12-15 ')).toMatch(/\| 2\.6 mm \|$/);
+  });
+
+  it('before 08:00 UTC, yesterday alone has no precipitation column when no station has it yet', async () => {
+    vi.setSystemTime(Date.parse('2026-12-16T07:59:00Z'));
+    const { precip } = LISTS;
+    const second = chooseSmhiCandidates(precip, STOCKHOLM.latitude, STOCKHOLM.longitude, '2026-12-15', '2026-12-15')[1];
+    const id = second?.station.id as number;
+    const fake = fakeSmhi({
+      ...stockholmRecent(),
+      'precip 98230 latest-months': csv('precip', 98230, '2026-12-01', '2026-12-14', 2.6),
+      [`precip ${id} latest-months`]: csv('precip', id, '2026-12-01', '2026-12-14', 2.6)
+    });
+    const text = await build(fake, undefined, STOCKHOLM, '2026-12-15', '2026-12-15', 'se');
     expect(header(text)).toBe('| Date | High | Low |');
+    expect(fake.calls.filter((call) => call.startsWith('precip '))).toHaveLength(2);
+  });
+
+  it.each([
+    ['the high after the move and the low before it', '2026-12-02', '2026-12-05', '2026-12-01', '2026-12-01', NEAR, FAR, '1.2 km'],
+    ['the low after the move and the high before it', '2026-12-01', '2026-12-04', '2026-12-05', '2026-12-05', FAR, NEAR, '1.2 km']
+  ])('one station with %s: the move is named, at the last place', async (_case, hFrom, hTo, lFrom, lTo, hAt, lAt, km) => {
+    const fake = fakeSmhi({
+      ...stockholmRecent(),
+      'high 98230 latest-months': csv('high', 98230, hFrom, hTo, 5, hAt),
+      'low 98230 latest-months': csv('low', 98230, lFrom, lTo, -1, lAt)
+    });
+    const text = await build(fake, undefined, STOCKHOLM, '2026-12-01', '2026-12-05', 'se');
+    expect(text).toContain('Moved during this range: Stockholm-Observatoriekullen A.');
+    expect(text).toContain(`${km} from the point`);
   });
 
   it('the clock is read once: midnight in the middle of a call adds no day', async () => {
