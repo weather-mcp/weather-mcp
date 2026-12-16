@@ -1027,7 +1027,9 @@ file has a limit too, and an oversize file drops only its own line of the Singap
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. The
 MET Malaysia district forecast section does the same
-(see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)).
+(see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)). Each SMHI
+station list and file has a limit too, and an oversize one drops only its own columns of the Swedish
+station section (see [Swedish Station History Section Failures](#swedish-station-history-section-failures)).
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
 `returned status <N>` message and is not retried.
@@ -1201,6 +1203,38 @@ says so. The section is a positive assertion only, so its absence says nothing a
 The failure is logged once to stderr as `ACIS observed section failed; omitted`, with the error
 class only, and is not retried. No station within 25 km with a usable record, and too little time
 left in the tool call, also omit the section, with one info line in the log.
+
+### Swedish Station History Section Failures
+
+`get_historical_weather`'s `## Measured by SMHI stations (Sweden)` section is an addition to the main
+answer. A failure in it is never an error result, and the main answer is unaffected. Nothing in the
+answer says that a part is missing:
+
+- **A station list or a station file fails** (timeout, outage, error answer, rate limit, or an answer
+  that is too large or not usable). That product is left out: the high and low columns, or the
+  precipitation column. The server does not try a second station for it. The other product still shows.
+- **The file of the low fails.** Only the low column is left out.
+- **SMHI answers that a file does not exist** (HTTP 404). That is not a failure. The file adds no days,
+  and the station is used only if it still has enough of them.
+- **Both products fail, the country lookup fails or does not give Sweden, or the section is not ready
+  within 12 seconds.** The whole section is left out. It runs beside the main answer, so the 12 seconds
+  are a limit on the section, not time added to every call.
+
+The section is also absent, with no failure, when no SMHI station within 25 km has enough days. A
+missing section says nothing about the weather, or about whether a station is near. When the main
+answer itself fails, the error is the same as before and no section is shown.
+
+Each request is capped at 6 seconds. Nothing is retried within the call, and that includes a rate limit
+(HTTP 429). A failure is not cached, so the next call asks again. After the 12 seconds no new request
+starts, but a request already running can finish and is then cached. The next call can therefore show
+the section.
+
+A failed request, or an answer that is not usable, is logged once to stderr as `SMHI request failed`,
+with the product, the status and the error code. Any other failure in the section is logged once as
+`Swedish station section omitted`, with the error class and code. A failed country lookup logs its own
+warning. An expired wait is one info line, `Swedish station section omitted: wait expired`. The SMHI
+lines carry no coordinate, station name, station number or URL. See
+[`get_historical_weather`](TOOLS.md#4-get_historical_weather).
 
 ### Forecast Thermal-Stress Line Failures
 
