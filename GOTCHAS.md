@@ -10596,7 +10596,7 @@ in `httpStatus` was read as good.
 **Evidence:** 2026-12-16, weather-source-incidents plan review R1, commit `b76c4b3b`. With the plain reader, the cases for
 `httpStatus`, `retryAfterSeconds` and `requests`, among others, in `tests/unit/source-incidents-command.test.ts` fail.
 
-**Status:** active. Related: G235.
+**Status:** active.
 
 ---
 
