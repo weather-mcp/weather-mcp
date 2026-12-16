@@ -155,12 +155,12 @@ export function isInSingaporeBox(latitude: number, longitude: number): boolean {
 // Parse
 // ---------------------------------------------------------------------------
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** A finite number, or a plain decimal string. Never `Number(x)` alone: it turns `""` and `null` into 0 (G56). */
-function readNumber(value: unknown): number | undefined {
+export function readNumber(value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
   if (typeof value === 'string' && PLAIN_DECIMAL.test(value)) {
     const parsed = Number(value);
@@ -181,18 +181,18 @@ function instantMs(value: unknown): number | undefined {
   return Number.isFinite(ms) ? ms : undefined;
 }
 
-function unusable(): Error {
+export function unusable(): Error {
   return new Error(NEA_UNUSABLE_MESSAGE);
 }
 
 /** The list at `value`, or a throw: not an array, or over the cap, before any entry is read (G8). */
-function boundedList(value: unknown): unknown[] {
+export function boundedList(value: unknown): unknown[] {
   if (!Array.isArray(value) || value.length > NEA_MAX_ENTRIES) throw unusable();
   return value;
 }
 
 /** The envelope's `data` object, after `code` is exactly 0. */
-function envelopeData(body: unknown): Record<string, unknown> {
+export function envelopeData(body: unknown): Record<string, unknown> {
   if (!isRecord(body) || body.code !== 0) throw unusable();
   const data = body.data;
   if (!isRecord(data)) throw unusable();
@@ -209,7 +209,7 @@ function coordinates(location: unknown): { latitude: number; longitude: number }
 }
 
 /** The record with the newest readable stamp (the first on a tie); a record with no readable stamp is skipped. */
-function newestRecord(
+export function newestRecord(
   records: readonly unknown[],
   stampField: 'datetime' | 'timestamp'
 ): { record: Record<string, unknown>; observedAtMs: number } {
@@ -403,7 +403,7 @@ function distanceText(km: number, prefs: UnitPreferences): string {
   return `${own} (${other}) away`;
 }
 
-function clockText(ms: number, prefs: UnitPreferences): string {
+export function clockText(ms: number, prefs: UnitPreferences): string {
   const zoned = DateTime.fromMillis(ms, { zone: NEA_TIME_ZONE, locale: 'en-US' });
   return zoned.toFormat(prefs.timeFormat === '24h' ? 'HH:mm' : 'h:mm a');
 }
@@ -415,6 +415,19 @@ function placeText(reading: NeaReading, prefs: UnitPreferences): string {
 
 function when(reading: NeaReading, prefs: UnitPreferences): string {
   return `${clockText(reading.observedAtMs, prefs)} (${formatObservationAge(reading.ageMinutes)})`;
+}
+
+/**
+ * The licence sentence both NEA sections end with. `datasets` is the readings it names; the access
+ * date is the Singapore date of `nowMs`.
+ */
+export function neaLicenceLine(datasets: string, nowMs: number): string {
+  const accessed = DateTime.fromMillis(nowMs, { zone: NEA_TIME_ZONE, locale: 'en-US' }).toFormat('yyyy-MM-dd');
+  return (
+    `*Contains information from the National Environment Agency's ${datasets}, ` +
+    `accessed on ${accessed} from data.gov.sg, which is made available under the terms of the ` +
+    `Singapore Open Data Licence version 1.0 (${NEA_LICENCE_URL}).*`
+  );
 }
 
 function datasetList(shown: readonly NeaProduct[]): string {
@@ -464,10 +477,5 @@ export function formatSingaporeSection(
   if (shown.length === 0) return null;
 
   const note = `*${NOTE_BASE}${shown.includes('wbgt') ? NOTE_WBGT : ''}*`;
-  const accessed = DateTime.fromMillis(nowMs, { zone: NEA_TIME_ZONE, locale: 'en-US' }).toFormat('yyyy-MM-dd');
-  const licence =
-    `*Contains information from the National Environment Agency's ${datasetList(shown)}, ` +
-    `accessed on ${accessed} from data.gov.sg, which is made available under the terms of the ` +
-    `Singapore Open Data Licence version 1.0 (${NEA_LICENCE_URL}).*`;
-  return [HEADING, lines.join('\n'), note, licence].join('\n\n');
+  return [HEADING, lines.join('\n'), note, neaLicenceLine(datasetList(shown), nowMs)].join('\n\n');
 }
