@@ -291,8 +291,8 @@ describe('NationalCapService', () => {
   // Feed map
   // ------------------------------------------------------------------
   describe('feed map', () => {
-    it('has exactly twelve entries, routed by isNationalCapCountry', () => {
-      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'br', 'co', 'id', 'in', 'mx', 'nz', 'ph', 'sa', 'sb', 'tc', 'th']);
+    it('has exactly sixteen entries, routed by isNationalCapCountry', () => {
+      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'br', 'bw', 'bz', 'co', 'id', 'in', 'mg', 'mx', 'ng', 'nz', 'ph', 'sa', 'sb', 'tc', 'th']);
       expect(isNationalCapCountry('in')).toBe(true);
       expect(isNationalCapCountry('ph')).toBe(true);
       expect(isNationalCapCountry('id')).toBe(true);
@@ -305,6 +305,10 @@ describe('NationalCapService', () => {
       expect(isNationalCapCountry('th')).toBe(true);
       expect(isNationalCapCountry('sb')).toBe(true);
       expect(isNationalCapCountry('tc')).toBe(true);
+      expect(isNationalCapCountry('bw')).toBe(true);
+      expect(isNationalCapCountry('bz')).toBe(true);
+      expect(isNationalCapCountry('mg')).toBe(true);
+      expect(isNationalCapCountry('ng')).toBe(true);
       expect(isNationalCapCountry('au')).toBe(false);
     });
 
@@ -344,6 +348,18 @@ describe('NationalCapService', () => {
       );
       expect(NATIONAL_CAP_FEEDS.tc.attribution).toBe(
         'TCI Emergency Alerts (Turks and Caicos Islands), via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.bw.attribution).toBe(
+        'Botswana Department of Meteorological Services, via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.bz.attribution).toBe(
+        'National Meteorological Service of Belize, via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.mg.attribution).toBe(
+        'Météo Madagascar, via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.ng.attribution).toBe(
+        'NiMet (Nigerian Meteorological Agency), via its public CAP feed (public domain)'
       );
     });
 

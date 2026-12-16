@@ -96,6 +96,14 @@
  * against 6 × 2 MB = 12 MB for the defaults. A value that is not a positive
  * safe integer falls back to 6, never to 0 runners.
  *
+ * **Impossible expiry.** A feed may set `discloseImpossibleExpiry`. Its publisher
+ * has sent new warnings whose `expires` is at or before their own `sent`, and the
+ * expiry rule drops them, which would leave an all-clear over a place that has
+ * just been warned. Such a document counts unavailable for 24 hours after `sent`
+ * (`countImpossibleExpiries`), so the answer says that it is not an all-clear. The
+ * count depends on the clock, so `unavailableAt` adds it on every read, cached or
+ * fresh, and it is never written into the cached list or the refresh's progress.
+ *
  * All parsing lives in `src/utils/capParse.ts`; this module does fetching,
  * caching, bounding, and error mapping only. Errors are plain sanitized
  * `Error`s (the MeteoAlarm/ACIS/NIFC precedent — `ApiServiceName` is a closed
@@ -113,6 +121,7 @@ import type {
 } from '../types/cap.js';
 import {
   MAX_DOCUMENT_BYTES,
+  countImpossibleExpiries,
   filterActiveCapWarnings,
   flattenCapAlert,
   isAllowedFeedUrl,
@@ -152,7 +161,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb` and `tc` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb` and `tc`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb` and `tc`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg` and `ng` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg` and `ng`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg` and `ng`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `bw`, `bz`, `mg` and `ng`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `ng` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -411,6 +420,91 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // This publisher's `senderName` is an individual forecaster and not an office, and the render prints
     // the field.
     omitSenderName: true
+  },
+  bw: {
+    name: 'Botswana',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/bw-met-en/rss.xml',
+    indexKind: 'rss',
+    // The drawn areas leave out places that the warnings name, so they cannot say that a warning does
+    // not cover a point: 6 of the 13 documents that name a tested district do so (history of 2025 and
+    // 2026, read 2026-12-16).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Botswana Department of Meteorological Services',
+    attribution: 'Botswana Department of Meteorological Services, via its public CAP feed (public domain)',
+    // As for `sb` and `tc`, here and in the three rows below: the WMO register lists this exact index URL,
+    // and the bucket is shared, so the path prefix is the publisher check.
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/bw-met-en/'],
+    // Licence (RSS channel `copyright`): public domain; the attribution renders in every response.
+    // No unexpired document of 2025 or 2026 was missing from the index, so there is no window. Largest
+    // document 6,060 B, longest ring 49 points: the defaults hold. No stated request rate.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text is often only "Most Districts.", and the districts are in the description.
+    descriptionAtStandard: true
+  },
+  bz: {
+    name: 'Belize',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/bz-nms-en/rss.xml',
+    indexKind: 'rss',
+    // As for `bw`: the area "Coastal and offshore areas" leaves Corozal, a town on the coast, outside in
+    // 94 of 371 documents (history of 2025 and 2026, read 2026-12-16).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'National Meteorological Service of Belize',
+    attribution: 'National Meteorological Service of Belize, via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/bz-nms-en/'],
+    // Public domain. Largest document 4,766 B, longest ring 44 points and no stated request rate, so no
+    // window, bound or rate is set. Tsunami and earthquake statements also come through this feed, some
+    // of them "no threat"; they are listed as sent.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text is a broad zone, and the districts are in the description.
+    descriptionAtStandard: true
+  },
+  mg: {
+    name: 'Madagascar',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/mg-meteo-en/rss.xml',
+    indexKind: 'rss',
+    // As for `bw`: in 12 of 296 documents the area is drawn in the other half of the island from its own
+    // area text (history of 2025 and 2026, read 2026-12-16).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Météo Madagascar',
+    attribution: 'Météo Madagascar, via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/mg-meteo-en/'],
+    // Public domain. Largest document 7,880 B, longest ring 159 points and no stated request rate, so no
+    // window, bound or rate is set.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text can name the wrong half of the island, and only the description corrects it.
+    descriptionAtStandard: true
+  },
+  ng: {
+    name: 'Nigeria',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/ng-nimet-en/rss.xml',
+    indexKind: 'rss',
+    // As for `bw`: 130 of 189 documents leave the capital of a state that they name more than 5 km
+    // outside the drawn area (history of 2025 and 2026, read 2026-12-16).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'NiMet',
+    attribution: 'NiMet (Nigerian Meteorological Agency), via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/ng-nimet-en/'],
+    // Public domain. Largest document 4,959 B, longest ring 28 points and no stated request rate, so no
+    // window, bound or rate is set.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text is always "Some states in Nigeria will be affected.", and the states are in the
+    // description.
+    descriptionAtStandard: true,
+    // 3 of the 189 documents are new warnings sent with the dates of an earlier one, so they expired
+    // before they were sent. The correct message followed up to 10.6 hours later.
+    discloseImpossibleExpiry: true
   }
 };
 
@@ -995,7 +1089,13 @@ export class NationalCapService {
         // the TTL (`refusesEmptyView`). Evict it before `readView` throws, so the next call reads
         // the index again rather than replaying the refusal for the rest of the TTL; a refused
         // list is never kept, on this path or the refresh's.
-        if (refusesEmptyView(cached, filterActiveCapWarnings(cached.warnings, now))) {
+        if (
+          refusesEmptyView(
+            cached,
+            filterActiveCapWarnings(cached.warnings, now),
+            unavailableAt(cached, now, feed)
+          )
+        ) {
           this.cache.delete(listKey);
         }
         return this.readView(cached, now, countryCode, feed);
@@ -1040,16 +1140,29 @@ export class NationalCapService {
    * the publisher's unexpected-shape sentence, the same text a parse-time refusal gives. The test is
    * made on every read, cache hits included, because a list cached while one warning was active
    * empties when that warning expires inside the TTL.
+   *
+   * `unavailableCount` is the total at `now` (`unavailableAt`). When it includes warnings with an
+   * impossible expiry, one warn gives their number and no upstream text.
    */
   private readView(cached: CachedList, now: Date, countryCode: string, feed: NationalCapFeed): NationalCapResult {
     const active = filterActiveCapWarnings(cached.warnings, now);
-    if (refusesEmptyView(cached, active)) {
+    const unavailableCount = unavailableAt(cached, now, feed);
+    if (refusesEmptyView(cached, active, unavailableCount)) {
       logger.warn('National CAP index unusable', {
         country: countryCode,
         reason: 'empty-view-unquiet-envelope',
         securityEvent: true
       });
       throw new Error(`${feed.publisher} alert feed index has an unexpected shape`);
+    }
+    const impossibleExpiries = unavailableCount - cached.unavailableCount;
+    if (impossibleExpiries > 0) {
+      logger.warn('National CAP warnings with an impossible expiry not shown', {
+        country: countryCode,
+        count: impossibleExpiries,
+        reason: 'impossible-expiry',
+        securityEvent: true
+      });
     }
     // A linked warning with no rings is geometry-unavailable on every read, not only the one that
     // refreshed: a warning outside the refresh's active view (an Update that has since expired
@@ -1062,7 +1175,7 @@ export class NationalCapService {
     );
     return {
       warnings,
-      unavailableCount: cached.unavailableCount,
+      unavailableCount,
       indexTrimmed: cached.indexTrimmed,
       // Derived over the *returned* view, never cached: an inline flattener
       // flag and a failed linked hop both count here, and a warning that has
@@ -1298,7 +1411,11 @@ export class NationalCapService {
       // A list whose own answer is the empty-view refusal is not cached either: a cached refusal
       // would hide a recovered feed for the alerts TTL. The next call reads the index again, as it
       // does after a parse-time refusal. `readView` below throws for the same list and instant.
-      const refused = refusesEmptyView(list, filterActiveCapWarnings(list.warnings, now));
+      const refused = refusesEmptyView(
+        list,
+        filterActiveCapWarnings(list.warnings, now),
+        unavailableAt(list, now, feed)
+      );
       if (CacheConfig.enabled && !cutAfterRetryRead && !refused) {
         this.cache.set(listKeyFor(countryCode), list, CacheConfig.ttl.alerts);
       }
@@ -1570,6 +1687,7 @@ export class NationalCapService {
 /** The complete, unfiltered assembly cached per country. */
 interface CachedList {
   warnings: NationalCapWarning[];
+  /** What the refresh could not read. A read takes its total from `unavailableAt`, never from here. */
   unavailableCount: number;
   indexTrimmed: boolean;
   /**
@@ -1675,15 +1793,32 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
 }
 
 /**
+ * The unavailable total of a list at `now`: what the refresh could not read, plus, for a feed that
+ * sets `discloseImpossibleExpiry`, the warnings whose impossible expiry hides them at that instant.
+ * Every reader of the total uses this one function with the instant it filters at, so the count, the
+ * empty-view refusal and the cache decision agree. Computed on each read and never stored (G6).
+ */
+function unavailableAt(list: CachedList, now: Date, feed: NationalCapFeed): number {
+  return feed.discloseImpossibleExpiry === true
+    ? list.unavailableCount + countImpossibleExpiries(list.warnings, now)
+    : list.unavailableCount;
+}
+
+/**
  * Whether a read view must be refused rather than returned: the index envelope was not quiet, the
  * view at the read instant holds no warning, nothing is counted unavailable and the index was not
  * trimmed. The read-time twin of the parse-time rule for a member-less envelope (`capParse.ts`):
  * an empty answer needs a quiet envelope. Any active warning, any unavailable count, or a trimmed
  * index keeps its existing answer (the trimmed branch already renders its own not-an-all-clear
- * text, G8). Pure; `active` is `filterActiveCapWarnings(list.warnings, now)` for the same instant.
+ * text, G8). Pure; `active` is `filterActiveCapWarnings(list.warnings, now)` and `unavailableCount`
+ * is `unavailableAt(list, now, feed)`, both for the same instant.
  */
-function refusesEmptyView(list: CachedList, active: readonly NationalCapWarning[]): boolean {
-  return list.indexEnvelopeUnquiet && active.length === 0 && list.unavailableCount === 0 && !list.indexTrimmed;
+function refusesEmptyView(
+  list: CachedList,
+  active: readonly NationalCapWarning[],
+  unavailableCount: number
+): boolean {
+  return list.indexEnvelopeUnquiet && active.length === 0 && unavailableCount === 0 && !list.indexTrimmed;
 }
 
 /** The loaded warnings in index order (the assembly Map is in completion order). */
