@@ -5,7 +5,7 @@ import type { HistoryState } from '../history/schema.js';
 /** Which products a scheduled run checks, and the windows in which none was checked. Pure. */
 
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-/** Half the hourly step, so a schedule that runs a few minutes early does not skip a product for an hour. */
+/** So a run that starts a little early still checks a product, and does not leave it for a later run. */
 export const DUE_SLACK_MS = 30 * 60 * 1000;
 /** A gap longer than the interval plus this is a missed window. */
 export const MISSED_GRACE_MS = 60 * 60 * 1000;

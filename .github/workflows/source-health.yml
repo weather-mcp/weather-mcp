@@ -1,6 +1,6 @@
 name: Weather source health
 
-# Checks the weather sources that are due, every hour, and keeps their history in an artifact.
+# Checks the weather sources that are due, and keeps their history in an artifact.
 # Each run builds on the newest history artifact that this workflow uploaded on main, checks the products
 # that are due, records the report and uploads the new history. A run with nothing due uploads nothing.
 # Green means the run completed: read its report before you name a cause. Red means the run failed in the
@@ -10,9 +10,10 @@ name: Weather source health
 # The npm version below is also in ci.yml, publish.yml and bundle.yml. Bump all four by hand, together.
 
 on:
-  # Away from the top of the hour, where GitHub delays and drops more scheduled runs.
+  # Away from the top of the hour, where GitHub delays and drops more scheduled runs. Four an hour, because GitHub
+  # started only 2 of about 36 hourly runs on 15 and 16 December 2026. A run with nothing due costs a source nothing.
   schedule:
-    - cron: '23 * * * *'
+    - cron: '8,23,38,53 * * * *'
   workflow_dispatch:
     inputs:
       products:

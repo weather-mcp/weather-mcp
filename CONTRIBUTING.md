@@ -422,13 +422,13 @@ The exit code is 0 when the command did its work, whatever the word. It is 2 for
 
 #### Scheduled checks
 
-The workflow `.github/workflows/source-health.yml` checks the sources on GitHub Actions. It runs at minute 23 of every hour, on
-`main` only, in `weather-mcp/weather-mcp` only. Each run builds on the newest history, checks the products that are due, records the
+The workflow `.github/workflows/source-health.yml` checks the sources on GitHub Actions. It is scheduled four times an hour,
+on `main` only, in `weather-mcp/weather-mcp` only. GitHub delays and drops many scheduled runs, so far fewer start. Each run builds on the newest history, checks the products that are due, records the
 report, and uploads the new history. It publishes nothing, and no pull request or push starts it.
 
 - **A product is due** when it has no history, or its last check is at least 5 h 30 min old. The interval is 6 hours. A product
   whose last result was a rate limit or `unverified` is checked again after that interval, like any other. A runner fault (every
-  result `unverified`) is the exception: it records nothing for any product, so they stay due and the next hourly run checks them
+  result `unverified`) is the exception: it records nothing for any product, so they stay due and the next run checks them
   again. A run with nothing due checks no source and uploads nothing.
 - **The history** is the artifact `source-health-history`. It is public, because the repository is public. It is kept 90 days. Each
   upload holds the whole history, so the newest one is enough.

@@ -108,10 +108,10 @@ const pinsOf = (file: string): Map<string, Set<string>> => {
 const count = (text: string, part: string): number => text.split(part).length - 1;
 
 describe('source-health.yml triggers and guard', () => {
-  it('runs on the hourly schedule and by hand, and on nothing else', () => {
+  it('runs four times an hour and by hand, and on nothing else', () => {
     const on = entries(nested(top, top.indexOf('on:')));
     expect(on).toEqual(['schedule:', 'workflow_dispatch:']);
-    expect(entries(nested(top, top.indexOf('  schedule:')))).toEqual(["- cron: '23 * * * *'"]);
+    expect(entries(nested(top, top.indexOf('  schedule:')))).toEqual(["- cron: '8,23,38,53 * * * *'"]);
     expect(all).not.toMatch(/\b(push|pull_request|pull_request_target|workflow_run|workflow_call|repository_dispatch|release):/);
   });
 

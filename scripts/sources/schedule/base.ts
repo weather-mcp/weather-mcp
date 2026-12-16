@@ -8,7 +8,8 @@ export const WORKFLOW_FILE = 'source-health.yml';
 export const ARTIFACT_NAME = 'source-health-history';
 
 export const PAGE_SIZE = 100;
-// 2,160 hourly uploads in 90 days plus manual runs, with room: 40 pages of 100 rows is 4,000 rows.
+// A run uploads only when a product was due. Nine products, each due after 5.5 hours, give at most about 3,500
+// uploads in 90 days, and far fewer when they are checked together. 40 pages of 100 rows is 4,000 rows.
 export const MAX_PAGES = 40;
 
 /** Thrown by a caller's `get`. The status is the only detail that reaches a message. */
