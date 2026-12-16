@@ -72,7 +72,7 @@ function replay(state: HistoryState, incident: string, setting: Setting = {}): P
         nea: () => ({ getWbgt: nea, getRainfall: nea, getTemperature: nea, getHumidity: nea }),
         pegel: () => ({ getStationsNear: () => ask('pegel', []) }),
         openMeteo: () => ({
-          getForecast: () => ask('api.open-meteo.com', (setting.forecast ?? FORECAST) as Forecast),
+          getForecast: () => ask('api.open-meteo.com', (setting.forecast === undefined ? FORECAST : setting.forecast) as Forecast),
         }),
         cap: () => ({ getIndex: () => ask('cap', { entries: [], trimmed: false, dropped: 0 }) }),
       },
@@ -109,6 +109,7 @@ describe('replay: the word', () => {
     ['healthy', {}, 'mixed', null, 'ok'],
     ['the same failure', { status: 503 }, 'corroborated', null, 'server-error'],
     ['another failure', { forecast: {} }, 'different', null, 'unusable-body'],
+    ['a body of null', { forecast: null }, 'different', null, 'unusable-body'],
     ['no answer', { status: null }, 'unverified', 'no-evidence', 'no-host-answered'],
     ['a limit', { status: 429 }, 'unverified', 'no-evidence', 'rate-limited'],
   ] as const)('%s', async (_case, setting, word, unverifiedReason, reason) => {
@@ -140,6 +141,14 @@ describe('replay: the word', () => {
 });
 
 describe('replay: refused with no request', () => {
+  it('a history that another command holds, with exit 3', async () => {
+    writeFileSync(`${store}.lock`, '');
+    const outcome = await replay(historyOf(meteo), METEO);
+    expect(outcome).toMatchObject({ stdout: '', exitCode: 3 });
+    expect(outcome.stderr).toMatch(/^The history is locked by /);
+    expect(asks).toEqual([]);
+  });
+
   const limited = (product: SourceProductId, hours = 24.5): Step => ({ hours, checks: { [product]: 'rate-limited' } });
   const rain = outage('nea-rain');
   const RAIN = idOf('nea-rain');

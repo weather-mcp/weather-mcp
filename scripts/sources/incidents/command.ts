@@ -4,7 +4,7 @@ import type { SourceProductId } from '../../../src/sources/schema.js';
 import { registryEnvironment } from '../history/command.js';
 import type { CommandResult } from '../history/command.js';
 import type { ProductAliases } from '../history/schema.js';
-import { StoreError, readStore } from '../history/store.js';
+import { StoreError, readStore, refuseLockedStore } from '../history/store.js';
 import { PROBE_DEFINITIONS } from '../probe/probes.js';
 import { readRevision } from '../probe/revision.js';
 import { defaultDeps } from '../probe/run.js';
@@ -189,6 +189,7 @@ export async function runIncidents(
   const args = parseIncidentsArguments(argv);
   if ('error' in args) return fail(args.error, 2);
   try {
+    refuseLockedStore(args.store);
     if (args.command === 'preview') return preview(args, deps);
     const state = readStore(args.store, deps.aliases);
     const outcome = await replay(state, args.incident, args.network, deps.readRevision(), deps.probe);

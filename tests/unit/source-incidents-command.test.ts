@@ -219,6 +219,15 @@ describe('preview', () => {
     expect(await preview()).toMatchObject({ stdout: '', exitCode: 3 });
   });
 
+  it('a history that another command holds is exit 3, and the practice file stays', async () => {
+    writeFileSync(`${store}.lock`, '');
+    const outcome = await preview('--practice', practice);
+    expect(outcome).toMatchObject({ stdout: '', exitCode: 3 });
+    expect(outcome.stderr).toContain(`The history is locked by ${store}.lock.`);
+    expect(readFileSync(practice, 'utf8')).toBe(EMPTY_PRACTICE);
+    expect(readdirSync(dir).sort()).toEqual(['history.json', 'history.json.lock', 'practice.json']);
+  });
+
   const result = REPORT.results[0] as ProbeReport['results'][number];
   const faults: readonly (readonly [string, unknown])[] = [
     ...Object.keys(REPORT).map(key => [key, { ...REPORT, [key]: SENTINEL }] as const),

@@ -24,8 +24,9 @@ import type { CheckedReport, HistoryState, ProductAliases, ReadOutcome } from '.
 
 /**
  * The history file: a bounded read, a lock beside it, and an atomic write. Synchronous, so nothing runs between
- * the read and the write (G20). The practice file of `sources:incidents` uses the same three parts. Every failure is a `StoreError`. Its message holds the path as given and a fixed
- * sentence, never the text of a library error or of the file.
+ * the read and the write (G20). The practice file of `sources:incidents` uses the same three parts. Every failure is
+ * a `StoreError`. Its message holds the path as given and a fixed sentence, never the text of a library error or of
+ * the file.
  */
 
 export const STORE_ERROR_KINDS = [
@@ -164,6 +165,25 @@ function inspectFile(path: string, noun: string): 'absent' | 'file' {
 
 export const inspectStore = (path: string): 'absent' | 'file' => inspectFile(path, HISTORY);
 
+const lockedError = (subject: string, lock: string): StoreError =>
+  new StoreError(
+    'locked',
+    `${subject} is locked by ${lock}. Another command may be running. ` +
+      'Delete the lock file only when no other command runs.'
+  );
+
+/** For a command that only reads the history: it refuses a held lock, and makes none of its own. */
+export function refuseLockedStore(path: string): void {
+  const lock = `${path}.lock`;
+  try {
+    lstatSync(lock);
+  } catch {
+    // No lock, or a path that the read itself will refuse with its own sentence.
+    return;
+  }
+  throw lockedError('The history', lock);
+}
+
 /**
  * Runs `fn` while holding `<path>.lock`. Never reads the age of a lock and never takes one over.
  * `subject` starts the message about a held lock.
@@ -175,11 +195,7 @@ export function withFileLock<T>(path: string, subject: string, fn: () => T): T {
   } catch (error) {
     const code = errnoCode(error);
     if (code === 'EEXIST') {
-      throw new StoreError(
-        'locked',
-        `${subject} is locked by ${lock}. Another command may be running. ` +
-          'Delete the lock file only when no other command runs.'
-      );
+      throw lockedError(subject, lock);
     }
     if (code === 'ENOENT') throw new StoreError('no-folder', `The folder of ${path} does not exist.`);
     throw new StoreError('write-failed', `The lock file ${lock} could not be made.`);
