@@ -19,6 +19,7 @@
  *   asserts nothing, and no text here says a reading is a flood warning or an all-clear.
  */
 
+import { DateTime } from 'luxon';
 import type { UnitPreferences } from '../config/units.js';
 import { calculateDistance, kmToMiles } from './distance.js';
 import { displayValue } from './displayBanding.js';
@@ -219,6 +220,8 @@ function finiteNumber(value: unknown): number | undefined {
 
 function instantMs(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ISO_WITH_OFFSET.test(value)) return undefined;
+  // Date.parse rolls 2026-02-30 into March; Luxon refuses an impossible calendar date (G272).
+  if (!DateTime.fromISO(value, { setZone: true }).isValid) return undefined;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
 }
@@ -344,8 +347,9 @@ function noticeText(raw: string | undefined): string | undefined {
  * Classify one series at `nowMs`, in this order, and show a value only when all hold: no
  * `comment` (a notice, tested first); no state word `commented` (a notice) or `out-dated` (none);
  * a finite value; the exact unit for the kind (W `cm`, `m+NN`, `m+PNP`; Q `m³/s`; WT `°C`; never
- * defaulted, G242); a stamp with an offset, at most `PEGEL_FUTURE_SKEW_MS` ahead of the clock and
- * at most `PEGEL_MAX_AGE_MS` old; water temperature in -2 to 40 °C. Anything else is `none`.
+ * defaulted, G242); a stamp with an offset that names a date that exists, at most
+ * `PEGEL_FUTURE_SKEW_MS` ahead of the clock and at most `PEGEL_MAX_AGE_MS` old; water temperature
+ * in -2 to 40 °C. Anything else is `none`.
  * A shown reading older than `PEGEL_STALE_MS` is marked stale.
  */
 export function classifyPegelReading(

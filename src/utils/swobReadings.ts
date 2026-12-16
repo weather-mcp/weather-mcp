@@ -256,6 +256,8 @@ function finiteNumber(value: unknown): number | undefined {
 
 function instantMs(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ISO_WITH_OFFSET.test(value)) return undefined;
+  // Date.parse rolls 2026-02-30 into March; Luxon refuses an impossible calendar date (G272).
+  if (!DateTime.fromISO(value, { setZone: true }).isValid) return undefined;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
 }
@@ -313,7 +315,8 @@ interface Candidate {
 
 /**
  * A row that could be a station's report: ECCC's own provider, not a minute row, a non-empty id and
- * a stamp that names its offset. Anything else is dropped and never suppresses a station.
+ * a stamp that names its offset and is a date that exists. Anything else is dropped and never
+ * suppresses a station.
  */
 function candidateOf(feature: unknown): Candidate | undefined {
   if (!isRecord(feature)) return undefined;

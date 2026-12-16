@@ -10542,6 +10542,18 @@ and "no request was sent" passes for the wrong reason.
 **Evidence:** 2026-12-15, weather-source-resilience diff review `codex-B1`: such a `Retry-After` rested a source for 10
 minutes in place of 60 seconds.
 
+**ISO stamps with an offset (2026-12-16, impossible-observation-dates, `77f8e5b1`, `c94da608`).** The `toUTCString` round trip
+fits HTTP dates only; it would refuse every ISO stamp that has an offset or a fraction. The three station readers
+(`swobReadings.ts`, `pegelGauges.ts`, `singaporeReadings.ts`) keep their shape test and then ask Luxon:
+`DateTime.fromISO(value, { setZone: true }).isValid`. Two limits:
+
+- Luxon accepts `T24:00:00` as the next midnight, which is valid ISO 8601.
+- It refuses a real stamp whose fraction has about 17 or more nines, or more than 30 digits. No source sends one. Checking
+  only `value.slice(0, 10)` avoids it. If one does, change all three readers together.
+
+**A test of the outcome needs a clock near the rolled date.** `2026-02-30` under a December clock is too old with or without
+the guard, so the test passes on both. Use `2026-11-31` with a clock on 1 December, and watch it go red with the guard removed.
+
 **Status:** active. Related: [G162].
 
 ---

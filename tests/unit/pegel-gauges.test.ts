@@ -852,3 +852,44 @@ describe('formatPegelSection', () => {
     expect(text.split('\n\n')).toHaveLength(6);
   });
 });
+
+describe('an impossible calendar date in the stamp (G272)', () => {
+  const CLOCK = Date.parse('2026-12-01T18:16:00Z');
+  const DUISBURG_ROW = 'DUISBURG-RUHRORT';
+
+  function withStamps(w: string, q: string, comment?: unknown): Raw {
+    const raw = row(DUISBURG, DUISBURG_ROW);
+    (seriesOf(raw, 'W').currentMeasurement as Raw).timestamp = w;
+    (seriesOf(raw, 'Q').currentMeasurement as Raw).timestamp = q;
+    if (comment !== undefined) seriesOf(raw, 'W').comment = comment;
+    return raw;
+  }
+
+  it('reads no instant from a date that does not exist, and reads a real leap day', () => {
+    for (const stamp of ['2026-02-29T19:15:00+01:00', '2026-02-30T00:00:00+02:00', '2026-04-31T19:15:00+01:00']) {
+      expect(seriesFor(withStamps(stamp, stamp), 'W').observedAtMs).toBeUndefined();
+    }
+    expect(seriesFor(withStamps('2024-02-29T19:15:00+01:00', '2024-02-29T19:15:00+01:00'), 'W').observedAtMs).toBe(
+      Date.parse('2024-02-29T18:15:00Z')
+    );
+  });
+
+  it('a rolled stamp on W classifies as none and the station still shows Q', () => {
+    const station = parseOne(withStamps('2026-11-31T19:15:00+01:00', '2026-12-01T19:00:00+01:00'));
+    expect(classifyPegelReading('W', station.series.W!, CLOCK)).toEqual({ state: 'none' });
+    const [gauge] = selectPegelGauges([station], DUISBURG_POINT.latitude, DUISBURG_POINT.longitude, 3, CLOCK);
+    expect(gauge.level).toEqual({ state: 'none' });
+    expect(gauge.discharge).toMatchObject({ state: 'value', ageMinutes: 16 });
+  });
+
+  it('a notice on a rolled stamp still shows beside the Q value', () => {
+    const raw = withStamps('2026-11-31T19:15:00+01:00', '2026-12-01T19:00:00+01:00', { shortDescription: 'Sensor defekt' });
+    const station = parseOne(raw);
+    // Without this the test cannot fail when the guard is removed.
+    expect(station.series.W?.observedAtMs).toBeUndefined();
+    expect(classifyPegelReading('W', station.series.W!, CLOCK)).toEqual({ state: 'notice', text: 'Sensor defekt' });
+    const [gauge] = selectPegelGauges([station], DUISBURG_POINT.latitude, DUISBURG_POINT.longitude, 3, CLOCK);
+    expect(gauge.level).toEqual({ state: 'notice', text: 'Sensor defekt' });
+    expect(gauge.discharge).toMatchObject({ state: 'value' });
+  });
+});
