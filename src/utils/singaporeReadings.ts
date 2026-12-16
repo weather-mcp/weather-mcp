@@ -177,6 +177,8 @@ function inRange(product: NeaProduct, value: number | undefined): number | undef
 
 function instantMs(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ISO_WITH_OFFSET.test(value)) return undefined;
+  // Date.parse rolls 2026-02-30 into March; Luxon refuses an impossible calendar date (G272).
+  if (!DateTime.fromISO(value, { setZone: true }).isValid) return undefined;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
 }

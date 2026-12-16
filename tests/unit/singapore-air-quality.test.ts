@@ -20,6 +20,7 @@ import {
   type NeaAirProduct,
   type NeaRegionFeed
 } from '../../src/utils/singaporeAirQuality.js';
+import { NEA_UNUSABLE_MESSAGE } from '../../src/utils/singaporeReadings.js';
 
 function raw(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`../fixtures/nea-singapore/${name}.json`, import.meta.url), 'utf8')) as unknown;
@@ -239,6 +240,15 @@ describe('parseNeaRegionFile', () => {
 
   it('refuses a stamp with no offset (G162)', () => {
     expect(() => parseNeaRegionFile('psi', bodyOf('psi', FIVE, '2026-12-16T12:00:00'))).toThrow();
+  });
+
+  it('refuses a date that does not exist, and reads a real 29 February (G272)', () => {
+    for (const stamp of ['2026-02-29T12:00:00+08:00', '2026-04-31T12:00:00+08:00']) {
+      expect(() => parseNeaRegionFile('psi', bodyOf('psi', FIVE, stamp)), stamp).toThrow(NEA_UNUSABLE_MESSAGE);
+    }
+    expect(parseNeaRegionFile('psi', bodyOf('psi', FIVE, '2024-02-29T12:00:00+08:00')).observedAtMs).toBe(
+      Date.parse('2024-02-29T04:00:00Z')
+    );
   });
 
   describe('refusals', () => {
