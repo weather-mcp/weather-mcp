@@ -320,7 +320,10 @@ export interface NationalCapFeed {
 export interface NationalCapResult {
   /** Array of normalized warnings from the feed. */
   warnings: NationalCapWarning[];
-  /** Count of alerts that could not be fetched or parsed. */
+  /**
+   * Count of alerts that could not be fetched or parsed, plus, for a feed with
+   * `discloseImpossibleExpiry`, those whose impossible expiry hides them at the read instant.
+   */
   unavailableCount: number;
   /** Count of alerts whose polygons could not be fetched/parsed. */
   polygonUnavailableCount: number;
@@ -335,10 +338,11 @@ export interface NationalCapResult {
    * `unusable + refused + unreachable + unsettled` plus the entries dropped at the index
    * (normalisation drops, SACHET HTML unpaired links, non-element members and unrecognised
    * structured envelope members of a strict or windowed index: index losses that count towards
-   * `unavailableCount` without incrementing any document outcome) equals `unavailableCount`. Always set by
-   * `NationalCapService`; optional so hand-built results need not carry it. The counts are not
-   * printed. `get_alerts` reads `loaded` to tell a list that failed from a list with nothing in
-   * force; an absent field reads as nothing loaded.
+   * `unavailableCount` without incrementing any document outcome) equals `unavailableCount`, with one
+   * exception: a document that `discloseImpossibleExpiry` counts was read, so it is `loaded` here and
+   * also counts in `unavailableCount`. Always set by `NationalCapService`; optional so hand-built
+   * results need not carry it. The counts are not printed. `get_alerts` reads `loaded` to tell a
+   * list that failed from a list with nothing in force; an absent field reads as nothing loaded.
    */
   documentOutcomes?: {
     loaded: number;

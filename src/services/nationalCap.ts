@@ -96,6 +96,14 @@
  * against 6 × 2 MB = 12 MB for the defaults. A value that is not a positive
  * safe integer falls back to 6, never to 0 runners.
  *
+ * **Impossible expiry.** A feed may set `discloseImpossibleExpiry`. Its publisher
+ * has sent new warnings whose `expires` is at or before their own `sent`, and the
+ * expiry rule drops them, which would leave an all-clear over a place that has
+ * just been warned. Such a document counts unavailable for 24 hours after `sent`
+ * (`countImpossibleExpiries`), so the answer says that it is not an all-clear. The
+ * count depends on the clock, so `unavailableAt` adds it on every read, cached or
+ * fresh, and it is never written into the cached list or the refresh's progress.
+ *
  * All parsing lives in `src/utils/capParse.ts`; this module does fetching,
  * caching, bounding, and error mapping only. Errors are plain sanitized
  * `Error`s (the MeteoAlarm/ACIS/NIFC precedent — `ApiServiceName` is a closed
@@ -113,6 +121,7 @@ import type {
 } from '../types/cap.js';
 import {
   MAX_DOCUMENT_BYTES,
+  countImpossibleExpiries,
   filterActiveCapWarnings,
   flattenCapAlert,
   isAllowedFeedUrl,
@@ -995,7 +1004,13 @@ export class NationalCapService {
         // the TTL (`refusesEmptyView`). Evict it before `readView` throws, so the next call reads
         // the index again rather than replaying the refusal for the rest of the TTL; a refused
         // list is never kept, on this path or the refresh's.
-        if (refusesEmptyView(cached, filterActiveCapWarnings(cached.warnings, now))) {
+        if (
+          refusesEmptyView(
+            cached,
+            filterActiveCapWarnings(cached.warnings, now),
+            unavailableAt(cached, now, feed)
+          )
+        ) {
           this.cache.delete(listKey);
         }
         return this.readView(cached, now, countryCode, feed);
@@ -1040,16 +1055,29 @@ export class NationalCapService {
    * the publisher's unexpected-shape sentence, the same text a parse-time refusal gives. The test is
    * made on every read, cache hits included, because a list cached while one warning was active
    * empties when that warning expires inside the TTL.
+   *
+   * `unavailableCount` is the total at `now` (`unavailableAt`). When it includes warnings with an
+   * impossible expiry, one warn gives their number and no upstream text.
    */
   private readView(cached: CachedList, now: Date, countryCode: string, feed: NationalCapFeed): NationalCapResult {
     const active = filterActiveCapWarnings(cached.warnings, now);
-    if (refusesEmptyView(cached, active)) {
+    const unavailableCount = unavailableAt(cached, now, feed);
+    if (refusesEmptyView(cached, active, unavailableCount)) {
       logger.warn('National CAP index unusable', {
         country: countryCode,
         reason: 'empty-view-unquiet-envelope',
         securityEvent: true
       });
       throw new Error(`${feed.publisher} alert feed index has an unexpected shape`);
+    }
+    const impossibleExpiries = unavailableCount - cached.unavailableCount;
+    if (impossibleExpiries > 0) {
+      logger.warn('National CAP warnings with an impossible expiry not shown', {
+        country: countryCode,
+        count: impossibleExpiries,
+        reason: 'impossible-expiry',
+        securityEvent: true
+      });
     }
     // A linked warning with no rings is geometry-unavailable on every read, not only the one that
     // refreshed: a warning outside the refresh's active view (an Update that has since expired
@@ -1062,7 +1090,7 @@ export class NationalCapService {
     );
     return {
       warnings,
-      unavailableCount: cached.unavailableCount,
+      unavailableCount,
       indexTrimmed: cached.indexTrimmed,
       // Derived over the *returned* view, never cached: an inline flattener
       // flag and a failed linked hop both count here, and a warning that has
@@ -1298,7 +1326,11 @@ export class NationalCapService {
       // A list whose own answer is the empty-view refusal is not cached either: a cached refusal
       // would hide a recovered feed for the alerts TTL. The next call reads the index again, as it
       // does after a parse-time refusal. `readView` below throws for the same list and instant.
-      const refused = refusesEmptyView(list, filterActiveCapWarnings(list.warnings, now));
+      const refused = refusesEmptyView(
+        list,
+        filterActiveCapWarnings(list.warnings, now),
+        unavailableAt(list, now, feed)
+      );
       if (CacheConfig.enabled && !cutAfterRetryRead && !refused) {
         this.cache.set(listKeyFor(countryCode), list, CacheConfig.ttl.alerts);
       }
@@ -1570,6 +1602,7 @@ export class NationalCapService {
 /** The complete, unfiltered assembly cached per country. */
 interface CachedList {
   warnings: NationalCapWarning[];
+  /** What the refresh could not read. A read takes its total from `unavailableAt`, never from here. */
   unavailableCount: number;
   indexTrimmed: boolean;
   /**
@@ -1675,15 +1708,32 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
 }
 
 /**
+ * The unavailable total of a list at `now`: what the refresh could not read, plus, for a feed that
+ * sets `discloseImpossibleExpiry`, the warnings whose impossible expiry hides them at that instant.
+ * Every reader of the total uses this one function with the instant it filters at, so the count, the
+ * empty-view refusal and the cache decision agree. Computed on each read and never stored (G6).
+ */
+function unavailableAt(list: CachedList, now: Date, feed: NationalCapFeed): number {
+  return feed.discloseImpossibleExpiry === true
+    ? list.unavailableCount + countImpossibleExpiries(list.warnings, now)
+    : list.unavailableCount;
+}
+
+/**
  * Whether a read view must be refused rather than returned: the index envelope was not quiet, the
  * view at the read instant holds no warning, nothing is counted unavailable and the index was not
  * trimmed. The read-time twin of the parse-time rule for a member-less envelope (`capParse.ts`):
  * an empty answer needs a quiet envelope. Any active warning, any unavailable count, or a trimmed
  * index keeps its existing answer (the trimmed branch already renders its own not-an-all-clear
- * text, G8). Pure; `active` is `filterActiveCapWarnings(list.warnings, now)` for the same instant.
+ * text, G8). Pure; `active` is `filterActiveCapWarnings(list.warnings, now)` and `unavailableCount`
+ * is `unavailableAt(list, now, feed)`, both for the same instant.
  */
-function refusesEmptyView(list: CachedList, active: readonly NationalCapWarning[]): boolean {
-  return list.indexEnvelopeUnquiet && active.length === 0 && list.unavailableCount === 0 && !list.indexTrimmed;
+function refusesEmptyView(
+  list: CachedList,
+  active: readonly NationalCapWarning[],
+  unavailableCount: number
+): boolean {
+  return list.indexEnvelopeUnquiet && active.length === 0 && unavailableCount === 0 && !list.indexTrimmed;
 }
 
 /** The loaded warnings in index order (the assembly Map is in completion order). */
