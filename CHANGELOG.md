@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.84.1] - 2026-12-16
+
+A small release. Two optional sections, in Canada and Germany, accepted a date that does not exist and could then give a reading the wrong age. No answer changes while the sources send real dates.
+
 ### Added
 
 - **For contributors: `npm run sources:incidents` previews the issue that a weather source problem would get.** `preview` reads the history that `sources:history` keeps and prints each issue to open, update, close or reopen. It can add what a check from a second place found, and it can keep invented issues in a practice file. `replay` makes the small check of one open incident again. Neither command contacts an issue tracker, and no weather answer changes. See "Previewing incident reports" in `CONTRIBUTING.md`.
@@ -4284,7 +4288,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.1...HEAD
+[1.84.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.0...v1.84.1
 [1.84.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.83.0...v1.84.0
 [1.83.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.10...v1.83.0
 [1.82.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.9...v1.82.10
