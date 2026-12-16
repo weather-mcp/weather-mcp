@@ -24,7 +24,7 @@ import type { CheckedReport, HistoryState, ProductAliases, ReadOutcome } from '.
 
 /**
  * The history file: a bounded read, a lock beside it, and an atomic write. Synchronous, so nothing runs between
- * the read and the write (G20). Every failure is a `StoreError`. Its message holds the path as given and a fixed
+ * the read and the write (G20). The practice file of `sources:incidents` uses the same three parts. Every failure is a `StoreError`. Its message holds the path as given and a fixed
  * sentence, never the text of a library error or of the file.
  */
 
@@ -64,7 +64,7 @@ const errnoCode = (error: unknown): string | undefined => {
 };
 
 /** Reads at most `limit` bytes of a regular file, then parses them as JSON. */
-function readJson(path: string, noun: string, limit: number, followLink: boolean): unknown {
+export function readJson(path: string, noun: string, limit: number, followLink: boolean): unknown {
   // O_NONBLOCK, or a FIFO blocks the open before fstat can refuse it (G235).
   const flags = constants.O_RDONLY | (followLink ? 0 : (constants.O_NOFOLLOW ?? 0)) | (constants.O_NONBLOCK ?? 0);
   let fd: number;
@@ -152,18 +152,23 @@ export function readReportFile(path: string): CheckedReport {
  * What is at the path now: nothing, or a regular file. Only ENOENT is absent; a dangling link is not (G101),
  * and anything that is not a regular file is refused, because a rename would replace it.
  */
-export function inspectStore(path: string): 'absent' | 'file' {
+function inspectFile(path: string, noun: string): 'absent' | 'file' {
   try {
     if (lstatSync(path).isFile()) return 'file';
   } catch (error) {
     if (errnoCode(error) === 'ENOENT') return 'absent';
-    throw new StoreError('unreadable', `${HISTORY} ${path} cannot be read.`);
+    throw new StoreError('unreadable', `${noun} ${path} cannot be read.`);
   }
-  throw notAFile(HISTORY, path);
+  throw notAFile(noun, path);
 }
 
-/** Runs `fn` while holding `<path>.lock`. Never reads the age of a lock and never takes one over. */
-export function withStoreLock<T>(path: string, fn: () => T): T {
+export const inspectStore = (path: string): 'absent' | 'file' => inspectFile(path, HISTORY);
+
+/**
+ * Runs `fn` while holding `<path>.lock`. Never reads the age of a lock and never takes one over.
+ * `subject` starts the message about a held lock.
+ */
+export function withFileLock<T>(path: string, subject: string, fn: () => T): T {
   const lock = `${path}.lock`;
   try {
     closeSync(openSync(lock, 'wx'));
@@ -172,7 +177,7 @@ export function withStoreLock<T>(path: string, fn: () => T): T {
     if (code === 'EEXIST') {
       throw new StoreError(
         'locked',
-        `The history is locked by ${lock}. Another command may be running. ` +
+        `${subject} is locked by ${lock}. Another command may be running. ` +
           'Delete the lock file only when no other command runs.'
       );
     }
@@ -189,6 +194,8 @@ export function withStoreLock<T>(path: string, fn: () => T): T {
     }
   }
 }
+
+export const withStoreLock = <T>(path: string, fn: () => T): T => withFileLock(path, 'The history', fn);
 
 /**
  * Checks `state`, then replaces the file at `path` in one rename. `create` also refuses a regular file that is
@@ -214,7 +221,12 @@ export function writeStore(
   if (!outcome.ok) {
     throw new StoreError('write-refused', `The history failed its own check. ${path} is unchanged. ${outcome.problem}`);
   }
-  if (inspectStore(path) === 'file' && mode === 'create') {
+  replaceFile(path, HISTORY, buf, mode);
+}
+
+/** Replaces the file at `path` in one rename, or leaves it as it was. Call it under the lock of `path`. */
+export function replaceFile(path: string, noun: string, buf: Buffer, mode: 'create' | 'replace' = 'replace'): void {
+  if (inspectFile(path, noun) === 'file' && mode === 'create') {
     throw new StoreError('exists', `The file ${path} exists already. It is not replaced.`);
   }
 
@@ -224,13 +236,13 @@ export function writeStore(
     fd = openSync(tmp, 'wx', 0o644);
   } catch (error) {
     if (errnoCode(error) === 'ENOENT') throw new StoreError('no-folder', `The folder of ${path} does not exist.`);
-    throw writeFailed(path);
+    throw writeFailed(noun, path);
   }
   try {
     for (let off = 0; off < buf.length;) {
       // A short write returns a smaller count and does not throw (G102).
       const n = writeSync(fd, buf, off, buf.length - off);
-      if (!(n > 0)) throw writeFailed(path);
+      if (!(n > 0)) throw writeFailed(noun, path);
       off += n;
     }
     fsyncSync(fd);
@@ -250,9 +262,9 @@ export function writeStore(
     } catch {
       // Nothing more can be done about it here.
     }
-    throw writeFailed(path);
+    throw writeFailed(noun, path);
   }
 }
 
-const writeFailed = (path: string): StoreError =>
-  new StoreError('write-failed', `${HISTORY} ${path} could not be written. It is unchanged.`);
+const writeFailed = (noun: string, path: string): StoreError =>
+  new StoreError('write-failed', `${noun} ${path} could not be written. It is unchanged.`);

@@ -17,7 +17,7 @@ const HOUR_MS = 3600000;
 const DAY_MS = 24 * HOUR_MS;
 const CHANGES_WINDOW_MS = 7 * DAY_MS;
 
-const CLASS_WORDS: Readonly<Record<FailureClass, string>> = {
+export const CLASS_WORDS: Readonly<Record<FailureClass, string>> = {
   unreachable: 'no answer',
   refused: 'refused the request',
   contract: 'answer in a form the server cannot read',
