@@ -207,42 +207,42 @@ const isTime = (value: unknown): value is string => {
 
 const isRevision = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
 
-const isOneOf = <T>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
+export const isOneOf = <T>(list: readonly T[], value: unknown): value is T => (list as readonly unknown[]).includes(value);
 
 class ReadProblem extends Error {}
 
 /** `at` is the place of the value, such as `results[2].reason`, and is empty at the top. */
-type Reader<T> = (value: unknown, at: string) => T;
+export type Reader<T> = (value: unknown, at: string) => T;
 
-const refuse = (at: string, problem: string): never => {
+export const refuse = (at: string, problem: string): never => {
   throw new ReadProblem(`${at === '' ? 'The top level' : at} ${problem}.`);
 };
 
-const where =
+export const where =
   <T>(test: (value: unknown) => value is T, problem: string): Reader<T> =>
   (value, at) =>
     test(value) ? value : refuse(at, problem);
 
-const oneOf = <T>(list: readonly T[]): Reader<T> =>
+export const oneOf = <T>(list: readonly T[]): Reader<T> =>
   where((value): value is T => isOneOf(list, value), 'is missing or is not a known word');
 
-const integerFrom = (least: number): Reader<number> =>
+export const integerFrom = (least: number): Reader<number> =>
   where(
     (value): value is number => Number.isSafeInteger(value) && (value as number) >= least,
     `is not a whole number of ${least} or more`
   );
 
-const orNull =
+export const orNull =
   <T>(read: Reader<T>): Reader<T | null> =>
   (value, at) =>
     value === null ? null : read(value, at);
 
-const listOf =
+export const listOf =
   <T>(read: Reader<T>): Reader<readonly T[]> =>
   (value, at) =>
     Array.isArray(value) ? value.map((item, index) => read(item, `${at}[${index}]`)) : refuse(at, 'is not a list');
 
-const filled =
+export const filled =
   <T>(read: Reader<readonly T[]>): Reader<readonly T[]> =>
   (value, at) => {
     const items = read(value, at);
@@ -250,7 +250,7 @@ const filled =
   };
 
 /** Reads own keys only, and builds a new object from the named fields, in their order here. */
-const fieldsOf =
+export const fieldsOf =
   <T extends object>(
     fields: { readonly [K in keyof T]-?: Reader<T[K]> },
     unknownFields: 'drop' | 'refuse'
@@ -265,7 +265,7 @@ const fieldsOf =
   };
 
 /** Refuses the second item with a key that an earlier one has. */
-function refuseRepeats<T>(items: readonly T[], keyOf: (item: T) => string, at: string, problem: string): void {
+export function refuseRepeats<T>(items: readonly T[], keyOf: (item: T) => string, at: string, problem: string): void {
   const seen = new Set<string>();
   items.forEach((item, index) => {
     const key = keyOf(item);
@@ -274,7 +274,7 @@ function refuseRepeats<T>(items: readonly T[], keyOf: (item: T) => string, at: s
   });
 }
 
-function outcomeOf<T>(read: () => T): ReadOutcome<T> {
+export function outcomeOf<T>(read: () => T): ReadOutcome<T> {
   try {
     return { ok: true, value: read() };
   } catch (error) {
@@ -283,9 +283,9 @@ function outcomeOf<T>(read: () => T): ReadOutcome<T> {
   }
 }
 
-const time = where(isTime, 'is not a UTC time with milliseconds');
+export const time = where(isTime, 'is not a UTC time with milliseconds');
 const runName = where(isRunName, 'is not 1 to 64 letters, digits, dots, underscores or hyphens');
-const revision = orNull(where(isRevision, 'is not null or a git commit of 40 characters'));
+export const revision = orNull(where(isRevision, 'is not null or a git commit of 40 characters'));
 const duration = integerFrom(0);
 const flag = where((value): value is boolean => typeof value === 'boolean', 'is not true or false');
 
@@ -352,20 +352,25 @@ const historyRun = fieldsOf<HistoryRun>(
   'refuse'
 );
 
+function currentProductOf(value: unknown, aliases: ProductAliases): SourceProductId | undefined {
+  if (isOneOf(SOURCE_PRODUCT_IDS, value)) return value;
+  return typeof value === 'string' ? aliases.get(value) : undefined;
+}
+
+/** An incident keeps its ID when its product is renamed, so the ID may hold a former name. */
+export const incidentIdReader = (aliases: ProductAliases): Reader<string> =>
+  where((value): value is string => {
+    if (typeof value !== 'string') return false;
+    const [name, since, ...rest] = value.split('@');
+    return rest.length === 0 && currentProductOf(name, aliases) !== undefined && isTime(since);
+  }, 'is not an incident ID');
+
 function stateReader(aliases: ProductAliases): Reader<HistoryState> {
-  const currentProduct = (value: unknown): SourceProductId | undefined => {
-    if (isOneOf(SOURCE_PRODUCT_IDS, value)) return value;
-    return typeof value === 'string' ? aliases.get(value) : undefined;
-  };
+  const currentProduct = (value: unknown): SourceProductId | undefined => currentProductOf(value, aliases);
   const product: Reader<SourceProductId> = (value, at) =>
     currentProduct(value) ?? refuse(at, 'is missing or is not a known product');
 
-  // An incident keeps its ID when its product is renamed, so the ID may hold a former name.
-  const incident = where((value): value is string => {
-    if (typeof value !== 'string') return false;
-    const [name, since, ...rest] = value.split('@');
-    return rest.length === 0 && currentProduct(name) !== undefined && isTime(since);
-  }, 'is not an incident ID');
+  const incident = incidentIdReader(aliases);
 
   const series = fieldsOf<HistorySeries>(
     {

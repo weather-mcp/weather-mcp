@@ -10582,6 +10582,24 @@ already has it" in `tests/unit/smhi-section.test.ts`.
 
 ---
 
+## G275 — A reader that drops unknown fields also accepts bad text in a known field that it does not use
+
+**Trigger:** a file from another place is read with `readReport` (`scripts/sources/history/schema.ts`), or with any reader
+that keeps only the fields it needs.
+
+**Rule:** "the reader is strict" holds for the fields it keeps. When a command promises to refuse a bad file, check every
+field of the shape, with `fieldsOf(…, 'refuse')`, as `scripts/sources/incidents/second.ts` does.
+
+**Why:** the dropped field is safe for the output, but the file is not what the command says it checked. A report with text
+in `httpStatus` was read as good.
+
+**Evidence:** 2026-12-16, weather-source-incidents plan review R1, commit `b76c4b3b`. With the plain reader, the cases for
+`httpStatus`, `retryAfterSeconds` and `requests`, among others, in `tests/unit/source-incidents-command.test.ts` fail.
+
+**Status:** active.
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

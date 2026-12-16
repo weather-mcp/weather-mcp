@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **For contributors: `npm run sources:incidents` previews the issue that a weather source problem would get.** `preview` reads the history that `sources:history` keeps and prints each issue to open, update, close or reopen. It can add what a check from a second place found, and it can keep invented issues in a practice file. `replay` makes the small check of one open incident again. Neither command contacts an issue tracker, and no weather answer changes. See "Previewing incident reports" in `CONTRIBUTING.md`.
+
 ## [1.84.0] - 2026-12-16
 
 For places in Sweden, `get_historical_weather` gave only figures that a model works out for a grid cell. They can differ from what a thermometer or a rain gauge nearby recorded. This release adds the measured values from Sweden's own weather stations below the model figures.
