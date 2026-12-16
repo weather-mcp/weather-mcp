@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.83.0] - 2026-12-16
+
 Singapore publishes official air quality readings every hour, but `get_air_quality` gave only model values there. On haze days the two can differ a lot. This release adds the official readings beside the model.
 
 ### Added
@@ -4266,7 +4268,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.10...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.83.0...HEAD
+[1.83.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.10...v1.83.0
 [1.82.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.9...v1.82.10
 [1.82.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.8...v1.82.9
 [1.82.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.7...v1.82.8
