@@ -17,10 +17,21 @@
  * - The list's dates are never trusted for coverage. The file decides.
  * - A station's place is the one in the file's own position table for the day shown, never the
  *   list's present one.
+ * - The section text is built here too, from values the caller already chose. Every station name
+ *   is upstream text and follows a server-owned prefix (G203).
  */
 
+import type { UnitPreferences } from '../config/units.js';
 import { calculateDistance } from './distance.js';
 import { expectedDates } from './acisObserved.js';
+import {
+  formatDistanceFromKm,
+  formatElevationFromM,
+  formatPrecipFromMm,
+  formatTemperatureFromC,
+  precipitationLabel
+} from './unitFormat.js';
+import { singleLineText } from './upstreamText.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -767,4 +778,261 @@ export function smhiPlace(
     place.elevationM = last.elevationM;
   }
   return { place, moved };
+}
+
+// ---------------------------------------------------------------------------
+// The section's text
+// ---------------------------------------------------------------------------
+
+export const SMHI_LICENCE_URL = 'https://creativecommons.org/licenses/by/4.0/';
+
+/** One product's station: the high's station also serves the low. */
+export interface SmhiSectionProduct {
+  stationId: number;
+  /** Upstream text; it is cleaned here. */
+  stationName: string;
+  days: readonly SmhiDay[];
+  place: SmhiPlaceResult;
+}
+
+export interface SmhiSectionLow {
+  days: readonly SmhiDay[];
+  place: SmhiPlaceResult;
+}
+
+/** What each product found. A product with no day in the table dates is left out. The low needs the high. */
+export interface SmhiSectionParts {
+  high?: SmhiSectionProduct;
+  low?: SmhiSectionLow;
+  precip?: SmhiSectionProduct;
+}
+
+export interface SmhiSectionRange {
+  /** The table dates: the range through the earlier of its last day and yesterday. They are the M of "over N of M days". */
+  tableDates: readonly string[];
+  /** The length of the requested range, which decides table or sentence. */
+  requestedDays: number;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+const DAGGER = ' †';
+
+function monthDay(date: string): string {
+  const month = MONTHS[Number(date.slice(5, 7)) - 1] ?? '';
+  return `${month} ${Number(date.slice(8, 10))}`;
+}
+
+/** An amount in the preferred unit. A non-zero amount that would print as zero reads `<` the smallest step. */
+function amountText(mm: number, prefs: UnitPreferences): string {
+  const text = formatPrecipFromMm(mm, prefs);
+  const number = text.slice(0, text.indexOf(' '));
+  if (mm > 0 && Number(number) === 0) {
+    const decimals = number.includes('.') ? number.length - number.indexOf('.') - 1 : 0;
+    return `<${(10 ** -decimals).toFixed(decimals)} ${precipitationLabel(prefs)}`;
+  }
+  return text;
+}
+
+/** The earlier day of a tie wins: the scan keeps the first. */
+function extreme(days: readonly SmhiDay[], warmer: boolean): SmhiDay | undefined {
+  let best: SmhiDay | undefined;
+  for (const day of days) {
+    if (best === undefined || (warmer ? day.value > best.value : day.value < best.value)) {
+      best = day;
+    }
+  }
+  return best;
+}
+
+function hourText(hour: number): string {
+  return `${String(hour).padStart(2, '0')}:00 UTC`;
+}
+
+/**
+ * The hours of a set of days as `[hour, lastDateOfThatHour]` runs in date order, or null when an hour
+ * cannot be read, a date has two hours, an hour comes back after another, or there are more than two.
+ */
+function hourRuns(lists: ReadonlyArray<readonly SmhiDay[]>): Array<[number, string]> | null {
+  const byDate = new Map<string, number>();
+  for (const list of lists) {
+    for (const day of list) {
+      if (day.hour === null || (byDate.has(day.date) && byDate.get(day.date) !== day.hour)) {
+        return null;
+      }
+      byDate.set(day.date, day.hour);
+    }
+  }
+  const runs: Array<[number, string]> = [];
+  for (const date of [...byDate.keys()].sort()) {
+    const hour = byDate.get(date) as number;
+    const last = runs[runs.length - 1];
+    if (last !== undefined && last[0] === hour) {
+      last[1] = date;
+    } else {
+      runs.push([hour, date]);
+    }
+  }
+  const distinct = new Set(runs.map(run => run[0]));
+  return runs.length >= 1 && runs.length <= 2 && distinct.size === runs.length ? runs : null;
+}
+
+function windowSentence(subject: string, verbPhrase: (hour: number) => string, runs: Array<[number, string]> | null): string | null {
+  if (runs === null) {
+    return null;
+  }
+  const first = runs[0] as [number, string];
+  const second = runs[1];
+  if (second === undefined) {
+    return `${subject} ${verbPhrase(first[0])} on the date.`;
+  }
+  return `${subject} ${verbPhrase(first[0])} on the date through ${first[1]}, and ${verbPhrase(second[0]).replace(/^covers? the 24 hours /, '')} after that.`;
+}
+
+function placeText(name: string, place: SmhiPlace, prefs: UnitPreferences): string {
+  const elevation = place.elevationM === undefined ? '' : `, elevation ${formatElevationFromM(place.elevationM, prefs)}`;
+  return `${name}, ${formatDistanceFromKm(place.distanceKm, prefs)} from the point${elevation}.`;
+}
+
+/**
+ * The `## Measured by SMHI stations (Sweden)` section, with no blank line at either end, or `''`
+ * when no product has a value on a table date. Station names are upstream text: each follows a
+ * server-owned label and goes through `singleLineText`; an empty name reads `station <number>`.
+ * A day with no value reads `no value`, never 0, and enters no total. Totals add raw millimetres and
+ * convert once; "warmest" and "coldest" compare raw values and the earlier day wins a tie. Every
+ * note is its own paragraph.
+ */
+export function formatSmhiSection(parts: SmhiSectionParts, range: SmhiSectionRange, prefs: UnitPreferences): string {
+  const dates = new Set(range.tableDates);
+  const inTable = (list: readonly SmhiDay[]): SmhiDay[] => list.filter(day => dates.has(day.date));
+  const highDays = parts.high ? inTable(parts.high.days) : [];
+  const high = parts.high && highDays.length > 0 ? parts.high : undefined;
+  const lowDays = high && parts.low ? inTable(parts.low.days) : [];
+  const low = lowDays.length > 0 ? parts.low : undefined;
+  const precipDays = parts.precip ? inTable(parts.precip.days) : [];
+  const precip = parts.precip && precipDays.length > 0 ? parts.precip : undefined;
+  if (!high && !precip) {
+    return '';
+  }
+
+  const rows = range.tableDates.length;
+  let dagger = false;
+  const mark = (marked: boolean): string => {
+    dagger = dagger || marked;
+    return marked ? DAGGER : '';
+  };
+  const nameOf = (product: SmhiSectionProduct): string => singleLineText(product.stationName) ?? `station ${product.stationId}`;
+  const over = (count: number): string => (count < rows ? ` over ${count} of ${rows} days` : '');
+
+  const lines: string[] = ['## Measured by SMHI stations (Sweden)', ''];
+
+  // Stations: one paragraph, one sentence for each product (or one for both at one place).
+  const highLabel = low ? 'High and low' : 'High';
+  const sentences: string[] = [];
+  const samePlace =
+    high !== undefined &&
+    precip !== undefined &&
+    high.stationId === precip.stationId &&
+    high.place.place.latitude === precip.place.place.latitude &&
+    high.place.place.longitude === precip.place.place.longitude &&
+    high.place.place.elevationM === precip.place.place.elevationM;
+  if (high && precip && samePlace) {
+    sentences.push(`${low ? 'High, low and precipitation' : 'High and precipitation'}: ${placeText(nameOf(high), high.place.place, prefs)}`);
+  } else {
+    if (high) {
+      sentences.push(`${highLabel}: ${placeText(nameOf(high), high.place.place, prefs)}`);
+    }
+    if (precip) {
+      sentences.push(`Precipitation: ${placeText(nameOf(precip), precip.place.place, prefs)}`);
+    }
+  }
+  lines.push(`*${sentences.join(' ')}*`, '');
+
+  const moved: string[] = [];
+  if (high && (high.place.moved || (low?.place.moved ?? false))) {
+    moved.push(nameOf(high));
+  }
+  if (precip && precip.place.moved && !(samePlace && moved.length > 0)) {
+    moved.push(nameOf(precip));
+  }
+  if (moved.length > 0) {
+    lines.push(`*Moved during this range: ${moved.join(' and ')}. The distance is for its last place.*`, '');
+  }
+
+  // Table or sentence.
+  const byDate = (list: readonly SmhiDay[]): Map<string, SmhiDay> => new Map(list.map(day => [day.date, day]));
+  const highByDate = byDate(highDays);
+  const lowByDate = byDate(lowDays);
+  const precipByDate = byDate(precipDays);
+  if (range.requestedDays <= SMHI_MAX_ROWS_SHOWN) {
+    const header = ['Date', ...(high ? ['High'] : []), ...(low ? ['Low'] : []), ...(precip ? ['Precip'] : [])];
+    lines.push(`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`);
+    const tempCell = (day: SmhiDay | undefined): string =>
+      day ? `${formatTemperatureFromC(day.value, prefs)}${mark(day.marked)}` : 'no value';
+    for (const date of range.tableDates) {
+      const cells = [date];
+      if (high) {
+        cells.push(tempCell(highByDate.get(date)));
+      }
+      if (low) {
+        cells.push(tempCell(lowByDate.get(date)));
+      }
+      if (precip) {
+        const day = precipByDate.get(date);
+        cells.push(day ? `${amountText(day.value, prefs)}${mark(day.marked)}` : 'no value');
+      }
+      lines.push(`| ${cells.join(' | ')} |`);
+    }
+  } else {
+    lines.push(`Daily rows are shown for ranges up to ${SMHI_MAX_ROWS_SHOWN} days.`);
+  }
+  lines.push('');
+
+  // Totals.
+  const totals: string[] = [];
+  if (precip) {
+    const sum = precipDays.reduce((total, day) => total + day.value, 0);
+    totals.push(`precipitation ${amountText(sum, prefs)}${mark(precipDays.some(day => day.marked))}${over(precipDays.length)}`);
+  }
+  const warmest = high ? extreme(highDays, true) : undefined;
+  if (warmest) {
+    totals.push(`warmest high ${formatTemperatureFromC(warmest.value, prefs)}${mark(warmest.marked)} (${monthDay(warmest.date)})${over(highDays.length)}`);
+  }
+  const coldest = low ? extreme(lowDays, false) : undefined;
+  if (coldest) {
+    totals.push(`coldest low ${formatTemperatureFromC(coldest.value, prefs)}${mark(coldest.marked)} (${monthDay(coldest.date)})${over(lowDays.length)}`);
+  }
+  lines.push(`**Totals:** ${totals.join(' · ')}`, '');
+
+  if (dagger) {
+    lines.push('*† SMHI marks this value as suspect or aggregated: roughly checked archive data, or recent data that is not checked yet.*', '');
+  }
+
+  // Windows. A sentence whose hour cannot be read is left out.
+  const windows: string[] = [];
+  if (high) {
+    const text = windowSentence(
+      low ? 'High and low' : 'High',
+      hour => `${low ? 'cover' : 'covers'} the 24 hours to ${hourText(hour)}`,
+      hourRuns(low ? [highDays, lowDays] : [highDays])
+    );
+    if (text) {
+      windows.push(text);
+    }
+  }
+  if (precip) {
+    const text = windowSentence('Precipitation', hour => `covers the 24 hours from ${hourText(hour)}`, hourRuns([precipDays]));
+    if (text) {
+      windows.push(text);
+    }
+  }
+  if (windows.length > 0) {
+    lines.push(`*${windows.join(' ')} These are not local calendar days.*`, '');
+  }
+
+  lines.push(
+    '*The figures above this section come from a model for a grid cell, so the two can differ.*',
+    '',
+    `*Source: SMHI, CC BY 4.0 (${SMHI_LICENCE_URL}). This server chose the stations and days and converted the units.*`
+  );
+  return lines.join('\n');
 }
