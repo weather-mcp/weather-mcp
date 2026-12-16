@@ -32,9 +32,11 @@ import type { GooglePollenDailyInfo } from '../types/googlePollen.js';
 import type { EcccAqhiService } from '../services/ecccAqhi.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { buildAqhiSection } from './aqhiSection.js';
+import { buildSingaporeAirSection, type SingaporeAirSource } from './singaporeAirSection.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
 import { formatWallClockDateTime } from '../utils/timezone.js';
+import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 
 interface AirQualityArgs {
   latitude?: number;
@@ -150,7 +152,8 @@ export async function handleGetAirQuality(
   googlePollenService?: GooglePollenService,
   ecccAqhiService?: EcccAqhiService,
   nominatimService?: NominatimService,
-  knownCountryCode?: string
+  knownCountryCode?: string,
+  neaService?: SingaporeAirSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AirQualityArgs, locationStore, geocodingService);
@@ -171,6 +174,20 @@ export async function handleGetAirQuality(
   // promise is left running: it never rejects and its wait is bounded.
   const aqhiPromise = ecccAqhiService
     ? buildAqhiSection(ecccAqhiService, nominatimService, latitude, longitude, resolved.country_code)
+    : undefined;
+
+  // NEA Singapore PSI and PM2.5 section (garnish, never rejects, '' = no section). Started here
+  // for the same reasons as the AQHI section. The tool has no unit parameters, so the server's
+  // own clock format applies.
+  const singaporePromise = neaService
+    ? buildSingaporeAirSection(
+        neaService,
+        nominatimService,
+        latitude,
+        longitude,
+        resolved.country_code,
+        resolveUnitPreferences(undefined)
+      )
     : undefined;
 
   // The primary AQI scale (never rejects), started beside the AQHI section and before the
@@ -230,6 +247,7 @@ export async function handleGetAirQuality(
   }
 
   const aqhiSection = aqhiPromise ? await aqhiPromise : undefined;
+  const singaporeSection = singaporePromise ? await singaporePromise : undefined;
   const useUSAQI = await scalePromise;
 
   // Format the air quality data for display
@@ -241,7 +259,8 @@ export async function handleGetAirQuality(
     useUSAQI,
     googlePollen,
     googleKeyRejected,
-    aqhiSection
+    aqhiSection,
+    singaporeSection
   );
 
   return prependLocationLine({
@@ -265,7 +284,8 @@ function formatAirQuality(
   useUSAQI: boolean,
   googlePollen?: GooglePollenDailyInfo,
   googleKeyRejected?: boolean,
-  aqhiSection?: string
+  aqhiSection?: string,
+  singaporeSection?: string
 ): string {
   let output = `# Air Quality Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -330,6 +350,11 @@ function formatAirQuality(
   // ECCC AQHI (Canada), between the primary index and UV; absent when empty
   if (aqhiSection) {
     output += `${aqhiSection}\n\n`;
+  }
+
+  // NEA PSI and PM2.5 (Singapore), in the same place; the two request boxes never overlap
+  if (singaporeSection) {
+    output += `${singaporeSection}\n\n`;
   }
 
   // UV Index
