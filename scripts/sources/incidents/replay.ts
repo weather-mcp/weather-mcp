@@ -60,7 +60,9 @@ export async function replay(
   if (incident === undefined) {
     const ids = openIncidents(state).map(one => one.id);
     return refused(
-      `The history has no open incident with this ID. ${ids.length === 0 ? 'It has no open incident.' : `Open incidents: ${ids.join(', ')}.`}`
+      ids.length === 0
+        ? 'The history has no open incident.'
+        : `The history has no open incident with this ID. Open incidents: ${ids.join(', ')}.`
     );
   }
   const selected = selectProducts([incident.product], SOURCE_REGISTRY);
@@ -72,7 +74,7 @@ export async function replay(
   const limited = limitedAt(state, PROBE_DEFINITIONS[product.probe.id].host(product));
   if (limited !== null && nowMs - Date.parse(limited) <= LIMITED_MS) {
     return refused(
-      `The source said at ${formatTime(limited)} that it had too many requests. Wait until 6 hours after that. A second place is not a way round a limit.`
+      `The source said at ${formatTime(limited)} that it had too many requests. Try again after ${formatTime(new Date(Date.parse(limited) + LIMITED_MS).toISOString())}. A second place is not a way round a limit.`
     );
   }
 
@@ -90,7 +92,7 @@ export async function replay(
       );
     }
     case 'too-far-apart':
-      return refused('The last failure on record is more than 12 hours away, so the two checks could not be compared.');
+      return refused('The last failure on record is more than 12 hours from now, so the two checks could not be compared.');
     case null:
       break;
   }

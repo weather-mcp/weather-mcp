@@ -158,7 +158,7 @@ describe('an issue that ends', () => {
   });
 
   it.each([
-    ['recovered', 'This incident ended as recovered, after healthy checks in a row.'],
+    ['recovered', 'This incident ended as recovered, after two healthy checks in a row.'],
     ['superseded', 'This incident ended because the check itself changed. This is not a recovery.'],
     ['expired', 'This incident ended because no run checked the product for 90 days. This is not a recovery.'],
   ] as const)('%s', (how, sentence) => {

@@ -155,14 +155,14 @@ describe('replay: refused with no request', () => {
 
   it.each([
     ['an unknown incident', meteo, idOf('pegelonline'), {}, `Open incidents: ${METEO}.`],
-    ['an ended incident', [...meteo, ...[30, 36].map(hours => ({ hours, checks: { 'open-meteo-forecast': 'ok' } }) as const)], METEO, {}, 'It has no open incident.'],
+    ['an ended incident', [...meteo, ...[30, 36].map(hours => ({ hours, checks: { 'open-meteo-forecast': 'ok' } }) as const)], METEO, {}, 'The history has no open incident.'],
     ['a URL', meteo, 'https://example.invalid/x', {}, 'no open incident with this ID'],
     ['another commit', meteo, METEO, { revision: OTHER_COMMIT }, `The last failure was on commit ${COMMIT},`],
     ['no commit here', meteo, METEO, { revision: null }, `The last failure was on commit ${COMMIT},`],
     ['no commit on record', meteo.map(step => ({ ...step, revision: null })), METEO, { revision: null }, 'is not on record'],
     ['another probe version', meteo.map(step => ({ ...step, probeVersion: 2 })), METEO, {}, 'in another way'],
-    ['a failure more than 12 hours old', meteo, METEO, { afterMs: 43_200_001 }, 'more than 12 hours away'],
-    ['a limit on the product', [...meteo, limited('open-meteo-forecast')], METEO, {}, 'too many requests'],
+    ['a failure more than 12 hours old', meteo, METEO, { afterMs: 43_200_001 }, 'more than 12 hours from now'],
+    ['a limit on the product', [...meteo, limited('open-meteo-forecast')], METEO, {}, 'Try again after 2026-12-02 06:30 UTC.'],
     ['a limit on another product of the host', [...rain, limited('nea-wbgt')], RAIN, {}, 'too many requests'],
     ['a host that was limited earlier in the run', [...rain, { hours: 24.5, checks: { 'nea-rain': 'ok', 'nea-wbgt': 'host-rate-limited' } }], RAIN, {}, 'too many requests'],
   ] as const)('%s', async (_case, steps, incident, setting, words) => {
