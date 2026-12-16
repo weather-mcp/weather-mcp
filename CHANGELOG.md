@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.84.0] - 2026-12-16
+
 For places in Sweden, `get_historical_weather` gave only figures that a model works out for a grid cell. They can differ from what a thermometer or a rain gauge nearby recorded. This release adds the measured values from Sweden's own weather stations below the model figures.
 
 ### Added
@@ -4274,7 +4276,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.83.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.0...HEAD
+[1.84.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.83.0...v1.84.0
 [1.83.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.10...v1.83.0
 [1.82.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.9...v1.82.10
 [1.82.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.82.8...v1.82.9
