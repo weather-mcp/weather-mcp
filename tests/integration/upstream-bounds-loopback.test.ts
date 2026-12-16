@@ -23,7 +23,6 @@ import { ImosService } from '../../src/services/imos.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { SmhiService } from '../../src/services/smhi.js';
-import { SMHI_MAX_RESPONSE_BYTES } from '../../src/utils/smhiObserved.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { formatErrorForUser, type ApiError } from '../../src/errors/ApiError.js';
 import { CacheConfig } from '../../src/config/cache.js';
@@ -112,14 +111,14 @@ beforeAll(async () => {
     }
     if (mode === 'smhi-gzip') {
       // Small on the wire, one byte over the limit once decoded.
-      const body = gzipSync(Buffer.alloc(SMHI_MAX_RESPONSE_BYTES + 1, 0x20));
+      const body = gzipSync(Buffer.alloc(33_554_433, 0x20));
       res.writeHead(200, { 'content-type': 'text/plain', 'content-encoding': 'gzip', 'content-length': body.length });
       res.end(body);
       return;
     }
     if (mode === 'smhi-oversize') {
       res.writeHead(200, { 'content-type': 'text/plain' });
-      res.end(Buffer.alloc(SMHI_MAX_RESPONSE_BYTES + 1, 0x20));
+      res.end(Buffer.alloc(33_554_433, 0x20));
       return;
     }
     const size = mode === 'malaysia-oversize' ? 3_145_729 : mode === 'swob-oversize' ? 262_145 : mode === 'nea-oversize' ? 262_145 : mode === 'pegel-oversize' ? 1_048_577 : mode === 'imos-oversize' ? 1_048_577 : mode === 'effis-oversize' ? 65_537 : mode === 'aqhi-oversize' ? ECCC_AQHI_MAX_RESPONSE_BYTES + 1 : mode === 'eccc-oversize' ? ECCC_HYDROMETRIC_MAX_RESPONSE_BYTES + 1 : mode === 'ncei-oversize' ? NCEI_MAX_RESPONSE_BYTES + 1 : mode === 'oversize' ? OPENMETEO_MAX_RESPONSE_BYTES + 1 : OPENMETEO_MAX_RESPONSE_BYTES;

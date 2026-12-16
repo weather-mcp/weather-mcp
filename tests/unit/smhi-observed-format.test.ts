@@ -232,6 +232,14 @@ describe('totals and marks', () => {
     expect(text).toContain('coldest low 19°C (Jun 2)');
   });
 
+  it('picks the raw extreme when both values print the same', () => {
+    const high = product(1, 'X', [day('2026-06-01', 20.1), day('2026-06-02', 20.4)], place(1));
+    const low = { days: [day('2026-06-01', 19.4), day('2026-06-02', 19.1)], place: place(1) };
+    const text = formatSmhiSection({ high, low }, range(dates(2)), METRIC_PREFERENCES);
+    expect(text).toContain('warmest high 20°C (Jun 2)');
+    expect(text).toContain('coldest low 19°C (Jun 2)');
+  });
+
   it('reads the warmest and coldest as a hot and a cold month would', () => {
     const cold = { days: [day('2026-01-01', -12.4), day('2026-01-02', -3.1)], place: place(1) };
     const hot = product(1, 'X', [day('2026-01-01', -1.2), day('2026-01-02', 0.4)], place(1));
