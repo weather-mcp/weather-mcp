@@ -369,6 +369,57 @@ The file is the whole history, so a copy is a backup. `restore --store FILE --fr
 refuses to replace a newer history, or a damaged one, unless you add `--replace`. If a command stops with a lock, check that
 no other command runs, then delete `FILE.lock`.
 
+#### Previewing incident reports
+
+`npm run sources:incidents` shows the issue that each incident in a history would get. It also checks one incident again. It never
+contacts GitHub or any other issue tracker, and it never changes the history.
+
+```bash
+npm run --silent sources:incidents -- preview --store history.json
+npm run --silent sources:incidents -- preview --store history.json --second check.json --network separate
+npm run --silent sources:incidents -- preview --store history.json --practice practice.json
+npm run --silent sources:incidents -- replay --store history.json --incident pegelonline@2026-12-15T07:39:05.225Z
+```
+
+**`preview`** needs no network. It prints each issue to open, update, close or reopen, with its whole text. `--second` is a report of
+`sources:check --format json` from another place. `--network` is your own statement on the two networks: `separate`, `shared` or
+`unknown` (the default). The issue gives one word for the two checks together:
+
+- **corroborated:** the second check found the same kind of problem.
+- **different:** it found another kind of problem.
+- **mixed:** it found the source healthy.
+- **unverified:** there is no second check, it gave no evidence, or the two cannot be compared. They can be compared when they
+  used the same commit and the same version of the check, no more than 12 hours apart.
+
+No word opens or ends an incident. Only the checks in the history do that.
+
+**A practice file** stands in for an issue tracker. With `--practice`, `preview` compares the history with the issues in the file and
+applies its changes there, so a second run prints `Nothing to change.` To start one, put this line in it:
+
+```json
+{"format":"weather-source-practice-issues","fileVersion":1,"issues":[]}
+```
+
+To act as a person who closes an issue, change its `state` to `closed` and leave `ended` as `null`. The issue then stays closed until
+another incident follows this one. A line that starts with `Look at issue` means that the history no longer holds the incident.
+That is not a recovery, so nothing is closed.
+
+**`replay`** makes the same small check of the source again, once, and prints the word. It writes nothing. Use a clean checkout of the
+commit that the issue names. `replay` compares only the commit, so it cannot see a change that you did not commit. It refuses, and
+asks nothing, when:
+
+- the incident is not open;
+- the checkout is on another commit;
+- the last failure is more than 12 hours old;
+- the source's host limited its requests in the last 6 hours, with no newer answer since.
+
+`replay` asks one source only. When that source does not answer at all, it cannot tell the source from your own network, so it says
+`unverified`. Then run the full `npm run --silent sources:check -- --format json` on the same commit and give the report to
+`preview --second`. Do the same for a commit that is older than this command, because `replay` does not exist there.
+
+The exit code is 0 when the command did its work, whatever the word. It is 2 for a bad argument, a bad second report or a refusal, and
+3 when the history or the practice file is missing, damaged or locked.
+
 #### Scheduled checks
 
 The workflow `.github/workflows/source-health.yml` checks the sources on GitHub Actions. It runs at minute 23 of every hour, on
