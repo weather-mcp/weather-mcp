@@ -47,6 +47,8 @@ export const SMHI_MAX_CANDIDATES = 2;
 export const SMHI_MAX_ROWS_SHOWN = 31;
 /** A range that starts fewer days ago than this reads the latest-months file alone (it holds 130). */
 export const SMHI_RECENT_ONLY_DAYS = 115;
+/** A range that ended at least this many days ago cannot be in the latest-months file (it holds 130). */
+export const SMHI_RECENT_REACH_DAYS = 200;
 /** The whole section waits at most this long. */
 export const SMHI_SECTION_WAIT_MS = 12_000;
 /** The response limit, in decoded bytes. At least 8 times the largest file measured. */
@@ -590,12 +592,17 @@ export function smhiFirstPeriod(startDate: string, todayUtc: string): SmhiPeriod
 
 /**
  * Whether the latest-months file is needed after the archive: when there is no archive, or the
- * archive's last day is before `lastDate`. A file with no kept day has no last day.
+ * archive's last day is before `lastDate`. A file with no kept day has no last day. Never for a range
+ * that ended before the latest months begin, because that request could not add a day.
  */
-export function smhiRecentNeeded(archive: SmhiFile | null, lastDate: string): boolean {
+export function smhiRecentNeeded(archive: SmhiFile | null, lastDate: string, todayUtc: string): boolean {
   const last = dayNumber(lastDate);
-  if (last === undefined) {
+  const today = dayNumber(todayUtc);
+  if (last === undefined || today === undefined) {
     throw new Error('Invalid observed date range');
+  }
+  if (today - last >= SMHI_RECENT_REACH_DAYS) {
+    return false;
   }
   if (archive === null || archive.days.length === 0) {
     return true;

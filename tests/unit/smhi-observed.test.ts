@@ -288,7 +288,7 @@ describe('file shape', () => {
   it('is valid and empty when every row ends before 1940', () => {
     const file = parseSmhiFile(build({ rows: [row('1939-12-30', '1.0'), row('1939-12-31', '2.0')] }), 'high', 98230);
     expect(file.days.length).toBe(0);
-    expect(smhiRecentNeeded(file, '2026-08-01')).toBe(true);
+    expect(smhiRecentNeeded(file, '2026-08-01', '2026-12-16')).toBe(true);
     expect(selectSmhiDays(file, null, '2026-08-01', '2026-08-02')).toEqual([]);
   });
 
@@ -664,18 +664,25 @@ describe('which files', () => {
 
   it('needs the recent file when the archive ends before the range does', () => {
     const archive = load('archive-high-98230.csv');
-    expect(smhiRecentNeeded(archive, '2026-08-30')).toBe(false);
-    expect(smhiRecentNeeded(archive, '2026-08-31')).toBe(false);
-    expect(smhiRecentNeeded(archive, '2026-09-01')).toBe(true);
-    expect(smhiRecentNeeded(archive, '2026-12-15')).toBe(true);
+    expect(smhiRecentNeeded(archive, '2026-08-30', '2026-12-16')).toBe(false);
+    expect(smhiRecentNeeded(archive, '2026-08-31', '2026-12-16')).toBe(false);
+    expect(smhiRecentNeeded(archive, '2026-09-01', '2026-12-16')).toBe(true);
+    expect(smhiRecentNeeded(archive, '2026-12-15', '2026-12-16')).toBe(true);
   });
 
   it('needs the recent file when there is no archive', () => {
-    expect(smhiRecentNeeded(null, '2026-08-30')).toBe(true);
+    expect(smhiRecentNeeded(null, '2026-08-30', '2026-12-16')).toBe(true);
+  });
+
+  it('never needs the recent file for a range that ended 200 days ago or more', () => {
+    expect(smhiRecentNeeded(null, '2026-05-31', '2026-12-16')).toBe(true);
+    expect(smhiRecentNeeded(null, '2026-05-30', '2026-12-16')).toBe(false);
+    expect(smhiRecentNeeded(null, '1985-06-30', '2026-12-16')).toBe(false);
   });
 
   it('refuses a bad date for the recent test', () => {
-    expect(() => smhiRecentNeeded(null, 'x')).toThrow('Invalid observed date range');
+    expect(() => smhiRecentNeeded(null, '2026-08-30', 'x')).toThrow('Invalid observed date range');
+    expect(() => smhiRecentNeeded(null, 'x', '2026-12-16')).toThrow('Invalid observed date range');
   });
 });
 
