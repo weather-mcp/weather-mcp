@@ -733,3 +733,104 @@ describe('the incident box holds the whole search circle (codex-R3)', () => {
     expect(boxes[1]).toEqual(boxes[0]);
   });
 });
+
+describe('diff-review fixes', () => {
+  /** A real service whose GET is replaced: each layer answers from the box it was asked for. */
+  function realService(
+    incidents: (box: number[]) => unknown,
+    outlines: (box: number[]) => unknown = () => ({ features: [] })
+  ): NIFCService {
+    const service = new NIFCService();
+    (service as unknown as { client: { get: (url: string) => Promise<{ data: unknown }> } }).client.get = async url => {
+      const box = (new URL(url).searchParams.get('geometry') ?? '').split(',').map(Number);
+      return { data: url.includes('WFIGS_Incident_Locations_Current') ? incidents(box) : outlines(box) };
+    };
+    return service;
+  }
+  const ask = (service: NIFCService, args: Args): Promise<Result> =>
+    handleGetWildfireInfo(args, service, {} as never, {} as never, undefined, { reverseCountry: async () => 'us' } as never);
+
+  it('codex-B1: a warm incident entry from a slightly smaller box does not hide a fire inside the next one', async () => {
+    const PINE = { lat: 40.036055, lon: -105 };
+    const service = realService(([west, south, east, north]) => ({
+      features: PINE.lat >= south && PINE.lat <= north && PINE.lon >= west && PINE.lon <= east
+        ? [{ attributes: { IncidentName: 'Pine', IncidentTypeCategory: 'WF', IncidentSize: 100, PercentContained: 0 }, geometry: { x: PINE.lon, y: PINE.lat } }]
+        : []
+    }));
+    const a = { latitude: 40.000014, longitude: -105, radius: 4 };
+    const b = { latitude: 40.000086, longitude: -105, radius: 4 };
+    expect(calculateDistance(a.latitude, a.longitude, PINE.lat, PINE.lon)).toBeGreaterThan(4);
+    expect(calculateDistance(b.latitude, b.longitude, PINE.lat, PINE.lon)).toBeLessThan(4);
+
+    expect(bodyOf(await ask(service, a))).toContain('✅ **No active wildfires found within 4 km**');
+    const warm = bodyOf(await ask(service, b));
+    expect(warm).toContain('- **Pine** — 100 acres (40 hectares), 4.0 km (2.49 mi), 0% contained');
+    expectNoAllClear(warm);
+  });
+
+  it.each<[string, unknown]>([['null', null], ['0', 0], ['empty string', ''], ['object', {}]])(
+    'codex-B3: page-cut flag %s is refused, never a cached all-clear, and the next call asks again',
+    async (_label, flag) => {
+      const p = pointAt(1.2);
+      const bodies: unknown[] = [
+        { features: [], exceededTransferLimit: flag },
+        { features: [{ attributes: { IncidentName: 'Pine', IncidentTypeCategory: 'WF', IncidentSize: 100, PercentContained: 0 }, geometry: { x: p.lon, y: p.lat } }] }
+      ];
+      const service = realService(() => bodies.shift());
+      const first = bodyOf(await ask(service, BASE));
+      expect(first).toBe(`**No mapped fire was found within 100 km.**\n\n${FAIL}`);
+      const second = bodyOf(await ask(service, BASE));
+      expect(second).toContain('- **Pine** — 100 acres');
+      expect(second).toContain(EXTREME);
+      expectNoAllClear(second);
+      expect(bodies).toEqual([]);
+    }
+  );
+
+  describe('codex-B2: an outlined complex scopes the all-contained and nearest-fire sentences', () => {
+    const complexDone = outline({ name: 'Done', km: 12.2, containment: 100, type: 'CX' });
+    const exclusion = 'ℹ️ Nearest wildfire included in this assessment (Done, 12.2 km) is 100% contained and excluded from the danger assessment.\n';
+
+    it.each(['RX', 'ZZ'])('a fully contained complex beside a %s outline, complete', async type => {
+      const other = outline({ name: 'Other', km: 4.2, type, containment: 0 });
+      expect(safety(await body({ outlines: [complexDone, other] }))).toBe(`${contained(ALL_CONTAINED_SCOPED)}\n`);
+      const far = outline({ name: 'Far', km: 30.2, containment: 0 });
+      expect(safety(await body({ outlines: [complexDone, other, far] }))).toBe(`${exclusion}\n${CAUTION}\n`);
+    });
+
+    it('a complex with plain wildfires only keeps the long-standing sentences', async () => {
+      expect(safety(await body({ outlines: [complexDone] }))).toBe(`${contained(ALL_CONTAINED)}\n`);
+      const far = outline({ name: 'Far', km: 30.2, containment: 0 });
+      expect(safety(await body({ outlines: [complexDone, far] })))
+        .toBe(`ℹ️ Nearest fire (Done, 12.2 km) is 100% contained and excluded from the danger assessment.\n\n${CAUTION}\n`);
+    });
+  });
+
+  describe('codex-F2: the remainder note claims no more order than it has', () => {
+    it('a cut outline page shows the nearest returned', async () => {
+      const text = await body({
+        outlines: Array.from({ length: 6 }, (_, i) => outline({ name: `Fire ${i}`, km: 10.2 + i })),
+        outlinesCut: true
+      });
+      expect(text).toContain('\n*Note: 1 additional fire found within radius (showing nearest 5 returned only — use detail="full" for more)*\n');
+    });
+
+    it('outlines with no location: N of M returned', async () => {
+      const text = await body({
+        outlines: [
+          ...Array.from({ length: 5 }, (_, i) => outline({ name: `Fire ${i}`, km: 10.2 + i })),
+          outline({ name: 'Lost', km: null })
+        ]
+      });
+      expect(text).toContain('\n*Note: 1 additional fire found within radius (showing 5 of 6 returned only — use detail="full" for more)*\n');
+    });
+
+    it('30 named reports with no location at full detail: 25 of 30 returned', async () => {
+      const text = await body({
+        incidents: Array.from({ length: 30 }, (_, i) => report({ name: `R${i}`, km: null, acres: 50 }))
+      }, { detail: 'full' });
+      expect(section(text)).toContain('\n*Note: 5 additional fires found within radius (showing 25 of 30 returned)*\n');
+      expect(text).not.toContain('showing nearest');
+    });
+  });
+});

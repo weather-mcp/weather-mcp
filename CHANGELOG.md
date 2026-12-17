@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - **A named fire without an outline can set the safety level**, under the same rules as a fire with one. Smaller reports never set it.
     - **The ✅ appears only when both lists were read in full and neither has a fire in range.** If the list of incident locations cannot be read, the answer says that fires may be missing and that it is not an all-clear. That is not an error result, and the next call asks again.
 - **An incident complex now counts as a wildfire.** A complex is several wildfires managed as one. Before, its type read "Unknown" and it could not set the safety level. Now its type reads "Wildfire (incident complex)", and an uncontained complex sets the level like any other wildfire.
+- **`get_wildfire_info` no longer calls the fires it lists the nearest when it cannot know that.** When NIFC cut its answer short, the note under the list now says "showing nearest 5 returned". When some listed fires have no location, it says, for example, "showing 25 of 30 returned".
 
 ## [1.87.0] - 2026-12-16
 

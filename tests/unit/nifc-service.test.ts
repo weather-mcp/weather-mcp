@@ -28,6 +28,12 @@ const BAD_BODIES: Array<[string, unknown]> = [
   ['string element', { features: ['x'] }],
   ['one good, one bad element', { features: [{ attributes: {} }, null] }],
   ['list plus error', { features: [], error: { code: 500 } }],
+  // codex-B3: the page-cut flag is absent or a boolean, never read by truthiness.
+  ['page-cut flag null', { features: [], exceededTransferLimit: null }],
+  ['page-cut flag 0', { features: [], exceededTransferLimit: 0 }],
+  ['page-cut flag empty string', { features: [], exceededTransferLimit: '' }],
+  ['page-cut flag object', { features: [], exceededTransferLimit: {} }],
+  ['page-cut flag string', { features: [], exceededTransferLimit: 'true' }],
 ];
 
 function stubGet(service: NIFCService, body: unknown) {
@@ -221,9 +227,80 @@ describe('NIFC incident-location layer', () => {
     const service = new NIFCService();
     stubGet(service, body);
     const result = await service.queryIncidentLocations(-124, 41, -123.5, 41.2);
+    // codex-F1: the whole body, against an independent parse, on the cold read and the cache hit.
+    expect(result).toEqual(JSON.parse(raw));
+    expect(await service.queryIncidentLocations(-124, 41, -123.5, 41.2)).toEqual(JSON.parse(raw));
     expect(result.features).toHaveLength(3);
     expect(result.features.some(f => f.attributes?.IncidentSize == null)).toBe(true);
     expect(result.features.some(f => f.attributes?.InitialLatitude == null)).toBe(true);
     expect(result.features[0].geometry?.x).toBeCloseTo(-123.6887, 3);
+  });
+
+  it.each([
+    ['omitted', {}],
+    ['false', { exceededTransferLimit: false }],
+    ['true', { exceededTransferLimit: true }]
+  ])('a page-cut flag %s is accepted on both layers', async (_label, flag) => {
+    const service = new NIFCService();
+    stubGet(service, { features: [], ...flag });
+    await expect(service.queryIncidentLocations(...BOX)).resolves.toEqual({ features: [], ...flag });
+    await expect(service.queryFirePerimeters(...BOX)).resolves.toEqual({ features: [], ...flag });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('codex-B1: rounds the box outward once and asks for the box it keys on', async () => {
+    const service = new NIFCService();
+    const get = stubGet(service, { features: [] });
+    const geometry = (i: number): string => new URL(String(get.mock.calls[i][0])).searchParams.get('geometry') ?? '';
+
+    // Two norths that a nearest-step key would merge, 40.0361 both.
+    await service.queryIncidentLocations(-105.04698, 39.96397, -104.95302, 40.03605003603604);
+    await service.queryIncidentLocations(-105.04698, 39.96404, -104.95302, 40.03612203603604);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(geometry(0)).toBe('-105.047,39.9639,-104.953,40.0361');
+    expect(geometry(1)).toBe('-105.047,39.964,-104.953,40.0362');
+
+    // The same request again is a cache hit.
+    await service.queryIncidentLocations(-105.04698, 39.96404, -104.95302, 40.03612203603604);
+    expect(get).toHaveBeenCalledTimes(2);
+
+    // Whole steps and the edges of the world stay put.
+    await service.queryIncidentLocations(-180, -90, 180, 90);
+    expect(geometry(2)).toBe('-180,-90,180,90');
+  });
+
+  it('codex-B1: the rounded box always holds the box asked for', async () => {
+    /** The box one fresh service asks for, so no cache hit can skip a request. */
+    const asked = async (w: number, s: number, e: number, n: number): Promise<number[]> => {
+      const service = new NIFCService();
+      const get = stubGet(service, { features: [] });
+      await service.queryIncidentLocations(w, s, e, n);
+      return (new URL(String(get.mock.calls[0][0])).searchParams.get('geometry') ?? '').split(',').map(Number);
+    };
+    // Includes values whose product with 1e4 lands on a whole number by rounding (G36): found by a
+    // search of the neighbours of every 4 dp step, -127.9999… floors above itself and -127.9997…
+    // ceils below itself unless the step-back applies.
+    const edges = [
+      0.1, 0.7, 1.0001, 40.0361, 40.036099999999998, 40.03605003603604, -105.0001, -0.30000000000000004,
+      179.99995, -179.99995, 89.99999, -127.99990000000001, -127.99969999999999
+    ];
+    for (const v of edges) {
+      for (const [w, e] of [[v - 1, v], [v, v + 1]]) {
+        if (w < -180 || e > 180) continue;
+        const [rw, , re] = await asked(w, -45, e, 45);
+        expect(rw).toBeLessThanOrEqual(w);
+        expect(re).toBeGreaterThanOrEqual(e);
+        expect(rw).toBeGreaterThanOrEqual(-180);
+        expect(re).toBeLessThanOrEqual(180);
+      }
+      if (Math.abs(v) <= 90) {
+        const [, , , north] = await asked(-1, Math.max(-90, v - 0.5), 1, v);
+        expect(north).toBeGreaterThanOrEqual(v);
+        expect(north).toBeLessThanOrEqual(90);
+        const [, south] = await asked(-1, v, 1, Math.min(90, v + 0.5));
+        expect(south).toBeLessThanOrEqual(v);
+        expect(south).toBeGreaterThanOrEqual(-90);
+      }
+    }
   });
 });

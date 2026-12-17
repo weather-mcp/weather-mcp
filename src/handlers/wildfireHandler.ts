@@ -187,6 +187,8 @@ interface NIFCAnswer {
   incidentsFailed: boolean;
   /** The incident page was cut, so its nearest row is only the nearest returned (G208). */
   incidentsTruncated: boolean;
+  /** The outline page was cut, so its nearest row is only the nearest returned (G208). */
+  outlinesTruncated: boolean;
   /** Either layer's page was cut. */
   truncated: boolean;
 }
@@ -245,18 +247,26 @@ function formatGapLines(answer: NIFCAnswer): string[] {
   ];
 }
 
-/** "N additional" below a capped list, or nothing when the list is whole. */
+/**
+ * "N additional" below a capped list, or nothing when the list is whole. `ofReturned`: the page
+ * was cut, so the rows shown are the nearest returned, not the nearest (G208). `hasUnlocated`:
+ * some row has no distance, and those sort last, so a hidden row may be nearer than any shown:
+ * the note then says how many of the returned rows are shown and claims no order.
+ */
 function formatRemainderNote(
   total: number,
   shown: number,
   detail: NIFCAnswer['detail'],
-  ofReturned = false
+  ofReturned: boolean,
+  hasUnlocated: boolean
 ): string {
   if (total <= shown) return '';
   const remaining = total - shown;
-  const nearest = `${shown}${ofReturned ? ' returned' : ''}`;
+  const showing = hasUnlocated
+    ? `${shown} of ${total} returned`
+    : `nearest ${shown}${ofReturned ? ' returned' : ''}`;
   const hint = detail === 'full' ? '' : ` only — use detail="full" for more`;
-  return `\n*Note: ${remaining} additional fire${remaining > 1 ? 's' : ''} found within radius (showing nearest ${nearest}${hint})*\n`;
+  return `\n*Note: ${remaining} additional fire${remaining > 1 ? 's' : ''} found within radius (showing ${showing}${hint})*\n`;
 }
 
 /** One line for a reported fire of 10 acres or more. The size is the figure it was banded on. */
@@ -314,7 +324,9 @@ function formatReportedSection(answer: NIFCAnswer): string {
   if (named.length > 0) {
     const shown = named.slice(0, maxFiresToShow(answer.detail));
     output += `\n${shown.map(f => formatNamedReport(f, answer.timezone)).join('')}`;
-    output += formatRemainderNote(named.length, shown.length, answer.detail, answer.incidentsTruncated);
+    output += formatRemainderNote(
+      named.length, shown.length, answer.detail, answer.incidentsTruncated, named.some(f => f.distance === null)
+    );
   }
   if (small.length > 0) {
     output += `\n${formatSmallReportCount(answer)}`;
@@ -427,7 +439,9 @@ function formatOutlinedAnswer(answer: NIFCAnswer): string {
   for (const { fire } of shown) {
     output += formatFireDetails(fire, answer.timezone);
   }
-  output += formatRemainderNote(outlined.length, shown.length, answer.detail);
+  output += formatRemainderNote(
+    outlined.length, shown.length, answer.detail, answer.outlinesTruncated, outlined.some(f => f.distance === null)
+  );
 
   if (reportCount > 0) {
     output += `\n${formatReportedSection(answer)}`;
@@ -522,10 +536,13 @@ function formatSafetyAssessment(answer: NIFCAnswer): string {
   const { radius, reports: { named, small } } = answer;
   const partial = answer.incidentsFailed || answer.truncated;
   // Something in range that this section does not assess: a planned burn, an unknown type, or a
-  // small report. With reports or a partial read, "all fires" and "nearest fire" would then claim
-  // too much. A complete answer with outlines only keeps its long-standing sentences.
+  // small report. With reports, a partial read or an incident complex, "all fires" and "nearest
+  // fire" would then claim too much. A complete answer whose outlines are plain wildfires, burns
+  // and unknown types only keeps its long-standing sentences; a complex had no assessment before,
+  // so it takes the scoped ones (codex-B2).
   const unassessedInRange = small.length > 0 || answer.outlined.some(f => f.fire.type !== 'Wildfire');
-  const scoped = unassessedInRange && (partial || named.length + small.length > 0);
+  const complexAssessed = answer.outlined.some(f => f.fire.isComplex === true);
+  const scoped = unassessedInRange && (partial || named.length + small.length > 0 || complexAssessed);
 
   // Only a located fire can select a tier: a tier is a claim about a
   // distance, and an unlocated fire has none (GOTCHAS G68).
@@ -892,6 +909,7 @@ async function formatNIFCWildfire(
         : { named: [], small: [] },
       incidentsFailed: !incidents.ok,
       incidentsTruncated: incidents.ok && Boolean(incidents.response.exceededTransferLimit),
+      outlinesTruncated: Boolean(response.exceededTransferLimit),
       truncated: Boolean(response.exceededTransferLimit)
         || (incidents.ok && Boolean(incidents.response.exceededTransferLimit))
     };

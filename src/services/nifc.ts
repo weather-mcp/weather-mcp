@@ -20,14 +20,36 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 /**
  * Is a FeatureServer 200 body a feature list? A plain object, no ArcGIS
- * `error` key, and `features` an array of plain objects (the handler reads
- * `feature.attributes` on each one). `{ features: [] }` is the honest empty.
+ * `error` key, `features` an array of plain objects (the handler reads
+ * `feature.attributes` on each one), and `exceededTransferLimit` absent or a
+ * boolean: the handler reads it as the page-cut signal, so a `null`, `0`, `""`
+ * or object there is a shape it does not recognise, not a complete page.
+ * `{ features: [] }` is the honest empty.
  */
 function isFeatureListEnvelope(body: unknown): body is NIFCQueryResponse & NIFCIncidentResponse {
   return isPlainObject(body)
     && body.error === undefined
     && Array.isArray(body.features)
-    && body.features.every(isPlainObject);
+    && body.features.every(isPlainObject)
+    && (body.exceededTransferLimit === undefined || typeof body.exceededTransferLimit === 'boolean');
+}
+
+/** Digits the incident box is rounded to, outward, for both its cache key and its request. */
+const INCIDENT_BOX_SCALE = 1e4;
+
+/** The largest 4 dp value not above `value`: a west or south edge, moved outward. */
+function floorToBoxStep(value: number): number {
+  const steps = Math.floor(value * INCIDENT_BOX_SCALE);
+  const rounded = steps / INCIDENT_BOX_SCALE;
+  // `value * 1e4` can round up to a whole number; step back so the edge never moves inward.
+  return rounded > value ? (steps - 1) / INCIDENT_BOX_SCALE : rounded;
+}
+
+/** The smallest 4 dp value not below `value`: an east or north edge, moved outward. */
+function ceilToBoxStep(value: number): number {
+  const steps = Math.ceil(value * INCIDENT_BOX_SCALE);
+  const rounded = steps / INCIDENT_BOX_SCALE;
+  return rounded < value ? (steps + 1) / INCIDENT_BOX_SCALE : rounded;
 }
 
 /**
@@ -231,9 +253,16 @@ export class NIFCService {
       throw new Error('Invalid bounding box: south latitude must be less than north latitude');
     }
 
-    const bboxKey = `${west.toFixed(4)},${south.toFixed(4)},${east.toFixed(4)},${north.toFixed(4)}`;
+    // Rounded outward once, and the same edges are both the key and the request. A key rounded
+    // to the nearest step could stand for a smaller box than the next caller's: a hit would then
+    // miss a point between the two (codex-B1). The handler filters by radius afterwards, so the
+    // slightly larger box is safe. The box stays within range: ±180 and ±90 are whole steps.
+    const boxWest = floorToBoxStep(west);
+    const boxSouth = floorToBoxStep(south);
+    const boxEast = ceilToBoxStep(east);
+    const boxNorth = ceilToBoxStep(north);
     if (CacheConfig.enabled) {
-      const cacheKey = Cache.generateKey('nifc-incident-locations', bboxKey);
+      const cacheKey = Cache.generateKey('nifc-incident-locations', `${boxWest},${boxSouth},${boxEast},${boxNorth}`);
       const cached = this.cache.get(cacheKey);
       if (cached) {
         const sw = redactCoordinatesForLogging(south, west);
@@ -245,14 +274,14 @@ export class NIFCService {
         return cached as NIFCIncidentResponse;
       }
 
-      const result = await this.queryIncidentServer(west, south, east, north);
+      const result = await this.queryIncidentServer(boxWest, boxSouth, boxEast, boxNorth);
 
       // Cached for CacheConfig.ttl.firePerimeters (the same WFIGS refresh cadence)
       this.cache.set(cacheKey, result, CacheConfig.ttl.firePerimeters);
       return result;
     }
 
-    return this.queryIncidentServer(west, south, east, north);
+    return this.queryIncidentServer(boxWest, boxSouth, boxEast, boxNorth);
   }
 
   private async queryIncidentServer(

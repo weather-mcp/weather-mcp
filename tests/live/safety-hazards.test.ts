@@ -295,14 +295,20 @@ describe('Wildfire Information (v1.6.0)', () => {
       if (headline === undefined) {
         // A fire list: outlined fires, or wildfires of 10 acres or more without an outline.
         expect(text).toMatch(/🔥 \*\*Found \d+ /);
-        const hasSafetyInfo =
-          text.includes('Safety Assessment') ||
-          text.includes('EXTREME DANGER') ||
-          text.includes('HIGH ALERT') ||
-          text.includes('CAUTION') ||
-          text.includes('AWARENESS');
-
-        expect(hasSafetyInfo).toBe(true);
+        // The assessment covers wildfires only: an outlined one (the count line under the
+        // headline) or a named report. A list of planned burns or unknown types, with small
+        // reports at most, has none, by design (codex-F3).
+        const reportedSection = text.split('## Fires reported without a mapped outline\n')[1] ?? '';
+        const assessable =
+          /^ {3}- \d+ wildfires?$/m.test(text) ||
+          /🔥 \*\*Found \d+ wildfires? of 10 acres or more /.test(text) ||
+          /^- \*\*/m.test(reportedSection);
+        if (assessable) {
+          expect(text).toContain('\n## Safety Assessment\n');
+        } else {
+          expect(text).not.toContain('## Safety Assessment');
+          expect(text).not.toContain('✅');
+        }
       } else if (!headline.startsWith('✅')) {
         // Every answer that is not the all-clear says so.
         expect(text).not.toContain('currently clear');
