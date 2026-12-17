@@ -4,9 +4,8 @@
  * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand, INMET / Brazil, SMN / Argentina, TMD / Thailand, Solomon Islands
  * Meteorological Service, TCI Emergency Alerts / Turks and Caicos Islands, Botswana Department of
  * Meteorological Services, National Meteorological Service of Belize, Météo Madagascar and
- * NiMet / Nigeria, IMN / Costa Rica, INAMHI / Ecuador, Panama, DMH-DINAC / Paraguay, the Qatar Civil
- * Aviation Authority, the Bahrain Meteorological Directorate, TMA / Tanzania and the Libyan National
- * Meteorological Center — see
+ * NiMet / Nigeria, IMN / Costa Rica, INAMHI / Ecuador, IMHPA / Panama, DMH-DINAC / Paraguay and the
+ * Libyan National Meteorological Center — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
@@ -83,10 +82,10 @@ import type { NationalCapResult } from '../../src/types/cap.js';
 import { capDocumentSmokeVerdict } from '../helpers/liveCapDocumentOutcome.js';
 import { skipUnverified } from '../helpers/liveSkip.js';
 
-/** The twenty-four national CAP feeds this file smoke-tests. */
+/** The twenty-one national CAP feeds this file smoke-tests. */
 const FEED_CODES = [
   'in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br', 'ar', 'th', 'sb', 'tc', 'bw', 'bz', 'mg', 'ng',
-  'cr', 'ec', 'pa', 'py', 'qa', 'bh', 'tz', 'ly'
+  'cr', 'ec', 'pa', 'py', 'ly'
 ] as const;
 
 /**
@@ -95,17 +94,14 @@ const FEED_CODES = [
  * from the parsed documents (see `SHARED_BUCKET_LANGUAGE`).
  */
 const SHARED_BUCKET_CODES: ReadonlySet<string> = new Set([
-  'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'qa', 'bh', 'tz', 'ly'
+  'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'
 ]);
 
 /** The language prefix each shared-bucket feed's documents carry. */
 const SHARED_BUCKET_LANGUAGE: Readonly<Record<string, string>> = {
   sb: 'en', tc: 'en', bw: 'en', bz: 'en', mg: 'en', ng: 'en',
-  cr: 'es', ec: 'es', pa: 'es', py: 'es', qa: 'en', bh: 'en', tz: 'en', ly: 'ar'
+  cr: 'es', ec: 'es', pa: 'es', py: 'es', ly: 'ar'
 };
-
-/** The shared-bucket feeds that leave `senderName` out (it names a person or a user account). */
-const OMITS_SENDER_NAME: ReadonlySet<string> = new Set(['tc', 'bh']);
 
 /**
  * BMKG's document/polygon path (`getWarnings('id')`) is only exercised when
@@ -136,7 +132,7 @@ const MX_SMOKE_MAX_ENTRIES = 40;
  */
 const CAP_SMOKE_MAX_ENTRIES = {
   co: 20, sa: 60, nz: 20, br: 60, ar: 40, th: 20, sb: 40, tc: 20, bw: 20, bz: 40, mg: 40, ng: 30,
-  cr: 20, ec: 60, pa: 40, py: 40, qa: 20, bh: 30, tz: 20, ly: 40
+  cr: 20, ec: 60, pa: 40, py: 40, ly: 40
 } as const;
 // br is windowed (7 days): its gate counts windowed entries. About 60 documents at fan-out 6,
 // about 10 s by the probe's 7.0 s for 45.
@@ -144,7 +140,7 @@ const CAP_SMOKE_MAX_ENTRIES = {
 // th has no `indexMaxAgeDays` either: 2 entries on 2026-12-11, 7 on 2026-12-02.
 // sb and tc: 5 and 3 entries on 2026-12-12; their indexes keep about 10 days.
 // bw, bz, mg and ng: 5, 13, 10 and 6 entries on 2026-12-16.
-// cr, ec, pa, py, qa, bh, tz and ly: 4, 16, 8, 7, 3, 6, 1 and 10 items on 2026-12-16.
+// cr, ec, pa, py and ly: 4, 16, 8, 7 and 10 items on 2026-12-16.
 
 /**
  * The host of a published link, for a log line only. Total: a link the publisher wrote that does not
@@ -551,8 +547,8 @@ describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-o
   });
 });
 
-describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Libya freshness and document path (fan-out guarded, tolerant of network flake)', () => {
-  for (const cc of ['co', 'sa', 'nz', 'br', 'ar', 'th', 'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'qa', 'bh', 'tz', 'ly'] as const) {
+describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay and Libya freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+  for (const cc of ['co', 'sa', 'nz', 'br', 'ar', 'th', 'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'] as const) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
     it(`${cc}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async (ctx) => {
       const service = new NationalCapService();
@@ -701,9 +697,9 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
             expect(warning.polygons.length).toBe(0);
             expect(warning.polygonUnavailable).toBeUndefined();
           }
-          if (OMITS_SENDER_NAME.has(cc)) {
+          if (cc === 'tc') {
             // The comparison is a boolean so a failure never prints the person's name.
-            expect(warning.senderName === undefined, `${cc} must omit senderName`).toBe(true);
+            expect(warning.senderName === undefined, 'tc must omit senderName').toBe(true);
           }
 
           for (const ring of warning.polygons) {

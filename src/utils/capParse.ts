@@ -5,8 +5,7 @@
  * the Solomon Islands Meteorological Service, TCI Emergency Alerts (Turks and Caicos Islands), the
  * Botswana Department of Meteorological Services, the National Meteorological Service of Belize,
  * Météo Madagascar, NiMet (Nigeria), IMN (Costa Rica), INAMHI (Ecuador), IMHPA (Panama),
- * DMH-DINAC (Paraguay), the Qatar Civil Aviation Authority, the Bahrain Meteorological Directorate,
- * the Tanzania Meteorological Authority and the Libyan National Meteorological Center.
+ * DMH-DINAC (Paraguay) and the Libyan National Meteorological Center.
  *
  * Zero I/O, zero logging: XML strings in, typed records (or a thrown, fixed,
  * sanitized message) out. The service layer owns fetching, caching, and

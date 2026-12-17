@@ -1,8 +1,8 @@
 /**
- * Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Libya in the texts that state alert
+ * Costa Rica, Ecuador, Panama, Paraguay and Libya in the texts that state alert
  * coverage, plus saved-location routing and the containment of their upstream text.
  *
- * All eight are matched at country level. A coverage text that put one in the polygon-matched group would
+ * All five are matched at country level. A coverage text that put one in the polygon-matched group would
  * claim a precision that the answer does not have, so each country is looked for inside its own group.
  *
  * Drives the real `handleGetAlerts` with plain fakes (no HTTP). The feed read, the parser and the answer
@@ -34,7 +34,7 @@ import { nominatimAnswering } from '../helpers/nominatimFakes.js';
 const PRETORIA = { latitude: -25.7479, longitude: 28.2293 };
 
 interface Country {
-  code: 'cr' | 'ec' | 'pa' | 'py' | 'qa' | 'bh' | 'tz' | 'ly';
+  code: 'cr' | 'ec' | 'pa' | 'py' | 'ly';
   name: string;
   /** The alias, with the uppercase country code that the geocoder records. */
   alias: string;
@@ -65,24 +65,6 @@ const COUNTRIES: Country[] = [
     name: 'Paraguay',
     alias: 'asuncion',
     saved: { name: 'Asunción, Paraguay', latitude: -25.2637, longitude: -57.5759, country_code: 'PY' }
-  },
-  {
-    code: 'qa',
-    name: 'Qatar',
-    alias: 'doha',
-    saved: { name: 'Doha, Qatar', latitude: 25.2854, longitude: 51.531, country_code: 'QA' }
-  },
-  {
-    code: 'bh',
-    name: 'Bahrain',
-    alias: 'manama',
-    saved: { name: 'Manama, Bahrain', latitude: 26.2285, longitude: 50.586, country_code: 'BH' }
-  },
-  {
-    code: 'tz',
-    name: 'Tanzania',
-    alias: 'dar',
-    saved: { name: 'Dar es Salaam, Tanzania', latitude: -6.7924, longitude: 39.2083, country_code: 'TZ' }
   },
   {
     code: 'ly',
@@ -146,7 +128,7 @@ function makeFakes(warnings: NationalCapWarning[], googleKey: boolean): Fakes {
   };
 }
 
-/** A store that holds the eight saved places. */
+/** A store that holds the five saved places. */
 const store = {
   get: vi.fn((alias: string) => {
     const country = COUNTRIES.find(entry => entry.alias === alias);
@@ -191,12 +173,10 @@ describe('the not-covered sentence', () => {
     // The group's own bounds, so a name in the polygon group before it cannot satisfy the rows below.
     const group = /matched by alert polygon, and ([^;]*), matched at country level; and Japan \(JMA\)/.exec(text)?.[1];
     expect(group).toContain(
-      'Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Qatar (Civil Aviation Authority), Bahrain (Meteorological Directorate), Tanzania (Tanzania Meteorological Authority), Libya (National Meteorological Center) and India (NDMA SACHET)'
+      'Nigeria (NiMet), Costa Rica (IMN), Ecuador (INAMHI), Panama (IMHPA), Paraguay (DMH-DINAC), Libya (National Meteorological Center) and India (NDMA SACHET)'
     );
-    // One publisher's name holds its country's name, so it is removed before the count.
-    const withoutPublisher = text.replace(' (Tanzania Meteorological Authority)', '');
     for (const { name } of COUNTRIES) {
-      expect(count(withoutPublisher, name), name).toBe(1);
+      expect(count(text, name), name).toBe(1);
     }
   });
 });
@@ -211,7 +191,7 @@ describe('the get_alerts description', () => {
       description
     )?.[1];
     expect(group).toBe(
-      'Bahrain, Belize, Botswana, Costa Rica, Ecuador, Libya, Madagascar, Nigeria, Panama, Paraguay, Qatar, Tanzania, the Solomon Islands and the Turks and Caicos Islands'
+      'Belize, Botswana, Costa Rica, Ecuador, Libya, Madagascar, Nigeria, Panama, Paraguay, the Solomon Islands and the Turks and Caicos Islands'
     );
     for (const { name } of COUNTRIES) {
       expect(count(description, name), name).toBe(1);

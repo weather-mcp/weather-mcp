@@ -161,7 +161,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `qa`, `bh`, `tz` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `qa`, `bh`, `tz` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual or a user account there) is set on `tc` and `bh` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `qa`, `bh`, `tz` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `qa`, `bh`, `tz` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `ng` and `tz` only. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `ng` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -511,12 +511,12 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     indexUrl: 'https://cap-sources.s3.amazonaws.com/cr-imn-es/rss.xml',
     indexKind: 'rss',
     // As for `bw`: 53 of the 110 warnings for the whole country leave a named city more than 5 km outside the
-    // drawn area (history of 2025 and 2026, read 2026-12-16, for this row and the seven below).
+    // drawn area (history of 2025 and 2026, read 2026-12-16, for this row and the four below).
     polygonSource: 'none',
     preferLanguage: 'es',
     publisher: 'IMN',
     attribution: 'IMN (Instituto Meteorológico Nacional, Costa Rica), via its public CAP feed (public domain)',
-    // As for `bw`, here and in the seven rows below: the WMO register lists this exact index URL, and the
+    // As for `bw`, here and in the four rows below: the WMO register lists this exact index URL, and the
     // path prefix is the publisher check. It also keeps out the same publisher's other-language folder.
     allowedHosts: ['cap-sources.s3.amazonaws.com'],
     allowedPathPrefixes: ['/cr-imn-es/'],
@@ -584,68 +584,6 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     checkQuietLinkPath: true,
     // The area text can be only the name of a map, and the description gives the amounts.
     descriptionAtStandard: true
-  },
-  qa: {
-    name: 'Qatar',
-    indexUrl: 'https://cap-sources.s3.amazonaws.com/qa-caa-en/rss.xml',
-    indexKind: 'rss',
-    // As for `cr`: 27 of 83.
-    polygonSource: 'none',
-    preferLanguage: 'en',
-    publisher: 'Qatar Civil Aviation Authority',
-    attribution: 'Qatar Civil Aviation Authority, via its public CAP feed (public domain)',
-    allowedHosts: ['cap-sources.s3.amazonaws.com'],
-    allowedPathPrefixes: ['/qa-caa-en/'],
-    // Public domain. Every Arabic warning has an English partner, so the English feed is complete. Largest
-    // document 4,596 B, longest ring 43 points and no stated request rate, so no window, bound or rate is set.
-    strictIndexShape: true,
-    checkQuietLinkPath: true,
-    // The area text is often only "Qatar", and the description says more.
-    descriptionAtStandard: true
-  },
-  bh: {
-    name: 'Bahrain',
-    indexUrl: 'https://cap-sources.s3.amazonaws.com/bh-meteo-en/rss.xml',
-    indexKind: 'rss',
-    // As for `cr`: 3 of 191. That is few, but one place left out is a false all-clear.
-    polygonSource: 'none',
-    preferLanguage: 'en',
-    publisher: 'Bahrain Meteorological Directorate',
-    attribution: 'Bahrain Meteorological Directorate, via its public CAP feed (public domain)',
-    allowedHosts: ['cap-sources.s3.amazonaws.com'],
-    allowedPathPrefixes: ['/bh-meteo-en/'],
-    // Public domain. 190 of 191 Arabic warnings have an English partner, and an English one was in force when
-    // the other was sent. Largest document 4,748 B, longest ring 35 points and no stated request rate, so no
-    // window, bound or rate is set.
-    strictIndexShape: true,
-    checkQuietLinkPath: true,
-    // The area text is the whole country, and the description says more.
-    descriptionAtStandard: true,
-    // This publisher's `senderName` is a user account in address form and not the service, and the render
-    // prints the field. The attribution line names the service.
-    omitSenderName: true
-  },
-  tz: {
-    name: 'Tanzania',
-    indexUrl: 'https://cap-sources.s3.amazonaws.com/tz-tma-en/rss.xml',
-    indexKind: 'rss',
-    // The drawn areas were not measured, so they are not trusted.
-    polygonSource: 'none',
-    preferLanguage: 'en',
-    publisher: 'Tanzania Meteorological Authority',
-    attribution: 'Tanzania Meteorological Authority, via its public CAP feed (public domain)',
-    allowedHosts: ['cap-sources.s3.amazonaws.com'],
-    allowedPathPrefixes: ['/tz-tma-en/'],
-    // Public domain. The English feed is the fuller one: it has the newest warning, which the Swahili feed
-    // lacks, while 6 of 268 Swahili warnings have no English partner. Largest document 5,150 B, longest ring
-    // 38 points and no stated request rate, so no window, bound or rate is set.
-    strictIndexShape: true,
-    checkQuietLinkPath: true,
-    // The area text can leave out regions that the description names.
-    descriptionAtStandard: true,
-    // 1 of the 301 documents is a new warning sent with the dates of an earlier one, so it expired before it
-    // was sent.
-    discloseImpossibleExpiry: true
   },
   ly: {
     name: 'Libya',

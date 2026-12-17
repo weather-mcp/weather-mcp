@@ -1,17 +1,15 @@
 /**
- * The Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Libya national CAP feeds, the
- * shipped map entries, driven through the real NationalCapService behind the axios seam, then through
- * get_alerts and get_weather_summary. `reverseCountry` is stubbed to the codes that Nominatim was measured
- * to return, and the Google fake is built with a key: none of the eight may ever reach it, which every row
- * checks.
+ * The Costa Rica, Ecuador, Panama, Paraguay and Libya national CAP feeds, the shipped map entries, driven
+ * through the real NationalCapService behind the axios seam, then through get_alerts and
+ * get_weather_summary. `reverseCountry` is stubbed to the codes that Nominatim was measured to return, and
+ * the Google fake is built with a key: none of the five may ever reach it, which every row checks.
  *
  * The fixtures are trimmed by hand from live bodies. The language, the offsets, the area texts and the drawn
  * areas (every vertex) are the live ones. The long texts are shortened, and the signature block is left out.
- * `sender`, `contact`, the index `<author>` and Bahrain's `senderName` are placeholders. The index
- * `<description>` is the headline here, so that the words in `place` occur nowhere else in the fixture.
+ * `sender`, `contact` and the index `<author>` are placeholders. The index `<description>` is the headline
+ * here, so that the words in `place` occur nowhere else in the fixture.
  *
- * Each clock sits inside the validity of that feed's active warning (G67), and Tanzania's early-expiry
- * message has its own clock.
+ * Each clock sits inside the validity of that feed's active warning (G67).
  */
 
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
@@ -40,7 +38,7 @@ vi.mock('axios', () => ({
   }
 }));
 
-import { NationalCapService, NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
+import { NationalCapService, NATIONAL_CAP_FEEDS, isNationalCapCountry } from '../../src/services/nationalCap.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { flattenCapAlert, parseCapDocument } from '../../src/utils/capParse.js';
@@ -72,7 +70,6 @@ interface Doc {
   id: string;
   sent: string;
   expires: string;
-  onset?: string;
   status?: string;
   msgType?: string;
   references?: string;
@@ -319,157 +316,6 @@ const PY: Feed = {
   outside: { latitude: -22.35, longitude: -60.03 }
 };
 
-const QA: Feed = {
-  code: 'qa',
-  now: new Date('2026-12-14T23:00:00Z'),
-  folder: 'qa-caa-en',
-  otherLanguageFolder: 'qa-caa-ar',
-  channelTitle: 'Latest alerts from Civil Aviation Authority',
-  senderName: 'QMD',
-  country: 'Qatar',
-  publisher: 'Qatar Civil Aviation Authority',
-  attribution: 'Qatar Civil Aviation Authority, via its public CAP feed (public domain)',
-  language: 'en',
-  event: 'fog',
-  headline: 'Dense Fog Warning',
-  urgency: 'Expected',
-  severity: 'Severe',
-  certainty: 'Possible',
-  responseType: 'Monitor',
-  eventCode: 'OET-082',
-  onset: '2026-12-15T00:50:06+03:00',
-  description:
-    'Dense fog is expected over some areas of the country, causing a significant reduction in horizontal ' +
-    'visibility',
-  place: 'horizontal visibility',
-  instruction: 'It is advised to exercise caution and follow the latest weather updates from official sources',
-  web: 'https://www.caa.gov.qa/ar-qa/Pages/Metrogical.aspx',
-  areaDesc: 'Qatar',
-  areaShown: 'Qatar',
-  ring:
-    '24.70736,50.83194 24.48537,50.92959 24.41592,51.32022 24.80435,51.51553 25.11699,51.66507 ' +
-    '25.45639,51.67727 25.83055,51.69864 26.18710,51.45450 26.30479,51.12185 25.94586,50.96316 ' +
-    '25.59133,50.80752 25.13081,50.78006 24.70736,50.83194',
-  active: {
-    id: 'urn:oid:2.49.0.1.634.0.2026.12.14.20.50.50',
-    sent: '2026-12-15T00:50:50+04:00',
-    expires: '2026-12-15T06:50:06+03:00'
-  },
-  earlier: { id: 'urn:oid:2.49.0.1.634.0.2026.12.14.20.40.50', sent: '2026-12-15T00:40:50+04:00' },
-  expired: '2026-12-15T01:00:00+03:00',
-  // Doha, the capital.
-  inside: { latitude: 25.2854, longitude: 51.531 },
-  // Dukhan, on the west coast. The area text is the whole country, and the drawing leaves it out.
-  outside: { latitude: 25.43, longitude: 50.78 }
-};
-
-const BH: Feed = {
-  code: 'bh',
-  now: new Date('2026-12-09T08:00:00Z'),
-  folder: 'bh-meteo-en',
-  otherLanguageFolder: 'bh-meteo-ar',
-  channelTitle: 'Latest alerts from Meteorological Directorate',
-  // The live field is a user account in address form.
-  senderName: SENDER,
-  country: 'Bahrain',
-  publisher: 'Bahrain Meteorological Directorate',
-  attribution: 'Bahrain Meteorological Directorate, via its public CAP feed (public domain)',
-  language: 'en',
-  event: 'Strong winds and high seas',
-  headline: 'Strong winds and high seas',
-  urgency: 'Expected',
-  severity: 'Moderate',
-  certainty: 'Likely',
-  responseType: 'Prepare',
-  eventCode: 'OET-218',
-  onset: '2026-12-09T00:00:00+03:00',
-  description: 'Strong NW\'ly winds reaching 27kt at times and seas rising up to 7ft offshore.',
-  place: '7ft offshore',
-  instruction:
-    'The Meteorological Directorate of the Ministry of Transportation and Telecommunications advises the ' +
-    'public to be cautious and follow up on updates of weather forecasts through official channels.',
-  web: 'http://www.bahrainweather.gov.bh/',
-  areaDesc: 'The Kingdom of Bahrain and Nearby Areas',
-  areaShown: 'The Kingdom of Bahrain and Nearby Areas',
-  ring:
-    '26.68182,50.59753 26.62782,50.43823 26.32296,50.30640 26.08145,50.28442 26.00249,50.30090 ' +
-    '25.97286,50.30090 25.79495,50.34485 25.71579,50.39429 25.66133,50.49866 25.57218,50.57007 ' +
-    '25.58704,50.71838 25.70589,50.83374 26.13571,50.89417 26.37711,50.98755 26.62782,51.04248 ' +
-    '26.72599,50.98206 26.70145,50.75134 26.68182,50.59753',
-  active: {
-    id: 'urn:oid:2.49.0.1.48.0.2026.12.8.15.42.53',
-    sent: '2026-12-08T18:42:53+03:00',
-    expires: '2026-12-12T22:00:00+03:00'
-  },
-  earlier: { id: 'urn:oid:2.49.0.1.48.0.2026.12.8.15.32.53', sent: '2026-12-08T18:32:53+03:00' },
-  expired: '2026-12-09T10:00:00+03:00',
-  // Manama, the capital.
-  inside: { latitude: 26.2285, longitude: 50.586 },
-  // The south of the Hawar Islands. The area text is the whole country, and the drawing leaves it out.
-  outside: { latitude: 25.61, longitude: 50.76 }
-};
-
-const TZ: Feed = {
-  code: 'tz',
-  now: new Date('2026-12-12T20:00:00Z'),
-  folder: 'tz-tma-en',
-  otherLanguageFolder: 'tz-tma-sw',
-  channelTitle: 'Latest alerts from  Tanzania Meteorological Authority',
-  senderName: 'Tanzania Meteorological Authority',
-  country: 'Tanzania',
-  publisher: 'Tanzania Meteorological Authority',
-  attribution: 'Tanzania Meteorological Authority, via its public CAP feed (public domain)',
-  language: 'en',
-  event: 'HEAVY RAIN',
-  headline: 'ADVISORY: HEAVY RAIN',
-  urgency: 'Expected',
-  severity: 'Moderate',
-  certainty: 'Likely',
-  responseType: 'Monitor',
-  eventCode: '',
-  onset: '2026-12-12T21:00:00+03:00',
-  description:
-    'ADVISORY  of heavy rain is issued over few areas of Singida, Mbeya, Iringa, Mwanza, Geita, Simiyu, ' +
-    'Njombe, Songwe, Rukwa, Katavi, Tabora, Kigoma and Shinyanga regions.\n' +
-    '\n' +
-    'Likelihood: MEDIUM\n' +
-    'Impact: MEDIUM\n' +
-    ' \n' +
-    'Impact expected: \n' +
-    'Localized floods over few areas.  \n' +
-    '\n' +
-    'activities.\n' +
-    '\n' +
-    'Be prepared.',
-  place: 'Simiyu',
-  instruction: 'The Residents of high risk areas are advised TO TAKE preventive measures.',
-  web: 'https://www.meteo.go.tz',
-  areaDesc:
-    'areas of Mbeya, Iringa,Singida, Mwanza, Geita, \n' +
-    'Njombe, Songwe, Rukwa, Katavi, Tabora, Kigoma and Shinyanga regions.',
-  areaShown:
-    'areas of Mbeya, Iringa,Singida, Mwanza, Geita, Njombe, Songwe, Rukwa, Katavi, Tabora, Kigoma and ' +
-    'Shinyanga regions.',
-  ring:
-    '-2.2406,33.7061 -2.2406,30.7617 -2.1089,31.2891 -2.1089,31.8604 -2.1089,32.3438 -2.1967,32.9590 ' +
-    '-4.4779,29.4434 -5.1785,29.9268 -5.7034,29.7949 -6.4463,30.1465 -7.0573,30.4980 -7.7981,30.8496 ' +
-    '-8.3202,31.3770 -8.7548,31.8604 -9.1021,32.3877 -9.1889,33.0029 -9.1889,33.5303 -9.4057,34.0137 ' +
-    '-10.1419,34.4531 -10.0121,35.1563 -9.4924,35.3760 -8.6245,35.0244 -8.3637,34.8486 ' +
-    '-7.9287,34.8047 -7.2317,34.3213 -6.7083,35.0244 -6.2279,35.2002 -5.5285,35.3320 -5.0472,35.2002 ' +
-    '-4.3902,34.6729 -2.1967,34.8486 -2.1967,34.2773 -2.2406,33.7061',
-  active: {
-    id: 'urn:oid:2.49.0.1.834.0.2026.12.12.5.55.16',
-    sent: '2026-12-12T08:55:16+03:00',
-    expires: '2026-12-13T20:59:00+03:00'
-  },
-  earlier: { id: 'urn:oid:2.49.0.1.834.0.2026.12.12.5.45.16', sent: '2026-12-12T08:45:16+03:00' },
-  expired: '2026-12-12T22:00:00+03:00',
-  // Mwanza.
-  inside: { latitude: -2.5164, longitude: 32.9175 },
-  // Kigoma, which the warning names. The drawing leaves it out.
-  outside: { latitude: -4.877, longitude: 29.627 }
-};
-
 const LY: Feed = {
   code: 'ly',
   now: new Date('2026-12-11T08:00:00Z'),
@@ -521,22 +367,8 @@ const FEEDS: Array<[string, Feed]> = [
   ['ec', EC],
   ['pa', PA],
   ['py', PY],
-  ['qa', QA],
-  ['bh', BH],
-  ['tz', TZ],
   ['ly', LY]
 ];
-
-/** The live Tanzanian message of 2026-04-01: a new warning, sent with the dates of the week before. */
-const EARLY_EXPIRY: Doc = {
-  id: 'urn:oid:2.49.0.1.834.0.2026.4.1.12.38.16',
-  sent: '2026-04-01T15:38:16+03:00',
-  onset: '2026-03-25T21:00:00+03:00',
-  expires: '2026-03-26T20:59:00+03:00'
-};
-/** 52 minutes, and 24 h 1 min, after that message was sent. */
-const EARLY_INSIDE_LIMIT = new Date('2026-04-01T13:30:00Z');
-const EARLY_AFTER_LIMIT = new Date('2026-04-02T12:39:30Z');
 
 /** A sibling publisher in the same bucket. */
 const OTHER_FOLDER = 'sb-met-en';
@@ -560,7 +392,7 @@ function docXml(feed: Feed, d: Doc): string {
     `    <cap:event>${feed.event}</cap:event>\n    <cap:responseType>${feed.responseType}</cap:responseType>\n` +
     `    <cap:urgency>${feed.urgency}</cap:urgency>\n    <cap:severity>${feed.severity}</cap:severity>\n` +
     `    <cap:certainty>${feed.certainty}</cap:certainty>\n${eventCode}` +
-    `    <cap:onset>${d.onset ?? feed.onset}</cap:onset>\n    <cap:expires>${d.expires}</cap:expires>\n` +
+    `    <cap:onset>${feed.onset}</cap:onset>\n    <cap:expires>${d.expires}</cap:expires>\n` +
     `    <cap:senderName>${feed.senderName}</cap:senderName>\n` +
     `    <cap:headline>${d.headline ?? feed.headline}</cap:headline>\n` +
     `    <cap:description>${feed.description}</cap:description>\n` +
@@ -689,6 +521,9 @@ const count = (text: string, needle: string): number => text.split(needle).lengt
 /** The description as an answer prints it: verbatim, inside its own fence. */
 const fencedDescription = (feed: Feed): string => `\n**Description:**\n\`\`\`\n${feed.description}\n\`\`\`\n`;
 
+/** The instruction as an answer prints it: verbatim, inside its own fence. */
+const fencedInstruction = (feed: Feed): string => `\n**Instructions:**\n\`\`\`\n${feed.instruction}\n\`\`\`\n`;
+
 const CLOSING_LINE =
   '*Showing standard detail. Use detail="full" to list up to 25 warnings and to add any web link.*';
 
@@ -727,7 +562,7 @@ async function expectFailure(call: Caller, feed: Feed, sentence: string): Promis
 
 const shapeSentence = (feed: Feed): string => `${feed.publisher} alert feed index has an unexpected shape`;
 
-describe('Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Libya national CAP feeds (the shipped map entries)', () => {
+describe('Costa Rica, Ecuador, Panama, Paraguay and Libya national CAP feeds (the shipped map entries)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     mockGet.mockReset();
@@ -751,9 +586,6 @@ describe('Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Li
       ['ec', 'Ecuador', 'ec-inamhi-es', 'es', 'INAMHI', 'INAMHI (Instituto Nacional de Meteorología e Hidrología, Ecuador), via its public CAP feed (public domain)'],
       ['pa', 'Panama', 'pa-imhpa-es', 'es', 'IMHPA', 'IMHPA (Instituto de Meteorología e Hidrología de Panamá), via its public CAP feed (public domain)'],
       ['py', 'Paraguay', 'py-dmh-es', 'es', 'DMH-DINAC', 'DMH-DINAC (Dirección de Meteorología e Hidrología, Paraguay), via its public CAP feed (public domain)'],
-      ['qa', 'Qatar', 'qa-caa-en', 'en', 'Qatar Civil Aviation Authority', 'Qatar Civil Aviation Authority, via its public CAP feed (public domain)'],
-      ['bh', 'Bahrain', 'bh-meteo-en', 'en', 'Bahrain Meteorological Directorate', 'Bahrain Meteorological Directorate, via its public CAP feed (public domain)'],
-      ['tz', 'Tanzania', 'tz-tma-en', 'en', 'Tanzania Meteorological Authority', 'Tanzania Meteorological Authority, via its public CAP feed (public domain)'],
       ['ly', 'Libya', 'ly-nmc-ar', 'ar', 'Libyan National Meteorological Center', 'Libyan National Meteorological Center, via its public CAP feed (public domain)']
     ])('%s carries these values and sets no other option', (code, name, folder, preferLanguage, publisher, attribution) => {
       expect(NATIONAL_CAP_FEEDS[code]).toStrictEqual({
@@ -768,12 +600,13 @@ describe('Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Li
         allowedPathPrefixes: [`/${folder}/`],
         strictIndexShape: true,
         checkQuietLinkPath: true,
-        descriptionAtStandard: true,
-        // Bahrain alone puts a user account in `senderName`.
-        ...(code === 'bh' ? { omitSenderName: true } : {}),
-        // Tanzania alone has sent a warning that expired before it was sent.
-        ...(code === 'tz' ? { discloseImpossibleExpiry: true } : {})
+        descriptionAtStandard: true
       });
+    });
+
+    // Each has two language feeds and neither is complete: the one read can be empty while the other has a warning in force.
+    it.each(['qa', 'bh', 'tz'])('%s is not a national CAP country', code => {
+      expect(isNationalCapCountry(code)).toBe(false);
     });
 
     it('every feed has its own publisher name', () => {
@@ -795,6 +628,10 @@ describe('Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Li
     });
 
     it('the fixture names the place in the description of the document and nowhere else', () => {
+      const parsed = flattenCapAlert(
+        parseCapDocument(docXml(feed, feed.active)), NATIONAL_CAP_FEEDS[feed.code], feed.code
+      );
+      expect(count(parsed?.description ?? '', feed.place)).toBe(1);
       expect(count(docXml(feed, feed.active), feed.place)).toBe(1);
       expect(count(channel(channelHead(feed), item(feed, feed.active.id, docUrl(feed, 0))), feed.place)).toBe(0);
     });
@@ -808,7 +645,7 @@ describe('Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Li
         expect(outside).toContain(COUNTRY_LEVEL_LINE);
         expect(outside).toContain(`**${feed.event}**`);
         expect(outside).toContain(`**Area:** ${feed.areaShown}\n`);
-        if (feed.code !== 'bh') expect(outside).toContain(`**Sender:** ${feed.senderName}\n`);
+        expect(outside).toContain(`**Sender:** ${feed.senderName}\n`);
         expect(count(outside, feed.attribution)).toBe(1);
         expect(outside).not.toContain('matched to your location');
         expect(outside).not.toContain('could not be loaded');
@@ -916,12 +753,13 @@ describe('Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Li
         expect(text).not.toContain('✅');
       });
 
-      it('prints the description at standard as well as at full, and never at summary', async () => {
+      it('prints the description and the instruction at standard as well as at full, and never at summary', async () => {
         serveDocs(feed, [feed.active]);
 
         const standard = await call(feed, feed.outside, 'standard');
         expect(count(standard, fencedDescription(feed))).toBe(1);
         expect(count(standard, feed.place)).toBe(1);
+        expect(count(standard, fencedInstruction(feed))).toBe(1);
         expect(count(standard, CLOSING_LINE)).toBe(1);
         expect(standard).not.toContain('complete warning descriptions');
         // The closing line promises a web link at full, so none is printed here.
@@ -930,6 +768,7 @@ describe('Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Li
         const full = await call(feed, feed.outside, 'full');
         expect(count(full, fencedDescription(feed))).toBe(1);
         expect(count(full, feed.place)).toBe(1);
+        expect(count(full, fencedInstruction(feed))).toBe(1);
         expect(full).not.toContain('Showing standard detail');
         expect(count(full, '**More info:**')).toBe(feed.web === '' ? 0 : 1);
 
@@ -937,6 +776,7 @@ describe('Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Li
         expect(summary).toContain(countLine(feed));
         expect(summary).not.toContain(feed.place);
         expect(summary).not.toContain('**Description:**');
+        expect(summary).not.toContain('**Instructions:**');
       });
 
       describe.each<Detail>(['summary', 'standard', 'full'])('at detail %s', detail => {
@@ -1007,64 +847,7 @@ describe('Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Li
       expect(LY.description).toContain('القادمين  على');
       expect(count(text, fencedDescription(LY))).toBe(1);
       expect(LY.instruction).toContain('والحذر  والابتعاد');
-      expect(count(text, `\n**Instructions:**\n\`\`\`\n${LY.instruction}\n\`\`\`\n`)).toBe(1);
-    });
-
-    it.each<Detail>(['summary', 'standard', 'full'])('bh: prints no sender line at detail %s', async detail => {
-      vi.setSystemTime(BH.now);
-      serveDocs(BH, [BH.active]);
-      const text = await call(BH, BH.outside, detail);
-
-      expect(text).toContain(detail === 'summary' ? countLine(BH) : `**${BH.event}**`);
-      expect(text).not.toContain('**Sender:**');
-      // The attribution line still names the service.
-      expect(count(text, BH.attribution)).toBe(1);
-    });
-
-    it('control: the same document through qa has a sender line', async () => {
-      const throughQa: Feed = { ...BH, code: 'qa', folder: QA.folder, country: QA.country, publisher: QA.publisher };
-      vi.setSystemTime(throughQa.now);
-      serveDocs(throughQa, [BH.active]);
-      const text = await call(throughQa, throughQa.outside, 'standard');
-
-      expect(text).toContain(`**${BH.event}**`);
-      expect(count(text, `**Sender:** ${SENDER}\n`)).toBe(1);
-    });
-  });
-
-  describe.each(CALLERS)('a new warning that expired before it was sent, through %s', (_name, call) => {
-    const early: Feed = { ...TZ, now: EARLY_INSIDE_LIMIT };
-
-    it('tz: gives no all-clear, and says that one alert could not be loaded', async () => {
-      vi.setSystemTime(early.now);
-      serveDocs(early, [EARLY_EXPIRY]);
-      const text = await call(early, early.outside);
-
-      expect(text).toContain(notLoaded(early));
-      expect(text).toContain('**No alert in force among those that could be read.**');
-      expect(text).not.toContain('✅');
-      expect(requested()).toEqual([indexUrl(early), docUrl(early, 0)]);
-    });
-
-    it('tz: is only an expired warning after 24 hours', async () => {
-      const later: Feed = { ...TZ, now: EARLY_AFTER_LIMIT };
-      vi.setSystemTime(later.now);
-      serveDocs(later, [EARLY_EXPIRY]);
-      const text = await call(later, later.outside);
-
-      expectQuiet(later, text);
-      expect(text).not.toContain('could not be loaded');
-    });
-
-    it('control: qa, which does not set the option, reads the same message as expired', async () => {
-      const throughQa: Feed = { ...QA, now: EARLY_INSIDE_LIMIT };
-      vi.setSystemTime(throughQa.now);
-      serveDocs(throughQa, [EARLY_EXPIRY]);
-      const text = await call(throughQa, throughQa.outside);
-
-      expectQuiet(throughQa, text);
-      expect(text).not.toContain('could not be loaded');
-      expect(requested()).toEqual([indexUrl(throughQa), docUrl(throughQa, 0)]);
+      expect(count(text, fencedInstruction(LY))).toBe(1);
     });
   });
 });
