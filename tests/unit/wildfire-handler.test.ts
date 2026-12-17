@@ -235,3 +235,69 @@ describe('handleGetWildfireInfo containment-aware safety assessment (F3)', () =>
     expect(text).not.toContain('All fires within radius are 100% contained');
   });
 });
+
+describe('handleGetWildfireInfo incident complexes', () => {
+  const NEAR_OFFSET_DEG = 0.036; // ~4.0 km
+
+  /** One outline ~4 km away with the given incident category. */
+  function buildCategoryFire(category: string | undefined, containment: number): FirePerimeterFeature {
+    const fire = buildFire({ name: 'Category Fire', latOffsetDeg: NEAR_OFFSET_DEG, containment });
+    fire.attributes.attr_IncidentTypeCategory = category;
+    return fire;
+  }
+
+  async function render(features: FirePerimeterFeature[]): Promise<string> {
+    queryFirePerimetersMock.mockResolvedValue({ features });
+    return (await callHandler({})).content[0].text;
+  }
+
+  /** The `**Type:**` lines alone, so no other part of the report can satisfy an assertion. */
+  function typeLines(text: string): string[] {
+    return text.split('\n').filter(line => line.startsWith('**Type:**'));
+  }
+
+  /** The count block: the "Found" line and the indented lines below it. */
+  function countLines(text: string): string[] {
+    const lines = text.split('\n');
+    const start = lines.findIndex(line => line.startsWith('🔥 **Found '));
+    expect(start).toBeGreaterThanOrEqual(0);
+    return lines.slice(start, lines.indexOf('', start));
+  }
+
+  it('counts an uncontained complex as a wildfire and gives EXTREME DANGER at 4 km', async () => {
+    const text = await render([buildCategoryFire('CX', 20)]);
+
+    expect(distanceFor(NEAR_OFFSET_DEG).toFixed(1)).toBe('4.0');
+    expect(typeLines(text)).toEqual(['**Type:** 🔥 Wildfire (incident complex)']);
+    expect(countLines(text)).toEqual(['🔥 **Found 1 active fire**', '   - 1 wildfire']);
+    expect(text).toContain('⚠️ **EXTREME DANGER** - Wildfire within 5 km');
+  });
+
+  it('gives a contained complex the all-contained text and no danger tier', async () => {
+    const text = await render([buildCategoryFire('CX', 100)]);
+
+    expect(typeLines(text)).toEqual(['**Type:** 🔥 Wildfire (incident complex)']);
+    expect(text).toContain('ℹ️ All fires within radius are 100% contained.');
+    expect(text).not.toContain('EXTREME DANGER');
+  });
+
+  it('counts a complex beside a wildfire, and labels only the complex', async () => {
+    const wildfire = buildFire({ name: 'Plain Fire', latOffsetDeg: 0.15, containment: 20 });
+    const text = await render([buildCategoryFire('CX', 20), wildfire]);
+
+    expect(typeLines(text)).toEqual(['**Type:** 🔥 Wildfire (incident complex)', '**Type:** 🔥 Wildfire']);
+    expect(countLines(text)).toEqual(['🔥 **Found 2 active fires**', '   - 2 wildfires']);
+  });
+
+  it.each([
+    ['a category the server does not know', 'ZZ', '**Type:** ⚪ Unknown', []],
+    ['a missing category', undefined, '**Type:** ⚪ Unknown', []],
+    ['a prescribed burn', 'RX', '**Type:** 🟦 Prescribed Fire', ['   - 1 prescribed burn']]
+  ])('leaves %s as it was, with no tier', async (_label, category, typeLine, counts) => {
+    const text = await render([buildCategoryFire(category, 20)]);
+
+    expect(typeLines(text)).toEqual([typeLine]);
+    expect(countLines(text)).toEqual(['🔥 **Found 1 active fire**', ...counts]);
+    expect(text).not.toContain('## Safety Assessment');
+  });
+});

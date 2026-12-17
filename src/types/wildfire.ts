@@ -9,7 +9,7 @@ export interface FirePerimeterAttributes {
   // Incident identification
   poly_IncidentName: string; // Fire name
   attr_IncidentName?: string; // Alternate incident identifier
-  attr_IncidentTypeCategory?: string; // WF=Wildfire, RX=Prescribed Fire
+  attr_IncidentTypeCategory?: string; // WF=Wildfire, CX=Incident Complex, RX=Prescribed Fire
 
   // Acreage data
   poly_GISAcres?: number | null; // GIS-calculated acres
@@ -116,6 +116,8 @@ export interface WildfireInfo {
   county?: string;
   city?: string;
   type: 'Wildfire' | 'Prescribed Fire' | 'Unknown';
+  /** Set only on an incident complex (`CX`): several fires managed as one, counted as a wildfire. */
+  isComplex?: true;
   status: string;
 }
 

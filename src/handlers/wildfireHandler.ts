@@ -409,6 +409,11 @@ async function formatNIFCWildfire(
           });
         }
 
+        // An incident complex (CX) is several wildfires managed as one, so it
+        // counts as a wildfire and can select a Safety Assessment tier.
+        const category = attrs.attr_IncidentTypeCategory;
+        const isComplex = category === 'CX';
+
         const fireInfo: WildfireInfo = {
           name: attrs.poly_IncidentName || 'Unknown Fire',
           distance: fireDistance,
@@ -421,8 +426,9 @@ async function formatNIFCWildfire(
           state: attrs.attr_POOState,
           county: attrs.attr_POOCounty,
           city: attrs.attr_POOCity,
-          type: attrs.attr_IncidentTypeCategory === 'WF' ? 'Wildfire' :
-                attrs.attr_IncidentTypeCategory === 'RX' ? 'Prescribed Fire' : 'Unknown',
+          type: category === 'WF' || isComplex ? 'Wildfire' :
+                category === 'RX' ? 'Prescribed Fire' : 'Unknown',
+          ...(isComplex ? { isComplex } : {}),
           status: attrs.poly_FeatureStatus || 'Active'
         };
 
@@ -1009,7 +1015,7 @@ function formatFireDetails(fire: WildfireInfo, timezone: string): string {
   const typeEmoji = fire.type === 'Wildfire' ? '🔥' :
                     fire.type === 'Prescribed Fire' ? '🟦' : '⚪';
 
-  output += `**Type:** ${typeEmoji} ${fire.type}\n`;
+  output += `**Type:** ${typeEmoji} ${fire.type}${fire.isComplex ? ' (incident complex)' : ''}\n`;
   output += fire.distance === null
     ? `**Distance:** not reported\n`
     : `**Distance:** ${formatDistanceFigure(fire.distance)}\n`;
