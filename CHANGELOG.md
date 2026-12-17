@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Wildfire answers in the United States could say an area was clear while a large fire burned nearby. Most current US fires have no mapped outline, and the answer read only the fires that had one. This release reads NIFC's list of reported fires too, and shows the ✅ only when both lists were read in full and neither has a fire in range.
+
 ### Fixed
 
 - **`get_wildfire_info` no longer says that a US area is clear while a large fire is burning there.** Before, the US answer read only NIFC's list of fires with a mapped outline. Most current fires have no outline, so they were missing. On 17 December 2026 a point in north-central Washington read "No active wildfires found" while the Border 2 fire, 9,108 acres, was 65 km away. The answer now also reads NIFC's list of reported incident locations, which includes fires with no outline.
@@ -15,8 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - **Distances to these fires are to their reported point of origin.** The edge of a large fire can be nearer, and the answer says so.
     - **A named fire without an outline can set the safety level**, under the same rules as a fire with one. Smaller reports never set it.
     - **The ✅ appears only when both lists were read in full and neither has a fire in range.** If the list of incident locations cannot be read, the answer says that fires may be missing and that it is not an all-clear. That is not an error result, and the next call asks again.
-- **An incident complex now counts as a wildfire.** A complex is several wildfires managed as one. Before, its type read "Unknown" and it could not set the safety level. Now its type reads "Wildfire (incident complex)", and an uncontained complex sets the level like any other wildfire.
 - **`get_wildfire_info` no longer calls the fires it lists the nearest when it cannot know that.** When NIFC cut its answer short, the note under the list now says "showing nearest 5 returned". When some listed fires have no location, it says, for example, "showing 25 of 30 returned".
+
+### Changed
+
+- **An incident complex now counts as a wildfire.** A complex is several wildfires managed as one. Before, its type read "Unknown" and it could not set the safety level. Now its type reads "Wildfire (incident complex)", and an uncontained complex sets the level like any other wildfire.
 
 ## [1.87.0] - 2026-12-16
 
