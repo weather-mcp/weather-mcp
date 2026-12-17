@@ -20,6 +20,12 @@
  * A successful FIRMS answer for a point in the EFFIS box is followed by the EFFIS fire danger
  * forecast section (`fireDangerSection.ts`, garnish). It is absent under a failed FIRMS answer,
  * because a low danger class below an error block could read as an all-clear.
+ *
+ * The US path reads two NIFC layers side by side: the mapped outlines, and the list of reported
+ * incidents, most of which have no outline. Both are contract sources. A failed outline read is the
+ * error block; a failed incident read is always stated, and is not an error result, because the
+ * outlines still answer. A ✅ needs both reads successful and complete, with no outline and no
+ * report in range, at a point where NIFC coverage is not in doubt.
  */
 
 import { NIFCService } from '../services/nifc.js';
@@ -34,6 +40,17 @@ import { guessTimezoneFromCoords, formatObservationAge } from '../utils/timezone
 import { calculateDistance, kmToMiles } from '../utils/distance.js';
 import { distanceToPerimeterKm } from '../utils/firePerimeter.js';
 import { displayValue } from '../utils/displayBanding.js';
+import {
+  parseContainment,
+  parseOrigin,
+  parseAcres,
+  parseDiscoveryDate,
+  selectReportedFires,
+  type ReportedFire,
+  type ReportedFireSelection
+} from '../utils/nifcIncidents.js';
+import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
+import type { BoundingBox } from '../utils/geohash.js';
 import { isInUS } from '../utils/geography.js';
 import { logger } from '../utils/logger.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
@@ -51,7 +68,7 @@ import {
   MAX_RADIUS_DETECTIONS
 } from '../utils/firmsHotspots.js';
 import type { FIRMSDetection, FIRMSCluster, FIRMSProduct } from '../types/firms.js';
-import type { WildfireInfo } from '../types/wildfire.js';
+import type { NIFCIncidentResponse, WildfireInfo } from '../types/wildfire.js';
 
 interface WildfireArgs {
   latitude?: number;
@@ -84,29 +101,6 @@ type RenderOutcome = { text: string; failed: boolean };
  * to say.
  */
 const NIFC_COVERED_COUNTRIES = new Set(['us', 'pr', 'vi', 'gu']);
-
-/**
- * Parse NIFC's `attr_PercentContained` into a containment percentage, or
- * `null` meaning "NIFC published no usable containment for this incident".
- *
- * `0` is a real reading and `null` is a sentinel. Both occur live — 11 and 50
- * rows respectively in a 200-feature sample of the current perimeters layer —
- * and only the second is absence. A truthy guard suppresses both, which is the
- * defect this replaces.
- *
- * Out-of-range values take the same path as absent ones, and are not clamped.
- * A `150` is not a containment percentage; clamping it would print a figure
- * NIFC never published *and* exclude the fire from the assessment — the less
- * cautious reading of garbage.
- *
- * A `null` containment drives the danger tier as uncontained. An unknown
- * containment is not evidence of containment.
- */
-function parseContainment(raw: unknown): number | null {
-  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 && raw <= 100
-    ? raw
-    : null;
-}
 
 /**
  * Render the containment line, bar included.
@@ -149,51 +143,6 @@ function formatDistanceFigure(km: number): string {
   return `${shownKm.toFixed(1)} km (${kmToMiles(shownKm).toFixed(2)} mi)`;
 }
 
-/**
- * Parse NIFC's reported point of origin, or `null` when either coordinate is
- * unusable.
- *
- * Usable means finite, in coordinate range, and **non-zero**. No incident in
- * NIFC's covered set (US, PR, VI, GU) can sit on the equator or the prime
- * meridian, so a `0` is a second "not recorded" encoding beside `null`
- * (GOTCHAS G56), not a coordinate. Treating it as one would measure the fire
- * thousands of km away and drop it at the radius filter; treating it as absent
- * keeps the fire listed as unlocated, the cautious direction.
- */
-function parseOrigin(rawLat: unknown, rawLon: unknown): { latitude: number; longitude: number } | null {
-  if (typeof rawLat !== 'number' || typeof rawLon !== 'number') return null;
-  if (!Number.isFinite(rawLat) || !Number.isFinite(rawLon)) return null;
-  if (rawLat === 0 || rawLon === 0) return null;
-  if (rawLat < -90 || rawLat > 90 || rawLon < -180 || rawLon > 180) return null;
-  return { latitude: rawLat, longitude: rawLon };
-}
-
-/**
- * The first acreage field that is a finite number greater than zero, or `null`
- * meaning "NIFC published no size". Zero is absent here, unlike containment: a
- * mapped perimeter of zero area is not a reading, it is a second "not
- * recorded" encoding (GOTCHAS G56). The old `|| 0` printed `0 acres`.
- */
-function parseAcres(candidates: unknown[]): number | null {
-  for (const raw of candidates) {
-    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
-  }
-  return null;
-}
-
-/**
- * NIFC's discovery timestamp (epoch ms) as a `Date`, or `null` meaning "NIFC
- * published no discovery date". Epoch `0` is absent, not 1 January 1970: no
- * current incident was discovered then. A finite value outside the `Date`
- * range (e.g. `Number.MAX_VALUE`) is absent too. The old fallback was
- * `new Date()`, which printed today's date and `Days Active: 0`.
- */
-function parseDiscoveryDate(raw: unknown): Date | null {
-  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return null;
-  const date = new Date(raw);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
 /** The line beneath `**Distance:**` naming what the distance was measured to. */
 function formatDistanceBasisLine(fire: WildfireInfo): string {
   switch (fire.distanceBasis) {
@@ -221,6 +170,431 @@ function formatUnlocatedWildfireLine(names: string[]): string {
   return `⚠️ ${n} wildfire${one ? '' : 's'} in this search area ${one ? 'has' : 'have'} no published location (${shown}${more}). ` +
     `${one ? 'Its' : 'Their'} distance is unknown and is not reflected in any tier above. ` +
     `Do not read this section as an all-clear.\n`;
+}
+
+/** An outlined fire inside the radius, with the distance it sorts on. */
+type OutlinedFire = { fire: WildfireInfo; distance: number | null };
+
+/** Everything the NIFC renderers read, decided before any text is written. */
+interface NIFCAnswer {
+  radius: number;
+  timezone: string;
+  detail: 'summary' | 'standard' | 'full';
+  /** Outlines in range, nearest first, unlocated last. */
+  outlined: OutlinedFire[];
+  /** Reports in range with no outline; empty when the incident read failed. */
+  reports: ReportedFireSelection;
+  incidentsFailed: boolean;
+  /** The incident page was cut, so its nearest row is only the nearest returned (G208). */
+  incidentsTruncated: boolean;
+  /** The outline page was cut, so its nearest row is only the nearest returned (G208). */
+  outlinesTruncated: boolean;
+  /** Either layer's page was cut. */
+  truncated: boolean;
+}
+
+type IncidentRead = { ok: true; response: NIFCIncidentResponse } | { ok: false };
+
+const INCOMPLETE_LINE = `*Results may be incomplete — the fire data service truncated the response.*\n`;
+/** Fixed text: the service has already logged why the read failed. */
+const INCIDENTS_FAILED_LINE =
+  `⚠️ The list of fires without a mapped outline could not be read, so fires may be missing from this report. ` +
+  `This is not an all-clear.\n`;
+const NOT_ALL_CLEAR_LINE = `This is not an all-clear.\n`;
+
+/**
+ * Read the incident list, settling to a value. Its failure is handled the moment it happens,
+ * so it can never be an unhandled rejection while the outlines are still awaited (G202).
+ */
+async function readIncidentLocations(nifcService: NIFCService, box: BoundingBox): Promise<IncidentRead> {
+  try {
+    return {
+      ok: true,
+      response: await nifcService.queryIncidentLocations(box.minLon, box.minLat, box.maxLon, box.maxLat)
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * The incident request's box: the outline box, widened to hold the whole search circle. At high
+ * latitude the outline box is narrower than the circle, and an incident is a point, so one near
+ * the edge would never be returned. Where the circle crosses 180° the outline box is kept.
+ */
+function incidentSearchBox(
+  latitude: number,
+  longitude: number,
+  radius: number,
+  outlineBox: BoundingBox
+): BoundingBox {
+  const capBoxes = sphericalCapBoxes(latitude, longitude, radius / KM_PER_ARC_DEGREE);
+  if (capBoxes.length !== 1) return outlineBox;
+  const [cap] = capBoxes;
+  return {
+    minLat: Math.min(outlineBox.minLat, cap.minLat),
+    minLon: Math.min(outlineBox.minLon, cap.minLon),
+    maxLat: Math.max(outlineBox.maxLat, cap.maxLat),
+    maxLon: Math.max(outlineBox.maxLon, cap.maxLon)
+  };
+}
+
+/** The lines that say what this answer may lack, each as its own paragraph. */
+function formatGapLines(answer: NIFCAnswer): string[] {
+  return [
+    ...(answer.truncated ? [INCOMPLETE_LINE] : []),
+    ...(answer.incidentsFailed ? [INCIDENTS_FAILED_LINE] : [])
+  ];
+}
+
+/**
+ * "N additional" below a capped list, or nothing when the list is whole. `ofReturned`: the page
+ * was cut, so the rows shown are the nearest returned, not the nearest (G208). `hasUnlocated`:
+ * some row has no distance, and those sort last, so a hidden row may be nearer than any shown:
+ * the note then says how many of the returned rows are shown and claims no order.
+ */
+function formatRemainderNote(
+  total: number,
+  shown: number,
+  detail: NIFCAnswer['detail'],
+  ofReturned: boolean,
+  hasUnlocated: boolean
+): string {
+  if (total <= shown) return '';
+  const remaining = total - shown;
+  const showing = hasUnlocated
+    ? `${shown} of ${total} returned`
+    : `nearest ${shown}${ofReturned ? ' returned' : ''}`;
+  const hint = detail === 'full' ? '' : ` only — use detail="full" for more`;
+  return `\n*Note: ${remaining} additional fire${remaining > 1 ? 's' : ''} found within radius (showing ${showing}${hint})*\n`;
+}
+
+/** One line for a reported fire of 10 acres or more. The size is the figure it was banded on. */
+function formatNamedReport(fire: ReportedFire, timezone: string): string {
+  const name = `**${fire.name}**${fire.isComplex ? ' (incident complex)' : ''}`;
+  const acres = displayValue(fire.acres ?? 0, 1);
+  const facts = [
+    `${acres} acres (${(acres * 0.404686).toFixed(0)} hectares)`,
+    fire.distance === null ? 'distance not reported' : formatDistanceFigure(fire.distance),
+    fire.containment === null
+      ? 'containment not reported'
+      : `${displayValue(fire.containment, 0)}% contained`,
+    fire.discoveryDate === null
+      ? 'discovery date not reported'
+      : `discovered ${fire.discoveryDate.toLocaleDateString('en-US', { timeZone: timezone })}`,
+    ...(fire.typeReported ? [] : ['type not reported'])
+  ];
+  return `- ${name} — ${facts.join(', ')}\n`;
+}
+
+/** Where and how old the nearest small report is, and how many have no location at all. */
+function formatNearestSmall(small: ReportedFire[], ofReturned: boolean): string {
+  const nearest = small[0];
+  if (nearest.distance === null) {
+    return small.length === 1 ? `It has no published location.` : `None has a published location.`;
+  }
+
+  const unlocated = small.filter(f => f.distance === null).length;
+  const subject = `The nearest${ofReturned ? ' returned' : ''}${unlocated > 0 ? ' with a published location' : ''}`;
+  // A date in the future is an upstream error, not an age.
+  const ageMs = nearest.discoveryDate === null ? -1 : Date.now() - nearest.discoveryDate.getTime();
+  const age = ageMs < 0
+    ? `, with no usable discovery date`
+    : `, and was discovered ${formatObservationAge(Math.round(ageMs / 60000))}`;
+  const rest = unlocated > 0
+    ? ` ${unlocated} ${unlocated === 1 ? 'has' : 'have'} no published location.`
+    : '';
+  return `${subject} is ${formatDistanceFigure(nearest.distance)} away, to its reported point of origin${age}.${rest}`;
+}
+
+/** The one paragraph for reports under 10 acres or with no size. They are counted, not named. */
+function formatSmallReportCount(answer: NIFCAnswer): string {
+  const { small } = answer.reports;
+  return `${small.length} smaller or unsized report${small.length === 1 ? '' : 's'} (under 10 acres, or no size published). ` +
+    `${formatNearestSmall(small, answer.incidentsTruncated)} A new fire often has no size yet.\n`;
+}
+
+/** The fires NIFC reports without an outline: named ones listed, small ones counted. */
+function formatReportedSection(answer: NIFCAnswer): string {
+  const { named, small } = answer.reports;
+  let output = `## Fires reported without a mapped outline\n\n`;
+  output += `Distances are to the reported point of origin. The edge of a large fire can be nearer. `;
+  output += `Fires of 10 acres or more are listed by name; that limit is this server's own.\n`;
+
+  if (named.length > 0) {
+    const shown = named.slice(0, maxFiresToShow(answer.detail));
+    output += `\n${shown.map(f => formatNamedReport(f, answer.timezone)).join('')}`;
+    output += formatRemainderNote(
+      named.length, shown.length, answer.detail, answer.incidentsTruncated, named.some(f => f.distance === null)
+    );
+  }
+  if (small.length > 0) {
+    output += `\n${formatSmallReportCount(answer)}`;
+  }
+  return output;
+}
+
+/** Fires listed per layer: 5, or 25 at detail="full" (capped, never unbounded). */
+function maxFiresToShow(detail: NIFCAnswer['detail']): number {
+  return detail === 'full' ? 25 : 5;
+}
+
+/**
+ * The answer when no outline is in range. The first match wins, and the all-clear is last:
+ * it needs no report, coverage not in doubt, and two successful, complete reads. A truncated
+ * outline page is not covered by the incident list, because a fire whose origin lies outside
+ * the box is in the outline layer's answer only.
+ */
+function formatNoOutlineAnswer(
+  answer: NIFCAnswer,
+  coverage: 'covered' | 'outside' | 'unconfirmed'
+): string {
+  const { radius, reports: { named, small } } = answer;
+  const gaps = formatGapLines(answer).map(line => `${line}\n`).join('');
+
+  if (named.length > 0) {
+    return `🔥 **Found ${named.length} wildfire${named.length === 1 ? '' : 's'} of 10 acres or more reported without a mapped outline**\n\n` +
+      gaps + formatReportedSection(answer) + formatSafetyAssessment(answer);
+  }
+
+  if (small.length > 0) {
+    const headline = answer.truncated
+      ? `**No wildfire of 10 acres or more was returned within ${radius} km, but the answer is incomplete.**`
+      : `**No wildfire of 10 acres or more is reported within ${radius} km.**`;
+    return `${headline}\n\n${gaps}${formatSmallReportCount(answer)}\n${NOT_ALL_CLEAR_LINE}`;
+  }
+
+  if (coverage === 'outside') {
+    // Forced `source: "nifc"` outside NIFC coverage. An empty result here
+    // means "this authority does not track fires at this location", which
+    // is emphatically not an all-clear — so no ✅ and no "currently clear"
+    // sentence (F3/D3). The override is deliberate, so disclose rather
+    // than error or silently swap sources.
+    return `**NIFC/WFIGS tracks wildfire incidents in the United States and its ` +
+      `territories only, and this location appears to be outside that coverage.**\n\n` +
+      gaps +
+      `No incidents were returned — but that is an absence of coverage, not an ` +
+      `all-clear. There may be active fires here that NIFC does not report.\n\n` +
+      `Use \`source: "firms"\` (or omit \`source\`) for NASA FIRMS satellite fire ` +
+      `detections, which are global.\n`;
+  }
+
+  if (coverage === 'unconfirmed') {
+    // The country lookup failed and the point sits inside the isInUS boxes,
+    // which also hold southern Canada and the Mexican border cities. NIFC
+    // answers a bounding-box query with an empty list whether or not it
+    // covers the point, so the empty list is not an all-clear: no ✅ and no
+    // "currently clear" sentence. Name the global source only — never
+    // "omit source", which would re-run the same failed routing.
+    return `**No incidents were returned within ${radius} km, but this location could not be ` +
+      `confirmed as inside NIFC coverage.**\n\n` +
+      gaps +
+      `The country lookup failed, so the server could not confirm that this point is in ` +
+      `the United States or a territory NIFC/WFIGS tracks. An empty answer here is not an ` +
+      `all-clear.\n\n` +
+      (answer.incidentsFailed
+        ? ''
+        : `If this location is in the United States, no NIFC-tracked incident was found within ${radius} km. `) +
+      `Small fires or very recent ignitions may not yet be included.\n\n` +
+      `Use \`source: "firms"\` for NASA FIRMS satellite fire detections, which are global.\n`;
+  }
+
+  if (answer.incidentsFailed) {
+    return `**No mapped fire was found within ${radius} km.**\n\n${formatGapLines(answer).join('\n')}`;
+  }
+
+  if (answer.truncated) {
+    return `**No wildfire was returned within ${radius} km, but the answer is incomplete.**\n\n` +
+      `${gaps}${NOT_ALL_CLEAR_LINE}`;
+  }
+
+  return `✅ **No active wildfires found within ${radius} km**\n\n` +
+    `The area is currently clear of reported wildfire activity.\n\n` +
+    `**Note:** This data includes active wildfires and prescribed burns tracked by the National Interagency Fire Center. Small fires or very recent ignitions may not yet be included.\n`;
+}
+
+/** The answer when at least one outline is in range: the outlines, then the reports without one. */
+function formatOutlinedAnswer(answer: NIFCAnswer): string {
+  const { outlined, reports } = answer;
+  const fireCount = outlined.length;
+  const wildfireCount = outlined.filter(f => f.fire.type === 'Wildfire').length;
+  const prescribedCount = outlined.filter(f => f.fire.type === 'Prescribed Fire').length;
+  const reportCount = reports.named.length + reports.small.length;
+
+  let output = `🔥 **Found ${fireCount} active fire${fireCount > 1 ? 's' : ''}**\n`;
+  if (wildfireCount > 0) {
+    output += `   - ${wildfireCount} wildfire${wildfireCount > 1 ? 's' : ''}\n`;
+  }
+  if (prescribedCount > 0) {
+    output += `   - ${prescribedCount} prescribed burn${prescribedCount > 1 ? 's' : ''}\n`;
+  }
+  if (reportCount > 0) {
+    output += `   - Not in this count: ${reportCount} fire${reportCount > 1 ? 's' : ''} reported without a mapped outline (see below)\n`;
+  }
+  output += formatGapLines(answer).map(line => `\n${line}`).join('');
+  output += `\n`;
+
+  // Show details for nearest fires; the remainder note stays accurate at every level.
+  const shown = outlined.slice(0, maxFiresToShow(answer.detail));
+  for (const { fire } of shown) {
+    output += formatFireDetails(fire, answer.timezone);
+  }
+  output += formatRemainderNote(
+    outlined.length, shown.length, answer.detail, answer.outlinesTruncated, outlined.some(f => f.distance === null)
+  );
+
+  if (reportCount > 0) {
+    output += `\n${formatReportedSection(answer)}`;
+  }
+  return output + formatSafetyAssessment(answer);
+}
+
+/** A wildfire that may select a Safety Assessment tier: an outlined one, or a named report. */
+interface AssessedFire {
+  name: string;
+  distance: number | null;
+  containment: number | null;
+  /** True for a report with no outline, whose distance is to its point of origin. */
+  reported: boolean;
+}
+
+/** Outlined wildfires and named reports, nearest first, the outline first on a tie, unlocated last. */
+function assessedFires(answer: NIFCAnswer): AssessedFire[] {
+  const fires: AssessedFire[] = [
+    ...answer.outlined
+      .filter(f => f.fire.type === 'Wildfire')
+      .map(f => ({ name: f.fire.name, distance: f.distance, containment: f.fire.containment, reported: false })),
+    ...answer.reports.named
+      .map(f => ({ name: f.name, distance: f.distance, containment: f.containment, reported: true }))
+  ];
+  // Stable, so concatenation order decides a tie and the order of unlocated fires.
+  return fires.sort((a, b) => {
+    if (a.distance === null) return b.distance === null ? 0 : 1;
+    if (b.distance === null) return -1;
+    return a.distance - b.distance;
+  });
+}
+
+/**
+ * Exclude on the *displayed* containment: the report prints `toFixed(0)`, so a fire at 99.6%
+ * renders `100%` and must not drive the tier — otherwise the report shows `100%` contained and
+ * `EXTREME DANGER` together. This is deliberately the one less-cautious edge in the
+ * band-rounding sequence (design plan, "Containment").
+ *
+ * A null containment drives the tier as uncontained: an unknown containment is not evidence
+ * of containment. displayValue does not accept null, so the case is spelled out.
+ */
+function isDisplayedUncontained(fire: AssessedFire): boolean {
+  return fire.containment === null || displayValue(fire.containment, 0) < 100;
+}
+
+/** The tier text for the nearest uncontained wildfire, at its displayed distance. */
+function formatDangerTier(shownKm: number, radius: number): string {
+  if (shownKm <= 5) {
+    return `⚠️ **EXTREME DANGER** - Wildfire within 5 km\n` +
+      `- Evacuate immediately if advised by authorities\n` +
+      `- Monitor local emergency alerts\n` +
+      `- Have evacuation plan ready\n`;
+  }
+  if (shownKm <= 25) {
+    return `🟠 **HIGH ALERT** - Wildfire within 25 km\n` +
+      `- Monitor fire conditions closely\n` +
+      `- Prepare for possible evacuation\n` +
+      `- Watch for smoke and changing conditions\n`;
+  }
+  if (shownKm <= 50) {
+    return `🟡 **CAUTION** - Wildfire within 50 km\n` +
+      `- Be aware of smoke and air quality impacts\n` +
+      `- Monitor local news and fire updates\n`;
+  }
+  return `ℹ️ **AWARENESS** - Wildfire detected within ${radius} km\n` +
+    `- Stay informed about fire progression\n` +
+    `- Air quality may be affected by smoke\n`;
+}
+
+/** The all-contained sentence, claiming no more than the assessment covers. */
+function formatAllContainedLine(scoped: boolean, partial: boolean): string {
+  if (scoped) {
+    return `ℹ️ All wildfires included in this assessment are 100% contained.${partial ? ' The list is incomplete.' : ''}\n`;
+  }
+  return partial
+    ? `ℹ️ All fires listed are 100% contained, but the list is incomplete.\n`
+    : `ℹ️ All fires within radius are 100% contained.\n`;
+}
+
+/**
+ * Safety recommendations based on the nearest ACTIVE (uncontained) wildfire, outlined or
+ * reported by name. A fire whose containment *displays* as fully contained — however close —
+ * does not drive the escalation tier (F3). A small or unsized report never does: most are
+ * dispatch records near zero acres, so the section says that they are outside the level.
+ * Empty when there is no wildfire to assess.
+ */
+function formatSafetyAssessment(answer: NIFCAnswer): string {
+  const fires = assessedFires(answer);
+  if (fires.length === 0) return '';
+
+  const { radius, reports: { named, small } } = answer;
+  const partial = answer.incidentsFailed || answer.truncated;
+  // Something in range that this section does not assess: a planned burn, an unknown type, or a
+  // small report. With reports, a partial read or an incident complex, "all fires" and "nearest
+  // fire" would then claim too much. A complete answer whose outlines are plain wildfires, burns
+  // and unknown types only keeps its long-standing sentences; a complex had no assessment before,
+  // so it takes the scoped ones (codex-B2).
+  const unassessedInRange = small.length > 0 || answer.outlined.some(f => f.fire.type !== 'Wildfire');
+  const complexAssessed = answer.outlined.some(f => f.fire.isComplex === true);
+  const scoped = unassessedInRange && (partial || named.length + small.length > 0 || complexAssessed);
+
+  // Only a located fire can select a tier: a tier is a claim about a
+  // distance, and an unlocated fire has none (GOTCHAS G68).
+  const tierFire = fires.find(
+    (f): f is AssessedFire & { distance: number } => f.distance !== null && isDisplayedUncontained(f)
+  );
+  const unlocated = fires.filter(f => f.distance === null);
+  const blocks: string[] = [];
+
+  if (tierFire) {
+    // Located fires sort first, so fires[0] is located whenever a tier fire exists;
+    // the null check narrows the type and is never the deciding term.
+    const nearest = fires[0];
+    if (nearest !== tierFire && nearest.distance !== null) {
+      // An incomplete answer cannot prove which fire is nearest, whatever else is in range.
+      const subject = scoped || partial ? 'Nearest wildfire included in this assessment' : 'Nearest fire';
+      blocks.push(`ℹ️ ${subject} (${nearest.name}, ${nearest.distance.toFixed(1)} km) is 100% contained and excluded from the danger assessment.\n`);
+    }
+    // Band on the number the report prints, not the raw measurement, so two reports
+    // cannot show the same `5.0 km` under different tiers. `<=` because the sentence
+    // printed says "within 5 km", which includes 5.0. The raw windows that display at a
+    // threshold are asymmetric (`toFixed` on exact halves, G36): derive them.
+    blocks.push(formatDangerTier(displayValue(tierFire.distance, 1), radius));
+    if (tierFire.reported) {
+      blocks.push(`The fire that sets this level has no mapped outline. Its distance is to the reported point of origin, and its edge can be nearer.\n`);
+    }
+  } else if (!unlocated.some(isDisplayedUncontained)) {
+    // Wildfires are present but every one is 100% contained. Still
+    // surface the section — omitting it would hide that fires exist
+    // nearby — pinned at the lowest (AWARENESS) tier.
+    blocks.push(`ℹ️ **AWARENESS**\n` +
+      formatAllContainedLine(scoped, partial) +
+      `- Stay informed about fire progression\n` +
+      `- Air quality may be affected by smoke\n`);
+  }
+  // Otherwise an unlocated wildfire is not displayed-contained: no tier and no
+  // all-contained line. The line below names it.
+  if (unlocated.length > 0) {
+    blocks.push(formatUnlocatedWildfireLine(unlocated.map(f => f.name)));
+  }
+  if (smallReportsNeedNote(small, tierFire?.distance)) {
+    blocks.push(`Smaller or unsized reports listed above are not part of this assessment.\n`);
+  }
+
+  return `\n## Safety Assessment\n\n${blocks.join('\n')}\n`;
+}
+
+/** True when a small report may be nearer than the fire that set the level, or nothing set one. */
+function smallReportsNeedNote(small: ReportedFire[], tierKm: number | undefined): boolean {
+  if (small.length === 0) return false;
+  if (tierKm === undefined) return true;
+  return small.some(f => f.distance === null || displayValue(f.distance, 1) < displayValue(tierKm, 1));
 }
 
 export async function handleGetWildfireInfo(
@@ -376,11 +750,15 @@ export async function handleGetWildfireInfo(
 
 /**
  * The US path: NIFC/WFIGS named incidents with acreage, containment, and the
- * containment-aware safety assessment. Each fire is measured to its mapped
+ * containment-aware safety assessment. Each outlined fire is measured to its mapped
  * perimeter (zero inside it), else to its reported point of origin, else it is
  * listed as unlocated with no distance; the line beneath `**Distance:**` names
- * which. `failed` is true only when the catch replaced the fire list with the
- * error block.
+ * which. Fires NIFC reports without an outline follow in their own section.
+ *
+ * Both layers are contract sources. `failed` is true only when the catch replaced the
+ * answer with the error block, which is the outline read's failure and never the incident
+ * read's: that one is stated in the answer. The all-clear is the last branch of
+ * `formatNoOutlineAnswer`, reached only when every reason to withhold it is absent.
  */
 async function formatNIFCWildfire(
   nifcService: NIFCService,
@@ -390,8 +768,8 @@ async function formatNIFCWildfire(
   detail: 'summary' | 'standard' | 'full',
   /**
    * What the empty-result branch may claim about NIFC coverage at this point.
-   * Changes that branch alone; a non-empty fire list renders the same in
-   * every state, because found fires are true data.
+   * Changes that branch alone; an answer with an outline or a report in range
+   * renders the same in every state, because found fires are true data.
    * - `'covered'`: the normal all-clear.
    * - `'outside'`: `source: "nifc"` was forced at a point NIFC does not
    *   cover (F3/D3): an all-clear must never stand in for "this authority
@@ -423,14 +801,21 @@ async function formatNIFCWildfire(
     const east = longitude + lonOffset;
     const north = latitude + latOffset;
 
-    // Query NIFC for fire perimeters
-    const response = await nifcService.queryFirePerimeters(west, south, east, north);
+    const incidentBox = incidentSearchBox(latitude, longitude, radius, {
+      minLat: south, minLon: west, maxLat: north, maxLon: east
+    });
+
+    // Both requests start before any await. The outlines are awaited first, so their
+    // failure reaches the catch without waiting for the incident list.
+    const outlineRead = nifcService.queryFirePerimeters(west, south, east, north);
+    const incidentRead = readIncidentLocations(nifcService, incidentBox);
+    const response = await outlineRead;
     const features = response.features || [];
 
     // Measure and filter first, then branch on the filtered list (D3): a
     // response whose every feature lies beyond the radius is the no-fires
     // case (or the coverage disclosure), never a "Found 0 active fire" count.
-    const firesWithDistance: Array<{ fire: WildfireInfo; distance: number | null }> = [];
+    const firesWithDistance: OutlinedFire[] = [];
 
     for (const feature of features) {
       const attrs = feature.attributes;
@@ -476,6 +861,11 @@ async function formatNIFCWildfire(
           });
         }
 
+        // An incident complex (CX) is several wildfires managed as one, so it
+        // counts as a wildfire and can select a Safety Assessment tier.
+        const category = attrs.attr_IncidentTypeCategory;
+        const isComplex = category === 'CX';
+
         const fireInfo: WildfireInfo = {
           name: attrs.poly_IncidentName || 'Unknown Fire',
           distance: fireDistance,
@@ -488,8 +878,9 @@ async function formatNIFCWildfire(
           state: attrs.attr_POOState,
           county: attrs.attr_POOCounty,
           city: attrs.attr_POOCity,
-          type: attrs.attr_IncidentTypeCategory === 'WF' ? 'Wildfire' :
-                attrs.attr_IncidentTypeCategory === 'RX' ? 'Prescribed Fire' : 'Unknown',
+          type: category === 'WF' || isComplex ? 'Wildfire' :
+                category === 'RX' ? 'Prescribed Fire' : 'Unknown',
+          ...(isComplex ? { isComplex } : {}),
           status: attrs.poly_FeatureStatus || 'Active'
         };
 
@@ -505,171 +896,27 @@ async function formatNIFCWildfire(
       return a.distance - b.distance;
     });
 
-    if (firesWithDistance.length === 0 && coverage === 'outside') {
-      // Forced `source: "nifc"` outside NIFC coverage. An empty result here
-      // means "this authority does not track fires at this location", which
-      // is emphatically not an all-clear — so no ✅ and no "currently clear"
-      // sentence (F3/D3). The override is deliberate, so disclose rather
-      // than error or silently swap sources.
-      output += `**NIFC/WFIGS tracks wildfire incidents in the United States and its `;
-      output += `territories only, and this location appears to be outside that coverage.**\n\n`;
-      output += `No incidents were returned — but that is an absence of coverage, not an `;
-      output += `all-clear. There may be active fires here that NIFC does not report.\n\n`;
-      output += `Use \`source: "firms"\` (or omit \`source\`) for NASA FIRMS satellite fire `;
-      output += `detections, which are global.\n`;
-    } else if (firesWithDistance.length === 0 && coverage === 'unconfirmed') {
-      // The country lookup failed and the point sits inside the isInUS boxes,
-      // which also hold southern Canada and the Mexican border cities. NIFC
-      // answers a bounding-box query with an empty list whether or not it
-      // covers the point, so the empty list is not an all-clear: no ✅ and no
-      // "currently clear" sentence. Name the global source only — never
-      // "omit source", which would re-run the same failed routing.
-      output += `**No incidents were returned within ${radius} km, but this location could not be `;
-      output += `confirmed as inside NIFC coverage.**\n\n`;
-      if (response.exceededTransferLimit) {
-        output += `*Results may be incomplete — the fire data service truncated the response.*\n\n`;
-      }
-      output += `The country lookup failed, so the server could not confirm that this point is in `;
-      output += `the United States or a territory NIFC/WFIGS tracks. An empty answer here is not an `;
-      output += `all-clear.\n\n`;
-      output += `If this location is in the United States, no NIFC-tracked incident was found within `;
-      output += `${radius} km. Small fires or very recent ignitions may not yet be included.\n\n`;
-      output += `Use \`source: "firms"\` for NASA FIRMS satellite fire detections, which are global.\n`;
-    } else if (firesWithDistance.length === 0) {
-      output += `✅ **No active wildfires found within ${radius} km**\n\n`;
-      if (response.exceededTransferLimit) {
-        output += `*Results may be incomplete — the fire data service truncated the response.*\n\n`;
-      }
-      output += `The area is currently clear of reported wildfire activity.\n\n`;
-      output += `**Note:** This data includes active wildfires and prescribed burns tracked by the National Interagency Fire Center. Small fires or very recent ignitions may not yet be included.\n`;
-    } else {
-      const fireCount = firesWithDistance.length;
-      const wildfireCount = firesWithDistance.filter(f => f.fire.type === 'Wildfire').length;
-      const prescribedCount = firesWithDistance.filter(f => f.fire.type === 'Prescribed Fire').length;
+    const incidents = await incidentRead;
+    const answer: NIFCAnswer = {
+      radius,
+      timezone,
+      detail,
+      outlined: firesWithDistance,
+      reports: incidents.ok
+        ? selectReportedFires({
+          latitude, longitude, radius, outlines: features, incidents: incidents.response.features
+        })
+        : { named: [], small: [] },
+      incidentsFailed: !incidents.ok,
+      incidentsTruncated: incidents.ok && Boolean(incidents.response.exceededTransferLimit),
+      outlinesTruncated: Boolean(response.exceededTransferLimit),
+      truncated: Boolean(response.exceededTransferLimit)
+        || (incidents.ok && Boolean(incidents.response.exceededTransferLimit))
+    };
 
-      output += `🔥 **Found ${fireCount} active fire${fireCount > 1 ? 's' : ''}**\n`;
-      if (wildfireCount > 0) {
-        output += `   - ${wildfireCount} wildfire${wildfireCount > 1 ? 's' : ''}\n`;
-      }
-      if (prescribedCount > 0) {
-        output += `   - ${prescribedCount} prescribed burn${prescribedCount > 1 ? 's' : ''}\n`;
-      }
-      if (response.exceededTransferLimit) {
-        output += `\n*Results may be incomplete — the fire data service truncated the response.*\n`;
-      }
-      output += `\n`;
-
-      // Show details for nearest fires. detail="full" lifts the cap to 25 (still
-      // capped, not unbounded — see D2 in docs/output-completeness-plan.md); the
-      // remainder note stays accurate at every level, including full.
-      const maxFiresToShow = detail === 'full' ? 25 : 5;
-      const firesToShow = firesWithDistance.slice(0, maxFiresToShow);
-
-      for (const { fire } of firesToShow) {
-        output += formatFireDetails(fire, timezone);
-      }
-
-      if (firesWithDistance.length > maxFiresToShow) {
-        const remaining = firesWithDistance.length - maxFiresToShow;
-        const plural = remaining > 1 ? 's' : '';
-        if (detail === 'full') {
-          output += `\n*Note: ${remaining} additional fire${plural} found within radius (showing nearest ${maxFiresToShow})*\n`;
-        } else {
-          output += `\n*Note: ${remaining} additional fire${plural} found within radius (showing nearest ${maxFiresToShow} only — use detail="full" for more)*\n`;
-        }
-      }
-
-      // Safety recommendations based on the nearest ACTIVE (uncontained) wildfire.
-      // A fire whose containment *displays* as fully contained — however close —
-      // no longer drives the escalation tier (F3: a 100%-contained fire was
-      // producing EXTREME DANGER wording).
-      //
-      // Exclude on the *displayed* containment: formatFireDetails prints
-      // `toFixed(0)`, so a fire at 99.6% renders `100%` and must not drive the
-      // tier — otherwise the report shows `**Containment:** 100%` and
-      // `EXTREME DANGER` together, the incoherence F3 was introduced to remove,
-      // surviving at the rounding edge. This is deliberately the one
-      // less-cautious edge in the band-rounding sequence (design plan,
-      // "Containment").
-      const wildfires = firesWithDistance.filter(f => f.fire.type === 'Wildfire');
-      // A null containment drives the tier as uncontained, exactly as the
-      // old `|| 0` made it: an unknown containment is not evidence of
-      // containment. displayValue does not accept null, so the case is
-      // spelled out rather than coerced.
-      const isDisplayedUncontained = (f: { fire: WildfireInfo }): boolean =>
-        f.fire.containment === null || displayValue(f.fire.containment, 0) < 100;
-      // Only a located fire can select a tier: a tier is a claim about a
-      // distance, and an unlocated fire has none (GOTCHAS G68).
-      const nearestWildfire = wildfires.find(
-        (f): f is { fire: WildfireInfo; distance: number } =>
-          f.distance !== null && isDisplayedUncontained(f)
-      );
-      const unlocatedWildfires = wildfires.filter(f => f.distance === null);
-      const unlocatedUncontained = unlocatedWildfires.some(isDisplayedUncontained);
-
-      if (wildfires.length > 0) {
-        output += `\n## Safety Assessment\n\n`;
-
-        if (nearestWildfire) {
-          // Band on the number the report prints, not the raw measurement:
-          // formatFireDetails renders `distance.toFixed(1)`, so banding on the
-          // raw value lets two reports show the same `5.0 km` under different
-          // tiers. `<=` rather than `<` because rounding down toward the
-          // displayed figure would otherwise move a fire *out* of the more
-          // dangerous tier. It fires only where the raw distance has reached a
-          // threshold but still displays at it: `[5, 5.05]`, `[25, 25.05)` and
-          // `[50, 50.05]` km. The three windows are deliberately written
-          // asymmetric — `toFixed` disagrees with itself on exact halves, so
-          // 5.05 and 50.05 display low while 25.05 displays high (G36). Derive
-          // them, do not assume symmetry. And because the sentence printed
-          // beneath says "within 5 km", which includes 5.0.
-          const dist = displayValue(nearestWildfire.distance, 1);
-          // Located fires sort first, so whenever a located nearestWildfire
-          // exists, wildfires[0] is located too; the null check narrows the
-          // type and is never the deciding term.
-          const nearestOverall = wildfires[0];
-          if (nearestOverall !== nearestWildfire && nearestOverall.distance !== null) {
-            output += `ℹ️ Nearest fire (${nearestOverall.fire.name}, ${nearestOverall.distance.toFixed(1)} km) is 100% contained and excluded from the danger assessment.\n\n`;
-          }
-
-          if (dist <= 5) {
-            output += `⚠️ **EXTREME DANGER** - Wildfire within 5 km\n`;
-            output += `- Evacuate immediately if advised by authorities\n`;
-            output += `- Monitor local emergency alerts\n`;
-            output += `- Have evacuation plan ready\n`;
-          } else if (dist <= 25) {
-            output += `🟠 **HIGH ALERT** - Wildfire within 25 km\n`;
-            output += `- Monitor fire conditions closely\n`;
-            output += `- Prepare for possible evacuation\n`;
-            output += `- Watch for smoke and changing conditions\n`;
-          } else if (dist <= 50) {
-            output += `🟡 **CAUTION** - Wildfire within 50 km\n`;
-            output += `- Be aware of smoke and air quality impacts\n`;
-            output += `- Monitor local news and fire updates\n`;
-          } else {
-            output += `ℹ️ **AWARENESS** - Wildfire detected within ${radius} km\n`;
-            output += `- Stay informed about fire progression\n`;
-            output += `- Air quality may be affected by smoke\n`;
-          }
-        } else if (!unlocatedUncontained) {
-          // Wildfires are present but every one is 100% contained. Still
-          // surface the section — omitting it would hide that fires exist
-          // nearby — pinned at the lowest (AWARENESS) tier.
-          output += `ℹ️ **AWARENESS**\n`;
-          output += `ℹ️ All fires within radius are 100% contained.\n`;
-          output += `- Stay informed about fire progression\n`;
-          output += `- Air quality may be affected by smoke\n`;
-        }
-        // Otherwise an unlocated wildfire is not displayed-contained: no
-        // tier and no all-contained line. The line below names it.
-        if (unlocatedWildfires.length > 0) {
-          const blockAbove = nearestWildfire !== undefined || !unlocatedUncontained;
-          if (blockAbove) output += `\n`;
-          output += formatUnlocatedWildfireLine(unlocatedWildfires.map(f => f.fire.name));
-        }
-        output += `\n`;
-      }
-    }
+    output += firesWithDistance.length === 0
+      ? formatNoOutlineAnswer(answer, coverage)
+      : formatOutlinedAnswer(answer);
   } catch (error) {
     failed = true;
     output += `❌ **Error retrieving wildfire data**\n\n`;
@@ -1076,7 +1323,7 @@ function formatFireDetails(fire: WildfireInfo, timezone: string): string {
   const typeEmoji = fire.type === 'Wildfire' ? '🔥' :
                     fire.type === 'Prescribed Fire' ? '🟦' : '⚪';
 
-  output += `**Type:** ${typeEmoji} ${fire.type}\n`;
+  output += `**Type:** ${typeEmoji} ${fire.type}${fire.isComplex ? ' (incident complex)' : ''}\n`;
   output += fire.distance === null
     ? `**Distance:** not reported\n`
     : `**Distance:** ${formatDistanceFigure(fire.distance)}\n`;

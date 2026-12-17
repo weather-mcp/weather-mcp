@@ -24,7 +24,7 @@ const KM_PER_DEG_LAT = 111;
 const KM_PER_DEG_LON = 111 * Math.cos((BASE_LAT * Math.PI) / 180);
 
 const queryFirePerimetersMock = vi.fn();
-const nifcService = { queryFirePerimeters: queryFirePerimetersMock } as never;
+const nifcService = { queryFirePerimeters: queryFirePerimetersMock, queryIncidentLocations: async () => ({ features: [] }) } as never;
 const locationStore = {} as never;
 const geocodingService = {} as never;
 
@@ -420,8 +420,10 @@ describe('contract 7: every feature lies beyond the radius', () => {
       nifcService, locationStore, geocodingService
     );
     const text = result.content[0].text;
-    expect(text).toContain('✅ **No active wildfires found within 50 km**\n\n' +
+    expect(text).toContain('**No wildfire was returned within 50 km, but the answer is incomplete.**\n\n' +
       '*Results may be incomplete — the fire data service truncated the response.*\n');
+    expect(text).not.toContain('✅');
+    expect(text).not.toContain('currently clear');
     expect(text).not.toMatch(/Found \d/);
   });
 

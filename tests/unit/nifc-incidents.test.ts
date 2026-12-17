@@ -1,0 +1,298 @@
+import { describe, it, expect } from 'vitest';
+import {
+  NAMED_REPORT_MIN_ACRES,
+  normalizeIrwinId,
+  selectReportedFires,
+  parseContainment,
+  parseOrigin,
+  parseAcres,
+  parseDiscoveryDate
+} from '../../src/utils/nifcIncidents.js';
+import type { FirePerimeterFeature, IncidentLocationFeature } from '../../src/types/wildfire.js';
+
+// Request point 40 N, 105 W. Fixtures sit off that meridian on purpose (G269); the
+// distances below are literals, computed once with calculateDistance.
+const LAT = 40;
+const LON = -105;
+const RADIUS = 100;
+
+// 0.5 degrees of longitude east at 40 N.
+const EAST = { x: -104.5, y: 40 };
+const EAST_KM = 42.59;
+// 0.5 degrees north.
+const NORTH = { x: -105, y: 40.5 };
+const NORTH_KM = 55.6;
+// 1 degree south and 1 degree east: about 140 km, outside the radius.
+const FAR = { x: -104, y: 39 };
+
+function incident(
+  attributes: Record<string, unknown> | undefined,
+  geometry?: { x?: number | null; y?: number | null }
+): IncidentLocationFeature {
+  return { attributes, geometry } as unknown as IncidentLocationFeature;
+}
+
+function outline(attributes: Record<string, unknown>): FirePerimeterFeature {
+  return { attributes } as unknown as FirePerimeterFeature;
+}
+
+function select(incidents: IncidentLocationFeature[], outlines: FirePerimeterFeature[] = []) {
+  return selectReportedFires({ latitude: LAT, longitude: LON, radius: RADIUS, outlines, incidents });
+}
+
+describe('NAMED_REPORT_MIN_ACRES', () => {
+  it('is the settled literal', () => {
+    expect(NAMED_REPORT_MIN_ACRES).toBe(10);
+  });
+});
+
+describe('normalizeIrwinId', () => {
+  it('trims, strips braces and lowercases', () => {
+    expect(normalizeIrwinId('  {ABCD-1234} ')).toBe('abcd-1234');
+    expect(normalizeIrwinId('AbCd')).toBe('abcd');
+  });
+  it('gives null for empty, brace-only and non-string input', () => {
+    expect(normalizeIrwinId('')).toBeNull();
+    expect(normalizeIrwinId('  ')).toBeNull();
+    expect(normalizeIrwinId('{}')).toBeNull();
+    expect(normalizeIrwinId(undefined)).toBeNull();
+    expect(normalizeIrwinId(12)).toBeNull();
+  });
+});
+
+describe('moved parsers keep their behaviour', () => {
+  it('parseContainment: 0 is a reading, out of range is absent', () => {
+    expect(parseContainment(0)).toBe(0);
+    expect(parseContainment(100)).toBe(100);
+    expect(parseContainment(150)).toBeNull();
+    expect(parseContainment(null)).toBeNull();
+  });
+  it('parseOrigin: zero and out-of-range are absent', () => {
+    expect(parseOrigin(0, -100)).toBeNull();
+    expect(parseOrigin(40, 0)).toBeNull();
+    expect(parseOrigin(91, -100)).toBeNull();
+    expect(parseOrigin(40, -100)).toEqual({ latitude: 40, longitude: -100 });
+  });
+  it('parseAcres: zero is absent, first usable wins', () => {
+    expect(parseAcres([0, null, 5])).toBe(5);
+    expect(parseAcres([0])).toBeNull();
+  });
+  it('parseDiscoveryDate: epoch 0 is absent', () => {
+    expect(parseDiscoveryDate(0)).toBeNull();
+    expect(parseDiscoveryDate(1_700_000_000_000)?.getTime()).toBe(1_700_000_000_000);
+  });
+});
+
+describe('selectReportedFires: outline matching (D2)', () => {
+  const report = { IrwinID: '{ABC-123}', IncidentName: 'Alpha', IncidentSize: 50 };
+
+  it('keeps a report when no outline carries its id', () => {
+    const { named } = select([incident(report, EAST)], [outline({ attr_IrwinID: 'zzz' })]);
+    expect(named.map(r => r.name)).toEqual(['Alpha']);
+  });
+
+  it('drops a report matched through attr_IrwinID, ignoring braces and case', () => {
+    const { named, small } = select([incident(report, EAST)], [outline({ attr_IrwinID: 'abc-123' })]);
+    expect(named).toEqual([]);
+    expect(small).toEqual([]);
+  });
+
+  it('drops a report matched through poly_IRWINID, ignoring braces and case', () => {
+    const { named } = select(
+      [incident({ ...report, IrwinID: 'abc-123' }, EAST)],
+      [outline({ poly_IRWINID: '{ABC-123}' })]
+    );
+    expect(named).toEqual([]);
+  });
+
+  it('does not match by name', () => {
+    const { named } = select(
+      [incident({ IrwinID: 'one', IncidentName: 'Same Name', IncidentSize: 40 }, EAST)],
+      [outline({ attr_IrwinID: 'two', poly_IncidentName: 'Same Name', attr_IncidentName: 'Same Name' })]
+    );
+    expect(named).toHaveLength(1);
+  });
+
+  it('an outline beyond the radius still removes its report', () => {
+    // The outline's own origin is about 140 km away, past the 100 km radius; the id set is built before any radius test.
+    const { named } = select(
+      [incident(report, EAST)],
+      [outline({ attr_IrwinID: 'ABC-123', attr_InitialLatitude: 39, attr_InitialLongitude: -104 })]
+    );
+    expect(named).toEqual([]);
+  });
+
+  it('keeps a report with no usable id', () => {
+    const { named } = select(
+      [incident({ IncidentName: 'No Id', IncidentSize: 20 }, EAST), incident({ IrwinID: '{}', IncidentName: 'Braces', IncidentSize: 20 }, NORTH)],
+      [outline({ attr_IrwinID: '' })]
+    );
+    expect(named.map(r => r.name)).toEqual(['No Id', 'Braces']);
+  });
+});
+
+describe('selectReportedFires: rows and defaults', () => {
+  it('keeps a row with no category, no size and no point as an unsized, unlocated report', () => {
+    const { named, small } = select([incident({ IncidentName: 'Bare' })]);
+    expect(named).toEqual([]);
+    expect(small).toEqual([
+      {
+        name: 'Bare',
+        distance: null,
+        acres: null,
+        containment: null,
+        discoveryDate: null,
+        isComplex: false,
+        typeReported: false
+      }
+    ]);
+  });
+
+  it('survives attributes missing, null or not an object, and geometry that is not an object', () => {
+    const rows = [
+      incident(undefined),
+      { attributes: null } as unknown as IncidentLocationFeature,
+      { attributes: 'text', geometry: 7 } as unknown as IncidentLocationFeature,
+      { attributes: [1, 2] } as unknown as IncidentLocationFeature
+    ];
+    const { named, small } = select(rows);
+    expect(named).toEqual([]);
+    expect(small).toHaveLength(4);
+    for (const r of small) {
+      expect(r.name).toBe('Unknown Fire');
+      expect(r.distance).toBeNull();
+      expect(r.acres).toBeNull();
+    }
+  });
+
+  it('does not throw on null rows in either list', () => {
+    const none = null as unknown as IncidentLocationFeature;
+    const noneOutline = null as unknown as FirePerimeterFeature;
+    expect(() => select([none], [noneOutline])).not.toThrow();
+    expect(select([none], [noneOutline]).small).toHaveLength(1);
+  });
+
+  it('cleans the name to one line and falls back when it is blank', () => {
+    const { named, small } = select([
+      incident({ IncidentName: 'Big\n# Fire', IncidentSize: 30 }, EAST),
+      incident({ IncidentName: '  ', IncidentSize: 30 }, NORTH)
+    ]);
+    expect(named[0]?.name).toBe('Big # Fire');
+    expect(named[1]?.name).toBe('Unknown Fire');
+    expect(small).toEqual([]);
+  });
+
+  it('carries containment and discovery date through their parsers', () => {
+    const { named } = select([
+      incident({ IncidentName: 'A', IncidentSize: 20, PercentContained: 0, FireDiscoveryDateTime: 1_700_000_000_000 }, EAST),
+      incident({ IncidentName: 'B', IncidentSize: 20, PercentContained: 150, FireDiscoveryDateTime: 0 }, NORTH)
+    ]);
+    expect(named[0]?.containment).toBe(0);
+    expect(named[0]?.discoveryDate?.getTime()).toBe(1_700_000_000_000);
+    expect(named[1]?.containment).toBeNull();
+    expect(named[1]?.discoveryDate).toBeNull();
+  });
+});
+
+describe('selectReportedFires: the point and the radius (D2)', () => {
+  it('measures to the geometry, as a literal distance', () => {
+    const { named } = select([incident({ IncidentName: 'E', IncidentSize: 30 }, EAST)]);
+    expect(named[0]?.distance).toBeCloseTo(EAST_KM, 1);
+  });
+
+  it('prefers the geometry over the initial point', () => {
+    const { named } = select([
+      incident({ IncidentName: 'G', IncidentSize: 30, InitialLatitude: 40.5, InitialLongitude: -105 }, EAST)
+    ]);
+    expect(named[0]?.distance).toBeCloseTo(EAST_KM, 1);
+  });
+
+  it('falls back to the initial point when the geometry is missing or unusable', () => {
+    const attrs = { IncidentName: 'F', IncidentSize: 30, InitialLatitude: 40.5, InitialLongitude: -105 };
+    for (const geometry of [undefined, { x: null, y: null }, { x: 0, y: 40 }, { x: -105 }]) {
+      const { named } = select([incident(attrs, geometry)]);
+      expect(named[0]?.distance).toBeCloseTo(NORTH_KM, 1);
+    }
+  });
+
+  it('drops a located row beyond the radius and keeps an unlocated one', () => {
+    const { named } = select([
+      incident({ IncidentName: 'Far', IncidentSize: 30 }, FAR),
+      incident({ IncidentName: 'Nowhere', IncidentSize: 30 })
+    ]);
+    expect(named.map(r => r.name)).toEqual(['Nowhere']);
+    expect(named[0]?.distance).toBeNull();
+  });
+
+  it('orders nearest first with unlocated rows last, in upstream order', () => {
+    const { named } = select([
+      incident({ IncidentName: 'U1', IncidentSize: 30 }),
+      incident({ IncidentName: 'North', IncidentSize: 30 }, NORTH),
+      incident({ IncidentName: 'U2', IncidentSize: 30 }),
+      incident({ IncidentName: 'East', IncidentSize: 30 }, EAST)
+    ]);
+    expect(named.map(r => r.name)).toEqual(['East', 'North', 'U1', 'U2']);
+  });
+});
+
+describe('selectReportedFires: size band (I4)', () => {
+  // Derived by running toFixed(1): 9.9 -> "9.9", 9.94 -> "9.9", 9.96 -> "10.0", 10 -> "10.0".
+  // 9.95 is not used: it is an exact half at one decimal and rounds down by binary accident (G36).
+  const sized = (acres: number | null) =>
+    select([incident({ IncidentName: 'S', IncidentSize: acres }, EAST)]);
+
+  it.each([
+    [0, 'small'],
+    [9.9, 'small'],
+    [9.94, 'small'],
+    [9.96, 'named'],
+    [10, 'named']
+  ] as const)('%s acres is %s', (acres, where) => {
+    const { named, small } = sized(acres);
+    expect(where === 'named' ? named : small).toHaveLength(1);
+    expect(where === 'named' ? small : named).toHaveLength(0);
+  });
+
+  it('keeps the size unrounded on the report', () => {
+    expect(sized(9.96).named[0]?.acres).toBe(9.96);
+    expect(sized(0).small[0]?.acres).toBeNull();
+  });
+
+  it('uses IncidentSize only, never DiscoveryAcres', () => {
+    const { named, small } = select([
+      incident({ IncidentName: 'Grew', DiscoveryAcres: 500, IncidentSize: null }, EAST)
+    ]);
+    expect(named).toEqual([]);
+    expect(small[0]?.acres).toBeNull();
+  });
+});
+
+describe('selectReportedFires: category (I2, I3)', () => {
+  const withCategory = (category: unknown) =>
+    select([incident({ IncidentName: 'C', IncidentSize: 30, IncidentTypeCategory: category }, EAST)]);
+
+  it('leaves out RX', () => {
+    expect(withCategory('RX').named).toEqual([]);
+    expect(withCategory(' rx ').named).toEqual([]);
+  });
+
+  it('flags a complex', () => {
+    const r = withCategory('CX').named[0];
+    expect(r?.isComplex).toBe(true);
+    expect(r?.typeReported).toBe(true);
+  });
+
+  it('a wildfire is reported and not a complex', () => {
+    const r = withCategory('WF').named[0];
+    expect(r?.isComplex).toBe(false);
+    expect(r?.typeReported).toBe(true);
+  });
+
+  it('a missing or unknown category counts as a wildfire with the type not reported', () => {
+    for (const category of [null, undefined, '', 'ZZ', 5]) {
+      const r = withCategory(category).named[0];
+      expect(r?.isComplex).toBe(false);
+      expect(r?.typeReported).toBe(false);
+    }
+  });
+});

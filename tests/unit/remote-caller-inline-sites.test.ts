@@ -82,7 +82,7 @@ const SITES: Site[] = [
       textOf(
         await handleGetWildfireInfo(
           { ...SACRAMENTO },
-          { queryFirePerimeters: vi.fn(async () => { throw error; }) } as unknown as NIFCService,
+          { queryFirePerimeters: vi.fn(async () => { throw error; }), queryIncidentLocations: async () => ({ features: [] }) } as unknown as NIFCService,
           noStore,
           noGeocoding,
           undefined,

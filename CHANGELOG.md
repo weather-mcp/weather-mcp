@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.88.0] - 2026-12-17
+
+Wildfire answers in the United States could say an area was clear while a large fire burned nearby. Most current US fires have no mapped outline, and the answer read only the fires that had one. This release reads NIFC's list of reported fires too, and shows the ✅ only when both lists were read in full and neither has a fire in range.
+
+### Fixed
+
+- **`get_wildfire_info` no longer says that a US area is clear while a large fire is burning there.** Before, the US answer read only NIFC's list of fires with a mapped outline. Most current fires have no outline, so they were missing. On 17 December 2026 a point in north-central Washington read "No active wildfires found" while the Border 2 fire, 9,108 acres, was 65 km away. The answer now also reads NIFC's list of reported incident locations, which includes fires with no outline.
+    - **Fires of 10 acres or more without an outline are listed by name** in a new section, with size, distance, containment and discovery date. The 10-acre limit is this server's own. A planned burn with no outline is not shown.
+    - **Smaller fires, and fires with no size yet, are counted in one line** that gives the distance and age of the nearest one. A new fire often has no size yet, so the answer does not call the area clear: it says "This is not an all-clear."
+    - **Distances to these fires are to their reported point of origin.** The edge of a large fire can be nearer, and the answer says so.
+    - **A named fire without an outline can set the safety level**, under the same rules as a fire with one. Smaller reports never set it.
+    - **The ✅ appears only when both lists were read in full and neither has a fire in range.** If the list of incident locations cannot be read, the answer says that fires may be missing and that it is not an all-clear. That is not an error result, and the next call asks again.
+- **`get_wildfire_info` no longer calls the fires it lists the nearest when it cannot know that.** When NIFC cut its answer short, the note under the list now says "showing nearest 5 returned". When some listed fires have no location, it says, for example, "showing 25 of 30 returned".
+
+### Changed
+
+- **An incident complex now counts as a wildfire.** A complex is several wildfires managed as one. Before, its type read "Unknown" and it could not set the safety level. Now its type reads "Wildfire (incident complex)", and an uncontained complex sets the level like any other wildfire.
+
 ## [1.87.0] - 2026-12-16
 
 Historical weather for places in Switzerland now ends with values measured at MeteoSwiss stations. Before this release, those answers held only values from a weather model, which can differ from what a station near you recorded.
@@ -4320,7 +4338,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...HEAD
+[1.88.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...v1.88.0
 [1.87.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.86.0...v1.87.0
 [1.86.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.85.0...v1.86.0
 [1.85.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.1...v1.85.0

@@ -75,7 +75,7 @@ function makeEffis(impl: (lat: number, lon: number, date: string) => Promise<Eff
 
 function makeNifc() {
   const queryFirePerimeters = vi.fn(async () => ({ features: [] }));
-  return { service: { queryFirePerimeters } as unknown as NIFCService, queryFirePerimeters };
+  return { service: { queryFirePerimeters, queryIncidentLocations: async () => ({ features: [] }) } as unknown as NIFCService, queryFirePerimeters };
 }
 
 function detectionAt(point: { latitude: number; longitude: number }): FIRMSDetection {

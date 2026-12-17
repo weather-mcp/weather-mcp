@@ -114,6 +114,17 @@ const TARGETS: Target[] = [
       const s = new NIFCService();
       return { client: clientOf(s), call: () => s.queryFirePerimeters(-106, 39, -104, 41) };
     }
+  },
+  {
+    name: 'NIFC incident locations',
+    errorName: undefined,
+    tooLarge: 'NIFC service response too large.',
+    redirect: 'NIFC service returned HTTP 301.',
+    nearMiss: 'Failed to query NIFC fire perimeters.',
+    make: () => {
+      const s = new NIFCService();
+      return { client: clientOf(s), call: () => s.queryIncidentLocations(-106, 39, -104, 41) };
+    }
   }
 ];
 

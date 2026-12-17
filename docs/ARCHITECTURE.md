@@ -46,7 +46,11 @@ src/
 │   ├── lightningHandler.ts
 │   ├── riverConditionsHandler.ts    # NOAA NWPS (US) / Environment Agency (GB) / ECCC hydrometric (CA; box + country 'ca', ahead of the US box) / Open-Meteo Flood (elsewhere); on `auto` the German gauge section is started beside the
 │   │                                #   model request and appended below the complete model answer (a supplement, not a route)
-│   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere); EFFIS fire danger section started beside FIRMS, appended only when FIRMS succeeded
+│   ├── wildfireHandler.ts           # NIFC (US, PR, VI, GU) / NASA FIRMS (elsewhere); EFFIS fire danger section started beside FIRMS, appended only when FIRMS succeeded.
+│   │                                #   NIFC: outlines and incident locations requested together; a failed outline read is the error block (isError) whatever the
+│   │                                #   other gave; a failed incident read is one fixed not-an-all-clear line, no isError. The ✅ needs both reads successful, neither
+│   │                                #   truncated, covered coverage, and no outline and no report in range. Reports of 10 acres or more join the tier
+│   │                                #   candidates; a small or unsized report never sets a tier
 │   ├── aviationWeatherHandler.ts    # get_aviation_weather — station or point; hazards first (SIGMET / G-AIRMET at the
 │   │                                #   point, every not-an-all-clear state), TAF (own or nearest, tiered search), TAF
 │   │                                #   airport METAR, PIREPs; Zulu times, aviation units, the one raw-text fence (fenceRawText, in utils/upstreamText.ts)
@@ -117,7 +121,10 @@ src/
 │   ├── metno.ts             # MET Norway Locationforecast — Open-Meteo outage fallback for get_forecast;
 │   │                        #   If-Modified-Since revalidation, contact-bearing UA, 4-decimal coords
 │   ├── metMalaysia.ts       # MET Malaysia district forecasts (data.gov.my) — the national list (about 1,200 rows) in one request, no coordinate or district sent (request shape and parse in utils/malaysiaForecast.ts); garnish: no retry (a 429 included), fixed messages, logs { service, operation, status, code }; the parsed list cached whole under one key on `ttl.malaysiaForecast`, day choice at read time, parse before the cache write, failures never; 6 s cap; keyless
-│   ├── nifc.ts              # NIFC wildfire incidents (US)
+│   ├── nifc.ts              # NIFC WFIGS (US), two layers on one client: current perimeters (`queryFirePerimeters`, request unchanged) and current
+│   │                        #   incident locations (`queryIncidentLocations`: eight named fields, `outSR=4326`, planned burns excluded in the query, own
+│   │                        #   cache key, `ttl.firePerimeters`). Both contract: fixed messages, no retry, no breaker; an ArcGIS error body is refused
+│   │                        #   before the cache write, so a failure is never cached
 │   ├── coops.ts             # NOAA CO-OPS — tide and water-level station indexes, hi/lo predictions, latest water level;
 │   │                        #   the water-temperature index (`expand=sensors`, cached whole with a per-row sensor state, filtered at
 │   │                        #   selection) and the `water_temperature` `date=latest` product (own 2,000-row cap, no datum);
@@ -226,6 +233,7 @@ src/
 │   ├── pilotReports.ts      # PIREP selection: radius and age filter, newest first, cap and remainder, two-slice search box at ±180° (pure)
 │   ├── firmsProducts.ts     # FIRMS product table (NOAA-20/21), freshness by clock, satellite names (pure)
 │   ├── firePerimeter.ts     # NIFC perimeter distance: zero inside, nearest edge outside, even-odd over all rings (pure)
+│   ├── nifcIncidents.ts     # get_wildfire_info reported fires: the four NIFC field parsers (containment, origin, acres, discovery date) and `selectReportedFires`: incident-location rows minus planned burns and any row whose IRWIN id (braces and case ignored) is on any outline in the answer, radius-filtered, split at 10 acres on the one-decimal display value into named and counted, nearest first with unlocated rows last; a row with no readable attributes is an unsized, unlocated report; a trimmed outline set only leaves more reports in (pure)
 │   ├── eaGauges.ts          # EA station filter, measure selection, level banding (pure)
 │   ├── eaFloodWarnings.ts   # EA flood warnings: /id/floods parse by field name (non-object envelope or non-array items refuses, G4; > 200 items refuses, G8; a non-object entry counted unreadable), levels 1-3 in force (unknown level listed first, level 4 never), times as published with no zone (G162), section copy and the EA/OGL attribution (pure)
 │   ├── ecccAqhi.ts          # ECCC AQHI: community list parse by field name (unusable envelope, incomplete list and zero usable rows throw, G4/G8), nearest community within 25 km over the whole list, per-community observation and period-forecast classifiers (`value`/`stale`/`none`/`failed`; id check, newest row by stamp, 3 h / 24 h freshness, contradicted empty and nested nulls fail), the envelope validator the service runs before its cache write, 10+ value and band from the displayed integer, section copy with per-period local dates (pure)

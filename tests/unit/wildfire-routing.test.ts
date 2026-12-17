@@ -52,7 +52,7 @@ const TORONTO = { latitude: 43.65, longitude: -79.38 };
 
 function makeNifcFake(response: NIFCQueryResponse = { features: [] }) {
   const queryFirePerimeters = vi.fn(async () => response);
-  const service = { queryFirePerimeters } as unknown as NIFCService;
+  const service = { queryFirePerimeters, queryIncidentLocations: async () => ({ features: [] }) } as unknown as NIFCService;
   return { service, queryFirePerimeters };
 }
 

@@ -1,0 +1,204 @@
+/**
+ * Pure selection of the fires NIFC reports without a mapped outline (get_wildfire_info).
+ *
+ * The outline layer (perimeters) answers for fires that have a mapped edge; the
+ * incident-location layer answers for every reported fire, with a point of origin. A
+ * report whose IRWIN id belongs to any outline in the answer is measured to that outline
+ * already, so it is left out here. What remains is split into named fires (10 acres or
+ * more) and counted ones (under 10 acres, or no size). No I/O, no logging.
+ *
+ * A truncated outline page only leaves more reports in, never fewer, so a trimmed outline
+ * set is safe for exclusion (G8). It also makes no nearest claim here: the caller must read
+ * the truncation flag of both layers before it says "no fire" or "the nearest".
+ */
+
+import type { FirePerimeterFeature, IncidentLocationFeature } from '../types/wildfire.js';
+import { calculateDistance } from './distance.js';
+import { displayValue } from './displayBanding.js';
+import { singleLineText } from './upstreamText.js';
+
+/** Reports of at least this many acres (at one decimal) are listed by name. This server's own limit. */
+export const NAMED_REPORT_MIN_ACRES = 10;
+
+/**
+ * Parse NIFC's `attr_PercentContained` into a containment percentage, or
+ * `null` meaning "NIFC published no usable containment for this incident".
+ *
+ * `0` is a real reading and `null` is a sentinel. Both occur live — 11 and 50
+ * rows respectively in a 200-feature sample of the current perimeters layer —
+ * and only the second is absence. A truthy guard suppresses both, which is the
+ * defect this replaces.
+ *
+ * Out-of-range values take the same path as absent ones, and are not clamped.
+ * A `150` is not a containment percentage; clamping it would print a figure
+ * NIFC never published *and* exclude the fire from the assessment — the less
+ * cautious reading of garbage.
+ *
+ * A `null` containment drives the danger tier as uncontained. An unknown
+ * containment is not evidence of containment.
+ */
+export function parseContainment(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 && raw <= 100
+    ? raw
+    : null;
+}
+
+/**
+ * Parse NIFC's reported point of origin, or `null` when either coordinate is
+ * unusable.
+ *
+ * Usable means finite, in coordinate range, and **non-zero**. No incident in
+ * NIFC's covered set (US, PR, VI, GU) can sit on the equator or the prime
+ * meridian, so a `0` is a second "not recorded" encoding beside `null`
+ * (GOTCHAS G56), not a coordinate. Treating it as one would measure the fire
+ * thousands of km away and drop it at the radius filter; treating it as absent
+ * keeps the fire listed as unlocated, the cautious direction.
+ */
+export function parseOrigin(rawLat: unknown, rawLon: unknown): { latitude: number; longitude: number } | null {
+  if (typeof rawLat !== 'number' || typeof rawLon !== 'number') return null;
+  if (!Number.isFinite(rawLat) || !Number.isFinite(rawLon)) return null;
+  if (rawLat === 0 || rawLon === 0) return null;
+  if (rawLat < -90 || rawLat > 90 || rawLon < -180 || rawLon > 180) return null;
+  return { latitude: rawLat, longitude: rawLon };
+}
+
+/**
+ * The first acreage field that is a finite number greater than zero, or `null`
+ * meaning "NIFC published no size". Zero is absent here, unlike containment: a
+ * mapped perimeter of zero area is not a reading, it is a second "not
+ * recorded" encoding (GOTCHAS G56). The old `|| 0` printed `0 acres`.
+ */
+export function parseAcres(candidates: unknown[]): number | null {
+  for (const raw of candidates) {
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
+  }
+  return null;
+}
+
+/**
+ * NIFC's discovery timestamp (epoch ms) as a `Date`, or `null` meaning "NIFC
+ * published no discovery date". Epoch `0` is absent, not 1 January 1970: no
+ * current incident was discovered then. A finite value outside the `Date`
+ * range (e.g. `Number.MAX_VALUE`) is absent too. The old fallback was
+ * `new Date()`, which printed today's date and `Days Active: 0`.
+ */
+export function parseDiscoveryDate(raw: unknown): Date | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return null;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * An IRWIN id as a comparison key: a string, trimmed, braces removed, lower case. `null` when
+ * it is not a string or nothing is left. The two layers write the same id with and without braces.
+ */
+export function normalizeIrwinId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const id = raw.trim().replace(/[{}]/g, '').trim().toLowerCase();
+  return id.length > 0 ? id : null;
+}
+
+/** One reported fire, with every value already decided usable or `null`. */
+export interface ReportedFire {
+  name: string;
+  /** Km to the reported point of origin, or `null` when the row has no usable point. */
+  distance: number | null;
+  acres: number | null;
+  containment: number | null;
+  discoveryDate: Date | null;
+  /** Category `CX`. */
+  isComplex: boolean;
+  /** False when the category is missing or not one this server knows (`WF`, `CX`). */
+  typeReported: boolean;
+}
+
+export interface ReportedFireSelection {
+  /** 10 acres or more at one decimal, nearest first, unlocated last in upstream order. */
+  named: ReportedFire[];
+  /** Under 10 acres or no size, same order. */
+  small: ReportedFire[];
+}
+
+export interface SelectReportedFiresInput {
+  latitude: number;
+  longitude: number;
+  radius: number;
+  outlines: readonly FirePerimeterFeature[];
+  incidents: readonly IncidentLocationFeature[];
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function categoryOf(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const category = raw.trim().toUpperCase();
+  return category.length > 0 ? category : null;
+}
+
+function byDistance(a: ReportedFire, b: ReportedFire): number {
+  if (a.distance === null && b.distance === null) return 0;
+  if (a.distance === null) return 1;
+  if (b.distance === null) return -1;
+  return a.distance - b.distance;
+}
+
+/**
+ * The incident rows that have no mapped outline in the answer, inside the radius, split by size.
+ * Never throws on a malformed row: a row with no readable attributes is an unsized, unlocated report.
+ */
+export function selectReportedFires(input: SelectReportedFiresInput): ReportedFireSelection {
+  const { latitude, longitude, radius, outlines, incidents } = input;
+
+  // IDs of every outline in the answer, before any radius test: a fire whose outline lies
+  // beyond the radius is measured to that outline, not reported here.
+  const outlineIds = new Set<string>();
+  for (const outline of outlines) {
+    const attrs: Record<string, unknown> = isPlainObject(outline?.attributes) ? outline.attributes : {};
+    for (const raw of [attrs.attr_IrwinID, attrs.poly_IRWINID]) {
+      const id = normalizeIrwinId(raw);
+      if (id !== null) outlineIds.add(id);
+    }
+  }
+
+  const named: ReportedFire[] = [];
+  const small: ReportedFire[] = [];
+
+  for (const incident of incidents) {
+    const attrs: Record<string, unknown> = isPlainObject(incident?.attributes) ? incident.attributes : {};
+
+    const category = categoryOf(attrs.IncidentTypeCategory);
+    if (category === 'RX') continue;
+
+    const id = normalizeIrwinId(attrs.IrwinID);
+    if (id !== null && outlineIds.has(id)) continue;
+
+    const geometry: Record<string, unknown> = isPlainObject(incident?.geometry) ? incident.geometry : {};
+    const point =
+      parseOrigin(geometry.y, geometry.x) ?? parseOrigin(attrs.InitialLatitude, attrs.InitialLongitude);
+    const distance = point ? calculateDistance(latitude, longitude, point.latitude, point.longitude) : null;
+    if (distance !== null && distance > radius) continue;
+
+    const acres = parseAcres([attrs.IncidentSize]);
+    const report: ReportedFire = {
+      name: singleLineText(attrs.IncidentName) ?? 'Unknown Fire',
+      distance,
+      acres,
+      containment: parseContainment(attrs.PercentContained),
+      discoveryDate: parseDiscoveryDate(attrs.FireDiscoveryDateTime),
+      isComplex: category === 'CX',
+      typeReported: category === 'WF' || category === 'CX'
+    };
+
+    if (acres !== null && displayValue(acres, 1) >= NAMED_REPORT_MIN_ACRES) {
+      named.push(report);
+    } else {
+      small.push(report);
+    }
+  }
+
+  named.sort(byDistance);
+  small.sort(byDistance);
+  return { named, small };
+}

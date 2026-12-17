@@ -56,7 +56,7 @@ const emptyStore = {} as unknown as LocationStore;
 const emptyGeocoding = {} as unknown as GeocodingService;
 
 function nifcFake(impl: () => Promise<NIFCQueryResponse>): NIFCService {
-  return { queryFirePerimeters: vi.fn(impl) } as unknown as NIFCService;
+  return { queryFirePerimeters: vi.fn(impl), queryIncidentLocations: async () => ({ features: [] }) } as unknown as NIFCService;
 }
 
 type FirmsProductArg = { id: string };

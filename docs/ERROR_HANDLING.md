@@ -1024,6 +1024,9 @@ FIRMS service response too large.
 It means the service answered with more data than this server accepts. It is not a network fault,
 and it is not retried, because the same request would get the same answer. On a safety path
 (`get_alerts`, `get_wildfire_info`) it is an error, never an empty "no alerts" or "no fires" answer.
+The one exception is `get_wildfire_info`'s second NIFC list, the incident locations: an oversize answer
+there gives the partial answer described in [Wildfire (NIFC) Errors](#wildfire-nifc-errors), which says
+that fires may be missing and is not an all-clear.
 The optional sections that use these services (climate records, the observed station record, pollen, FIRMS feed freshness) leave
 themselves out, exactly as they do on any other failure. The EFFIS fire danger section has its own
 limit and treats an oversize answer as a failed day
@@ -1555,8 +1558,10 @@ is not a failure: nothing is logged, and the note says nothing about the weather
 
 ### Wildfire (NIFC) Errors
 
-In the US, `get_wildfire_info` reads fire perimeters from the National Interagency Fire Center. When
-that request fails, the report still renders, with this section in place of the fire list:
+In the US, `get_wildfire_info` reads two lists from the National Interagency Fire Center: the mapped
+fire outlines (perimeters) and the incident locations, which include fires with no outline. When the
+**outline** request fails, the report still renders, with this section in place of the fire list,
+whatever the incident list gave:
 
 ```
 ❌ **Error retrieving wildfire data**
@@ -1588,7 +1593,19 @@ its code and the HTTP status, and adds the error's message and stack only under 
 unusable HTTP 200 logs a `NIFC returned an unexpected response` warning instead, with no text from
 the body. It is not cached, so the next request asks again.
 
-The response carries `isError: true`, so a client that checks the error flag sees the failure. The
+**A failed incident list is a partial answer, not this block.** The outlines still answer, so the
+report shows them and adds one fixed line:
+
+*⚠️ The list of fires without a mapped outline could not be read, so fires may be missing from this
+report. This is not an all-clear.*
+
+With no outline in range, the headline is `**No mapped fire was found within 100 km.**` (with the
+radius asked for), followed by that line. The answer never shows the ✅ in this case. It does not carry
+`isError`, and the failure is not cached, so the next call asks again. The line carries no error
+detail; the stderr log has the same `NIFC query failed` or `NIFC returned an unexpected response`
+entry as above, with `layer: "incidents"`.
+
+The error block's response carries `isError: true`, so a client that checks the error flag sees the failure. The
 text is the same as above. Outside the US, the same block on the satellite path (NASA FIRMS) is
 flagged the same way. A rejected `FIRMS_MAP_KEY` whose keyless fallback succeeds is **not** an
 error: the result is a normal report with the note

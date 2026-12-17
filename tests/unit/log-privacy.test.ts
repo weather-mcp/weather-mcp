@@ -1228,6 +1228,12 @@ describe('Error-argument channel — upstream sites', () => {
     await expect(service.queryFirePerimeters(-86, 42, -85, 43)).rejects.toThrow();
   };
 
+  const driveNifcIncidents = async (): Promise<void> => {
+    const service = new NIFCService();
+    stubGet(service, sentinelError());
+    await expect(service.queryIncidentLocations(-86, 42, -85, 43)).rejects.toThrow();
+  };
+
   const driveRainViewer = async (): Promise<void> => {
     const service = new RainViewerService();
     stubGet(service, sentinelError(502));
@@ -1244,6 +1250,19 @@ describe('Error-argument channel — upstream sites', () => {
       expect(lines).toHaveLength(1);
       expect(lines[0].metadata?.name).toBe('AxiosError');
       expect(lines[0].metadata?.code).toBe('ECONNRESET');
+      expect(lines[0]).not.toHaveProperty('error');
+    });
+
+    it('NIFC incident layer logs class and code, no message, stack or error key', async () => {
+      await driveNifcIncidents();
+      const whole = JSON.stringify(errorSpy.mock.calls);
+      expect(whole).not.toContain(MSG_SENTINEL);
+      expect(whole).not.toContain(STACK_SENTINEL);
+      const lines = find('NIFC query failed');
+      expect(lines).toHaveLength(1);
+      expect(lines[0].metadata?.name).toBe('AxiosError');
+      expect(lines[0].metadata?.code).toBe('ECONNRESET');
+      expect(lines[0].metadata?.layer).toBe('incidents');
       expect(lines[0]).not.toHaveProperty('error');
     });
 
@@ -1270,6 +1289,13 @@ describe('Error-argument channel — upstream sites', () => {
 
     it('NIFC carries the message, never the body', async () => {
       await driveNifc();
+      const lines = find('NIFC query failed');
+      expect(String(lines[0].metadata?.message)).toContain(MSG_SENTINEL);
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(BODY_SENTINEL);
+    });
+
+    it('NIFC incident layer carries the message, never the body', async () => {
+      await driveNifcIncidents();
       const lines = find('NIFC query failed');
       expect(String(lines[0].metadata?.message)).toContain(MSG_SENTINEL);
       expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(BODY_SENTINEL);
