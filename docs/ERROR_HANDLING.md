@@ -86,16 +86,16 @@ same length, counted from when it starts, so it never takes on the deadline of
 whichever call started it. Each call still answers within its own budget: a call
 whose budget runs out first gets that service's timed-out message, while the
 request goes on for the other calls and fills the cache. The alert feeds of
-India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar and Nigeria are the one exception to "timed-out
+India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Libya are the one exception to "timed-out
 message": a call whose budget ends while a feed is loading gets the alerts
 loaded so far, with the rest counted as could-not-be-loaded and the note that
 this is not an all-clear.
 
 The same count and note also cover one case that is not a failed request. A
-Nigerian warning whose expiry is not after its own issue time is counted as
-could-not-be-loaded for 24 hours after that issue time, and the answer shows no
-✅. The publisher has sent new warnings with the dates of an earlier one, and the
-server cannot tell when such a warning ends. After 24 hours it is treated as
+Nigerian or Tanzanian warning whose expiry is not after its own issue time is
+counted as could-not-be-loaded for 24 hours after that issue time, and the answer
+shows no ✅. Both publishers have sent a new warning with the dates of an earlier
+one, and the server cannot tell when such a warning ends. After 24 hours it is treated as
 expired. It is not an error result.
 
 One connection limit is shorter. On every upstream request made directly (not through a proxy), a

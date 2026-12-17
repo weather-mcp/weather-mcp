@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`get_alerts` shows official warnings for Costa Rica, Ecuador, Panama, Paraguay, Qatar, Bahrain, Tanzania and Libya, with no key.** Before, without a Google key, the answer there was that alerts are not yet available. The warnings now come from each country's own weather service, and the alerts section of `get_weather_summary` has them too. They are listed for the whole country, not matched to your town, because the areas that these services draw can leave out places that the warnings name, or (Tanzania and Libya) have not been checked. A ✅ means that the service has no warning in force anywhere in the country.
+    - **The text is shown as published, with no translation.** It is Spanish in Costa Rica, Ecuador, Panama and Paraguay, Arabic in Libya, and English in Qatar, Bahrain and Tanzania.
+    - **Read the description to see which places are meant.** The area line can be as vague as "Costa Rica" or "Qatar", so the description is shown at the default `standard` detail. In Ecuador, read the area line too, because several warnings can carry the same description. `get_weather_summary` gives counts only, unless you ask for `detail: "standard"`.
+    - **A Paraguayan warning may not name its place at all.** Sometimes the place is only on the weather service's own map. The warning is still listed, so check with the service whether it covers you.
+    - **A Tanzanian warning with impossible dates does not become an all-clear.** Tanzania's service has once sent a new warning that had already expired when it was sent. For 24 hours, the answer counts such a warning as one that could not be loaded and says that this is not an all-clear. Nigeria already works this way.
+    - **Ten other places were checked and are not included.** For Iran, Mongolia and Angola, the register of official sources lists no feed. The feeds of Guyana, Egypt, Jordan, Cameroon and the Dominican Republic can miss a warning or are not the main source. Those of Eswatini and Niue have had no message for weeks.
+
 ## [1.85.0] - 2026-12-16
 
 Four more countries have official warnings without a key: Botswana, Belize, Madagascar and Nigeria. Their weather services often name the affected places only in the warning's description, so `get_alerts` shows that description by default there.
