@@ -1,5 +1,5 @@
 /**
- * Text helpers shared by the station-history sections (SMHI today, MeteoSwiss next): a short
+ * Text helpers shared by the station-history sections (SMHI and MeteoSwiss): a short
  * month-and-day label and a precipitation amount in the preferred unit. Pure, no I/O and no
  * clock. Used by `smhiObserved.ts` and the MeteoSwiss section.
  */
