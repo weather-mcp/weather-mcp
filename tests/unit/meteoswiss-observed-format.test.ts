@@ -292,6 +292,26 @@ describe('the unchecked line (62 days)', () => {
   });
 });
 
+describe('the manual-measurement line (before 1981)', () => {
+  const MANUAL =
+    '*MeteoSwiss began automatic measurement in 1981. Earlier values were measured by hand and may cover other hours.*';
+  const one = (date: string): MeteoSwissSectionParts => ({ temperature: product(bern, 4.9, [day(date, 10, 2, null)]) });
+
+  it('follows the hours for a range that starts on 31 December 1980', () => {
+    const text = formatMeteoSwissSection(one('1980-12-31'), range(['1980-12-31', '1981-01-01'], '2026-12-16'), METRIC_PREFERENCES);
+    const blocks = text.split('\n\n');
+    const at = blocks.indexOf(MANUAL);
+    expect(blocks[at - 1]).toContain('not local calendar days');
+    expect(blocks[at + 1]).toBe(EARLIER);
+  });
+
+  it('does not appear for a range that starts on 1 January 1981', () => {
+    const text = formatMeteoSwissSection(one('1981-01-01'), range(['1981-01-01'], '2026-12-16'), METRIC_PREFERENCES);
+    expect(text).toContain(EARLIER);
+    expect(text).not.toContain('by hand');
+  });
+});
+
 describe('the place line (before this year)', () => {
   const one = (date: string): MeteoSwissSectionParts => ({ temperature: product(bern, 4.9, [day(date, 10, 2, null)]) });
   it('appears for a range from 31 December of last year, after the unchecked line', () => {

@@ -64,6 +64,8 @@ export const METEOSWISS_FIRST_DAY = '1940-01-01';
 export const METEOSWISS_DUE_UTC_HOUR = 12;
 /** A value from the last this many days may not be checked yet. */
 export const METEOSWISS_UNCHECKED_DAYS = 62;
+/** Automatic measurement began in 1981; earlier values were read by hand, at hours MeteoSwiss does not state. */
+export const METEOSWISS_AUTOMATIC_SINCE = '1981-01-01';
 /** The box around Switzerland. A box is a routing gate, never a claim of coverage (G53). */
 export const METEOSWISS_BOX = { minLat: 45.8, maxLat: 47.9, minLon: 5.9, maxLon: 10.6 } as const;
 /** The only owner whose series are used, as the inventory spells it. */
@@ -950,6 +952,12 @@ export function formatMeteoSwissSection(
   }
   lines.push(`*${hours.join(' ')} These are not local calendar days.*`, '');
 
+  // MeteoSwiss states the hours for its automatic stations only.
+  const first = range.tableDates[0];
+  if (first !== undefined && first < METEOSWISS_AUTOMATIC_SINCE) {
+    lines.push('*MeteoSwiss began automatic measurement in 1981. Earlier values were measured by hand and may cover other hours.*', '');
+  }
+
   // Unchecked values: a shown value from the last 62 days.
   const todayMs = Date.parse(`${range.today}T00:00:00Z`);
   const cutoff = new Date(todayMs - METEOSWISS_UNCHECKED_DAYS * DAY_MS).toISOString().slice(0, 10);
@@ -959,7 +967,6 @@ export function formatMeteoSwissSection(
   }
 
   // The place is today's.
-  const first = range.tableDates[0];
   if (first !== undefined && first < `${range.today.slice(0, 4)}-01-01`) {
     lines.push('*MeteoSwiss lists only where a station stands today. In earlier years it may have stood elsewhere.*', '');
   }
