@@ -178,8 +178,10 @@ describe('handleGetWildfireInfo exceededTransferLimit caveat (D3)', () => {
 
     const result = await callHandler({});
 
-    expect(result.content[0].text).toContain(CAVEAT);
-    expect(result.content[0].text).toContain('No active wildfires found');
+    const text = result.content[0].text;
+    expect(text).toContain(`**No wildfire was returned within 100 km, but the answer is incomplete.**\n\n${CAVEAT}\n`);
+    expect(text).not.toContain('✅');
+    expect(text).not.toContain('currently clear');
   });
 });
 

@@ -420,8 +420,10 @@ describe('contract 7: every feature lies beyond the radius', () => {
       nifcService, locationStore, geocodingService
     );
     const text = result.content[0].text;
-    expect(text).toContain('✅ **No active wildfires found within 50 km**\n\n' +
+    expect(text).toContain('**No wildfire was returned within 50 km, but the answer is incomplete.**\n\n' +
       '*Results may be incomplete — the fire data service truncated the response.*\n');
+    expect(text).not.toContain('✅');
+    expect(text).not.toContain('currently clear');
     expect(text).not.toMatch(/Found \d/);
   });
 
