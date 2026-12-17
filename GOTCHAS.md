@@ -10745,6 +10745,36 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 **Status:** active. Related: [G53].
 
+## G282 — A complete point layer cannot prove that an incomplete polygon layer missed nothing
+
+**Trigger:** a radius search that combines points and polygons for the same entities, and treats a matching ID in one layer as coverage of the other.
+
+**Rule:** check each layer's spatial filter before one layer clears a gap in the other. Withhold an all-clear unless every layer that can put an entity in range answered completely.
+
+**Why:** a fire's point of origin can lie outside the search box while its outline reaches the caller. The point query then leaves it out, even though both national lists carry its ID.
+
+**Verify:** an origin outside the box, an outline edge inside the radius, the outline page cut so it omits that row, and a complete empty point list: the answer states the gap and shows no ✅.
+
+**Evidence:** 2026-12-17, plan review codex R1 of us-fires-without-outline; fixed in `ecbbe3ac` (`tests/unit/wildfire-reported-fires.test.ts`).
+
+**Status:** active. Related: [G8], [G208].
+
+---
+
+## G283 — A longitude estimate at the centre latitude can leave part of a search circle out of the box
+
+**Trigger:** a service asks an upstream for a bounding box before the handler filters by great-circle distance.
+
+**Rule:** enclose the whole spherical cap (`sphericalCapBoxes`, `src/utils/tafForecast.ts`). A fake that returns every row whatever the box cannot show this defect, so test the box itself.
+
+**Why:** the widest longitude is reached away from the centre latitude. At 65° N and 500 km, the estimate gives a half-width of 10.6586°; the circle reaches 10.6909°.
+
+**Verify:** a search at 65°, −150° with radius 500 km must ask for a box that holds 65.38°, −160.68° (499.50 km away).
+
+**Evidence:** 2026-12-17, plan review codex R3 of us-fires-without-outline; the NIFC incident request fixed in `ecbbe3ac`. The NIFC outline request still uses the estimate: an outline is an area, so its edge near the centre latitude is usually inside.
+
+**Status:** active; lint candidate (a box built from `radius / (111 * cos(lat))`). Related: [G53], [G269].
+
 ---
 
 ## Graveyard
