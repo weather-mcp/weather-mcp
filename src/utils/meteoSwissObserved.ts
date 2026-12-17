@@ -21,10 +21,16 @@
  *   never rows.
  * - The list's dates only propose a candidate; the file decides. A value that is already published
  *   is shown whenever it is there, and the due hour decides only what counts against coverage (G274).
+ * - The section text is built here too, from values the caller already chose. Every station name is
+ *   upstream text and follows a server-owned label (G203).
  */
 
+import type { UnitPreferences } from '../config/units.js';
 import { calculateDistance } from './distance.js';
 import { expectedDates } from './acisObserved.js';
+import { formatDistanceFromKm, formatElevationFromM, formatTemperatureFromC } from './unitFormat.js';
+import { amountText, monthDay } from './stationHistoryText.js';
+import { singleLineText } from './upstreamText.js';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -779,4 +785,189 @@ export function meteoSwissHasCoverage(
     }
   }
   return due.length > 0 ? count >= meteoSwissCoverageNeeded(due.length) : count >= 1;
+}
+
+// ---------------------------------------------------------------------------
+// The section's text
+// ---------------------------------------------------------------------------
+
+export const METEOSWISS_LICENCE_URL = 'https://creativecommons.org/licenses/by/4.0/';
+
+/** One product's station and its days. The temperature product's station gives the high and the low. */
+export interface MeteoSwissSectionProduct {
+  station: MeteoSwissStation;
+  distanceKm: number;
+  days: readonly MeteoSwissDay[];
+}
+
+/** What each product found. A product with no value on a table date is left out. */
+export interface MeteoSwissSectionParts {
+  temperature?: MeteoSwissSectionProduct;
+  precip?: MeteoSwissSectionProduct;
+}
+
+export interface MeteoSwissSectionRange {
+  /** The table dates: the range through the earlier of its last day and yesterday. They are the M of "over N of M days". */
+  tableDates: readonly string[];
+  /** The length of the requested range, which decides table or sentence. */
+  requestedDays: number;
+  /** Today's UTC date, `YYYY-MM-DD`. It places the unchecked window and this year. */
+  today: string;
+}
+
+interface Reading {
+  date: string;
+  value: number;
+}
+
+/** The earlier day of a tie wins: the scan keeps the first. */
+function extremeReading(list: readonly Reading[], warmer: boolean): Reading | undefined {
+  let best: Reading | undefined;
+  for (const reading of list) {
+    if (best === undefined || (warmer ? reading.value > best.value : reading.value < best.value)) {
+      best = reading;
+    }
+  }
+  return best;
+}
+
+function placeText(product: MeteoSwissSectionProduct, prefs: UnitPreferences): string {
+  const name = singleLineText(product.station.name) ?? `station ${product.station.code}`;
+  return `${name}, ${formatDistanceFromKm(product.distanceKm, prefs)} from the point, elevation ${formatElevationFromM(product.station.elevationM, prefs)}.`;
+}
+
+/**
+ * The `## Measured by MeteoSwiss stations (Switzerland)` section, with no blank line at either end,
+ * or `''` when no product has a value on a table date. A name follows a server-owned label and goes
+ * through `singleLineText`; an empty name reads `station <code>`. A day with no value reads
+ * `no value`, never 0, and enters no total. Totals add raw millimetres and convert once; "warmest"
+ * and "coldest" compare raw values and the earlier day wins a tie. The low column prints only when
+ * some low has a value on a table date. Every note is its own paragraph (G233).
+ */
+export function formatMeteoSwissSection(
+  parts: MeteoSwissSectionParts,
+  range: MeteoSwissSectionRange,
+  prefs: UnitPreferences
+): string {
+  const dates = new Set(range.tableDates);
+  const onTable = (product: MeteoSwissSectionProduct | undefined): MeteoSwissDay[] =>
+    product ? product.days.filter(day => dates.has(day.date)) : [];
+  const readings = (list: readonly MeteoSwissDay[], pick: (day: MeteoSwissDay) => number | null): Reading[] => {
+    const out: Reading[] = [];
+    for (const day of list) {
+      const value = pick(day);
+      if (value !== null) {
+        out.push({ date: day.date, value });
+      }
+    }
+    return out;
+  };
+  const temperatureDays = onTable(parts.temperature);
+  const precipDays = onTable(parts.precip);
+  const highs = readings(temperatureDays, day => day.high);
+  const lows = readings(temperatureDays, day => day.low);
+  const rains = readings(precipDays, day => day.precip);
+  const hasHigh = highs.length > 0;
+  const hasLow = lows.length > 0;
+  const hasPrecip = rains.length > 0;
+  if (!hasHigh && !hasLow && !hasPrecip) {
+    return '';
+  }
+  const temperature = parts.temperature;
+  const precip = hasPrecip ? parts.precip : undefined;
+  const tempLabel = hasHigh && hasLow ? 'High and low' : hasHigh ? 'High' : 'Low';
+  const hasTemperature = hasHigh || hasLow;
+
+  const rows = range.tableDates.length;
+  const over = (count: number): string => (count < rows ? ` over ${count} of ${rows} days` : '');
+  const lines: string[] = ['## Measured by MeteoSwiss stations (Switzerland)', ''];
+
+  // Stations: one sentence for each product, or one for both at one station.
+  const sentences: string[] = [];
+  if (hasTemperature && temperature && precip && temperature.station.code === precip.station.code) {
+    const label = hasHigh && hasLow ? 'High, low and precipitation' : `${tempLabel} and precipitation`;
+    sentences.push(`${label}: ${placeText(temperature, prefs)}`);
+  } else {
+    if (hasTemperature && temperature) {
+      sentences.push(`${tempLabel}: ${placeText(temperature, prefs)}`);
+    }
+    if (precip) {
+      sentences.push(`Precipitation: ${placeText(precip, prefs)}`);
+    }
+  }
+  lines.push(`*${sentences.join(' ')}*`, '');
+
+  // Table or sentence.
+  if (range.requestedDays <= METEOSWISS_MAX_ROWS_SHOWN) {
+    const header = ['Date', ...(hasHigh ? ['High'] : []), ...(hasLow ? ['Low'] : []), ...(hasPrecip ? ['Precip'] : [])];
+    lines.push(`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`);
+    const temperatureByDate = new Map(temperatureDays.map(day => [day.date, day]));
+    const precipByDate = new Map(precipDays.map(day => [day.date, day]));
+    const tempCell = (value: number | null | undefined): string =>
+      value === null || value === undefined ? 'no value' : formatTemperatureFromC(value, prefs);
+    for (const date of range.tableDates) {
+      const cells = [date];
+      if (hasHigh) {
+        cells.push(tempCell(temperatureByDate.get(date)?.high));
+      }
+      if (hasLow) {
+        cells.push(tempCell(temperatureByDate.get(date)?.low));
+      }
+      if (hasPrecip) {
+        const value = precipByDate.get(date)?.precip;
+        cells.push(value === null || value === undefined ? 'no value' : amountText(value, prefs));
+      }
+      lines.push(`| ${cells.join(' | ')} |`);
+    }
+  } else {
+    lines.push(`Daily rows are shown for ranges up to ${METEOSWISS_MAX_ROWS_SHOWN} days.`);
+  }
+  lines.push('');
+
+  // Totals.
+  const totals: string[] = [];
+  if (hasPrecip) {
+    const sum = rains.reduce((total, reading) => total + reading.value, 0);
+    totals.push(`precipitation ${amountText(sum, prefs)}${over(rains.length)}`);
+  }
+  const warmest = extremeReading(highs, true);
+  if (warmest) {
+    totals.push(`warmest high ${formatTemperatureFromC(warmest.value, prefs)} (${monthDay(warmest.date)})${over(highs.length)}`);
+  }
+  const coldest = extremeReading(lows, false);
+  if (coldest) {
+    totals.push(`coldest low ${formatTemperatureFromC(coldest.value, prefs)} (${monthDay(coldest.date)})${over(lows.length)}`);
+  }
+  lines.push(`**Totals:** ${totals.join(' · ')}`, '');
+
+  // Hours.
+  const hours: string[] = [];
+  if (hasTemperature) {
+    hours.push(`${tempLabel} ${hasHigh && hasLow ? 'cover' : 'covers'} the 24 hours of the date in UTC.`);
+  }
+  if (hasPrecip) {
+    hours.push('Precipitation covers the 24 hours from 06:00 UTC on the date.');
+  }
+  lines.push(`*${hours.join(' ')} These are not local calendar days.*`, '');
+
+  // Unchecked values: a shown value from the last 62 days.
+  const todayMs = Date.parse(`${range.today}T00:00:00Z`);
+  const cutoff = new Date(todayMs - METEOSWISS_UNCHECKED_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const shownDates = [...highs, ...lows, ...rains].map(reading => reading.date);
+  if (Number.isFinite(todayMs) && shownDates.some(date => date >= cutoff)) {
+    lines.push('*Values from the last two months may not be checked yet and can change.*', '');
+  }
+
+  // The place is today's.
+  const first = range.tableDates[0];
+  if (first !== undefined && first < `${range.today.slice(0, 4)}-01-01`) {
+    lines.push('*MeteoSwiss lists only where a station stands today. In earlier years it may have stood elsewhere.*', '');
+  }
+
+  lines.push(
+    '*The figures above this section come from a model for a grid cell, so the two can differ.*',
+    '',
+    `*Source: MeteoSwiss, CC BY 4.0 (${METEOSWISS_LICENCE_URL}). This server chose the stations and days and converted the units.*`
+  );
+  return lines.join('\n');
 }
