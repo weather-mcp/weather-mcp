@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.87.0] - 2026-12-16
+
 Historical weather for places in Switzerland now ends with values measured at MeteoSwiss stations. Before this release, those answers held only values from a weather model, which can differ from what a station near you recorded.
 
 ### Added
@@ -4318,7 +4320,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.86.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...HEAD
+[1.87.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.86.0...v1.87.0
 [1.86.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.85.0...v1.86.0
 [1.85.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.1...v1.85.0
 [1.84.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.0...v1.84.1
