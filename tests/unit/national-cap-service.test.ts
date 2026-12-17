@@ -291,8 +291,8 @@ describe('NationalCapService', () => {
   // Feed map
   // ------------------------------------------------------------------
   describe('feed map', () => {
-    it('has exactly sixteen entries, routed by isNationalCapCountry', () => {
-      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'br', 'bw', 'bz', 'co', 'id', 'in', 'mg', 'mx', 'ng', 'nz', 'ph', 'sa', 'sb', 'tc', 'th']);
+    it('has exactly twenty-four entries, routed by isNationalCapCountry', () => {
+      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'bh', 'br', 'bw', 'bz', 'co', 'cr', 'ec', 'id', 'in', 'ly', 'mg', 'mx', 'ng', 'nz', 'pa', 'ph', 'py', 'qa', 'sa', 'sb', 'tc', 'th', 'tz']);
       expect(isNationalCapCountry('in')).toBe(true);
       expect(isNationalCapCountry('ph')).toBe(true);
       expect(isNationalCapCountry('id')).toBe(true);
@@ -309,6 +309,14 @@ describe('NationalCapService', () => {
       expect(isNationalCapCountry('bz')).toBe(true);
       expect(isNationalCapCountry('mg')).toBe(true);
       expect(isNationalCapCountry('ng')).toBe(true);
+      expect(isNationalCapCountry('cr')).toBe(true);
+      expect(isNationalCapCountry('ec')).toBe(true);
+      expect(isNationalCapCountry('pa')).toBe(true);
+      expect(isNationalCapCountry('py')).toBe(true);
+      expect(isNationalCapCountry('qa')).toBe(true);
+      expect(isNationalCapCountry('bh')).toBe(true);
+      expect(isNationalCapCountry('tz')).toBe(true);
+      expect(isNationalCapCountry('ly')).toBe(true);
       expect(isNationalCapCountry('au')).toBe(false);
     });
 
@@ -360,6 +368,30 @@ describe('NationalCapService', () => {
       );
       expect(NATIONAL_CAP_FEEDS.ng.attribution).toBe(
         'NiMet (Nigerian Meteorological Agency), via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.cr.attribution).toBe(
+        'IMN (Instituto Meteorológico Nacional, Costa Rica), via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.ec.attribution).toBe(
+        'INAMHI (Instituto Nacional de Meteorología e Hidrología, Ecuador), via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.pa.attribution).toBe(
+        'IMHPA (Instituto de Meteorología e Hidrología de Panamá), via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.py.attribution).toBe(
+        'DMH-DINAC (Dirección de Meteorología e Hidrología, Paraguay), via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.qa.attribution).toBe(
+        'Qatar Civil Aviation Authority, via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.bh.attribution).toBe(
+        'Bahrain Meteorological Directorate, via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.tz.attribution).toBe(
+        'Tanzania Meteorological Authority, via its public CAP feed (public domain)'
+      );
+      expect(NATIONAL_CAP_FEEDS.ly.attribution).toBe(
+        'Libyan National Meteorological Center, via its public CAP feed (public domain)'
       );
     });
 

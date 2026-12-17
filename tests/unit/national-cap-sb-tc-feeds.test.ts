@@ -435,10 +435,10 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
       });
     });
 
-    it('only ph and the four later feeds of the shared bucket also read no geometry, and no other feed sets the settings that a shared bucket or a named forecaster needs', () => {
-      const laterInBucket = ['bw', 'bz', 'mg', 'ng'];
+    it('only ph and the twelve later feeds of the shared bucket also read no geometry, and no other feed sets the settings that a shared bucket or a named forecaster needs', () => {
+      const laterInBucket = ['bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'qa', 'bh', 'tz', 'ly'];
       for (const [code, feed] of Object.entries(NATIONAL_CAP_FEEDS)) {
-        if (code !== 'tc') expect(feed.omitSenderName, code).toBeUndefined();
+        expect(feed.omitSenderName, code).toBe(code === 'tc' || code === 'bh' ? true : undefined);
         if (laterInBucket.includes(code)) continue;
         expect(feed.descriptionAtStandard, code).toBeUndefined();
         expect(feed.discloseImpossibleExpiry, code).toBeUndefined();
