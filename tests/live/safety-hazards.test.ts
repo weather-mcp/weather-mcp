@@ -11,6 +11,7 @@ import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { NIFCService } from '../../src/services/nifc.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
+import { skipUnverified } from '../helpers/liveSkip.js';
 
 /** Dummy LocationStore/GeocodingService: never touched when the args carry coordinates. */
 const UNUSED = {} as never;
@@ -279,11 +280,21 @@ describe('Wildfire Information (v1.6.0)', () => {
       expect(result).toBeDefined();
       const text = result.content[0].text;
 
-      // Should either show safety assessment or "no fires" message
-      const hasFires = !text.includes('No active wildfires found');
+      // Four answers carry no Safety Assessment, by design: the all-clear, small or unsized
+      // reports only, a failed list of fires without an outline, and a cut-short empty answer.
+      // Each is recognised by its whole headline, so an unknown shape is not let through.
+      const noAssessmentHeadlines = [
+        '✅ **No active wildfires found within 200 km**',
+        '**No wildfire of 10 acres or more is reported within 200 km.**',
+        '**No wildfire of 10 acres or more was returned within 200 km, but the answer is incomplete.**',
+        '**No mapped fire was found within 200 km.**',
+        '**No wildfire was returned within 200 km, but the answer is incomplete.**'
+      ];
+      const headline = noAssessmentHeadlines.find(line => text.includes(line));
 
-      if (hasFires) {
-        // Check for safety assessment keywords
+      if (headline === undefined) {
+        // A fire list: outlined fires, or wildfires of 10 acres or more without an outline.
+        expect(text).toMatch(/🔥 \*\*Found \d+ /);
         const hasSafetyInfo =
           text.includes('Safety Assessment') ||
           text.includes('EXTREME DANGER') ||
@@ -292,10 +303,74 @@ describe('Wildfire Information (v1.6.0)', () => {
           text.includes('AWARENESS');
 
         expect(hasSafetyInfo).toBe(true);
+      } else if (!headline.startsWith('✅')) {
+        // Every answer that is not the all-clear says so.
+        expect(text).not.toContain('currently clear');
+        expect(text).toContain('This is not an all-clear.');
       }
 
       console.log('\n=== Safety Assessment Test ===');
+      console.log(`Headline: ${headline ?? 'fire list'}`);
       console.log(text.substring(0, 800));
+    });
+
+    it('reads the NIFC incident-location layer over the lower 48 states', async (ctx) => {
+      // The service's own fixed transport texts (G9). Anything else, an unexpected body
+      // included, is rethrown and fails the test.
+      const transportMessages: ReadonlySet<string> = new Set([
+        'NIFC service request timed out. The service may be temporarily unavailable.',
+        'Unable to connect to the NIFC service. The service may be unreachable from this network.',
+        'NIFC service is temporarily unavailable. Please try again later.',
+        'NIFC service returned HTTP 429.'
+      ]);
+      const isTransport = (error: unknown): error is Error =>
+        error instanceof Error &&
+        (transportMessages.has(error.message) || /^NIFC service returned HTTP 5\d\d\.$/.test(error.message));
+
+      let response: Awaited<ReturnType<NIFCService['queryIncidentLocations']>> | undefined;
+      let transportFailure: Error | undefined;
+      try {
+        response = await new NIFCService().queryIncidentLocations(-125, 24, -66, 50);
+      } catch (error) {
+        if (!isTransport(error)) throw error;
+        transportFailure = error;
+      }
+      if (transportFailure !== undefined) {
+        skipUnverified(ctx, `NIFC incident locations: transport failure (${transportFailure.message})`);
+      }
+      if (response === undefined) throw new Error('unreachable: no response and no transport failure');
+
+      const features = response.features;
+      console.log('\n=== NIFC incident locations, lower 48 ===');
+      console.log(`Rows: ${features.length}; exceededTransferLimit: ${String(response.exceededTransferLimit ?? false)}`);
+      if (features.length === 0) {
+        // An empty list is possible in a quiet week, and checks nothing below.
+        skipUnverified(ctx, 'NIFC incident locations: the layer returned no row, so no field was checked');
+      }
+
+      const fields = [
+        'IrwinID', 'IncidentName', 'IncidentTypeCategory', 'IncidentSize',
+        'PercentContained', 'FireDiscoveryDateTime', 'InitialLatitude', 'InitialLongitude'
+      ];
+      for (const feature of features) {
+        const attributes = feature.attributes ?? {};
+        for (const field of fields) {
+          expect(Object.prototype.hasOwnProperty.call(attributes, field), field).toBe(true);
+        }
+        expect(typeof attributes.IrwinID).toBe('string');
+        expect(attributes.IncidentTypeCategory).not.toBe('RX');
+        // The point is asked for in WGS84 (outSR=4326) and must fall in the box queried.
+        const x = feature.geometry?.x;
+        const y = feature.geometry?.y;
+        expect(typeof x === 'number' && Number.isFinite(x) && x >= -125 && x <= -66, `x ${String(x)}`).toBe(true);
+        expect(typeof y === 'number' && Number.isFinite(y) && y >= 24 && y <= 50, `y ${String(y)}`).toBe(true);
+      }
+      const categories = new Map<string, number>();
+      for (const feature of features) {
+        const category = String(feature.attributes?.IncidentTypeCategory ?? 'none');
+        categories.set(category, (categories.get(category) ?? 0) + 1);
+      }
+      console.log(`Categories: ${[...categories].map(([c, n]) => `${c} ${n}`).join(', ')}`);
     });
   });
 
