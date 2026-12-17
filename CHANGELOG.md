@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Five more countries have official warnings without a key: Costa Rica, Ecuador, Panama, Paraguay and Libya. Before this release, `get_alerts` had no warnings for them unless you set up a Google key.
+
 ### Added
 
 - **`get_alerts` shows official warnings for Costa Rica, Ecuador, Panama, Paraguay and Libya, with no key.** Before, without a Google key, the answer there was that alerts are not yet available. The warnings now come from each country's own weather service, and the alerts section of `get_weather_summary` has them too. They are listed for the whole country, not matched to your town, because the areas that these services draw can leave out places that the warnings name, or (Libya) have not been checked. A ✅ means that the service has no warning in force anywhere in the country.
