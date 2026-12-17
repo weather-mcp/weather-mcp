@@ -14,7 +14,7 @@
  * Only the degrading handlers may read the mark: the critical-alert banner, the
  * SPC line, the forecast discussion, the forecast thermal-stress lines, the
  * historical storm-report section, the historical observed station-days section,
- * the historical Swedish station section,
+ * the historical Swedish station section, the historical Swiss station section,
  * the forecast CPC 6-10 / 8-14 day outlook section,
  * the forecast MET Malaysia district section,
  * the current-conditions drought line, the
