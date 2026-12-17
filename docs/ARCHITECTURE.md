@@ -26,7 +26,7 @@ src/
 │   ├── forecastHandler.ts           # get_forecast (+ compare_models, ensemble_spread, normals, astronomy)
 │   ├── currentConditionsHandler.ts  # get_current_conditions (NOAA / Open-Meteo / METAR; fire weather, thermal stress)
 │   ├── alertsHandler.ts             # get_alerts — routed by country (NOAA / GeoMet / MeteoAlarm / the national CAP feeds in `NATIONAL_CAP_FEEDS` / JMA / Google fallback); GB: + EA flood warnings section
-│   ├── historicalWeatherHandler.ts  # get_historical_weather — NOAA observations (recent US dates) / Open-Meteo archive (hourly to 31 days, daily above); dates refused before any lookup; storm-report, RCC ACIS and SMHI sections started beside the main lookup, awaited after it in that order, appended to a successful answer only, so a failed main lookup never waits for them
+│   ├── historicalWeatherHandler.ts  # get_historical_weather — NOAA observations (recent US dates) / Open-Meteo archive (hourly to 31 days, daily above); dates refused before any lookup; storm-report, RCC ACIS, SMHI and MeteoSwiss sections started beside the main lookup, awaited after it in that order, appended to a successful answer only, so a failed main lookup never waits for them; the MeteoSwiss one gets `finish(elevation)` with the archive answer's elevation before the others are awaited (none on the NOAA path, so no section), and `abandon()` when the main lookup throws
 │   ├── weatherSummaryHandler.ts     # get_weather_summary — composite, fans out to the others
 │   ├── statusHandler.ts
 │   ├── locationHandler.ts           # search_location

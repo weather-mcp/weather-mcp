@@ -28,6 +28,8 @@ import { resolveObservedDaysSection } from './observedDaysSection.js';
 import type { SmhiService } from '../services/smhi.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { buildSmhiSection } from './smhiSection.js';
+import type { MeteoSwissService } from '../services/meteoSwiss.js';
+import { startMeteoSwissSection } from './meteoSwissSection.js';
 import { formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -89,14 +91,15 @@ export async function handleGetHistoricalWeather(
   openMeteoService: OpenMeteoService,
   locationStore: LocationStore,
   geocodingService: GeocodingService,
-  // Sixth to ninth, trailing: only the get_historical_weather dispatch passes
-  // them, so every other caller gets no storm-report, observed-days or Swedish
-  // station section by construction (G93). The Nominatim service only answers the
-  // country for the Swedish section.
+  // Sixth to tenth, trailing: only the get_historical_weather dispatch passes
+  // them, so every other caller gets no storm-report, observed-days, Swedish or
+  // Swiss station section by construction (G93). The Nominatim service only answers
+  // the country for the Swedish and Swiss sections.
   spcService?: SpcService,
   acisService?: AcisService,
   smhiService?: SmhiService,
-  nominatimService?: NominatimService
+  nominatimService?: NominatimService,
+  meteoSwissService?: MeteoSwissService
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // A refused date costs no lookup and a geocoder failure cannot hide it: every
   // date refusal (format, calendar, floor, order, future, span) runs on the raw
@@ -173,6 +176,24 @@ export async function handleGetHistoricalWeather(
       )
     : Promise.resolve('');
 
+  // The Swiss station section (MeteoSwiss) starts beside them and never throws. Its files
+  // wait for the point's elevation, which only the archive answer carries, so every way out
+  // of main() below ends in finish() or abandon(). No meteoSwissService, no section.
+  const swissSection = meteoSwissService
+    ? startMeteoSwissSection(
+        meteoSwissService,
+        nominatimService,
+        latitude,
+        longitude,
+        start_date.split('T')[0],
+        end_date.split('T')[0],
+        resolved.country_code,
+        prefs
+      )
+    : undefined;
+  // Set by the archive answer of this call. The NOAA path leaves it unset: no Swiss section.
+  let archiveElevationM: unknown;
+
   const main = async (): Promise<{ content: Array<{ type: string; text: string }> }> => {
     // end_date is a calendar date (YYYY-MM-DD), which parses to midnight UTC and
     // would make a same-day range (start_date === end_date) a zero-width
@@ -209,6 +230,7 @@ export async function handleGetHistoricalWeather(
           useHourly,
           prefs
         );
+        archiveElevationM = weatherData.elevation;
 
         // Format the response based on data granularity
         if (useHourly && weatherData.hourly) {
@@ -507,7 +529,15 @@ export async function handleGetHistoricalWeather(
     }
   };
 
-  const result = await main();
+  let result: Awaited<ReturnType<typeof main>>;
+  try {
+    result = await main();
+  } catch (error) {
+    swissSection?.abandon();
+    throw error;
+  }
+  // Called before the other sections are awaited, so that they do not delay it. Never rejects.
+  const swissText = swissSection?.finish(archiveElevationM);
   const section = await stormSection;
   if (section && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += section;
@@ -516,12 +546,17 @@ export async function handleGetHistoricalWeather(
   if (observed && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += observed;
   }
-  // Awaited last: it can take the longest. Both Open-Meteo branches end with a blank
+  // Awaited after them: it can take longer. Both Open-Meteo branches end with a blank
   // line and the section starts with its heading, so nothing goes between them. A
   // Swedish point never has the storm or observed section, which are for US points.
   const swedish = await swedishSection;
   if (swedish && result.content.length > 0 && result.content[0]?.type === 'text') {
     result.content[0].text += swedish;
+  }
+  // Last, and joined in the same way. The Swedish and Swiss boxes do not overlap.
+  const swiss = await swissText;
+  if (swiss && result.content.length > 0 && result.content[0]?.type === 'text') {
+    result.content[0].text += swiss;
   }
   return result;
 }
