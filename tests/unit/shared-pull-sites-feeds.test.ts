@@ -25,6 +25,7 @@ import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { NhcService } from '../../src/services/nhc.js';
 import { SmhiService } from '../../src/services/smhi.js';
+import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { SnotelService } from '../../src/services/snotel.js';
 import { SpcService } from '../../src/services/spc.js';
 import { SwpcService } from '../../src/services/swpc.js';
@@ -37,6 +38,7 @@ const clock = { now: () => Date.now() };
 const fixturePath = (n: string): string => new URL(`../fixtures/${n}`, import.meta.url).pathname;
 const text = (n: string): string => readFileSync(fixturePath(n), 'utf8');
 const json = (n: string): unknown => JSON.parse(text(n));
+const bytes = (n: string): Buffer => readFileSync(fixturePath(n));
 
 const CONE_FILE = 'AL092024_016Aadv_CONE.kmz';
 const CONE_URL = `https://www.nhc.noaa.gov/storm_graphics/api/${CONE_FILE}`;
@@ -205,6 +207,20 @@ const SITES: Site[] = [
     make: () => new SmhiService(),
     call: s => (s as SmhiService).getFile('high', 98230, 'latest-months'),
     body: () => text('smhi/recent-high-98230.csv')
+  },
+  {
+    name: 'meteoswiss getStations',
+    message: 'MeteoSwiss request timed out',
+    make: () => new MeteoSwissService(),
+    call: s => (s as MeteoSwissService).getStations(),
+    body: () => bytes('meteoswiss/stations.csv')
+  },
+  {
+    name: 'meteoswiss getFile',
+    message: 'MeteoSwiss request timed out',
+    make: () => new MeteoSwissService(),
+    call: s => (s as MeteoSwissService).getFile('BER', 'recent'),
+    body: () => bytes('meteoswiss/ber-recent.csv')
   }
 ];
 

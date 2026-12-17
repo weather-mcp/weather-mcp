@@ -955,6 +955,92 @@ key. For example, Göteborg on the morning of 2026-12-16, in metric units:
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the
   credit.
 
+**Measured station history (automatic, Switzerland):** For a place in Switzerland, the response ends
+with daily values measured at automatic stations of MeteoSwiss, the Swiss weather service. The figures
+above the section come from a model for a grid cell. The section needs no parameter and no key. For
+example, Bern from 12 to 17 December 2026, asked for early on 17 December (UTC), in metric units:
+
+```
+## Measured by MeteoSwiss stations (Switzerland)
+
+*High, low and precipitation: Bern / Zollikofen, 4.9 km from the point, elevation 553m.*
+
+| Date | High | Low | Precip |
+|---|---|---|---|
+| 2026-12-12 | 5°C | -4°C | 0.0 mm |
+| 2026-12-13 | 5°C | -3°C | 2.0 mm |
+| 2026-12-14 | 8°C | 3°C | 0.0 mm |
+| 2026-12-15 | 10°C | 0°C | 0.0 mm |
+| 2026-12-16 | 8°C | -2°C | no value |
+
+**Totals:** precipitation 2.0 mm over 4 of 5 days · warmest high 10°C (Dec 15) · coldest low -4°C (Dec 12)
+
+*High and low cover the 24 hours of the date in UTC. Precipitation covers the 24 hours from 06:00 UTC on the date. These are not local calendar days.*
+
+*Values from the last two months may not be checked yet and can change.*
+
+*The figures above this section come from a model for a grid cell, so the two can differ.*
+
+*Source: MeteoSwiss, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server chose the stations and days and converted the units.*
+```
+
+- **Where it is.** It is the last part of the answer, after all the hourly or daily blocks. The section
+  covers the whole range, even when `limit` cuts the hourly rows.
+- **Stations.** The high and the low always come from one station. Precipitation comes from its own
+  nearest station, so the section can name two. In Montreux, for example, the high and low come from
+  Bouveret and precipitation from Vevey / Corseaux. Only stations that MeteoSwiss owns are used. One of
+  them is in Vaduz, and it can be the nearest for a Swiss place such as Buchs SG. MeteoSwiss's
+  separate network of rain-only stations is not used.
+- **Distance and height.** A station must be within 25 km of the point, and its elevation must be within
+  200 m of the point's. The point's elevation is the one that the answer shows near the top. For
+  each of the two, the server tries the nearest two stations that pass both limits and that MeteoSwiss
+  lists for the period. It uses the first with a value on at least 80 % of the days that are due.
+- **Why a mountain village can have no section.** The stations near it can all be too high or too low.
+  Grindelwald (1,053 m) has none, because every station within 25 km fails the 200 m limit. The nearest
+  is on the Jungfraujoch, about 2,500 m higher, and its values would not describe the village.
+- **Hours.** The days are not local calendar days. The high and the low cover the 24 hours of the date
+  in UTC. Precipitation covers the 24 hours from 06:00 UTC on the date, so rain early on the next
+  morning can count for the day before.
+- **Values before 1981.** For a range that starts before 1981 the section adds
+  `MeteoSwiss began automatic measurement in 1981. Earlier values were measured by hand and may cover other hours.`
+- **`no value`.** The station has no usable value for that day. It is never shown as 0, and it is not
+  in the totals, which then say `over N of M days`.
+- **Recent days.** The section runs through yesterday (UTC). Yesterday's values can read `no value`
+  until about midday UTC, as the precipitation does in the example.
+- **Values that are not checked yet.** MeteoSwiss publishes recent values before it has finished
+  checking them. When the section shows a value from the last 62 days, it adds
+  `Values from the last two months may not be checked yet and can change.`
+- **The year before, early in a new year.** MeteoSwiss rewrites its history files once a year. From
+  1 January until it does so, it publishes no daily values for the year before. In 2026 the new files
+  came on 18 February. Until then, a range in that year has no section. A range that is only
+  partly in that year has a section only when at least 80 % of its days have values, and the missing
+  days read `no value`.
+- **Where a station stood.** MeteoSwiss lists only a station's present place, and the distance and the
+  elevation are for that place. For a range that starts before this year the section adds
+  `MeteoSwiss lists only where a station stands today. In earlier years it may have stood elsewhere.`
+- **Rows.** There is one row for each day when the range is up to 31 days. A longer range shows
+  `Daily rows are shown for ranges up to 31 days.` and the totals for the whole range.
+- **Totals.** The warmest high and the coldest low are those of your range at that station, and
+  nothing more. The degree-day line near the top still uses the model's values.
+- **Units.** Temperature, precipitation, distance and elevation follow your units. An amount too small
+  to print in inches reads `<0.01 in`.
+- **What is sent.** MeteoSwiss receives no coordinate. The server downloads two national lists, picks
+  the stations itself, and asks for their files by station code. A point outside a box drawn around
+  Switzerland makes no request, and neither does a place whose known country is not Switzerland. For raw
+  coordinates, the server looks the country up with Nominatim, and only when a station is within 25 km.
+  Konstanz in Germany and Vaduz in Liechtenstein get no section, although a station is in range.
+- **Caching.** The two lists and the files of earlier years are kept for 24 hours, and the file of this
+  year for 1 hour. In December 2026 the section added about 1 to 3 seconds to a first answer, and almost
+  nothing once the files were kept.
+- **When it is absent.** The section is left out with no message when no station qualifies, when the
+  range has no day before today (UTC), when MeteoSwiss or the country lookup fails, or when the section
+  is not ready within 12 seconds of the main answer. A failure can also leave out only some columns.
+  There is no retry. **Its absence says nothing about the weather, or about whether a station is near.**
+  See [Error handling](ERROR_HANDLING.md#swiss-station-history-section-failures).
+- **Licence.** The data is from MeteoSwiss under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The last line of the section is the
+  credit. MeteoSwiss does not endorse this server.
+
 ### 5. get_weather_summary
 Get a combined weather overview for a location in a single call.
 

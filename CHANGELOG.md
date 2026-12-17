@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.87.0] - 2026-12-16
+
+Historical weather for places in Switzerland now ends with values measured at MeteoSwiss stations. Before this release, those answers held only values from a weather model, which can differ from what a station near you recorded.
+
+### Added
+
+- **`get_historical_weather` shows measured daily values from MeteoSwiss stations in Switzerland.** Before, an answer for Switzerland held only model values for a grid cell. For a place in Switzerland it now ends with a section from MeteoSwiss, the Swiss weather service: the daily high and low from one station, and precipitation from its own nearest station, back to 1940 where a station has the data. The section names each station, its distance and its elevation. It comes after all the hourly blocks and covers the whole range, even when `limit` cuts the hourly rows. Ranges up to 31 days get one row per day; longer ranges get the totals only. A station is used only within 25 km of the place and within 200 m of its elevation, so a mountain village can have no section. The days are not local calendar days: the high and low cover the 24 hours of the date in UTC, and precipitation covers the 24 hours from 06:00 UTC. Values from the last two months may not be checked yet and can change. A day without a usable value reads `no value`, never 0. Early in each year there is a gap: from 1 January until MeteoSwiss rewrites its history files (18 February in 2026), it publishes no daily values for the year before, so a range in that year has no section. The section is automatic, needs no key and sends no coordinate to MeteoSwiss. It is left out when no station qualifies, or when MeteoSwiss is slow or cannot be reached, so a missing section says nothing about the weather.
+
 ## [1.86.0] - 2026-12-16
 
 Five more countries have official warnings without a key: Costa Rica, Ecuador, Panama, Paraguay and Libya. Before this release, `get_alerts` had no warnings for them unless you set up a Google key.
@@ -4312,7 +4320,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.86.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...HEAD
+[1.87.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.86.0...v1.87.0
 [1.86.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.85.0...v1.86.0
 [1.85.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.1...v1.85.0
 [1.84.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.0...v1.84.1

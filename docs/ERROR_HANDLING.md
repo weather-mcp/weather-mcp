@@ -1037,6 +1037,9 @@ MET Malaysia district forecast section does the same
 (see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)). Each SMHI
 station list and file has a limit too, and an oversize one drops only its own columns of the Swedish
 station section (see [Swedish Station History Section Failures](#swedish-station-history-section-failures)).
+Each MeteoSwiss list and station file has a limit as well. An oversize list leaves the Swiss station
+section out, and an oversize file drops only the columns that needed it
+(see [Swiss Station History Section Failures](#swiss-station-history-section-failures)).
 
 The server also never follows a redirect. A 3xx answer fails with that service's fixed
 `returned status <N>` message and is not retried.
@@ -1242,6 +1245,44 @@ with the product, the status and the error code. Any other failure in the sectio
 warning. An expired wait is one info line, `Swedish station section omitted: wait expired`. The SMHI
 lines carry no coordinate, station name, station number or URL. See
 [`get_historical_weather`](TOOLS.md#4-get_historical_weather).
+
+### Swiss Station History Section Failures
+
+`get_historical_weather`'s `## Measured by MeteoSwiss stations (Switzerland)` section is an addition to
+the main answer. A failure in it is never an error result, and the main answer is unaffected. Nothing in
+the answer says that a part is missing:
+
+- **The station list or the data inventory fails** (timeout, outage, error answer, rate limit, or an
+  answer that is too large or not usable). The whole section is left out.
+- **A station file fails** in one of the same ways. One file holds the high, the low and the
+  precipitation of a station. What that file was needed for is left out: the high and low columns, the
+  precipitation column, or the whole section when both needed it. The server does not try a second
+  station in its place.
+- **MeteoSwiss answers that a file is not there** (HTTP 403 or 404). That is a failure like any other.
+- **The country lookup fails or does not give Switzerland, or the main answer has no elevation.** The
+  whole section is left out.
+- **The section is not ready within 12 seconds of the main answer.** The whole section is left out. The
+  lists and the country lookup start beside the main answer, but the station files wait for the
+  elevation in it. The 12 seconds therefore start when the main answer is ready, and they are the most
+  that the section can add to a call.
+
+The section is also absent, with no failure, when no MeteoSwiss station within 25 km and within 200 m of
+the point's elevation has enough days. Early in a year that includes ranges in the year before, until
+MeteoSwiss rewrites its history files. A missing section says nothing about the weather, or about whether
+a station is near. When the main answer itself fails, the error is the same as before, no section is
+shown and no station file is requested.
+
+Each request is capped at 6 seconds. Nothing is retried within the call, and that includes a rate limit
+(HTTP 429). A failure is not cached, so the next call asks again. After the 12 seconds no new request
+starts, but a request already running can finish and is then cached. The next call can therefore show
+the section.
+
+A failed request, or an answer that is not usable, is logged once to stderr as
+`MeteoSwiss request failed`, with the product, the status and the error code. Any other failure in the
+section is logged once as `Swiss station section omitted`, with the error class and code. A failed country
+lookup logs its own warning. An expired wait is one info line,
+`Swiss station section omitted: wait expired`. The MeteoSwiss lines carry no coordinate, station name,
+station code or URL. See [`get_historical_weather`](TOOLS.md#4-get_historical_weather).
 
 ### Forecast Thermal-Stress Line Failures
 

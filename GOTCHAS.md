@@ -10711,6 +10711,42 @@ Republic's index holds exactly 50 items, and up to 64 messages were in force.
 
 ---
 
+## G280 — A history split into "this year" and "earlier years" can lose a whole year each January
+
+**Trigger:** reading an upstream that keeps the current year in one file and earlier years in another.
+
+**Rule:** find out when the history file is rewritten, and what the current-year file holds on 1 January. Read an archived copy from January or
+February, not only today's files. If the year before is in neither file for some weeks, say so in the docs, never ask for a file that cannot hold
+the range, and make the live test cut its range to this year and skip with a reason.
+
+**Why:** in any other month the two files join with no gap, so every test and live read passes.
+
+**Verify:** an archived copy of the current-year file from early in a year, beside the history file's last day and its `Last-Modified`.
+
+**Evidence:** MeteoSwiss, 2026-12-16 (`96e5420a`). `recent` starts at 1 January, and `historical` was rewritten on 18 February 2026, so 2025 was in neither
+from 1 January until then. 2026 will be missing from 1 January 2027 in the same way.
+
+**Status:** active. Related: [G47], [G274].
+
+---
+
+## G281 — In mountains the nearest station can describe another climate
+
+**Trigger:** choosing a nearest station by distance where the ground is steep.
+
+**Rule:** limit the difference in elevation as well as the distance, and apply both limits **before** the cut to the nearest N, or a summit uses up a try.
+Compare with the point's elevation from the main answer, not with a station's. With no elevation, choose no station.
+
+**Why:** a 25 km radius says nothing about height, and a summit's values look like plausible cold ones.
+
+**Verify:** Grindelwald (1,053 m): no Swiss section. Without the limit, its nearest station is Jungfraujoch, about 2,500 m higher.
+
+**Evidence:** 2026-12-16, the design and T7 of swiss-station-history (`96e5420a`, `1e60771e`).
+
+**Status:** active. Related: [G53].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
