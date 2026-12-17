@@ -10242,8 +10242,10 @@ Romblon 14.8 km, Cuyo 145 km). PAGASA draws each province with one fixed outline
 **Status:** active. All nine feeds that read polygons were measured on 2026-12-14. PH fails and now has `'none'`. TH,
 CO, NZ, ID, SA and BR pass. AR passes on the 7 documents that name an area; 113 name none and cannot be tested. MX names
 states and draws parts of them; a roadmap row has the numbers. Measure again when a feed changes its source. 2026-12-16:
-BW (6 of 13), BZ, MG and NG (130 of 189) fail and have `'none'`. Related:
-[G217], [G255].
+BW (6 of 13), BZ, MG and NG (130 of 189) fail and have `'none'`. Also 2026-12-16, counting only
+warnings for the whole country: EC (121 of 145), PY (100 of 104), CR (53 of 110) and QA (27 of 83) fail. PA (3 of 56) and
+BH (3 of 191) are under the fail line and still have `'none'`, because the cost of one miss is a false ✅. TZ and LY were not
+measured, and have `'none'` for that reason. Related: [G217], [G255], [G279].
 ---
 
 ## G257 — A stubbed country-gated section stays silent when the probe passes raw coordinates and no country lookup
@@ -10659,7 +10661,8 @@ a newer feed than the register does (Vanuatu).
 **Verify:** `tests/unit/national-cap-impossible-expiry.test.ts`; make `unavailableAt` return the cached count and its first row goes red.
 
 **Evidence:** 2026-12-16, cap-shared-bucket-first-six: 3 of 189 Nigerian documents, corrected after 7 minutes, 22 minutes and 10.6 hours; 37 of
-434 from Vanuatu. Commit `b79c2c9c`. The other twelve national feeds are not measured (roadmap).
+434 from Vanuatu. Commit `b79c2c9c`. The same day, 1 of 301 from Tanzania (`8bf69782`), 87 of 182 from Guyana (left out), and none in the
+seven feeds of CR, EC, PA, PY, QA, BH and LY. The twelve national feeds older than row 349 are not measured (roadmap).
 
 **Status:** active. Related: [G4], [G239], [G256].
 
@@ -10679,6 +10682,30 @@ counts in `national-cap-service`, `national-cap-index-error-publisher` and `nati
 **Evidence:** 2026-12-16, plan review of cap-shared-bucket-first-six, before the build.
 
 **Status:** active.
+
+---
+
+## G279 — Two language feeds of one publisher can hold different warnings, and an index can be full
+
+**Trigger:** adding an alert feed whose publisher has one feed per language, or any index with a round number of items.
+
+**Rule:** pair the two histories before you choose one language: count the warnings in each feed with no partner in the other within 12 hours.
+If many have none, one feed alone gives a false ✅. Also compare the index length with the largest number of warnings in force at one
+time. An index that always holds exactly N items drops live warnings when more than N are in force, and nothing in it says so.
+
+**Why:** forecasters often send a warning in one language only. Each feed looks healthy when read alone.
+
+**Also:** take the language from the CAP document. The channel of a shared-bucket index says `en` for Spanish and Arabic feeds too. A live
+document's signature certificate holds an operator's address in base64, so a search for `@` does not find it: cut the signature from a
+fixture.
+
+**Verify:** `python3 -I pair.py` in the probes folder of plan-cap-shared-bucket-next-group, on fresh downloads.
+
+**Evidence:** 2026-12-16, documents of 2025 and 2026. No partner: Egypt 8 of 11 English and 10 of 11 Arabic, Jordan 95 of 140 Arabic and 119
+of 166 English, Cameroon 86 of 88 French and 29 of 31 English. Qatar 0 of 71 Arabic, Bahrain 1 of 191. The Dominican Republic's index holds
+exactly 50 items, and up to 64 messages were in force.
+
+**Status:** active. Related: [G4], [G8], [G255], [G256].
 
 ---
 
