@@ -260,7 +260,8 @@ function tableLines(text: string, maxRows: number): { header: string[]; rows: st
 
 function requiredColumns(header: readonly string[], names: readonly string[]): number[] {
   const found = names.map(name => header.indexOf(name));
-  if (found.some(index => index === -1)) {
+  // A column named twice is refused: either place could hold the values (D8).
+  if (found.some((index, i) => index === -1 || header.lastIndexOf(names[i] as string) !== index)) {
     throw unusable();
   }
   return found;
@@ -305,11 +306,12 @@ export function parseMeteoSwissStations(body: unknown): MeteoSwissStation[] {
   return out;
 }
 
-const INVENTORY_KEYS: Readonly<Record<string, keyof MeteoSwissInventoryEntry>> = {
-  [METEOSWISS_PARAMETERS.high]: 'high',
-  [METEOSWISS_PARAMETERS.low]: 'low',
-  [METEOSWISS_PARAMETERS.precip]: 'precip'
-};
+/** A Map, so that an inherited name such as `constructor` finds nothing (G117). */
+const INVENTORY_KEYS: ReadonlyMap<string, keyof MeteoSwissInventoryEntry> = new Map([
+  [METEOSWISS_PARAMETERS.high, 'high'],
+  [METEOSWISS_PARAMETERS.low, 'low'],
+  [METEOSWISS_PARAMETERS.precip, 'precip']
+] as const);
 
 /**
  * The listed period of each series of each station, from the data inventory, for rows owned by
@@ -334,7 +336,7 @@ export function parseMeteoSwissInventory(body: unknown): MeteoSwissInventory {
     if (cells.length !== header.length || cells[ownerCol] !== METEOSWISS_OWNER) {
       continue;
     }
-    const key = INVENTORY_KEYS[cells[paramCol] as string];
+    const key = INVENTORY_KEYS.get(cells[paramCol] as string);
     const code = cells[codeCol] as string;
     const fromDay = swissDayNumber(cells[sinceCol] as string);
     const tillText = cells[tillCol] as string;
@@ -499,6 +501,17 @@ export function parseMeteoSwissFile(body: unknown, station: string): MeteoSwissF
   let rowCount = 0;
   let readable = 0;
 
+  // The next `;` at or after the last place searched, kept across rows: a body with rows but no `;`
+  // must not search the rest of the text again for each row.
+  let nextSemi = -1;
+  const semiFrom = (from: number): number => {
+    if (nextSemi < from) {
+      const found = text.indexOf(';', from);
+      nextSemi = found === -1 ? text.length : found;
+    }
+    return nextSemi;
+  };
+
   let lineStart = headerEnd === -1 ? text.length : headerEnd + 1;
   while (lineStart < text.length) {
     let lineEnd = text.indexOf('\n', lineStart);
@@ -520,10 +533,7 @@ export function parseMeteoSwissFile(body: unknown, station: string): MeteoSwissF
     let col = 0;
     let k = 0;
     for (;;) {
-      let semi = text.indexOf(';', cellStart);
-      if (semi === -1 || semi > end) {
-        semi = end;
-      }
+      const semi = Math.min(semiFrom(cellStart), end);
       if (k < 5 && col === columns[order[k] as number]) {
         starts[order[k] as number] = cellStart;
         ends[order[k] as number] = semi;

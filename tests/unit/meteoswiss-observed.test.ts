@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   METEOSWISS_BOX,
   METEOSWISS_DUE_UTC_HOUR,
@@ -476,6 +476,46 @@ describe('parseMeteoSwissInventory', () => {
     expect(() => parseMeteoSwissInventory(inventoryCsv(Array.from({ length: 200_001 }, () => row)))).toThrow(UNUSABLE);
     const ok = [{ code: 'AAA', param: 'tre200dx' }, ...Array.from({ length: 199_999 }, () => row)];
     expect(parseMeteoSwissInventory(inventoryCsv(ok)).size).toBe(1);
+    // The same usable input with one row more: only the row limit can refuse it.
+    expect(() => parseMeteoSwissInventory(inventoryCsv([...ok, row]))).toThrow(UNUSABLE);
+  });
+});
+
+describe('a malformed table', () => {
+  it('refuses an inventory whose only series is named after an inherited property (G117)', () => {
+    for (const param of ['constructor', 'toString', '__proto__']) {
+      expect(() => parseMeteoSwissInventory(inventoryCsv([{ code: 'AAA', param }]))).toThrow(UNUSABLE);
+    }
+  });
+
+  it('refuses a needed column that appears twice, and accepts an unused one that does', () => {
+    const twice = (body: Buffer, name: string): Buffer => {
+      const lines = body.toString('latin1').trimEnd().split('\r\n');
+      return Buffer.from(lines.map((line, i) => `${line};${i === 0 ? name : '10'}`).join('\r\n') + '\r\n', 'latin1');
+    };
+    const day = dayCsv([{ date: swiss('2026-06-01'), high: '9' }]);
+    const list = inventoryCsv(fullInventory('AAA'));
+    const stations = fx('stations.csv');
+    expect(() => parseMeteoSwissFile(twice(day, 'tre200dx'), 'BER')).toThrow(UNUSABLE);
+    expect(() => parseMeteoSwissInventory(twice(list, 'data_since'))).toThrow(UNUSABLE);
+    expect(() => parseMeteoSwissStations(twice(stations, 'station_height_masl'))).toThrow(UNUSABLE);
+    expect(parseMeteoSwissFile(twice(day, 'unused'), 'BER').days).toHaveLength(1);
+    expect(parseMeteoSwissInventory(twice(list, 'unused')).size).toBe(1);
+    expect(parseMeteoSwissStations(twice(stations, 'unused')).length).toBeGreaterThan(0);
+  });
+
+  it('searches the text for a separator once, not once per row, when the rows have none', () => {
+    const header = dayCsv([]).toString('latin1').trimEnd();
+    const body = Buffer.from(`${header}\r\n${'x\r\n'.repeat(5_000)}`, 'latin1');
+    const search = vi.spyOn(String.prototype, 'indexOf');
+    let separatorSearches: number;
+    try {
+      expect(() => parseMeteoSwissFile(body, 'BER')).toThrow(UNUSABLE);
+      separatorSearches = search.mock.calls.filter(([text]) => text === ';').length;
+    } finally {
+      search.mockRestore();
+    }
+    expect(separatorSearches).toBe(1);
   });
 });
 
@@ -671,6 +711,8 @@ describe('parseMeteoSwissFile row rules', () => {
       '00.06.2026 00:00',
       '01.13.2026 00:00',
       '01.00.2026 00:00',
+      // Date.UTC reads the year 45 as 1945, so only the check of the year refuses it.
+      '01.06.0045 00:00',
       ''
     ].map(date => ({ date, high: '9' }));
     const file = parseMeteoSwissFile(dayCsv([...rows, { date: swiss('2026-06-02'), high: '7' }]), 'BER');
@@ -1012,6 +1054,9 @@ describe('limitMeteoSwissCandidates', () => {
   it('keeps a station 200 m above or below the point, and drops one 201 m away', () => {
     const list = [candidate('A', 700, 1), candidate('B', 701, 2), candidate('C', 300, 3), candidate('D', 299, 4)];
     expect(codes(limitMeteoSwissCandidates(list, 500))).toEqual(['A', 'C']);
+    // Alone, so that the cut to two cannot hide it.
+    expect(limitMeteoSwissCandidates([candidate('D', 299, 1)], 500)).toEqual([]);
+    expect(limitMeteoSwissCandidates([candidate('B', 701, 1)], 500)).toEqual([]);
   });
 
   it('passes over a nearer station 201 m higher, and two of them do not use up the two tries', () => {
