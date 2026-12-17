@@ -34,6 +34,7 @@ import { guessTimezoneFromCoords, formatObservationAge } from '../utils/timezone
 import { calculateDistance, kmToMiles } from '../utils/distance.js';
 import { distanceToPerimeterKm } from '../utils/firePerimeter.js';
 import { displayValue } from '../utils/displayBanding.js';
+import { parseContainment, parseOrigin, parseAcres, parseDiscoveryDate } from '../utils/nifcIncidents.js';
 import { isInUS } from '../utils/geography.js';
 import { logger } from '../utils/logger.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
@@ -86,29 +87,6 @@ type RenderOutcome = { text: string; failed: boolean };
 const NIFC_COVERED_COUNTRIES = new Set(['us', 'pr', 'vi', 'gu']);
 
 /**
- * Parse NIFC's `attr_PercentContained` into a containment percentage, or
- * `null` meaning "NIFC published no usable containment for this incident".
- *
- * `0` is a real reading and `null` is a sentinel. Both occur live — 11 and 50
- * rows respectively in a 200-feature sample of the current perimeters layer —
- * and only the second is absence. A truthy guard suppresses both, which is the
- * defect this replaces.
- *
- * Out-of-range values take the same path as absent ones, and are not clamped.
- * A `150` is not a containment percentage; clamping it would print a figure
- * NIFC never published *and* exclude the fire from the assessment — the less
- * cautious reading of garbage.
- *
- * A `null` containment drives the danger tier as uncontained. An unknown
- * containment is not evidence of containment.
- */
-function parseContainment(raw: unknown): number | null {
-  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 && raw <= 100
-    ? raw
-    : null;
-}
-
-/**
  * Render the containment line, bar included.
  *
  * The whole indicator is gated on the value, not just the number: a bar beside
@@ -147,51 +125,6 @@ function formatContainmentLine(containment: number | null): string {
 function formatDistanceFigure(km: number): string {
   const shownKm = displayValue(km, 1);
   return `${shownKm.toFixed(1)} km (${kmToMiles(shownKm).toFixed(2)} mi)`;
-}
-
-/**
- * Parse NIFC's reported point of origin, or `null` when either coordinate is
- * unusable.
- *
- * Usable means finite, in coordinate range, and **non-zero**. No incident in
- * NIFC's covered set (US, PR, VI, GU) can sit on the equator or the prime
- * meridian, so a `0` is a second "not recorded" encoding beside `null`
- * (GOTCHAS G56), not a coordinate. Treating it as one would measure the fire
- * thousands of km away and drop it at the radius filter; treating it as absent
- * keeps the fire listed as unlocated, the cautious direction.
- */
-function parseOrigin(rawLat: unknown, rawLon: unknown): { latitude: number; longitude: number } | null {
-  if (typeof rawLat !== 'number' || typeof rawLon !== 'number') return null;
-  if (!Number.isFinite(rawLat) || !Number.isFinite(rawLon)) return null;
-  if (rawLat === 0 || rawLon === 0) return null;
-  if (rawLat < -90 || rawLat > 90 || rawLon < -180 || rawLon > 180) return null;
-  return { latitude: rawLat, longitude: rawLon };
-}
-
-/**
- * The first acreage field that is a finite number greater than zero, or `null`
- * meaning "NIFC published no size". Zero is absent here, unlike containment: a
- * mapped perimeter of zero area is not a reading, it is a second "not
- * recorded" encoding (GOTCHAS G56). The old `|| 0` printed `0 acres`.
- */
-function parseAcres(candidates: unknown[]): number | null {
-  for (const raw of candidates) {
-    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
-  }
-  return null;
-}
-
-/**
- * NIFC's discovery timestamp (epoch ms) as a `Date`, or `null` meaning "NIFC
- * published no discovery date". Epoch `0` is absent, not 1 January 1970: no
- * current incident was discovered then. A finite value outside the `Date`
- * range (e.g. `Number.MAX_VALUE`) is absent too. The old fallback was
- * `new Date()`, which printed today's date and `Days Active: 0`.
- */
-function parseDiscoveryDate(raw: unknown): Date | null {
-  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return null;
-  const date = new Date(raw);
-  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 /** The line beneath `**Distance:**` naming what the distance was measured to. */
