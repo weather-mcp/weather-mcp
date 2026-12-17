@@ -195,6 +195,7 @@ function enclosingMember(rawSource: string, line: number): string | undefined {
  */
 const PINNED_TTLS: { file: string; member: string; ttl: string }[] = [
   { file: 'src/services/nifc.ts', member: 'queryFirePerimeters', ttl: 'CacheConfig.ttl.firePerimeters' },
+  { file: 'src/services/nifc.ts', member: 'queryIncidentLocations', ttl: 'CacheConfig.ttl.firePerimeters' },
   { file: 'src/services/openmeteo.ts', member: 'getForecast', ttl: 'CacheConfig.ttl.forecast' },
   { file: 'src/services/openmeteo.ts', member: 'getAirQuality', ttl: 'CacheConfig.ttl.airQuality' },
   { file: 'src/services/openmeteo.ts', member: 'getMarine', ttl: 'CacheConfig.ttl.marine' },

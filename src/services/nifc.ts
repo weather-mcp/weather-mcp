@@ -3,7 +3,7 @@
  */
 
 import axios, { AxiosInstance } from 'axios';
-import type { NIFCQueryResponse } from '../types/wildfire.js';
+import type { NIFCQueryResponse, NIFCIncidentResponse } from '../types/wildfire.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
@@ -23,7 +23,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * `error` key, and `features` an array of plain objects (the handler reads
  * `feature.attributes` on each one). `{ features: [] }` is the honest empty.
  */
-function isFeatureListEnvelope(body: unknown): body is NIFCQueryResponse {
+function isFeatureListEnvelope(body: unknown): body is NIFCQueryResponse & NIFCIncidentResponse {
   return isPlainObject(body)
     && body.error === undefined
     && Array.isArray(body.features)
@@ -31,8 +31,10 @@ function isFeatureListEnvelope(body: unknown): body is NIFCQueryResponse {
 }
 
 /**
- * Response-size cap. Design sweep 2026-11-27: the perimeter query with no bounding box (every current
- * US perimeter) was 1,070,545 decoded bytes. ≥ 8×, rounded up to a multiple of 4 MiB.
+ * Response-size cap, shared by both layers this service reads (perimeters and incident locations).
+ * Design sweep 2026-11-27: the perimeter query with no bounding box (every current US perimeter) was
+ * 1,070,545 decoded bytes. ≥ 8×, rounded up to a multiple of 4 MiB. The incident-location query is
+ * smaller per row and is bounded by the publisher's 2,000-row page.
  */
 const NIFC_MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 
@@ -47,6 +49,9 @@ export class NIFCService {
 
   // NIFC WFIGS Feature Server URL for current fire perimeters
   private readonly featureServerUrl = 'https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0';
+
+  // NIFC WFIGS current incident locations: one point per reported incident, with or without an outline
+  private readonly incidentServerUrl = 'https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0';
 
   constructor(config: NIFCServiceConfig = {}) {
     const {
@@ -144,7 +149,7 @@ export class NIFCService {
     east: number,
     north: number
   ): Promise<NIFCQueryResponse> {
-    const body = await this.requestFeatureServer(west, south, east, north);
+    const body = await this.requestFeatureServer(west, south, east, north, this.featureServerUrl, this.outlineParams(west, south, east, north));
 
     // ArcGIS reports a query error as HTTP 200 with an `error` object and no
     // `features` (measured live 2026-11-25). That is an error, never an empty
@@ -166,44 +171,146 @@ export class NIFCService {
   }
 
   /**
+   * The outline layer's query parameters. Order and values are pinned by a test: the request
+   * URL, and so its upstream cache behaviour, must not change.
+   */
+  private outlineParams(west: number, south: number, east: number, north: number): URLSearchParams {
+    return new URLSearchParams({
+      f: 'json', // Response format
+      geometry: `${west},${south},${east},${north}`, // Bounding box
+      geometryType: 'esriGeometryEnvelope',
+      spatialRel: 'esriSpatialRelIntersects',
+      outFields: '*', // Return all fields
+      returnGeometry: 'true',
+      returnCentroid: 'false',
+      returnExceededLimitFeatures: 'false',
+      maxAllowableOffset: '0.0001', // Simplify geometry slightly for performance
+      where: '1=1' // No additional filters (query all active fires)
+    });
+  }
+
+  /**
+   * The incident-location layer's query parameters: points only, planned burns left out
+   * (a row with no category is kept), the eight fields the answer reads, in WGS84.
+   */
+  private incidentParams(west: number, south: number, east: number, north: number): URLSearchParams {
+    return new URLSearchParams({
+      f: 'json',
+      geometry: `${west},${south},${east},${north}`,
+      geometryType: 'esriGeometryEnvelope',
+      spatialRel: 'esriSpatialRelIntersects',
+      outSR: '4326',
+      returnGeometry: 'true',
+      where: "IncidentTypeCategory IS NULL OR IncidentTypeCategory <> 'RX'",
+      outFields: 'IrwinID,IncidentName,IncidentTypeCategory,IncidentSize,PercentContained,FireDiscoveryDateTime,InitialLatitude,InitialLongitude'
+    });
+  }
+
+  /**
+   * Query the incident-location layer within a bounding box: every reported non-planned-burn
+   * incident point, with or without a mapped outline. Same box checks, envelope check and fixed
+   * errors as `queryFirePerimeters`; the whole answer is cached unfiltered.
+   * @throws {Error} `NIFC service returned an unexpected response.` for an HTTP 200 whose body
+   *   is not a feature list (never cached)
+   */
+  async queryIncidentLocations(
+    west: number,
+    south: number,
+    east: number,
+    north: number
+  ): Promise<NIFCIncidentResponse> {
+    validateLongitude(west);
+    validateLongitude(east);
+    validateLatitude(south);
+    validateLatitude(north);
+
+    if (west >= east) {
+      throw new Error('Invalid bounding box: west longitude must be less than east longitude');
+    }
+    if (south >= north) {
+      throw new Error('Invalid bounding box: south latitude must be less than north latitude');
+    }
+
+    const bboxKey = `${west.toFixed(4)},${south.toFixed(4)},${east.toFixed(4)},${north.toFixed(4)}`;
+    if (CacheConfig.enabled) {
+      const cacheKey = Cache.generateKey('nifc-incident-locations', bboxKey);
+      const cached = this.cache.get(cacheKey);
+      if (cached) {
+        const sw = redactCoordinatesForLogging(south, west);
+        const ne = redactCoordinatesForLogging(north, east);
+        logger.info('NIFC cache hit', {
+          bbox: `${sw.lon},${sw.lat},${ne.lon},${ne.lat}`,
+          layer: 'incidents'
+        });
+        return cached as NIFCIncidentResponse;
+      }
+
+      const result = await this.queryIncidentServer(west, south, east, north);
+
+      // Cached for CacheConfig.ttl.firePerimeters (the same WFIGS refresh cadence)
+      this.cache.set(cacheKey, result, CacheConfig.ttl.firePerimeters);
+      return result;
+    }
+
+    return this.queryIncidentServer(west, south, east, north);
+  }
+
+  private async queryIncidentServer(
+    west: number,
+    south: number,
+    east: number,
+    north: number
+  ): Promise<NIFCIncidentResponse> {
+    const body = await this.requestFeatureServer(
+      west, south, east, north, this.incidentServerUrl, this.incidentParams(west, south, east, north), 'incidents'
+    );
+
+    // Same refusal as the outline layer (G4), outside the request `catch` and before any cache write.
+    if (!isFeatureListEnvelope(body)) {
+      logger.warn('NIFC returned an unexpected response', { status: 200, securityEvent: true, layer: 'incidents' });
+      throw new Error(UNEXPECTED_RESPONSE_MESSAGE);
+    }
+
+    logger.info('NIFC query complete', {
+      featureCount: body.features?.length || 0,
+      exceeded: body.exceededTransferLimit || false,
+      layer: 'incidents'
+    });
+
+    return body;
+  }
+
+  /**
    * The FeatureServer request alone: the raw response body, or a fixed-message error.
+   * `layer` is added to the log lines of the incident layer only; the outline layer's are unchanged.
    */
   private async requestFeatureServer(
     west: number,
     south: number,
     east: number,
-    north: number
+    north: number,
+    serverUrl: string,
+    params: URLSearchParams,
+    layer?: 'incidents'
   ): Promise<unknown> {
+    const layerField = layer ? { layer } : {};
     try {
-      // Build ArcGIS REST query
-      const params = new URLSearchParams({
-        f: 'json', // Response format
-        geometry: `${west},${south},${east},${north}`, // Bounding box
-        geometryType: 'esriGeometryEnvelope',
-        spatialRel: 'esriSpatialRelIntersects',
-        outFields: '*', // Return all fields
-        returnGeometry: 'true',
-        returnCentroid: 'false',
-        returnExceededLimitFeatures: 'false',
-        maxAllowableOffset: '0.0001', // Simplify geometry slightly for performance
-        where: '1=1' // No additional filters (query all active fires)
-      });
-
-      const url = `${this.featureServerUrl}/query?${params.toString()}`;
+      const url = `${serverUrl}/query?${params.toString()}`;
 
       // Redact bounding box coordinates for privacy
       const sw = redactCoordinatesForLogging(south, west);
       const ne = redactCoordinatesForLogging(north, east);
-      logger.info('Querying NIFC fire perimeters', {
+      logger.info(layer ? 'Querying NIFC incident locations' : 'Querying NIFC fire perimeters', {
         bbox: `${sw.lon},${sw.lat},${ne.lon},${ne.lat}`,
-        url: this.featureServerUrl
+        url: serverUrl,
+        ...layerField
       });
 
       const response = await this.client.get<unknown>(url);
       return response.data;
     } catch (error) {
       const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-      logger.error('NIFC query failed', undefined, { ...describeErrorForLogging(error), status });
+      logger.error('NIFC query failed', undefined, { ...describeErrorForLogging(error), status, ...layerField });
 
       // Every message is fixed text: transport and upstream wording never reach
       // the user. Timeouts first, then the shared connection-failure set (G138).

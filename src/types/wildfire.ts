@@ -22,6 +22,10 @@ export interface FirePerimeterAttributes {
   poly_FeatureStatus?: string; // Approval status
   attr_FireDiscoveryDateTime?: number | null; // Discovery timestamp (epoch ms)
 
+  // Link to the incident-location layer (a perimeter and its incident point share an IRWIN id)
+  attr_IrwinID?: string | null;
+  poly_IRWINID?: string | null;
+
   // Location
   attr_InitialLatitude?: number | null; // Fire origin latitude (null on live rows)
   attr_InitialLongitude?: number | null; // Fire origin longitude (null on live rows)
@@ -113,4 +117,35 @@ export interface WildfireInfo {
   city?: string;
   type: 'Wildfire' | 'Prescribed Fire' | 'Unknown';
   status: string;
+}
+
+/**
+ * Incident-location layer (WFIGS_Incident_Locations_Current) attributes. Every field of a
+ * third-party response is optional and may be null.
+ */
+export interface IncidentLocationAttributes {
+  IrwinID?: string | null;
+  IncidentName?: string | null;
+  IncidentTypeCategory?: string | null; // WF, CX, RX, ... (RX is left out by the query)
+  IncidentSize?: number | null; // acres; null until a size is reported
+  PercentContained?: number | null;
+  FireDiscoveryDateTime?: number | null; // epoch ms
+  InitialLatitude?: number | null;
+  InitialLongitude?: number | null;
+}
+
+/**
+ * One incident point. Geometry is requested in WGS84 (`outSR=4326`): x is longitude, y is latitude.
+ */
+export interface IncidentLocationFeature {
+  attributes?: IncidentLocationAttributes;
+  geometry?: { x?: number | null; y?: number | null };
+}
+
+/**
+ * Response from the incident-location query endpoint
+ */
+export interface NIFCIncidentResponse {
+  features: IncidentLocationFeature[];
+  exceededTransferLimit?: boolean;
 }

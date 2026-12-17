@@ -241,7 +241,8 @@ export const CacheConfig = {
     // result) it's permanent.
     reverseCountry: Infinity,
 
-    // NIFC WFIGS current fire perimeters (nifc.ts queryFirePerimeters).
+    // NIFC WFIGS current fire perimeters and incident locations (nifc.ts queryFirePerimeters,
+    // queryIncidentLocations; one entry for both layers, one cache key namespace each).
     // WFIGS refreshes the perimeter layer about every 30 minutes.
     firePerimeters: 30 * MINUTE,
 
