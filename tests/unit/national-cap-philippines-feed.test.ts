@@ -215,11 +215,11 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
       });
     });
 
-    it('ph, sb, tc, bw, bz, mg and ng read no geometry, in reads the linked one, and the other eight read the inline one', () => {
+    it('ph, sb, tc, bw, bz, mg, ng, cr, ec, pa, py and ly read no geometry, in reads the linked one, and the other eight read the inline one', () => {
       const codesWith = (source: NationalCapFeed['polygonSource']): string[] =>
         Object.keys(NATIONAL_CAP_FEEDS).filter(code => NATIONAL_CAP_FEEDS[code].polygonSource === source).sort();
 
-      expect(codesWith('none')).toEqual(['bw', 'bz', 'mg', 'ng', 'ph', 'sb', 'tc']);
+      expect(codesWith('none')).toEqual(['bw', 'bz', 'cr', 'ec', 'ly', 'mg', 'ng', 'pa', 'ph', 'py', 'sb', 'tc']);
       expect(codesWith('linked-parameter')).toEqual(['in']);
       expect(codesWith('inline')).toEqual(['ar', 'br', 'co', 'id', 'mx', 'nz', 'sa', 'th']);
     });

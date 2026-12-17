@@ -76,8 +76,8 @@ extend coverage beyond their keyless path:
 
 ## Version Information
 
-- **Current Version:** 1.85.0
-- **Test Coverage:** 19,885 tests, 100% pass rate
+- **Current Version:** 1.86.0
+- **Test Coverage:** 20,191 tests, 100% pass rate
 
 ---
 
