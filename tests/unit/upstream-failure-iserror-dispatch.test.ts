@@ -68,6 +68,8 @@ describe('isError through the MCP dispatch', () => {
   }
 
   it('get_wildfire_info: a failed NIFC fetch arrives with isError true and the report body', async () => {
+    vi.spyOn(NIFCService.prototype, 'queryIncidentLocations')
+      .mockResolvedValue({ features: [] });
     const spy = vi.spyOn(NIFCService.prototype, 'queryFirePerimeters')
       .mockRejectedValue(new Error(DISPATCH_NIFC_FAIL));
 
@@ -94,6 +96,8 @@ describe('isError through the MCP dispatch', () => {
   });
 
   it('get_wildfire_info: an all-clear answer arrives with no isError key', async () => {
+    vi.spyOn(NIFCService.prototype, 'queryIncidentLocations')
+      .mockResolvedValue({ features: [] });
     const spy = vi.spyOn(NIFCService.prototype, 'queryFirePerimeters')
       .mockResolvedValue({ features: [] });
 

@@ -117,7 +117,7 @@ function buildDetection(distanceKm: number): FIRMSDetection {
 /** Render the NIFC path for an arbitrary set of already-built fires. */
 async function renderNifcFires(fires: FirePerimeterFeature[]): Promise<string> {
   const response: NIFCQueryResponse = { features: fires };
-  const nifcService = { queryFirePerimeters: async () => response } as never;
+  const nifcService = { queryFirePerimeters: async () => response, queryIncidentLocations: async () => ({ features: [] }) } as never;
 
   const result = await handleGetWildfireInfo(
     { latitude: BASE_LAT, longitude: BASE_LON },

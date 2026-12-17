@@ -24,7 +24,7 @@ const KM_PER_DEG_LAT = 111;
 const KM_PER_DEG_LON = 111 * Math.cos((BASE_LAT * Math.PI) / 180);
 
 const queryFirePerimetersMock = vi.fn();
-const nifcService = { queryFirePerimeters: queryFirePerimetersMock } as never;
+const nifcService = { queryFirePerimeters: queryFirePerimetersMock, queryIncidentLocations: async () => ({ features: [] }) } as never;
 const locationStore = {} as never;
 const geocodingService = {} as never;
 

@@ -19,7 +19,7 @@ const BASE_LAT = 38.5816;
 const BASE_LON = -121.4944;
 
 const queryFirePerimetersMock = vi.fn();
-const nifcService = { queryFirePerimeters: queryFirePerimetersMock } as never;
+const nifcService = { queryFirePerimeters: queryFirePerimetersMock, queryIncidentLocations: async () => ({ features: [] }) } as never;
 const locationStore = {} as never;
 const geocodingService = {} as never;
 
