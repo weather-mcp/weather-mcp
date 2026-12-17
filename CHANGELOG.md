@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.88.0] - 2026-12-17
+
 Wildfire answers in the United States could say an area was clear while a large fire burned nearby. Most current US fires have no mapped outline, and the answer read only the fires that had one. This release reads NIFC's list of reported fires too, and shows the ✅ only when both lists were read in full and neither has a fire in range.
 
 ### Fixed
@@ -4336,7 +4338,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...HEAD
+[1.88.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...v1.88.0
 [1.87.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.86.0...v1.87.0
 [1.86.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.85.0...v1.86.0
 [1.85.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.84.1...v1.85.0
