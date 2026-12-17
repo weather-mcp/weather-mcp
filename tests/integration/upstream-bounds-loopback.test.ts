@@ -23,6 +23,7 @@ import { ImosService } from '../../src/services/imos.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
 import { SmhiService } from '../../src/services/smhi.js';
+import { MeteoSwissService } from '../../src/services/meteoSwiss.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { formatErrorForUser, type ApiError } from '../../src/errors/ApiError.js';
 import { CacheConfig } from '../../src/config/cache.js';
@@ -36,7 +37,7 @@ const PROXY_VARS = [
 // Synthetic, and spelled so a leak-scan hit on this file is recognisable (G112).
 const NCEI_FIXTURE_TOKEN = 'tk-ncei-hyg-7731';
 
-type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip';
+type Mode = 'redirect' | 'oversize' | 'exact' | 'ncei-oversize' | 'eccc-oversize' | 'aqhi-oversize' | 'effis-oversize' | 'pegel-oversize' | 'imos-oversize' | 'nea-oversize' | 'swob-oversize' | 'malaysia-oversize' | 'smhi-oversize' | 'smhi-gzip' | 'swiss-oversize' | 'swiss-gzip';
 
 interface Fixture {
   server: http.Server;
@@ -114,6 +115,18 @@ beforeAll(async () => {
       const body = gzipSync(Buffer.alloc(33_554_433, 0x20));
       res.writeHead(200, { 'content-type': 'text/plain', 'content-encoding': 'gzip', 'content-length': body.length });
       res.end(body);
+      return;
+    }
+    if (mode === 'swiss-gzip') {
+      // Small on the wire, one byte over the limit once decoded.
+      const body = gzipSync(Buffer.alloc(67_108_865, 0x20));
+      res.writeHead(200, { 'content-type': 'text/csv', 'content-encoding': 'gzip', 'content-length': body.length });
+      res.end(body);
+      return;
+    }
+    if (mode === 'swiss-oversize') {
+      res.writeHead(200, { 'content-type': 'text/csv' });
+      res.end(Buffer.alloc(67_108_865, 0x20));
       return;
     }
     if (mode === 'smhi-oversize') {
@@ -385,5 +398,33 @@ describe('upstream response bounds on the real transport', () => {
     expect(error.message).toBe('SMHI response too large');
     expect(origin.hits).toBe(1);
     expectCleanRender(error, 'SMHI response too large');
+  });
+
+  it('(z) MeteoSwiss rejects a file body one byte over its cap, once', async () => {
+    mode = 'swiss-oversize';
+    const service = new MeteoSwissService({ baseUrl: origin.url });
+    const error = await rejection(service.getFile('BER', 'recent'));
+    expect(error.message).toBe('MeteoSwiss response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'MeteoSwiss response too large');
+  });
+
+  it('(aa) MeteoSwiss does not follow a 301 and ends in the fixed status text', async () => {
+    mode = 'redirect';
+    const service = new MeteoSwissService({ baseUrl: origin.url });
+    const error = await rejection(service.getStations());
+    expect(error.message).toBe('MeteoSwiss returned status 301');
+    expect(origin.hits).toBe(1);
+    expect(target.hits).toBe(0);
+    expectCleanRender(error, 'MeteoSwiss returned status 301');
+  });
+
+  it('(ab) MeteoSwiss refuses a gzip body that is small on the wire and over the cap once decoded', async () => {
+    mode = 'swiss-gzip';
+    const service = new MeteoSwissService({ baseUrl: origin.url });
+    const error = await rejection(service.getFile('BER', 'historical'));
+    expect(error.message).toBe('MeteoSwiss response too large');
+    expect(origin.hits).toBe(1);
+    expectCleanRender(error, 'MeteoSwiss response too large');
   });
 });

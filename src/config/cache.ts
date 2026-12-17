@@ -460,6 +460,14 @@ export const CacheConfig = {
     // file overlaps it by as little as about a week, so a week-old copy cannot leave a gap. A 404 shares the
     // entry. A failure is never written.
     smhiArchive: 7 * DAY,
+    // MeteoSwiss station list and data inventory: the parsed list under its own key. Stations open and close
+    // a few times a year. A failure is never written.
+    meteoSwissLists: 24 * HOUR,
+    // MeteoSwiss daily files, current calendar year: rewritten daily, so an hour is the freshest worth asking
+    // for. A failure is never written, and there is no "no such file" entry.
+    meteoSwissRecent: 1 * HOUR,
+    // MeteoSwiss daily files, earlier years: rewritten once a year. A failure is never written.
+    meteoSwissHistorical: 24 * HOUR,
   },
 } as const;
 
