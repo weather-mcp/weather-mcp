@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A daily forecast says how many hours of the day are wet.** On the Open-Meteo forecast, and in `get_weather_summary` outside the US, a day with a precipitation amount gets an `**Hours with Precipitation:**` line under it, so 0.30 in falling in 2 hours reads differently from the same amount in 18. The count includes any hour with even a trace, so it is not hours of steady rain. No new request. NOAA-served US forecasts do not show it, because NWS does not publish the count.
+
 ## [1.90.0] - 2026-12-17
 
 `get_air_quality` gave the air quality index and its category, but not what was driving it. The answer already held each pollutant's share of the index, but did not show it. It now names the pollutant that sets the index, and leaves the line out rather than guess when any part is missing.
