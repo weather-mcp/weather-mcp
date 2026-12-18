@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.0] - 2026-12-18
+
 A daily forecast gave the day's precipitation total but not how it was spread: a short shower and a whole wet day could read the same. Open-Meteo already sent the number of wet hours with every forecast, and it was not shown. This release shows it.
 
 ### Added
@@ -4378,7 +4380,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...HEAD
+[1.91.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...v1.91.0
 [1.90.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...v1.90.0
 [1.89.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.0...v1.89.1
 [1.89.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...v1.89.0
