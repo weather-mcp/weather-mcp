@@ -35,6 +35,7 @@ import {
   resolveNoaaForecastThermalStress,
 } from './forecastThermalStress.js';
 import { precipitationTypeLine } from '../utils/precipType.js';
+import { finiteSampleAt } from '../utils/finiteSample.js';
 import type { SpcService } from '../services/spc.js';
 import type { CpcService } from '../services/cpc.js';
 import type { CpcOutlookService } from '../services/cpcOutlook.js';
@@ -2100,6 +2101,10 @@ async function formatOpenMeteoForecast(
       const precipitationSum = daily.precipitation_sum?.[i];
       if (precipitationSum != null && precipitationSum > 0) {
         output += `**Precipitation:** ${precipitationSum.toFixed(2)} ${precipU}\n`;
+        const wetHours = finiteSampleAt(daily.precipitation_hours, i);
+        if (wetHours !== undefined && Math.round(wetHours) >= 1) {
+          output += `**Hours with Precipitation:** ${Math.round(wetHours)}\n`;
+        }
       }
 
       output += precipitationTypeLine(daily, i, prefs) ?? '';

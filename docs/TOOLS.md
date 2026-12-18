@@ -2228,6 +2228,16 @@ freezing drizzle or freezing rain, gets one line beneath `**Precipitation:**`:
 - **Where.** The Open-Meteo forecast path, including `get_weather_summary`'s forecast section on
   that path. NOAA-served US forecasts quantify snow and ice in their own winter section instead.
 
+## Hours with precipitation line
+
+On the Open-Meteo daily forecast, a day that prints a `**Precipitation:**` amount also gets, directly beneath it, the number of hours in that day that have any precipitation:
+
+`**Hours with Precipitation:** 13`
+
+- **Meaning.** An hour counts when Open-Meteo forecasts any precipitation in it, even a trace. So 13 hours means some precipitation in 13 hours, not 13 hours of steady rain. Read it beside the amount above it.
+- **When.** Only when the amount line prints and the count is at least 1. A dry day, or a day whose count is missing, looks exactly as before. There is no denominator, because a day on which the clocks change has 23 or 25 hours.
+- **Where.** The Open-Meteo daily forecast, including `get_weather_summary`'s forecast section on that path. It does not appear on NOAA-served US forecasts (NWS does not publish the count), on MET Norway, or on the hourly, minutely, seasonal, `compare_models` or `ensemble_spread` views.
+
 ## Solar radiation section
 
 With `include_solar: true`, `get_forecast` appends one section after the forecast (and after any
