@@ -33,9 +33,8 @@ get_aviation_weather({
 
 ### SIGMETs
 
-No SIGMET with a usable area contains this point (127 of 129 current SIGMETs tested).
+No SIGMET with a usable area contains this point (122 of 123 current SIGMETs tested).
 
-- NZZC NEW ZEALAND, ICE, series 7 (nearest stated point 7,665 nm WSW of this point)
 - NZZC NEW ZEALAND, ICE, series 1 (nearest stated point 8,020 nm WSW of this point)
 
 These could not be tested against this point. This is not an all-clear for them.
@@ -71,12 +70,6 @@ METAR KJFK 180351Z 25009KT 10SM BKN210 BKN250 03/M02 A3012 RMK AO2 SLP199 T00331
 ```
 
 ## Pilot reports (PIREPs)
-
-- **2026-12-18 04:08Z** — 42 nm SW, 33,000 ft (FL330), UAL755; turbulence NEG
-
-```
-ARP UAL755 4012N 07429W 0408 F330 216/056KT TB SMTH IC
-```
 
 - **2026-12-18 03:16Z** — 60 nm NW, 20,000 ft (FL200), CRJ9; turbulence MOD
 
@@ -126,6 +119,18 @@ SMQ UA /OV SBJ/TM 0212/FL200/TP CRJ7/TB MOD CAT 180-200
 POU UA /OV IGN350025/TM 0150/FL300/TP CRJ9/TB NEG
 ```
 
+- **2026-12-18 01:32Z** — 78 nm WSW, 20,000 ft (FL200), E75S; turbulence MOD CHOP
+
+```
+PTW UA /OV PTW120010/TM 0132/FL200/TP E75S/TB MOD CHOP
+```
+
+- **2026-12-18 01:18Z** — 49 nm WNW, 19,000 ft (FL190), B788; turbulence LGT-MOD CHOP
+
+```
+SMQ UA /OV BWZ/TM 0118/FL190/TP B788/TB LGT-MOD CHOP 190-210
+```
+
 ---
 
 *Data source: NOAA Aviation Weather Center (aviationweather.gov)*
@@ -172,9 +177,8 @@ get_aviation_weather({
 
 ### SIGMETs
 
-No SIGMET with a usable area contains this point (127 of 129 current SIGMETs tested).
+No SIGMET with a usable area contains this point (122 of 123 current SIGMETs tested).
 
-- NZZC NEW ZEALAND, ICE, series 7 (nearest stated point 6,392 nm SW of this point)
 - NZZC NEW ZEALAND, ICE, series 1 (nearest stated point 6,801 nm SW of this point)
 
 These could not be tested against this point. This is not an all-clear for them.
@@ -214,28 +218,10 @@ TAF AMD KBKF 180230Z 1802/1907 31015G35KT 9999 SKC 520009 520901 QNH3012INS BECM
 ## Latest METAR — KBKF
 
 ```
-METAR KBKF 180358Z 31009KT 10SM FEW140 M01/M16 A3015 RMK AO2A SLP208 T10141164
+METAR KBKF 180258Z 29013G21KT 10SM FEW100 FEW140 03/M17 A3013 RMK AO2A SLP201 T00271169 52027
 ```
 
 ## Pilot reports (PIREPs)
-
-- **2026-12-18 04:14Z** — 30 nm W, 36,000 ft (FL360), UAL2341; turbulence MOD
-
-```
-ARP UAL2341 3946N 10539W 0414 F360 331/083KT TB INTMT MOD WAVE IC
-```
-
-- **2026-12-18 04:13Z** — 23 nm W, 36,000 ft (FL360), A319
-
-```
-000 UBCO90 KWBC 180430 CO 180430 BJC UA /OV BJC218021/TM 0413/FL360/TP A319/RM MTW -18KT ZDVWC-04
-```
-
-- **2026-12-18 03:58Z** — 14 nm SSE, 6,400 ft, DA40; **URGENT**
-
-```
-000 UBUS35 KWBC 180405 PIRUS APA UUA /OV APA170002/TM 0358/FL064/TP DA40/RM LLWS +/- 5KTS ON FINAL RY 35L
-```
 
 - **2026-12-18 02:57Z** — 13 nm SSE, 6,200 ft, E55P; **URGENT**
 
@@ -260,6 +246,44 @@ ARP UAL540 3937N 10522W 0234 F212 TB CONT LGT CHOP OCNL MOD CHOP IC
 ```
 000 UBUS35 KWBC 180235 PIRUS APA UUA /OV APA170003/TM 0227/FL066/TP FA7X/RM LLWS +/-5-10KTS ON FINAL RY 35R
 ```
+
+- **2026-12-18 01:33Z** — 50 nm SSE, 10,000 ft, C340; turbulence LGT-MOD CHOP
+
+```
+COS UA /OV BRK055008/TM 0133/FL100/TP C340/TB LGT-MOD CHOP
+```
+
+- **2026-12-18 01:32Z** — 63 nm SW, 26,000 ft (FL260), B738; turbulence LGT CHOP
+
+```
+ASE UA /OV DBL110060/TM 0132/FL260/TP B738/TB LGT CHOP/RM ZDVWC-26
+```
+
+- **2026-12-18 01:27Z** — 45 nm SSW, 16,000 ft, B738; turbulence MOD-SEV; **URGENT**
+
+```
+000 UBUS35 KWBC 180135 PIRUS DEN UUA /OV DEN200055/TM 0127/FL160/TP B738/TB MOD-SEV 160-170/RM NO INJURIES NO DAMAGE
+```
+
+- **2026-12-18 01:26Z** — 30 nm SSW, 34,000 ft (FL340), E75L; turbulence LGT
+
+```
+COS UA /OV BRK300030/TM 0126/FL340/TP E75L/TB LGT/RM MTW +/-10KT ZDVWC-29
+```
+
+- **2026-12-18 01:15Z** — 47 nm SE, 15,000 ft, B738; turbulence MOD
+
+```
+000 UBCO90 KWBC 180125 CO 180125 DEN UA /OV DEN140040/TM 0115/FL150/TP B738/TB CONT MOD 130-150
+```
+
+- **2026-12-18 01:10Z** — 22 nm NNE, 14,500 ft, B737; turbulence MOD
+
+```
+DEN UA /OV DEN320020/TM 0110/FL145/TP B737/TB MOD 175-145
+```
+
+4 more within range, not shown.
 
 ---
 

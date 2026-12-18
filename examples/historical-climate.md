@@ -341,17 +341,17 @@ get_current_conditions({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KMDW
-**Time:** Dec 17, 2026, 10:20 PM CST (26 minutes ago)
+**Time:** Dec 17, 2026, 9:20 PM CST (35 minutes ago)
 
-**Conditions:** Light Snow
+**Conditions:** Cloudy
 **Temperature:** 34°F
-**Feels Like (Wind Chill):** 27°F
+**Feels Like (Wind Chill):** 28°F
 **Dewpoint:** 28°F
 **Humidity:** 80%
-**Wind:** 8 mph from 300°
-**Pressure:** 30.12 inHg
-**Visibility:** 9.0 miles
-**Cloud Cover:** Scattered clouds at 1900ft, Broken clouds at 2700ft, Overcast at 3800ft
+**Wind:** 7 mph from 280°
+**Pressure:** 30.11 inHg
+**Visibility:** 10.0 miles (clear)
+**Cloud Cover:** Overcast at 4100ft
 
 ## 📊 Climate Context
 

@@ -37,13 +37,13 @@ get_weather_summary({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KOKC
-**Time:** Dec 17, 2026, 10:20 PM CST (24 minutes ago)
+**Time:** Dec 17, 2026, 9:20 PM CST (32 minutes ago)
 
 **Conditions:** Clear
-**Temperature:** 34°F
-**Feels Like (Wind Chill):** 28°F
-**Wind:** 7 mph from 160°
-**Pressure:** 30.17 inHg
+**Temperature:** 36°F
+**Feels Like (Wind Chill):** 30°F
+**Wind:** 7 mph from 180°
+**Pressure:** 30.16 inHg
 **Visibility:** 10.0 miles (clear)
 **Cloud Cover:** Clear at 12500ft
 
@@ -57,31 +57,31 @@ get_weather_summary({
 **Location:** 35.4730, -97.5171
 **Elevation:** 1211ft
 **Timezone:** America/Chicago
-**Updated:** Dec 17, 2026, 10:02 PM
+**Updated:** Dec 17, 2026, 12:27 PM
 **Showing:** 4 periods
 
 ## Tonight
-**Temperature:** 33°F
+**Temperature:** 32°F
 **Precipitation Chance:** 0%
-**Wind:** 7 mph SSE
-**Forecast:** Mostly Clear
+**Wind:** 8 mph SSE
+**Forecast:** Clear
 
 ## Friday
-**Temperature:** 50°F
-**Precipitation Chance:** 0%
-**Wind:** 3 to 10 mph WNW
+**Temperature:** 49°F
+**Precipitation Chance:** 2%
+**Wind:** 6 to 12 mph WSW
 **Forecast:** Sunny
 
 ## Friday Night
-**Temperature:** 30°F
+**Temperature:** 31°F
 **Precipitation Chance:** 0%
 **Wind:** 5 mph W
 **Forecast:** Clear
 
 ## Saturday
-**Temperature:** 57°F
+**Temperature:** 58°F
 **Precipitation Chance:** 0%
-**Wind:** 7 to 15 mph SSW
+**Wind:** 6 to 14 mph SSW
 **Forecast:** Sunny
 
 ---
@@ -93,7 +93,7 @@ get_weather_summary({
 
 **Location:** 35.4730, -97.5171
 **Status:** Active alerts only
-**Updated:** Dec 17, 2026, 10:43 PM CST
+**Updated:** Dec 17, 2026, 9:51 PM CST
 
 ✅ **No active weather alerts for this location.**
 
@@ -145,7 +145,7 @@ get_alerts({
 
 **Location:** 35.4676, -97.5164
 **Status:** Active alerts only
-**Updated:** Dec 17, 2026, 10:43 PM CST
+**Updated:** Dec 17, 2026, 9:51 PM CST
 
 ✅ **No active weather alerts for this location.**
 
@@ -195,14 +195,14 @@ get_weather_imagery({
 
 ## 🎬 Animation Frames (13 frames)
 
-### Frame 1 - 2026-12-18T02:40:00.000Z
-**Image URL:** https://tilecache.rainviewer.com/v2/radar/2784959478a9/512/6/14/25/4/1_1.png
+### Frame 1 - 2026-12-18T01:50:00.000Z
+**Image URL:** https://tilecache.rainviewer.com/v2/radar/9e96a27bc633/512/6/14/25/4/1_1.png
 
-### Frame 7 - 2026-12-18T03:40:00.000Z
-**Image URL:** https://tilecache.rainviewer.com/v2/radar/dc1f48531c63/512/6/14/25/4/1_1.png
+### Frame 7 - 2026-12-18T02:50:00.000Z
+**Image URL:** https://tilecache.rainviewer.com/v2/radar/bcfe46b89048/512/6/14/25/4/1_1.png
 
-### Frame 13 - 2026-12-18T04:40:00.000Z
-**Image URL:** https://tilecache.rainviewer.com/v2/radar/16cef2f1da92/512/6/14/25/4/1_1.png
+### Frame 13 - 2026-12-18T03:50:00.000Z
+**Image URL:** https://tilecache.rainviewer.com/v2/radar/c14da8f83fd5/512/6/14/25/4/1_1.png
 
 *Showing 3 of 13 frames for brevity — use detail="full" for all frames*
 
@@ -214,7 +214,7 @@ get_weather_imagery({
 ⚠️ **DISCLAIMER:** RainViewer provides global precipitation radar. Data may have 5-10 minute delay. For official forecasts, consult local meteorological services.
 
 ---
-*Generated: 2026-12-18T04:44:20.724Z*
+*Generated: 2026-12-18T03:52:23.743Z*
 *Data source: RainViewer*
 ````
 

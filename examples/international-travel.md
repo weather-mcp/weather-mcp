@@ -31,21 +31,21 @@ get_current_conditions({
 **The server returned** (verbatim — this is exactly what the MCP client receives):
 
 ````markdown
-**Location:** Paris, Ile-de-France, Metropolitan France, France (48.8589, 2.3200)
+**Location:** Paris, Ile-de-France, Metropolitan France, France (48.8535, 2.3484)
 
-# Current Conditions — Villacoublay, ID, FR (LFPV)
+# Current Conditions — Paris/Le Bourge Arpt, ID, FR (LFPB)
 
-**Station:** Villacoublay, ID, FR (LFPV) — 13 km SW of the requested point, elev 171m
-**Observed:** Dec 18, 2026, 05:30 GMT+1 (16 minutes ago)
+**Station:** Paris/Le Bourge Arpt, ID, FR (LFPB) — 14 km NNE of the requested point, elev 50m
+**Observed:** Dec 18, 2026, 04:30 GMT+1 (24 minutes ago)
 
-**Temperature:** 9°C (dew point 8°C, humidity 93%)
-**Wind:** S (180°) at 11 km/h
+**Temperature:** 10°C (dew point 8°C, humidity 87%)
+**Wind:** S (180°) at 17 km/h
 **Visibility:** +9.7 km
-**Sky:** Broken clouds at 274m, Overcast at 701m
-**Pressure:** 1000 hPa
-**Flight category:** IFR
+**Sky:** Scattered clouds at 396m, Overcast at 914m
+**Pressure:** 1001 hPa
+**Flight category:** MVFR
 
-`METAR LFPV 180430Z AUTO 18006KT 130V200 9999 BKN009 OVC023 09/08 Q1000 NOSIG`
+`METAR LFPB 180330Z AUTO 18009KT 9999 SCT013 OVC030 10/08 Q1001`
 
 ---
 *Data source: NOAA Aviation Weather Center (aviationweather.gov) — METAR station observation*
@@ -84,9 +84,9 @@ get_air_quality({
 **Timezone:** Europe/Paris
 **Elevation:** 36m
 
-**Observation Time:** 12/18/2026, 5:00:00 AM
+**Observation Time:** 12/18/2026, 4:00:00 AM
 
-## 🟢 European Air Quality Index: 26
+## 🟢 European Air Quality Index: 24
 
 **Category:** Fair (Green)
 **Main pollutant:** PM2.5
@@ -103,12 +103,12 @@ Enjoy your usual outdoor activities.
 
 ## Pollutant Concentrations
 
-**PM2.5 (Fine Particulate Matter):** 7.9 μg/m³
-**PM10 (Coarse Particulate Matter):** 9.2 μg/m³
-**Ozone (O₃):** 42 μg/m³
-**Nitrogen Dioxide (NO₂):** 10 μg/m³
-**Sulfur Dioxide (SO₂):** 1.2 μg/m³
-**Carbon Monoxide (CO):** 163 μg/m³
+**PM2.5 (Fine Particulate Matter):** 7.2 μg/m³
+**PM10 (Coarse Particulate Matter):** 9.5 μg/m³
+**Ozone (O₃):** 41 μg/m³
+**Nitrogen Dioxide (NO₂):** 9.2 μg/m³
+**Sulfur Dioxide (SO₂):** 1.0 μg/m³
+**Carbon Monoxide (CO):** 159 μg/m³
 **Ammonia (NH₃):** 0.20 μg/m³
 **Aerosol Optical Depth:** 0.120 (atmospheric haze indicator)
 

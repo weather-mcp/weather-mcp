@@ -64,11 +64,11 @@ check_service_status({})
 ````markdown
 # Weather API Service Status
 
-**Check Time:** 12/17/2026, 11:47:05 PM
+**Check Time:** 12/17/2026, 10:55:34 PM
 
 ## Server Version
 
-**Installed Version:** 1.90.0
+**Installed Version:** 1.89.1
 **Latest Release:** https://github.com/weather-mcp/weather-mcp/releases/latest
 **Changelog:** https://github.com/weather-mcp/weather-mcp/blob/main/CHANGELOG.md
 **Upgrade Instructions:** https://github.com/weather-mcp/weather-mcp#upgrading
