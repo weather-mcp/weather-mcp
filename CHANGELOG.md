@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.89.0] - 2026-12-17
+
 For a point on Canadian waters, `get_alerts` read only Environment Canada's public weather alerts, which do not include marine warnings, so it could print a clean ✅ while a gale warning was in effect on that water. This release reads Environment Canada's marine warnings too and shows them in a section of their own, and the ✅ now says which feed it speaks for.
 
 ### Fixed
@@ -4354,7 +4356,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.0...HEAD
+[1.89.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...v1.89.0
 [1.88.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...v1.88.0
 [1.87.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.86.0...v1.87.0
 [1.86.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.85.0...v1.86.0
