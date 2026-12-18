@@ -45,7 +45,7 @@ import { CacheConfig } from '../config/cache.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
-import { MARINE_ZONE_MATCH_KM } from '../utils/ecccMarineZones.js';
+import { MARINE_ZONE_MATCH_KM, readPolygons } from '../utils/ecccMarineZones.js';
 
 export interface GeoMetServiceConfig {
   baseURL?: string;
@@ -473,17 +473,24 @@ export class GeoMetService {
       limit: GEOMET_MARINE_LIMIT
     });
 
-    if (!isPlainObject(data) || !Array.isArray(data.features)) {
+    if (!isPlainObject(data) || !Array.isArray(data.features) || 'error' in data) {
       throw this.refuse(MARINE_SHAPE_ERROR, redacted);
     }
     const features: unknown[] = data.features;
+    const returned = data.numberReturned;
+    if (typeof returned === 'number' && Number.isInteger(returned) && returned >= 0 && returned !== features.length) {
+      throw this.refuse(MARINE_INCOMPLETE_ERROR, redacted);
+    }
     const ids = new Set<string>();
     for (const feature of features) {
       if (!isPlainObject(feature) || !isPlainObject(feature.properties)) {
         throw this.refuse(MARINE_SHAPE_ERROR, redacted);
       }
-      if (hasMatchableOutline(feature) && !hasReadableWarnings(feature.properties)) {
-        throw this.refuse(MARINE_SHAPE_ERROR, redacted);
+      if (hasMatchableOutline(feature)) {
+        // An outline the matcher cannot read would drop the zone silently and cache an all-clear (G4).
+        if (readPolygons(feature.geometry).length === 0 || !hasReadableWarnings(feature.properties)) {
+          throw this.refuse(MARINE_SHAPE_ERROR, redacted);
+        }
       }
       const id = feature.id;
       if ((typeof id === 'string' && id !== '') || (typeof id === 'number' && Number.isFinite(id))) {

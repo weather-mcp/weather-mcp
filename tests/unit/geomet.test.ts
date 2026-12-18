@@ -628,6 +628,11 @@ describe('getMarineZones', () => {
       ['a page with a next link', withFeatures([georgiaFeature()], { links: [{ rel: 'next', href: 'https://example.invalid/n' }] }), INCOMPLETE],
       ['a numberMatched above the rows', withFeatures([georgiaFeature()], { numberMatched: 2 }), INCOMPLETE],
       ['a repeated zone id', withFeatures([georgiaFeature(), georgiaFeature()]), INCOMPLETE],
+      ['an error key beside an empty list (B2)', withFeatures([], { error: 'maintenance' }), REFUSED],
+      ['a numberReturned above the rows (B2)', withFeatures([], { numberReturned: 1 }), INCOMPLETE],
+      ['a Polygon whose coordinates are a string (B1)', rowOf(f => { (f.geometry as Record<string, unknown>).coordinates = 'unavailable'; }), REFUSED],
+      ['a Polygon whose outer ring has two vertices (B1)', rowOf(f => { f.geometry = { type: 'Polygon', coordinates: [[[-123.7, 49.2], [-123.6, 49.3]]] }; }), REFUSED],
+      ['a MultiPolygon with no readable polygon (B1)', rowOf(f => { f.geometry = { type: 'MultiPolygon', coordinates: 'x' }; }), REFUSED],
       ['null warning locations (R3)', rowOf(f => { warnings(f).locations = null as unknown as Record<string, unknown>[]; }), REFUSED],
       ['no warnings object on an outlined zone (R3)', rowOf(f => { delete props(f).warnings; }), REFUSED],
       ['a location that is not an object (R3)', rowOf(f => { warnings(f).locations = ['x'] as unknown as Record<string, unknown>[]; }), REFUSED],
@@ -657,8 +662,21 @@ describe('getMarineZones', () => {
       noOutline.geometry = null;
       noOutline.id = 'm-null';
       delete props(noOutline).warnings;
-      mockGet.mockImplementation(() => respond(withFeatures([georgiaFeature(), noOutline])));
-      await expect(new GeoMetService().getMarineZones(GEORGIA.lat, GEORGIA.lon)).resolves.toHaveLength(2);
+      const endedOnly = georgiaFeature();
+      endedOnly.id = 'm-ended';
+      for (const location of warnings(endedOnly).locations) {
+        for (const event of location.events as Record<string, unknown>[]) {
+          event.status = { en: 'ENDED' };
+        }
+      }
+      const outlinedEmpty = georgiaFeature();
+      outlinedEmpty.id = 'm-empty';
+      warnings(outlinedEmpty).locations = [];
+      mockGet.mockImplementation(() =>
+        respond(withFeatures([georgiaFeature(), noOutline, endedOnly, outlinedEmpty]))
+      );
+      const zones = await new GeoMetService().getMarineZones(GEORGIA.lat, GEORGIA.lon);
+      expect(zones.map(zone => zone.id)).toEqual([georgiaFeature().id, 'm-null', 'm-ended', 'm-empty']);
     });
 
     it('HTTP 400 with the InvalidParameterValue body: fixed status text, one request, not cached', async () => {
@@ -686,6 +704,13 @@ describe('getMarineZones', () => {
       const service = new GeoMetService();
       await expect(service.getMarineZones(GEORGIA.lat, GEORGIA.lon)).rejects.toThrow(/^GeoMet response too large$/);
       expect(mockGet).toHaveBeenCalledTimes(1);
+      // Not cached: the same point on the same instance asks again and reads the valid body.
+      mockGet.mockImplementation(() => respond(fixture('georgia')));
+      const zones = await service.getMarineZones(GEORGIA.lat, GEORGIA.lon);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify(zones)).toContain('Gale warning');
+      expect(zones).toHaveLength(1);
+      expect(warnings(zones[0] as unknown as Record<string, unknown>).locations.flatMap(l => l.events as unknown[])).toHaveLength(2);
     });
 
     it('a box that would cross 180 degrees throws the fixed text before any request (I4)', async () => {

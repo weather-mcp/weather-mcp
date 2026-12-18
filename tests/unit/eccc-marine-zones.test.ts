@@ -313,9 +313,23 @@ describe('event status and names', () => {
   });
 
   it('events are listed in part order, then feed order', () => {
-    const zone = zoneFor([gale(IN_EFFECT, { en: 'First' }), gale(IN_EFFECT, { en: 'Second' })]);
+    const [zone] = matchMarineZones(50.5, -99.5, [
+      square({}, {
+        locations: [
+          part('Part A', [gale(IN_EFFECT, { en: 'First' }), gale(IN_EFFECT, { en: 'Second' })]),
+          part('Part B', [gale(IN_EFFECT, { en: 'Third' })])
+        ]
+      })
+    ]);
     const text = formatMarineSection({ ok: true, zones: [zone] }, { attribution: false });
-    expect(text.indexOf('**First**')).toBeLessThan(text.indexOf('**Second**'));
+    // The whole ordered list, so a dropped or reordered event cannot hide behind indexOf(-1).
+    const eventLines = text.split('\n').filter(line => /\*\*(First|Second|Third)\*\*/.test(line));
+    expect(eventLines.map(line => /\*\*(First|Second|Third)\*\*/.exec(line)?.[1])).toEqual([
+      'First',
+      'Second',
+      'Third'
+    ]);
+    expect(eventLines).toHaveLength(3);
   });
 });
 

@@ -432,6 +432,50 @@ describe('GeoMet arm through the real GeoMetService', () => {
       CA_HEAD(49.2, -123.7) + ALL_CLEAR_LINE + SCOPE_LINE + GEORGIA_SECTION + GEOMET_FOOTER
     );
   });
+
+  const damaged = (mutate: (body: Record<string, unknown>) => void): unknown => {
+    const body = fixtureBody('georgia') as Record<string, unknown>;
+    mutate(body);
+    return body;
+  };
+  const firstGeometry = (body: Record<string, unknown>): Record<string, unknown> =>
+    ((body.features as Record<string, unknown>[])[0] as { geometry: Record<string, unknown> }).geometry;
+
+  it.each<[string, unknown]>([
+    ['coordinates that are a string (B1)', damaged(b => { firstGeometry(b).coordinates = 'unavailable'; })],
+    ['an outer ring with two valid vertices (B1)', damaged(b => {
+      firstGeometry(b).type = 'Polygon';
+      firstGeometry(b).coordinates = [[[-123.7, 49.2], [-123.6, 49.3]]];
+    })],
+    ['an error key beside an empty list (B2)', { type: 'FeatureCollection', error: 'maintenance', features: [] }],
+    ['numberReturned above the rows (B2)', { type: 'FeatureCollection', numberReturned: 1, features: [] }]
+  ])('%s: FAIL and no all-clear; the next call asks again and renders the warnings', async (_label, badBody) => {
+    let marineCalls = 0;
+    mockGet.mockImplementation((path: unknown) => {
+      if (path === '/collections/weather-alerts/items') {
+        return Promise.resolve({ data: { type: 'FeatureCollection', features: [], numberMatched: 0 }, status: 200 });
+      }
+      if (path === '/collections/marineweather-realtime/items') {
+        marineCalls++;
+        return Promise.resolve({ data: marineCalls === 1 ? badBody : fixtureBody('georgia'), status: 200 });
+      }
+      return Promise.reject(new Error(`unexpected path ${String(path)}`));
+    });
+    const service = new GeoMetService();
+
+    const first = await call({ point: GEORGIA, geoMet: service, country: 'ca' });
+    const second = await call({ point: GEORGIA, geoMet: service, country: 'ca' });
+
+    expect(first.text).toBe(
+      CA_HEAD(49.2, -123.7) + NO_CHECK_LINE + `${MARINE_HEAD}\n\n${MARINE_FAIL}\n\n` + GEOMET_FOOTER
+    );
+    expect(first.text).not.toContain('✅');
+    expect('isError' in first.result).toBe(false);
+    expect(marineCalls).toBe(2);
+    expect(second.text).toBe(
+      CA_HEAD(49.2, -123.7) + ALL_CLEAR_LINE + SCOPE_LINE + GEORGIA_SECTION + GEOMET_FOOTER
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------

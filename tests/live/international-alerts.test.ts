@@ -42,6 +42,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { GeoMetService } from '../../src/services/geomet.js';
+import { matchMarineZones } from '../../src/utils/ecccMarineZones.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
@@ -424,10 +425,14 @@ describe('International alerts — live smoke test (tolerant of network flake)',
       expect(typeof properties.area?.value?.en).toBe('string');
       expect(['Polygon', 'MultiPolygon']).toContain(zone.geometry?.type);
       expect(typeof properties.lastUpdated).toBe('string');
+      expect(Number.isFinite(Date.parse(properties.lastUpdated as string))).toBe(true);
+      // The outline the matcher reads (a damaged one is a refusal, so a renamed field would surface here).
+      expect(Array.isArray((zone.geometry as { coordinates?: unknown } | null | undefined)?.coordinates)).toBe(true);
       const locations = properties.warnings?.locations;
       expect(Array.isArray(locations)).toBe(true);
       for (const location of locations as Array<{ name?: { en?: unknown }; events?: unknown }>) {
         expect(Array.isArray(location.events)).toBe(true);
+        expect(typeof location.name?.en).toBe('string');
         for (const event of location.events as Array<{ name?: { en?: unknown }; status?: { en?: unknown } }>) {
           eventCount += 1;
           expect(typeof event.name?.en).toBe('string');
@@ -438,6 +443,8 @@ describe('International alerts — live smoke test (tolerant of network flake)',
         `${String(properties.area?.value?.en)}: ${(locations as unknown[]).length} part(s), updated ${String(properties.lastUpdated)}`
       );
     }
+    // The real matcher places the point in the Strait of Georgia zone.
+    expect(matchMarineZones(49.2, -123.7, zones).map(zone => zone.name)).toContain('Strait of Georgia');
     if (eventCount === 0) {
       console.log('Empty upstream: no warning events listed, so the per-event field checks did not run.');
     } else {

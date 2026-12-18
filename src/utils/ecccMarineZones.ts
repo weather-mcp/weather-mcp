@@ -116,7 +116,7 @@ function readPolygon(rings: unknown): ZonePolygon | undefined {
   return { outer, holes };
 }
 
-function readPolygons(geometry: unknown): ZonePolygon[] {
+export function readPolygons(geometry: unknown): ZonePolygon[] {
   if (!isRecord(geometry)) return [];
   const { type, coordinates } = geometry;
   if (type === 'Polygon') {
