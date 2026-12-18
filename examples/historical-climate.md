@@ -341,20 +341,22 @@ get_current_conditions({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KMDW
-**Time:** Dec 7, 2026, 8:55 PM CST (1.4 hours ago)
+**Time:** Dec 17, 2026, 9:20 PM CST (35 minutes ago)
 
-**Conditions:** Clear
-**Temperature:** 36°F
+**Conditions:** Cloudy
+**Temperature:** 34°F
+**Feels Like (Wind Chill):** 28°F
 **Dewpoint:** 28°F
-**Humidity:** 75%
-**Pressure:** 30.17 inHg
+**Humidity:** 80%
+**Wind:** 7 mph from 280°
+**Pressure:** 30.11 inHg
 **Visibility:** 10.0 miles (clear)
-**Cloud Cover:** Clear at 12500ft
+**Cloud Cover:** Overcast at 4100ft
 
 ## 📊 Climate Context
 
-**Normal High:** 39°F
-**Normal Low:** 28°F
+**Normal High:** 36°F
+**Normal Low:** 25°F
 
 *Climate normals based on 1991-2020 data*
 
@@ -362,7 +364,7 @@ get_current_conditions({
 
 **Normals station:** CHICAGO NORTHERLY ISLAND — 1.9 mi away, elevation 583ft
 
-**Records for Dec 7:** High 61°F (1946) · Low -2°F (1936) — records since 1928
+**Records for Dec 17:** High 60°F (2018) · Low -7°F (1951) — records since 1928
 
 **Records station:** CHICAGO MIDWAY AP — 9.2 mi away
 
@@ -417,12 +419,12 @@ get_historical_weather({
 **Period:** 2025-01-05 to 2025-01-11
 **Location:** 38.9104°N, 77.0725°W (39ft elevation)
 **Number of observations:** 24 (of 168 available)
-**Degree days (base 65°F, from daily high and low):** 281 heating · 0 cooling over 7 days
+**Degree days (base 65°F, from daily high and low):** 277 heating · 0 cooling over 7 days
 **Data source:** Open-Meteo Historical Weather API (Reanalysis)
 
 ## 1/5/2025, 12:00:00 AM
 - **Temperature:** 24°F
-- **Feels Like:** 14°F
+- **Feels Like:** 15°F
 - **Conditions:** Clear sky
 - **Wind:** 8 mph from 300°
 - **Humidity:** 58%
@@ -430,8 +432,8 @@ get_historical_weather({
 - **Cloud Cover:** 3%
 
 ## 1/5/2025, 1:00:00 AM
-- **Temperature:** 23°F
-- **Feels Like:** 14°F
+- **Temperature:** 24°F
+- **Feels Like:** 15°F
 - **Conditions:** Clear sky
 - **Wind:** 7 mph from 289°
 - **Humidity:** 60%
@@ -439,8 +441,8 @@ get_historical_weather({
 - **Cloud Cover:** 2%
 
 ## 1/5/2025, 2:00:00 AM
-- **Temperature:** 23°F
-- **Feels Like:** 14°F
+- **Temperature:** 24°F
+- **Feels Like:** 15°F
 - **Conditions:** Clear sky
 - **Wind:** 7 mph from 279°
 - **Humidity:** 60%
@@ -448,7 +450,7 @@ get_historical_weather({
 - **Cloud Cover:** 0%
 
 ## 1/5/2025, 3:00:00 AM
-- **Temperature:** 23°F
+- **Temperature:** 24°F
 - **Feels Like:** 14°F
 - **Conditions:** Clear sky
 - **Wind:** 8 mph from 280°
@@ -458,7 +460,7 @@ get_historical_weather({
 
 ## 1/5/2025, 4:00:00 AM
 - **Temperature:** 23°F
-- **Feels Like:** 13°F
+- **Feels Like:** 14°F
 - **Conditions:** Clear sky
 - **Wind:** 8 mph from 276°
 - **Humidity:** 58%
@@ -466,16 +468,16 @@ get_historical_weather({
 - **Cloud Cover:** 0%
 
 ## 1/5/2025, 5:00:00 AM
-- **Temperature:** 22°F
-- **Feels Like:** 12°F
+- **Temperature:** 23°F
+- **Feels Like:** 13°F
 - **Conditions:** Clear sky
 - **Wind:** 9 mph from 279°
-- **Humidity:** 56%
+- **Humidity:** 57%
 - **Pressure:** 30.22 inHg
 - **Cloud Cover:** 0%
 
 ## 1/5/2025, 6:00:00 AM
-- **Temperature:** 22°F
+- **Temperature:** 23°F
 - **Feels Like:** 12°F
 - **Conditions:** Clear sky
 - **Wind:** 10 mph from 287°
@@ -484,8 +486,8 @@ get_historical_weather({
 - **Cloud Cover:** 13%
 
 ## 1/5/2025, 7:00:00 AM
-- **Temperature:** 22°F
-- **Feels Like:** 11°F
+- **Temperature:** 23°F
+- **Feels Like:** 12°F
 - **Conditions:** Mainly clear
 - **Wind:** 10 mph from 293°
 - **Humidity:** 52%
@@ -493,7 +495,7 @@ get_historical_weather({
 - **Cloud Cover:** 33%
 
 ## 1/5/2025, 8:00:00 AM
-- **Temperature:** 23°F
+- **Temperature:** 24°F
 - **Feels Like:** 14°F
 - **Conditions:** Mainly clear
 - **Wind:** 7 mph from 283°
@@ -502,17 +504,17 @@ get_historical_weather({
 - **Cloud Cover:** 33%
 
 ## 1/5/2025, 9:00:00 AM
-- **Temperature:** 25°F
-- **Feels Like:** 16°F
+- **Temperature:** 26°F
+- **Feels Like:** 17°F
 - **Conditions:** Clear sky
 - **Wind:** 6 mph from 280°
-- **Humidity:** 45%
+- **Humidity:** 46%
 - **Pressure:** 30.25 inHg
 - **Cloud Cover:** 10%
 
 ## 1/5/2025, 10:00:00 AM
-- **Temperature:** 27°F
-- **Feels Like:** 17°F
+- **Temperature:** 28°F
+- **Feels Like:** 18°F
 - **Conditions:** Mainly clear
 - **Wind:** 9 mph from 286°
 - **Humidity:** 38%
@@ -521,7 +523,7 @@ get_historical_weather({
 
 ## 1/5/2025, 11:00:00 AM
 - **Temperature:** 29°F
-- **Feels Like:** 18°F
+- **Feels Like:** 19°F
 - **Conditions:** Overcast
 - **Wind:** 10 mph from 290°
 - **Humidity:** 35%
@@ -529,8 +531,8 @@ get_historical_weather({
 - **Cloud Cover:** 88%
 
 ## 1/5/2025, 12:00:00 PM
-- **Temperature:** 30°F
-- **Feels Like:** 19°F
+- **Temperature:** 31°F
+- **Feels Like:** 20°F
 - **Conditions:** Overcast
 - **Wind:** 11 mph from 289°
 - **Humidity:** 31%
@@ -538,8 +540,8 @@ get_historical_weather({
 - **Cloud Cover:** 93%
 
 ## 1/5/2025, 1:00:00 PM
-- **Temperature:** 31°F
-- **Feels Like:** 20°F
+- **Temperature:** 32°F
+- **Feels Like:** 21°F
 - **Conditions:** Overcast
 - **Wind:** 10 mph from 289°
 - **Humidity:** 28%
@@ -548,10 +550,10 @@ get_historical_weather({
 
 ## 1/5/2025, 2:00:00 PM
 - **Temperature:** 33°F
-- **Feels Like:** 22°F
+- **Feels Like:** 23°F
 - **Conditions:** Overcast
 - **Wind:** 10 mph from 305°
-- **Humidity:** 25%
+- **Humidity:** 26%
 - **Pressure:** 30.16 inHg
 - **Cloud Cover:** 100%
 
@@ -569,13 +571,13 @@ get_historical_weather({
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
 - **Wind:** 8 mph from 293°
-- **Humidity:** 28%
+- **Humidity:** 29%
 - **Pressure:** 30.16 inHg
 - **Cloud Cover:** 100%
 
 ## 1/5/2025, 5:00:00 PM
-- **Temperature:** 31°F
-- **Feels Like:** 22°F
+- **Temperature:** 32°F
+- **Feels Like:** 23°F
 - **Conditions:** Overcast
 - **Wind:** 7 mph from 296°
 - **Humidity:** 32%
@@ -583,26 +585,26 @@ get_historical_weather({
 - **Cloud Cover:** 99%
 
 ## 1/5/2025, 6:00:00 PM
-- **Temperature:** 31°F
-- **Feels Like:** 22°F
+- **Temperature:** 32°F
+- **Feels Like:** 23°F
 - **Conditions:** Overcast
 - **Wind:** 6 mph from 310°
-- **Humidity:** 34%
+- **Humidity:** 35%
 - **Pressure:** 30.18 inHg
 - **Cloud Cover:** 100%
 
 ## 1/5/2025, 7:00:00 PM
-- **Temperature:** 30°F
-- **Feels Like:** 21°F
+- **Temperature:** 31°F
+- **Feels Like:** 22°F
 - **Conditions:** Overcast
 - **Wind:** 6 mph from 320°
-- **Humidity:** 36%
+- **Humidity:** 37%
 - **Pressure:** 30.18 inHg
 - **Cloud Cover:** 100%
 
 ## 1/5/2025, 8:00:00 PM
 - **Temperature:** 31°F
-- **Feels Like:** 23°F
+- **Feels Like:** 24°F
 - **Conditions:** Overcast
 - **Wind:** 3 mph from 318°
 - **Humidity:** 38%
@@ -610,8 +612,8 @@ get_historical_weather({
 - **Cloud Cover:** 100%
 
 ## 1/5/2025, 9:00:00 PM
-- **Temperature:** 30°F
-- **Feels Like:** 23°F
+- **Temperature:** 31°F
+- **Feels Like:** 24°F
 - **Conditions:** Overcast
 - **Wind:** 3 mph from 336°
 - **Humidity:** 38%
@@ -620,7 +622,7 @@ get_historical_weather({
 
 ## 1/5/2025, 10:00:00 PM
 - **Temperature:** 31°F
-- **Feels Like:** 23°F
+- **Feels Like:** 24°F
 - **Conditions:** Overcast
 - **Wind:** 2 mph from 360°
 - **Humidity:** 39%
@@ -751,5 +753,5 @@ get_climate_trend({
 **Features shown:** `get_historical_weather` — any date from 1940-01-01, up to 366 days per call, anywhere (Open-Meteo archive) · `include_normals` — 30-year normal high/low with departure from normal, plus the US record high/low for the date and the year it was set (NOAA Regional Climate Centers) · the official daily station record for US points — high, low, precipitation, snowfall and snow depth from the nearest qualifying station (RCC ACIS), appended to `get_historical_weather` · `get_climate_trend` — the change per decade in annual mean temperature and annual precipitation since 1950, with a 90 % range and a verdict (ERA5 via Open-Meteo).
 
 <!-- capture-stamp -->
-*Captured 2026-12-08 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

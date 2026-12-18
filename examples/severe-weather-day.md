@@ -37,13 +37,13 @@ get_weather_summary({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KOKC
-**Time:** Nov 28, 2026, 2:30 AM CST (31 minutes ago)
+**Time:** Dec 17, 2026, 9:20 PM CST (32 minutes ago)
 
 **Conditions:** Clear
-**Temperature:** 43°F
-**Feels Like (Wind Chill):** 39°F
-**Wind:** 6 mph from 180°
-**Pressure:** 29.88 inHg
+**Temperature:** 36°F
+**Feels Like (Wind Chill):** 30°F
+**Wind:** 7 mph from 180°
+**Pressure:** 30.16 inHg
 **Visibility:** 10.0 miles (clear)
 **Cloud Cover:** Clear at 12500ft
 
@@ -57,31 +57,31 @@ get_weather_summary({
 **Location:** 35.4730, -97.5171
 **Elevation:** 1211ft
 **Timezone:** America/Chicago
-**Updated:** Nov 28, 2026, 12:31 AM
+**Updated:** Dec 17, 2026, 12:27 PM
 **Showing:** 4 periods
 
-## Overnight
-**Temperature:** 39°F
+## Tonight
+**Temperature:** 32°F
 **Precipitation Chance:** 0%
-**Wind:** 1 to 5 mph WSW
-**Forecast:** Mostly Clear
+**Wind:** 8 mph SSE
+**Forecast:** Clear
+
+## Friday
+**Temperature:** 49°F
+**Precipitation Chance:** 2%
+**Wind:** 6 to 12 mph WSW
+**Forecast:** Sunny
+
+## Friday Night
+**Temperature:** 31°F
+**Precipitation Chance:** 0%
+**Wind:** 5 mph W
+**Forecast:** Clear
 
 ## Saturday
-**Temperature:** 64°F
+**Temperature:** 58°F
 **Precipitation Chance:** 0%
-**Wind:** 1 to 13 mph SSE
-**Forecast:** Partly Sunny
-
-## Saturday Night
-**Temperature:** 40°F
-**Precipitation Chance:** 2%
-**Wind:** 10 to 25 mph W
-**Forecast:** Partly Cloudy
-
-## Sunday
-**Temperature:** 51°F
-**Precipitation Chance:** 0%
-**Wind:** 8 to 22 mph NNW
+**Wind:** 6 to 14 mph SSW
 **Forecast:** Sunny
 
 ---
@@ -93,26 +93,11 @@ get_weather_summary({
 
 **Location:** 35.4730, -97.5171
 **Status:** Active alerts only
-**Updated:** Nov 28, 2026, 3:00 AM CST
+**Updated:** Dec 17, 2026, 9:51 PM CST
 
-⚠️ **1 active alert found**
+✅ **No active weather alerts for this location.**
 
-🟡 **Wind Advisory**
-
----
-**Wind Advisory issued November 28 at 12:35AM CST until November 29 at 8:00AM CST by NWS Norman OK**
-
-**Severity:** Moderate | **Urgency:** Expected | **Certainty:** Likely
-**Area:** Grant; Kay; Garfield; Noble; Kingfisher; Logan; Payne; Canadian; Oklahoma; Lincoln; Grady; McClain; Cleveland; Pottawatomie; Seminole; Hughes; Stephens; Garvin; Murray; Pontotoc; Coal; Cotton; Jefferson; Carter; Johnston; Atoka; Love; Marshall; Bryan; Wichita; Baylor; Archer; Clay
-**Effective:** Nov 28, 2026, 12:35 AM CST
-**Expires:** Nov 28, 2026, 3:00 PM CST
-**Onset:** Nov 28, 2026, 9:00 PM CST
-**Ends:** Nov 29, 2026, 8:00 AM CST
-
-**Recommended Response:** Execute
-**Sender:** NWS Norman OK
-
-*Showing a condensed summary. Use detail="full" for complete alert descriptions.*
+The area is currently clear of weather warnings, watches, and advisories.
 
 ---
 *Data source: NOAA National Weather Service*
@@ -160,40 +145,11 @@ get_alerts({
 
 **Location:** 35.4676, -97.5164
 **Status:** Active alerts only
-**Updated:** Nov 28, 2026, 3:00 AM CST
+**Updated:** Dec 17, 2026, 9:51 PM CST
 
-⚠️ **1 active alert found**
+✅ **No active weather alerts for this location.**
 
-🟡 **Wind Advisory**
-
----
-**Wind Advisory issued November 28 at 12:35AM CST until November 29 at 8:00AM CST by NWS Norman OK**
-
-**Severity:** Moderate | **Urgency:** Expected | **Certainty:** Likely
-**Area:** Grant; Kay; Garfield; Noble; Kingfisher; Logan; Payne; Canadian; Oklahoma; Lincoln; Grady; McClain; Cleveland; Pottawatomie; Seminole; Hughes; Stephens; Garvin; Murray; Pontotoc; Coal; Cotton; Jefferson; Carter; Johnston; Atoka; Love; Marshall; Bryan; Wichita; Baylor; Archer; Clay
-**Effective:** Nov 28, 2026, 12:35 AM CST
-**Expires:** Nov 28, 2026, 3:00 PM CST
-**Onset:** Nov 28, 2026, 9:00 PM CST
-**Ends:** Nov 29, 2026, 8:00 AM CST
-
-**Description:**
-* WHAT...Northwest winds 20 to 30 mph with gusts up to 50 mph
-expected.
-
-* WHERE...Portions of central, east central, northern, southeast,
-southern, and southwest Oklahoma and northern Texas.
-
-* WHEN...From 9 PM this evening to 8 AM CST Sunday.
-
-* IMPACTS...Gusty winds will blow around unsecured objects. Tree
-limbs could be blown down and a few power outages may result.
-
-**Instructions:**
-Winds this strong can make driving difficult, especially for high
-profile vehicles. Use extra caution.
-
-**Recommended Response:** Execute
-**Sender:** NWS Norman OK
+The area is currently clear of weather warnings, watches, and advisories.
 
 ---
 *Data source: NOAA National Weather Service*
@@ -239,14 +195,14 @@ get_weather_imagery({
 
 ## 🎬 Animation Frames (13 frames)
 
-### Frame 1 - 2026-11-28T07:00:00.000Z
-**Image URL:** https://tilecache.rainviewer.com/v2/radar/d572b257d385/512/6/14/25/4/1_1.png
+### Frame 1 - 2026-12-18T01:50:00.000Z
+**Image URL:** https://tilecache.rainviewer.com/v2/radar/9e96a27bc633/512/6/14/25/4/1_1.png
 
-### Frame 7 - 2026-11-28T08:00:00.000Z
-**Image URL:** https://tilecache.rainviewer.com/v2/radar/dd6691cb0fdf/512/6/14/25/4/1_1.png
+### Frame 7 - 2026-12-18T02:50:00.000Z
+**Image URL:** https://tilecache.rainviewer.com/v2/radar/bcfe46b89048/512/6/14/25/4/1_1.png
 
-### Frame 13 - 2026-11-28T09:00:00.000Z
-**Image URL:** https://tilecache.rainviewer.com/v2/radar/84b1fbee4cc7/512/6/14/25/4/1_1.png
+### Frame 13 - 2026-12-18T03:50:00.000Z
+**Image URL:** https://tilecache.rainviewer.com/v2/radar/c14da8f83fd5/512/6/14/25/4/1_1.png
 
 *Showing 3 of 13 frames for brevity — use detail="full" for all frames*
 
@@ -258,7 +214,7 @@ get_weather_imagery({
 ⚠️ **DISCLAIMER:** RainViewer provides global precipitation radar. Data may have 5-10 minute delay. For official forecasts, consult local meteorological services.
 
 ---
-*Generated: 2026-11-28T09:00:58.497Z*
+*Generated: 2026-12-18T03:52:23.743Z*
 *Data source: RainViewer*
 ````
 
@@ -270,5 +226,5 @@ get_weather_imagery({
 **Features shown:** `get_weather_summary` one-call overview (current + forecast + alerts) · `get_alerts` `detail` levels (`standard` vs `full` alert text) · `get_weather_imagery` animated radar (RainViewer).
 
 <!-- capture-stamp -->
-*Captured 2026-11-28 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

@@ -42,52 +42,50 @@ get_forecast({
 **Timezone:** Asia/Tokyo
 **Forecast Days:** 3
 
-## Monday, September 28
-**Temperature:** High 78°F / Low 70°F
-**Feels Like:** High 87°F / Low 76°F
-**Sunrise:** 5:33 AM
-**Sunset:** 5:29 PM
-**Moon:** Full Moon (97% illuminated) · Rise 6:03 PM · Set 6:56 AM
-**Twilight:** Civil 5:07 AM / 5:55 PM · Nautical 4:38 AM / 6:24 PM · Astronomical 4:08 AM / 6:54 PM
-**Daylight Duration:** 11h 56m
-**Precipitation Chance:** 90%
-**Precipitation:** 0.40 in
-**Wind:** 3 mph SSW
+## Friday, December 18
+**Temperature:** High 61°F / Low 42°F
+**Feels Like:** High 56°F / Low 39°F
+**Sunrise:** 6:44 AM
+**Sunset:** 4:29 PM
+**Moon:** First Quarter (59% illuminated) · Rise 11:56 AM · Set none
+**Twilight:** Civil 6:16 AM / 4:58 PM · Nautical 5:44 AM / 5:30 PM · Astronomical 5:13 AM / 6:01 PM
+**Daylight Duration:** 9h 44m
+**Precipitation Chance:** 0%
+**Wind:** 5 mph NNW
 **Wind Gusts:** 12 mph
-**Conditions:** Slight rain
+**Conditions:** Overcast
 **UV Index:** 3.3
 
-## Tuesday, September 29
-**Temperature:** High 71°F / Low 66°F
-**Feels Like:** High 78°F / Low 70°F
-**Sunrise:** 5:33 AM
-**Sunset:** 5:28 PM
-**Moon:** Waning Gibbous (93% illuminated) · Rise 6:37 PM · Set 8:05 AM
-**Twilight:** Civil 5:08 AM / 5:53 PM · Nautical 4:38 AM / 6:23 PM · Astronomical 4:08 AM / 6:53 PM
-**Daylight Duration:** 11h 54m
-**Precipitation Chance:** 99%
-**Precipitation:** 1.37 in
-**Wind:** 3 mph W
-**Wind Gusts:** 11 mph
-**Conditions:** Moderate rain
-**UV Index:** 0.3
+## Saturday, December 19
+**Temperature:** High 54°F / Low 45°F
+**Feels Like:** High 50°F / Low 40°F
+**Sunrise:** 6:45 AM
+**Sunset:** 4:30 PM
+**Moon:** Waxing Gibbous (69% illuminated) · Rise 12:23 PM · Set 1:02 AM
+**Twilight:** Civil 6:17 AM / 4:58 PM · Nautical 5:45 AM / 5:30 PM · Astronomical 5:13 AM / 6:01 PM
+**Daylight Duration:** 9h 44m
+**Precipitation Chance:** 16%
+**Wind:** 5 mph N
+**Wind Gusts:** 13 mph
+**Conditions:** Overcast
+**UV Index:** 0.8
 
-## Wednesday, September 30
-**Temperature:** High 67°F / Low 65°F
-**Feels Like:** High 70°F / Low 68°F
-**Sunrise:** 5:34 AM
-**Sunset:** 5:26 PM
-**Moon:** Waning Gibbous (86% illuminated) · Rise 7:18 PM · Set 9:18 AM
-**Twilight:** Civil 5:09 AM / 5:52 PM · Nautical 4:39 AM / 6:21 PM · Astronomical 4:09 AM / 6:51 PM
-**Daylight Duration:** 11h 52m
-**Precipitation Chance:** 67%
-**Precipitation:** 0.78 in
-**Wind:** 3 mph NNE
-**Wind Gusts:** 17 mph
+## Sunday, December 20
+**Temperature:** High 45°F / Low 33°F
+**Feels Like:** High 41°F / Low 27°F
+**Sunrise:** 6:46 AM
+**Sunset:** 4:30 PM
+**Moon:** Waxing Gibbous (79% illuminated) · Rise 12:55 PM · Set 2:09 AM
+**Twilight:** Civil 6:17 AM / 4:59 PM · Nautical 5:45 AM / 5:31 PM · Astronomical 5:14 AM / 6:02 PM
+**Daylight Duration:** 9h 44m
+**Precipitation Chance:** 100%
+**Precipitation:** 0.84 in
+**Wind:** 8 mph N
+**Wind Gusts:** 28 mph
 **Conditions:** Moderate rain
-**UV Index:** 2.4
+**UV Index:** 0.7
 
-**Next full moon:** Oct 26 · **Next new moon:** Oct 11
+**Next full moon:** Dec 24 · **Next new moon:** Jan 8
 
 ---
 *Data source: Open-Meteo (Global)*
@@ -136,8 +134,8 @@ get_weather_imagery({
 
 ## 📸 Current Imagery
 
-**Timestamp:** 2026-09-28T02:30:00.000Z
-**Image URL:** https://tilecache.rainviewer.com/v2/radar/ae64cc57402d/512/6/56/25/4/1_1.png
+**Timestamp:** 2026-12-18T03:50:00.000Z
+**Image URL:** https://tilecache.rainviewer.com/v2/radar/c14da8f83fd5/512/6/56/25/4/1_1.png
 
 **Interactive map:** https://www.rainviewer.com/map.html?loc=35.6769,139.7639,7
 *Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles (blank where dry) and expire within about two hours.*
@@ -147,7 +145,7 @@ get_weather_imagery({
 ⚠️ **DISCLAIMER:** RainViewer provides global precipitation radar. Data may have 5-10 minute delay. For official forecasts, consult local meteorological services.
 
 ---
-*Generated: 2026-09-28T02:30:51.736Z*
+*Generated: 2026-12-18T03:52:10.491Z*
 *Data source: RainViewer*
 ````
 
@@ -183,15 +181,9 @@ get_alerts({
 
 **Location:** 35.6769, 139.7639
 
-⚠️ **1 active warning for 東京地方 (Tokyo Region)**
+✅ **No active weather warnings for 東京地方 (Tokyo Region).**
 
-*Issued by 気象庁 at 2026-09-28T11:29:00+09:00.*
-
-### 雷注意報 — Advisory for Thunderstorm
-- **Status:** 継続
-- **JMA code:** 14
-
-*3 further warnings in force in other areas of the same bulletin, not covering this location.*
+*Checked against the current bulletin from 気象庁 at 2026-12-18T10:58:00+09:00 — 4 warnings in force in other areas of that bulletin, none for this one.*
 
 ---
 *出典：気象庁ホームページ (Source: Japan Meteorological Agency Homepage) — https://www.jma.go.jp/bosai/warning/*
@@ -206,5 +198,5 @@ get_alerts({
 **Features shown:** `city_name` free-text geocoding (no coordinates needed) · `include_astronomy` (moon phase, moonrise/moonset, twilight times — computed locally, no extra API call) · `days` forecast-length control · `get_weather_imagery` radar (RainViewer) with a committed snapshot · `get_alerts` in Japan — JMA warnings shown with the Japanese name as published, an English gloss, and JMA's required attribution.
 
 <!-- capture-stamp -->
-*Captured 2026-09-28 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

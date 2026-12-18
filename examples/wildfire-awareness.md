@@ -58,7 +58,7 @@ get_wildfire_info({
 **Size:** 7259 acres (2937 hectares)
 **Containment:** 100% ██████████
 **Discovery Date:** 6/28/2026
-**Days Active:** 166
+**Days Active:** 172
 
 ---
 
@@ -74,7 +74,7 @@ get_wildfire_info({
 **Size:** 102003 acres (41279 hectares)
 **Containment:** 96% █████████░
 **Discovery Date:** 6/29/2026
-**Days Active:** 165
+**Days Active:** 171
 
 ---
 
@@ -127,11 +127,12 @@ get_air_quality({
 **Timezone:** America/Denver
 **Elevation:** 1599m
 
-**Observation Time:** 12/11/2026, 11:00:00 PM
+**Observation Time:** 12/17/2026, 8:00:00 PM
 
-## 🟡 US Air Quality Index: 57
+## 🟡 US Air Quality Index: 67
 
 **Category:** Moderate (Yellow)
+**Main pollutant:** PM2.5
 **Description:** Air quality is acceptable
 
 **Health Implications:**
@@ -147,15 +148,15 @@ Air quality is acceptable; however, unusually sensitive people may experience mi
 
 ## Pollutant Concentrations
 
-**PM2.5 (Fine Particulate Matter):** 21 μg/m³
-**PM10 (Coarse Particulate Matter):** 22 μg/m³
-**Ozone (O₃):** 17 μg/m³
-**Nitrogen Dioxide (NO₂):** 68 μg/m³
-**Sulfur Dioxide (SO₂):** 1.7 μg/m³
-**Carbon Monoxide (CO):** 222 μg/m³
-**Aerosol Optical Depth:** 0.130 (atmospheric haze indicator)
+**PM2.5 (Fine Particulate Matter):** 26 μg/m³
+**PM10 (Coarse Particulate Matter):** 28 μg/m³
+**Ozone (O₃):** 16 μg/m³
+**Nitrogen Dioxide (NO₂):** 61 μg/m³
+**Sulfur Dioxide (SO₂):** 2.2 μg/m³
+**Carbon Monoxide (CO):** 202 μg/m³
+**Aerosol Optical Depth:** 0.080 (atmospheric haze indicator)
 
-*European AQI: 64 (Poor)*
+*European AQI: 60 (Moderate)*
 ````
 
 </details>
@@ -193,15 +194,17 @@ get_current_conditions({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KBJC
-**Time:** Dec 11, 2026, 11:15 PM MST (32 minutes ago)
+**Time:** Dec 17, 2026, 7:45 PM MST (1.2 hours ago)
 
-**Temperature:** 34°F
-**Feels Like (Wind Chill):** 27°F
-**Dewpoint:** 25°F
-**Humidity:** 69%
-**Wind:** 8 mph from 270°
-**Pressure:** 29.67 inHg
+**Conditions:** Clear
+**Temperature:** 36°F
+**Feels Like (Wind Chill):** 30°F
+**Dewpoint:** 0°F
+**Humidity:** 21%
+**Wind:** 7 mph from 310°
+**Pressure:** 30.16 inHg
 **Visibility:** 10.0 miles (clear)
+**Cloud Cover:** Clear
 
 ## Fire Weather
 
@@ -209,12 +212,12 @@ get_current_conditions({
 Winter season with minimal fire risk due to cold temperatures, snow cover, or high humidity. Fire danger indices are calculated during dry, warm periods with elevated fire potential.
 
 **Atmospheric Monitoring:**
-**Mixing Height:** 688 ft (very poor dispersion)
-**Transport Wind:** 10 mph (moderate smoke transport)
+**Mixing Height:** 594 ft (very poor dispersion)
+**Transport Wind:** 13 mph (moderate smoke transport)
 
 *Fire danger indices (Haines Index, Grassland Fire Danger, Red Flag Threat) are calculated during elevated fire risk periods, typically during dry seasons or when Red Flag conditions are possible.*
 
-🏜️ **Drought (US Drought Monitor, map of 2026-12-08):** Denver County, CO — 51% of the county in D2 Severe Drought, 100% at least abnormally dry (D0). Drought area (D1–D4) unchanged from four weeks earlier.
+🏜️ **Drought (US Drought Monitor, map of 2026-12-15):** Denver County, CO — 51% of the county in D2 Severe Drought, 100% at least abnormally dry (D0). Drought area (D1–D4) unchanged from four weeks earlier.
 
 ---
 *Data source: NOAA National Weather Service*
@@ -271,65 +274,67 @@ get_wildfire_info({
 
 ⚠️ Satellite heat detections — not managed incident data. No fire names, sizes, or containment are available; detections may include industrial heat sources, gas flares, or agricultural burns.
 
-🔥 **9 satellite fire detections in the last 3 days, grouped into 5 clusters within 200 km**
+*Multi-day detection history requires a free FIRMS_MAP_KEY; showing the last 24 hours.*
+
+🔥 **9 satellite fire detections in the last 24 h, grouped into 5 clusters within 200 km**
 
 ## Detection Cluster 1
 
-**Detections:** 1 hotspot (0 day / 1 night)
-**Distance:** 19.9 km (12.37 mi) WNW
-**Center:** 38.0398, 23.5113
-**Peak intensity:** 1.1 MW (fire radiative power)
-**Newest detection:** 30.4 hours ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-20 (VIIRS)
-
----
-
-## Detection Cluster 2
-
-**Detections:** 2 hotspots (0 day / 2 night)
-**Distance:** 24.1 km (14.98 mi) NW
-**Center:** 38.1285, 23.5233
-**Peak intensity:** 1.7 MW (fire radiative power)
-**Newest detection:** 30.4 hours ago
+**Detections:** 2 hotspots (2 day / 0 night)
+**Distance:** 19.0 km (11.81 mi) WNW
+**Center:** 38.0667, 23.5376
+**Peak intensity:** 3.5 MW (fire radiative power)
+**Newest detection:** 16.4 hours ago
 **Confidence:** 2 nominal
 **Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
 
 ---
 
+## Detection Cluster 2
+
+**Detections:** 1 hotspot (1 day / 0 night)
+**Distance:** 131.5 km (81.71 mi) NW
+**Center:** 38.8333, 22.6780
+**Peak intensity:** 4.5 MW (fire radiative power)
+**Newest detection:** 15.6 hours ago
+**Confidence:** 1 nominal
+**Satellite:** NOAA-21 (VIIRS)
+
+---
+
 ## Detection Cluster 3
 
-**Detections:** 3 hotspots (0 day / 3 night)
-**Distance:** 58.2 km (36.16 mi) W
-**Center:** 37.9206, 23.0689
-**Peak intensity:** 2.0 MW (fire radiative power)
-**Newest detection:** 29.6 hours ago
-**Confidence:** 3 nominal
-**Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
+**Detections:** 1 hotspot (0 day / 1 night)
+**Distance:** 159.3 km (98.98 mi) WSW
+**Center:** 37.4165, 22.0654
+**Peak intensity:** 1.0 MW (fire radiative power)
+**Newest detection:** 4 hours ago
+**Confidence:** 1 nominal
+**Satellite:** NOAA-20 (VIIRS)
 
 ---
 
 ## Detection Cluster 4
 
 **Detections:** 2 hotspots (2 day / 0 night)
-**Distance:** 161.5 km (100.35 mi) NNW
-**Center:** 39.2272, 22.7673
-**Peak intensity:** 10.7 MW (fire radiative power)
-**Newest detection:** 3 days ago
+**Distance:** 165.0 km (102.53 mi) NNW
+**Center:** 39.2370, 22.7099
+**Peak intensity:** 2.3 MW (fire radiative power)
+**Newest detection:** 16.3 hours ago
 **Confidence:** 2 nominal
-**Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
+**Satellite:** NOAA-20 (VIIRS)
 
 ---
 
 ## Detection Cluster 5
 
-**Detections:** 1 hotspot (0 day / 1 night)
-**Distance:** 175.2 km (108.86 mi) NNW
-**Center:** 39.3866, 22.8072
-**Peak intensity:** 0.7 MW (fire radiative power)
-**Newest detection:** 29.6 hours ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-21 (VIIRS)
+**Detections:** 3 hotspots (3 day / 0 night)
+**Distance:** 165.9 km (103.09 mi) WNW
+**Center:** 38.3898, 21.9004
+**Peak intensity:** 6.1 MW (fire radiative power)
+**Newest detection:** 15.6 hours ago
+**Confidence:** 3 nominal
+**Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
 
 ---
 
@@ -351,9 +356,9 @@ get_wildfire_info({
 
 *Fire Weather Index from the ECMWF forecast for the grid cell (about 8 km), with EFFIS's danger classes. It rates how readily a fire would start and spread in the forecast weather. It does not say whether a fire is burning, and EFFIS's answer carries no issue time.*
 
-- **Sat Dec 12:** Low (FWI 2.2)
-- **Sun Dec 13:** Low (FWI 4.5)
-- **Mon Dec 14:** Low (FWI 2.9)
+- **Fri Dec 18:** Low (FWI 4.2)
+- **Sat Dec 19:** Low (FWI 4.4)
+- **Sun Dec 20:** Low (FWI 2.8)
 
 *Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0. FWI rounded to one decimal.*
 ````
@@ -393,24 +398,25 @@ get_current_conditions({
 ````markdown
 # Current Weather Conditions
 
-**Time:** Dec 12, 2026, 8:45 AM GMT+2
+**Time:** Dec 18, 2026, 5:45 AM GMT+2
 
-**Conditions:** Overcast
-**Temperature:** 55°F
-**Today's Range:** High 63°F / Low 46°F
-**Dewpoint:** 52°F
-**Humidity:** 89%
-**Wind:** 2 mph from 180°, gusting to 6 mph
-**Pressure:** 29.73 inHg
-**Cloud Cover:** 99%
+**Conditions:** Clear sky
+**Temperature:** 39°F
+**Feels Like:** 33°F
+**Today's Range:** High 57°F / Low 38°F
+**Dewpoint:** 29°F
+**Humidity:** 67%
+**Wind:** 3 mph from 51°, gusting to 7 mph
+**Pressure:** 30.28 inHg
+**Cloud Cover:** 2%
 
 ## Fire Weather
 
-**🟢 Fosberg Fire Weather Index:** 1 (Low)
+**🟢 Fosberg Fire Weather Index:** 4 (Low)
 Computed from current temperature, humidity, and sustained wind. Higher values mean faster potential fire spread in fine fuels.
 
 **Dryness context:**
-- **Vapour-pressure deficit:** 0.2 kPa (low drying power)
+- **Vapour-pressure deficit:** 0.3 kPa (low drying power)
 - **Topsoil moisture (top 1 cm):** 0.37 m³/m³ (wet)
 
 *Derived by this server from Open-Meteo model data — not an official fire-danger rating. Heed warnings from your national fire authority.*
@@ -427,5 +433,5 @@ Computed from current temperature, humidity, and sustained wind. Higher values m
 **Features shown:** `get_wildfire_info` on both paths — NIFC named incidents in the US (containment, distance to the mapped perimeter, safety tier) and NASA FIRMS satellite heat detections everywhere else (clustered hotspots from NOAA-20 and NOAA-21, each cluster naming the satellites that saw it, no names or containment, never an all-clear), then the EFFIS fire danger forecast for the next days (an FWI and danger class, a forecast of conditions and not a sign that nothing is burning) · `get_current_conditions` with `include_fire_weather` on both paths — NOAA's published indices in the US, followed by the county's weekly US Drought Monitor line, and a server-computed Fosberg index with dryness context elsewhere, each labeled for what it is · `get_air_quality` on the US path — US AQI scale, pollutant breakdown (PM2.5 is the smoke signal), UV index, health recommendations.
 
 <!-- capture-stamp -->
-*Captured 2026-12-12 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

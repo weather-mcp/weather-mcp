@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.90.0] - 2026-12-17
+
+`get_air_quality` gave the air quality index and its category, but not what was driving it. The answer already held each pollutant's share of the index, but did not show it. It now names the pollutant that sets the index, and leaves the line out rather than guess when any part is missing.
+
+### Added
+
+- **`get_air_quality` names the pollutant that sets the index.** A `**Main pollutant:**` line under the category names it, for example PM2.5 or ozone, on the scale the answer shows, and names every one when two tie. The line is left out when any part of the index is missing, so it never guesses: a city whose dust reading is missing gets no line rather than the wrong pollutant. It also appears in `get_weather_summary`. No new request.
+
 ## [1.89.1] - 2026-12-17
 
 During a storm, `get_lightning_activity` reported every strike as negative, 0.0 kA and not cloud-to-ground. The lightning feed sends neither a polarity nor a peak current, and the server had been filling both in as zero. This release prints only what the feed sends, and says plainly when the strike type is not known.
@@ -4364,7 +4372,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...HEAD
+[1.90.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...v1.90.0
 [1.89.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.0...v1.89.1
 [1.89.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...v1.89.0
 [1.88.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...v1.88.0

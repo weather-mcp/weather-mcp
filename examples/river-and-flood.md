@@ -47,8 +47,9 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:00 PM
-**River Stage:** -2.34 ft  ↘ falling (-0.1 ft / 6h)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 13.93 ft  ↘ falling (-0.3 ft / 6h)
+**Flow Rate:** 560.00 kcfs (560000 cfs)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -57,72 +58,73 @@ get_river_conditions({
 **Moderate Flood:** 40.0 ft
 **Major Flood:** 46.0 ft
 
-**Current stage is -8% of action stage**
+**Current stage is 50% of action stage**
 
 ### Forecast
-**Valid Time:** Nov 15, 2026, 6:00 PM
-**Forecasted Stage:** 0.40 ft
+**Valid Time:** Dec 18, 2026, 12:00 AM
+**Forecasted Stage:** 13.80 ft
+**Forecasted Flow:** 557.00 kcfs
 **Forecasted Category:** ✅ NO FLOODING
 
 ### Forecast Series
-- **Nov 10, 2026, 12:00 PM:** -2.30 ft
-- **Nov 10, 2026, 6:00 PM:** -2.30 ft
-- **Nov 11, 2026, 12:00 AM:** -2.20 ft
-- **Nov 11, 2026, 6:00 AM:** -2.10 ft
-- **Nov 11, 2026, 12:00 PM:** -1.90 ft
-- **Nov 11, 2026, 6:00 PM:** -1.70 ft
-- **Nov 12, 2026, 12:00 AM:** -1.50 ft
-- **Nov 12, 2026, 6:00 AM:** -1.30 ft
-- **Nov 12, 2026, 12:00 PM:** -1.10 ft
-- **Nov 12, 2026, 6:00 PM:** -0.90 ft
-- **Nov 13, 2026, 12:00 AM:** -0.60 ft
-- **Nov 13, 2026, 6:00 AM:** -0.40 ft
-- **Nov 13, 2026, 12:00 PM:** -0.30 ft
-- **Nov 13, 2026, 6:00 PM:** -0.20 ft
-- **Nov 14, 2026, 12:00 AM:** -0.20 ft
-- **Nov 14, 2026, 6:00 AM:** -0.10 ft
-- **Nov 14, 2026, 12:00 PM:** 0.00 ft
-- **Nov 14, 2026, 6:00 PM:** 0.10 ft
-- **Nov 15, 2026, 12:00 AM:** 0.20 ft
-- **Nov 15, 2026, 6:00 AM:** 0.30 ft
-- **Nov 15, 2026, 12:00 PM:** 0.30 ft
-- **Nov 15, 2026, 6:00 PM:** 0.40 ft
-- **Nov 16, 2026, 12:00 AM:** 0.40 ft
-- **Nov 16, 2026, 6:00 AM:** 0.40 ft
-- **Nov 16, 2026, 12:00 PM:** 0.30 ft
-- **Nov 16, 2026, 6:00 PM:** 0.20 ft
-- **Nov 17, 2026, 12:00 AM:** 0.10 ft
-- **Nov 17, 2026, 6:00 AM:** 0.10 ft
-- **Nov 17, 2026, 12:00 PM:** 0.00 ft
-- **Nov 17, 2026, 6:00 PM:** 0.00 ft
-- **Nov 18, 2026, 12:00 AM:** -0.10 ft
-- **Nov 18, 2026, 6:00 AM:** -0.20 ft
-- **Nov 18, 2026, 12:00 PM:** -0.30 ft
-- **Nov 18, 2026, 6:00 PM:** -0.40 ft
-- **Nov 19, 2026, 12:00 AM:** -0.40 ft
-- **Nov 19, 2026, 6:00 AM:** -0.50 ft
-- **Nov 19, 2026, 12:00 PM:** -0.60 ft
-- **Nov 19, 2026, 6:00 PM:** -0.80 ft
-- **Nov 20, 2026, 12:00 AM:** -0.90 ft
-- **Nov 20, 2026, 6:00 AM:** -0.90 ft
-- **Nov 20, 2026, 12:00 PM:** -1.10 ft
-- **Nov 20, 2026, 6:00 PM:** -1.20 ft
-- **Nov 21, 2026, 12:00 AM:** -1.30 ft
-- **Nov 21, 2026, 6:00 AM:** -1.40 ft
-- **Nov 21, 2026, 12:00 PM:** -1.50 ft
-- **Nov 21, 2026, 6:00 PM:** -1.60 ft
-- **Nov 22, 2026, 12:00 AM:** -1.70 ft
-- **Nov 22, 2026, 6:00 AM:** -1.80 ft
-- **Nov 22, 2026, 12:00 PM:** -1.90 ft
-- **Nov 22, 2026, 6:00 PM:** -2.00 ft
-- **Nov 23, 2026, 12:00 AM:** -2.10 ft
-- **Nov 23, 2026, 6:00 AM:** -2.20 ft
-- **Nov 23, 2026, 12:00 PM:** -2.30 ft
-- **Nov 23, 2026, 6:00 PM:** -2.40 ft
-- **Nov 24, 2026, 12:00 AM:** -2.50 ft
-- **Nov 24, 2026, 6:00 AM:** -2.60 ft
-- **Nov 24, 2026, 12:00 PM:** -2.60 ft
-- **Nov 24, 2026, 6:00 PM:** -2.70 ft
+- **Dec 17, 2026, 12:00 PM:** 14.40 ft
+- **Dec 17, 2026, 6:00 PM:** 14.10 ft
+- **Dec 18, 2026, 12:00 AM:** 13.80 ft
+- **Dec 18, 2026, 6:00 AM:** 13.50 ft
+- **Dec 18, 2026, 12:00 PM:** 13.30 ft
+- **Dec 18, 2026, 6:00 PM:** 13.10 ft
+- **Dec 19, 2026, 12:00 AM:** 13.00 ft
+- **Dec 19, 2026, 6:00 AM:** 13.00 ft
+- **Dec 19, 2026, 12:00 PM:** 13.00 ft
+- **Dec 19, 2026, 6:00 PM:** 13.00 ft
+- **Dec 20, 2026, 12:00 AM:** 13.00 ft
+- **Dec 20, 2026, 6:00 AM:** 13.00 ft
+- **Dec 20, 2026, 12:00 PM:** 13.10 ft
+- **Dec 20, 2026, 6:00 PM:** 13.10 ft
+- **Dec 21, 2026, 12:00 AM:** 13.10 ft
+- **Dec 21, 2026, 6:00 AM:** 13.10 ft
+- **Dec 21, 2026, 12:00 PM:** 13.10 ft
+- **Dec 21, 2026, 6:00 PM:** 13.00 ft
+- **Dec 22, 2026, 12:00 AM:** 13.00 ft
+- **Dec 22, 2026, 6:00 AM:** 12.90 ft
+- **Dec 22, 2026, 12:00 PM:** 12.80 ft
+- **Dec 22, 2026, 6:00 PM:** 12.70 ft
+- **Dec 23, 2026, 12:00 AM:** 12.60 ft
+- **Dec 23, 2026, 6:00 AM:** 12.50 ft
+- **Dec 23, 2026, 12:00 PM:** 12.30 ft
+- **Dec 23, 2026, 6:00 PM:** 12.10 ft
+- **Dec 24, 2026, 12:00 AM:** 12.00 ft
+- **Dec 24, 2026, 6:00 AM:** 11.80 ft
+- **Dec 24, 2026, 12:00 PM:** 11.60 ft
+- **Dec 24, 2026, 6:00 PM:** 11.40 ft
+- **Dec 25, 2026, 12:00 AM:** 11.20 ft
+- **Dec 25, 2026, 6:00 AM:** 11.00 ft
+- **Dec 25, 2026, 12:00 PM:** 10.90 ft
+- **Dec 25, 2026, 6:00 PM:** 10.70 ft
+- **Dec 26, 2026, 12:00 AM:** 10.50 ft
+- **Dec 26, 2026, 6:00 AM:** 10.30 ft
+- **Dec 26, 2026, 12:00 PM:** 10.10 ft
+- **Dec 26, 2026, 6:00 PM:** 9.80 ft
+- **Dec 27, 2026, 12:00 AM:** 9.50 ft
+- **Dec 27, 2026, 6:00 AM:** 9.20 ft
+- **Dec 27, 2026, 12:00 PM:** 8.70 ft
+- **Dec 27, 2026, 6:00 PM:** 8.20 ft
+- **Dec 28, 2026, 12:00 AM:** 7.60 ft
+- **Dec 28, 2026, 6:00 AM:** 7.10 ft
+- **Dec 28, 2026, 12:00 PM:** 6.60 ft
+- **Dec 28, 2026, 6:00 PM:** 6.10 ft
+- **Dec 29, 2026, 12:00 AM:** 5.50 ft
+- **Dec 29, 2026, 6:00 AM:** 5.00 ft
+- **Dec 29, 2026, 12:00 PM:** 4.60 ft
+- **Dec 29, 2026, 6:00 PM:** 4.10 ft
+- **Dec 30, 2026, 12:00 AM:** 3.70 ft
+- **Dec 30, 2026, 6:00 AM:** 3.30 ft
+- **Dec 30, 2026, 12:00 PM:** 2.80 ft
+- **Dec 30, 2026, 6:00 PM:** 2.40 ft
+- **Dec 31, 2026, 12:00 AM:** 2.10 ft
+- **Dec 31, 2026, 6:00 AM:** 1.70 ft
+- **Dec 31, 2026, 12:00 PM:** 1.40 ft
+- **Dec 31, 2026, 6:00 PM:** 1.20 ft
 
 ### Recent Historic Crests
 - **2025:** 37.55 ft
@@ -162,8 +164,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:45 PM
-**River Stage:** 6.69 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 8:45 PM
+**River Stage:** 6.87 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -190,8 +192,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:15 PM
-**River Stage:** -1.96 ft  ↘ falling (-0.1 ft / 6h)
+**Observed:** Dec 17, 2026, 9:15 PM
+**River Stage:** -1.78 ft  ↘ falling (-0.1 ft / 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -200,7 +202,7 @@ get_river_conditions({
 **Moderate Flood:** 12.0 ft
 **Major Flood:** 15.0 ft
 
-**Current stage is -39% of action stage**
+**Current stage is -36% of action stage**
 
 ### Recent Historic Crests
 - **2017:** 11.48 ft
@@ -240,8 +242,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 6:00 PM
-**River Stage:** 5.32 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 8:00 PM
+**River Stage:** 6.30 ft  ↘ falling (-0.3 ft / 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -250,7 +252,7 @@ get_river_conditions({
 **Moderate Flood:** 32.0 ft
 **Major Flood:** 36.0 ft
 
-**Current stage is 25% of action stage**
+**Current stage is 30% of action stage**
 
 ### Recent Historic Crests
 - **2017:** 27.77 ft
@@ -269,8 +271,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:30 PM
-**River Stage:** 1.83 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 9:30 PM
+**River Stage:** 2.02 ft  → steady (last 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -294,8 +296,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:45 PM
-**River Stage:** 1.71 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 8:45 PM
+**River Stage:** 1.86 ft  → steady (last 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -315,9 +317,9 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 6:45 PM
-**River Stage:** 3.57 ft  → steady (last 6h)
-**Flow Rate:** 0.43 kcfs (432 cfs)
+**Observed:** Dec 17, 2026, 8:45 PM
+**River Stage:** 3.69 ft  → steady (last 6h)
+**Flow Rate:** 0.46 kcfs (464 cfs)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -326,35 +328,35 @@ get_river_conditions({
 **Moderate Flood:** 25.0 ft
 **Major Flood:** 28.0 ft
 
-**Current stage is 24% of action stage**
+**Current stage is 25% of action stage**
 
 ### Forecast
-**Valid Time:** Nov 11, 2026, 12:00 AM
-**Forecasted Stage:** 3.60 ft
-**Forecasted Flow:** 0.44 kcfs
+**Valid Time:** Dec 18, 2026, 12:00 AM
+**Forecasted Stage:** 3.70 ft
+**Forecasted Flow:** 0.47 kcfs
 **Forecasted Category:** ✅ NO FLOODING
 
 ### Forecast Series
-- **Nov 10, 2026, 12:00 PM:** 3.60 ft
-- **Nov 10, 2026, 6:00 PM:** 3.60 ft
-- **Nov 11, 2026, 12:00 AM:** 3.60 ft
-- **Nov 11, 2026, 6:00 AM:** 3.60 ft
-- **Nov 11, 2026, 12:00 PM:** 3.50 ft
-- **Nov 11, 2026, 6:00 PM:** 3.50 ft
-- **Nov 12, 2026, 12:00 AM:** 3.50 ft
-- **Nov 12, 2026, 6:00 AM:** 3.50 ft
-- **Nov 12, 2026, 12:00 PM:** 3.50 ft
-- **Nov 12, 2026, 6:00 PM:** 3.50 ft
-- **Nov 13, 2026, 12:00 AM:** 3.40 ft
-- **Nov 13, 2026, 6:00 AM:** 3.40 ft
-- **Nov 13, 2026, 12:00 PM:** 3.40 ft
-- **Nov 13, 2026, 6:00 PM:** 3.40 ft
-- **Nov 14, 2026, 12:00 AM:** 3.40 ft
-- **Nov 14, 2026, 6:00 AM:** 3.40 ft
-- **Nov 14, 2026, 12:00 PM:** 3.40 ft
-- **Nov 14, 2026, 6:00 PM:** 3.40 ft
-- **Nov 15, 2026, 12:00 AM:** 3.40 ft
-- **Nov 15, 2026, 6:00 AM:** 3.40 ft
+- **Dec 17, 2026, 12:00 PM:** 3.70 ft
+- **Dec 17, 2026, 6:00 PM:** 3.70 ft
+- **Dec 18, 2026, 12:00 AM:** 3.70 ft
+- **Dec 18, 2026, 6:00 AM:** 3.70 ft
+- **Dec 18, 2026, 12:00 PM:** 3.70 ft
+- **Dec 18, 2026, 6:00 PM:** 3.70 ft
+- **Dec 19, 2026, 12:00 AM:** 3.70 ft
+- **Dec 19, 2026, 6:00 AM:** 3.70 ft
+- **Dec 19, 2026, 12:00 PM:** 3.70 ft
+- **Dec 19, 2026, 6:00 PM:** 3.70 ft
+- **Dec 20, 2026, 12:00 AM:** 3.70 ft
+- **Dec 20, 2026, 6:00 AM:** 3.60 ft
+- **Dec 20, 2026, 12:00 PM:** 3.60 ft
+- **Dec 20, 2026, 6:00 PM:** 3.60 ft
+- **Dec 21, 2026, 12:00 AM:** 3.60 ft
+- **Dec 21, 2026, 6:00 AM:** 3.60 ft
+- **Dec 21, 2026, 12:00 PM:** 3.60 ft
+- **Dec 21, 2026, 6:00 PM:** 3.60 ft
+- **Dec 22, 2026, 12:00 AM:** 3.60 ft
+- **Dec 22, 2026, 6:00 AM:** 3.60 ft
 
 ### Recent Historic Crests
 - **2025:** 25.29 ft (21454 cfs)
@@ -394,8 +396,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:45 PM
-**River Stage:** 6.64 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 8:45 PM
+**River Stage:** 6.78 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -431,9 +433,9 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:00 PM
-**River Stage:** 9.43 ft  → steady (last 6h)
-**Flow Rate:** 0.02 kcfs (18 cfs)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 9.85 ft  ↘ falling (-0.1 ft / 6h)
+**Flow Rate:** 0.03 kcfs (31 cfs)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -442,7 +444,7 @@ get_river_conditions({
 **Moderate Flood:** 38.0 ft
 **Major Flood:** 42.0 ft
 
-**Current stage is 36% of action stage**
+**Current stage is 38% of action stage**
 
 ### Recent Historic Crests
 - **2024:** 38.53 ft (13330 cfs)
@@ -482,8 +484,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:15 PM
-**River Stage:** 3.67 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 9:15 PM
+**River Stage:** 3.81 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -492,7 +494,7 @@ get_river_conditions({
 **Moderate Flood:** 26.0 ft
 **Major Flood:** 28.0 ft
 
-**Current stage is 19% of action stage**
+**Current stage is 20% of action stage**
 
 ### Recent Historic Crests
 - **2017:** 23.56 ft
@@ -532,8 +534,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:45 PM
-**River Stage:** 11.00 ft  ↘ falling (-0.1 ft / 6h)
+**Observed:** Dec 17, 2026, 8:45 PM
+**River Stage:** 11.00 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -559,8 +561,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:45 PM
-**River Stage:** 3.51 ft  ↘ falling (-0.1 ft / 6h)
+**Observed:** Dec 17, 2026, 8:45 PM
+**River Stage:** 3.58 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -569,7 +571,7 @@ get_river_conditions({
 **Moderate Flood:** 16.0 ft
 **Major Flood:** 19.0 ft
 
-**Current stage is 39% of action stage**
+**Current stage is 40% of action stage**
 
 ### Recent Historic Crests
 - **2017:** 14.51 ft
@@ -588,9 +590,9 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:00 PM
-**River Stage:** 0.65 ft  → steady (last 6h)
-**Flow Rate:** 0.06 kcfs (65 cfs)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 0.84 ft  → steady (last 6h)
+**Flow Rate:** 0.08 kcfs (84 cfs)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -614,9 +616,9 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:15 PM
-**River Stage:** 1.01 ft  → steady (last 6h)
-**Flow Rate:** 0.12 kcfs (124 cfs)
+**Observed:** Dec 17, 2026, 9:15 PM
+**River Stage:** 1.27 ft  → steady (last 6h)
+**Flow Rate:** 0.16 kcfs (156 cfs)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -625,35 +627,35 @@ get_river_conditions({
 **Moderate Flood:** 22.0 ft
 **Major Flood:** 24.0 ft
 
-**Current stage is 5% of action stage**
+**Current stage is 7% of action stage**
 
 ### Forecast
-**Valid Time:** Nov 11, 2026, 12:00 AM
-**Forecasted Stage:** 1.00 ft
-**Forecasted Flow:** 0.12 kcfs
+**Valid Time:** Dec 18, 2026, 12:00 AM
+**Forecasted Stage:** 1.30 ft
+**Forecasted Flow:** 0.16 kcfs
 **Forecasted Category:** ✅ NO FLOODING
 
 ### Forecast Series
-- **Nov 10, 2026, 12:00 PM:** 1.00 ft
-- **Nov 10, 2026, 6:00 PM:** 1.00 ft
-- **Nov 11, 2026, 12:00 AM:** 1.00 ft
-- **Nov 11, 2026, 6:00 AM:** 1.00 ft
-- **Nov 11, 2026, 12:00 PM:** 1.00 ft
-- **Nov 11, 2026, 6:00 PM:** 1.00 ft
-- **Nov 12, 2026, 12:00 AM:** 1.00 ft
-- **Nov 12, 2026, 6:00 AM:** 1.00 ft
-- **Nov 12, 2026, 12:00 PM:** 1.00 ft
-- **Nov 12, 2026, 6:00 PM:** 1.00 ft
-- **Nov 13, 2026, 12:00 AM:** 1.00 ft
-- **Nov 13, 2026, 6:00 AM:** 1.00 ft
-- **Nov 13, 2026, 12:00 PM:** 1.00 ft
-- **Nov 13, 2026, 6:00 PM:** 1.00 ft
-- **Nov 14, 2026, 12:00 AM:** 1.00 ft
-- **Nov 14, 2026, 6:00 AM:** 1.00 ft
-- **Nov 14, 2026, 12:00 PM:** 1.00 ft
-- **Nov 14, 2026, 6:00 PM:** 1.00 ft
-- **Nov 15, 2026, 12:00 AM:** 1.00 ft
-- **Nov 15, 2026, 6:00 AM:** 1.00 ft
+- **Dec 17, 2026, 12:00 PM:** 1.30 ft
+- **Dec 17, 2026, 6:00 PM:** 1.30 ft
+- **Dec 18, 2026, 12:00 AM:** 1.30 ft
+- **Dec 18, 2026, 6:00 AM:** 1.30 ft
+- **Dec 18, 2026, 12:00 PM:** 1.30 ft
+- **Dec 18, 2026, 6:00 PM:** 1.30 ft
+- **Dec 19, 2026, 12:00 AM:** 1.20 ft
+- **Dec 19, 2026, 6:00 AM:** 1.20 ft
+- **Dec 19, 2026, 12:00 PM:** 1.20 ft
+- **Dec 19, 2026, 6:00 PM:** 1.20 ft
+- **Dec 20, 2026, 12:00 AM:** 1.20 ft
+- **Dec 20, 2026, 6:00 AM:** 1.20 ft
+- **Dec 20, 2026, 12:00 PM:** 1.20 ft
+- **Dec 20, 2026, 6:00 PM:** 1.20 ft
+- **Dec 21, 2026, 12:00 AM:** 1.20 ft
+- **Dec 21, 2026, 6:00 AM:** 1.20 ft
+- **Dec 21, 2026, 12:00 PM:** 1.20 ft
+- **Dec 21, 2026, 6:00 PM:** 1.20 ft
+- **Dec 22, 2026, 12:00 AM:** 1.20 ft
+- **Dec 22, 2026, 6:00 AM:** 1.20 ft
 
 ### Recent Historic Crests
 - **2025:** 21.13 ft (7458 cfs)
@@ -693,8 +695,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:00 PM
-**River Stage:** 247.33 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 247.32 ft  → steady (last 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -716,8 +718,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:00 PM
-**River Stage:** 204.22 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 205.49 ft  ↗ rising (+0.1 ft / 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -751,8 +753,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:00 PM
-**River Stage:** 6.17 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 11.91 ft  ↘ falling (-1.4 ft / 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -772,9 +774,9 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:00 PM
-**River Stage:** 2.40 ft  ↘ falling (-0.1 ft / 6h)
-**Flow Rate:** 0.37 kcfs (369 cfs)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 2.69 ft  → steady (last 6h)
+**Flow Rate:** 0.43 kcfs (430 cfs)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -783,35 +785,35 @@ get_river_conditions({
 **Moderate Flood:** 14.0 ft
 **Major Flood:** 15.5 ft
 
-**Current stage is 22% of action stage**
+**Current stage is 24% of action stage**
 
 ### Forecast
-**Valid Time:** Nov 11, 2026, 12:00 AM
-**Forecasted Stage:** 2.50 ft
-**Forecasted Flow:** 0.39 kcfs
+**Valid Time:** Dec 18, 2026, 12:00 AM
+**Forecasted Stage:** 2.70 ft
+**Forecasted Flow:** 0.43 kcfs
 **Forecasted Category:** ✅ NO FLOODING
 
 ### Forecast Series
-- **Nov 10, 2026, 12:00 PM:** 2.60 ft
-- **Nov 10, 2026, 6:00 PM:** 2.50 ft
-- **Nov 11, 2026, 12:00 AM:** 2.50 ft
-- **Nov 11, 2026, 6:00 AM:** 2.50 ft
-- **Nov 11, 2026, 12:00 PM:** 2.40 ft
-- **Nov 11, 2026, 6:00 PM:** 2.40 ft
-- **Nov 12, 2026, 12:00 AM:** 2.40 ft
-- **Nov 12, 2026, 6:00 AM:** 2.40 ft
-- **Nov 12, 2026, 12:00 PM:** 2.30 ft
-- **Nov 12, 2026, 6:00 PM:** 2.30 ft
-- **Nov 13, 2026, 12:00 AM:** 2.30 ft
-- **Nov 13, 2026, 6:00 AM:** 2.30 ft
-- **Nov 13, 2026, 12:00 PM:** 2.30 ft
-- **Nov 13, 2026, 6:00 PM:** 2.30 ft
-- **Nov 14, 2026, 12:00 AM:** 2.30 ft
-- **Nov 14, 2026, 6:00 AM:** 2.30 ft
-- **Nov 14, 2026, 12:00 PM:** 2.20 ft
-- **Nov 14, 2026, 6:00 PM:** 2.20 ft
-- **Nov 15, 2026, 12:00 AM:** 2.20 ft
-- **Nov 15, 2026, 6:00 AM:** 2.20 ft
+- **Dec 17, 2026, 12:00 PM:** 2.70 ft
+- **Dec 17, 2026, 6:00 PM:** 2.70 ft
+- **Dec 18, 2026, 12:00 AM:** 2.70 ft
+- **Dec 18, 2026, 6:00 AM:** 2.70 ft
+- **Dec 18, 2026, 12:00 PM:** 2.70 ft
+- **Dec 18, 2026, 6:00 PM:** 2.70 ft
+- **Dec 19, 2026, 12:00 AM:** 2.70 ft
+- **Dec 19, 2026, 6:00 AM:** 2.70 ft
+- **Dec 19, 2026, 12:00 PM:** 2.60 ft
+- **Dec 19, 2026, 6:00 PM:** 2.60 ft
+- **Dec 20, 2026, 12:00 AM:** 2.60 ft
+- **Dec 20, 2026, 6:00 AM:** 2.60 ft
+- **Dec 20, 2026, 12:00 PM:** 2.60 ft
+- **Dec 20, 2026, 6:00 PM:** 2.60 ft
+- **Dec 21, 2026, 12:00 AM:** 2.60 ft
+- **Dec 21, 2026, 6:00 AM:** 2.60 ft
+- **Dec 21, 2026, 12:00 PM:** 2.60 ft
+- **Dec 21, 2026, 6:00 PM:** 2.60 ft
+- **Dec 22, 2026, 12:00 AM:** 2.60 ft
+- **Dec 22, 2026, 6:00 AM:** 2.50 ft
 
 ### Recent Historic Crests
 - **2025:** 14.23 ft (21891 cfs)
@@ -846,8 +848,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:00 PM
-**River Stage:** 0.47 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 8:00 PM
+**River Stage:** 8.04 ft  ↘ falling (-0.8 ft / 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -864,8 +866,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Nov 10, 2026, 7:00 PM
-**River Stage:** 7.34 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 8:00 PM
+**River Stage:** 9.54 ft  ↘ falling (-0.7 ft / 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -920,20 +922,20 @@ Nearest modeled river channel: ~6 km E of requested point
 
 ## Current Discharge
 
-**Discharge:** 54,701 m³/s (1,931,735 ft³/s)  → steady (last 6d)
-**vs. recent history:** near the recent average — 31-day mean 53,334 m³/s (1,883,475 ft³/s)
+**Discharge:** 54,449 m³/s (1,922,860 ft³/s)  → steady (last 6d)
+**vs. recent history:** near the recent average — 31-day mean 54,807 m³/s (1,935,491 ft³/s)
 
 ## Ensemble Forecast
 
 Daily median with the p25–p75 ensemble band, in ft³/s, starting today. Members stay tightly clustered for the first few days and diverge from about day 4, so a near-zero band early on reflects that clustering, not certainty.
 
-- **Nov 10:** 1,931,735 · p25–p75 1,931,735–1,931,735
-- **Nov 11:** 1,945,127 · p25–p75 1,945,127–1,945,127
-- **Nov 12:** 1,958,609 · p25–p75 1,958,609–1,958,609
-- **Nov 13:** 1,976,733 · p25–p75 1,976,733–1,976,733
-- **Nov 14:** 1,990,434 · p25–p75 1,990,434–1,990,434
-- **Nov 15:** 1,999,621 · p25–p75 1,995,022–1,999,621
-- **Nov 16:** 1,999,621 · p25–p75 1,995,022–1,999,621
+- **Dec 17:** 1,922,860 · p25–p75 1,922,860–1,922,860
+- **Dec 18:** 1,945,127 · p25–p75 1,945,127–1,945,127
+- **Dec 19:** 1,972,187 · p25–p75 1,967,649–1,972,187
+- **Dec 20:** 1,999,621 · p25–p75 1,999,621–2,004,232
+- **Dec 21:** 2,036,799 · p25–p75 2,036,799–2,041,494
+- **Dec 22:** 2,079,449 · p25–p75 2,079,449–2,084,242
+- **Dec 23:** 2,127,887 · p25–p75 2,122,991–2,127,887
 
 *Note: 3 more forecast days available — use detail="full" for the full range and the min/max envelope*
 
@@ -985,36 +987,36 @@ get_river_conditions({
 
 ### River Ouse — Viking Recorder
 - **Distance:** 0.4 km (0.2 mi)
-- **Level:** 0.89 ft above the gauge datum
-- **Observed:** 45 minutes ago
+- **Level:** 3.29 ft above the gauge datum
+- **Observed:** 54 minutes ago
 - **Typical range:** 0.15 ft to 6.23 ft
 - **Against typical range:** within the published typical range
 
 ### River Foss — York Castle Mills Sluices
 - **Distance:** 0.6 km (0.4 mi)
-- **Level:** 24.83 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 30 minutes ago
+- **Level:** 24.89 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 39 minutes ago
 - **Typical range:** 24.63 ft to 25.58 ft
 - **Against typical range:** within the published typical range
 
 ### Tang Hall Beck — York James Street Trashscreen
 - **Distance:** 0.7 km (0.5 mi)
-- **Level:** 19.01 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 45 minutes ago
+- **Level:** 19.71 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 54 minutes ago
 - **Typical range:** 17.95 ft to 25.21 ft
 - **Against typical range:** within the published typical range
 
 ### Browney Dyke — York Foss Barrier
 - **Distance:** 0.8 km (0.5 mi)
-- **Level:** 17.17 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 30 minutes ago
+- **Level:** 19.46 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 39 minutes ago
 - **Typical range:** 16.65 ft to 22.81 ft
 - **Against typical range:** within the published typical range
 
 ### River Ouse — York Foss Barrier
 - **Distance:** 0.9 km (0.5 mi)
-- **Level:** 17.19 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 30 minutes ago
+- **Level:** 19.46 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 39 minutes ago
 - **Typical range:** 16.57 ft to 25.92 ft
 - **Against typical range:** within the published typical range
 
@@ -1070,33 +1072,33 @@ get_river_conditions({
 
 ### DON RIVER AT TODMORDEN (02HC024) — ON
 - **Distance:** 4.3 km (2.6 mi)
-- **Level:** 39.81 ft above the station datum
-- **Discharge:** 2.0 m³/s (69.2 ft³/s)
-- **Observed:** 37 minutes ago
+- **Level:** 40.07 ft above the station datum
+- **Discharge:** 3.6 m³/s (127 ft³/s)
+- **Observed:** 34 minutes ago
 
 ### DON RIVER WEST BRANCH AT YORK MILLS (02HC005) — ON
 - **Distance:** 10.2 km (6.3 mi)
-- **Level:** 1.90 ft above the station datum
-- **Discharge:** 0.44 m³/s (15.5 ft³/s)
-- **Observed:** 32 minutes ago
+- **Level:** 2.23 ft above the station datum
+- **Discharge:** 1.0 m³/s (36.4 ft³/s)
+- **Observed:** 44 minutes ago
 
 ### BLACK CREEK NEAR WESTON (02HC027) — ON
 - **Distance:** 10.4 km (6.4 mi)
-- **Level:** 1.07 ft above the station datum
-- **Discharge:** 0.16 m³/s (5.8 ft³/s)
-- **Observed:** 37 minutes ago
+- **Level:** 1.46 ft above the station datum
+- **Discharge:** 0.55 m³/s (19.3 ft³/s)
+- **Observed:** 34 minutes ago
 
 ### MIMICO CREEK AT ISLINGTON (02HC033) — ON
 - **Distance:** 11.2 km (7.0 mi)
-- **Level:** 18.34 ft above the station datum
-- **Discharge:** 0.16 m³/s (5.7 ft³/s)
-- **Observed:** 37 minutes ago
+- **Level:** 18.82 ft above the station datum
+- **Discharge:** 2.0 m³/s (71.3 ft³/s)
+- **Observed:** 2 days ago — stale (older than 3 hours)
 
 ### HUMBER RIVER AT WESTON (02HC003) — ON
 - **Distance:** 12.5 km (7.8 mi)
-- **Level:** 7.42 ft above the station datum
-- **Discharge:** 3.7 m³/s (131 ft³/s)
-- **Observed:** 32 minutes ago
+- **Level:** 7.84 ft above the station datum
+- **Discharge:** 8.6 m³/s (302 ft³/s)
+- **Observed:** 34 minutes ago
 
 *ECCC publishes readings, not flood thresholds: these levels are not banded. Each level is a height above that station's own reference datum (at some stations an elevation above sea level), not a water depth. Check your provincial river forecast centre for flood status.*
 *Note: 6 additional stations found within radius (showing nearest 5 only — use detail="full" for more)*
@@ -1116,5 +1118,5 @@ get_river_conditions({
 **Features shown:** US path — NWPS gauge observations, official flood categories where NOAA publishes one, observed trend, forecast series (`detail: "full"`) · Great Britain path — Environment Agency observed river levels against each gauge's published typical range, with the measurement basis stated per gauge and no forecast or flood categories · Canada path — ECCC real-time hydrometric stations: observed level and discharge with the reading's age, each level labelled as a height above the station's own datum, and no flood bands because ECCC publishes no thresholds · global path — GloFAS v4 modeled discharge snapped to the river channel, framed against its own 31-day history and forecast ensemble, `forecast_days` up to 210.
 
 <!-- capture-stamp -->
-*Captured 2026-11-11 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

@@ -38,43 +38,43 @@ get_agricultural_weather({
 
 | Date | GDD (°F-days) | ET0 (in) | Precipitation (in) |
 |---|---|---|---|
-| Mon Dec 7 | 0.0 | 0.04 | 0.00 |
-| Tue Dec 8 | 0.0 | 0.03 | 0.00 |
-| Wed Dec 9 | 0.0 | 0.03 | 0.00 |
-| Thu Dec 10 | 0.0 | 0.02 | 0.08 |
-| Fri Dec 11 | 0.0 | 0.03 | 0.00 |
-| Sat Dec 12 | 0.0 | 0.03 | 0.05 |
-| Sun Dec 13 | 0.0 | 0.04 | 0.00 |
-| **7-day total** | 0 | 0.23 | 0.13 |
+| Thu Dec 17 | 0.0 | 0.03 | 0.01 |
+| Fri Dec 18 | 0.0 | 0.03 | 0.00 |
+| Sat Dec 19 | 0.0 | 0.03 | 0.00 |
+| Sun Dec 20 | 0.0 | 0.03 | 0.00 |
+| Mon Dec 21 | 0.0 | 0.04 | 0.00 |
+| Tue Dec 22 | 2.5 | 0.03 | 0.04 |
+| Wed Dec 23 | 0.0 | 0.04 | 0.00 |
+| **7-day total** | 3 | 0.23 | 0.04 |
 
 ## Growing Degree Days
 
 - **Base:** 50 °F, upper cap 86 °F (corn; modified method: daily high and low held between base and cap). Crop bases and caps are project heuristics from common published conventions, not an official rating.
-- **Next 7 days:** 0 °F-days (7 of 7 days).
+- **Next 7 days:** 3 °F-days (7 of 7 days).
 
 ## Soil Temperature (daily mean)
 
 | Date | 0 cm (surface) | 6 cm (2 in) | 18 cm (7 in) | 54 cm (21 in) |
 |---|---|---|---|---|
-| Mon Dec 7 | 35°F | 37°F | 41°F | 47°F |
-| Tue Dec 8 | 35°F | 36°F | 39°F | 47°F |
-| Wed Dec 9 | 35°F | 36°F | 39°F | 46°F |
-| Thu Dec 10 | 35°F | 36°F | 39°F | 45°F |
-| Fri Dec 11 | 34°F | 35°F | 38°F | 44°F |
-| Sat Dec 12 | 37°F | 38°F | 40°F | 44°F |
-| Sun Dec 13 | 32°F | 34°F | 38°F | 44°F |
+| Thu Dec 17 | 31°F | 30°F | 32°F | 42°F |
+| Fri Dec 18 | 29°F | 31°F | 33°F | 41°F |
+| Sat Dec 19 | 31°F | 31°F | 34°F | 41°F |
+| Sun Dec 20 | 34°F | 32°F | 34°F | 41°F |
+| Mon Dec 21 | 36°F | 35°F | 35°F | 40°F |
+| Tue Dec 22 | 44°F | 43°F | 39°F | 40°F |
+| Wed Dec 23 | 26°F | 33°F | 38°F | 41°F |
 
 ## Soil Moisture (daily mean, % water by volume)
 
 | Date | 0–1 cm | 1–3 cm | 3–9 cm | 9–27 cm | 27–81 cm |
 |---|---|---|---|---|---|
-| Mon Dec 7 | 31% | 31% | 31% | 32% | 31% |
-| Tue Dec 8 | 30% | 30% | 30% | 31% | 31% |
-| Wed Dec 9 | 30% | 30% | 30% | 31% | 31% |
-| Thu Dec 10 | 30% | 30% | 30% | 30% | 31% |
-| Fri Dec 11 | 30% | 30% | 30% | 30% | 31% |
-| Sat Dec 12 | 29% | 29% | 30% | 30% | 31% |
-| Sun Dec 13 | 29% | 29% | 29% | 30% | 31% |
+| Thu Dec 17 | 24% | 24% | 25% | 28% | 30% |
+| Fri Dec 18 | 24% | 24% | 25% | 28% | 30% |
+| Sat Dec 19 | 24% | 24% | 25% | 28% | 30% |
+| Sun Dec 20 | 25% | 25% | 26% | 28% | 30% |
+| Mon Dec 21 | 25% | 26% | 26% | 27% | 29% |
+| Tue Dec 22 | 26% | 26% | 26% | 27% | 29% |
+| Wed Dec 23 | 26% | 27% | 27% | 27% | 29% |
 
 *ET0 is the FAO-56 reference evapotranspiration of a well-watered grass surface. A crop's water use is ET0 × that crop's coefficient, which is not computed here.*
 
@@ -109,43 +109,43 @@ get_agricultural_weather({
 
 | Date | GDD (°C-days) | ET0 (mm) | Precipitation (mm) |
 |---|---|---|---|
-| Mon Dec 7 | 10.6 | 3.5 | 1.0 |
-| Tue Dec 8 | 10.9 | 4.3 | 0.6 |
-| Wed Dec 9 | 12.1 | 4.9 | 0.1 |
-| Thu Dec 10 | 12.1 | 5.3 | 0.8 |
-| Fri Dec 11 | 11.7 | 4.4 | 0.6 |
-| Sat Dec 12 | 11.1 | 3.6 | 0.3 |
-| Sun Dec 13 | 12.1 | 5.6 | 0.0 |
-| **7-day total** | 81 | 31.5 | 3.4 |
+| Fri Dec 18 | 10.6 | 3.5 | 5.2 |
+| Sat Dec 19 | 11.3 | 4.1 | 0.2 |
+| Sun Dec 20 | 11.5 | 4.5 | 0.0 |
+| Mon Dec 21 | 11.4 | 5.0 | 0.0 |
+| Tue Dec 22 | 11.8 | 4.7 | 0.0 |
+| Wed Dec 23 | 11.4 | 4.6 | 0.0 |
+| Thu Dec 24 | 10.4 | 3.5 | 0.6 |
+| **7-day total** | 78 | 29.9 | 6.0 |
 
 ## Growing Degree Days
 
 - **Base:** 10 °C (default base; simple average). Crop bases and caps are project heuristics from common published conventions, not an official rating.
-- **Next 7 days:** 81 °C-days (7 of 7 days).
+- **Next 7 days:** 78 °C-days (7 of 7 days).
 
 ## Soil Temperature (daily mean)
 
 | Date | 0 cm (surface) | 6 cm | 18 cm | 54 cm |
 |---|---|---|---|---|
-| Mon Dec 7 | 22°C | 22°C | 23°C | 23°C |
-| Tue Dec 8 | 22°C | 22°C | 22°C | 22°C |
-| Wed Dec 9 | 24°C | 23°C | 23°C | 22°C |
-| Thu Dec 10 | 24°C | 24°C | 23°C | 22°C |
-| Fri Dec 11 | 23°C | 23°C | 23°C | 23°C |
-| Sat Dec 12 | 22°C | 22°C | 23°C | 23°C |
-| Sun Dec 13 | 24°C | 23°C | 23°C | 22°C |
+| Fri Dec 18 | 22°C | 22°C | 22°C | 22°C |
+| Sat Dec 19 | 22°C | 22°C | 22°C | 22°C |
+| Sun Dec 20 | 23°C | 22°C | 22°C | 22°C |
+| Mon Dec 21 | 23°C | 23°C | 22°C | 22°C |
+| Tue Dec 22 | 23°C | 23°C | 23°C | 22°C |
+| Wed Dec 23 | 22°C | 22°C | 22°C | 22°C |
+| Thu Dec 24 | 22°C | 22°C | 22°C | 22°C |
 
 ## Soil Moisture (daily mean, % water by volume)
 
 | Date | 0–1 cm | 1–3 cm | 3–9 cm | 9–27 cm | 27–81 cm |
 |---|---|---|---|---|---|
-| Mon Dec 7 | 21% | 21% | 21% | 22% | 26% |
-| Tue Dec 8 | 21% | 21% | 21% | 22% | 26% |
-| Wed Dec 9 | 20% | 21% | 21% | 22% | 25% |
-| Thu Dec 10 | 20% | 21% | 21% | 22% | 25% |
-| Fri Dec 11 | 20% | 20% | 21% | 22% | 25% |
-| Sat Dec 12 | 20% | 20% | 21% | 22% | 25% |
-| Sun Dec 13 | 18% | 19% | 20% | 22% | 25% |
+| Fri Dec 18 | 31% | 31% | 30% | 27% | 26% |
+| Sat Dec 19 | 27% | 27% | 28% | 27% | 26% |
+| Sun Dec 20 | 25% | 26% | 26% | 27% | 26% |
+| Mon Dec 21 | 24% | 24% | 25% | 26% | 26% |
+| Tue Dec 22 | 23% | 23% | 24% | 25% | 26% |
+| Wed Dec 23 | 21% | 22% | 23% | 24% | 26% |
+| Thu Dec 24 | 22% | 22% | 22% | 24% | 26% |
 
 *ET0 is the FAO-56 reference evapotranspiration of a well-watered grass surface. A crop's water use is ET0 × that crop's coefficient, which is not computed here.*
 
@@ -160,5 +160,5 @@ get_agricultural_weather({
 **Features shown:** one call for any point on Earth · growing degree days against a crop's base and cap (corn: 50 °F and 86 °F, modified method) or the 10 °C default, with a 7-day total and the count of days used · daily reference evapotranspiration (ET0) and precipitation · daily mean soil temperature at four depths and soil moisture at five · metric or imperial output from one `units` parameter · a plain statement that the values are modelled, not measured, and what ET0 means
 
 <!-- capture-stamp -->
-*Captured 2026-12-07 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

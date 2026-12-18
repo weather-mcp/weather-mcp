@@ -56,6 +56,49 @@ function bandAqi(raw: number, useUSAQI: boolean): { shown: number; category: AQI
   return { shown, category: useUSAQI ? getUSAQICategory(shown) : getEuropeanAQICategory(shown) };
 }
 
+/**
+ * The pollutants whose sub-index sets the index on the shown scale, in the scale's own order.
+ * Empty unless every part of that scale is a finite number (a missing part could be the one that
+ * sets it), and unless at least one part's rounded value equals the displayed index.
+ */
+function mainPollutantNames(
+  current: OpenMeteoAirQualityCurrentData,
+  shownIsUs: boolean,
+  shownIndex: number
+): string[] {
+  const parts: Array<{ name: string; value: number | null | undefined }> = shownIsUs
+    ? [
+        { name: 'PM2.5', value: current.us_aqi_pm2_5 },
+        { name: 'PM10', value: current.us_aqi_pm10 },
+        { name: 'nitrogen dioxide', value: current.us_aqi_nitrogen_dioxide },
+        { name: 'ozone', value: current.us_aqi_ozone },
+        { name: 'sulphur dioxide', value: current.us_aqi_sulphur_dioxide },
+        { name: 'carbon monoxide', value: current.us_aqi_carbon_monoxide }
+      ]
+    : [
+        { name: 'PM2.5', value: current.european_aqi_pm2_5 },
+        { name: 'PM10', value: current.european_aqi_pm10 },
+        { name: 'nitrogen dioxide', value: current.european_aqi_nitrogen_dioxide },
+        { name: 'ozone', value: current.european_aqi_ozone },
+        { name: 'sulphur dioxide', value: current.european_aqi_sulphur_dioxide }
+      ];
+  const allFinite = parts.every(part => part.value != null && Number.isFinite(part.value));
+  if (!allFinite) return [];
+  return parts
+    .filter(part => Math.round(part.value as number) === shownIndex)
+    .map(part => part.name);
+}
+
+/** The `**Main pollutant:**` line, or '' when the parts do not prove one. */
+function mainPollutantLine(
+  current: OpenMeteoAirQualityCurrentData,
+  shownIsUs: boolean,
+  shownIndex: number
+): string {
+  const names = mainPollutantNames(current, shownIsUs, shownIndex);
+  return names.length > 0 ? `**Main pollutant:** ${names.join(' and ')}\n` : '';
+}
+
 /** Same for UV: `decimals` is what the render site passes to toFixed (0 => Math.round). */
 function bandUv(raw: number, decimals: 0 | 1): { shown: number; category: UVIndexCategory } {
   const shown = decimals === 0 ? Math.round(raw) : displayValue(raw, decimals);
@@ -318,6 +361,7 @@ function formatAirQuality(
 
     output += `## ${emoji} US Air Quality Index: ${shown}\n\n`;
     output += `**Category:** ${category.level} (${category.color})\n`;
+    output += mainPollutantLine(current, true, shown);
     output += `**Description:** ${category.description}\n\n`;
     output += `**Health Implications:**\n${category.healthImplications}\n\n`;
     if (category.cautionaryStatement !== 'None') {
@@ -333,6 +377,7 @@ function formatAirQuality(
 
     output += `## ${emoji} European Air Quality Index: ${shown}\n\n`;
     output += `**Category:** ${category.level} (${category.color})\n`;
+    output += mainPollutantLine(current, false, shown);
     output += `**Description:** ${category.description}\n\n`;
     output += `**Health Implications:**\n${category.healthImplications}\n\n`;
     if (category.cautionaryStatement !== 'None') {
