@@ -136,10 +136,11 @@ describe('get_air_quality main pollutant line', () => {
       us_aqi: 55,
       ...US_PARTS,
       ...EU_PARTS,
-      european_aqi_ozone: 55
+      european_aqi_nitrogen_dioxide: 55
     });
-    // US parts: ozone is 55, PM2.5 is 100 -> US names ozone
+    // US parts name ozone (55); the European parts would name nitrogen dioxide (55)
     expect(text).toContain(`${LINE} ozone\n`);
+    expect(text).not.toContain('nitrogen dioxide');
   });
 
   it('compares the displayed index: raw 49.6 and a part of 50 both show 50', async () => {
