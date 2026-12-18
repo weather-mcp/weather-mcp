@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A daily forecast gave the day's precipitation total but not how it was spread: a short shower and a whole wet day could read the same. Open-Meteo already sent the number of wet hours with every forecast, and it was not shown. This release shows it.
+
 ### Added
 
 - **A daily forecast says how many hours of the day are wet.** On the Open-Meteo forecast, and in `get_weather_summary` outside the US, a day with a precipitation amount gets an `**Hours with Precipitation:**` line under it, so 0.30 in falling in 2 hours reads differently from the same amount in 18. The count includes any hour with even a trace, so it is not hours of steady rain. No new request. NOAA-served US forecasts do not show it, because NWS does not publish the count.
