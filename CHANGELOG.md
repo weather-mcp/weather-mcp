@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+During a storm, `get_lightning_activity` reported every strike as negative, 0.0 kA and not cloud-to-ground. The lightning feed sends neither a polarity nor a peak current, and the server had been filling both in as zero. This release prints only what the feed sends, and says plainly when the strike type is not known.
+
 ### Fixed
 
 - **`get_lightning_activity` no longer reports values the lightning feed never sends.** The answer printed `Cloud-to-Ground: 0` and `Amplitude: 0.0 kA` for every strike, but the Blitzortung feed sends no polarity or peak current, so those zeros were not measurements. The statistics now say "Strike type: not published by the feed" in place of the two counts, and a strike lists polarity and peak current only when the feed sent them. If some strikes do carry a peak current, the counts cover those strikes and say so, and the cloud-to-ground split (above 20 kA) is labelled as this server's estimate. The safety level, which uses distance and time only, is unchanged. `get_weather_summary` shows the same lightning section.
