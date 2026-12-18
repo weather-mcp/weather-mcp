@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.90.0] - 2026-12-17
+
 `get_air_quality` gave the air quality index and its category, but not what was driving it. The answer already held each pollutant's share of the index, but did not show it. It now names the pollutant that sets the index, and leaves the line out rather than guess when any part is missing.
 
 ### Added
@@ -4370,7 +4372,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...HEAD
+[1.90.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...v1.90.0
 [1.89.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.0...v1.89.1
 [1.89.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...v1.89.0
 [1.88.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...v1.88.0
