@@ -98,6 +98,15 @@ function validateLightningParams(params: LightningActivityParams): void {
   }
 }
 
+/** Printed in place of both strike-type counts when no strike carries a strength (design D2). */
+const STRIKE_TYPE_NOT_PUBLISHED =
+  '**Strike type:** not published by the feed (cloud-to-ground and in-cloud strikes are counted together above)';
+
+/** Discloses the strike-type split as this server's heuristic wherever the counts print. */
+const STRIKE_TYPE_HEURISTIC_NOTE =
+  '*Cloud-to-ground here means a peak current above 20 kA. That split is this server\'s estimate, ' +
+  'not a classification Blitzortung publishes.*';
+
 /**
  * Calculate lightning activity statistics
  */
@@ -114,10 +123,14 @@ function calculateStatistics(strikes: LightningStrike[], radiusKm: number, timeW
     };
   }
 
-  // Count cloud-to-ground vs intra-cloud (based on polarity and amplitude)
-  // Typically, stronger amplitude indicates cloud-to-ground
-  const cloudToGround = strikes.filter(s => Math.abs(s.amplitude) > 20).length;
-  const intraCloud = strikes.length - cloudToGround;
+  // Strike type is this server's heuristic, not a classification the feed publishes: a strike with
+  // a peak current above 20 kA counts as cloud-to-ground. It is computed only over the strikes that
+  // carry a strength (a sent 0 is a reading, G56); when none does, the type is unknown (null), never 0.
+  const withStrength = strikes.filter((s): s is LightningStrike & { amplitude: number } => s.amplitude != null);
+  const cloudToGround = withStrength.length > 0
+    ? withStrength.filter(s => Math.abs(s.amplitude) > 20).length
+    : null;
+  const intraCloud = cloudToGround === null ? null : withStrength.length - cloudToGround;
 
   // Mean over the strikes that actually carry a distance. `s.distance || 0` added 0 for a
   // distance-less strike while still counting it in the divisor, dragging the mean toward
@@ -143,6 +156,7 @@ function calculateStatistics(strikes: LightningStrike[], radiusKm: number, timeW
     totalStrikes: strikes.length,
     cloudToGroundStrikes: cloudToGround,
     intraCloudStrikes: intraCloud,
+    classifiedStrikes: withStrength.length,
     averageDistance,
     nearestDistance,
     strikesPerMinute,
@@ -474,8 +488,25 @@ export function formatLightningActivityResponse(
   );
 
   if (response.statistics.totalStrikes > 0) {
-    lines.push(`**Cloud-to-Ground:** ${response.statistics.cloudToGroundStrikes}`);
-    lines.push(`**Intra-Cloud:** ${response.statistics.intraCloudStrikes}`);
+    // The whole strike-type block is gated on the refusal (G68): with no strength sent, neither
+    // count nor the heuristic note prints, only the line saying the type is not published.
+    const { cloudToGroundStrikes, intraCloudStrikes, classifiedStrikes, totalStrikes } = response.statistics;
+    if (cloudToGroundStrikes === null || intraCloudStrikes === null) {
+      lines.push(STRIKE_TYPE_NOT_PUBLISHED);
+    } else {
+      lines.push(`**Cloud-to-Ground:** ${cloudToGroundStrikes}`);
+      lines.push(`**Intra-Cloud:** ${intraCloudStrikes}`);
+      if (classifiedStrikes !== undefined && classifiedStrikes < totalStrikes) {
+        lines.push('');
+        lines.push(
+          `*Strike type counted over the ${classifiedStrikes} of ${totalStrikes} strikes that carry a strength; ` +
+          'the feed sent none for the rest.*'
+        );
+      }
+      lines.push('');
+      lines.push(STRIKE_TYPE_HEURISTIC_NOTE);
+      lines.push('');
+    }
     lines.push(
       response.statistics.nearestDistance === null
         ? '**Nearest Strike:** distance unavailable'
@@ -504,15 +535,19 @@ export function formatLightningActivityResponse(
       // A strike may sit up to the parser's skew (STRIKE_FUTURE_SKEW_MS) ahead of the host clock.
       // Only the displayed age is floored; the timestamp prints verbatim (G68).
       const ageMinutes = (response.generatedAt.getTime() - strike.timestamp.getTime()) / (1000 * 60);
-      const polaritySymbol = strike.polarity > 0 ? '+' : '−';
       lines.push(`### Strike ${index + 1}`);
       lines.push(strike.distance != null
         ? `- **Distance:** ${strike.distance.toFixed(1)} km`
         : '- **Distance:** unavailable');
       lines.push(`- **Time:** ${strike.timestamp.toISOString()} (${Math.max(0, ageMinutes).toFixed(1)} minutes ago)`);
       lines.push(`- **Location:** ${strike.latitude.toFixed(4)}, ${strike.longitude.toFixed(4)}`);
-      lines.push(`- **Polarity:** ${polaritySymbol} (${strike.polarity > 0 ? 'Positive' : 'Negative'})`);
-      lines.push(`- **Amplitude:** ${strike.amplitude.toFixed(1)} kA`);
+      // Only what the feed sent (`!= null`: a sent 0 is a reading, G56).
+      if (strike.polarity != null) {
+        lines.push(`- **Polarity:** ${strike.polarity > 0 ? '+' : '−'} (${strike.polarity > 0 ? 'Positive' : 'Negative'})`);
+      }
+      if (strike.amplitude != null) {
+        lines.push(`- **Amplitude:** ${strike.amplitude.toFixed(1)} kA`);
+      }
       if (strike.stationCount) {
         lines.push(`- **Detected by:** ${strike.stationCount} stations`);
       }

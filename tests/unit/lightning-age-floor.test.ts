@@ -98,7 +98,11 @@ describe('Displayed strike age is floored at zero', () => {
   it('renders non-negative ages byte-identical to the base', async () => {
     const text = await render([strikeAt(-78_000, 1.1), strikeAt(-7 * 60_000, 4.2), strikeAt(-2_004_000, 12.5)]);
     expect(text).toContain('**Total Strikes:** 3');
-    expect(createHash('md5').update(text).digest('hex')).toBe(BASE_MD5);
+    // The fixture strikes carry `amplitude: 0`, a sent strength, so the heuristic note now prints
+    // after the two counts. Every other byte is the base's: hash with exactly that span removed.
+    expect(text.split(HEURISTIC_NOTE).length - 1).toBe(1);
+    const withoutNote = text.replace(`\n\n${HEURISTIC_NOTE}\n`, '');
+    expect(createHash('md5').update(withoutNote).digest('hex')).toBe(BASE_MD5);
   });
 
   it('floors the age on the get_weather_summary lightning section too', async () => {
@@ -112,6 +116,11 @@ describe('Displayed strike age is floored at zero', () => {
     expect(text).not.toMatch(NEGATIVE_AGE);
   });
 });
+
+/** The strike-type heuristic note, with the blank lines around it the only bytes it adds. */
+const HEURISTIC_NOTE =
+  '*Cloud-to-ground here means a peak current above 20 kA. That split is this server\'s estimate, ' +
+  'not a classification Blitzortung publishes.*';
 
 /** md5 of the render above on the base (`main` @ 1bb3652), captured before the floor landed. */
 const BASE_MD5 = '6b109c6ffd40c33dd3cdbf5ebcb0a29b';
