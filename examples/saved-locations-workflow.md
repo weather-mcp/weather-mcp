@@ -153,7 +153,7 @@ list_saved_locations({})
 **Country:** US
 **Region:** California
 **Activities:** boating, fishing, hiking
-**Saved:** 11/27/2026
+**Saved:** 12/17/2026
 
 ---
 
@@ -200,40 +200,40 @@ get_forecast({
 **Location:** 39.0885, -120.0504
 **Elevation:** 6227ft
 **Timezone:** America/Los_Angeles
-**Updated:** Nov 27, 2026, 3:30 PM
+**Updated:** Dec 17, 2026, 3:30 PM
 **Showing:** 4 periods
 
 ## Tonight
 **Temperature:** 38°F
 **Precipitation Chance:** 2%
-**Wind:** 5 to 10 mph W
-**Forecast:** Mostly Cloudy
+**Wind:** 0 mph 
+**Forecast:** Mostly Clear
 
-Mostly cloudy, with a low around 38. West wind 5 to 10 mph.
+Mostly clear, with a low around 38. North wind around 0 mph.
+
+## Friday
+**Temperature:** 55°F
+**Precipitation Chance:** 2%
+**Wind:** 0 to 5 mph W
+**Forecast:** Mostly Sunny
+
+Mostly sunny, with a high near 55. West wind 0 to 5 mph.
+
+## Friday Night
+**Temperature:** 42°F
+**Precipitation Chance:** 0%
+**Wind:** 5 mph SW
+**Forecast:** Partly Cloudy
+
+Partly cloudy, with a low around 42. Southwest wind around 5 mph.
 
 ## Saturday
 **Temperature:** 54°F
-**Precipitation Chance:** 2%
-**Wind:** 0 to 5 mph NE
-**Forecast:** Mostly Cloudy
+**Precipitation Chance:** 0%
+**Wind:** 0 to 5 mph SW
+**Forecast:** Mostly Sunny
 
-Mostly cloudy, with a high near 54. Northeast wind 0 to 5 mph.
-
-## Saturday Night
-**Temperature:** 40°F
-**Precipitation Chance:** 3%
-**Wind:** 0 to 15 mph SW
-**Forecast:** Partly Cloudy
-
-Partly cloudy, with a low around 40. Southwest wind 0 to 15 mph, with gusts as high as 25 mph.
-
-## Sunday
-**Temperature:** 48°F
-**Precipitation Chance:** 98%
-**Wind:** 15 to 20 mph SW
-**Forecast:** Light Rain
-
-Rain after 10am. Partly sunny, with a high near 48. Southwest wind 15 to 20 mph, with gusts as high as 35 mph. Chance of precipitation is 100%.
+Mostly sunny, with a high near 54. Southwest wind 0 to 5 mph.
 
 ---
 *Data source: NOAA National Weather Service (US)*
@@ -267,7 +267,7 @@ get_saved_location({
 **Region:** California
 **County:** Placer County
 **Activities:** boating, fishing, hiking
-**Saved:** 11/27/2026, 11:56:21 PM
+**Saved:** 12/17/2026, 10:54:59 PM
 
 ---
 
@@ -320,5 +320,5 @@ Use `save_location` to save new locations.
 *The activities you save travel with the location — ask "can we fish at the cabin Saturday?" and the assistant knows what and where "the cabin" is.*
 
 <!-- capture-stamp -->
-*Captured 2026-11-28 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

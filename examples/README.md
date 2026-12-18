@@ -64,11 +64,11 @@ check_service_status({})
 ````markdown
 # Weather API Service Status
 
-**Check Time:** 11/28/2026, 10:57:05 PM
+**Check Time:** 12/17/2026, 10:55:34 PM
 
 ## Server Version
 
-**Installed Version:** 1.38.0
+**Installed Version:** 1.89.1
 **Latest Release:** https://github.com/weather-mcp/weather-mcp/releases/latest
 **Changelog:** https://github.com/weather-mcp/weather-mcp/blob/main/CHANGELOG.md
 **Upgrade Instructions:** https://github.com/weather-mcp/weather-mcp#upgrading
@@ -136,5 +136,5 @@ npm run build && npm run examples
 **About the Japanese alerts capture:** Japan Meteorological Agency warnings render with their Japanese name and English gloss only while something is in force. If Tokyo is quiet when you regenerate, the script prints a `⚠️` warning and still counts the capture as a success, because a quiet day is a true answer. Re-run on another day, or rewrite the trip example's alerts answer to say that nothing was in force.
 
 <!-- capture-stamp -->
-*Captured 2026-11-29 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

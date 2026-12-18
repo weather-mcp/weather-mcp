@@ -33,26 +33,28 @@ get_space_weather({
 
 ## Geomagnetic Activity Now
 
-**Planetary Kp:** 3.67 (estimated, 3-hour period from 2026-12-05 00:00Z)
-**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-05 00:55Z)
-**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-05 00:55Z)
-**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-05 00:55Z)
+**Planetary Kp:** 2.67 (estimated, 3-hour period from 2026-12-18 03:00Z)
+**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-18 03:53Z)
+**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-18 03:53Z)
+**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-18 03:53Z)
 
 ## SWPC Watches and Warnings
 
-**Geomagnetic storm watch** (issued 2026-12-02 17:03Z): Sat Dec 5: G1 (Minor)
-**Warnings in effect:**
-- Valid 2026-12-04 04:29Z to 2026-12-05 12:00Z (extended): WARNING: Geomagnetic K-index of 4 expected
+**Geomagnetic storm watch** (issued 2026-12-17 08:36Z): Fri Dec 18: below G1 (none), Sat Dec 19: below G1 (none), Sun Dec 20: G1 (Minor) — a newer watch message could not be read (below) and may supersede it.
+**Warnings:** none in effect.
+
+**Could not be read** — whether these are in effect is unknown; not an all-clear:
+- SWPC message WATA20, serial 1143, issued 2026-12-17 08:37Z
 
 ## 3-Day Kp Outlook (UTC days)
 
-- **Sun Dec 6:** max Kp 3.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 20%, R3 or greater 5% · solar radiation storm chance: S1 or greater 1%
-- **Mon Dec 7:** max Kp 2.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 20%, R3 or greater 5% · solar radiation storm chance: S1 or greater 1%
+- **Sat Dec 19:** max Kp 3.33 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 1%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%
+- **Sun Dec 20:** max Kp 5.00 — G1 (Minor) · NOAA forecast scale: G1 (minor) · radio blackout chance: R1-R2 1%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%
 
 ## Aurora at Fairbanks, Fairbanks North Star Borough, Alaska, United States
 
-**3%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-05 01:41Z (nearest 1° grid cell, 65°N, 148°W).
-Not dark here now: the Sun is 5° below the horizon (dark means more than 12° below).
+**2%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-18 05:04Z (nearest 1° grid cell, 65°N, 148°W).
+Dark here now: the Sun is 22° below the horizon.
 *This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*
 
 *Source: NOAA Space Weather Prediction Center (SWPC)*
@@ -81,26 +83,28 @@ get_space_weather({
 
 ## Geomagnetic Activity Now
 
-**Planetary Kp:** 3.67 (estimated, 3-hour period from 2026-12-05 00:00Z)
-**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-05 00:55Z)
-**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-05 00:55Z)
-**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-05 00:55Z)
+**Planetary Kp:** 2.67 (estimated, 3-hour period from 2026-12-18 03:00Z)
+**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-18 03:53Z)
+**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-18 03:53Z)
+**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-18 03:53Z)
 
 ## SWPC Watches and Warnings
 
-**Geomagnetic storm watch** (issued 2026-12-02 17:03Z): Sat Dec 5: G1 (Minor)
-**Warnings in effect:**
-- Valid 2026-12-04 04:29Z to 2026-12-05 12:00Z (extended): WARNING: Geomagnetic K-index of 4 expected
+**Geomagnetic storm watch** (issued 2026-12-17 08:36Z): Fri Dec 18: below G1 (none), Sat Dec 19: below G1 (none), Sun Dec 20: G1 (Minor) — a newer watch message could not be read (below) and may supersede it.
+**Warnings:** none in effect.
+
+**Could not be read** — whether these are in effect is unknown; not an all-clear:
+- SWPC message WATA20, serial 1143, issued 2026-12-17 08:37Z
 
 ## 3-Day Kp Outlook (UTC days)
 
-- **Sun Dec 6:** max Kp 3.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 20%, R3 or greater 5% · solar radiation storm chance: S1 or greater 1%
-- **Mon Dec 7:** max Kp 2.67 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 20%, R3 or greater 5% · solar radiation storm chance: S1 or greater 1%
+- **Sat Dec 19:** max Kp 3.33 · NOAA forecast scale: below G1 (none) · radio blackout chance: R1-R2 1%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%
+- **Sun Dec 20:** max Kp 5.00 — G1 (Minor) · NOAA forecast scale: G1 (minor) · radio blackout chance: R1-R2 1%, R3 or greater 1% · solar radiation storm chance: S1 or greater 1%
 
 ## Aurora at -42.88, 147.33
 
-**0%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-05 01:41Z (nearest 1° grid cell, 43°S, 147°E).
-Not dark here now: the Sun is 66° above the horizon (dark means more than 12° below).
+**0%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-18 05:04Z (nearest 1° grid cell, 43°S, 147°E).
+Not dark here now: the Sun is 60° above the horizon (dark means more than 12° below).
 *This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*
 
 *Source: NOAA Space Weather Prediction Center (SWPC)*
@@ -114,5 +118,5 @@ Not dark here now: the Sun is 66° above the horizon (dark means more than 12° 
 **Features shown:** one call for any point on Earth, northern or southern hemisphere · the current planetary Kp with its 3-hour period, and NOAA's geomagnetic storm, radio blackout and solar radiation storm scales · the SWPC geomagnetic storm watch and the warnings in effect · a maximum-Kp outlook by complete UTC day, with NOAA's forecast scale and the radio blackout and solar radiation storm chances · the OVATION probability of aurora overhead at the nearest 1° grid cell, with its valid time · whether it is dark at the point now · a plain statement that the probability leaves out cloud cover
 
 <!-- capture-stamp -->
-*Captured 2026-12-05 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

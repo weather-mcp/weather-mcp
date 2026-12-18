@@ -42,35 +42,35 @@ get_marine_conditions({
 
 ⚠️ **DISCLAIMER:** This data is modeled and may have limited accuracy in coastal areas. **NOT suitable for coastal navigation.** Always consult official marine forecasts for safety-critical decisions.
 
-**Observation Time:** Dec 13, 2026, 7:45 AM
+**Observation Time:** Dec 18, 2026, 2:45 PM
 
-## 🟢 Current Conditions: Slight
+## 🟡 Current Conditions: Moderate
 
-**Sea state:** Slight. Conditions dominated by swell from distant systems.
-**Safety:** Good conditions for most activities
+**Sea state:** Moderate. Mixed wind and swell conditions.
+**Safety:** Safe for experienced boaters
 
 ## 🌊 Wave Conditions
 
-**Significant Wave Height:** 1.0m (3.4ft) (Slight)
-**Wave Direction:** SE (141°)
-**Wave Period:** 10.1s
+**Significant Wave Height:** 1.7m (5.5ft) (Moderate)
+**Wave Direction:** SSE (159°)
+**Wave Period:** 7.3s
 
 ### Wind Waves
 
-**Height:** 0.0m (0.1ft)
-**Direction:** NNE (15°)
-**Period:** 0.2s
+**Height:** 1.0m (3.2ft)
+**Direction:** S (177°)
+**Period:** 3.8s
 
 ### Swell
 
-**Height:** 0.7m (2.4ft)
-**Direction:** SSE (161°)
-**Period:** 9.9s
+**Height:** 1.1m (3.5ft)
+**Direction:** SSE (152°)
+**Period:** 6.1s
 
 ## 🌀 Ocean Currents
 
-**Velocity:** 0.50 m/s (0.97 knots)
-**Direction:** SW (225°)
+**Velocity:** 0.60 m/s (1.17 knots)
+**Direction:** NW (304°)
 
 ---
 
@@ -78,26 +78,26 @@ get_marine_conditions({
 
 **Next 3 days:**
 
-**Sun, Dec 13:**
-  • Max Wave Height: 1.3m (4.2ft) (Moderate)
-  • Wave Direction: SE (137°)
-  • Max Wave Period: 11.2s
-  • Swell Height: 0.8m (2.8ft)
-  • Swell Direction: SE (137°)
+**Fri, Dec 18:**
+  • Max Wave Height: 2.0m (6.4ft) (Moderate)
+  • Wave Direction: SSE (149°)
+  • Max Wave Period: 8.4s
+  • Swell Height: 1.2m (3.8ft)
+  • Swell Direction: SE (145°)
 
-**Mon, Dec 14:**
-  • Max Wave Height: 1.2m (4.0ft) (Slight)
-  • Wave Direction: ESE (118°)
-  • Max Wave Period: 9.1s
-  • Swell Height: 0.7m (2.4ft)
-  • Swell Direction: SE (126°)
+**Sat, Dec 19:**
+  • Max Wave Height: 1.7m (5.5ft) (Moderate)
+  • Wave Direction: SE (129°)
+  • Max Wave Period: 8.1s
+  • Swell Height: 1.4m (4.7ft)
+  • Swell Direction: SE (133°)
 
-**Tue, Dec 15:**
-  • Max Wave Height: 1.1m (3.7ft) (Slight)
-  • Wave Direction: SE (127°)
-  • Max Wave Period: 8.6s
-  • Swell Height: 0.7m (2.3ft)
-  • Swell Direction: ESE (114°)
+**Sun, Dec 20:**
+  • Max Wave Height: 1.3m (4.3ft) (Moderate)
+  • Wave Direction: SE (128°)
+  • Max Wave Period: 8.4s
+  • Swell Height: 1.1m (3.6ft)
+  • Swell Direction: SE (127°)
 
 ---
 
@@ -124,8 +124,8 @@ No NOAA tide or water-level station lies within 25 km of this point, and no repo
 ### Wave buoy (Australia)
 - **Station:** Sydney, 9.8 km (6.1 mi) NE of this point
 - **Operator:** Manly Hydraulics Laboratory -NSW Department of Planning, Industry and Environment
-- **Observed:** Dec 13, 2026, 5:00 AM GMT+11 (2.8 hours ago)
-- **Waves:** height 1.1m (3.6ft), peak period 12.1s, from SSE (168°)
+- **Observed:** Dec 18, 2026, 12:00 PM GMT+11 (2.9 hours ago)
+- **Waves:** height 2.1m (6.9ft), peak period 8.5s, from S (180°)
 
 *One buoy's reading, not quality controlled. It may sit in different water from this point, for example inside a bay or across a headland.*
 
@@ -134,18 +134,18 @@ No NOAA tide or water-level station lies within 25 km of this point, and no repo
 ## 🌊 Modelled Tide and Sea Temperature
 *Modelled by Open-Meteo Marine from Copernicus Marine Service ocean models (about 8 km grid), not observed. Not for navigation.*
 
-**Sea surface temperature (modelled):** 73.0°F (22.8°C)
+**Sea surface temperature (modelled):** 71.4°F (21.9°C)
 
 ### Modelled high and low tide
 Hour windows over the next 48 hours. On open coasts the official high or low can fall up to about two hours outside its window. Heights are against global mean sea level, not chart datum; local mean sea level can differ from it by about half a metre.
-- High: Sun Dec 13, between 11:00 AM and 12:00 PM GMT+11, +0.93 m (+3.1 ft)
-- Low: Sun Dec 13, between 6:00 PM and 7:00 PM GMT+11, -0.25 m (-0.8 ft)
-- High: Mon Dec 14, between 12:00 AM and 1:00 AM GMT+11, +0.47 m (+1.5 ft)
-- Low: Mon Dec 14, between 5:00 AM and 6:00 AM GMT+11, -0.01 m (0.0 ft)
-- High: Mon Dec 14, between 12:00 PM and 1:00 PM GMT+11, +0.90 m (+3.0 ft)
-- Low: Mon Dec 14, between 7:00 PM and 8:00 PM GMT+11, -0.25 m (-0.8 ft)
-- High: Tue Dec 15, between 1:00 AM and 2:00 AM GMT+11, +0.46 m (+1.5 ft)
-- Low: Tue Dec 15, between 6:00 AM and 7:00 AM GMT+11, -0.01 m (0.0 ft)
+- High: Fri Dec 18, between 3:00 PM and 4:00 PM GMT+11, +0.58 m (+1.9 ft)
+- Low: Fri Dec 18, between 9:00 PM and 10:00 PM GMT+11, -0.29 m (-1.0 ft)
+- High: Sat Dec 19, between 4:00 AM and 5:00 AM GMT+11, +0.70 m (+2.3 ft)
+- Low: Sat Dec 19, between 10:00 AM and 11:00 AM GMT+11, -0.13 m (-0.4 ft)
+- High: Sat Dec 19, between 4:00 PM and 5:00 PM GMT+11, +0.52 m (+1.7 ft)
+- Low: Sat Dec 19, between 10:00 PM and 11:00 PM GMT+11, -0.31 m (-1.0 ft)
+- High: Sun Dec 20, between 5:00 AM and 6:00 AM GMT+11, +0.78 m (+2.6 ft)
+- Low: Sun Dec 20, between 11:00 AM and 12:00 PM GMT+11, -0.28 m (-0.9 ft)
 *In straits, sounds, estuaries and behind islands these times can be wrong by several hours.*
 ````
 
@@ -180,35 +180,48 @@ get_lightning_activity({
 
 **Location:** -33.8688, 151.2093
 **Search Radius:** 250 km
-**Time Window:** 60 minutes (2026-12-12T19:47:51.465Z to 2026-12-12T20:47:51.465Z)
+**Time Window:** 60 minutes (2026-12-18T02:53:42.414Z to 2026-12-18T03:53:42.414Z)
 
 ## 🟢 Safety Status: SAFE (LIMITED DATA)
 
-No lightning strikes observed during the limited monitoring period. This does NOT confirm the absence of lightning activity.
+Nearest lightning 143.6 km away — no immediate lightning threat at this location.
 
-⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 1.1 of the requested 60 minutes (since 2026-12-12T20:46:46.300Z). An absence of strikes in this report does not confirm an absence of lightning. Re-check in a few minutes or consult official weather services before making safety decisions.
+⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 1.1 of the requested 60 minutes (since 2026-12-18T03:52:37.245Z). The nearest-strike distance below is therefore a floor — a closer strike could have occurred during the minutes that were not monitored. Re-check in a few minutes or consult official weather services before making safety decisions.
 
 *Why: lightning is monitored via a live feed that only begins buffering strikes once an area is first queried, so a location’s first lookup starts near zero coverage and builds over the following minutes. Saved locations are pre-warmed at startup. Historical strikes cannot be backfilled.*
 
 ### Safety Recommendations
 
 - Live monitoring of this area covers only 1.1 of the requested 60 minutes — treat this result as inconclusive and re-check shortly.
+- Active thunderstorm detected in the region. Conditions may change rapidly.
 - Continue to monitor weather conditions.
 - Lightning can strike from distant storms, so stay alert to changing conditions.
+- Thunderstorm is active - expect continued lightning activity.
 
 ## 📊 Lightning Statistics
 
-**Total Strikes:** 0
+**Total Strikes:** 1
 **Monitoring Coverage:** 1.1 of 60 minutes ⚠️
+**Strike type:** not published by the feed (cloud-to-ground and in-cloud strikes are counted together above)
+**Nearest Strike:** 143.6 km away
+**Average Distance:** 143.6 km
+**Strike Rate:** 0.02 strikes/minute
+**Density:** 0.0000 strikes/km²
+**Active Thunderstorm:** Yes
 
-No lightning strikes detected in the search area during the time window.
+## 🌩️ Recent Strikes
+
+### Strike 1
+- **Distance:** 143.6 km
+- **Time:** 2026-12-18T03:53:29.556Z (0.2 minutes ago)
+- **Location:** -33.7638, 149.6601
 
 ---
 
 ⚠️ **DISCLAIMER:** Lightning data from Blitzortung.org community network. Data may have 5-15 minute delay. For life-safety decisions, consult official weather services and local emergency management. When thunder roars, go indoors!
 
 ---
-*Generated: 2026-12-12T20:47:51.465Z*
+*Generated: 2026-12-18T03:53:42.414Z*
 *Data source: Blitzortung.org*
 ````
 
@@ -220,5 +233,5 @@ No lightning strikes detected in the search area during the time window.
 **Features shown:** `get_marine_conditions` with `forecast_days` (waves, swell, period, currents, safety assessment, a measured reading from the nearest Australian wave buoy, modelled tide windows and sea surface temperature) · `get_lightning_activity` real-time strike detection with `radius`/`timeWindow` and a 4-level safety assessment · metric units for an Australian location.
 
 <!-- capture-stamp -->
-*Captured 2026-12-12 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->

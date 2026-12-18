@@ -31,20 +31,21 @@ get_current_conditions({
 **The server returned** (verbatim — this is exactly what the MCP client receives):
 
 ````markdown
-**Location:** Paris, Ile-de-France, Metropolitan France, France (48.8589, 2.3200)
+**Location:** Paris, Ile-de-France, Metropolitan France, France (48.8535, 2.3484)
 
-# Current Conditions — Villacoublay, ID, FR (LFPV)
+# Current Conditions — Paris/Le Bourge Arpt, ID, FR (LFPB)
 
-**Station:** Villacoublay, ID, FR (LFPV) — 13 km SW of the requested point, elev 171m
-**Observed:** Sep 2, 2026, 23:00 GMT+2 (4 minutes ago)
+**Station:** Paris/Le Bourge Arpt, ID, FR (LFPB) — 14 km NNE of the requested point, elev 50m
+**Observed:** Dec 18, 2026, 04:30 GMT+1 (24 minutes ago)
 
-**Temperature:** 20°C (dew point 11°C, humidity 56%)
-**Wind:** SW (230°) at 9 km/h
+**Temperature:** 10°C (dew point 8°C, humidity 87%)
+**Wind:** S (180°) at 17 km/h
 **Visibility:** +9.7 km
-**Pressure:** 1022 hPa
-**Flight category:** VFR
+**Sky:** Scattered clouds at 396m, Overcast at 914m
+**Pressure:** 1001 hPa
+**Flight category:** MVFR
 
-`METAR LFPV 022100Z AUTO 23005KT CAVOK 20/11 Q1022 NOSIG`
+`METAR LFPB 180330Z AUTO 18009KT 9999 SCT013 OVC030 10/08 Q1001`
 
 ---
 *Data source: NOAA Aviation Weather Center (aviationweather.gov) — METAR station observation*
@@ -83,11 +84,12 @@ get_air_quality({
 **Timezone:** Europe/Paris
 **Elevation:** 36m
 
-**Observation Time:** 9/2/2026, 11:00:00 PM
+**Observation Time:** 12/18/2026, 4:00:00 AM
 
-## 🟢 European Air Quality Index: 21
+## 🟢 European Air Quality Index: 24
 
 **Category:** Fair (Green)
+**Main pollutant:** PM2.5
 **Description:** Air quality is fair
 
 **Health Implications:**
@@ -101,27 +103,27 @@ Enjoy your usual outdoor activities.
 
 ## Pollutant Concentrations
 
-**PM2.5 (Fine Particulate Matter):** 7.1 μg/m³
-**PM10 (Coarse Particulate Matter):** 11 μg/m³
-**Ozone (O₃):** 53 μg/m³
-**Nitrogen Dioxide (NO₂):** 20 μg/m³
-**Sulfur Dioxide (SO₂):** 1.2 μg/m³
-**Carbon Monoxide (CO):** 194 μg/m³
-**Ammonia (NH₃):** 2.9 μg/m³
-**Aerosol Optical Depth:** 0.100 (atmospheric haze indicator)
+**PM2.5 (Fine Particulate Matter):** 7.2 μg/m³
+**PM10 (Coarse Particulate Matter):** 9.5 μg/m³
+**Ozone (O₃):** 41 μg/m³
+**Nitrogen Dioxide (NO₂):** 9.2 μg/m³
+**Sulfur Dioxide (SO₂):** 1.0 μg/m³
+**Carbon Monoxide (CO):** 159 μg/m³
+**Ammonia (NH₃):** 0.20 μg/m³
+**Aerosol Optical Depth:** 0.120 (atmospheric haze indicator)
 
 ## 🌾 Pollen
 
 **Alder:** 0 grains/m³
 **Birch:** 0 grains/m³
-**Grass:** 1.2 grains/m³
-**Mugwort:** 2.3 grains/m³
+**Grass:** 0 grains/m³
+**Mugwort:** 0 grains/m³
 **Olive:** 0 grains/m³
 **Ragweed:** 0 grains/m³
 
 *Pollen from the CAMS European forecast — available for European locations only.*
 
-*US AQI: 49 (Good)*
+*US AQI: 42 (Good)*
 ````
 
 </details>
@@ -132,5 +134,5 @@ Enjoy your usual outdoor activities.
 **Features shown:** `source: "metar"` — real airport instrument observations anywhere on earth (station, distance, bearing, observation age always disclosed) · European pollen levels on `get_air_quality` (automatic for European locations) · European EAQI air-quality scale · per-call `units: "metric"`.
 
 <!-- capture-stamp -->
-*Captured 2026-09-02 — raw output is live data and will differ when regenerated (`npm run examples`).*
+*Captured 2026-12-18 — raw output is live data and will differ when regenerated (`npm run examples`).*
 <!-- /capture-stamp -->
