@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`get_air_quality` gave the air quality index and its category, but not what was driving it. The answer already held each pollutant's share of the index, but did not show it. It now names the pollutant that sets the index, and leaves the line out rather than guess when any part is missing.
+
 ### Added
 
 - **`get_air_quality` names the pollutant that sets the index.** A `**Main pollutant:**` line under the category names it, for example PM2.5 or ozone, on the scale the answer shows, and names every one when two tie. The line is left out when any part of the index is missing, so it never guesses: a city whose dust reading is missing gets no line rather than the wrong pollutant. It also appears in `get_weather_summary`. No new request.
