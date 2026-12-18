@@ -294,8 +294,13 @@ describe('Toronto (rev 1, codex-R1): the no-country NOAA fallback and the paired
     const text = textOf(result);
 
     expect('isError' in result).toBe(false);
-    expect(text).toBe(notCoveredText(TORONTO.latitude, TORONTO.longitude));
-    expect(text).toContain('No other official alert source was checked for this answer.');
+    expect(text).toBe(
+      notCoveredText(TORONTO.latitude, TORONTO.longitude).replace(
+        'No other official alert source was checked for this answer.\n\n⚠️ **This is not an all-clear.** This answer cannot tell you whether alerts are in effect at this point.',
+        'This is not an all-clear.'
+      )
+    );
+    expect(text).toContain('The National Weather Service answered that this point is outside its alert area. This is not an all-clear.');
     expectNoAllClearOrOutageWords(text);
     expect(geoMet.getAlerts).not.toHaveBeenCalled();
     expect(google.getPublicAlerts).not.toHaveBeenCalled();

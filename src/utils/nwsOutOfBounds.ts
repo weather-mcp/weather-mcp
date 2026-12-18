@@ -41,3 +41,15 @@ export function nwsOutOfBoundsAlertsText(): string {
     '⚠️ **This is not an all-clear.** This answer cannot tell you whether alerts are in effect at this point.'
   );
 }
+
+/**
+ * The refusal body when another source was asked about the point as well (the Environment Canada
+ * marine read on an unknown-country point): it keeps NWS's answer and drops the claim that no
+ * other source was checked. The handler renders the other source's own section below it.
+ */
+export function nwsOutOfBoundsMarineCheckedText(): string {
+  return (
+    'The National Weather Service answered that this point is outside its alert area. ' +
+    'This is not an all-clear.'
+  );
+}
