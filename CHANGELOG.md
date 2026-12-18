@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_lightning_activity` no longer reports values the lightning feed never sends.** The answer printed `Cloud-to-Ground: 0` and `Amplitude: 0.0 kA` for every strike, but the Blitzortung feed sends no polarity or peak current, so those zeros were not measurements. The statistics now say "Strike type: not published by the feed" in place of the two counts, and a strike lists polarity and peak current only when the feed sent them. If some strikes do carry a peak current, the counts cover those strikes and say so, and the cloud-to-ground split (above 20 kA) is labelled as this server's estimate. The safety level, which uses distance and time only, is unchanged. `get_weather_summary` shows the same lightning section.
+
 ## [1.89.0] - 2026-12-17
 
 For a point on Canadian waters, `get_alerts` read only Environment Canada's public weather alerts, which do not include marine warnings, so it could print a clean ✅ while a gale warning was in effect on that water. This release reads Environment Canada's marine warnings too and shows them in a section of their own, and the ✅ now says which feed it speaks for.
