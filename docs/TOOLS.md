@@ -1149,6 +1149,8 @@ Provides current air quality conditions using the Open-Meteo Air Quality API wit
 
 A point outside the overlap makes no lookup for the scale. In `get_weather_summary`, the air-quality section uses only the country that its location already carries (a saved or geocoded place). A point given there by coordinates makes no lookup and keeps the box's scale, so Toronto by coordinates reads the US AQI in the summary.
 
+**Main pollutant.** Under the primary index's category, a `**Main pollutant:**` line names the pollutant whose own sub-index sets the index (for example `**Main pollutant:** PM2.5`), on the scale the block shows. When two or more pollutants tie, all are named, in the order PM2.5, PM10, nitrogen dioxide, ozone, sulphur dioxide and (US scale only) carbon monoxide. The line is left out when any of that scale's sub-indices is missing, because the missing one could be the pollutant that sets the index, and when none of them equals the displayed index. Its absence says nothing about the air. The secondary line for the other scale has no main pollutant. The line also appears in the `get_weather_summary` air-quality section.
+
 **Pollen — three states.** Pollen rides the CAMS *European* model on the same Open-Meteo endpoint, so it has exactly three behaviors:
 
 1. **European locations (keyless):** current levels for six species (alder, birch, grass, mugwort, olive, ragweed) in grains/m³, shown automatically. No key needed, and this path never contacts Google.
