@@ -96,7 +96,7 @@ function makeNoaaFake(): NOAAService {
   } as unknown as NOAAService;
 }
 
-const geoMetFake = { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService;
+const geoMetFake = { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService;
 const meteoAlarmFake = { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService;
 const nationalFake = {
   getWarnings: vi.fn(async () => ({ warnings: [], unavailableCount: 0, polygonUnavailableCount: 0, indexTrimmed: false }))

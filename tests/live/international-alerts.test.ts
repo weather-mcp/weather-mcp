@@ -73,7 +73,17 @@ function fakeNominatim(countryCode: string): NominatimService {
 
 /** Stub a fresh service instance's private axios `client.get` to resolve with a canned 200 body. */
 function stubSuccess(service: MeteoAlarmService | GeoMetService, data: unknown, status = 200): void {
-  vi.spyOn((service as unknown as AlertFeedPrivate).client, 'get').mockResolvedValue({ data, status });
+  const client = (service as unknown as AlertFeedPrivate).client;
+  if (!(service instanceof GeoMetService)) {
+    vi.spyOn(client, 'get').mockResolvedValue({ data, status });
+    return;
+  }
+  // The marine read is a second GET on the GeoMet client: it gets an empty collection, never the alert body.
+  vi.spyOn(client, 'get').mockImplementation(async (path: string) =>
+    path === '/collections/marineweather-realtime/items'
+      ? { data: { type: 'FeatureCollection', features: [] }, status: 200 }
+      : { data, status }
+  );
 }
 
 // ---------------------------------------------------------------------------

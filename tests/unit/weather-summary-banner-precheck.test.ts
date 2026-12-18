@@ -323,7 +323,7 @@ interface SummaryOptions {
   saved?: Record<string, unknown>;
   /** Omit the Nominatim service altogether. */
   noNominatim?: boolean;
-  geoMet?: { getAlerts: ReturnType<typeof vi.fn> };
+  geoMet?: { getAlerts: ReturnType<typeof vi.fn>; getMarineZones: ReturnType<typeof vi.fn> };
 }
 
 // `flag` has no default (G95).
@@ -455,7 +455,7 @@ describe('get_weather_summary: other countries inside the banner boxes', () => {
 
   it('Toronto, lookup answers ca: no NOAA call, the section is GeoMet', async () => {
     const fakes = makeFakes(async () => 'ca', reject400);
-    const geoMet = { getAlerts: vi.fn(async () => []) };
+    const geoMet = { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) };
     const text = textOf(await callSummaryWith(
       { ...TORONTO, include: ['alerts'] },
       fakes,

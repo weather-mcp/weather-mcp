@@ -187,7 +187,7 @@ function makeFakes(googleKey: boolean): Fakes {
       getStations: vi.fn(async () => ({ features: [] })),
       getAlerts: vi.fn(async () => ({ updated: '2026-12-04T11:00:00Z', features: [] }))
     } as unknown as NOAAService,
-    geomet: { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+    geomet: { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
     meteoalarm: { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
     national: emptyNational(),
     jma: {

@@ -19,8 +19,13 @@ vi.mock('axios', () => ({
     create: vi.fn(() => {
       let errorInterceptor: ((error: unknown) => Promise<never>) | undefined;
       return {
+        // The marine read answers an empty collection before the path-keyed counter, so every
+        // `mockGet` count below stays the alert read's own.
         get: (...args: unknown[]) =>
-          mockGet(...args).catch((error: unknown) => {
+          (args[0] === '/collections/marineweather-realtime/items'
+            ? Promise.resolve({ data: { type: 'FeatureCollection', features: [] }, status: 200 })
+            : mockGet(...args)
+          ).catch((error: unknown) => {
             if (errorInterceptor) {
               return errorInterceptor(error);
             }
@@ -88,7 +93,10 @@ function incompleteList(features: GeoMetAlertFeature[], incomplete: GeoMetIncomp
 }
 
 function geoMetFake(list: GeoMetAlertFeature[] | GeoMetAlertList): GeoMetService {
-  return { getAlerts: vi.fn(async () => list) } as unknown as GeoMetService;
+  return {
+    getAlerts: vi.fn(async () => list),
+    getMarineZones: vi.fn(async () => [])
+  } as unknown as GeoMetService;
 }
 
 function noaaFake(): NOAAService {

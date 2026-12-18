@@ -119,7 +119,7 @@ function makeGoogle(): GoogleWeatherService & {
 }
 
 function makeGeoMet(): GeoMetService & { getAlerts: ReturnType<typeof vi.fn> } {
-  return { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService & {
+  return { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService & {
     getAlerts: ReturnType<typeof vi.fn>;
   };
 }

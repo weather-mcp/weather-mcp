@@ -146,7 +146,7 @@ async function callAlerts(
     store,
     { search: vi.fn(async () => []) } as unknown as GeocodingService,
     { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
-    { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+    { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
     nominatim,
     fakes.google,
     fakes.national

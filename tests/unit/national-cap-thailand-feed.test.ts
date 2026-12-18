@@ -243,7 +243,7 @@ function stubs(): Stubs {
     store: { get: vi.fn(() => undefined) } as unknown as LocationStore,
     geocoding: { search: vi.fn(async () => []) } as unknown as GeocodingService,
     meteoAlarm: { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
-    geoMet: { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+    geoMet: { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
     nominatim: { reverseCountry: vi.fn(async () => 'th') } as unknown as NominatimService,
     // A Google fake built WITH a key: Thailand must still never reach it.
     google: { isKeyAvailable: vi.fn(() => true), getPublicAlerts } as unknown as GoogleWeatherService,

@@ -231,7 +231,7 @@ describe('national CAP index parse errors name the publisher', () => {
         { get: vi.fn(() => undefined) } as unknown as LocationStore,
         { search: vi.fn(async () => []) } as unknown as GeocodingService,
         { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
-        { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+        { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
         { reverseCountry: vi.fn(async () => 'ph') } as unknown as NominatimService,
         { isKeyAvailable: vi.fn(() => true), getPublicAlerts: vi.fn() } as unknown as GoogleWeatherService,
         service

@@ -224,7 +224,7 @@ function stubs(): {
     store: { get: vi.fn(() => undefined) } as unknown as LocationStore,
     geocoding: { search: vi.fn(async () => []) } as unknown as GeocodingService,
     meteoAlarm: { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
-    geoMet: { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+    geoMet: { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
     nominatim: { reverseCountry: vi.fn(async () => 'ar') } as unknown as NominatimService,
     google: { isKeyAvailable: vi.fn(() => false) } as unknown as GoogleWeatherService
   };
