@@ -52,7 +52,11 @@ import type {
   MeteoAlarmFeedResponse,
   MeteoAlarmWarning
 } from '../../src/types/meteoalarm.js';
-import type { GeoMetAlertFeature, GeoMetFeatureCollection } from '../../src/types/geomet.js';
+import type {
+  GeoMetAlertFeature,
+  GeoMetFeatureCollection,
+  GeoMetMarineFeature
+} from '../../src/types/geomet.js';
 import { isGeoMetTransportFailure, isMeteoAlarmTransportFailure } from '../helpers/liveAlertTransport.js';
 import { skipUnverified } from '../helpers/liveSkip.js';
 
@@ -382,6 +386,62 @@ describe('International alerts — live smoke test (tolerant of network flake)',
     for (const alert of alerts) {
       expect(alert.type).toBe('Feature');
       expect(typeof alert.properties).toBe('object');
+    }
+  });
+
+  it('fetches real Environment Canada marine zones for a point in the Strait of Georgia', async (ctx) => {
+    const geoMetService = new GeoMetService();
+
+    let zones: GeoMetMarineFeature[] | undefined;
+    try {
+      zones = await geoMetService.getMarineZones(49.2, -123.7);
+    } catch (error) {
+      // Skip only on GeoMet's own fixed transport messages (G9); rethrow
+      // everything else, a refused collection shape and an incomplete page included.
+      if (isGeoMetTransportFailure(error)) {
+        skipUnverified(
+          ctx,
+          `GeoMet marine collection: transport failure (${error instanceof Error ? error.message : String(error)})`
+        );
+      }
+      throw error;
+    }
+    if (zones === undefined) {
+      throw new Error('GeoMet getMarineZones resolved to undefined');
+    }
+
+    // The Strait of Georgia zone always exists, so an empty list is a finding, not a quiet sea.
+    expect(zones.length).toBeGreaterThan(0);
+    console.log('\n=== Live GeoMet marine smoke test: Strait of Georgia (49.20, -123.70) ===');
+    let eventCount = 0;
+    for (const zone of zones) {
+      const properties = zone.properties as {
+        lastUpdated?: unknown;
+        area?: { value?: { en?: unknown } };
+        warnings?: { locations?: unknown };
+      };
+      // The zone name the section prints (I7): properties.area.value.en.
+      expect(typeof properties.area?.value?.en).toBe('string');
+      expect(['Polygon', 'MultiPolygon']).toContain(zone.geometry?.type);
+      expect(typeof properties.lastUpdated).toBe('string');
+      const locations = properties.warnings?.locations;
+      expect(Array.isArray(locations)).toBe(true);
+      for (const location of locations as Array<{ name?: { en?: unknown }; events?: unknown }>) {
+        expect(Array.isArray(location.events)).toBe(true);
+        for (const event of location.events as Array<{ name?: { en?: unknown }; status?: { en?: unknown } }>) {
+          eventCount += 1;
+          expect(typeof event.name?.en).toBe('string');
+          expect(typeof event.status?.en).toBe('string');
+        }
+      }
+      console.log(
+        `${String(properties.area?.value?.en)}: ${(locations as unknown[]).length} part(s), updated ${String(properties.lastUpdated)}`
+      );
+    }
+    if (eventCount === 0) {
+      console.log('Empty upstream: no warning events listed, so the per-event field checks did not run.');
+    } else {
+      console.log(`${eventCount} event(s) checked`);
     }
   });
 });
