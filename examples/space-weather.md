@@ -34,9 +34,9 @@ get_space_weather({
 ## Geomagnetic Activity Now
 
 **Planetary Kp:** 2.67 (estimated, 3-hour period from 2026-12-18 03:00Z)
-**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-18 03:53Z)
-**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-18 03:53Z)
-**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-18 03:53Z)
+**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-18 04:45Z)
+**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-18 04:45Z)
+**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-18 04:45Z)
 
 ## SWPC Watches and Warnings
 
@@ -53,8 +53,8 @@ get_space_weather({
 
 ## Aurora at Fairbanks, Fairbanks North Star Borough, Alaska, United States
 
-**2%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-18 05:04Z (nearest 1° grid cell, 65°N, 148°W).
-Dark here now: the Sun is 22° below the horizon.
+**3%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-18 05:59Z (nearest 1° grid cell, 65°N, 148°W).
+Dark here now: the Sun is 27° below the horizon.
 *This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*
 
 *Source: NOAA Space Weather Prediction Center (SWPC)*
@@ -84,9 +84,9 @@ get_space_weather({
 ## Geomagnetic Activity Now
 
 **Planetary Kp:** 2.67 (estimated, 3-hour period from 2026-12-18 03:00Z)
-**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-18 03:53Z)
-**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-18 03:53Z)
-**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-18 03:53Z)
+**NOAA geomagnetic storm scale:** below G1 (none) (as of 2026-12-18 04:45Z)
+**NOAA radio blackout scale:** below R1 (none) (as of 2026-12-18 04:45Z)
+**NOAA solar radiation storm scale:** below S1 (none) (as of 2026-12-18 04:45Z)
 
 ## SWPC Watches and Warnings
 
@@ -103,8 +103,8 @@ get_space_weather({
 
 ## Aurora at -42.88, 147.33
 
-**0%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-18 05:04Z (nearest 1° grid cell, 43°S, 147°E).
-Not dark here now: the Sun is 60° above the horizon (dark means more than 12° below).
+**0%** probability of aurora overhead per NOAA's OVATION model, valid for 2026-12-18 05:59Z (nearest 1° grid cell, 43°S, 147°E).
+Not dark here now: the Sun is 52° above the horizon (dark means more than 12° below).
 *This chance does not include cloud cover; get_current_conditions gives the cloud cover here.*
 
 *Source: NOAA Space Weather Prediction Center (SWPC)*

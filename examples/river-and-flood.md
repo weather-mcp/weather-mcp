@@ -164,8 +164,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
-**River Stage:** 6.87 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 9:45 PM
+**River Stage:** 6.86 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -193,7 +193,7 @@ get_river_conditions({
 
 ### Current Conditions
 **Observed:** Dec 17, 2026, 9:15 PM
-**River Stage:** -1.78 ft  ↘ falling (-0.1 ft / 6h)
+**River Stage:** -1.78 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -242,8 +242,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:00 PM
-**River Stage:** 6.30 ft  ↘ falling (-0.3 ft / 6h)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 6.25 ft  ↘ falling (-0.3 ft / 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -296,8 +296,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
-**River Stage:** 1.86 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 9:45 PM
+**River Stage:** 1.87 ft  → steady (last 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -317,7 +317,7 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
+**Observed:** Dec 17, 2026, 9:45 PM
 **River Stage:** 3.69 ft  → steady (last 6h)
 **Flow Rate:** 0.46 kcfs (464 cfs)
 **Flood Category:** ✅ NO FLOODING
@@ -396,7 +396,7 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
+**Observed:** Dec 17, 2026, 9:45 PM
 **River Stage:** 6.78 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
@@ -434,7 +434,7 @@ get_river_conditions({
 
 ### Current Conditions
 **Observed:** Dec 17, 2026, 9:00 PM
-**River Stage:** 9.85 ft  ↘ falling (-0.1 ft / 6h)
+**River Stage:** 9.85 ft  → steady (last 6h)
 **Flow Rate:** 0.03 kcfs (31 cfs)
 **Flood Category:** ✅ NO FLOODING
 
@@ -484,8 +484,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:15 PM
-**River Stage:** 3.81 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 10:15 PM
+**River Stage:** 3.80 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -534,8 +534,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
-**River Stage:** 11.00 ft  → steady (last 6h)
+**Observed:** Dec 17, 2026, 9:45 PM
+**River Stage:** 11.01 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -561,7 +561,7 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:45 PM
+**Observed:** Dec 17, 2026, 9:45 PM
 **River Stage:** 3.58 ft  → steady (last 6h)
 **Flood Category:** ✅ NO FLOODING
 
@@ -590,7 +590,7 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
+**Observed:** Dec 17, 2026, 10:00 PM
 **River Stage:** 0.84 ft  → steady (last 6h)
 **Flow Rate:** 0.08 kcfs (84 cfs)
 **Flood Category:** ✅ NO FLOODING
@@ -616,9 +616,9 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:15 PM
-**River Stage:** 1.27 ft  → steady (last 6h)
-**Flow Rate:** 0.16 kcfs (156 cfs)
+**Observed:** Dec 17, 2026, 10:15 PM
+**River Stage:** 1.26 ft  → steady (last 6h)
+**Flow Rate:** 0.15 kcfs (155 cfs)
 **Flood Category:** ✅ NO FLOODING
 
 ### Flood Stages
@@ -718,7 +718,7 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
+**Observed:** Dec 17, 2026, 10:00 PM
 **River Stage:** 205.49 ft  ↗ rising (+0.1 ft / 6h)
 **Flood Category:** ✅ NO FLOODING
 
@@ -753,8 +753,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 9:00 PM
-**River Stage:** 11.91 ft  ↘ falling (-1.4 ft / 6h)
+**Observed:** Dec 17, 2026, 10:00 PM
+**River Stage:** 11.69 ft  ↘ falling (-1.4 ft / 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -848,8 +848,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:00 PM
-**River Stage:** 8.04 ft  ↘ falling (-0.8 ft / 6h)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 7.90 ft  ↘ falling (-0.8 ft / 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -866,8 +866,8 @@ get_river_conditions({
 **Status:** ✅ Active
 
 ### Current Conditions
-**Observed:** Dec 17, 2026, 8:00 PM
-**River Stage:** 9.54 ft  ↘ falling (-0.7 ft / 6h)
+**Observed:** Dec 17, 2026, 9:00 PM
+**River Stage:** 9.45 ft  ↘ falling (-0.7 ft / 6h)
 **Flood Category:** ⚪ no category published
 
 ### Flood Stages
@@ -922,20 +922,20 @@ Nearest modeled river channel: ~6 km E of requested point
 
 ## Current Discharge
 
-**Discharge:** 54,449 m³/s (1,922,860 ft³/s)  → steady (last 6d)
-**vs. recent history:** near the recent average — 31-day mean 54,807 m³/s (1,935,491 ft³/s)
+**Discharge:** 55,080 m³/s (1,945,127 ft³/s)  → steady (last 6d)
+**vs. recent history:** near the recent average — 31-day mean 54,737 m³/s (1,933,015 ft³/s)
 
 ## Ensemble Forecast
 
 Daily median with the p25–p75 ensemble band, in ft³/s, starting today. Members stay tightly clustered for the first few days and diverge from about day 4, so a near-zero band early on reflects that clustering, not certainty.
 
-- **Dec 17:** 1,922,860 · p25–p75 1,922,860–1,922,860
 - **Dec 18:** 1,945,127 · p25–p75 1,945,127–1,945,127
 - **Dec 19:** 1,972,187 · p25–p75 1,967,649–1,972,187
 - **Dec 20:** 1,999,621 · p25–p75 1,999,621–2,004,232
 - **Dec 21:** 2,036,799 · p25–p75 2,036,799–2,041,494
 - **Dec 22:** 2,079,449 · p25–p75 2,079,449–2,084,242
 - **Dec 23:** 2,127,887 · p25–p75 2,122,991–2,127,887
+- **Dec 24:** 2,172,443 · p25–p75 2,172,443–2,177,451
 
 *Note: 3 more forecast days available — use detail="full" for the full range and the min/max envelope*
 
@@ -987,36 +987,36 @@ get_river_conditions({
 
 ### River Ouse — Viking Recorder
 - **Distance:** 0.4 km (0.2 mi)
-- **Level:** 3.29 ft above the gauge datum
-- **Observed:** 54 minutes ago
+- **Level:** 3.20 ft above the gauge datum
+- **Observed:** 31 minutes ago
 - **Typical range:** 0.15 ft to 6.23 ft
 - **Against typical range:** within the published typical range
 
 ### River Foss — York Castle Mills Sluices
 - **Distance:** 0.6 km (0.4 mi)
 - **Level:** 24.89 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 39 minutes ago
+- **Observed:** 31 minutes ago
 - **Typical range:** 24.63 ft to 25.58 ft
 - **Against typical range:** within the published typical range
 
 ### Tang Hall Beck — York James Street Trashscreen
 - **Distance:** 0.7 km (0.5 mi)
-- **Level:** 19.71 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 54 minutes ago
+- **Level:** 19.68 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 46 minutes ago
 - **Typical range:** 17.95 ft to 25.21 ft
 - **Against typical range:** within the published typical range
 
 ### Browney Dyke — York Foss Barrier
 - **Distance:** 0.8 km (0.5 mi)
-- **Level:** 19.46 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 39 minutes ago
+- **Level:** 19.40 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 31 minutes ago
 - **Typical range:** 16.65 ft to 22.81 ft
 - **Against typical range:** within the published typical range
 
 ### River Ouse — York Foss Barrier
 - **Distance:** 0.9 km (0.5 mi)
-- **Level:** 19.46 ft above Ordnance Datum (a water-surface elevation, not river depth)
-- **Observed:** 39 minutes ago
+- **Level:** 19.41 ft above Ordnance Datum (a water-surface elevation, not river depth)
+- **Observed:** 31 minutes ago
 - **Typical range:** 16.57 ft to 25.92 ft
 - **Against typical range:** within the published typical range
 
@@ -1072,21 +1072,21 @@ get_river_conditions({
 
 ### DON RIVER AT TODMORDEN (02HC024) — ON
 - **Distance:** 4.3 km (2.6 mi)
-- **Level:** 40.07 ft above the station datum
-- **Discharge:** 3.6 m³/s (127 ft³/s)
-- **Observed:** 34 minutes ago
+- **Level:** 40.06 ft above the station datum
+- **Discharge:** 3.6 m³/s (126 ft³/s)
+- **Observed:** 36 minutes ago
 
 ### DON RIVER WEST BRANCH AT YORK MILLS (02HC005) — ON
 - **Distance:** 10.2 km (6.3 mi)
-- **Level:** 2.23 ft above the station datum
-- **Discharge:** 1.0 m³/s (36.4 ft³/s)
-- **Observed:** 44 minutes ago
+- **Level:** 2.22 ft above the station datum
+- **Discharge:** 1.0 m³/s (35.7 ft³/s)
+- **Observed:** 36 minutes ago
 
 ### BLACK CREEK NEAR WESTON (02HC027) — ON
 - **Distance:** 10.4 km (6.4 mi)
 - **Level:** 1.46 ft above the station datum
-- **Discharge:** 0.55 m³/s (19.3 ft³/s)
-- **Observed:** 34 minutes ago
+- **Discharge:** 0.54 m³/s (19.1 ft³/s)
+- **Observed:** 41 minutes ago
 
 ### MIMICO CREEK AT ISLINGTON (02HC033) — ON
 - **Distance:** 11.2 km (7.0 mi)
@@ -1096,9 +1096,9 @@ get_river_conditions({
 
 ### HUMBER RIVER AT WESTON (02HC003) — ON
 - **Distance:** 12.5 km (7.8 mi)
-- **Level:** 7.84 ft above the station datum
-- **Discharge:** 8.6 m³/s (302 ft³/s)
-- **Observed:** 34 minutes ago
+- **Level:** 7.83 ft above the station datum
+- **Discharge:** 8.5 m³/s (300 ft³/s)
+- **Observed:** 36 minutes ago
 
 *ECCC publishes readings, not flood thresholds: these levels are not banded. Each level is a height above that station's own reference datum (at some stations an elevation above sea level), not a water depth. Check your provincial river forecast centre for flood status.*
 *Note: 6 additional stations found within radius (showing nearest 5 only — use detail="full" for more)*

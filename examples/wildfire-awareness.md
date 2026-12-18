@@ -127,7 +127,7 @@ get_air_quality({
 **Timezone:** America/Denver
 **Elevation:** 1599m
 
-**Observation Time:** 12/17/2026, 8:00:00 PM
+**Observation Time:** 12/17/2026, 9:00:00 PM
 
 ## 🟡 US Air Quality Index: 67
 
@@ -148,13 +148,13 @@ Air quality is acceptable; however, unusually sensitive people may experience mi
 
 ## Pollutant Concentrations
 
-**PM2.5 (Fine Particulate Matter):** 26 μg/m³
+**PM2.5 (Fine Particulate Matter):** 27 μg/m³
 **PM10 (Coarse Particulate Matter):** 28 μg/m³
-**Ozone (O₃):** 16 μg/m³
-**Nitrogen Dioxide (NO₂):** 61 μg/m³
-**Sulfur Dioxide (SO₂):** 2.2 μg/m³
-**Carbon Monoxide (CO):** 202 μg/m³
-**Aerosol Optical Depth:** 0.080 (atmospheric haze indicator)
+**Ozone (O₃):** 17 μg/m³
+**Nitrogen Dioxide (NO₂):** 60 μg/m³
+**Sulfur Dioxide (SO₂):** 2.4 μg/m³
+**Carbon Monoxide (CO):** 205 μg/m³
+**Aerosol Optical Depth:** 0.070 (atmospheric haze indicator)
 
 *European AQI: 60 (Moderate)*
 ````
@@ -194,13 +194,13 @@ get_current_conditions({
 # Current Weather Conditions
 
 **Station:** https://api.weather.gov/stations/KBJC
-**Time:** Dec 17, 2026, 7:45 PM MST (1.2 hours ago)
+**Time:** Dec 17, 2026, 7:45 PM MST (2 hours ago)
+
+⚠️ **This observation is 2 hours old** — the station may have stopped reporting. Conditions may have changed substantially.
 
 **Conditions:** Clear
 **Temperature:** 36°F
 **Feels Like (Wind Chill):** 30°F
-**Dewpoint:** 0°F
-**Humidity:** 21%
 **Wind:** 7 mph from 310°
 **Pressure:** 30.16 inHg
 **Visibility:** 10.0 miles (clear)
@@ -212,8 +212,8 @@ get_current_conditions({
 Winter season with minimal fire risk due to cold temperatures, snow cover, or high humidity. Fire danger indices are calculated during dry, warm periods with elevated fire potential.
 
 **Atmospheric Monitoring:**
-**Mixing Height:** 594 ft (very poor dispersion)
-**Transport Wind:** 13 mph (moderate smoke transport)
+**Mixing Height:** 627 ft (very poor dispersion)
+**Transport Wind:** 12 mph (moderate smoke transport)
 
 *Fire danger indices (Haines Index, Grassland Fire Danger, Red Flag Threat) are calculated during elevated fire risk periods, typically during dry seasons or when Red Flag conditions are possible.*
 
@@ -284,7 +284,7 @@ get_wildfire_info({
 **Distance:** 19.0 km (11.81 mi) WNW
 **Center:** 38.0667, 23.5376
 **Peak intensity:** 3.5 MW (fire radiative power)
-**Newest detection:** 16.4 hours ago
+**Newest detection:** 17.2 hours ago
 **Confidence:** 2 nominal
 **Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
 
@@ -296,7 +296,7 @@ get_wildfire_info({
 **Distance:** 131.5 km (81.71 mi) NW
 **Center:** 38.8333, 22.6780
 **Peak intensity:** 4.5 MW (fire radiative power)
-**Newest detection:** 15.6 hours ago
+**Newest detection:** 16.5 hours ago
 **Confidence:** 1 nominal
 **Satellite:** NOAA-21 (VIIRS)
 
@@ -308,7 +308,7 @@ get_wildfire_info({
 **Distance:** 159.3 km (98.98 mi) WSW
 **Center:** 37.4165, 22.0654
 **Peak intensity:** 1.0 MW (fire radiative power)
-**Newest detection:** 4 hours ago
+**Newest detection:** 4.8 hours ago
 **Confidence:** 1 nominal
 **Satellite:** NOAA-20 (VIIRS)
 
@@ -320,7 +320,7 @@ get_wildfire_info({
 **Distance:** 165.0 km (102.53 mi) NNW
 **Center:** 39.2370, 22.7099
 **Peak intensity:** 2.3 MW (fire radiative power)
-**Newest detection:** 16.3 hours ago
+**Newest detection:** 17.2 hours ago
 **Confidence:** 2 nominal
 **Satellite:** NOAA-20 (VIIRS)
 
@@ -332,7 +332,7 @@ get_wildfire_info({
 **Distance:** 165.9 km (103.09 mi) WNW
 **Center:** 38.3898, 21.9004
 **Peak intensity:** 6.1 MW (fire radiative power)
-**Newest detection:** 15.6 hours ago
+**Newest detection:** 16.5 hours ago
 **Confidence:** 3 nominal
 **Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
 
@@ -398,25 +398,25 @@ get_current_conditions({
 ````markdown
 # Current Weather Conditions
 
-**Time:** Dec 18, 2026, 5:45 AM GMT+2
+**Time:** Dec 18, 2026, 6:45 AM GMT+2
 
 **Conditions:** Clear sky
 **Temperature:** 39°F
-**Feels Like:** 33°F
+**Feels Like:** 34°F
 **Today's Range:** High 57°F / Low 38°F
-**Dewpoint:** 29°F
-**Humidity:** 67%
-**Wind:** 3 mph from 51°, gusting to 7 mph
-**Pressure:** 30.28 inHg
-**Cloud Cover:** 2%
+**Dewpoint:** 32°F
+**Humidity:** 75%
+**Wind:** 3 mph from 45°, gusting to 7 mph
+**Pressure:** 30.27 inHg
+**Cloud Cover:** 0%
 
 ## Fire Weather
 
-**🟢 Fosberg Fire Weather Index:** 4 (Low)
+**🟢 Fosberg Fire Weather Index:** 3 (Low)
 Computed from current temperature, humidity, and sustained wind. Higher values mean faster potential fire spread in fine fuels.
 
 **Dryness context:**
-- **Vapour-pressure deficit:** 0.3 kPa (low drying power)
+- **Vapour-pressure deficit:** 0.2 kPa (low drying power)
 - **Topsoil moisture (top 1 cm):** 0.37 m³/m³ (wet)
 
 *Derived by this server from Open-Meteo model data — not an official fire-danger rating. Heed warnings from your national fire authority.*

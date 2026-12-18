@@ -80,6 +80,7 @@ get_forecast({
 **Daylight Duration:** 9h 44m
 **Precipitation Chance:** 100%
 **Precipitation:** 0.84 in
+**Hours with Precipitation:** 11
 **Wind:** 8 mph N
 **Wind Gusts:** 28 mph
 **Conditions:** Moderate rain
@@ -134,8 +135,8 @@ get_weather_imagery({
 
 ## 📸 Current Imagery
 
-**Timestamp:** 2026-12-18T03:50:00.000Z
-**Image URL:** https://tilecache.rainviewer.com/v2/radar/c14da8f83fd5/512/6/56/25/4/1_1.png
+**Timestamp:** 2026-12-18T04:40:00.000Z
+**Image URL:** https://tilecache.rainviewer.com/v2/radar/16cef2f1da92/512/6/56/25/4/1_1.png
 
 **Interactive map:** https://www.rainviewer.com/map.html?loc=35.6769,139.7639,7
 *Opens live animated radar over a base map in the browser — the frame URLs above are transparent overlay tiles (blank where dry) and expire within about two hours.*
@@ -145,7 +146,7 @@ get_weather_imagery({
 ⚠️ **DISCLAIMER:** RainViewer provides global precipitation radar. Data may have 5-10 minute delay. For official forecasts, consult local meteorological services.
 
 ---
-*Generated: 2026-12-18T03:52:10.491Z*
+*Generated: 2026-12-18T04:44:09.133Z*
 *Data source: RainViewer*
 ````
 

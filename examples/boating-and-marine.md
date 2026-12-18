@@ -42,7 +42,7 @@ get_marine_conditions({
 
 ⚠️ **DISCLAIMER:** This data is modeled and may have limited accuracy in coastal areas. **NOT suitable for coastal navigation.** Always consult official marine forecasts for safety-critical decisions.
 
-**Observation Time:** Dec 18, 2026, 2:45 PM
+**Observation Time:** Dec 18, 2026, 3:30 PM
 
 ## 🟡 Current Conditions: Moderate
 
@@ -51,26 +51,26 @@ get_marine_conditions({
 
 ## 🌊 Wave Conditions
 
-**Significant Wave Height:** 1.7m (5.5ft) (Moderate)
+**Significant Wave Height:** 1.6m (5.4ft) (Moderate)
 **Wave Direction:** SSE (159°)
-**Wave Period:** 7.3s
+**Wave Period:** 7.4s
 
 ### Wind Waves
 
-**Height:** 1.0m (3.2ft)
+**Height:** 0.9m (3.0ft)
 **Direction:** S (177°)
-**Period:** 3.8s
+**Period:** 3.7s
 
 ### Swell
 
 **Height:** 1.1m (3.5ft)
-**Direction:** SSE (152°)
-**Period:** 6.1s
+**Direction:** SSE (150°)
+**Period:** 6.0s
 
 ## 🌀 Ocean Currents
 
-**Velocity:** 0.60 m/s (1.17 knots)
-**Direction:** NW (304°)
+**Velocity:** 0.50 m/s (0.97 knots)
+**Direction:** NW (315°)
 
 ---
 
@@ -124,7 +124,7 @@ No NOAA tide or water-level station lies within 25 km of this point, and no repo
 ### Wave buoy (Australia)
 - **Station:** Sydney, 9.8 km (6.1 mi) NE of this point
 - **Operator:** Manly Hydraulics Laboratory -NSW Department of Planning, Industry and Environment
-- **Observed:** Dec 18, 2026, 12:00 PM GMT+11 (2.9 hours ago)
+- **Observed:** Dec 18, 2026, 1:00 PM GMT+11 (2.7 hours ago)
 - **Waves:** height 2.1m (6.9ft), peak period 8.5s, from S (180°)
 
 *One buoy's reading, not quality controlled. It may sit in different water from this point, for example inside a bay or across a headland.*
@@ -180,48 +180,35 @@ get_lightning_activity({
 
 **Location:** -33.8688, 151.2093
 **Search Radius:** 250 km
-**Time Window:** 60 minutes (2026-12-18T02:53:42.414Z to 2026-12-18T03:53:42.414Z)
+**Time Window:** 60 minutes (2026-12-18T03:45:33.868Z to 2026-12-18T04:45:33.868Z)
 
 ## 🟢 Safety Status: SAFE (LIMITED DATA)
 
-Nearest lightning 143.6 km away — no immediate lightning threat at this location.
+No lightning strikes observed during the limited monitoring period. This does NOT confirm the absence of lightning activity.
 
-⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 1.1 of the requested 60 minutes (since 2026-12-18T03:52:37.245Z). The nearest-strike distance below is therefore a floor — a closer strike could have occurred during the minutes that were not monitored. Re-check in a few minutes or consult official weather services before making safety decisions.
+⚠️ **Limited monitoring coverage:** Live strike collection for this area spans 1.1 of the requested 60 minutes (since 2026-12-18T04:44:28.705Z). An absence of strikes in this report does not confirm an absence of lightning. Re-check in a few minutes or consult official weather services before making safety decisions.
 
 *Why: lightning is monitored via a live feed that only begins buffering strikes once an area is first queried, so a location’s first lookup starts near zero coverage and builds over the following minutes. Saved locations are pre-warmed at startup. Historical strikes cannot be backfilled.*
 
 ### Safety Recommendations
 
 - Live monitoring of this area covers only 1.1 of the requested 60 minutes — treat this result as inconclusive and re-check shortly.
-- Active thunderstorm detected in the region. Conditions may change rapidly.
 - Continue to monitor weather conditions.
 - Lightning can strike from distant storms, so stay alert to changing conditions.
-- Thunderstorm is active - expect continued lightning activity.
 
 ## 📊 Lightning Statistics
 
-**Total Strikes:** 1
+**Total Strikes:** 0
 **Monitoring Coverage:** 1.1 of 60 minutes ⚠️
-**Strike type:** not published by the feed (cloud-to-ground and in-cloud strikes are counted together above)
-**Nearest Strike:** 143.6 km away
-**Average Distance:** 143.6 km
-**Strike Rate:** 0.02 strikes/minute
-**Density:** 0.0000 strikes/km²
-**Active Thunderstorm:** Yes
 
-## 🌩️ Recent Strikes
-
-### Strike 1
-- **Distance:** 143.6 km
-- **Time:** 2026-12-18T03:53:29.556Z (0.2 minutes ago)
-- **Location:** -33.7638, 149.6601
+No lightning strikes detected in the search area during the time window.
 
 ---
 
 ⚠️ **DISCLAIMER:** Lightning data from Blitzortung.org community network. Data may have 5-15 minute delay. For life-safety decisions, consult official weather services and local emergency management. When thunder roars, go indoors!
 
 ---
-*Generated: 2026-12-18T03:53:42.414Z*
+*Generated: 2026-12-18T04:45:33.868Z*
 *Data source: Blitzortung.org*
 ````
 
