@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+For a point on Canadian waters, `get_alerts` read only Environment Canada's public weather alerts, which do not include marine warnings, so it could print a clean ✅ while a gale warning was in effect on that water. This release reads Environment Canada's marine warnings too and shows them in a section of their own, and the ✅ now says which feed it speaks for.
+
 ### Fixed
 
 - **`get_alerts` no longer says that a point on Canadian waters is clear while a marine warning is in effect there.** Before, a Canadian answer read only Environment Canada's public weather alerts, and those do not carry marine warnings. On 17 December 2026 a point in the Strait of Georgia read "No active weather alerts for this area" while gale warnings were in effect on both halves of the strait. The answer now also lists Environment Canada's marine warnings, in a section of their own, for each marine zone whose outline contains the point or lies within 10 km of it. The 10 km limit is this server's own.
