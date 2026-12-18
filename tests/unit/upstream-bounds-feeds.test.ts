@@ -94,6 +94,17 @@ const TARGETS: Target[] = [
     }
   },
   {
+    name: 'GeoMet marine zones',
+    errorName: 'GeoMetRequestError',
+    tooLarge: 'GeoMet response too large',
+    redirect: 'GeoMet API returned status 301',
+    nearMiss: 'GeoMet request failed',
+    make: () => {
+      const s = new GeoMetService();
+      return { client: clientOf(s), call: () => s.getMarineZones(49.2, -123.7) };
+    }
+  },
+  {
     name: 'MeteoAlarm',
     errorName: 'MeteoAlarmRequestError',
     tooLarge: 'MeteoAlarm response too large',

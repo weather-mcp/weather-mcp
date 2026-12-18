@@ -102,6 +102,13 @@ const CASES: Case[] = [
     fixedMessage: /GeoMet API returned status 503/
   },
   {
+    name: 'GeoMet marine zones',
+    make: () => new GeoMetService(),
+    call: s => (s as GeoMetService).getMarineZones(49.2, -123.7),
+    okBody: () => ok(EMPTY_COLLECTION),
+    fixedMessage: /GeoMet API returned status 503/
+  },
+  {
     name: 'MeteoAlarm',
     make: () => new MeteoAlarmService(),
     call: s => (s as MeteoAlarmService).getWarnings('gb'),
