@@ -73,8 +73,8 @@ describe('parseStrike', () => {
       const r = parseStrike(body({ lat: 40, lon: -100, time: now, pol: 'x', mcs: '12', stat: '9' }), now);
       expect(r.ok).toBe(true);
       if (r.ok) {
-        expect(r.strike.polarity).toBe(0);
-        expect(r.strike.amplitude).toBe(0);
+        expect(r.strike.polarity).toBeUndefined();
+        expect(r.strike.amplitude).toBeUndefined();
         expect(r.strike.stationCount).toBeUndefined();
       }
     });

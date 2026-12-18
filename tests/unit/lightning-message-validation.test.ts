@@ -167,8 +167,8 @@ describe('Blitzortung message validation (M4 through the public seam)', () => {
     await settle(env.firstQuery);
 
     const [strike] = await queryAt(env.service, LAT, LON);
-    expect(strike.polarity).toBe(0);
-    expect(strike.amplitude).toBe(0);
+    expect(strike.polarity).toBeUndefined();
+    expect(strike.amplitude).toBeUndefined();
     expect(strike.stationCount).toBeUndefined();
   });
 

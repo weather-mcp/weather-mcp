@@ -7,6 +7,11 @@
  * Latitude 0 and longitude 0 are valid and admitted, with no sentinel: the live sample (96 of 96
  * messages carry numeric lat/lon/time, none carries pol/mcs/stat) is the only evidence of the
  * feed's encodings of "missing" (GOTCHAS G56).
+ *
+ * Polarity, strength and station count stay absent when the message does not carry a finite number
+ * for them. Re-read live 2026-12-17: 1,710 messages over all 31 first-level geohash cells, every one
+ * with exactly lat, lon, region, status and time; none with pol, mcs or stat. The only observed
+ * encoding of "missing" is the absent key, so a sent 0 is kept as a reading (G56).
  */
 
 import type { LightningStrike } from '../types/lightning.js';
@@ -75,8 +80,8 @@ export function parseStrike(payload: Uint8Array, now: number): ParsedStrike {
     timestamp: new Date(timestampMs),
     latitude: lat,
     longitude: lon,
-    polarity: isFiniteNumber(pol) ? pol : 0,
-    amplitude: isFiniteNumber(mcs) ? mcs : 0,
+    polarity: isFiniteNumber(pol) ? pol : undefined,
+    amplitude: isFiniteNumber(mcs) ? mcs : undefined,
     stationCount: isFiniteNumber(stat) ? stat : undefined,
     distance: 0
   };

@@ -15,8 +15,10 @@ export interface LightningStrike {
   timestamp: Date;
   latitude: number;
   longitude: number;
-  polarity: number;      // Positive or negative charge
-  amplitude: number;     // Peak current in kA (kiloamperes)
+  // Polarity and peak current: absent unless the feed sends them. The Blitzortung feed has not been
+  // seen to send either (2026-12-17: 1,710 messages, none with `pol` or `mcs`). A sent 0 is a reading.
+  polarity?: number;     // Positive or negative charge
+  amplitude?: number;    // Peak current in kA (kiloamperes)
   stationCount?: number; // Number of stations that detected this strike
   distance?: number;     // Distance from query point in km
 }
@@ -36,8 +38,13 @@ export interface LightningActivityParams {
  */
 export interface LightningStatistics {
   totalStrikes: number;
-  cloudToGroundStrikes: number;
-  intraCloudStrikes: number;
+  // Strike type, this server's heuristic (|amplitude| > 20 kA is cloud-to-ground) over the strikes
+  // that carry a strength. null when strikes exist but none carries one: the type is unknown, not 0.
+  cloudToGroundStrikes: number | null;
+  intraCloudStrikes: number | null;
+  // How many strikes carry a strength (the base of the two counts above). Set whenever there are
+  // strikes; absent means all of `totalStrikes`.
+  classifiedStrikes?: number;
   averageDistance: number | null;  // null when no strike carries a distance (0 when there are no strikes)
   nearestDistance: number | null;  // null when strikes[0] carries no distance (0 when there are no strikes)
   strikesPerMinute: number;

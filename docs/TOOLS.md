@@ -1458,9 +1458,17 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
     nearest-strike line, the average line and the per-strike rows alike — so a printed
     `0.0 km` means a strike directly overhead and nothing else
 - Strike details:
-  - Polarity (cloud-to-ground vs intra-cloud)
-  - Amplitude in kiloamperes (kA)
-  - Precise timestamp and location
+  - Distance, precise timestamp and location for every strike
+  - The number of detecting stations, when the feed supplies a non-zero count
+  - Polarity and peak current in kiloamperes (kA) print only on a strike where the feed sends them.
+    The Blitzortung feed has not been seen to send either (a 10-minute read on 2026-12-17: 1,710
+    messages, each with only position, time, status and region), so these lines normally do not appear
+  - Strike type in the statistics: when no strike carries a peak current, the cloud-to-ground and
+    intra-cloud counts are replaced by `Strike type: not published by the feed (cloud-to-ground and
+    in-cloud strikes are counted together above)`. When some do, the counts print over those strikes,
+    with a note giving how many of the total carried a strength. The split (cloud-to-ground above
+    20 kA) is this server's estimate, not a Blitzortung classification. The safety level uses
+    distance and time only and does not depend on any of this
 - Safety recommendations based on proximity
 - Geographic region-optimized data retrieval
 
