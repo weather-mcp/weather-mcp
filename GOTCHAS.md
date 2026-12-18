@@ -10809,6 +10809,22 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 ---
 
+## G286 — A formatter test handed precomputed totals cannot see a display cap applied before counting
+
+**Trigger:** a test of a rendered summary builds the statistics object itself and passes it to the formatter, while the answer also lists only the first N rows.
+
+**Rule:** drive at least one test from raw rows through the function that computes the totals, with more rows than the display cap and the counted feature only on rows past the cap.
+
+**Why:** a regression that computes the totals over the listed rows (`rows.slice(0, 10)` before the count) passes every formatter test, because those tests never run the count.
+
+**Verify:** in `get_lightning_activity`, 26 strikes with a current only on the 11th and 26th must read "2 of 26" at every detail level.
+
+**Evidence:** 2026-12-17, diff review codex F2 of lightning-unsent-values (mutant M24 survived the plan's tests); locked in `e5db9dbe`.
+
+**Status:** active. Related: [G13].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
