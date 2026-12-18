@@ -45,6 +45,7 @@ import { CacheConfig } from '../config/cache.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
+import { MARINE_ZONE_MATCH_KM } from '../utils/ecccMarineZones.js';
 
 export interface GeoMetServiceConfig {
   baseURL?: string;
@@ -81,9 +82,6 @@ export const GEOMET_MAX_PAGES = 5;
  */
 const GEOMET_MARINE_LIMIT = 100;
 
-/** The radius, in kilometres, within which a marine zone's outline counts as the point's (routing: the match itself lives with the matcher). */
-const MARINE_REQUEST_MATCH_KM = 10;
-
 /** Cache and request point precision: 2 dp, the cache key's. */
 const MARINE_POINT_DECIMALS = 2;
 
@@ -96,7 +94,7 @@ const MARINE_CELL_HALF_DIAGONAL_KM =
   Math.SQRT2 * 0.5 * Math.pow(10, -MARINE_POINT_DECIMALS) * KM_PER_ARC_DEGREE;
 
 /** The radius the marine box encloses: the match radius plus the cell's half-diagonal. */
-export const GEOMET_MARINE_REQUEST_RADIUS_KM = MARINE_REQUEST_MATCH_KM + MARINE_CELL_HALF_DIAGONAL_KM;
+export const GEOMET_MARINE_REQUEST_RADIUS_KM = MARINE_ZONE_MATCH_KM + MARINE_CELL_HALF_DIAGONAL_KM;
 
 /**
  * Minimal structural shape of an axios-style error, checked without `any`.
