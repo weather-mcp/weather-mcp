@@ -282,3 +282,86 @@ describe('get_weather_summary lightning section', () => {
     expect(text).not.toContain('**Amplitude:**');
   });
 });
+
+describe('Polarity and strength are independent end to end (parseStrike into the handler)', () => {
+  /** Real parser output for each message, placed at a distinct distance and time (G13). */
+  function parsed(extras: Record<string, unknown>[]): LightningStrike[] {
+    const distances = [1.1, 4.2, 12.5, 20.3, 33.7, 41.9];
+    return extras.map((extra, i) => {
+      const r = parseStrike(msg({ ...extra, time: (NOW - (i + 1) * 78_000) * 1e6 }), NOW);
+      if (!r.ok) throw new Error(`message ${i} rejected: ${r.reason}`);
+      return { ...r.strike, distance: distances[i] as number };
+    });
+  }
+
+  it('prints each row\'s own sent values and counts only the strength-bearing strikes', async () => {
+    const text = await render(parsed([
+      { pol: 1 },                // polarity only
+      { mcs: 25 },               // strength only
+      { pol: 0, mcs: 'x' },      // sent zero polarity, malformed strength
+      { mcs: 0, pol: 'x' },      // sent zero strength, malformed polarity
+      {}                         // neither
+    ]));
+
+    expect(strikeSection(text, 1)).toContain('- **Polarity:** + (Positive)');
+    expect(strikeSection(text, 1)).not.toContain('**Amplitude:**');
+
+    expect(strikeSection(text, 2)).not.toContain('**Polarity:**');
+    expect(strikeSection(text, 2)).toContain('- **Amplitude:** 25.0 kA');
+
+    expect(strikeSection(text, 3)).toContain('- **Polarity:** − (Negative)');
+    expect(strikeSection(text, 3)).not.toContain('**Amplitude:**');
+
+    expect(strikeSection(text, 4)).not.toContain('**Polarity:**');
+    expect(strikeSection(text, 4)).toContain('- **Amplitude:** 0.0 kA');
+
+    expect(strikeSection(text, 5)).not.toContain('**Polarity:**');
+    expect(strikeSection(text, 5)).not.toContain('**Amplitude:**');
+
+    // Only the two strikes with a strength are counted: 25 kA is above the seam, a sent 0 is not.
+    const stats = statsBlock(text);
+    expect(stats).toContain('**Cloud-to-Ground:** 1');
+    expect(stats).toContain('**Intra-Cloud:** 1');
+    expect(stats).toContain('the 2 of 5 strikes');
+    expect(stats).not.toContain(TYPE_NONE);
+  });
+});
+
+describe('Statistics cover every strike, not only the listed ones', () => {
+  // Currents only on the 11th and 26th strikes: both lie past the 10-row cap, the 26th past 25.
+  const sent: Sent[] = Array.from({ length: 26 }, (_, i) =>
+    i === 10 ? { amplitude: 30 } : i === 25 ? { amplitude: 5 } : {});
+  const list = (): LightningStrike[] => {
+    const base = strikes(sent.slice(0, 6));
+    return sent.map((s, i) => ({
+      ...(base[i % 6] as LightningStrike),
+      timestamp: new Date(NOW - (i + 1) * 60_000),
+      distance: 1 + i,
+      ...(s.amplitude !== undefined ? { amplitude: s.amplitude } : {})
+    }));
+  };
+
+  async function renderAt(detail: 'standard' | 'full' | undefined): Promise<string> {
+    (blitzortungService.getLightningStrikes as Mock).mockResolvedValue(list());
+    return textOf(await handleGetLightningActivity(
+      { latitude: LAT, longitude: LON, radius: 50, timeWindow: 60, ...(detail ? { detail } : {}) },
+      {} as never, {} as never
+    ));
+  }
+
+  it.each([
+    ['default', undefined, 10],
+    ['standard', 'standard' as const, 10],
+    ['full', 'full' as const, 25]
+  ])('counts 2 of 26 at %s detail and lists the capped rows', async (_label, detail, rows) => {
+    const text = await renderAt(detail);
+    const stats = statsBlock(text);
+    expect(stats).toContain('**Total Strikes:** 26');
+    expect(stats).toContain('**Cloud-to-Ground:** 1');
+    expect(stats).toContain('**Intra-Cloud:** 1');
+    expect(stats).toContain('the 2 of 26 strikes');
+    expect(count(text, '### Strike ')).toBe(rows);
+    expect(text).toContain(`### Strike ${rows}\n`);
+    expect(text).not.toContain(`### Strike ${rows + 1}\n`);
+  });
+});
