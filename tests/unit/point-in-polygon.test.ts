@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { pointInRing, pointInAnyRing } from '../../src/utils/pointInPolygon.js';
+import { pointInRing, pointInAnyRing, distanceToRingKm } from '../../src/utils/pointInPolygon.js';
 
 // Simple 10x10 square, corners at (0,0), (0,10), (10,10), (10,0) in [lat, lon].
 // Edges: bottom lat=0 (lon 0->10), right lon=10 (lat 0->10),
@@ -225,5 +225,29 @@ describe('pointInAnyRing', () => {
         SQUARE,
       ])
     ).not.toThrow();
+  });
+});
+
+describe('distanceToRingKm', () => {
+  it('gives 0 for a point on an edge', () => {
+    expect(distanceToRingKm(0, 5, SQUARE)).toBe(0);
+  });
+
+  it('gives 11.1195 km for a point 0.1 degrees north of a horizontal edge at 45 N', () => {
+    const ring: Array<[number, number]> = [
+      [45, 10],
+      [45, 11],
+      [46, 11],
+    ];
+    expect(Math.abs(distanceToRingKm(45.1, 10.5, ring) - 11.1195)).toBeLessThan(1e-9);
+  });
+
+  it('gives the point distance for a degenerate ring of one repeated vertex', () => {
+    const ring: Array<[number, number]> = [
+      [45, 10],
+      [45, 10],
+      [45, 10],
+    ];
+    expect(Math.abs(distanceToRingKm(45.1, 10.0, ring) - 11.1195)).toBeLessThan(1e-9);
   });
 });
