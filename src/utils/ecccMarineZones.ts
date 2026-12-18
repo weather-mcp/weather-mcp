@@ -235,6 +235,12 @@ export const MARINE_ATTRIBUTION =
 export const MARINE_NEAR_OUTLINE =
   "*Matched within 10 km of this zone's outline; the point is outside it.*";
 
+/**
+ * A point closer than this to an outline is on it: a point on a border two zones share is inside one
+ * and a rounding error outside the other, and "the point is outside it" would read as a distance.
+ */
+export const MARINE_ON_OUTLINE_KM = 0.01;
+
 function statusSuffix(status: MarineEventStatus): string {
   if (status === 'in-effect') return '';
   if (status === 'unpublished') return ' (status not published)';
@@ -243,7 +249,7 @@ function statusSuffix(status: MarineEventStatus): string {
 
 function formatZone(zone: MatchedMarineZone): string {
   const lines: string[] = [`### ${zone.name}`];
-  if (zone.distanceKm > 0) lines.push(MARINE_NEAR_OUTLINE);
+  if (zone.distanceKm >= MARINE_ON_OUTLINE_KM) lines.push(MARINE_NEAR_OUTLINE);
   const events = zone.parts.flatMap((part) =>
     part.events.map((event) => `- **${event.name}** — ${part.name}${statusSuffix(event.status)}`)
   );

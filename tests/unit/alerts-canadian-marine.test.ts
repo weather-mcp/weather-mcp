@@ -443,7 +443,6 @@ const BEAUFORT_SECTION =
   '### Tuktoyaktuk\n\n' +
   "No marine warning is in effect for Tuktoyaktuk on Environment Canada's marine page (updated 2026-12-17 12:50 UTC).\n\n" +
   '### Mackenzie\n\n' +
-  `${NEAR_OUTLINE}\n\n` +
   "No marine warning is in effect for Mackenzie on Environment Canada's marine page (updated 2026-12-17 12:50 UTC).\n\n" +
   `${MARINE_ATTR}\n`;
 

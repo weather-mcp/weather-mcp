@@ -6,6 +6,7 @@ import {
   MARINE_FAIL,
   MARINE_ATTRIBUTION,
   MARINE_NEAR_OUTLINE,
+  MARINE_ON_OUTLINE_KM,
   isInCanadianWatersBox,
   matchMarineZones,
   formatMarineSection,
@@ -114,6 +115,15 @@ describe('matchMarineZones on live fixtures', () => {
     expect(MARINE_NEAR_OUTLINE).toBe(
       "*Matched within 10 km of this zone's outline; the point is outside it.*"
     );
+  });
+
+  it('a point on the border two zones share is on both outlines: no near-outline line', () => {
+    const zones = matchMarineZones(70.5, -135, fixture('beaufort'));
+    const mackenzie = zones.find((z) => z.name === 'Mackenzie');
+    expect(mackenzie?.distanceKm).toBeLessThan(MARINE_ON_OUTLINE_KM);
+    const text = formatMarineSection({ ok: true, zones }, { attribution: false });
+    expect(text).not.toContain(MARINE_NEAR_OUTLINE);
+    expect(MARINE_ON_OUTLINE_KM).toBe(0.01);
   });
 
   it('Beaufort point 70.50, -135.00 matches Tuktoyaktuk', () => {
