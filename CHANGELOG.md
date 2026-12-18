@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.89.1] - 2026-12-17
+
 During a storm, `get_lightning_activity` reported every strike as negative, 0.0 kA and not cloud-to-ground. The lightning feed sends neither a polarity nor a peak current, and the server had been filling both in as zero. This release prints only what the feed sends, and says plainly when the strike type is not known.
 
 ### Fixed
@@ -4362,7 +4364,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...HEAD
+[1.89.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.0...v1.89.1
 [1.89.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...v1.89.0
 [1.88.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...v1.88.0
 [1.87.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.86.0...v1.87.0
