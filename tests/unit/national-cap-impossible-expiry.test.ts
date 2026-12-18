@@ -136,7 +136,7 @@ async function alerts(cap: NationalCapService): Promise<{ text: string; isError:
     { get: vi.fn(() => undefined), getAll: vi.fn(() => ({})) } as unknown as LocationStore,
     { search: vi.fn(async () => []) } as unknown as GeocodingService,
     { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
-    { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+    { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
     nominatimAnswering('nz'),
     google as unknown as GoogleWeatherService,
     cap

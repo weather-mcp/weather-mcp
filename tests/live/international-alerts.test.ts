@@ -42,6 +42,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import { GeoMetService } from '../../src/services/geomet.js';
+import { matchMarineZones } from '../../src/utils/ecccMarineZones.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
@@ -52,7 +53,11 @@ import type {
   MeteoAlarmFeedResponse,
   MeteoAlarmWarning
 } from '../../src/types/meteoalarm.js';
-import type { GeoMetAlertFeature, GeoMetFeatureCollection } from '../../src/types/geomet.js';
+import type {
+  GeoMetAlertFeature,
+  GeoMetFeatureCollection,
+  GeoMetMarineFeature
+} from '../../src/types/geomet.js';
 import { isGeoMetTransportFailure, isMeteoAlarmTransportFailure } from '../helpers/liveAlertTransport.js';
 import { skipUnverified } from '../helpers/liveSkip.js';
 
@@ -73,7 +78,17 @@ function fakeNominatim(countryCode: string): NominatimService {
 
 /** Stub a fresh service instance's private axios `client.get` to resolve with a canned 200 body. */
 function stubSuccess(service: MeteoAlarmService | GeoMetService, data: unknown, status = 200): void {
-  vi.spyOn((service as unknown as AlertFeedPrivate).client, 'get').mockResolvedValue({ data, status });
+  const client = (service as unknown as AlertFeedPrivate).client;
+  if (!(service instanceof GeoMetService)) {
+    vi.spyOn(client, 'get').mockResolvedValue({ data, status });
+    return;
+  }
+  // The marine read is a second GET on the GeoMet client: it gets an empty collection, never the alert body.
+  vi.spyOn(client, 'get').mockImplementation(async (path: string) =>
+    path === '/collections/marineweather-realtime/items'
+      ? { data: { type: 'FeatureCollection', features: [] }, status: 200 }
+      : { data, status }
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -372,6 +387,68 @@ describe('International alerts — live smoke test (tolerant of network flake)',
     for (const alert of alerts) {
       expect(alert.type).toBe('Feature');
       expect(typeof alert.properties).toBe('object');
+    }
+  });
+
+  it('fetches real Environment Canada marine zones for a point in the Strait of Georgia', async (ctx) => {
+    const geoMetService = new GeoMetService();
+
+    let zones: GeoMetMarineFeature[] | undefined;
+    try {
+      zones = await geoMetService.getMarineZones(49.2, -123.7);
+    } catch (error) {
+      // Skip only on GeoMet's own fixed transport messages (G9); rethrow
+      // everything else, a refused collection shape and an incomplete page included.
+      if (isGeoMetTransportFailure(error)) {
+        skipUnverified(
+          ctx,
+          `GeoMet marine collection: transport failure (${error instanceof Error ? error.message : String(error)})`
+        );
+      }
+      throw error;
+    }
+    if (zones === undefined) {
+      throw new Error('GeoMet getMarineZones resolved to undefined');
+    }
+
+    // The Strait of Georgia zone always exists, so an empty list is a finding, not a quiet sea.
+    expect(zones.length).toBeGreaterThan(0);
+    console.log('\n=== Live GeoMet marine smoke test: Strait of Georgia (49.20, -123.70) ===');
+    let eventCount = 0;
+    for (const zone of zones) {
+      const properties = zone.properties as {
+        lastUpdated?: unknown;
+        area?: { value?: { en?: unknown } };
+        warnings?: { locations?: unknown };
+      };
+      // The zone name the section prints (I7): properties.area.value.en.
+      expect(typeof properties.area?.value?.en).toBe('string');
+      expect(['Polygon', 'MultiPolygon']).toContain(zone.geometry?.type);
+      expect(typeof properties.lastUpdated).toBe('string');
+      expect(Number.isFinite(Date.parse(properties.lastUpdated as string))).toBe(true);
+      // The outline the matcher reads (a damaged one is a refusal, so a renamed field would surface here).
+      expect(Array.isArray((zone.geometry as { coordinates?: unknown } | null | undefined)?.coordinates)).toBe(true);
+      const locations = properties.warnings?.locations;
+      expect(Array.isArray(locations)).toBe(true);
+      for (const location of locations as Array<{ name?: { en?: unknown }; events?: unknown }>) {
+        expect(Array.isArray(location.events)).toBe(true);
+        expect(typeof location.name?.en).toBe('string');
+        for (const event of location.events as Array<{ name?: { en?: unknown }; status?: { en?: unknown } }>) {
+          eventCount += 1;
+          expect(typeof event.name?.en).toBe('string');
+          expect(typeof event.status?.en).toBe('string');
+        }
+      }
+      console.log(
+        `${String(properties.area?.value?.en)}: ${(locations as unknown[]).length} part(s), updated ${String(properties.lastUpdated)}`
+      );
+    }
+    // The real matcher places the point in the Strait of Georgia zone.
+    expect(matchMarineZones(49.2, -123.7, zones).map(zone => zone.name)).toContain('Strait of Georgia');
+    if (eventCount === 0) {
+      console.log('Empty upstream: no warning events listed, so the per-event field checks did not run.');
+    } else {
+      console.log(`${eventCount} event(s) checked`);
     }
   });
 });

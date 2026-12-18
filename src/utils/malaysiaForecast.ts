@@ -24,7 +24,7 @@
 import { DateTime } from 'luxon';
 import type { UnitPreferences } from '../config/units.js';
 import type { MalaysiaDistrict } from '../data/malaysiaDistricts.js';
-import { pointInRing, type Ring } from './pointInPolygon.js';
+import { distanceToRingKm, pointInRing, type Ring } from './pointInPolygon.js';
 import { formatTemperatureFromC } from './unitFormat.js';
 import { singleLineText } from './upstreamText.js';
 
@@ -68,9 +68,6 @@ const MAX_UNKNOWN_TEXT_CODE_POINTS = 80;
 
 /** The data file holds whole thousandths of a degree. */
 const COORD_SCALE = 1000;
-
-/** Kilometres in one degree of latitude, on a sphere of radius 6,371 km. */
-const KM_PER_DEGREE = 111.195;
 
 // ---------------------------------------------------------------------------
 // Decoding
@@ -163,22 +160,6 @@ function isInPolygon(latitude: number, longitude: number, polygon: DecodedMalays
     pointInRing(latitude, longitude, polygon.outer) &&
     !polygon.holes.some((hole) => pointInRing(latitude, longitude, hole))
   );
-}
-
-/** Distance from a point to the nearest edge of a ring, on a plane local to the point. */
-function distanceToRingKm(latitude: number, longitude: number, ring: Ring): number {
-  const lonScale = Math.cos((latitude * Math.PI) / 180);
-  let best = Infinity;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const ax = (ring[j][1] - longitude) * lonScale;
-    const ay = ring[j][0] - latitude;
-    const dx = (ring[i][1] - longitude) * lonScale - ax;
-    const dy = ring[i][0] - latitude - ay;
-    const lengthSquared = dx * dx + dy * dy;
-    const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
-    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
-  }
-  return best * KM_PER_DEGREE;
 }
 
 /**

@@ -168,7 +168,19 @@ The National Weather Service answered that this point is outside its alert area.
 No other source is tried, and the answer is reused for 5 minutes. The one
 exception is a point that reached NOAA because the country lookup failed: then,
 when `GOOGLE_WEATHER_API_KEY` is set, the Google Weather API is asked, and its
-answer says that the National Weather Service refused the point. Any other
+answer says that the National Weather Service refused the point.
+
+A point whose country is not known and that lies within 41–84° N, 141–52° W
+(open water near Canada, such as 70.50, -135.00 in the Beaufort Sea) also has
+Environment Canada's marine zones read for it (see
+[MSC GeoMet (Canada) Errors](#msc-geomet-canada-errors)). There the refusal
+does not say that no other source was checked. It reads:
+
+```
+The National Weather Service answered that this point is outside its alert area. This is not an all-clear.
+```
+
+and the marine warnings section follows the NOAA footer. Any other
 400 from NOAA, with a different detail or on another endpoint, is still an
 error result, `NOAA API Error: Invalid request`. It is never an empty alert list, so
 it never reads as an all-clear. The same fixed text answers every other 4xx from NOAA
@@ -623,6 +635,35 @@ Unknown error occurred while contacting GeoMet API
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
 fetch is always an error and never an empty "no alerts" answer.
 
+#### Marine warnings
+
+Beside the public alerts, `get_alerts` reads Environment Canada's marine zones for a Canadian point,
+and for a point whose country is not known within 41–84° N, 141–52° W. The read uses the same
+retries as the alert read. A failed marine read does not fail the call and is not an error result:
+the answer stands, and the marine section states the failure:
+
+```
+⚠️ Environment Canada marine warnings could not be read — if this point is on or near Canadian waters, this is not an all-clear.
+```
+
+On a Canadian answer with no public alert, the ✅ is then replaced by
+`No active weather alerts were found in Environment Canada's public weather alerts.` A failed read is
+never cached, so the next call asks again, and it is logged once to stderr as
+`Environment Canada marine warnings unavailable` (error class and code only) unless the service already
+logged it. A failed read of the public alerts still fails the call with its message above, whatever
+the marine read gave. Besides the messages above, the marine read refuses with these fixed texts,
+not retried:
+
+```
+GeoMet API returned an unexpected shape
+GeoMet marine response incomplete
+GeoMet marine request box crosses 180°
+```
+
+The first is an answer that is not the marine zone list, or a zone whose warning list cannot be
+read, so a warning could be hidden. The second is an answer that says it holds more zones than it
+returned, or that repeats a zone. The third cannot happen in Canadian waters.
+
 ### Canadian AQHI Section Failures
 
 `get_air_quality`'s `## Air Quality Health Index (Canada)` section (ECCC, through the same GeoMet
@@ -713,7 +754,9 @@ With `GOOGLE_WEATHER_API_KEY` set, `get_alerts` for a point outside the keyless 
 the alerts section of `get_weather_summary` there, read the Google Weather API. So does a point
 that NWS refused after a failed country lookup (see Invalid Point above). So does a point whose
 country is not known, outside the US and NWS territory boxes; an empty answer there is not an
-all-clear, and it says so. No call is retried.
+all-clear, and it says so. When that point is also within 41–84° N, 141–52° W, Environment Canada's
+marine zones are read as well and their section follows Google's answer; a failed marine read there
+is the failure line above, not an error result, and a Google failure still fails the call. No call is retried.
 A place Google does not cover is not an error: it renders "No alert coverage for this location",
 which says it is not an all-clear. A 200 answer that is not the alerts list (a maintenance page, a
 gateway's error object, an empty body, an answer with a region code and no alert list, or an alert

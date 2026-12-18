@@ -44,6 +44,16 @@
  * reverse geocoding returns no country). The reverse answer wins over
  * `isInUS` — the CONUS box deliberately overruns into Canada (Toronto,
  * Vancouver), and alert authority is jurisdictional.
+ *
+ * Environment Canada's marine warnings (`marineweather-realtime`) are read beside the main answer in
+ * two cases only: on the GeoMet arm (`ca`), and for a point whose country is not known inside the
+ * Canadian-waters routing box (`isInCanadianWatersBox`), where the section is appended to the NOAA,
+ * Google or not-covered answer with its own attribution. The read is contract: a failure is a stated
+ * line, never "no warning", never cached and never `isError` (the main answer stands). A known
+ * country other than `ca` makes no marine request. Any all-clear line above the section speaks
+ * only for its own feed: on the GeoMet arm the ✅ is scoped (or dropped on a failed marine read), and
+ * on the unknown-country arms the lines that would claim the area is clear, or that nothing else
+ * was checked, are reworded whenever the marine read ran.
  */
 
 import { NOAAService, NwsAlertsPointOutOfBoundsError } from '../services/noaa.js';
@@ -56,7 +66,7 @@ import {
   isMeteoAlarmNonWarning
 } from '../services/meteoalarm.js';
 import { GeoMetService } from '../services/geomet.js';
-import type { GeoMetIncompleteRead } from '../types/geomet.js';
+import type { GeoMetIncompleteRead, GeoMetMarineFeature } from '../types/geomet.js';
 import { NominatimService } from '../services/nominatim.js';
 import { GoogleWeatherService } from '../services/googleWeather.js';
 import {
@@ -90,7 +100,17 @@ import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
-import { nwsOutOfBoundsAlertsText } from '../utils/nwsOutOfBounds.js';
+import {
+  nwsOutOfBoundsAlertsText,
+  nwsOutOfBoundsMarineCheckedText
+} from '../utils/nwsOutOfBounds.js';
+import {
+  formatMarineSection,
+  hasMarineSection,
+  isInCanadianWatersBox,
+  matchMarineZones,
+  type MarineReadResult
+} from '../utils/ecccMarineZones.js';
 import type { EnvironmentAgencyService } from '../services/environmentAgency.js';
 import {
   formatEaFloodSection,
@@ -134,6 +154,13 @@ const LOOKUP_FAILED_NOTE =
  */
 const UNKNOWN_COUNTRY_GOOGLE_NOTE =
   '*The country of this point is not known, so the national alert services this server reads directly were not checked. One of them may cover this point, so this is not an all-clear.*';
+
+/**
+ * Replaces `UNKNOWN_COUNTRY_GOOGLE_NOTE` whenever the Environment Canada marine read ran for the
+ * point (even when no zone matched), because a national service was then asked (R1).
+ */
+const UNKNOWN_COUNTRY_MARINE_CHECKED_NOTE =
+  "*The country is unknown. Google's list may be incomplete. This is not an all-clear.*";
 
 /**
  * The Google answer after the NOAA arm's fall-through names which source refused and which one
@@ -235,6 +262,19 @@ export async function handleGetAlerts(
     }
   }
 
+  // 2b. Environment Canada's marine warnings for a point whose country is not known and that may be
+  //     on Canadian waters (the Beaufort Sea answers no country). Started once, here, before any
+  //     provider is chosen, and handed to whichever of the NOAA, Google or not-covered answers the
+  //     routing below picks; each awaits it only after its own main request has answered or
+  //     established non-coverage, so a main-read failure (or timeout) is still that read's own.
+  //     `isInCanadianWatersBox` is routing only: what the reader sees comes from a zone match (G53).
+  //     It does not change the routing (G54). A known country never asks here; `ca` asks on the
+  //     GeoMet arm.
+  const marine: PendingMarine | undefined =
+    countryCode === null && geoMetService && isInCanadianWatersBox(latitude, longitude)
+      ? settle(geoMetService.getMarineZones(latitude, longitude))
+      : undefined;
+
   // 3. Route. The reverse answer wins over isInUS; "no country" (open
   //    water, absent service, or a failed lookup) falls back to the
   //    bounding boxes so US coastal waters keep their NOAA marine alerts.
@@ -267,7 +307,8 @@ export async function handleGetAlerts(
       active_only,
       detail,
       reverseLookupFailed,
-      googleWeatherService
+      googleWeatherService,
+      marine
     );
   }
 
@@ -302,11 +343,19 @@ export async function handleGetAlerts(
       countryCode,
       active_only,
       detail,
-      reverseLookupFailed
+      reverseLookupFailed,
+      undefined,
+      marine
     );
   }
 
-  return notCoveredResult(resolved, countryCode, reverseLookupFailed);
+  // Non-coverage is established without a request, so the marine read is awaited here.
+  return notCoveredResult(
+    resolved,
+    countryCode,
+    reverseLookupFailed,
+    marine ? await readMarine(resolved, marine) : undefined
+  );
 }
 
 /**
@@ -345,7 +394,8 @@ async function handleNoaaAlerts(
   active_only: boolean,
   detail: Detail,
   reverseLookupFailed?: boolean,
-  googleWeatherService?: GoogleWeatherService
+  googleWeatherService?: GoogleWeatherService,
+  marine?: PendingMarine
 ): Promise<HandlerResult> {
   const { latitude, longitude } = resolved;
 
@@ -394,23 +444,35 @@ async function handleNoaaAlerts(
           active_only,
           detail,
           true,
-          true
+          true,
+          marine
         );
       }
+      // NWS has established non-coverage, so the marine read (when one ran) is awaited now.
+      const refusedMarine = marine ? await readMarine(resolved, marine) : undefined;
       // A coverage answer, not an error (no `isError`) and not an all-clear. No `**Status:**`
-      // or `**Updated:**` line: no collection arrived.
+      // or `**Updated:**` line: no collection arrived. When the marine read ran, the body no
+      // longer says no other source was checked (R1).
       let refused = `# Weather Alerts\n\n`;
       refused += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n\n`;
       if (reverseLookupFailed === true) {
         refused += `${LOOKUP_FAILED_NOTE}\n\n`;
       }
-      refused += `${nwsOutOfBoundsAlertsText()}\n\n`;
+      refused += refusedMarine
+        ? `${nwsOutOfBoundsMarineCheckedText()}\n\n`
+        : `${nwsOutOfBoundsAlertsText()}\n\n`;
       refused += `---\n`;
       refused += `*Data source: NOAA National Weather Service*\n`;
+      if (refusedMarine) {
+        refused += appendedMarineSection(refusedMarine);
+      }
       return prependLocationLine({ content: [{ type: 'text', text: refused }] }, resolved);
     }
     throw error;
   }
+  // The main read answered, so the marine read (when one ran) is awaited now, never before it.
+  const servedMarine = marine ? await readMarine(resolved, marine) : undefined;
+  const marineShown = servedMarine !== undefined && hasMarineSection(servedMarine);
   const timezone = earlyTimezone ?? (await resolveTimezone());
   const alerts = alertsData.features;
 
@@ -430,7 +492,10 @@ async function handleNoaaAlerts(
   const labels = alerts.map(alert => nwsMessageTypeLabel(alert.properties.messageType));
   const cancelledCount = labels.filter(label => label === 'cancel').length;
 
-  if (alerts.length === 0) {
+  if (alerts.length === 0 && marineShown) {
+    // The NWS empty answer speaks only for NWS: the marine section below may list a warning (R1).
+    output += `The National Weather Service returned no alerts for this request.\n\n`;
+  } else if (alerts.length === 0) {
     if (active_only) {
       output += `✅ **No active weather alerts for this location.**\n\n`;
     } else {
@@ -539,6 +604,9 @@ async function handleNoaaAlerts(
 
   output += `---\n`;
   output += `*Data source: NOAA National Weather Service*\n`;
+  if (servedMarine) {
+    output += appendedMarineSection(servedMarine);
+  }
 
   return prependLocationLine({
     content: [
@@ -657,6 +725,39 @@ function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
     (value): Settled<T> => ({ ok: true, value }),
     (error: unknown): Settled<T> => ({ ok: false, error })
   );
+}
+
+/** The Environment Canada marine read, started through `settle` before any main read is awaited. */
+type PendingMarine = Promise<Settled<GeoMetMarineFeature[]>>;
+
+/**
+ * Await a started marine read and match it to the point. Contract (F2): a failed read is
+ * `{ ok: false }`, rendered as the stated failure line, never as "no warning". Logged once here
+ * unless the service already logged it (I12).
+ */
+async function readMarine(resolved: ResolvedLocation, pending: PendingMarine): Promise<MarineReadResult> {
+  const outcome = await pending;
+  if (!outcome.ok) {
+    if (!wasLogged(outcome.error)) {
+      logger.warn('Environment Canada marine warnings unavailable', {
+        service: 'GeoMet',
+        ...describeErrorForLogging(outcome.error)
+      });
+    }
+    return { ok: false };
+  }
+  return { ok: true, zones: matchMarineZones(resolved.latitude, resolved.longitude, outcome.value) };
+}
+
+/**
+ * The marine section for an answer whose own renderer has a footer of its own (the unknown-country
+ * NOAA, Google and not-covered answers, I10): after a blank line, with MARINE-ATTR as its last line.
+ * A failure line carries no attribution: nothing from Environment Canada is shown beside it.
+ * `''` when there is no section.
+ */
+function appendedMarineSection(marine: MarineReadResult): string {
+  const section = formatMarineSection(marine, { attribution: marine.ok });
+  return section === '' ? '' : `\n${section.replace(/\n+$/, '')}\n`;
 }
 
 /**
@@ -1615,6 +1716,14 @@ function geoMetIncompleteNoteText(incomplete: GeoMetIncompleteRead): string {
  * marks the read `incomplete` (it stopped short of the whole collection), an
  * empty list renders as unconfirmed — not an all-clear — and a non-empty list
  * renders its alerts with one note that the rest were not read.
+ *
+ * Environment Canada's marine zones are read beside the alerts (started before the alert read is
+ * awaited) and render as their own section before the footer. The unscoped ✅ line prints only when
+ * there is no marine section (a successful read with no zone within `MARINE_ZONE_MATCH_KM`), so a
+ * Canadian land point is byte-identical to before. With a matched zone the ✅ gains the SCOPE line;
+ * with a failed marine read the ✅ is replaced by the NO-CHECK line and the section states the
+ * failure (contract, not `isError`, not cached). A failed alert read still fails the call,
+ * whatever the marine read gave.
  */
 async function handleGeoMetAlerts(
   resolved: ResolvedLocation,
@@ -1622,9 +1731,13 @@ async function handleGeoMetAlerts(
   active_only: boolean,
   detail: Detail
 ): Promise<HandlerResult> {
+  // Started before the alert read so the two run at once; `settle` attaches its handlers now, so an
+  // alert-read rejection below (which still fails the call) leaves no unhandled rejection (I11).
+  const marine = settle(geoMetService.getMarineZones(resolved.latitude, resolved.longitude));
   const alerts = await geoMetService.getAlerts(resolved.latitude, resolved.longitude);
   // Read the marker here: `sorted` below is a spread copy and does not carry it.
   const incomplete = alerts.incomplete;
+  const marineResult = await readMarine(resolved, marine);
 
   let output = `# Weather Alerts — Canada\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
@@ -1636,6 +1749,13 @@ async function handleGeoMetAlerts(
   if (alerts.length === 0) {
     if (incomplete) {
       output += geoMetIncompleteEmptyText(incomplete);
+    } else if (!marineResult.ok) {
+      // NO-CHECK: the marine read failed, so the public-alert answer earns no ✅ (D5).
+      output += `No active weather alerts were found in Environment Canada's public weather alerts.\n\n`;
+    } else if (marineResult.zones.length > 0) {
+      // SCOPE: the ✅ speaks for the public-alert feed only; the marine section follows (D4).
+      output += `✅ **No active weather alerts for this area.**\n\n`;
+      output += `This covers Environment Canada's public weather alerts. Marine warnings are listed separately below.\n\n`;
     } else {
       output += `✅ **No active weather alerts for this area.**\n\n`;
     }
@@ -1730,6 +1850,10 @@ async function handleGeoMetAlerts(
       }
     }
   }
+
+  // The marine section, before the footer that already credits MSC GeoMet; `''` when no zone matched
+  // and the read succeeded, so a Canadian land point renders exactly as before.
+  output += formatMarineSection(marineResult, { attribution: false });
 
   output += `---\n`;
   output += `*Data source: Environment and Climate Change Canada (MSC GeoMet). Alert content shown unaltered.*\n`;
@@ -1915,12 +2039,18 @@ async function handleGoogleAlerts(
   active_only: boolean,
   detail: Detail,
   reverseLookupFailed: boolean,
-  nwsRefused?: boolean
+  nwsRefused?: boolean,
+  marine?: PendingMarine
 ): Promise<HandlerResult> {
   const { alerts, covered } = await googleWeatherService.getPublicAlerts(
     resolved.latitude,
     resolved.longitude
   );
+  // Google answered, so the marine read (when one ran) is awaited now, never before it. When it ran,
+  // the unknown-country note no longer says the national services were not checked (R1).
+  const marineResult = marine ? await readMarine(resolved, marine) : undefined;
+  const marineShown = marineResult !== undefined && hasMarineSection(marineResult);
+  const unknownCountryNote = marineResult ? UNKNOWN_COUNTRY_MARINE_CHECKED_NOTE : UNKNOWN_COUNTRY_GOOGLE_NOTE;
 
   const regionName = countryCode ? regionDisplayName(countryCode) : null;
   const countryUnknown = countryCode === null;
@@ -1940,7 +2070,10 @@ async function handleGoogleAlerts(
     output += `*Note: historical alerts are not available for this region — showing current alerts only.*\n\n`;
   }
 
-  if (alerts.length === 0 && !covered) {
+  if (alerts.length === 0 && !covered && marineShown) {
+    // Google's 404 beside a marine section: "no check could be made here" would contradict it (R1).
+    output += `Google Weather does not cover this location. This is not an all-clear.\n\n`;
+  } else if (alerts.length === 0 && !covered) {
     // Google answered "I do not cover this place" (HTTP 404). Nothing was
     // checked, so there is nothing to be reassured by: no ✅, and the text
     // says out loud that this is not an all-clear. The premise behind the
@@ -1956,14 +2089,14 @@ async function handleGoogleAlerts(
     // FIRMS empty-result framing.
     if (countryUnknown) {
       output += `ℹ️ **No active alerts listed for this location via the Google Weather API.**\n\n`;
-      output += `${UNKNOWN_COUNTRY_GOOGLE_NOTE}\n\n`;
+      output += `${unknownCountryNote}\n\n`;
     } else {
       output += `✅ **No active weather alerts found for this location via the Google Weather API.**\n\n`;
     }
   } else {
     output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
     if (countryUnknown) {
-      output += `${UNKNOWN_COUNTRY_GOOGLE_NOTE}\n\n`;
+      output += `${unknownCountryNote}\n\n`;
     }
 
     // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
@@ -2110,6 +2243,9 @@ async function handleGoogleAlerts(
 
   output += covered ? GOOGLE_COVERAGE_CAVEAT : GOOGLE_UNCOVERED_CAVEAT;
   output += GOOGLE_FOOTER;
+  if (marineResult) {
+    output += appendedMarineSection(marineResult);
+  }
 
   return prependLocationLine({
     content: [{ type: 'text', text: output }]
@@ -2125,7 +2261,8 @@ async function handleGoogleAlerts(
 function notCoveredResult(
   resolved: ResolvedLocation,
   countryCode: string | null,
-  reverseLookupFailed: boolean
+  reverseLookupFailed: boolean,
+  marine?: MarineReadResult
 ): HandlerResult {
   // A whitespace-only code (a hand-edited saved `country_code`) is truthy but has no
   // display name; it falls back rather than reading "not yet available for .".
@@ -2134,7 +2271,11 @@ function notCoveredResult(
 
   let output = `# Weather Alerts\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
-  output += `Weather alerts are not yet available for ${region}.\n\n`;
+  // Beside a marine section, "not yet available" would contradict it (R1).
+  output +=
+    marine !== undefined && hasMarineSection(marine)
+      ? `Public weather alerts are unavailable for ${region}.\n\n`
+      : `Weather alerts are not yet available for ${region}.\n\n`;
   output += `Current alert coverage: the United States (NOAA National Weather Service), `;
   output += `Canada (Environment and Climate Change Canada), the European MeteoAlarm `;
   output += `member countries (matched at country level), and — via their national CAP feeds — `;
@@ -2144,6 +2285,9 @@ function notCoveredResult(
 
   if (reverseLookupFailed) {
     output += `\n${LOOKUP_FAILED_NOTE}\n`;
+  }
+  if (marine) {
+    output += appendedMarineSection(marine);
   }
 
   return prependLocationLine({

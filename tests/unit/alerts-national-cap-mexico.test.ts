@@ -122,7 +122,7 @@ function result(
 const emptyStore = { get: vi.fn(() => undefined) } as unknown as LocationStore;
 const emptyGeocoding = { search: vi.fn(async () => []) } as unknown as GeocodingService;
 const meteoAlarm = { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService;
-const geoMet = { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService;
+const geoMet = { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService;
 
 async function callAlerts(
   args: Record<string, unknown>,

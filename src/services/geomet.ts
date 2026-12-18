@@ -30,6 +30,7 @@
 
 import axios, { AxiosInstance } from 'axios';
 import type {
+  GeoMetMarineFeature,
   GeoMetAlertFeature,
   GeoMetAlertList,
   GeoMetFeatureCollection,
@@ -42,6 +43,9 @@ import { Cache } from '../utils/cache.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { CacheConfig } from '../config/cache.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
+import { markLogged } from '../utils/loggedFailure.js';
+import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
+import { MARINE_ZONE_MATCH_KM, readPolygons } from '../utils/ecccMarineZones.js';
 
 export interface GeoMetServiceConfig {
   baseURL?: string;
@@ -69,6 +73,28 @@ const GEOMET_MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
  * binds only on a much smaller default page or a storm-day surge, and the read is then marked incomplete.
  */
 export const GEOMET_MAX_PAGES = 5;
+
+/**
+ * Marine zones (`marineweather-realtime`), read live 2026-12-17: the largest answer at a point box was
+ * three zones (26 KB). One request asks for at most this many; GeoMet sends a `next` link whenever
+ * the rows equal `limit`, so it sits far above any real answer and a `next` link is a refusal (G238).
+ * Verified live to leave the answer unchanged (same feature ids as no `limit`).
+ */
+const GEOMET_MARINE_LIMIT = 100;
+
+/** Cache and request point precision: 2 dp, the cache key's. */
+const MARINE_POINT_DECIMALS = 2;
+
+/**
+ * Half the diagonal of one 2 dp cell, in kilometres (about 0.79). The request is built around the
+ * rounded point the cache key uses, so a hit written for one point of a cell serves every other point
+ * of it, and a zone that is 10 km from any of them lies inside the box (R2).
+ */
+const MARINE_CELL_HALF_DIAGONAL_KM =
+  Math.SQRT2 * 0.5 * Math.pow(10, -MARINE_POINT_DECIMALS) * KM_PER_ARC_DEGREE;
+
+/** The radius the marine box encloses: the match radius plus the cell's half-diagonal. */
+export const GEOMET_MARINE_REQUEST_RADIUS_KM = MARINE_ZONE_MATCH_KM + MARINE_CELL_HALF_DIAGONAL_KM;
 
 /**
  * Minimal structural shape of an axios-style error, checked without `any`.
@@ -134,6 +160,35 @@ export function hasNextLink(body: Record<string, unknown>): boolean {
 export function countedNumberMatched(body: Record<string, unknown>): number | undefined {
   const value = body.numberMatched;
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+const MARINE_SHAPE_ERROR = 'GeoMet API returned an unexpected shape';
+const MARINE_INCOMPLETE_ERROR = 'GeoMet marine response incomplete';
+const MARINE_BOX_ERROR = 'GeoMet marine request box crosses 180°';
+
+/**
+ * True when a feature's warning list can be read: object `warnings`, array `locations`, each location an
+ * object with an array `events` whose members are objects. Anything else could hide a warning, so it is a
+ * refusal, never "no warning" (R3). A feature with no outline the matcher can use is not read, so it is
+ * not held to this.
+ */
+function hasReadableWarnings(properties: Record<string, unknown>): boolean {
+  const warnings = properties.warnings;
+  if (!isPlainObject(warnings) || !Array.isArray(warnings.locations)) {
+    return false;
+  }
+  return warnings.locations.every(
+    location =>
+      isPlainObject(location) &&
+      Array.isArray(location.events) &&
+      location.events.every(event => isPlainObject(event))
+  );
+}
+
+/** True for a feature the matcher can place: a Polygon or MultiPolygon geometry. */
+function hasMatchableOutline(feature: Record<string, unknown>): boolean {
+  const geometry = feature.geometry;
+  return isPlainObject(geometry) && (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon');
 }
 
 /** One page, past the shape check. */
@@ -237,6 +292,7 @@ export function filterActiveGeoMetAlerts(
 export class GeoMetService {
   private client: AxiosInstance;
   private cache: Cache<GeoMetCachedRead>;
+  private marineCache: Cache<GeoMetMarineFeature[]>;
   private maxRetries: number;
 
   constructor(config: GeoMetServiceConfig = {}) {
@@ -248,6 +304,7 @@ export class GeoMetService {
 
     this.maxRetries = maxRetries;
     this.cache = new Cache(CacheConfig.maxSize);
+    this.marineCache = new Cache(CacheConfig.maxSize);
 
     this.client = axios.create({
       baseURL,
@@ -373,6 +430,99 @@ export class GeoMetService {
   }
 
   /**
+   * Fetch the marine zones (`marineweather-realtime`) whose outline lies within 10 km of a point, as
+   * the raw, unfiltered feature list: the box encloses the 10 km circle around the 2 dp point the cache
+   * key uses plus that cell's half-diagonal, so the answer is the same for every point of the cell (R2).
+   * Matching and warning filtering are the caller's, at every return (G6).
+   *
+   * Contract path: a body that is not the verified collection, a page with a `next` link, a
+   * `numberMatched` above the rows, or a repeated zone id is refused with a fixed text, logged once and
+   * marked logged (R10), never cached and never retried; `{ features: [] }` is an honest empty. One
+   * request, no paging (G238, I1); transport failures use the alert read's retry ladder.
+   */
+  async getMarineZones(latitude: number, longitude: number): Promise<GeoMetMarineFeature[]> {
+    const redacted = redactCoordinatesForLogging(latitude, longitude);
+    const cacheKey = Cache.generateKey(
+      'geomet-marine',
+      latitude.toFixed(MARINE_POINT_DECIMALS),
+      longitude.toFixed(MARINE_POINT_DECIMALS)
+    );
+
+    if (CacheConfig.enabled) {
+      const cached = this.marineCache.get(cacheKey);
+      if (cached) {
+        logger.info('GeoMet marine zones cache hit', redacted);
+        return cached;
+      }
+    }
+
+    const centre = {
+      lat: Number(latitude.toFixed(MARINE_POINT_DECIMALS)),
+      lon: Number(longitude.toFixed(MARINE_POINT_DECIMALS))
+    };
+    const boxes = sphericalCapBoxes(centre.lat, centre.lon, GEOMET_MARINE_REQUEST_RADIUS_KM / KM_PER_ARC_DEGREE);
+    const box = boxes[0];
+    if (boxes.length !== 1 || !box) {
+      throw this.refuse(MARINE_BOX_ERROR, redacted);
+    }
+    const bbox = [box.minLon, box.minLat, box.maxLon, box.maxLat].join(',');
+
+    const data: unknown = await this.requestWithRetry('/collections/marineweather-realtime/items', {
+      bbox,
+      f: 'json',
+      limit: GEOMET_MARINE_LIMIT
+    });
+
+    if (!isPlainObject(data) || !Array.isArray(data.features) || 'error' in data) {
+      throw this.refuse(MARINE_SHAPE_ERROR, redacted);
+    }
+    const features: unknown[] = data.features;
+    const returned = data.numberReturned;
+    if (typeof returned === 'number' && Number.isInteger(returned) && returned >= 0 && returned !== features.length) {
+      throw this.refuse(MARINE_INCOMPLETE_ERROR, redacted);
+    }
+    const ids = new Set<string>();
+    for (const feature of features) {
+      if (!isPlainObject(feature) || !isPlainObject(feature.properties)) {
+        throw this.refuse(MARINE_SHAPE_ERROR, redacted);
+      }
+      if (hasMatchableOutline(feature)) {
+        // An outline the matcher cannot read would drop the zone silently and cache an all-clear (G4).
+        if (readPolygons(feature.geometry).length === 0 || !hasReadableWarnings(feature.properties)) {
+          throw this.refuse(MARINE_SHAPE_ERROR, redacted);
+        }
+      }
+      const id = feature.id;
+      if ((typeof id === 'string' && id !== '') || (typeof id === 'number' && Number.isFinite(id))) {
+        const key = `${typeof id}:${id}`;
+        if (ids.has(key)) {
+          throw this.refuse(MARINE_INCOMPLETE_ERROR, redacted);
+        }
+        ids.add(key);
+      }
+    }
+    const matched = countedNumberMatched(data);
+    if (hasNextLink(data) || (matched !== undefined && matched > features.length)) {
+      throw this.refuse(MARINE_INCOMPLETE_ERROR, redacted);
+    }
+
+    const zones = features as GeoMetMarineFeature[];
+    logger.info('Fetched GeoMet marine zones', { ...redacted, count: zones.length });
+    if (CacheConfig.enabled) {
+      this.marineCache.set(cacheKey, zones, CacheConfig.ttl.alerts);
+    }
+    return zones;
+  }
+
+  /** Log a refused marine read once, mark it logged and return the error to throw (R10). */
+  private refuse(message: string, redacted: { lat: number; lon: number }): GeoMetRequestError {
+    logger.warn(message, { ...redacted, securityEvent: true });
+    const error = new GeoMetRequestError(message, false);
+    markLogged(error);
+    return error;
+  }
+
+  /**
    * Request one page and check its shape. Every page goes through here, so a page that is not the
    * verified collection is an error, never an empty list (G4). Thrown outside `makeRequest`, so it
    * is never retried, and before `cache.set`, so never cached.
@@ -396,21 +546,31 @@ export class GeoMetService {
   }
 
   /**
+   * The alert request: `bbox`, `f=json` and, after the first page, `offset`. Its path and params are
+   * the alert read's alone.
+   * @private
+   */
+  private async makeRequest(bbox: string, retries = 0, offset?: number): Promise<GeoMetFeatureCollection> {
+    const params: Record<string, string | number> = offset === undefined ? { bbox, f: 'json' } : { bbox, f: 'json', offset };
+    return this.requestWithRetry<GeoMetFeatureCollection>('/collections/weather-alerts/items', params, retries);
+  }
+
+  /**
    * Request with retry/backoff: a 429, a 5xx or a failed connection is
    * retried up to `maxRetries` times with exponential backoff and jitter; a
    * timeout and any other status are not. The decision is
    * `GeoMetRequestError.transient`, set once in `handleError` — the thrown
    * message is never read. A backoff the tool budget cannot fit is not taken: the ladder ends with the error it holds.
-   * `offset` is absent on the first page, and then the request carries no `offset` key at all; a retry
-   * keeps the offset of the page it retries.
+   * A retry keeps the path and params of the request it retries.
    * @private
    */
-  private async makeRequest(bbox: string, retries = 0, offset?: number): Promise<GeoMetFeatureCollection> {
+  private async requestWithRetry<T>(
+    path: string,
+    params: Record<string, string | number>,
+    retries = 0
+  ): Promise<T> {
     try {
-      const params = offset === undefined ? { bbox, f: 'json' } : { bbox, f: 'json', offset };
-      const response = await this.client.get<GeoMetFeatureCollection>('/collections/weather-alerts/items', {
-        params
-      });
+      const response = await this.client.get<T>(path, { params });
       return response.data;
     } catch (error) {
       if (retries < this.maxRetries && error instanceof GeoMetRequestError && error.transient) {
@@ -418,7 +578,7 @@ export class GeoMetService {
         const delay = baseDelay * (0.5 + Math.random() * 0.5);
         if (!backoffFitsToolBudget(delay)) throw error;
         await new Promise(resolve => setTimeout(resolve, delay));
-        return this.makeRequest(bbox, retries + 1, offset);
+        return this.requestWithRetry<T>(path, params, retries + 1);
       }
       throw error;
     }

@@ -177,7 +177,7 @@ async function renderNationalCap(detail: 'standard' | 'full'): Promise<string> {
     emptyStore,
     emptyGeocoding,
     { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
-    { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+    { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
     makeNominatimFake('in'),
     google,
     national
@@ -210,7 +210,7 @@ async function renderGoogle(detail: 'standard' | 'full'): Promise<string> {
     emptyStore,
     emptyGeocoding,
     { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
-    { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+    { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
     makeNominatimFake('au'),
     google
   );
@@ -233,7 +233,8 @@ function makeGeoMetAlerts(count: number): GeoMetAlertFeature[] {
 
 async function renderGeoMet(detail: 'standard' | 'full'): Promise<string> {
   const geoMet = {
-    getAlerts: vi.fn(async () => makeGeoMetAlerts(ITEM_COUNT))
+    getAlerts: vi.fn(async () => makeGeoMetAlerts(ITEM_COUNT)),
+    getMarineZones: vi.fn(async () => [])
   } as unknown as GeoMetService;
 
   const result = await handleGetAlerts(

@@ -53,7 +53,8 @@ function makeNoaaFake(): NOAAService {
 
 function makeGeoMetFake(alerts: GeoMetAlertFeature[] = []): GeoMetService {
   return {
-    getAlerts: vi.fn(async () => alerts)
+    getAlerts: vi.fn(async () => alerts),
+    getMarineZones: vi.fn(async () => [])
   } as unknown as GeoMetService;
 }
 

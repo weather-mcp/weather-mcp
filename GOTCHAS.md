@@ -10777,6 +10777,38 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 ---
 
+## G284 — A box cached under a rounded key must be built around the rounded point
+
+**Trigger:** a service builds a request box around a point, caches the answer under the point at 2 dp, and the handler then filters the rows by distance from the exact point.
+
+**Rule:** build the box around the rounded point the key names, with the radius plus the cell's half-diagonal (`swobReadings.ts`, `geomet.ts` `getMarineZones`). The key form does not change.
+
+**Why:** two points in one 0.01° cell share the key but not the box. A cold empty answer for the first hides a row 10–10.8 km from the second, which the second's own box would have held, and the handler then prints a clean answer.
+
+**Verify:** two points in one cell, a row 10.5 km from the second and outside a box around the first; after the first warms the cache, the second still matches.
+
+**Evidence:** 2026-12-17, plan review codex R2 of canadian-marine-warnings; fixed in `f63cfaf6`.
+
+**Status:** active. Related: [G6], [G283].
+
+---
+
+## G285 — An OGC API server answers an unknown query parameter with 200 and an empty list
+
+**Trigger:** a new filter parameter on an `api.weather.gc.ca` (pygeoapi) collection, such as `point=`, `limit=`, or a property filter.
+
+**Rule:** before relying on a parameter, check live that the answer with it holds the same ids as the answer without it. Only `bbox`, `limit` and `offset` were verified on `marineweather-realtime`.
+
+**Why:** `point=-63.3,44.4` and `foo=bar` both answered HTTP 200 with zero features and no error. That is exactly the shape of "no zone here", so a mistyped parameter becomes a quiet all-clear.
+
+**Verify:** `curl 'https://api.weather.gc.ca/collections/marineweather-realtime/items?f=json&foo=bar'` returns `numberReturned: 0`.
+
+**Evidence:** 2026-12-17 design probe of canadian-marine-warnings; `limit=100` checked in `f63cfaf6`.
+
+**Status:** active. Related: [G4].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

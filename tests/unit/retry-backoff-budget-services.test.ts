@@ -102,6 +102,13 @@ const CASES: Case[] = [
     fixedMessage: /GeoMet API returned status 503/
   },
   {
+    name: 'GeoMet marine zones',
+    make: () => new GeoMetService(),
+    call: s => (s as GeoMetService).getMarineZones(49.2, -123.7),
+    okBody: () => ok(EMPTY_COLLECTION),
+    fixedMessage: /GeoMet API returned status 503/
+  },
+  {
     name: 'MeteoAlarm',
     make: () => new MeteoAlarmService(),
     call: s => (s as MeteoAlarmService).getWarnings('gb'),
@@ -289,6 +296,8 @@ describe('get_weather_summary: an alert ladder that ends early is unavailable, n
   it('renders ## alerts (unavailable) with the feed error and no all-clear', async () => {
     mockGet.mockImplementation(() => status503());
     const geoMet = new GeoMetService();
+    // The marine read is its own GET on the same mock; an empty list keeps `mockGet` at the alert read alone.
+    vi.spyOn(geoMet, 'getMarineZones').mockResolvedValue([]);
     const nominatim = { reverseCountry: vi.fn(async () => 'ca') } as unknown as NominatimService;
     vi.useFakeTimers();
     const summary = inBudget(BUDGET_NO_ROOM, () =>

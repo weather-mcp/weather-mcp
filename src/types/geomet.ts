@@ -104,3 +104,48 @@ export interface GeoMetIncompleteRead {
  * complete; `incomplete` is attached only when it was not.
  */
 export type GeoMetAlertList = GeoMetAlertFeature[] & { readonly incomplete?: GeoMetIncompleteRead };
+
+/**
+ * A bilingual text field of the `marineweather-realtime` collection. Only `en` is read. Live
+ * (2026-12-17): every name, status and type is `{ en, fr }`.
+ */
+export interface GeoMetLocalized {
+  en?: string | null;
+  fr?: string | null;
+}
+
+/**
+ * One warning event of a marine zone's location (part). Live: `{ name, type, category, status }`,
+ * `status.en` is `IN EFFECT` or `ENDED`. No start or end time exists on it.
+ */
+export interface GeoMetMarineEvent {
+  name?: GeoMetLocalized | null;
+  type?: GeoMetLocalized | null;
+  category?: GeoMetLocalized | null;
+  status?: GeoMetLocalized | null;
+}
+
+/** One named part of a zone with its events. `events` is `unknown` until a reader has checked it. */
+export interface GeoMetMarineLocation {
+  name?: GeoMetLocalized | null;
+  events?: unknown;
+}
+
+/**
+ * The properties of a marine zone feature (live 2026-12-17). The zone's own name is at
+ * `area.value.en`; the forecast blocks are present but never read.
+ */
+export interface GeoMetMarineProperties {
+  /** ISO 8601 UTC time of the zone's marine page (`2026-12-17T23:12:51Z`). */
+  lastUpdated?: string | null;
+  area?: { value?: GeoMetLocalized | null } | null;
+  warnings?: { locations?: unknown } | null;
+}
+
+/** One feature of `marineweather-realtime`. Untrusted third-party JSON: every member optional. */
+export interface GeoMetMarineFeature {
+  type?: string;
+  id?: string | number;
+  geometry?: { type?: string; coordinates?: unknown } | null;
+  properties?: unknown;
+}

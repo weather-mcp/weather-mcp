@@ -235,7 +235,7 @@ describe('JMA unreadKinds — a nested-name issued Kind through get_alerts', () 
       { get: vi.fn(() => undefined) } as unknown as LocationStore,
       { search: vi.fn(async () => []) } as unknown as GeocodingService,
       { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
-      { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService,
+      { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
       { reverseCountry: vi.fn(async () => 'jp') } as unknown as NominatimService,
       { isKeyAvailable: vi.fn(() => false) } as unknown as GoogleWeatherService,
       { getWarnings: vi.fn() } as unknown as NationalCapService,

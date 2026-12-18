@@ -36,7 +36,9 @@ NWS then answers that the point is outside its alert area, Google is asked, and
 the answer says that NWS refused the point. A second exception: when the country
 of a point is not known and the point is outside the US and NWS territory boxes,
 Google is asked. That answer shows no ✅ and says that the national services were
-not checked.
+not checked. Near Canadian waters (41–84° N, 141–52° W) Environment Canada's
+marine warnings are read as well, and the note says instead that the country is
+unknown and that Google's list may be incomplete.
 
 ## Before you start — the honest caveat
 

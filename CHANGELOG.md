@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.89.0] - 2026-12-17
+
+For a point on Canadian waters, `get_alerts` read only Environment Canada's public weather alerts, which do not include marine warnings, so it could print a clean ✅ while a gale warning was in effect on that water. This release reads Environment Canada's marine warnings too and shows them in a section of their own, and the ✅ now says which feed it speaks for.
+
+### Fixed
+
+- **`get_alerts` no longer says that a point on Canadian waters is clear while a marine warning is in effect there.** Before, a Canadian answer read only Environment Canada's public weather alerts, and those do not carry marine warnings. On 17 December 2026 a point in the Strait of Georgia read "No active weather alerts for this area" while gale warnings were in effect on both halves of the strait. The answer now also lists Environment Canada's marine warnings, in a section of their own, for each marine zone whose outline contains the point or lies within 10 km of it. The 10 km limit is this server's own.
+    - **The ✅ now says what it covers.** Beside the marine section it is followed by "This covers Environment Canada's public weather alerts. Marine warnings are listed separately below."
+    - **Each warning names the part of the zone it covers.** Environment Canada gives a marine warning no start or end time, so the section shows when the zone's page was last updated. Ended warnings are not shown. A zone with no warning says "No marine warning is in effect", with no ✅.
+    - **If the marine warnings cannot be read, the answer says so and shows no ✅.** It reads "⚠️ Environment Canada marine warnings could not be read — if this point is on or near Canadian waters, this is not an all-clear." That is not an error result, and the next call asks again.
+    - **A point at sea that has no country gets the section too**, when it lies near Canada (41–84° N, 141–52° W). It follows the answer the point already got, with its own credit line. In the Beaufort Sea at 70.50, -135.00, for example, it follows the National Weather Service's answer that the point is outside its alert area.
+    - **Places in Canada more than 10 km from every marine zone, such as Calgary, get the same answer as before.** `get_weather_summary` shows the section in its alerts.
+
+### Changed
+
+- **Where Environment Canada's marine warnings were read for a point with no known country, the answer no longer says that nothing else was checked.** A National Weather Service refusal now reads "The National Weather Service answered that this point is outside its alert area. This is not an all-clear." The note under a Google answer reads "The country is unknown. Google's list may be incomplete. This is not an all-clear."
+- **Beside a marine section, the lines above it no longer read as if the whole area were clear or uncovered.** An empty National Weather Service answer reads "The National Weather Service returned no alerts for this request." A place Google does not cover reads "Google Weather does not cover this location. This is not an all-clear." Without a key, the not-covered answer reads "Public weather alerts are unavailable for this location."
+
 ## [1.88.0] - 2026-12-17
 
 Wildfire answers in the United States could say an area was clear while a large fire burned nearby. Most current US fires have no mapped outline, and the answer read only the fires that had one. This release reads NIFC's list of reported fires too, and shows the ✅ only when both lists were read in full and neither has a fire in range.
@@ -4338,7 +4356,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.0...HEAD
+[1.89.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.88.0...v1.89.0
 [1.88.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.87.0...v1.88.0
 [1.87.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.86.0...v1.87.0
 [1.86.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.85.0...v1.86.0

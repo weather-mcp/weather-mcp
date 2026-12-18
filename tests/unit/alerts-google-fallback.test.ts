@@ -55,7 +55,8 @@ function makeNoaaFake(): NOAAService {
 
 function makeGeoMetFake(): GeoMetService {
   return {
-    getAlerts: vi.fn(async () => [])
+    getAlerts: vi.fn(async () => []),
+    getMarineZones: vi.fn(async () => [])
   } as unknown as GeoMetService;
 }
 

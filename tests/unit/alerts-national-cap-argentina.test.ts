@@ -129,7 +129,7 @@ function result(warnings: NationalCapWarning[], unavailableCount: number): Natio
 const emptyStore = { get: vi.fn(() => undefined) } as unknown as LocationStore;
 const emptyGeocoding = { search: vi.fn(async () => []) } as unknown as GeocodingService;
 const meteoAlarm = { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService;
-const geoMet = { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService;
+const geoMet = { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService;
 
 /** A store holding one saved alias, `ba`, with the country the geocoder recorded. */
 function storeWithBuenosAires(): LocationStore {

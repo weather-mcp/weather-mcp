@@ -89,6 +89,8 @@ describe('alert-feed wrong-shaped 200 through the MCP dispatch', () => {
 
   function stubGeoMet(body: unknown) {
     vi.spyOn(NominatimService.prototype, 'reverseCountry').mockResolvedValue('ca');
+    // The marine read is its own method over the same `makeRequest`; an empty list keeps this spy's count at the alert read alone.
+    vi.spyOn(GeoMetService.prototype, 'getMarineZones').mockResolvedValue([]);
     return vi.spyOn(GeoMetService.prototype as unknown as GeoMetPrivate, 'makeRequest').mockResolvedValue(body);
   }
 

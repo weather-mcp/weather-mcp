@@ -156,7 +156,7 @@ const shapeSentence = (country: Country): string =>
 const emptyStore = { get: vi.fn(() => undefined), getAll: vi.fn(() => ({})) } as unknown as LocationStore;
 const emptyGeocoding = { search: vi.fn(async () => []) } as unknown as GeocodingService;
 const meteoAlarm = { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService;
-const geoMet = { getAlerts: vi.fn(async () => []) } as unknown as GeoMetService;
+const geoMet = { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService;
 
 function makeNoaaFake(): NOAAService {
   return {

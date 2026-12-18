@@ -342,7 +342,10 @@ function nationalCapFake(warnings: NationalCapWarning[]): NationalCapService {
 }
 
 function geoMetFake(features: GeoMetAlertFeature[]): GeoMetService {
-  return { getAlerts: vi.fn(async () => features) } as unknown as GeoMetService;
+  return {
+    getAlerts: vi.fn(async () => features),
+    getMarineZones: vi.fn(async () => [])
+  } as unknown as GeoMetService;
 }
 
 function googleFake(alerts: GoogleWeatherAlert[]): GoogleWeatherService {
