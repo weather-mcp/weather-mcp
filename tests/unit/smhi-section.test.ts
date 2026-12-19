@@ -781,9 +781,7 @@ describe('buildSmhiSection: the wait follows the clock, not the timer', () => {
   it.each(steps)('the limit passes inside "%s": "" and one info, nothing after it', async (name) => {
     const { fake, result } = run({ moves: { [name]: 12_000 } });
     expect(await result).toBe('');
-    expect(fake.calls.filter((c) => c !== 'lookup')).toEqual(
-      steps.slice(0, steps.indexOf(name) + 1).filter((c) => c !== 'lookup')
-    );
+    expect(fake.calls).toEqual(steps.slice(0, steps.indexOf(name) + 1));
     expect(infoSpy.mock.calls).toEqual([EXPIRY_INFO]);
     expect(warnSpy).not.toHaveBeenCalled();
   });
