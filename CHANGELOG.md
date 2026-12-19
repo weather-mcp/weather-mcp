@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Past weather in Sweden and Switzerland comes with a section of measured station values. The server waits at most 12 seconds for that section. In a rare case it waited longer. Now the limit always holds.
+
 ### Fixed
 
 - **The Swedish and Swiss station sections of `get_historical_weather` keep their 12-second limit.** When a station file took a long time to read, the server could ask for one more file after the limit, or show the section late. Now it leaves the section out, and the next call has the file. This needs a slow source and has not been seen in normal use. The values were correct.
