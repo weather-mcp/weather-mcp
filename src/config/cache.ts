@@ -348,6 +348,10 @@ export const CacheConfig = {
     // request could never fire. Twelve hours is safe at any age — a 304
     // means met.no itself says the parse is current — and bounds the LRU
     // against a series that runs to ~9-10 days per point (D3).
+    //
+    // It also caps the `Expires` time that met.no sends. Fresh is the longer of
+    // `forecast` and `Expires`. With CACHE_ENABLED=false an answer is still held
+    // until its `Expires`, and no longer: met.no's terms forbid an earlier repeat.
     metnoForecast: 12 * HOUR,
 
     // 15-minute nowcast coverage (HRRR / ICON-D2) at a point — the

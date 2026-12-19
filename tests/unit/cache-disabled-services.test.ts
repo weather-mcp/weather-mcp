@@ -263,3 +263,119 @@ describe('MetnoService', () => {
     expect(cacheSize(service)).toBe(1);
   });
 });
+
+/**
+ * The one deliberate exception (Dan, 2026-12-18): MET Norway's terms forbid a repeat request before
+ * the `Expires` time, so an answer is held until then, and no longer, with caching off too.
+ */
+describe('MetnoService holds an answer until Expires with CACHE_ENABLED=false', () => {
+  const MIN = 60_000;
+  const DAY = 1_440 * MIN;
+  const http = (ms: number): string => new Date(ms).toUTCString();
+  const MODIFIED = { 'last-modified': 'Fri, 11 Sep 2026 00:00:00 GMT' };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A service with a clock the test moves, and the answer headers the test passes whole (G95). */
+  async function start(headers: Record<string, string>, clock = METNO_NOW) {
+    await withCacheEnabled('false');
+    const { MetnoService } = await import('../../src/services/metno.js');
+    const at = { now: clock };
+    mockGet.mockImplementation(() => Promise.resolve({ status: 200, data: metnoBody(), headers }));
+    const service = new MetnoService({ now: () => at.now });
+    return { service, at, ask: (lat = 59.9139) => service.getForecast(lat, 10.7522, 'Europe/Oslo') };
+  }
+  const in30Min = { ...MODIFIED, date: http(METNO_NOW), expires: http(METNO_NOW + 30 * MIN) };
+
+  it.each([0, -DAY, DAY])('one request before Expires and a plain one after it, with the local clock off by %i ms', async off => {
+    const { at, ask } = await start(in30Min, METNO_NOW + off);
+    const first = await ask();
+    at.now += 30 * MIN - 1;
+    expect(await ask()).toBe(first);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    at.now += 1;
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(calls()[1]![1]?.headers?.['If-Modified-Since']).toBeUndefined();
+  });
+
+  it('no Date header: measured from the local clock', async () => {
+    const { at, ask } = await start({ ...MODIFIED, expires: http(METNO_NOW + 30 * MIN) }, METNO_NOW + 10 * MIN);
+    await ask();
+    at.now += 20 * MIN - 1;
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    at.now += 1;
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['missing', {}],
+    ['unreadable', { expires: '0' }],
+    ['a day that does not exist', { expires: 'Wed, 31 Feb 2027 13:00:00 GMT' }],
+    ['equal to Date', { expires: http(METNO_NOW) }],
+    ['past', { expires: http(METNO_NOW - MIN) }]
+  ])('Expires %s: every call asks, and nothing is held', async (_label, expires) => {
+    const { service, ask } = await start({ ...MODIFIED, date: http(METNO_NOW), ...expires });
+    await ask();
+    expect(cacheSize(service)).toBe(0);
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(cacheSize(service)).toBe(0);
+  });
+
+  it('Expires 10 days ahead: 12 hours at most', async () => {
+    const { at, ask } = await start({ date: http(METNO_NOW), expires: http(METNO_NOW + 10 * DAY) });
+    await ask();
+    at.now += 720 * MIN - 1;
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    at.now += 1;
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('the answer leaves memory at Expires', async () => {
+    const { service, ask } = await start(in30Min);
+    vi.useFakeTimers({ toFake: ['Date'], now: METNO_NOW });
+    await ask();
+    vi.setSystemTime(METNO_NOW + 30 * MIN - 1);
+    expect(cacheSize(service)).toBe(1);
+    vi.setSystemTime(METNO_NOW + 30 * MIN + 1);
+    expect(cacheSize(service)).toBe(0);
+  });
+
+  it('two calls at the same time share one request', async () => {
+    const { ask } = await start(MODIFIED);
+    await Promise.all([ask(), ask()]);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('each point keeps its own time', async () => {
+    const { at, ask } = await start(in30Min);
+    await ask();
+    at.now += 20 * MIN;
+    await ask(60.3913); // its Date is 20 minutes old by the local clock, which does not matter
+    at.now += 15 * MIN;
+    await ask(60.3913);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(3);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['a failure', () => Promise.reject({ response: { status: 503, headers: in30Min } })],
+    ['an unusable answer', () => Promise.resolve({ status: 200, data: { properties: {} }, headers: in30Min })]
+  ])('%s that carries an Expires is not held', async (_label, bad) => {
+    const { service, ask } = await start(in30Min);
+    mockGet.mockImplementationOnce(bad);
+    await expect(ask()).rejects.toThrow();
+    expect(cacheSize(service)).toBe(0);
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+});

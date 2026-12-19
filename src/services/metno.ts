@@ -30,8 +30,9 @@
  *   fixed, pre-written, and read only by the handler deciding whether the
  *   fallback worked. The user sees Open-Meteo's message.
  *
- * **Terms of service, all four obligations, none of them cosmetic.**
- * An identifying User-Agent carrying contact information; conditional requests;
+ * **Terms of service, all five obligations, none of them cosmetic.**
+ * An identifying User-Agent carrying contact information; no repeat request
+ * before the `Expires` time of the last answer; conditional requests;
  * coordinates truncated to four decimals; and a request rate well inside the
  * published ceiling. Excess coordinate precision is a documented 403 cause, so
  * the truncation below is a correctness requirement rather than tidiness.
@@ -42,7 +43,8 @@
  * house pattern is uniform and cheap to keep, and since none of these messages
  * reaches a user a detailed one would buy nothing and risk something.
  *
- * Live shapes verified 2026-09-11: `Last-Modified` and `Expires` are published
+ * Live shapes verified 2026-09-11 (and 2026-12-19: `Expires` was 3 to 32 minutes
+ * after `Date`, on a 304 too): `Last-Modified` and `Expires` are published
  * and **no `ETag`** is, so the conditional request is `If-Modified-Since` and
  * nothing in this repo's JMA precedent transfers but its structure.
  */
@@ -59,6 +61,7 @@ import {
 } from '../utils/metnoParse.js';
 import type { MetnoDailyAggregate } from '../utils/metnoParse.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
+import { expiresLifetimeMs } from '../utils/httpDate.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isAxiosLikeError, mapRequestFailure, type FixedFailureTexts } from '../utils/fixedTextErrorMapper.js';
 
@@ -78,7 +81,9 @@ const METNO_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/c
 const METNO_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
 
 /**
- * How long a cached aggregate is served with no request to met.no at all.
+ * How long a cached aggregate is served with no request to met.no at all, with
+ * caching on. It is the minimum: an answer whose `Expires` is later is served
+ * until then (`store`).
  *
  * Reuses the existing forecast TTL rather than adding a number, exactly as the
  * JMA service reuses `alerts`. This is the **freshness** clock and is
@@ -93,8 +98,8 @@ const METNO_FRESHNESS_MS = CacheConfig.ttl.forecast;
 const METNO_COORDINATE_DECIMALS = 4;
 
 /**
- * What a cache entry holds: the aggregate, its validator, and when met.no last
- * confirmed it current.
+ * What a cache entry holds: the aggregate, its validator, and how long it is
+ * served with no request.
  *
  * **The validator lives here and never on the instance.** The MCP SDK starts
  * every `tools/call` on its own promise chain and this service is a
@@ -108,8 +113,8 @@ interface CachedForecast {
   result: MetnoDailyAggregate;
   /** `Last-Modified` as served, replayed verbatim as `If-Modified-Since`. */
   lastModified?: string;
-  /** Epoch ms of the last 200 or 304 — *not* of the last parse. */
-  revalidatedAt: number;
+  /** Epoch ms, local clock. Set again by every 200 and 304. */
+  freshUntil: number;
 }
 
 export interface MetnoServiceConfig {
@@ -174,8 +179,9 @@ export class MetnoService {
   }
 
   /**
-   * The daily aggregate for one point, revalidated conditionally once it is
-   * older than `METNO_FRESHNESS_MS`.
+   * The daily aggregate for one point. met.no is not asked again before the
+   * `Expires` time of its last answer, nor before `METNO_FRESHNESS_MS` with
+   * caching on. After that the entry is revalidated conditionally.
    *
    * @param latitude Latitude in degrees.
    * @param longitude Longitude in degrees.
@@ -201,12 +207,16 @@ export class MetnoService {
     // it cannot shift the boundary of any earlier component.
     const cacheKey = Cache.generateKey('metno', 'forecast', lat, lon, timezone);
 
-    // CACHE_ENABLED=false: no retained aggregate, so no If-Modified-Since is
-    // sent and nothing is written back in `pull`.
-    const cached = CacheConfig.enabled ? this.cache.get(cacheKey) : undefined;
-    if (cached && this.now() - cached.revalidatedAt < METNO_FRESHNESS_MS) {
-      return cached.result;
+    // The read is not gated on `CacheConfig.enabled`. It is the one deliberate
+    // exception to CACHE_ENABLED=false (Dan, 2026-12-18): met.no's terms forbid
+    // a repeat request before `Expires`, so `store` holds an answer until then,
+    // and no longer, with caching off too.
+    const held = this.cache.get(cacheKey);
+    if (held && this.now() < held.freshUntil) {
+      return held.result;
     }
+    // With caching off a stale entry is no entry: no If-Modified-Since is sent.
+    const cached = CacheConfig.enabled ? held : undefined;
 
     return (
       await sharedPull(
@@ -224,7 +234,7 @@ export class MetnoService {
     throw this.toMetnoError(error);
   }
 
-  /** One upstream round trip, including the 304 paths. */
+  /** One upstream round trip, including the 304 paths. `cached` is always undefined with caching off. */
   private async pull(
     cacheKey: string,
     lat: number,
@@ -267,25 +277,43 @@ export class MetnoService {
     // 304: met.no says the aggregate we hold is current. Zero bytes, no
     // re-aggregation — only the freshness stamp moves.
     if (response.status === 304 && cached) {
-      const revalidated: CachedForecast = { ...cached, revalidatedAt: this.now() };
-      if (CacheConfig.enabled) {
-        this.cache.set(cacheKey, revalidated, CacheConfig.ttl.metnoForecast);
-      }
-      return revalidated;
+      return this.store(cacheKey, cached, response.headers);
     }
 
     const result = aggregateMetnoDaily(response.data ?? {}, timezone);
 
     const lastModified = response.headers?.['last-modified'];
-    const fresh: CachedForecast = {
-      result,
-      ...(typeof lastModified === 'string' ? { lastModified } : {}),
-      revalidatedAt: this.now(),
-    };
-    if (CacheConfig.enabled) {
-      this.cache.set(cacheKey, fresh, CacheConfig.ttl.metnoForecast);
+    return this.store(
+      cacheKey,
+      { result, ...(typeof lastModified === 'string' ? { lastModified } : {}) },
+      response.headers
+    );
+  }
+
+  /**
+   * Keep an answer that met.no has just sent or confirmed.
+   *
+   * Caching on: fresh for `METNO_FRESHNESS_MS` or until `Expires`, whichever is
+   * later, and kept for `ttl.metnoForecast` so that a 304 has something to
+   * reuse. Caching off: fresh and kept until `Expires` only, and not stored at
+   * all without a usable `Expires`. `ttl.metnoForecast` is also the cap on the
+   * lifetime, so a wrong header cannot freeze a forecast for days.
+   */
+  private store(
+    cacheKey: string,
+    answer: Pick<CachedForecast, 'result' | 'lastModified'>,
+    headers: Record<string, unknown> | undefined
+  ): CachedForecast {
+    const now = this.now();
+    const retentionMs = CacheConfig.ttl.metnoForecast;
+    const lifetimeMs = Math.min(expiresLifetimeMs(headers?.expires, headers?.date, now), retentionMs);
+    const freshMs = CacheConfig.enabled ? Math.max(METNO_FRESHNESS_MS, lifetimeMs) : lifetimeMs;
+    const entry: CachedForecast = { ...answer, freshUntil: now + freshMs };
+    if (freshMs > 0) {
+      const ttlMs = CacheConfig.enabled ? retentionMs : freshMs;
+      this.cache.set(cacheKey, entry, ttlMs);
     }
-    return fresh;
+    return entry;
   }
 
   /**
