@@ -253,19 +253,40 @@ describe('a stored Open-Meteo forecast after local midnight', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
-  it('counts from the arrival of the body, not from the sending of the request', async () => {
-    const { client, call, body } = GETTERS[0];
-    const sent = body([D2, D3]);
+  it.each(GETTERS)('$name: does not store an answer that was on its way over midnight', async ({ client, call, body }) => {
+    const late = body([D1, D2]);
+    const fresh = body([D2, D3]);
     const get = stub(client);
     get.mockReset();
     get.mockImplementationOnce(() => {
-      at('2025-01-11T06:00:01Z'); // the answer lands just after midnight
-      return Promise.resolve({ data: sent });
+      at('2025-01-11T06:00:01Z'); // sent at 23:59:59, received at 00:00:01
+      return Promise.resolve({ data: late });
     });
+    get.mockResolvedValueOnce({ data: fresh });
     at('2025-01-11T05:59:59Z');
-    await call(service, 2);
+    expect(await call(service, 2)).toBe(late);
+    expect(internals().cache.cache.size).toBe(0);
     at(AT_0030);
-    expect(await call(service, 2)).toBe(sent);
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(await call(service, 2)).toBe(fresh);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the newer answer when an older request ends last', async () => {
+    const { client, call, body } = GETTERS[0];
+    const fresh = body([D2, D3]);
+    let finishLate: (value: { data: Body }) => void = () => undefined;
+    const get = stub(client);
+    get.mockReset();
+    get.mockImplementationOnce(() => new Promise(resolve => { finishLate = resolve; }));
+    get.mockResolvedValueOnce({ data: fresh });
+    at('2025-01-11T05:59:59Z');
+    const late = call(service, 2);
+    at('2025-01-11T06:00:02Z');
+    expect(await call(service, 2)).toBe(fresh);
+    finishLate({ data: body([D1, D2]) });
+    await late;
+    at(AT_0030);
+    expect(await call(service, 2)).toBe(fresh);
+    expect(get).toHaveBeenCalledTimes(2);
   });
 });
