@@ -6,7 +6,12 @@ import {
   parseContainment,
   parseOrigin,
   parseAcres,
-  parseDiscoveryDate
+  parseDiscoveryDate,
+  LONG_UNREPORTED_MIN_DAYS,
+  LONG_UNREPORTED_MAX_ACRES,
+  wholeDaysSince,
+  largestAcres,
+  isLongUnreported
 } from '../../src/utils/nifcIncidents.js';
 import type { FirePerimeterFeature, IncidentLocationFeature } from '../../src/types/wildfire.js';
 
@@ -294,5 +299,65 @@ describe('selectReportedFires: category (I2, I3)', () => {
       expect(r?.isComplex).toBe(false);
       expect(r?.typeReported).toBe(false);
     }
+  });
+});
+
+// The rule for an old fire with no containment figure. Time is a literal, never the clock.
+describe('long-unreported rule', () => {
+  const DAY = 86_400_000;
+  const NOW = Date.UTC(2026, 11, 18, 12, 0, 0);
+  const ago = (ms: number) => new Date(NOW - ms);
+  const old = (over: Partial<{ containment: number | null; discoveryDate: Date | null; acres: number | null }> = {}) => ({
+    containment: null as number | null,
+    discoveryDate: ago(60 * DAY) as Date | null,
+    acres: 100 as number | null,
+    ...over
+  });
+
+  it('holds the two limits as literals', () => {
+    expect(LONG_UNREPORTED_MIN_DAYS).toBe(30);
+    expect(LONG_UNREPORTED_MAX_ACRES).toBe(1000);
+  });
+
+  it('counts whole elapsed days, rounding down, and goes negative for a future date', () => {
+    expect(wholeDaysSince(ago(31 * DAY), NOW)).toBe(31);
+    expect(wholeDaysSince(ago(31 * DAY - 1), NOW)).toBe(30);
+    expect(wholeDaysSince(new Date(NOW + 2 * DAY), NOW)).toBeLessThan(0);
+  });
+
+  it('needs more than 30 whole days: 30 days no, 31 days less 1 ms no, exactly 31 days yes', () => {
+    expect(isLongUnreported(old({ discoveryDate: ago(30 * DAY) }), NOW)).toBe(false);
+    expect(isLongUnreported(old({ discoveryDate: ago(31 * DAY - 1) }), NOW)).toBe(false);
+    expect(isLongUnreported(old({ discoveryDate: ago(31 * DAY) }), NOW)).toBe(true);
+  });
+
+  it('reads the size as it displays: 999.4 yes, 999.5 no, 1,000 no, unknown no', () => {
+    expect(isLongUnreported(old({ acres: 999.4 }), NOW)).toBe(true);
+    expect(isLongUnreported(old({ acres: 999.5 }), NOW)).toBe(false);
+    expect(isLongUnreported(old({ acres: 1000 }), NOW)).toBe(false);
+    expect(isLongUnreported(old({ acres: null }), NOW)).toBe(false);
+  });
+
+  it('applies only with no containment figure: null yes, 0 no, 99 no', () => {
+    expect(isLongUnreported(old({ containment: null }), NOW)).toBe(true);
+    expect(isLongUnreported(old({ containment: 0 }), NOW)).toBe(false);
+    expect(isLongUnreported(old({ containment: 99 }), NOW)).toBe(false);
+  });
+
+  it('needs a usable discovery date that is not in the future', () => {
+    expect(isLongUnreported(old({ discoveryDate: null }), NOW)).toBe(false);
+    expect(isLongUnreported(old({ discoveryDate: new Date(NOW + 60 * DAY) }), NOW)).toBe(false);
+  });
+
+  it('largestAcres takes the largest usable value from any position', () => {
+    expect(largestAcres([5, 300, 20])).toBe(300);
+    expect(largestAcres([300, 5, 20])).toBe(300);
+    expect(largestAcres([5, 20, 300])).toBe(300);
+  });
+
+  it('largestAcres ignores zero, negative, NaN, Infinity, strings and null', () => {
+    expect(largestAcres([0, -50, NaN, Infinity, -Infinity, '9000', null, undefined, 12])).toBe(12);
+    expect(largestAcres([0, -50, NaN, Infinity, '9000', null, undefined])).toBeNull();
+    expect(largestAcres([])).toBeNull();
   });
 });

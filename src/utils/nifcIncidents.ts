@@ -10,6 +10,9 @@
  * A truncated outline page only leaves more reports in, never fewer, so a trimmed outline
  * set is safe for exclusion (G8). It also makes no nearest claim here: the caller must read
  * the truncation flag of both layers before it says "no fire" or "the nearest".
+ *
+ * It also holds the rule for a long-unreported fire (old, small, no containment figure), which
+ * sets no danger level; the caller must still name that fire.
  */
 
 import type { FirePerimeterFeature, IncidentLocationFeature } from '../types/wildfire.js';
@@ -34,8 +37,9 @@ export const NAMED_REPORT_MIN_ACRES = 10;
  * NIFC never published *and* exclude the fire from the assessment — the less
  * cautious reading of garbage.
  *
- * A `null` containment drives the danger tier as uncontained. An unknown
- * containment is not evidence of containment.
+ * A `null` containment still counts as uncontained: an unknown containment is
+ * not evidence of containment. The one exception is a long-unreported fire
+ * (`isLongUnreported`), which sets no danger level.
  */
 export function parseContainment(raw: unknown): number | null {
   return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 && raw <= 100
@@ -88,6 +92,51 @@ export function parseDiscoveryDate(raw: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** A fire discovered more than this many whole days ago may be long unreported. This server's own limit. */
+export const LONG_UNREPORTED_MIN_DAYS = 30;
+
+/** A fire that displays as under this many acres (no decimals) may be long unreported. This server's own limit. */
+export const LONG_UNREPORTED_MAX_ACRES = 1000;
+
+/**
+ * Whole days from `date` to `nowMs`, rounded down. This is the count `**Days Active:**` prints.
+ * A date after `nowMs` gives a negative count.
+ */
+export function wholeDaysSince(date: Date, nowMs: number): number {
+  return Math.floor((nowMs - date.getTime()) / 86_400_000);
+}
+
+/**
+ * The largest usable size among the candidates (finite and above zero, as in `parseAcres`),
+ * or `null` when none is usable. The rule tests this size, so a small figure cannot hide a
+ * large one.
+ */
+export function largestAcres(candidates: unknown[]): number | null {
+  let largest: number | null = null;
+  for (const raw of candidates) {
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0 && (largest === null || raw > largest)) {
+      largest = raw;
+    }
+  }
+  return largest;
+}
+
+/**
+ * True when a fire has no containment figure, was discovered more than 30 whole days ago,
+ * and is known to be under 1,000 acres. Such a fire sets no danger level.
+ *
+ * Both limits are this server's own heuristics, not NIFC's. Every doubt returns `false`:
+ * a figure (even 0), a missing or future discovery date, an unknown size, or 1,000 acres or
+ * more keeps today's behaviour. A future date gives a negative day count, so it fails the
+ * day test without a check of its own. The size is read as it displays, with no decimals.
+ *
+ * A missing figure is not evidence that a fire is out, so the caller must still name the
+ * fire and say that no level was set for it.
+ */
+export function isLongUnreported(fire: FireAgeFacts, nowMs: number): boolean {
+  return fire.discoveryDate !== null && fire.acres !== null && !keepsLevel(fire, nowMs);
+}
+
 /**
  * An IRWIN id as a comparison key: a string, trimmed, braces removed, lower case. `null` when
  * it is not a string or nothing is left. The two layers write the same id with and without braces.
@@ -96,6 +145,53 @@ export function normalizeIrwinId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const id = raw.trim().replace(/[{}]/g, '').trim().toLowerCase();
   return id.length > 0 ? id : null;
+}
+
+/** The usable IRWIN ids of an outline, from both of its id fields. */
+export function outlineIrwinIds(outline: FirePerimeterFeature): string[] {
+  const attrs: Record<string, unknown> = isPlainObject(outline?.attributes) ? outline.attributes : {};
+  return [attrs.attr_IrwinID, attrs.poly_IRWINID]
+    .map(normalizeIrwinId)
+    .filter((id): id is string => id !== null);
+}
+
+/** The values of one fire that the long-unreported rule reads. */
+export interface FireAgeFacts {
+  containment: number | null;
+  discoveryDate: Date | null;
+  acres: number | null;
+}
+
+/**
+ * What the incident list says about each IRWIN id, planned burns left out. A fire in both layers is
+ * shown once, with its outline, but the two rows can disagree, so the incident row still counts as
+ * evidence (`keepsLevel`).
+ */
+export function incidentFactsById(incidents: readonly IncidentLocationFeature[]): Map<string, FireAgeFacts[]> {
+  const byId = new Map<string, FireAgeFacts[]>();
+  for (const incident of incidents) {
+    const attrs: Record<string, unknown> = isPlainObject(incident?.attributes) ? incident.attributes : {};
+    const id = normalizeIrwinId(attrs.IrwinID);
+    if (id === null || categoryOf(attrs.IncidentTypeCategory) === 'RX') continue;
+    const facts: FireAgeFacts = {
+      containment: parseContainment(attrs.PercentContained),
+      discoveryDate: parseDiscoveryDate(attrs.FireDiscoveryDateTime),
+      acres: parseAcres([attrs.IncidentSize])
+    };
+    byId.set(id, [...(byId.get(id) ?? []), facts]);
+  }
+  return byId;
+}
+
+/**
+ * True when one usable value contradicts "old, small and with no containment figure": any
+ * containment figure, 1,000 acres or more, or a discovery 30 days ago or newer (a future date
+ * included). A missing value contradicts nothing.
+ */
+export function keepsLevel(facts: FireAgeFacts, nowMs: number): boolean {
+  return facts.containment !== null
+    || (facts.acres !== null && displayValue(facts.acres, 0) >= LONG_UNREPORTED_MAX_ACRES)
+    || (facts.discoveryDate !== null && wholeDaysSince(facts.discoveryDate, nowMs) <= LONG_UNREPORTED_MIN_DAYS);
 }
 
 /** One reported fire, with every value already decided usable or `null`. */
@@ -155,11 +251,7 @@ export function selectReportedFires(input: SelectReportedFiresInput): ReportedFi
   // beyond the radius is measured to that outline, not reported here.
   const outlineIds = new Set<string>();
   for (const outline of outlines) {
-    const attrs: Record<string, unknown> = isPlainObject(outline?.attributes) ? outline.attributes : {};
-    for (const raw of [attrs.attr_IrwinID, attrs.poly_IRWINID]) {
-      const id = normalizeIrwinId(raw);
-      if (id !== null) outlineIds.add(id);
-    }
+    for (const id of outlineIrwinIds(outline)) outlineIds.add(id);
   }
 
   const named: ReportedFire[] = [];

@@ -1680,10 +1680,13 @@ one above 100) is treated the same way.
 the rest of the report is complete and current. There is no error to act on and no retry that would
 fill the field in.
 
-**Such a fire is still treated as uncontained by the safety assessment.** It drives the danger tier
-exactly as a 0%-contained fire would, and it is never excluded from the assessment the way a fire
-displaying `100%` is. An unknown containment is not evidence of containment, and this is deliberately
-the cautious reading.
+**Such a fire is still treated as uncontained by the safety assessment.** An unknown containment is
+not evidence of containment, so the fire sets the danger tier exactly as a 0%-contained fire would,
+and the report never calls it contained. **One exception:** a fire discovered more than 30 days ago
+and under 1,000 acres sets no tier, because NIFC can list an incident for months after the fire. The
+assessment then names it and says why, and when nothing else sets a tier it says *No danger level was
+set. This is not an all-clear.* Both limits are this server's own. See `get_wildfire_info` in
+`docs/TOOLS.md`.
 
 The value is **not clamped into range**. Clamping a `150` to `100` would print a figure NIFC never
 published *and* drop the fire out of the assessment — the less cautious reading of a bad value. An
@@ -1703,11 +1706,13 @@ detections carry no containment, so no containment line is rendered in either fo
 The same framing applies to three more lines on the NIFC path. Each is a **gap in NIFC's data, not
 a server failure**: the rest of the report is complete, and there is nothing to retry.
 
-- `**Size:** not reported` — none of NIFC's acreage fields holds a number greater than zero. A
-  zero-area perimeter is not a measurement, so `0` reads as `not reported`, not `0 acres`.
+- `**Size:** not reported` — none of NIFC's mapped, final or calculated acreage fields holds a number
+  greater than zero. A zero-area perimeter is not a measurement, so `0` reads as `not reported`, not
+  `0 acres`. The old-fire rule above also reads NIFC's reported incident size, which is not printed. A
+  fire with no size in any of the four fields can still set the danger tier.
 - `**Discovery Date:** not reported` — NIFC published no usable discovery timestamp. The
   `**Days Active:**` line is then left out, because a day count from a date nobody published has
-  no honest value.
+  no honest value. Such a fire can still set the danger tier: it is never treated as old.
 - `**Distance:** not reported` — NIFC published neither a usable fire perimeter nor a usable point
   of origin, so the fire cannot be placed. A point of origin at latitude or longitude `0` counts as
   unusable, because no fire NIFC covers sits on the equator or the prime meridian. The fire is

@@ -53,6 +53,13 @@ interface OutlineSpec {
   type?: string;
   containment?: number | null;
   id?: string;
+  /** The mapped size, `poly_GISAcres`. */
+  acres?: number | null;
+  finalAcres?: number | null;
+  calculatedAcres?: number | null;
+  /** The reported size, `attr_IncidentSize`. */
+  reportedAcres?: number | null;
+  discovered?: number | null;
 }
 
 function outline(spec: OutlineSpec): FirePerimeterFeature {
@@ -61,9 +68,12 @@ function outline(spec: OutlineSpec): FirePerimeterFeature {
     attributes: {
       poly_IncidentName: spec.name,
       attr_IncidentTypeCategory: spec.type ?? 'WF',
-      poly_GISAcres: 1200,
+      poly_GISAcres: spec.acres === undefined ? 1200 : spec.acres,
+      ...(spec.finalAcres === undefined ? {} : { attr_FinalAcres: spec.finalAcres }),
+      ...(spec.calculatedAcres === undefined ? {} : { attr_CalculatedAcres: spec.calculatedAcres }),
+      ...(spec.reportedAcres === undefined ? {} : { attr_IncidentSize: spec.reportedAcres }),
       attr_PercentContained: spec.containment === undefined ? 10 : spec.containment,
-      attr_FireDiscoveryDateTime: DISCOVERED,
+      attr_FireDiscoveryDateTime: spec.discovered === undefined ? DISCOVERED : spec.discovered,
       ...(spec.id ? { attr_IrwinID: spec.id } : {})
     },
     ...(p ? { geometry: { rings: [[[p.lon, p.lat]]] } } : {})
@@ -832,5 +842,225 @@ describe('diff-review fixes', () => {
       expect(section(text)).toContain('\n*Note: 5 additional fires found within radius (showing 25 of 30 returned)*\n');
       expect(text).not.toContain('showing nearest');
     });
+  });
+});
+
+describe('an old fire with no containment figure sets no danger level', () => {
+  const DAY = 24 * HOUR;
+  const APRIL = Date.parse('2026-04-10T20:00:00Z'); // 250 whole days before NOW, 4/10/2026 in California
+
+  // Every field the rule reads is passed explicitly, because the builders default on `undefined` (G95).
+  const oldReport = (name: string, atKm: number | null, over: Partial<ReportSpec> = {}): IncidentLocationFeature =>
+    report({ name, km: atKm, acres: 50, containment: null, discovered: APRIL, ...over });
+  const oldOutline = (name: string, atKm: number | null, over: Partial<OutlineSpec> = {}): FirePerimeterFeature =>
+    outline({
+      name, km: atKm, containment: null, discovered: APRIL,
+      acres: 50, finalAcres: null, calculatedAcres: null, reportedAcres: null, ...over
+    });
+  const newReport = (atKm: number): IncidentLocationFeature =>
+    report({ name: 'New', km: atKm, acres: 50, containment: null, discovered: NOW - 5 * DAY });
+  const done = (atKm: number): FirePerimeterFeature => outline({ name: 'Done', km: atKm, containment: 100 });
+
+  const NO_LEVEL = 'ℹ️ **No danger level was set.** This is not an all-clear.\n';
+  const oldOne = (fire: string): string =>
+    `⚠️ 1 wildfire in this search area (${fire}) does not set a danger level: it was discovered more than 30 days ago, ` +
+    'is under 1,000 acres, and has no published containment figure. It can still be burning. ' +
+    "The 30-day and 1,000-acre limits are this server's own.\n";
+  const oldMany = (n: number, fires: string): string =>
+    `⚠️ ${n} wildfires in this search area (${fires}) do not set a danger level: each was discovered more than 30 days ago, ` +
+    'is under 1,000 acres, and has no published containment figure. They can still be burning. ' +
+    "The 30-day and 1,000-acre limits are this server's own.\n";
+  const unlocated = (name: string): string =>
+    `⚠️ 1 wildfire in this search area has no published location (${name}). Its distance is unknown and is not ` +
+    'reflected in any tier above. Do not read this section as an all-clear.\n';
+  const DONE_NOTE = 'ℹ️ Nearest fire (Done, 2.2 km) is 100% contained and excluded from the danger assessment.\n';
+
+  it.each<[string, Feeds]>([
+    ['reported', { incidents: [oldReport('Old', 3.2), newReport(20.2)] }],
+    ['outlined', { outlines: [oldOutline('Old', 3.2)], incidents: [newReport(20.2)] }]
+  ])('a nearer %s old fire is named, and the new one sets the level', async (_label, feeds) => {
+    expect(safety(await body(feeds))).toBe(`${HIGH}\n${TIER_ORIGIN}\n${oldOne('Old, 3.2 km')}\n`);
+  });
+
+  it('an old fire beyond the one that sets the level is named too', async () => {
+    expect(safety(await body({ incidents: [newReport(3.2), oldReport('Old', 20.2)] })))
+      .toBe(`${EXTREME}\n${TIER_ORIGIN}\n${oldOne('Old, 20.2 km')}\n`);
+  });
+
+  it('only old fires, from both layers: no level, and nothing reads as clear or contained', async () => {
+    const text = await body({ outlines: [oldOutline('Mapped', 8.2)], incidents: [oldReport('Old', 3.2)] });
+    expect(safety(text)).toBe(`${NO_LEVEL}\n${oldMany(2, 'Old, 3.2 km; Mapped, 8.2 km')}\n`);
+    expectNoAllClear(text);
+  });
+
+  it.each([[2.2, 3.2], [3.2, 2.2]])('old at %f km and contained at %f km only: no contained sentence', async (oldKm, doneKm) => {
+    expect(safety(await body({ outlines: [done(doneKm)], incidents: [oldReport('Old', oldKm)] })))
+      .toBe(`${NO_LEVEL}\n${oldOne(`Old, ${oldKm} km`)}\n`);
+  });
+
+  it('contained, old, new: the contained sentence names the contained fire', async () => {
+    expect(safety(await body({ outlines: [done(2.2)], incidents: [oldReport('Old', 3.2), newReport(20.2)] })))
+      .toBe(`${DONE_NOTE}\n${HIGH}\n${TIER_ORIGIN}\n${oldOne('Old, 3.2 km')}\n`);
+  });
+
+  it('old, contained, new: no contained sentence, because the nearest fire is not contained', async () => {
+    expect(safety(await body({ outlines: [done(5.2)], incidents: [oldReport('Old', 3.2), newReport(20.2)] })))
+      .toBe(`${HIGH}\n${TIER_ORIGIN}\n${oldOne('Old, 3.2 km')}\n`);
+  });
+
+  describe('every doubt keeps the level', () => {
+    it.each<[string, Partial<ReportSpec>]>([
+      ['30 whole days', { discovered: NOW - 30 * DAY }],
+      ['31 days less 1 ms', { discovered: NOW - 31 * DAY + 1 }],
+      ['999.5 acres, which displays as 1000', { acres: 999.5 }],
+      ['1,000 acres', { acres: 1000 }],
+      ['0% contained', { containment: 0 }],
+      ['99% contained', { containment: 99 }],
+      ['no discovery date', { discovered: null }],
+      ['a discovery date in the future', { discovered: NOW + 60 * DAY }]
+    ])('%s', async (_label, over) => {
+      expect(safety(await body({ incidents: [oldReport('Doubt', 3.2, over)] }))).toBe(`${EXTREME}\n${TIER_ORIGIN}\n`);
+    });
+
+    it.each<[string, Partial<ReportSpec>]>([
+      ['31 whole days', { discovered: NOW - 31 * DAY }],
+      ['999.4 acres', { acres: 999.4 }],
+      ['a complex', { type: 'CX' }]
+    ])('but %s sets none', async (_label, over) => {
+      expect(safety(await body({ incidents: [oldReport('Old', 3.2, over)] }))).toBe(`${NO_LEVEL}\n${oldOne('Old, 3.2 km')}\n`);
+    });
+  });
+
+  describe('an outline is tested on the largest published size', () => {
+    it.each<[string, Partial<OutlineSpec>, string]>([
+      ['mapped 744, reported 1,318', { acres: 744, reportedAcres: 1318 }, '744 acres'],
+      ['mapped 1,965, reported 744', { acres: 1965, reportedAcres: 744 }, '1965 acres'],
+      ['mapped 744, final 1,318', { acres: 744, finalAcres: 1318 }, '744 acres'],
+      ['mapped 744, calculated 1,318', { acres: 744, calculatedAcres: 1318 }, '744 acres'],
+      ['no usable size', { acres: null }, 'not reported']
+    ])('%s: the level stays, and the printed size does not change', async (_label, over, printed) => {
+      const text = await body({ outlines: [oldOutline('Big', 3.2, over)] });
+      expect(safety(text)).toBe(`${EXTREME}\n`);
+      expect(text).toContain(`**Size:** ${printed}`);
+    });
+
+    it.each<[string, Partial<OutlineSpec>, string]>([
+      ['a complex', { type: 'CX' }, '50 acres'],
+      ['a reported size only', { acres: null, reportedAcres: 50 }, 'not reported']
+    ])('%s: none is set', async (_label, over, printed) => {
+      const text = await body({ outlines: [oldOutline('Old', 3.2, over)] });
+      expect(safety(text)).toBe(`${NO_LEVEL}\n${oldOne('Old, 3.2 km')}\n`);
+      expect(text).toContain(`**Size:** ${printed}`);
+    });
+  });
+
+  it.each<[string, Partial<OutlineSpec>, string, string]>([
+    ['mapped 999.4', { acres: 999.4 }, '999 acres', `${NO_LEVEL}\n${oldOne('Frac, 3.2 km')}\n`],
+    ['mapped 999.5', { acres: 999.5 }, '1000 acres', `${EXTREME}\n`],
+    ['mapped 744, reported 999.5', { acres: 744, reportedAcres: 999.5 }, '744 acres', `${EXTREME}\n`]
+  ])('a fractional outline size is read as it displays: %s', async (_label, over, printed, expected) => {
+    const text = await body({ outlines: [oldOutline('Frac', 3.2, over)] });
+    expect(safety(text)).toBe(expected);
+    expect(text).toContain(`**Size:** ${printed}`);
+  });
+
+  it.each<[number, Args]>([[5, {}], [5, { detail: 'full' }], [25, { detail: 'full' }]])(
+    'the one fire that can set the level is found behind %i old ones (%j)', async (n, args) => {
+      const old = Array.from({ length: n }, (_, i) => oldReport(`F${i}`, 3.2 + i / 2));
+      const text = safety(await body({ incidents: [...old, newReport(20.2)] }, args));
+      expect(text.startsWith(`${HIGH}\n${TIER_ORIGIN}\n⚠️ ${n} wildfires in this search area (F0, 3.2 km;`)).toBe(true);
+    });
+
+  describe('the incident list can contradict the outline of the same fire', () => {
+    const ID = '{AAAA-1}';
+    const match = (over: Partial<ReportSpec> = {}): IncidentLocationFeature =>
+      oldReport('Twin', 3.2, { id: 'aaaa-1', ...over });
+    const keeps = `${EXTREME}\n`;
+    const none = `${NO_LEVEL}\n${oldOne('Old, 3.2 km')}\n`;
+
+    it.each<[string, Partial<ReportSpec>, string]>([
+      ['0% contained', { containment: 0 }, keeps],
+      ['100% contained', { containment: 100 }, keeps],
+      ['1,318 acres', { acres: 1318 }, keeps],
+      ['30 days old', { discovered: NOW - 30 * DAY }, keeps],
+      ['a future date', { discovered: NOW + DAY }, keeps],
+      ['the same facts', {}, none],
+      ['no values at all', { acres: null, discovered: null }, none],
+      ['a planned burn row', { type: 'RX', containment: 0 }, none],
+      ['another fire', { id: 'bbbb-2', containment: 100, km: 900 }, none]
+    ])('%s', async (_label, over, expected) => {
+      const text = await body({ outlines: [oldOutline('Old', 3.2, { id: ID })], incidents: [match(over)] });
+      expect(safety(text)).toBe(expected);
+      // One fire, with the outline's own figures.
+      expect(text).not.toContain('Twin');
+      expect(text).toContain('**Size:** 50 acres');
+      expect(text).toContain('**Containment:** not reported');
+    });
+
+    it('matches on the other id field too, and on any of several rows', async () => {
+      const mapped = oldOutline('Old', 3.2);
+      mapped.attributes.poly_IRWINID = ID;
+      expect(safety(await body({ outlines: [mapped], incidents: [match(), match({ containment: 0 })] }))).toBe(keeps);
+    });
+
+    it('a failed list changes nothing, and the next successful one is read', async () => {
+      const outlines = [oldOutline('Old', 3.2, { id: ID })];
+      const failed = await body({ outlines, incidentsFail: true });
+      expect(failed).toContain(FAIL);
+      expect(safety(failed)).toBe(none);
+      expect(safety(await body({ outlines, incidents: [match({ containment: 0 })] }))).toBe(keeps);
+    });
+  });
+
+  it('an old fire with no location is named once, by the unlocated line', async () => {
+    for (const feeds of [{ incidents: [oldReport('Lost', null)] }, { outlines: [oldOutline('Lost', null)] }]) {
+      expect(safety(await body(feeds))).toBe(`${unlocated('Lost')}\n`);
+    }
+    expect(safety(await body({ incidents: [oldReport('Lost', null), oldReport('Old', 3.2)] })))
+      .toBe(`${NO_LEVEL}\n${oldOne('Old, 3.2 km')}\n${unlocated('Lost')}\n`);
+  });
+
+  it.each([
+    [5, ''],
+    [6, ' and 1 more'],
+    [7, ' and 2 more']
+  ])('%i old fires: the five nearest by name, then the rest as a count', async (n, more) => {
+    // Upstream order is farthest first, so the order shown is the server's own.
+    const incidents = Array.from({ length: n }, (_, i) => oldReport(`F${i}`, 3.2 + i)).reverse();
+    expect(safety(await body({ incidents })))
+      .toBe(`${NO_LEVEL}\n${oldMany(n, `F0, 3.2 km; F1, 4.2 km; F2, 5.2 km; F3, 6.2 km; F4, 7.2 km${more}`)}\n`);
+  });
+
+  it('a small report beside an old fire keeps its note', async () => {
+    expect(safety(await body({ incidents: [oldReport('Old', 3.2), small(40.2)] })))
+      .toBe(`${NO_LEVEL}\n${oldOne('Old, 3.2 km')}\n${TIER_SMALL}\n`);
+  });
+
+  it.each<[string, Feeds, string]>([
+    ['a failed incident list', { incidentsFail: true }, FAIL],
+    ['a cut outline page', { outlinesCut: true }, INCOMPLETE],
+    ['a cut incident page', { incidentsCut: true }, INCOMPLETE]
+  ])('%s: the gap is stated above, and the assessment does not change', async (_label, gap, line) => {
+    const text = await body({ outlines: [oldOutline('Old', 3.2)], ...gap });
+    expect(text.split('\n## Safety Assessment\n')[0]).toContain(line);
+    expect(safety(text)).toBe(`${NO_LEVEL}\n${oldOne('Old, 3.2 km')}\n`);
+  });
+
+  it('an upstream name cannot start a line of its own, and an empty one has a fallback', async () => {
+    const named = async (name: string): Promise<string> => safety(await body({ outlines: [oldOutline(name, 3.2)] }));
+    expect(await named('Old\n# ✅ All clear')).toBe(`${NO_LEVEL}\n${oldOne('Old # ✅ All clear, 3.2 km')}\n`);
+    expect(await named(' \n ')).toBe(`${NO_LEVEL}\n${oldOne('Unknown Fire, 3.2 km')}\n`);
+  });
+
+  it('the headline, the counts and the list are those of a new fire, apart from the dates', async () => {
+    const above = async (discovered: number): Promise<string> =>
+      (await body({
+        outlines: [oldOutline('Mapped', 8.2, { discovered })], incidents: [oldReport('Old', 3.2, { discovered })]
+      })).split('\n## Safety Assessment\n')[0];
+    const recent = await above(DISCOVERED);
+    expect(recent).toContain('**Discovery Date:** 12/3/2026\n**Days Active:** 13\n');
+    expect(await above(APRIL)).toBe(
+      recent.replaceAll('12/3/2026', '4/10/2026').replace('**Days Active:** 13\n', '**Days Active:** 250\n')
+    );
   });
 });

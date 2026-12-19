@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.1] - 2026-12-18
+
+Near some US training ranges and rural areas, `get_wildfire_info` warned of extreme danger for months, because the national fire list still held a small fire that nobody had closed. A warning that never ends teaches people to ignore it. This release stops those old fires from setting the danger level, and still names them.
+
+### Fixed
+
+- **`get_wildfire_info` no longer gives a danger level for an old US fire that nobody closed.** NIFC, the US fire agency, can list a fire for months with no containment figure, and the safety assessment counted it as active. In December 2026 a place in Florida still read "EXTREME DANGER" because of a 17-acre fire from October. A fire with no containment figure that was discovered more than 30 days ago and is under 1,000 acres no longer sets the level. It stays in the list, and the assessment names it, says why it is not counted, and says that it can still be burning. When no other fire sets a level, the answer says "No danger level was set. This is not an all-clear." A larger or newer fire, a fire with a reported figure below 100%, and a fire with no size or date still set the level as before. The 30-day and 1,000-acre limits are this server's own.
+
 ## [1.91.0] - 2026-12-18
 
 A daily forecast gave the day's precipitation total but not how it was spread: a short shower and a whole wet day could read the same. Open-Meteo already sent the number of wet hours with every forecast, and it was not shown. This release shows it.
@@ -4380,7 +4388,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...HEAD
+[1.91.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...v1.91.1
 [1.91.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...v1.91.0
 [1.90.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...v1.90.0
 [1.89.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.0...v1.89.1
