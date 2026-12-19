@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.5] - 2026-12-19
+
 For a place in Canada, a faulty reply from Environment Canada could be read as a complete list of alerts, so the answer could wrongly say that no alert is in force. This release closes that gap.
 
 ### Fixed
@@ -4426,7 +4428,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.5...HEAD
+[1.91.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.4...v1.91.5
 [1.91.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...v1.91.4
 [1.91.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...v1.91.3
 [1.91.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...v1.91.2
