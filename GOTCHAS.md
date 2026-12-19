@@ -263,6 +263,10 @@ contradicts the block printed beneath it.
 and `NationalCapService.readView`; the resurrection and derived-count tests in
 `tests/unit/national-cap-service.test.ts`.
 
+**Test a warm read on both sides of a time limit.** When a count or a notice ends at a clock time, a first read before the limit and a cached read after
+it do not show that the notice survives a cache hit: the cached read expects it to be gone. Read the cache once more before the limit
+(2026-12-19, cap-impossible-expiry diff review).
+
 **Evidence:** established by MeteoAlarm; re-confirmed 2026-08-23 (`0918007`,
 `17b403b`) where the count half was raised as a major plan-review finding (R2)
 before implementation.

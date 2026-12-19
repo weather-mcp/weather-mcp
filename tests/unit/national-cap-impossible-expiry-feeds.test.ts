@@ -471,6 +471,12 @@ describe.each(COUNTED)('%s counts a warning that expired before it was sent', (_
       vi.setSystemTime(new Date(c.beforeLimit));
       expectCounted(await call(cap, c.code, point), c.publisher, c.dead);
 
+      // The read before filled the cache. A cached list must keep the count while it runs.
+      vi.setSystemTime(new Date(Date.parse(c.beforeLimit) + 30_000));
+      const warm = await call(cap, c.code, point);
+      expect(indexRequests(c.code)).toBe(1);
+      expectCounted(warm, c.publisher, c.dead);
+
       vi.setSystemTime(new Date(c.afterLimit));
       expectQuiet(await call(cap, c.code, point), c.phrase, c.publisher);
       expect(indexRequests(c.code)).toBe(1);
