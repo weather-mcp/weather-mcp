@@ -9835,8 +9835,14 @@ signals erase page 1's shortfall: page 1 says `numberMatched 3` with one feature
 `features: []` with no count and no link, and the read is cached and rendered as complete. Taking
 the count from the last page alone also yields "M − N more" of zero or less after a capped stop.
 
-**Verify:** `tests/unit/geomet-paging.test.ts` (the rev-1 row "page 2 drops the count" and the
-"later, smaller numberMatched" row).
+**Extension: a page's own `numberReturned` above its rows is a third signal.** The missing rows count on top of
+the **distinct** rows read so far; the page's count is never the total of the read. A count below the rows is
+ignored. When the short page also has a `next` link, rows read later can reach that total while the missing row
+never arrives, so the read is complete only when the largest `numberMatched` equals the distinct rows read.
+Evidence: 2026-12-19, geomet-alert-envelope T1 (`20429421`); the `next` case was found by the builder, not the plan.
+
+**Verify:** `tests/unit/geomet-paging.test.ts` (the rev-1 row "page 2 drops the count", the
+"later, smaller numberMatched" row and the block "short pages and error bodies").
 
 **Evidence:** 2026-12-08, alert-feed-completeness T1 (`18826f1a`); distinct-feature rule and the
 `feature_id` finding in `afda2810` (diff-review `codex-C1`). Filed as `codex-R3` of that

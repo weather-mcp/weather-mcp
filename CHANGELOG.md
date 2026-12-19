@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_alerts` in Canada no longer takes a faulty reply as a complete list.** Environment Canada's reply could carry an error next to an empty list, or hold fewer alerts than it said. Both were read as the full list, so the answer could be "No active weather alerts" with a ✅. A reply with an error is now an error. A reply with missing alerts now shows the ones that arrived and says that the list is not complete and not an all-clear. `get_weather_summary` does the same. Neither fault has been seen from the live service.
+
 ## [1.91.4] - 2026-12-19
 
 The US wildfire search could miss a fire at the edge of a large search in Alaska, and it did not work at all where the search crossed the 180° line in the western Aleutian Islands. Both now work.
