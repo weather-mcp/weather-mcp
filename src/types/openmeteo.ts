@@ -310,6 +310,8 @@ export interface OpenMeteoForecastResponse {
   hourly?: OpenMeteoForecastHourlyData;
   daily_units?: OpenMeteoForecastDailyUnits;
   daily?: OpenMeteoForecastDailyData;
+  /** Days that ended since the stored body arrived, cut at read. Set by this server, never by the upstream. */
+  pastDaysDropped?: number;
 }
 
 /**
@@ -728,6 +730,8 @@ export interface OpenMeteoModelComparisonResponse {
   utc_offset_seconds: number;
   daily: OpenMeteoModelComparisonDaily;
   daily_units?: Record<string, string>;
+  /** Days that ended since the stored body arrived, cut at read. Set by this server, never by the upstream. */
+  pastDaysDropped?: number;
 }
 
 /**
@@ -762,6 +766,8 @@ export interface OpenMeteoEnsembleResponse {
   utc_offset_seconds: number;
   daily: OpenMeteoEnsembleDaily;
   daily_units?: Record<string, string>;
+  /** Days that ended since the stored body arrived, cut at read. Set by this server, never by the upstream. */
+  pastDaysDropped?: number;
 }
 
 /**
