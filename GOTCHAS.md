@@ -10961,6 +10961,26 @@ last also overwrites the newer answer.
 
 ---
 
+## G293 — Synchronous work can pass a deadline and still win the race against its timer
+
+**Trigger:** a wait made of `Promise.race([work, timer])`, or a flag that only the timer's callback sets, around steps that parse a body.
+
+**Rule:** keep the end instant (`performance.now()` plus the limit) beside the timer. Test the clock before each request and once more after the
+race. The timer only wakes a wait in which nothing else happens.
+
+**Why:** a timer callback cannot run during synchronous work. When a parse starts before the limit and ends after it, its promise settles first,
+so the code behind it runs before the callback: the flag still says "in time", one more request starts, and a last step wins the race late.
+
+**Verify:** make `waitIsOver` (`src/handlers/smhiSection.ts`) or `isStopped` (`src/handlers/meteoSwissSection.ts`) return the flag alone; the
+"limit passes inside" rows of both section tests go red. In a new test, move `performance.now` inside the fake's answer and fire no timer.
+
+**Evidence:** 2026-12-19, station-section-deadline (found by the Swiss section's diff review, codex B1). On the built server, with the event loop
+blocked for 12.1 s after a real file, `main` asked for one more file or showed the section; the branch did neither.
+
+**Status:** active. Related: [G114], [G201], [G20].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
