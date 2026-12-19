@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A forecast asked for again after local midnight no longer starts with yesterday.** `get_forecast` keeps an Open-Meteo or MET Norway answer for a few hours, so one loaded at 23:30 still showed the day that had ended at 00:30. Ended days are now left out. If fewer days are left than you asked for, the answer says so. With `days: 1`, where only yesterday would be left, the server asks Open-Meteo again. Forecasts from NOAA are not affected.
+
 ### Changed
 
 - **The test of an 8 MB answer through a proxy no longer fails at random, for contributors.** The proxy in the test closed the connection before it had sent everything. The server's own proxy code was not at fault. No weather answer changes.
