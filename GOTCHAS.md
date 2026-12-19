@@ -10859,6 +10859,22 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 ---
 
+## G288 — A join of two separately cached pages must not treat the same id as the same row
+
+**Trigger:** one search is split into two requests, each cached under its own key, and the rows are put together with repeats removed.
+
+**Rule:** drop a later row only when its whole content is identical to an earlier one. When two versions differ, keep both and let the distance filter decide.
+
+**Why:** when one half fails, only the other half is cached. A retry then joins an old page with a new one. If the id decides, the old version wins, and a fire that has since grown into the radius is hidden behind its old outline.
+
+**Verify:** the block "two halves from different refreshes" in `tests/unit/wildfire-date-line.test.ts`.
+
+**Evidence:** 2026-12-19, diff review codex B1 of nifc-outline-box-and-cache: the retry gave a false ✅ with the fire 98.3 km away.
+
+**Status:** active. Related: [G6], [G287].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
