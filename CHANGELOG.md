@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.6] - 2026-12-19
+
 A forecast that you asked for late in the evening was kept for a few hours. If you asked again after midnight, it still began with the day that had just ended. Now it begins with today.
 
 ### Fixed
@@ -4438,7 +4440,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.5...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.6...HEAD
+[1.91.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.5...v1.91.6
 [1.91.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.4...v1.91.5
 [1.91.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...v1.91.4
 [1.91.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...v1.91.3
