@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_wildfire_info` no longer gives a danger level for an old US fire that nobody closed.** NIFC, the US fire agency, can list a fire for months with no containment figure, and the safety assessment counted it as active. In December 2026 a place in Florida still read "EXTREME DANGER" because of a 17-acre fire from October. A fire with no containment figure that was discovered more than 30 days ago and is under 1,000 acres no longer sets the level. It stays in the list, and the assessment names it, says why it is not counted, and says that it can still be burning. When no other fire sets a level, the answer says "No danger level was set. This is not an all-clear." A larger or newer fire, a fire with a reported figure below 100%, and a fire with no size or date still set the level as before. The 30-day and 1,000-acre limits are this server's own.
+
 ## [1.91.0] - 2026-12-18
 
 A daily forecast gave the day's precipitation total but not how it was spread: a short shower and a whole wet day could read the same. Open-Meteo already sent the number of wet hours with every forecast, and it was not shown. This release shows it.
