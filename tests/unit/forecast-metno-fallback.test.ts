@@ -504,3 +504,27 @@ describe('handleGetForecast — met.no fallback and the critical-alert banner', 
     expect(criticalAlertBannerFromError(error)).toContain(BANNER_FIRST_LINE);
   });
 });
+
+/** The whole credit, pinned: CC BY 4.0 asks for the credit, the licence link and the changes. */
+const METNO_CREDIT =
+  '*Forecast data by MET Norway (CC BY 4.0)*\n\n' +
+  '*Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server calculated the daily values ' +
+  "from MET Norway's forecast and converted the units where needed.*\n";
+
+describe('the MET Norway credit', () => {
+  it.each(['daily', 'hourly'])('%s: both paragraphs, and nothing else, after the rule', async granularity => {
+    const fakes = buildFakes();
+    fakes.openMeteo.getForecast.mockRejectedValue(
+      new ServiceUnavailableError('OpenMeteo', 'OpenMeteo API is currently unavailable')
+    );
+    const text = textOf(await callForecast({ ...NON_US, granularity, days: 2 }, fakes));
+    expect(text.split('\n---\n')[1]).toBe(METNO_CREDIT);
+  });
+
+  it('an Open-Meteo answer has neither paragraph', async () => {
+    const text = textOf(await callForecast({ ...NON_US, days: 2 }, buildFakes()));
+    expect(text).toContain('Open-Meteo');
+    expect(text).not.toContain('MET Norway');
+    expect(text).not.toContain('creativecommons.org');
+  });
+});

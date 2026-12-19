@@ -44,12 +44,11 @@ import axios from 'axios';
 import { MetnoService } from '../../src/services/metno.js';
 import { ApiError } from '../../src/errors/ApiError.js';
 import { Cache } from '../../src/utils/cache.js';
-import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
 import type { MetnoForecastResponse, MetnoTimeseriesEntry } from '../../src/types/metno.js';
 
 const HOUR_MS = 3_600_000;
-const FRESHNESS_MS = CacheConfig.ttl.forecast; // 2h — the freshness clock this service reuses
+const FRESHNESS_MS = 3 * HOUR_MS; // MET Norway asks for 3 hours between identical requests
 const TZ = 'Europe/Oslo';
 
 /** Reach the service's private in-flight map the way this repo's other service tests reach private state. */
@@ -239,7 +238,7 @@ describe('MetnoService', () => {
       await service.getForecast(59.9139, 10.7522, TZ);
       expect(mockGet).toHaveBeenCalledTimes(1);
 
-      // Inside the freshness window (2h): no new request at all.
+      // Inside the freshness window (3h): no new request at all.
       now += FRESHNESS_MS - 1;
       await service.getForecast(59.9139, 10.7522, TZ);
       expect(mockGet).toHaveBeenCalledTimes(1);
@@ -462,6 +461,127 @@ describe('MetnoService', () => {
       mockGet.mockImplementationOnce(() => okResponse());
       const third = await service.getForecast(59.9139, 10.7522, TZ);
       expect(third.days.length).toBeGreaterThan(0);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // ------------------------------------------------------------------
+  // 10: no repeat request before `Expires` (MET Norway's terms). Caching on.
+  //     The caching-off half is in cache-disabled-services.test.ts.
+  // ------------------------------------------------------------------
+  describe('the Expires header, caching on', () => {
+    const SENT = Date.parse('2026-09-11T06:00:00Z');
+    const MIN = 60_000;
+    const http = (ms: number): string => new Date(ms).toUTCString();
+    const MODIFIED = 'Fri, 11 Sep 2026 05:00:00 GMT';
+
+    /** One answer sent at `at`. Every header is passed by the test (G95). */
+    const answer = (status: 200 | 304, headers: Record<string, string>) => () =>
+      Promise.resolve({ status, data: status === 200 ? buildBody() : '', headers });
+    const sentAt = (at: number, lifeMs: number): Record<string, string> =>
+      ({ 'last-modified': MODIFIED, date: http(at), expires: http(at + lifeMs) });
+    const ask = (service: MetnoService, lat = 59.9139) => service.getForecast(lat, 10.7522, TZ);
+    const validator = (call: number): string | undefined =>
+      (mockGet.mock.calls[call] as [string, { headers?: Record<string, string> }])[1].headers?.['If-Modified-Since'];
+
+    it.each<[string, number, number]>([
+      ['5 hours ahead: until then', 300 * MIN, 300 * MIN],
+      ['30 minutes ahead: still 3 hours', 30 * MIN, 180 * MIN],
+      ['10 days ahead: 12 hours at most', 14_400 * MIN, 720 * MIN],
+    ])('%s', async (_label, lifeMs, freshMs) => {
+      let now = SENT;
+      mockGet.mockImplementation(answer(200, sentAt(SENT, lifeMs)));
+      const service = makeService(() => now);
+      await ask(service);
+
+      now = SENT + freshMs - 1;
+      await ask(service);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      now = SENT + freshMs;
+      await ask(service);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      expect(validator(1)).toBe(MODIFIED);
+    });
+
+    it.each<[string, (at: number) => Record<string, string>, number]>([
+      ['with its own Expires, until then', at => sentAt(at, 300 * MIN), 300 * MIN],
+      ['with no Expires, 3 hours', () => ({}), 180 * MIN],
+    ])('a 304 extends the entry: %s', async (_label, headers, freshMs) => {
+      let now = SENT;
+      mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 30 * MIN)));
+      const service = makeService(() => now);
+      const first = await ask(service);
+
+      const confirmed = SENT + 181 * MIN;
+      now = confirmed;
+      mockGet.mockImplementation(answer(304, headers(confirmed)));
+      expect(await ask(service)).toBe(first);
+
+      now = confirmed + freshMs - 1;
+      expect(await ask(service)).toBe(first);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+
+      now = confirmed + freshMs;
+      expect(await ask(service)).toBe(first);
+      expect(mockGet).toHaveBeenCalledTimes(3);
+      expect(validator(2)).toBe(MODIFIED);
+    });
+
+    it('is kept past its fresh time on the real cache clock, so the next request is conditional', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: SENT });
+      try {
+        mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 30 * MIN)));
+        const service = makeService(() => Date.now());
+        const first = await ask(service);
+        vi.setSystemTime(SENT + 660 * MIN);
+        mockGet.mockImplementationOnce(answer(304, {}));
+        expect(await ask(service)).toBe(first);
+        expect(validator(1)).toBe(MODIFIED);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('each point keeps its own time', async () => {
+      let now = SENT;
+      const service = makeService(() => now);
+      mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 240 * MIN)));
+      await ask(service, 59.9139);
+      mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 360 * MIN)));
+      await ask(service, 60.3913);
+
+      now = SENT + 241 * MIN;
+      mockGet.mockImplementation(answer(304, sentAt(now, 30 * MIN)));
+      await ask(service, 60.3913);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      await ask(service, 59.9139);
+      expect(mockGet).toHaveBeenCalledTimes(3);
+    });
+
+    it('a failed revalidation is not stored, whatever its Expires, and the old entry keeps its validator', async () => {
+      let now = SENT;
+      mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 30 * MIN)));
+      const service = makeService(() => now);
+      const first = await ask(service);
+
+      now = SENT + 181 * MIN;
+      mockGet.mockImplementationOnce(() => Promise.reject({ response: { status: 503, headers: sentAt(now, 180 * MIN) } }));
+      await expect(ask(service)).rejects.toThrow('MET Norway forecast is not available');
+
+      mockGet.mockImplementationOnce(answer(304, sentAt(now, 30 * MIN)));
+      expect(await ask(service)).toBe(first);
+      expect(mockGet).toHaveBeenCalledTimes(3);
+      expect(validator(2)).toBe(MODIFIED);
+    });
+
+    it('an unusable answer with a future Expires is not stored', async () => {
+      const service = makeService(() => SENT);
+      mockGet.mockImplementationOnce(() =>
+        Promise.resolve({ status: 200, data: { properties: {} }, headers: sentAt(SENT, 180 * MIN) }));
+      await expect(ask(service)).rejects.toThrow();
+      mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 30 * MIN)));
+      expect((await ask(service)).days.length).toBeGreaterThan(0);
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
   });

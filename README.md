@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-20%2C908%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-20%2C960%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 21 tools, zero API keys, zero signup, zero cost.**
@@ -64,7 +64,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 20,908 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 20,960 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 21 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -146,7 +146,7 @@ All free, all public, no authentication required:
 |--------|----------|----------|
 | [NOAA Weather API](https://www.weather.gov/documentation/services-web-api) | US forecasts, current conditions, alerts, fire weather | US |
 | [Open-Meteo](https://open-meteo.com/) | Global forecasts, historical data (1940+), air quality, marine (waves, currents, modelled sea level and sea surface temperature; includes Copernicus Marine Service information), geocoding, climate normals, fire-weather inputs, seasonal outlooks (ECMWF SEAS5), reference evapotranspiration (ET0), soil temperature and moisture | Global |
-| [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) | Global forecasts, used only when Open-Meteo fails transiently, or when NOAA or Open-Meteo has not answered a forecast by the last seconds of the call (about a nine-day horizon, daily only) — CC BY 4.0 | Global |
+| [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) | Global forecasts, used only when Open-Meteo fails transiently, or when NOAA or Open-Meteo has not answered a forecast by the last seconds of the call (about a nine-day horizon, daily only) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Global |
 | [MET Malaysia](https://developer.data.gov.my/realtime-api/weather) via data.gov.my | Official district forecast: morning, afternoon and night, low and high, for up to 7 days (the `get_forecast` Malaysian section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). District boundaries from the Department of Statistics Malaysia (DOSM), simplified — [DOSM Open Data License](https://github.com/dosm-malaysia/data-open/blob/main/LICENSE.md) | Malaysia |
 | [NOAA Storm Prediction Center](https://www.spc.noaa.gov/) | Day 1–3 categorical convective outlooks (the `get_forecast` SPC line) and daily preliminary storm reports (the `get_historical_weather` section) | Contiguous US (reports: all US) |
 | [NOAA Climate Prediction Center](https://www.cpc.ncep.noaa.gov/) | ENSO status and synopsis; the 6-10 and 8-14 day temperature and precipitation outlooks (the `get_forecast` CPC section) | ENSO: global context; outlooks: contiguous US, Alaska, Hawaii |
@@ -371,7 +371,7 @@ Supported on `get_forecast`, `get_current_conditions`, and `get_historical_weath
 | `ENABLED_TOOLS` | `basic` | Tool preset or list (see above) |
 | `WEATHER_UNITS` | `imperial` | Default unit system: `imperial` or `metric` |
 | `WEATHER_TEMPERATURE_UNIT` … | — | Per-unit overrides: `_TEMPERATURE_`(F/C), `_WIND_SPEED_`(mph/kmh/ms/kn), `_PRECIPITATION_`(inch/mm), `_PRESSURE_`(inHg/hPa), `_DISTANCE_`(mi/km), `_TIME_FORMAT`(12h/24h) |
-| `CACHE_ENABLED` | `true` | Enable/disable response caching: `true`/`false`/`1`/`0`, any case. Any other value warns on stderr and leaves caching on |
+| `CACHE_ENABLED` | `true` | Enable/disable response caching: `true`/`false`/`1`/`0`, any case. Any other value warns on stderr and leaves caching on. One exception: a MET Norway forecast is reused for 3 hours, or until the expiry time that MET Norway sends if that is later (12 hours at most), because MET Norway asks for that wait |
 | `WEATHER_ARCHIVE_DISK_CACHE` | `true` | Keep each location's computed climate-normals table (`include_normals`, Open-Meteo source) and its climate-trend table (`get_climate_trend`, once every year is complete and the last year is more than 7 days past) in `~/.weather-mcp/archive-cache/`, so a new session does not fetch decades of archive data again. `true`/`false`/`1`/`0`, any case. Any other value warns on stderr and leaves it on. `CACHE_ENABLED=false` also turns it off. The directory records which places (to about 1 km) normals and climate trends were asked for |
 | `CACHE_MAX_SIZE` | `1000` | Max entries per cache (100–10000; a whole number — anything else warns and uses the default). When a cache is full, expired entries are dropped before the least recently used live one. The composite-map cache has its own fixed bound of 32 entries, the SPC storm-report cache 64, the SMHI station-file cache 32, the MeteoSwiss station-file cache 32, and GIBS base-map and satellite tiles above 32 KiB are used but not cached |
 | `API_TIMEOUT_MS` | `30000` | Upstream request timeout, end to end on a wall clock — connect, proxy and response body (5000–120000; a whole number — anything else warns and uses the default). A few clients keep a timeout of their own, such as geocoding at 10 s. The requests of one tool call share a budget of `max(API_TIMEOUT_MS, 55 s)`, so a tool that makes several never outlives a 60 s client; a request that starts after the budget is spent fails at once with that service's timed-out message. A request two tool calls share keeps a budget of its own, and each call still answers within its own. One request is the exception to this timeout: `get_climate_trend`'s archive request waits up to the rest of its budget, because a first request for a place can be slow. A direct connection (not through a proxy) that does not open within 5 s fails at 5 s; once connected, the request gets this timeout |
@@ -511,7 +511,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 20,908 tests
+npm test && npm run test:live   # Run all 20,960 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```

@@ -348,7 +348,17 @@ export const CacheConfig = {
     // request could never fire. Twelve hours is safe at any age — a 304
     // means met.no itself says the parse is current — and bounds the LRU
     // against a series that runs to ~9-10 days per point (D3).
+    //
+    // It also caps the `Expires` time that met.no sends.
     metnoForecast: 12 * HOUR,
+
+    // MET Norway freshness: the shortest time between two requests for one
+    // point. Its Locationforecast page asks for "every 30 mins for the Nordic
+    // region, or every 3rd hour for the rest of the world", and its terms forbid
+    // a repeat before `Expires`. One number, the longer one, is used everywhere;
+    // a later `Expires` extends it. It holds with CACHE_ENABLED=false too, the
+    // one exception to that setting (Dan, 2026-12-18).
+    metnoRepeat: 3 * HOUR,
 
     // 15-minute nowcast coverage (HRRR / ICON-D2) at a point — the
     // not-covered null sentinel only. Model domains are a slow-changing fact,

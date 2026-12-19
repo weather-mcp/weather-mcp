@@ -102,7 +102,7 @@ propagating it. The first two answer **opposite** questions:
 | Open-Meteo -> MET Norway | Open-Meteo fails **transiently** — a rate limit, a 5xx, a timeout, or a network failure, after its own retries are spent (a daily or hourly Open-Meteo limit is not retried, so MET Norway is asked at once; a request that reaches its deadline is not retried, a connection that times out while it opens is retried first, and a retry the time left cannot fit is skipped, so MET Norway is asked at once). Also, on `auto`, Open-Meteo has not produced its forecast 8 seconds before the tool's time budget ends: MET Norway then starts beside it and the first forecast wins. Open-Meteo is not cut, so if MET Norway fails, a late Open-Meteo forecast is still served. Any Open-Meteo failure in those last 8 seconds waits on MET Norway, which starts then if it has not already. It also applies after a NOAA rejection, so a border city such as Toronto is covered | MET Norway Locationforecast, with a note saying so; after a NOAA rejection, one note names both steps (after a NOAA forecast-request failure, that note says NOAA could not provide its forecast, not that it does not cover the point) |
 | NOAA -> MET Norway | On `auto`, a NOAA forecast is still loading when the last 8 seconds of the tool's time budget start, for example a slow first lookup of the point followed by a slow forecast request; or NOAA fails after that point. A NOAA retry skipped because its wait would have reached that point (the time left could not fit the wait and the retry) counts as a failure after it. MET Norway starts beside NOAA, and NOAA is not cut. A NOAA timeout or failure earlier in the call still returns the NOAA error | MET Norway Locationforecast, with the note `NOAA did not answer in time; showing MET Norway model data instead.`, if it answers first. If MET Norway fails, you get NOAA's forecast when it arrives, or the NOAA error |
 
-The second branch is new in v1.30.0 and has three properties worth stating
+The second branch is new in v1.30.0 and has four properties worth stating
 plainly:
 
 - **It fires only on `auto`, and before the last 8 seconds only on a transient
@@ -122,7 +122,14 @@ plainly:
   request renders the daily view with a sentence saying so, rather than a
   fabricated hourly series.
 - **It carries its own attribution**, `*Forecast data by MET Norway (CC BY 4.0)*`,
-  and never Open-Meteo's — the response tells you which service answered it.
+  and never Open-Meteo's — the response tells you which service answered it. A
+  second line links the licence and says what was changed: this server calculated
+  the daily values and converted the units where needed.
+- **The same answer is reused for at least 3 hours.** MET Norway asks for that
+  wait between identical requests outside the Nordic region, and its terms forbid
+  a repeat before the expiry time that it sends. The server does not ask again for
+  that place before the later of the two (12 hours at most), also with
+  `CACHE_ENABLED=false`.
 
 If MET Norway also fails, the **original Open-Meteo error** is what you see. No
 forecast is fabricated and no empty-but-cheerful response is returned. The same

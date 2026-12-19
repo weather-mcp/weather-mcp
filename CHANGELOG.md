@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.2] - 2026-12-18
+
+MET Norway supplies the forecast when Open-Meteo or NOAA cannot. This release makes that fallback wait as long as MET Norway asks between requests, gives the full credit, and says what MET Norway stores.
+
+### Fixed
+
+- **`get_forecast` no longer asks MET Norway for the same place too often.** MET Norway asks for 3 hours between identical requests outside the Nordic region, and its terms forbid a repeat before the expiry time that it sends with each forecast. The server waited 2 hours, did not read the expiry time, and with `CACHE_ENABLED=false` repeated the request on every call. It now reuses a MET Norway forecast for 3 hours everywhere, or until it expires if that is later (12 hours at most). This is the one exception to `CACHE_ENABLED=false`.
+- **A MET Norway forecast carries the whole credit that its licence asks for.** A second line links the CC BY 4.0 licence and says that this server calculated the daily values and converted the units where needed.
+
+### Changed
+
+- **The security page says what MET Norway stores.** When the fallback is used, MET Norway receives the coordinates, rounded to 4 decimal places, and its terms say that it stores them in its logs with the IP address. `SECURITY.md` now says when that happens and how to avoid it.
+
 ## [1.91.1] - 2026-12-18
 
 Near some US training ranges and rural areas, `get_wildfire_info` warned of extreme danger for months, because the national fire list still held a small fire that nobody had closed. A warning that never ends teaches people to ignore it. This release stops those old fires from setting the danger level, and still names them.
@@ -4388,7 +4401,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...HEAD
+[1.91.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...v1.91.2
 [1.91.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...v1.91.1
 [1.91.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...v1.91.0
 [1.90.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...v1.90.0
