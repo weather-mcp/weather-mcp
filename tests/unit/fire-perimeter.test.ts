@@ -232,4 +232,109 @@ describe('distanceToPerimeterKm', () => {
       expect(outside).toBeGreaterThan(50);
     });
   });
+
+  describe('a ring on the other side of 180 degrees', () => {
+    type Ring = number[][];
+    /** The closed ring that starts at vertex `start` of an open one. */
+    const closedFrom = (open: Ring, start: number): Ring => {
+      const turned = [...open.slice(start), ...open.slice(0, start)];
+      return [...turned, turned[0] as number[]];
+    };
+    const mirror = (ring: Ring): Ring => ring.map(([lon, lat]) => [-(lon as number), lat as number]);
+
+    // The nearest corner to both query points is the first one.
+    const diamond: Ring = [
+      [-179.6, 51.4],
+      [-179.3, 51.6],
+      [-179.0, 51.4],
+      [-179.3, 51.2],
+    ];
+
+    it.each([0, 1, 2, 3])('is 78.44 km away whichever corner comes first (corner %i)', (start) => {
+      const west = distanceToPerimeterKm(51.38, 179.27, [closedFrom(diamond, start)]);
+      const east = distanceToPerimeterKm(51.38, -179.27, [closedFrom(mirror(diamond), start)]);
+      expect(west as number).toBeCloseTo(78.44, 2);
+      expect(east as number).toBeCloseTo(78.44, 2);
+    });
+
+    it('reads the moved ring in the inside test', () => {
+      // Query longitudes past 180 are not valid tool input. They are used here
+      // because only they can be strictly inside a moved ring, which shows that
+      // the inside test reads the moved ring too.
+      const ring: Ring = [
+        [-180, 51],
+        [-180, 52],
+        [-179, 52],
+        [-179, 51],
+      ];
+      expect(distanceToPerimeterKm(51.5, 180.5, [ring])).toBe(0);
+      expect(distanceToPerimeterKm(51.5, -180.5, [mirror(ring)])).toBe(0);
+    });
+
+    describe('one fire split into a ring on each side', () => {
+      const eastSide: Ring = [
+        [179.8, 51.3],
+        [180, 51.3],
+        [180, 51.5],
+        [179.8, 51.5],
+      ];
+      const westSide: Ring = [
+        [-180, 51.3],
+        [-179.7, 51.3],
+        [-179.7, 51.5],
+        [-180, 51.5],
+      ];
+
+      it.each([
+        ['as sent', [eastSide, westSide]],
+        ['in the other order', [westSide, eastSide]],
+      ])('measures to the nearer ring from either side (%s)', (_name, rings) => {
+        // 0.3 degrees of longitude at 51.4 N, from each side.
+        expect(distanceToPerimeterKm(51.4, 179.5, rings) as number).toBeCloseTo(20.81, 2);
+        expect(distanceToPerimeterKm(51.4, -179.4, rings) as number).toBeCloseTo(20.81, 2);
+      });
+
+      it('measures to the ring across the line when that one is nearer', () => {
+        // About 102 km north of the query point, on its own side.
+        const ownSide: Ring = [
+          [179.2, 52.3],
+          [179.4, 52.3],
+          [179.4, 52.5],
+          [179.2, 52.5],
+        ];
+        const across = closedFrom(diamond, 2);
+        for (const rings of [[ownSide, across], [across, ownSide]]) {
+          expect(distanceToPerimeterKm(51.38, 179.27, rings) as number).toBeCloseTo(78.44, 2);
+          expect(distanceToPerimeterKm(51.38, -179.27, rings.map(mirror)) as number).toBeCloseTo(78.44, 2);
+        }
+      });
+
+      it('gives 0 to within 1 m for the 180 line spelled with the other sign', () => {
+        for (let start = 0; start < 4; start++) {
+          const east = distanceToPerimeterKm(51.4, -180, [closedFrom(eastSide, start)]);
+          const west = distanceToPerimeterKm(51.4, 180, [closedFrom(westSide, start)]);
+          expect(east).not.toBeNull();
+          expect(west).not.toBeNull();
+          expect(east as number).toBeLessThan(0.001);
+          expect(west as number).toBeLessThan(0.001);
+        }
+      });
+    });
+
+    it.each([0, 1, 2, 3])(
+      'stays far away when the ring is near the opposite side of the earth (corner %i)',
+      (start) => {
+        // The ring spans the meridian opposite each query point, so its corners
+        // are on both sides of a 180-degree difference.
+        const ring: Ring = [
+          [59, 39],
+          [61, 39],
+          [61, 41],
+          [59, 41],
+        ];
+        expect(distanceToPerimeterKm(40, -120, [closedFrom(ring, start)]) as number).toBeGreaterThan(10000);
+        expect(distanceToPerimeterKm(40, 120, [closedFrom(mirror(ring), start)]) as number).toBeGreaterThan(10000);
+      }
+    );
+  });
 });

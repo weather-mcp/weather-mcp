@@ -14,9 +14,14 @@
  * Pure, zero I/O, no logging. No vertex cap: a trimmed ring set used for
  * "is it inside" would fabricate distance (GOTCHAS G8).
  *
- * Precondition: no ring crosses the antimeridian. NIFC covers the US, PR, USVI
- * and Guam; only the western Aleutians cross 180 deg. Revisit trigger: a WFIGS
- * perimeter with vertices on both sides of 180 deg.
+ * The 180 deg line: a ring wholly on the other side of it from the query point
+ * is moved by 360 deg as a whole, so its edges are measured the short way round.
+ * Each ring is moved on its own, so an outline split at 180 deg into one ring per
+ * side is measured correctly.
+ *
+ * Precondition: no single ring has vertices on both sides of 180 deg (a sign
+ * flip inside the ring). NIFC covers the US, PR, USVI and Guam; only the western
+ * Aleutians cross 180 deg. Revisit trigger: a WFIGS perimeter with such a ring.
  *
  * The edge foot is picked in a local equirectangular projection centred on the
  * query point; the reported distance is always haversine to that foot.
@@ -43,6 +48,21 @@ function usableRing(raw: unknown): Vertex[] | null {
     if (vertex) out.push(vertex);
   }
   return out;
+}
+
+/**
+ * The ring on the query point's side of 180 deg. The first vertex decides for the
+ * whole ring: moving vertices one by one could cut a ring at the far side of the
+ * earth. A ring that needs no move is returned as it is, with no arithmetic. A
+ * moved longitude can be past +/-180, which `calculateDistance` accepts.
+ */
+function nearSideRing(ring: Vertex[], longitude: number): Vertex[] {
+  const first = ring[0];
+  if (!first) return ring;
+  const difference = first[0] - longitude;
+  if (difference > 180) return ring.map(([lon, lat]): Vertex => [lon - 360, lat]);
+  if (difference < -180) return ring.map(([lon, lat]): Vertex => [lon + 360, lat]);
+  return ring;
 }
 
 /** Distance in km from the query point to segment a-b (a !== b), via the projected foot. */
@@ -81,7 +101,7 @@ export function distanceToPerimeterKm(
   const usable: Vertex[][] = [];
   for (const raw of rings) {
     const ring = usableRing(raw);
-    if (ring && ring.length > 0) usable.push(ring);
+    if (ring && ring.length > 0) usable.push(nearSideRing(ring, longitude));
   }
   if (usable.length === 0) return null;
 
