@@ -29,13 +29,21 @@
  *
  * **One request at a time.** Each `await` below is deliberate: no two requests of one section overlap.
  *
- * **The wait.** The preparation has no timer: each request has its own cap. `finish` arms one ref'd
- * timer of `METEOSWISS_SECTION_WAIT_MS` (G114), so a slow main answer uses none of it. The timer
- * covers what is left of the preparation, the files and the render. It is cleared in a `finally`,
- * and its callback is bound to the scheduling context (G201). Expiry and `abandon` set one flag,
- * which is read before every request and before the country lookup. The request in flight finishes
- * and is cached for the next call. Nothing runs after this section on the tool budget, so it
- * reserves none (G220).
+ * **The wait.** The clock decides, and the timer only wakes the wait. A timer callback cannot run
+ * during a synchronous parse, and a station file is parsed synchronously, so a flag that only the
+ * callback sets can still read "not expired" after the limit has passed: one more request would
+ * start, or the work would win the race and the section would show late. So `finish` records the
+ * `performance.now()` instant at which the wait ends, arms one ref'd timer of
+ * `METEOSWISS_SECTION_WAIT_MS` (G114) and every read of the flag also tests the clock
+ * (`isStopped`). The result is tested once more after the race. The preparation has no timer: each
+ * request has its own cap, and a slow main answer uses none of the limit, because there is no end
+ * instant before `finish`. Once `finish` has started the wait, the preparation obeys the clock too.
+ * The timer covers what is left of the preparation, the files and the render. It is cleared in a
+ * `finally`, and its callback is bound to the scheduling context (G201). Expiry and `abandon` set
+ * one flag, which is read before every request and before the country lookup. `markExpired` is the
+ * only writer of the expiry line, and writes it once; `abandon` writes none. The request in flight
+ * finishes and is cached for the next call. Nothing runs after this section on the tool budget, so
+ * it reserves none (G220).
  *
  * **Clock.** Read once and used in both phases, so midnight cannot split a section.
  *
@@ -91,6 +99,8 @@ export interface MeteoSwissSectionHandle {
 /** Shared by both phases. Once `stopped`, the section asks for nothing and logs nothing. */
 interface SectionState {
   stopped: boolean;
+  /** The `performance.now()` instant at which the wait ends. Absent until `finish` arms the timer. */
+  endsAtMs?: number;
 }
 
 /** What one call works on. */
@@ -113,8 +123,25 @@ type Prepared = Readonly<Record<MeteoSwissProduct, readonly MeteoSwissCandidate[
 /** Gives a station's file, or null when it failed or the section has stopped. */
 type FileReader = (code: string, period: MeteoSwissPeriod) => Promise<MeteoSwissFile | null>;
 
+/** Stops the section for an expiry and writes the one expiry line. A stopped section writes nothing. */
+function markExpired(state: SectionState): void {
+  if (state.stopped) return;
+  state.stopped = true;
+  logger.info('Swiss station section omitted: wait expired', { service: 'MeteoSwiss' });
+}
+
+/** True once the section is stopped, or once the clock has reached the end of the wait. */
+function isStopped(state: SectionState): boolean {
+  if (state.stopped) return true;
+  if (state.endsAtMs !== undefined && performance.now() >= state.endsAtMs) {
+    markExpired(state);
+    return true;
+  }
+  return false;
+}
+
 function warnOmitted(state: SectionState, error: unknown): void {
-  if (state.stopped || wasLogged(error)) return;
+  if (isStopped(state) || wasLogged(error)) return;
   const described = describeErrorForLogging(error);
   logger.warn('Swiss station section omitted', {
     service: 'MeteoSwiss',
@@ -133,13 +160,13 @@ async function prepare(
   const { service, state, latitude, longitude, startDate, lastDate } = context;
 
   const stations = await service.getStations();
-  if (state.stopped) return undefined;
+  if (isStopped(state)) return undefined;
   const inventory = await service.getInventory();
 
   const inReach = (product: MeteoSwissProduct): MeteoSwissCandidate[] =>
     listMeteoSwissCandidates(stations, inventory, product, latitude, longitude, startDate, lastDate);
   const prepared: Prepared = { temperature: inReach('temperature'), precip: inReach('precip') };
-  if (state.stopped || (prepared.temperature.length === 0 && prepared.precip.length === 0)) return undefined;
+  if (isStopped(state) || (prepared.temperature.length === 0 && prepared.precip.length === 0)) return undefined;
 
   const { countryCode } = await resolveCountryCode(suppliedCountryCode, latitude, longitude, nominatimService);
   return countryCode?.toLowerCase() === 'ch' ? prepared : undefined;
@@ -148,7 +175,7 @@ async function prepare(
 /** A reader that asks for each file once in the section and warns once for one that fails. */
 function fileReader({ service, state }: SectionContext): FileReader {
   const read = async (code: string, period: MeteoSwissPeriod): Promise<MeteoSwissFile | null> => {
-    if (state.stopped) return null;
+    if (isStopped(state)) return null;
     try {
       return await service.getFile(code, period);
     } catch (error) {
@@ -216,7 +243,7 @@ async function finishWork(
   if (temperature !== undefined) parts.temperature = temperature;
   const precip = await find('precip');
   if (precip !== undefined) parts.precip = precip;
-  if (context.state.stopped) return '';
+  if (isStopped(context.state)) return '';
 
   return formatMeteoSwissSection(
     parts,
@@ -238,14 +265,13 @@ async function finishInTime(
 ): Promise<string> {
   const { state } = context;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // The end instant is set in the same run as the timer, so the clock and the timer start together.
+  state.endsAtMs = performance.now() + METEOSWISS_SECTION_WAIT_MS;
   // Ref'd on purpose (G114): it is the bound on this section, and it is cleared below.
   const expiry = new Promise<string>((resolve) => {
     timer = setTimeout(
       AsyncResource.bind(() => {
-        if (!state.stopped) {
-          state.stopped = true;
-          logger.info('Swiss station section omitted: wait expired', { service: 'MeteoSwiss' });
-        }
+        markExpired(state);
         resolve('');
       }),
       METEOSWISS_SECTION_WAIT_MS
@@ -259,7 +285,9 @@ async function finishInTime(
   });
 
   try {
-    return await Promise.race([work, expiry]);
+    const result = await Promise.race([work, expiry]);
+    // One test for every way the race can end: the last parse and the render can pass the limit.
+    return isStopped(state) ? '' : result;
   } finally {
     clearTimeout(timer);
   }
@@ -318,7 +346,7 @@ export function startMeteoSwissSection(
   return {
     async finish(elevationM: unknown): Promise<string> {
       // Read and set in one synchronous run (G20).
-      if (finished || state.stopped) return '';
+      if (finished || isStopped(state)) return '';
       finished = true;
       if (typeof elevationM !== 'number' || !Number.isFinite(elevationM)) {
         state.stopped = true;
