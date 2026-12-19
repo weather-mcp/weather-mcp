@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.4] - 2026-12-19
+
 The US wildfire search could miss a fire at the edge of a large search in Alaska, and it did not work at all where the search crossed the 180° line in the western Aleutian Islands. Both now work.
 
 ### Fixed
@@ -4418,7 +4420,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.4...HEAD
+[1.91.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...v1.91.4
 [1.91.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...v1.91.3
 [1.91.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...v1.91.2
 [1.91.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...v1.91.1
