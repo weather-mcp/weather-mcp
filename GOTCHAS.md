@@ -10926,6 +10926,41 @@ the same date. A check that demands "today" fails on correct code.
 
 ---
 
+## G291 — The first sample of a forecast is not the local date it was sent
+
+**Trigger:** code that takes "today" from the first entry of an hourly forecast series.
+
+**Rule:** take the date from the response's `Date` header in the point's zone. Use the first day only when that header cannot be read.
+
+**Why:** the series starts at a whole hour that has already begun. An answer sent at 00:07 can start at 23:00 of the day before, so a cut that
+counts from the first sample keeps yesterday for as long as the answer is held, a 304 included.
+
+**Verify:** `sentDate` in `src/services/metno.ts`; the "sent just after midnight" row of `tests/unit/metno-past-midnight.test.ts`.
+
+**Evidence:** 2026-12-19, forecast-past-midnight (diff review codex B1): at 10:07:40Z the live Oslo answer still started at 09:00Z.
+
+**Status:** active. Related: [G6], [G290].
+
+---
+
+## G292 — An answer that was on its way over a boundary can replace a newer one in the cache
+
+**Trigger:** a cached body whose meaning depends on the local date, stored with its time of receipt.
+
+**Rule:** note the time before the request as well. When the boundary passed in between, serve the answer once and do not store it.
+
+**Why:** the time of receipt says "today" for a body that starts with yesterday, so the cut at read removes nothing. A slow old request that ends
+last also overwrites the newer answer.
+
+**Verify:** `crossedMidnight` in `src/services/openmeteo.ts`, at each of its five writes; the "over midnight" rows and "keeps the newer answer" in
+`tests/unit/openmeteo-past-midnight.test.ts`.
+
+**Evidence:** 2026-12-19, forecast-past-midnight (diff review codex B2).
+
+**Status:** active. Related: [G6], [G290].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
