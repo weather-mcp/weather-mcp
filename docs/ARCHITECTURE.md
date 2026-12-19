@@ -121,9 +121,9 @@ src/
 │   ├── nhc.ts               # NOAA National Hurricane Center — CurrentStorms.json and 5-day cone KMZs (allowlisted path,
 │   │                        #   no coordinate sent; whole parsed feed cached); never retried; unwired
 │   ├── metno.ts             # MET Norway Locationforecast — Open-Meteo outage fallback for get_forecast;
-│   │                        #   If-Modified-Since revalidation, contact-bearing UA, 4-decimal coords; no repeat request before the
-│   │                        #   answer's `Expires` (its terms): fresh for the longer of 2 h and `Expires`, at most 12 h; with
-│   │                        #   CACHE_ENABLED=false held until `Expires` only, the one exception to that switch (G169)
+│   │                        #   If-Modified-Since revalidation, contact-bearing UA, 4-decimal coords; no repeat request inside 3 h
+│   │                        #   (its Locationforecast page) or before the answer's `Expires` (its terms), at most 12 h; with
+│   │                        #   CACHE_ENABLED=false held for that time only, the one exception to that switch (G169)
 │   ├── metMalaysia.ts       # MET Malaysia district forecasts (data.gov.my) — the national list (about 1,200 rows) in one request, no coordinate or district sent (request shape and parse in utils/malaysiaForecast.ts); garnish: no retry (a 429 included), fixed messages, logs { service, operation, status, code }; the parsed list cached whole under one key on `ttl.malaysiaForecast`, day choice at read time, parse before the cache write, failures never; 6 s cap; keyless
 │   ├── nifc.ts              # NIFC WFIGS (US), two layers on one client: current perimeters (`queryFirePerimeters`, request unchanged) and current
 │   │                        #   incident locations (`queryIncidentLocations`: eight named fields, `outSR=4326`, planned burns excluded in the query, own

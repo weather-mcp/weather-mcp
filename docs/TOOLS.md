@@ -125,10 +125,11 @@ plainly:
   and never Open-Meteo's — the response tells you which service answered it. A
   second line links the licence and says what was changed: this server calculated
   the daily values and converted the units where needed.
-- **The same answer is reused until it expires.** MET Norway's terms forbid a
-  repeat request before the expiry time that it sends, so the server does not ask
-  again for that place before then (12 hours at most), also with
-  `CACHE_ENABLED=false`. With caching on, the minimum is 2 hours.
+- **The same answer is reused for at least 3 hours.** MET Norway asks for that
+  wait between identical requests outside the Nordic region, and its terms forbid
+  a repeat before the expiry time that it sends. The server does not ask again for
+  that place before the later of the two (12 hours at most), also with
+  `CACHE_ENABLED=false`.
 
 If MET Norway also fails, the **original Open-Meteo error** is what you see. No
 forecast is fabricated and no empty-but-cheerful response is returned. The same

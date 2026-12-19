@@ -37,7 +37,7 @@ Different data types have different cache durations based on how frequently they
 | **Grid Coordinates** | Infinite | Geographic mappings are static and never change |
 | **Station Lists** | 24 hours | Weather stations rarely change locations |
 | **7-Day Forecasts** | 2 hours | NOAA updates forecasts approximately hourly |
-| **MET Norway forecast (outage fallback)** | 2 hours, or until the expiry time MET Norway sends if that is later (12 hours at most) | Its terms forbid an earlier repeat request. Kept for 12 hours, so that the next request can ask only whether it changed |
+| **MET Norway forecast (outage fallback)** | 3 hours, or until the expiry time MET Norway sends if that is later (12 hours at most) | MET Norway asks for that wait before a repeat request. Kept for 12 hours, so that the next request can ask only whether it changed |
 | **Current Conditions** | 15 minutes | Observations typically update every 20-60 minutes |
 | **Historical data, range ending within 7 days** | 1 hour | Recent days are still revised, and today's archive slice is model data |
 | **Historical data, range ending more than 7 days ago** | Infinite | Finalized historical data never changes |
@@ -101,9 +101,9 @@ CACHE_MAX_SIZE=1000
 ```
 
 `CACHE_ENABLED=false` turns off every service cache, including the Environment
-Agency and JMA caches. One exception: a MET Norway forecast is reused until the
-expiry time that MET Norway sends with it (12 hours at most), because its terms
-forbid an earlier repeat request.
+Agency and JMA caches. One exception: a MET Norway forecast is reused for
+3 hours, or until the expiry time that MET Norway sends if that is later (12
+hours at most), because MET Norway asks for that wait before a repeat request.
 
 ### Disabling the Cache
 

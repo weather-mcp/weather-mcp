@@ -7,11 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-MET Norway supplies the forecast when Open-Meteo or NOAA cannot. This release makes that fallback respect the expiry time of each forecast, gives the full credit, and says what MET Norway stores.
+MET Norway supplies the forecast when Open-Meteo or NOAA cannot. This release makes that fallback wait as long as MET Norway asks between requests, gives the full credit, and says what MET Norway stores.
 
 ### Fixed
 
-- **`get_forecast` no longer asks MET Norway again before its forecast expires.** MET Norway sends an expiry time with each forecast, usually up to about 30 minutes ahead, and its terms forbid an earlier repeat request. The server did not read that time, and with `CACHE_ENABLED=false` it repeated the request on every call. It now reuses the forecast until it expires (12 hours at most). This is the one exception to `CACHE_ENABLED=false`. With caching on, a forecast is still reused for at least 2 hours.
+- **`get_forecast` no longer asks MET Norway for the same place too often.** MET Norway asks for 3 hours between identical requests outside the Nordic region, and its terms forbid a repeat before the expiry time that it sends with each forecast. The server waited 2 hours, did not read the expiry time, and with `CACHE_ENABLED=false` repeated the request on every call. It now reuses a MET Norway forecast for 3 hours everywhere, or until it expires if that is later (12 hours at most). This is the one exception to `CACHE_ENABLED=false`.
 - **A MET Norway forecast carries the whole credit that its licence asks for.** A second line links the CC BY 4.0 licence and says that this server calculated the daily values and converted the units where needed.
 
 ### Changed
