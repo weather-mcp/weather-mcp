@@ -15,6 +15,7 @@
  * Pure and I/O-free apart from the injected clock. It logs nothing: the caller logs a state change.
  */
 
+import { parseHttpDateMs } from './httpDate.js';
 import { isConnectionFailureCode } from './connectionFailure.js';
 import { isAxiosLikeError, type AxiosLikeError } from './fixedTextErrorMapper.js';
 
@@ -160,24 +161,16 @@ export function isRefusedTunnel(response: NonNullable<SourceError['response']>):
   );
 }
 
-/** The one date form that HTTP servers send, such as `Tue, 15 Dec 2026 13:00:00 GMT`. */
-const HTTP_DATE =
-  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
-
 /** The wait that a `Retry-After` value asks for, or undefined when it asks for none we can read. */
 function retryAfterMsOf(value: unknown, nowMs: number): number | undefined {
   if (typeof value !== 'string') return undefined;
   let waitMs: number;
   if (/^\d+$/.test(value)) {
     waitMs = Number(value) * 1000;
-  } else if (HTTP_DATE.test(value)) {
-    // The form is tested first, because `Date.parse` accepts text such as `-5`. The second test is
-    // for a date that does not exist: `Date.parse` reads 31 February as a day in March.
-    const at = new Date(value);
-    if (Number.isNaN(at.getTime()) || at.toUTCString() !== value) return undefined;
-    waitMs = at.getTime() - nowMs;
   } else {
-    return undefined;
+    const at = parseHttpDateMs(value);
+    if (at === undefined) return undefined;
+    waitMs = at - nowMs;
   }
   return waitMs > 0 ? waitMs : undefined;
 }
