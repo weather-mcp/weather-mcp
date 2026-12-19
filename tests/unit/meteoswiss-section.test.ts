@@ -757,3 +757,166 @@ describe('startMeteoSwissSection: the wait', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('startMeteoSwissSection: the clock decides the wait', () => {
+  const order = [...PREPARED, 'BOU recent', 'VEV recent'];
+  let clock: number;
+
+  beforeEach(() => {
+    // Starts at 5,000, not 0, so a limit taken as an absolute instant fails.
+    clock = 5_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    dateOnly();
+  });
+
+  /** Moves the monotonic clock by `ms` just before it answers, with no timer in between. */
+  const after = (ms: number, value: unknown): Reply => () => {
+    clock += ms;
+    return Promise.resolve(value);
+  };
+
+  const montreuxFiles = (bouMs = 0, veveyMs = 0): Record<string, Answer> => ({
+    'BOU recent': after(bouMs, days('BOU', ...DECEMBER, '5.0', '1.0', '')),
+    'VEV recent': after(veveyMs, days('VEV', ...DECEMBER, '9.0', '3.0', '2.0'))
+  });
+  const stepValues: Record<string, unknown> = { stations: STATIONS, inventory: INVENTORY, lookup: 'ch' };
+
+  it.each(order)('the limit passes inside "%s": "", nothing after it and one info', async (step) => {
+    const value = step in stepValues ? stepValues[step] : days(step.slice(0, 3), ...DECEMBER, '9.0', '3.0', '2.0');
+    const answers: Record<string, Answer> = { ...montreuxFiles(), [step]: after(12_000, value) };
+    const fake = fakeSwiss(answers);
+    expect(await build(fake, MONTREUX)).toBe('');
+    await settle();
+    expect(fake.calls).toEqual(order.slice(0, order.indexOf(step) + 1));
+    expect(infoSpy.mock.calls).toEqual([EXPIRY_INFO]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('one millisecond before the limit the text is the same as with no clock movement', async () => {
+    const still = await build(fakeSwiss(montreuxFiles()), MONTREUX);
+    expect(still).toContain(HEADING);
+    clock = 5_000;
+    const fake = fakeSwiss(montreuxFiles(0, 11_999));
+    expect(await build(fake, MONTREUX)).toBe(still);
+    expect(fake.calls).toEqual([...PREPARED, 'BOU recent', 'VEV recent']);
+    expect(infoSpy).not.toHaveBeenCalled();
+  });
+
+  it('two steps add up: 6,000 ms each is over the limit', async () => {
+    const fake = fakeSwiss(montreuxFiles(6_000, 6_000));
+    expect(await build(fake, MONTREUX)).toBe('');
+    expect(infoSpy.mock.calls).toEqual([EXPIRY_INFO]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('the limit passes during rendering: "", one info', async () => {
+    const fake = fakeSwiss(montreuxFiles());
+    let read = false;
+    const prefs = {
+      ...METRIC_PREFERENCES,
+      get distance() {
+        read = true;
+        clock = 17_000;
+        return METRIC_PREFERENCES.distance;
+      }
+    };
+    const section = startMeteoSwissSection(
+      fake.service,
+      fake.nominatim,
+      MONTREUX.latitude,
+      MONTREUX.longitude,
+      DECEMBER[0],
+      DECEMBER[1],
+      undefined,
+      prefs
+    );
+    expect(await section.finish(MONTREUX.elevationM)).toBe('');
+    expect(read).toBe(true);
+    expect(infoSpy.mock.calls).toEqual([EXPIRY_INFO]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('a slow preparation uses none of the limit', async () => {
+    const fake = fakeSwiss({
+      stations: after(20_000, STATIONS),
+      inventory: after(20_000, INVENTORY),
+      lookup: after(20_000, 'ch'),
+      ...montreuxFiles(6_000, 5_999)
+    });
+    const section = start(fake, MONTREUX);
+    await settle();
+    expect(fake.calls).toEqual(PREPARED);
+    expect(await section.finish(MONTREUX.elevationM)).toContain(HEADING);
+    expect(infoSpy).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('abandon during finish stays silent when the clock then passes the limit', async () => {
+    const gate = parked();
+    const fake = fakeSwiss({ ...montreuxFiles(), 'BOU recent': gate.reply(days('BOU', ...DECEMBER, '5.0', '1.0', '')) });
+    const section = start(fake, MONTREUX);
+    const pending = section.finish(MONTREUX.elevationM);
+    await settle();
+    expect(fake.calls).toEqual([...PREPARED, 'BOU recent']);
+    section.abandon();
+    clock += 12_000;
+    gate.answer();
+    expect(await pending).toBe('');
+    await settle();
+    expect(fake.calls).toEqual([...PREPARED, 'BOU recent']);
+    expect(infoSpy).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('a step that fails past the limit with an unlogged error: one info, no warning', async () => {
+    const fake = fakeSwiss({
+      ...montreuxFiles(),
+      'BOU recent': () => {
+        clock += 12_000;
+        return Promise.reject(new Error('boom'));
+      }
+    });
+    expect(await build(fake, MONTREUX)).toBe('');
+    await settle();
+    expect(fake.calls).toEqual([...PREPARED, 'BOU recent']);
+    expect(infoSpy.mock.calls).toEqual([EXPIRY_INFO]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('the system clock does not matter', async () => {
+    const fake = fakeSwiss({
+      ...montreuxFiles(),
+      'BOU recent': () => {
+        vi.setSystemTime(NOW + 3_600_000);
+        return Promise.resolve(days('BOU', ...DECEMBER, '5.0', '1.0', ''));
+      }
+    });
+    expect(await build(fake, MONTREUX)).toContain(HEADING);
+    expect(infoSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('startMeteoSwissSection: the timer after abandon', () => {
+  it('a timer that fires after abandon writes no line', async () => {
+    const gate = parked();
+    const fake = fakeSwiss({
+      'BOU recent': gate.reply(days('BOU', ...DECEMBER, '5.0', '1.0', '')),
+      'VEV recent': days('VEV', ...DECEMBER, '9.0', '3.0', '2.0')
+    });
+    vi.useFakeTimers({ now: NOW });
+    const section = start(fake, MONTREUX);
+    const pending = section.finish(MONTREUX.elevationM);
+    await settle();
+    expect(fake.calls).toEqual([...PREPARED, 'BOU recent']);
+    section.abandon();
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(await pending).toBe('');
+    expect(infoSpy).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+    gate.answer();
+    await settle();
+    expect(fake.calls).toEqual([...PREPARED, 'BOU recent']);
+    expect(infoSpy).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+});
