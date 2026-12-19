@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.1] - 2026-12-18
+
 Near some US training ranges and rural areas, `get_wildfire_info` warned of extreme danger for months, because the national fire list still held a small fire that nobody had closed. A warning that never ends teaches people to ignore it. This release stops those old fires from setting the danger level, and still names them.
 
 ### Fixed
@@ -4386,7 +4388,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...HEAD
+[1.91.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...v1.91.1
 [1.91.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...v1.91.0
 [1.90.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...v1.90.0
 [1.89.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.0...v1.89.1
