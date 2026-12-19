@@ -140,6 +140,10 @@ section starts.
 
 Every request Open-Meteo answers normally is byte-for-byte unchanged.
 
+An Open-Meteo or MET Norway forecast that is reused after local midnight leaves out
+the day that has ended. If it then covers fewer days than requested, the answer
+says how many. When no day is left (`days: 1`), Open-Meteo is asked again.
+
 **15-minute nowcast (`granularity: "minutely"`).**
 Answers "will it rain in the next half hour?" — the question an hourly bucket
 cannot. It shows the next two hours in eight 15-minute steps, in local time.

@@ -142,6 +142,11 @@ export interface MetnoDailyAggregate {
   entriesAggregated: number;
   /** The response carried more than `METNO_MAX_TIMESERIES_ENTRIES` and was trimmed. */
   entriesTrimmed: boolean;
+  /**
+   * Local days cut off the front when a stored aggregate was read after a local
+   * midnight. This server sets it at read time; the parser never does.
+   */
+  pastDaysDropped?: number;
 }
 
 /**

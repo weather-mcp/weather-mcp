@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.91.5 (Production Ready)
+- **Version:** 1.91.6 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -426,8 +426,8 @@ via `src/utils/unitFormat.ts`.
 
 - **Grid coordinates:** Infinity (never change)
 - **Weather stations:** 24 hours (rarely change)
-- **Forecasts:** 2 hours (updated hourly)
-- **MET Norway fallback forecast (`metnoForecast`):** kept 12 hours for conditional requests; fresh for the longer of 3 hours (`metnoRepeat`) and its `Expires`, 12 hours at most; with `CACHE_ENABLED=false` held for that fresh time only
+- **Forecasts:** 2 hours (updated hourly); the Open-Meteo bodies behind `get_forecast` are stored whole with their time of receipt and lose ended local days at read (`src/utils/pastDays.ts`), and a body with no day left is a miss; an answer that was on its way over local midnight is not stored
+- **MET Norway fallback forecast (`metnoForecast`):** kept 12 hours for conditional requests; fresh for the longer of 3 hours (`metnoRepeat`) and its `Expires`, 12 hours at most; with `CACHE_ENABLED=false` held for that fresh time only; ended local days are cut at read, counted from the local date in the last 200's `Date` header, with no early request
 - **Current conditions:** 15 minutes (update frequency)
 - **Alerts:** 5 minutes (can change rapidly); the Environment Agency flood warning list at a point shares it
 - **Historical data (range ending more than 7 days ago):** Infinity (finalized)
@@ -736,15 +736,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.91.5 — Production Ready ✅
-- **Test Coverage:** 21,115 tests, 100% pass rate
+- **Version:** 1.91.6 — Production Ready ✅
+- **Test Coverage:** 21,225 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.91.6:** get_forecast no longer starts with yesterday when asked again after local midnight
 - **New in v1.91.5:** get_alerts in Canada no longer reads a faulty reply as a complete list
 - **New in v1.91.4:** get_wildfire_info covers the whole search circle and works across the 180° line in the Aleutians
-- **New in v1.91.3:** Wrong expiry times no longer hide alerts in Thailand and the Solomon Islands
 
 ## Useful References
 
@@ -768,7 +768,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-19 (v1.91.5)
+**Last Updated:** 2026-12-19 (v1.91.6)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

@@ -28,6 +28,7 @@ import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
+import { dropPastDates, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged, wasLogged } from '../utils/loggedFailure.js';
 import {
@@ -119,6 +120,18 @@ function unitSignature(prefs: UnitPreferences): string {
  */
 export function nowcastValidateStatus(status: number): boolean {
   return (status >= 200 && status < 300) || status === 400;
+}
+
+/** A stored forecast body, whole, and when it arrived (epoch ms). Holds no cut state (G7). */
+interface ForecastEntry {
+  body: PastDaysBody;
+  receivedAt: number;
+}
+
+function isForecastEntry(value: unknown): value is ForecastEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  const { body, receivedAt } = value as Partial<ForecastEntry>;
+  return typeof body === 'object' && body !== null && typeof receivedAt === 'number';
 }
 
 /** Outcome of `getNowcast`: the covered series, or a not-covered answer (never an error). */
@@ -851,6 +864,40 @@ export class OpenMeteoService {
   }
 
   /**
+   * The cache entry for a forecast body that has just arrived. The five getters
+   * whose body starts with the local date store this, never the bare body, and
+   * read it back through `readForecastEntry`. Each keeps its own `cache.set`,
+   * so the TTL stays visible there.
+   */
+  private toForecastEntry(body: PastDaysBody): ForecastEntry {
+    return { body, receivedAt: Date.now() };
+  }
+
+  /**
+   * Whether a local midnight passed while a forecast request was on its way. Such a
+   * body may start with the day that ended in the meantime, and it may arrive after
+   * a newer answer was stored, so it is served once and never stored.
+   */
+  private crossedMidnight(sentAt: number, body: PastDaysBody): boolean {
+    return localMidnightsBetween(sentAt, Date.now(), body.timezone) > 0;
+  }
+
+  /**
+   * A stored forecast body without the days that have ended since it arrived.
+   * The stored body stays whole and is cut again on every read (G6); with no
+   * local midnight between, the same object comes back.
+   *
+   * `undefined` is a miss: no entry, a value `toForecastEntry` did not make, or
+   * no day left. The caller then asks Open-Meteo again.
+   */
+  private readForecastEntry<T extends PastDaysBody>(cacheKey: string): T | undefined {
+    const entry = this.cache.get(cacheKey);
+    if (!isForecastEntry(entry)) return undefined;
+    const ended = localMidnightsBetween(entry.receivedAt, Date.now(), entry.body.timezone);
+    return dropPastDates(entry.body as T, ended);
+  }
+
+  /**
    * Get weather forecast from Open-Meteo Forecast API
    *
    * @param latitude - Latitude coordinate (-90 to 90)
@@ -884,16 +931,19 @@ export class OpenMeteoService {
     // Check cache first (unit signature keeps imperial/metric responses distinct)
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-forecast', latitude, longitude, days, hourly, unitSignature(prefs));
-      const cached = this.cache.get(cacheKey);
+      const cached = this.readForecastEntry<OpenMeteoForecastResponse>(cacheKey);
       if (cached) {
-        return cached as OpenMeteoForecastResponse;
+        return cached;
       }
 
+      const sentAt = Date.now();
       const response = await this.makeRequestToForecast<OpenMeteoForecastResponse>('/forecast', params);
       this.validateForecastResponse(response, hourly);
 
       // Cached for CacheConfig.ttl.forecast
-      this.cache.set(cacheKey, response, CacheConfig.ttl.forecast);
+      if (!this.crossedMidnight(sentAt, response)) {
+        this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
+      }
 
       return response;
     }
@@ -949,12 +999,15 @@ export class OpenMeteoService {
 
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-thermal-hours', latitude, longitude, days);
-      const cached = this.cache.get(cacheKey);
+      const cached = this.readForecastEntry<OpenMeteoForecastResponse>(cacheKey);
       if (cached) {
-        return cached as OpenMeteoForecastResponse;
+        return cached;
       }
+      const sentAt = Date.now();
       const response = await fetchHours();
-      this.cache.set(cacheKey, response, CacheConfig.ttl.forecast);
+      if (!this.crossedMidnight(sentAt, response)) {
+        this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
+      }
       return response;
     }
 
@@ -1009,12 +1062,15 @@ export class OpenMeteoService {
 
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-solar-daily', latitude, longitude, days);
-      const cached = this.cache.get(cacheKey);
+      const cached = this.readForecastEntry<OpenMeteoForecastResponse>(cacheKey);
       if (cached) {
-        return cached as OpenMeteoForecastResponse;
+        return cached;
       }
+      const sentAt = Date.now();
       const response = await fetchSolar();
-      this.cache.set(cacheKey, response, CacheConfig.ttl.forecast);
+      if (!this.crossedMidnight(sentAt, response)) {
+        this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
+      }
       return response;
     }
 
@@ -1568,16 +1624,19 @@ export class OpenMeteoService {
     // change to the set ships with a restart that clears it.
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-model-comparison', latitude, longitude, days, unitSignature(prefs));
-      const cached = this.cache.get(cacheKey);
+      const cached = this.readForecastEntry<OpenMeteoModelComparisonResponse>(cacheKey);
       if (cached) {
-        return cached as OpenMeteoModelComparisonResponse;
+        return cached;
       }
 
+      const sentAt = Date.now();
       const response = await this.makeRequestToForecast<OpenMeteoModelComparisonResponse>('/forecast', params);
       this.validateModelComparisonResponse(response);
 
       // TTL from config, the same entry getForecast reads — see D8.
-      this.cache.set(cacheKey, response, CacheConfig.ttl.forecast);
+      if (!this.crossedMidnight(sentAt, response)) {
+        this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
+      }
 
       return response;
     }
@@ -1773,16 +1832,19 @@ export class OpenMeteoService {
     // the model ships with a restart that clears it.
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-ensemble', latitude, longitude, days, unitSignature(prefs));
-      const cached = this.cache.get(cacheKey);
+      const cached = this.readForecastEntry<OpenMeteoEnsembleResponse>(cacheKey);
       if (cached) {
-        return cached as OpenMeteoEnsembleResponse;
+        return cached;
       }
 
+      const sentAt = Date.now();
       const response = await this.makeRequestToEnsemble<OpenMeteoEnsembleResponse>('/ensemble', params);
       this.validateEnsembleResponse(response);
 
       // TTL from config, matching getModelComparison's D8 pattern.
-      this.cache.set(cacheKey, response, CacheConfig.ttl.forecast);
+      if (!this.crossedMidnight(sentAt, response)) {
+        this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
+      }
 
       return response;
     }

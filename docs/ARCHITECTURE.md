@@ -105,7 +105,7 @@ src/
 │   └── savedLocationsHandler.ts     # save/list/get/remove_saved_location
 ├── services/                # External API clients (one per upstream)
 │   ├── noaa.ts              # NOAA Weather API (forecast, observations, alerts, NWPS rivers); an alerts point NWS refuses as out of bounds → not covered (cached on the alerts TTL); the nulled-latest fallback list (no range) on its own key and the current-conditions TTL
-│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal, agriculture (ICON soil + ET0, contract; archive season days, parsed before caching), climate trend (ERA5 1950→last year, two daily variables, one attempt, waits up to the tool budget, parsed annual table cached)); normals and climate-trend tables persisted through an attached ArchiveTableStore (normals: complete 1991-2020 bodies only; climate trend: every year complete and the last year past the 7-day correction window)
+│   ├── openmeteo.ts         # Open-Meteo (forecast, archive, AQ, marine, marine sea level + SST (garnish, no retry), flood, model comparison, ensemble, seasonal, agriculture (ICON soil + ET0, contract; archive season days, parsed before caching), climate trend (ERA5 1950→last year, two daily variables, one attempt, waits up to the tool budget, parsed annual table cached)); the five `get_forecast` daily readers store the body with its time of receipt and cut the ended local days at read (`pastDays.ts`), a body with no day left being a miss, and do not store an answer that was on its way over local midnight; normals and climate-trend tables persisted through an attached ArchiveTableStore (normals: complete 1991-2020 bodies only; climate trend: every year complete and the last year past the 7-day correction window)
 │   ├── nominatim.ts         # Nominatim/OSM country-level reverseCountry (forward geocoding is geocoding.ts)
 │   ├── geocoding.ts         # Multi-provider geocoding with automatic fallback
 │   ├── meteoalarm.ts        # EUMETNET MeteoAlarm — European national warnings; copies of one CAP message (same sender, identifier, sent) merged before caching when their lifecycle fields agree, areas unioned; `responseType` parsed; green or `AllClear` entries named by `isMeteoAlarmNonWarning`, never listed or counted, one disclosure line
@@ -122,7 +122,7 @@ src/
 │   │                        #   coordinate sent — containment is tested locally); never retried
 │   ├── nhc.ts               # NOAA National Hurricane Center — CurrentStorms.json and 5-day cone KMZs (allowlisted path,
 │   │                        #   no coordinate sent; whole parsed feed cached); never retried; unwired
-│   ├── metno.ts             # MET Norway Locationforecast — Open-Meteo outage fallback for get_forecast;
+│   ├── metno.ts             # MET Norway Locationforecast — Open-Meteo outage fallback for get_forecast; ended local days cut at read, counted from the local date in the last 200's `Date` header, not from its first sample (a 304 does not move it), never an early request;
 │   │                        #   If-Modified-Since revalidation, contact-bearing UA, 4-decimal coords; no repeat request inside 3 h
 │   │                        #   (its Locationforecast page) or before the answer's `Expires` (its terms), at most 12 h; with
 │   │                        #   CACHE_ENABLED=false held for that time only, the one exception to that switch (G169)
@@ -250,6 +250,7 @@ src/
 │   ├── capActiveFilter.ts   # CAP lifecycle filter shared by MeteoAlarm and national CAP: status, expiry, Cancel and Update matched by message identity (sender, identifier, sent); bare or ambiguous references retire only a unique match; `collapseAgreeingCapCopies`, the shared collapse that merges copies of one message only when every copy has one lifecycle signature (expires, msgType, status, references, referenceIdentities, onset, responseType) (pure)
 │   ├── jmaParse.ts          # JMA index + warning-document parsers; class10 level selection (pure); per area, counts the Kind entries it could not read (unreadKinds), and a reader treats that area as unconfirmed
 │   ├── metnoParse.ts        # met.no timeseries → daily across the 1 h/6 h seam; symbol gloss (pure, SI in/SI out)
+│   ├── pastDays.ts          # Ended days of a stored Open-Meteo forecast: `localMidnightsBetween` (calendar-date difference in the body's zone, 0 for an unreadable zone or instant), `addCalendarDays`, `dropPastDates` (the same object at 0; every array of `daily` and `hourly` loses the same leading count; `undefined` when nothing is left or a time on the way is unreadable); no clock read (pure)
 │   ├── jmaAreaResolver.ts   # Coordinate → class10 area (pure) + the artifact's one lazy load site
 │   ├── jmaWarningNames.ts   # JMA warning-name English gloss and tier classification (pure)
 │   ├── composite.ts         # PNG stitch/blend/marker/encode; satellite coverage test by alpha around the marker; outline visibility past the marker's clear zone (ΔRGB) (pure)
