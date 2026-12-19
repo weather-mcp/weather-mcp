@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The test of an 8 MB answer through a proxy no longer fails at random, for contributors.** The proxy in the test closed the connection before it had sent everything. The server's own proxy code was not at fault. No weather answer changes.
+
 ## [1.91.5] - 2026-12-19
 
 For a place in Canada, a faulty reply from Environment Canada could be read as a complete list of alerts, so the answer could wrongly say that no alert is in force. This release closes that gap.
