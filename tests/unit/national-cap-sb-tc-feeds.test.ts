@@ -351,6 +351,14 @@ const CALLERS: Array<[string, Caller]> = [
 
 const count = (text: string, needle: string): number => text.split(needle).length - 1;
 
+/** The description as an answer prints it: verbatim, inside its own fence. */
+const fencedDescription = (feed: Feed): string => `\n**Description:**\n\`\`\`\n${feed.description}\n\`\`\`\n`;
+
+const DESCRIPTION_SHOWN_CLOSING_LINE =
+  '*Showing standard detail. Use detail="full" to list up to 25 warnings and to add any web link.*';
+const DESCRIPTION_AT_FULL_CLOSING_LINE =
+  '*Showing standard detail. Use detail="full" for complete warning descriptions.*';
+
 /** The text without its coordinate lines (the summary prints two). */
 function withoutLocation(text: string): string {
   return text.split('\n').filter(line => !line.startsWith('**Location:**')).join('\n');
@@ -414,7 +422,8 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         allowedHosts: ['cap-sources.s3.amazonaws.com'],
         allowedPathPrefixes: ['/sb-met-en/'],
         strictIndexShape: true,
-        checkQuietLinkPath: true
+        checkQuietLinkPath: true,
+        discloseImpossibleExpiry: true
       });
     });
 
@@ -431,21 +440,63 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         allowedPathPrefixes: ['/tc-gov-en/'],
         strictIndexShape: true,
         checkQuietLinkPath: true,
-        omitSenderName: true
+        omitSenderName: true,
+        descriptionAtStandard: true
       });
     });
 
-    it('only ph and the nine later feeds of the shared bucket also read no geometry, and no other feed sets the settings that a shared bucket or a named forecaster needs', () => {
+    it('only ph and the nine later feeds of the shared bucket also read no geometry, and each other setting of these feeds is on only for the codes named here', () => {
       const laterInBucket = ['bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'];
       for (const [code, feed] of Object.entries(NATIONAL_CAP_FEEDS)) {
         if (code !== 'tc') expect(feed.omitSenderName, code).toBeUndefined();
         if (laterInBucket.includes(code)) continue;
-        expect(feed.descriptionAtStandard, code).toBeUndefined();
-        expect(feed.discloseImpossibleExpiry, code).toBeUndefined();
+        // The area text of Turks and Caicos names the whole territory, and the description names the part.
+        expect(feed.descriptionAtStandard, code).toBe(code === 'tc' ? true : undefined);
+        // Thailand and the Solomon Islands have sent new warnings that expired before they were sent.
+        expect(feed.discloseImpossibleExpiry, code).toBe(code === 'sb' || code === 'th' ? true : undefined);
         if (code === 'sb' || code === 'tc') continue;
         if (code !== 'ph') expect(feed.polygonSource, code).not.toBe('none');
         expect(feed.checkQuietLinkPath, code).toBeUndefined();
       }
+    });
+  });
+
+  describe.each(CALLERS)('the description at each detail level, through %s', (_name, call) => {
+    it('tc prints it once at standard, with the closing line that does not point to "full" for it', async () => {
+      vi.setSystemTime(TC.now);
+      serveDocs(TC, [TC.active]);
+      const text = await call(TC, TC.outside, 'standard');
+
+      expect(count(text, fencedDescription(TC))).toBe(1);
+      expect(count(text, '**Description:**')).toBe(1);
+      expect(count(text, DESCRIPTION_SHOWN_CLOSING_LINE)).toBe(1);
+      expect(text).not.toContain(DESCRIPTION_AT_FULL_CLOSING_LINE);
+      expect(text).not.toContain('**Sender:**');
+    });
+
+    it('tc prints it once at full, and not at summary', async () => {
+      vi.setSystemTime(TC.now);
+      serveDocs(TC, [TC.active]);
+      const full = await call(TC, TC.outside, 'full');
+      expect(count(full, fencedDescription(TC))).toBe(1);
+      expect(count(full, '**Description:**')).toBe(1);
+
+      const summary = await call(TC, TC.outside, 'summary');
+      expect(summary).toContain(`**Country-level (no usable geometry):** ${TC.severity}: 1`);
+      expect(summary).not.toContain('**Description:**');
+      expect(summary).not.toContain(TC.description);
+    });
+
+    it('control: sb at standard has no description and keeps the other closing line', async () => {
+      vi.setSystemTime(SB.now);
+      serveDocs(SB, [SB.active]);
+      const text = await call(SB, SB.outside, 'standard');
+
+      expect(text).toContain(`**Headline:** ${SB.headline}`);
+      expect(text).not.toContain('**Description:**');
+      expect(text).not.toContain(SB.description);
+      expect(count(text, DESCRIPTION_AT_FULL_CLOSING_LINE)).toBe(1);
+      expect(text).not.toContain(DESCRIPTION_SHOWN_CLOSING_LINE);
     });
   });
 

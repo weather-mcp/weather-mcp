@@ -303,9 +303,11 @@ export interface NationalCapFeed {
   /**
    * When `true`, a warning of this feed whose `expires` is at or before its own `sent` counts as
    * unavailable for 24 hours after `sent` (`countImpossibleExpiries`, `src/utils/capParse.ts`). Set
-   * it where the publisher has sent new warnings with the dates of an earlier one: the expiry rule
-   * drops such a warning, so without the count the answer could be an all-clear. The warning itself
-   * is not shown, because its other dates are wrong too. Default: off, so it is only expired.
+   * it where the publisher has sent new warnings with a wrong date, often copied from an earlier one:
+   * the expiry rule drops such a warning, so without the count the answer could be an all-clear. The
+   * warning itself is not shown, because its other dates can be wrong too. Do not set it for a feed
+   * that only sends an ended period again: nothing new is hidden there. Default: off, so it is only
+   * expired.
    */
   discloseImpossibleExpiry?: boolean;
   /**

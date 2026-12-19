@@ -545,7 +545,7 @@ describe('Botswana, Belize, Madagascar and Nigeria national CAP feeds (the shipp
         strictIndexShape: true,
         checkQuietLinkPath: true,
         descriptionAtStandard: true,
-        // Nigeria alone has sent warnings that expired before they were sent.
+        // Of these four, only Nigeria has sent warnings that expired before they were sent.
         ...(code === 'ng' ? { discloseImpossibleExpiry: true } : {})
       });
     });

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.3] - 2026-12-19
+
+A weather service sometimes sends a warning with a wrong expiry time, so that it has already expired when it arrives. In Thailand and the Solomon Islands the server could then say that there were no alerts. It now says that a warning could not be shown. Warnings for the Turks and Caicos Islands now show their full text by default.
+
+### Fixed
+
+- **`get_alerts` no longer hides a new warning in Thailand or the Solomon Islands that was sent with a wrong expiry.** The weather services there have sometimes sent a new warning that had already expired when it was sent, because a date in it was wrong. The server dropped it, so the answer could be "No active weather alerts" until the next warning came, and once that took a day. For 24 hours after the issue time, the answer now counts such a warning as one that could not be loaded and says that this is not an all-clear. The count is for the whole country, so in Thailand a place outside the warning's area gets no ✅ in that time either. Nigeria already worked this way.
+- **A Turks and Caicos warning now shows its description by default.** At the default `standard` detail, almost every warning named only the whole territory. The description, which often says which waters or coasts are meant, was shown only at `full`. It is now shown at `standard` too. `get_weather_summary` gives counts only, unless you ask for `detail: "standard"`.
+
 ## [1.91.2] - 2026-12-18
 
 MET Norway supplies the forecast when Open-Meteo or NOAA cannot. This release makes that fallback wait as long as MET Norway asks between requests, gives the full credit, and says what MET Norway stores.
@@ -4401,7 +4410,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...HEAD
+[1.91.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...v1.91.3
 [1.91.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...v1.91.2
 [1.91.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...v1.91.1
 [1.91.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...v1.91.0
