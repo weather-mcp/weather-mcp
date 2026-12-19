@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Swedish and Swiss station sections of `get_historical_weather` keep their 12-second limit.** When a station file took a long time to read, the server could ask for one more file after the limit, or show the section late. Now it leaves the section out, and the next call has the file. This needs a slow source and has not been seen in normal use. The values were correct.
+
 ## [1.91.7] - 2026-12-19
 
 The air quality report starts with the US index in the US and with the European index elsewhere. Some parts of the US, such as Utqiagvik in Alaska and American Samoa, were missing from its map of the US. They are now in it.
