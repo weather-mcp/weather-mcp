@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.7] - 2026-12-19
+
 The air quality report starts with the US index in the US and with the European index elsewhere. Some parts of the US, such as Utqiagvik in Alaska and American Samoa, were missing from its map of the US. They are now in it.
 
 ### Fixed
@@ -4446,7 +4448,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.7...HEAD
+[1.91.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.6...v1.91.7
 [1.91.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.5...v1.91.6
 [1.91.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.4...v1.91.5
 [1.91.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...v1.91.4
