@@ -69,7 +69,10 @@ function startProxy(originPort: number): Promise<Proxy> {
         upstream.pipe(socket);
       });
       upstream.on('error', () => socket.destroy());
-      upstream.on('close', () => socket.destroy());
+      // After a normal end the proxy still has to send what it holds; a destroy would drop it.
+      upstream.on('close', () => {
+        if (!socket.writableEnded) socket.destroy();
+      });
       socket.on('close', () => upstream.destroy());
     };
     socket.on('data', onData);
