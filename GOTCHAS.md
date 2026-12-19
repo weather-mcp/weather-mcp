@@ -10657,6 +10657,8 @@ hand-over, shows it. And a body test that reads at once misses the cut body: rea
 
 **Rule:** read the feed's history and count the documents whose `expires` is at or before their own `sent`. If any is a real warning, set
 `discloseImpossibleExpiry`, or leave the feed out when there are many. Do not show the warning with its expiry removed: its onset is wrong too.
+First check that the hidden message was **new**. A publisher that sends a batch again can include a period that has just ended (`onset` equal to `sent`,
+and the rest of the batch in force). Nothing was hidden there, and the setting would take the ✅ from the whole country for 24 hours.
 
 **Why:** a forecaster copies the last message and forgets the dates. The message is dead when it arrives, the filter drops it, and the answer
 is a ✅ until the correct one follows.
@@ -10668,7 +10670,9 @@ a newer feed than the register does (Vanuatu).
 
 **Evidence:** 2026-12-16, cap-shared-bucket-first-six: 3 of 189 Nigerian documents, corrected after 7 minutes, 22 minutes and 10.6 hours; 37 of
 434 from Vanuatu. Commit `b79c2c9c`. The same day, 1 of 301 from Tanzania and 87 of 182 from Guyana (both left out), and none in the
-five feeds of CR, EC, PA, PY and LY. The twelve national feeds older than row 349 are not measured (roadmap).
+five feeds of CR, EC, PA, PY and LY. 2026-12-19, cap-impossible-expiry, the twelve older feeds: SB 2 of 636 and TH 1 of 38, all real
+warnings (setting on, commit `c89052d0`); AR 3 of 184, an ended period sent again (off); TC 1 of 92, and that one a test (off); none in the samples of the
+other eight (PH 88, ID 50, MX 252, BR 121, CO 24, SA 66, NZ 179, IN 100).
 
 **Status:** active. Related: [G4], [G239], [G256].
 

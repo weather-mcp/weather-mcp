@@ -92,10 +92,11 @@ loaded so far, with the rest counted as could-not-be-loaded and the note that
 this is not an all-clear.
 
 The same count and note also cover one case that is not a failed request. A
-Nigerian warning whose expiry is not after its own issue time is counted as
-could-not-be-loaded for 24 hours after that issue time, and the answer shows no
-✅. The publisher has sent new warnings with the dates of an earlier one, and the
-server cannot tell when such a warning ends. After 24 hours it is treated as
+warning from Nigeria, Thailand or the Solomon Islands whose expiry is not after
+its own issue time is counted as could-not-be-loaded for 24 hours after that
+issue time, and the answer shows no ✅ anywhere in that country. These publishers
+have sent new warnings with a wrong date, often that of an earlier warning, and
+the server cannot tell when such a warning ends. After 24 hours it is treated as
 expired. It is not an error result.
 
 One connection limit is shorter. On every upstream request made directly (not through a proxy), a
