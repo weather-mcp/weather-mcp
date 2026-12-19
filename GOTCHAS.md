@@ -10895,6 +10895,7 @@ mid-body sends no `end`, and the client would wait until its timeout.
 before that is done, and `destroy()` drops the rest.
 
 **Tests that prove nothing here:** a client that reads at once never shows it (0 of 400). Only a slow reader does, in 2 to 3 % of runs.
+The three integration files that use the guard stay green with it inverted, so a green suite says nothing about it.
 
 **Verify:** a client that spends 1 ms on each chunk of an 8 MB body: 13 of 400 bodies cut with the plain destroy, 0 of 500 with the guard. The
 number of cut bodies equals the number of times the proxy held bytes when the origin closed.
