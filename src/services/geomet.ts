@@ -13,16 +13,21 @@
  * between fetch and a later read).
  *
  * Completeness: a page is the end of the read only when it carries no `next`
- * link **and** the largest valid `numberMatched` seen on any page is absent or
- * not greater than the distinct features read so far (by GeoJSON `id` and
- * `feature_id`; a repeated row never counts); either signal alone marks the
- * read incomplete. While incomplete, the next page is requested with the same
- * `bbox` and `offset` = raw rows read so far, repeats included — computed here,
- * never taken from the upstream `next` href — up to `GEOMET_MAX_PAGES` pages,
- * stopping early on a page that adds no features. A read that stops short returns its
- * alerts with an `incomplete` marker and is cached as incomplete, never as
- * complete. Every page passes the same shape check; a failed or wrong-shaped
- * page fails the call and caches nothing.
+ * link **and** the largest known total is absent or not greater than the
+ * distinct features read so far (by GeoJSON `id` and `feature_id`; a repeated
+ * row never counts); either signal alone marks the read incomplete. The total
+ * is the largest, over every page, of a valid `numberMatched` and, for a page
+ * whose `numberReturned` is above the rows it holds, the distinct features read
+ * up to and including that page plus its missing rows. A `numberReturned` at or
+ * below the rows is ignored. After such a short page the read is complete only
+ * if the largest `numberMatched` equals the distinct features read. While incomplete, the next page is requested with
+ * the same `bbox` and `offset` = raw rows read so far, repeats included —
+ * computed here, never taken from the upstream `next` href — up to
+ * `GEOMET_MAX_PAGES` pages, stopping early on a page that adds no features. A
+ * read that stops short returns its alerts with an `incomplete` marker and is cached as incomplete, never as
+ * complete. Every page passes the same shape check, which also refuses a body
+ * with an `error` key; a failed or wrong-shaped page fails the call and caches
+ * nothing.
  *
  * Like `acis.ts`, this is not one of the project's original data sources —
  * errors surface as plain, sanitized `Error`s (no `ApiError` union changes).
@@ -131,14 +136,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 /**
  * True only for the verified collection: an object whose `features` is an
- * array of objects that each carry a `properties` object. An HTML page, a
- * gateway's `{ error }` object, `''`, `null` or a bare array is refused.
+ * array of objects that each carry a `properties` object, and that has no
+ * `error` key. An HTML page, a gateway's `{ error }` object, `''`, `null` or a
+ * bare array is refused, and so is a collection that also reports an error,
+ * whatever the key's value (G4).
  */
 function isGeoMetCollection(
   data: unknown
 ): data is Record<string, unknown> & { features: GeoMetAlertFeature[] } {
   return (
     isPlainObject(data) &&
+    !('error' in data) &&
     Array.isArray(data.features) &&
     data.features.every(feature => isPlainObject(feature) && isPlainObject(feature.properties))
   );
@@ -160,6 +168,18 @@ export function hasNextLink(body: Record<string, unknown>): boolean {
 export function countedNumberMatched(body: Record<string, unknown>): number | undefined {
   const value = body.numberMatched;
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * How many rows an alert page says it returned but does not hold. Only a whole `numberReturned` of 0
+ * or more that is above the rows counts; any other value reads as absent (G197), and one at or below
+ * the rows means nothing is missing.
+ */
+function countMissingRows(body: Record<string, unknown>, rows: number): number {
+  const returned = body.numberReturned;
+  return typeof returned === 'number' && Number.isInteger(returned) && returned >= 0 && returned > rows
+    ? returned - rows
+    : 0;
 }
 
 const MARINE_SHAPE_ERROR = 'GeoMet API returned an unexpected shape';
@@ -195,6 +215,8 @@ function hasMatchableOutline(feature: Record<string, unknown>): boolean {
 interface GeoMetPage {
   features: GeoMetAlertFeature[];
   numberMatched: number | undefined;
+  /** Rows the page counts in `numberReturned` but does not hold; 0 when none. */
+  missing: number;
   next: boolean;
 }
 
@@ -332,9 +354,10 @@ export class GeoMetService {
    * fresh fetch and to a cache hit, since raw (unfiltered) results are what
    * gets cached.
    *
-   * The read pages until it is complete (no `next` link, and no valid `numberMatched` above the
-   * distinct features read), up to `GEOMET_MAX_PAGES`, with `offset` computed from the raw rows
-   * read — never the upstream `next` href. A row whose `id` and `feature_id` were already read
+   * The read pages until it is complete (no `next` link, and no known total above the distinct
+   * features read: a valid `numberMatched`, or the distinct features read plus the rows a page
+   * counted in `numberReturned` and did not hold), up to `GEOMET_MAX_PAGES`, with `offset` computed
+   * from the raw rows read — never the upstream `next` href. A row whose `id` and `feature_id` were already read
    * together is dropped (first wins), so it renders once and never stands in for an unread feature.
    * A read that stops short (page cap, or a page that adds no features) returns its alerts with
    * `incomplete` attached and is cached as incomplete; a cache hit re-attaches it. A complete read
@@ -369,6 +392,9 @@ export class GeoMetService {
     let rawRows = 0;
     let largestMatched: number | undefined;
     let lastMatched: number | undefined;
+    // The largest `numberMatched` alone, and whether any page held fewer rows than it counted.
+    let largestCount: number | undefined;
+    let anyShortPage = false;
     let pages = 0;
     let complete = false;
     for (;;) {
@@ -388,8 +414,15 @@ export class GeoMetService {
         features.push(feature);
       }
       lastMatched = page.numberMatched;
-      if (page.numberMatched !== undefined && (largestMatched === undefined || page.numberMatched > largestMatched)) {
-        largestMatched = page.numberMatched;
+      if (page.numberMatched !== undefined) {
+        largestCount = Math.max(largestCount ?? page.numberMatched, page.numberMatched);
+        largestMatched = Math.max(largestMatched ?? page.numberMatched, page.numberMatched);
+      }
+      if (page.missing > 0) {
+        // A short page: its missing rows come on top of the distinct features read, this page's
+        // included, so this stays after the dedupe above. It only ever raises the total.
+        largestMatched = Math.max(largestMatched ?? 0, features.length + page.missing);
+        anyShortPage = true;
       }
       complete = !page.next && (largestMatched === undefined || largestMatched <= features.length);
       // Stop on complete, at the page cap, or on a page that added nothing (no progress: the next
@@ -400,6 +433,11 @@ export class GeoMetService {
     }
 
     const read = features.length;
+    if (anyShortPage && largestCount !== read) {
+      // Rows read after a short page can be other rows than its missing ones, so reaching its total proves
+      // nothing. Only a `numberMatched` equal to the distinct features read proves the read whole.
+      complete = false;
+    }
     const incomplete: GeoMetIncompleteRead | undefined = complete
       ? undefined
       : largestMatched !== undefined && largestMatched > read
@@ -541,6 +579,7 @@ export class GeoMetService {
     return {
       features: data.features,
       numberMatched: countedNumberMatched(data),
+      missing: countMissingRows(data, data.features.length),
       next: hasNextLink(data)
     };
   }

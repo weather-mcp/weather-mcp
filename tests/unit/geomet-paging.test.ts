@@ -637,3 +637,212 @@ describe('GeoMetService paging — repeated rows and nested status types', () =>
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// A page that counts more rows (`numberReturned`) than it holds leaves the read incomplete, and a
+// page with an `error` key is refused.
+// ---------------------------------------------------------------------------
+
+describe('GeoMetService paging: short pages and error bodies', () => {
+  const originalEnabled = CacheConfig.enabled;
+
+  beforeEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = true;
+    mockGet.mockReset();
+    vi.spyOn(logger, 'info').mockImplementation(() => {});
+    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    vi.spyOn(logger, 'debug').mockImplementation(() => {});
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    (CacheConfig as { enabled: boolean }).enabled = originalEnabled;
+    vi.restoreAllMocks();
+  });
+
+  const a = feature('a');
+  const b = feature('b');
+  const c = feature('c');
+
+  it.each<[string, Record<number, Answer>, Array<number | undefined>, string[], { matched: number; read: number }]>([
+    [
+      'no rows, returned 3: one request, nothing read of 3',
+      { 0: { features: [], numberReturned: 3 } },
+      [undefined],
+      [],
+      { matched: 3, read: 0 }
+    ],
+    [
+      'one row, returned 3, then an empty page',
+      { 0: { features: [a], numberReturned: 3 }, 1: { features: [], numberReturned: 0 } },
+      [undefined, 1],
+      ['a'],
+      { matched: 3, read: 1 }
+    ],
+    [
+      'a short page 2 adds its missing rows to the whole read',
+      {
+        0: { features: [a, b], numberReturned: 2, links: NEXT },
+        2: { features: [c], numberReturned: 3 },
+        3: { features: [] }
+      },
+      [undefined, 2, 3],
+      ['a', 'b', 'c'],
+      { matched: 5, read: 3 }
+    ],
+    [
+      'a repeated row on a short page: the total counts distinct features',
+      {
+        0: { features: [a], numberReturned: 1, links: NEXT },
+        1: { features: [a, b], numberReturned: 3 },
+        3: { features: [] }
+      },
+      [undefined, 1, 3],
+      ['a', 'b'],
+      { matched: 3, read: 2 }
+    ],
+    [
+      'a smaller numberMatched does not hide the missing rows',
+      { 0: { features: [a], numberReturned: 3, numberMatched: 1 }, 1: { features: [] } },
+      [undefined, 1],
+      ['a'],
+      { matched: 3, read: 1 }
+    ],
+    [
+      'a larger numberMatched is never lowered',
+      { 0: { features: [a], numberReturned: 3, numberMatched: 10 }, 1: { features: [] } },
+      [undefined, 1],
+      ['a'],
+      { matched: 10, read: 1 }
+    ]
+  ])('incomplete: %s', async (_label, pages, offsets, expectedIds, marker) => {
+    servePages(pages);
+    const result = await new GeoMetService().getAlerts(LAT, LON);
+
+    expect(mockGet.mock.calls.map((_, i) => paramsOf(i).offset)).toEqual(offsets);
+    expect(ids(result)).toEqual(expectedIds);
+    expect(result.incomplete).toStrictEqual(marker);
+  });
+
+  it('the missing rows arrive on page 2: all three, complete', async () => {
+    servePages({
+      0: { features: [a], numberReturned: 3, numberMatched: 3 },
+      1: { features: [b, c], numberReturned: 2, numberMatched: 3 }
+    });
+    const result = await new GeoMetService().getAlerts(LAT, LON);
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(paramsOf(1)).toStrictEqual({ bbox: BBOX, f: 'json', offset: 1 });
+    expect(ids(result)).toEqual(['a', 'b', 'c']);
+    expect(Object.hasOwn(result, 'incomplete')).toBe(false);
+  });
+
+  // `b` is missing from a page that says more follow, and the rows read later reach the known total.
+  it.each<[string, Record<string, unknown>]>([
+    ['no numberMatched', {}],
+    ['a numberMatched below the rows read', { numberMatched: 3 }]
+  ])('a lost row is never covered by later rows (%s)', async (_label, count) => {
+    servePages({
+      0: { features: [a, c], numberReturned: 3, links: NEXT, ...count },
+      2: { features: [c, feature('d'), feature('e')], numberReturned: 3, ...count }
+    });
+    const result = await new GeoMetService().getAlerts(LAT, LON);
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(ids(result)).toEqual(['a', 'c', 'd', 'e']);
+    expect(result.incomplete).toStrictEqual({ read: 4 });
+  });
+
+  // After a short page only a count equal to the rows read proves the read whole. First call and cache hit.
+  const d = feature('d');
+  it.each<[string, Record<number, Record<string, unknown>>, string[], boolean]>([
+    ['a short page with no next link, then a repeated row',
+      { 0: { features: [a, c], numberReturned: 3 }, 2: { features: [c, d], numberReturned: 2 } }, ['a', 'c', 'd'], false],
+    ['the next link only on the page after it',
+      { 0: { features: [a, c], numberReturned: 3 }, 2: { features: [c], numberReturned: 1, links: NEXT }, 3: { features: [d] } },
+      ['a', 'c', 'd'], false],
+    ['rows that reach the total with no numberMatched anywhere',
+      { 0: { features: [a], numberReturned: 3 }, 1: { features: [b, c], numberReturned: 2 } }, ['a', 'b', 'c'], false],
+    ['a later short page does not clear an earlier one',
+      { 0: { features: [a], numberReturned: 2, links: NEXT }, 1: { features: [b], numberReturned: 2 }, 2: { features: [c] } },
+      ['a', 'b', 'c'], false],
+    ['a first count on page 2 that ties the inferred total',
+      { 0: { features: [a], numberReturned: 2, links: NEXT }, 1: { features: [b], numberMatched: 2 } }, ['a', 'b'], true],
+    ['a smaller count first, then one that ties the total',
+      { 0: { features: [a], numberReturned: 2, numberMatched: 1, links: NEXT }, 1: { features: [b], numberMatched: 2 } }, ['a', 'b'], true],
+    ['a count on page 1 only',
+      { 0: { features: [a], numberReturned: 2, numberMatched: 2, links: NEXT }, 1: { features: [b] } }, ['a', 'b'], true],
+    ['a smaller count last',
+      { 0: { features: [a], numberReturned: 2, numberMatched: 2, links: NEXT }, 1: { features: [b], numberMatched: 1 } }, ['a', 'b'], true]
+  ])('after a short page: %s', async (_label, pages, expectedIds, whole) => {
+    servePages(pages);
+    const service = new GeoMetService();
+    for (const list of [await service.getAlerts(LAT, LON), await service.getAlerts(LAT, LON)]) {
+      expect(ids(list)).toEqual(expectedIds);
+      expect(list.incomplete).toStrictEqual(whole ? undefined : { read: expectedIds.length });
+    }
+    expect(mockGet).toHaveBeenCalledTimes(Object.keys(pages).length);
+  });
+
+  it('a short page with more to follow is complete when numberMatched equals the rows read', async () => {
+    servePages({
+      0: { features: [a], numberReturned: 2, numberMatched: 3, links: NEXT },
+      1: { features: [b, c], numberReturned: 2, numberMatched: 3 }
+    });
+    const result = await new GeoMetService().getAlerts(LAT, LON);
+
+    expect(ids(result)).toEqual(['a', 'b', 'c']);
+    expect(Object.hasOwn(result, 'incomplete')).toBe(false);
+  });
+
+  it.each<[string, GeoMetAlertFeature[], Record<string, unknown>]>([
+    ['equal to the rows', [a, b], { numberReturned: 2 }],
+    ['below the rows', [a, b], { numberReturned: 1 }],
+    ['0 beside two rows', [a, b], { numberReturned: 0 }],
+    ['absent', [a, b], {}],
+    ['text', [a], { numberReturned: '3' }],
+    ['negative', [a], { numberReturned: -1 }],
+    ['a fraction', [a], { numberReturned: 2.5 }],
+    ['NaN', [a], { numberReturned: NaN }],
+    ['Infinity', [a], { numberReturned: Infinity }],
+    ['null', [a], { numberReturned: null }]
+  ])('numberReturned %s: one request, complete', async (_label, rows, fields) => {
+    servePages({ 0: { features: rows, ...fields } });
+    const result = await new GeoMetService().getAlerts(LAT, LON);
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(ids(result)).toEqual(ids(rows));
+    expect(Object.hasOwn(result, 'incomplete')).toBe(false);
+  });
+
+  it('a short read is cached with its marker: the hit makes no request', async () => {
+    servePages({ 0: { features: [], numberReturned: 3 } });
+    const service = new GeoMetService();
+    const first = await service.getAlerts(LAT, LON);
+    const hit = await service.getAlerts(LAT, LON);
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    for (const list of [first, hit]) {
+      expect(list).toHaveLength(0);
+      expect(list.incomplete).toStrictEqual({ matched: 3, read: 0 });
+    }
+  });
+
+  it('an error key on page 2 rejects with the shape message, is not retried and caches nothing', async () => {
+    servePages({
+      0: { features: [a], numberReturned: 1, links: NEXT },
+      1: { features: [b], numberReturned: 1, error: 'down' }
+    });
+    const service = new GeoMetService();
+
+    await expect(service.getAlerts(LAT, LON)).rejects.toThrow(exactly(SHAPE_REFUSAL));
+    expect(mockGet).toHaveBeenCalledTimes(2);
+
+    servePages({ 0: { features: [c], numberReturned: 1 } });
+    const later = await service.getAlerts(LAT, LON);
+    expect(mockGet).toHaveBeenCalledTimes(3);
+    expect(Object.hasOwn(paramsOf(2), 'offset')).toBe(false);
+    expect(ids(later)).toEqual(['c']);
+    expect(Object.hasOwn(later, 'incomplete')).toBe(false);
+  });
+});

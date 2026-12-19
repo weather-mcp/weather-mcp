@@ -438,3 +438,158 @@ describe('get_alerts over overlapping GeoMet pages (real GeoMetService)', () => 
     expect(hit).toBe(first);
   });
 });
+
+// ---------------------------------------------------------------------------
+// geomet-alert-envelope T2: a page that counts more rows than it holds, and a body with an error.
+// A new service per body (G166); literals, not imported constants (G160).
+// ---------------------------------------------------------------------------
+
+describe('get_alerts and the summary over a reply that holds fewer rows than it counts (real GeoMetService)', () => {
+  const NONE_LINE =
+    '*GeoMet lists 3 alerts for this area and none could be read, so an alert in force may be among the rest — this is not an all-clear.*\n\n';
+  const SHORT_NOTE =
+    '*Note: GeoMet lists 3 alerts for this area and only 1 could be read; 2 more were not read, so more alerts may be in force.*\n\n';
+  const ROW1_EXPECTED = HEAD + INFO_LINE + NONE_LINE + FOOTER;
+
+  beforeEach(() => {
+    mockGet.mockReset();
+    vi.spyOn(logger, 'info').mockImplementation(() => {});
+    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    vi.spyOn(logger, 'debug').mockImplementation(() => {});
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('no rows, numberReturned 3: the ℹ️ pair, first fetch and hit, one request, no ✅', async () => {
+    servePages({ 0: { features: [], numberReturned: 3 } });
+    const service = new GeoMetService();
+
+    const first = await render(service);
+    const hit = await render(service);
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(first).toBe(ROW1_EXPECTED);
+    expect(hit).toBe(ROW1_EXPECTED);
+    expect(first).not.toContain(ALL_CLEAR_LINE);
+    expect(hit).not.toContain(ALL_CLEAR_LINE);
+  });
+
+  it('one row, numberReturned 3, then an empty page: the alert and the note under the found line; first fetch and hit', async () => {
+    servePages({
+      0: { features: [feature('w1')], numberReturned: 3 },
+      1: { features: [], numberReturned: 0 }
+    });
+    const service = new GeoMetService();
+
+    const first = await render(service, 'standard');
+    const hit = await render(service, 'standard');
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    for (const text of [first, hit]) {
+      expect(afterFoundLine(text).startsWith(SHORT_NOTE + NEXT_BY_DETAIL.standard)).toBe(true);
+      expect(text).not.toContain(ALL_CLEAR_LINE);
+      expect(text.endsWith(FOOTER)).toBe(true);
+    }
+    expect(hit).toBe(first);
+  });
+
+  it('the missing rows arrive on page 1: all three alerts, no note, no ✅', async () => {
+    servePages({
+      0: { features: [feature('w1', { alert_name_en: 'wind warning' })], numberReturned: 3, numberMatched: 3 },
+      1: {
+        features: [feature('w2', { alert_name_en: 'fog advisory' }), feature('w3', { alert_name_en: 'snowfall warning' })],
+        numberReturned: 2,
+        numberMatched: 3
+      }
+    });
+
+    const text = await render(new GeoMetService(), 'standard');
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(text).toContain('⚠️ **3 active alerts found**\n\n');
+    for (const name of ['wind warning', 'fog advisory', 'snowfall warning']) {
+      expect(text.split(`**${name}** (warning)`)).toHaveLength(2);
+    }
+    expect(text).not.toContain('*Note: GeoMet');
+    expect(text).not.toContain(INFO_LINE);
+    expect(text).not.toContain(ALL_CLEAR_LINE);
+  });
+
+  it.each(['first fetch', 'cache hit'])('get_weather_summary alerts section over the no-rows body, %s', async which => {
+    servePages({ 0: { features: [], numberReturned: 3 } });
+    const service = new GeoMetService();
+    const store = {
+      get: vi.fn((alias: string) => (alias === 'place'
+        ? {
+            name: 'Toronto, ON',
+            latitude: TORONTO.latitude,
+            longitude: TORONTO.longitude,
+            country_code: 'CA',
+            saved_at: '2026-01-01T00:00:00.000Z',
+            updated_at: '2026-01-01T00:00:00.000Z'
+          }
+        : undefined)),
+      getAll: vi.fn(() => ({}))
+    } as unknown as LocationStore;
+    const run = async (): Promise<string> => {
+      const result = await handleGetWeatherSummary(
+        { location_name: 'place', include: ['alerts'] },
+        noaaFake(), {} as unknown as OpenMeteoService, {} as unknown as NCEIService,
+        store, { geocode: vi.fn(async () => []) } as unknown as GeocodingService,
+        undefined, service, { reverseCountry: vi.fn(async () => null) } as unknown as NominatimService
+      );
+      return result.content[0].text ?? '';
+    };
+
+    let text = await run();
+    if (which === 'cache hit') {
+      text = await run();
+    }
+
+    const start = text.indexOf('# Weather Alerts — Canada\n\n');
+    const end = text.lastIndexOf('\n\n---\n\n*Composite summary.');
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const section = text.slice(start, end);
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(section).toContain(INFO_LINE + NONE_LINE);
+    expect(section).not.toContain(ALL_CLEAR_LINE);
+  });
+
+  it('a lost row that later rows cover up, the rest ended: the ℹ️ pair and no ✅, first fetch and hit', async () => {
+    const ended = (id: string): GeoMetAlertFeature => feature(id, { status_en: 'ended' });
+    servePages({
+      0: { features: [ended('a'), ended('c')], numberReturned: 3 },
+      2: { features: [ended('c'), ended('d')], numberReturned: 2 }
+    });
+    const service = new GeoMetService();
+    for (const text of [await render(service), await render(service)]) {
+      expect(text).toBe(
+        HEAD + INFO_LINE +
+        '*GeoMet has more alerts for this area than the 3 that could be read, so an alert in force may be among the rest — this is not an all-clear.*\n\n' +
+        FOOTER
+      );
+    }
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('an error key beside no rows: the call rejects with the shape text and never renders a ✅', async () => {
+    servePages({ 0: { features: [], error: 'down' } });
+    const service = new GeoMetService();
+    const args = { ...TORONTO };
+    let thrown: unknown;
+    try {
+      await handleGetAlerts(args, noaaFake(), emptyStore, emptyGeocoding, undefined, service, nominatimCa());
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).toBe('GeoMet API returned an unexpected shape');
+  });
+});

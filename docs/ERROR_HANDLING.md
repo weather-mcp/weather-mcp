@@ -618,7 +618,7 @@ of that budget a retry can be skipped (see the budget paragraph under
 [NOAA API Errors](#noaa-api-errors)). Every message is fixed text written by this
 server. Text from GeoMet's response body, or from a gateway in front of it, is never shown. A 200
 answer whose body is not the alerts collection (a maintenance page, a gateway's error object, an
-empty body) is an error, never an empty answer, and it is not retried.
+empty body, a list that also carries an error) is an error, never an empty answer, and it is not retried.
 
 ```
 GeoMet API returned status 429 (rate limit)

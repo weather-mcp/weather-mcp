@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.5] - 2026-12-19
+
+For a place in Canada, a faulty reply from Environment Canada could be read as a complete list of alerts, so the answer could wrongly say that no alert is in force. This release closes that gap.
+
+### Fixed
+
+- **`get_alerts` in Canada no longer takes a faulty reply as a complete list.** Environment Canada's reply could carry an error next to an empty list, or hold fewer alerts than it said. Both were read as the full list, so the answer could be "No active weather alerts" with a ✅. A reply with an error is now an error. A reply with missing alerts now shows the ones that arrived and says that the list is not complete and not an all-clear. `get_weather_summary` does the same. Neither fault has been seen from the live service.
+
 ## [1.91.4] - 2026-12-19
 
 The US wildfire search could miss a fire at the edge of a large search in Alaska, and it did not work at all where the search crossed the 180° line in the western Aleutian Islands. Both now work.
@@ -4420,7 +4428,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.5...HEAD
+[1.91.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.4...v1.91.5
 [1.91.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...v1.91.4
 [1.91.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...v1.91.3
 [1.91.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...v1.91.2
