@@ -376,7 +376,7 @@ describe('joinOutlinePages', () => {
   it('drops a repeat on a later page only, and keeps page order', () => {
     const first = row(A);
     const other = row({ OBJECTID: 8, poly_IncidentName: 'Creek' });
-    const repeat = row({ ...A, attr_IrwinID: 'ab-1' });
+    const repeat = row({ ...A });
     const joined = joinOutlinePages([{ features: [first] }, { features: [repeat, other] }]);
     expect(joined.features).toEqual([first, other]);
     expect(joined.features[0]).toBe(first);
@@ -389,9 +389,17 @@ describe('joinOutlinePages', () => {
     ['another name', { ...A, poly_IncidentName: 'Creek' }],
     ['another IRWIN id', { ...A, attr_IrwinID: '{CD-2}' }],
     ['no IRWIN id', { OBJECTID: 7, poly_IncidentName: 'Ridge' }],
-    ['another OBJECTID', { ...A, OBJECTID: 8 }]
+    ['another OBJECTID', { ...A, OBJECTID: 8 }],
+    ['another size', { ...A, poly_GISAcres: 900 }]
   ])('keeps a later row with %s', (_label, attrs) => {
     expect(joinOutlinePages([{ features: [row(A)] }, { features: [row(attrs)] }]).features).toHaveLength(2);
+  });
+
+  it('keeps a later row whose outline has changed', () => {
+    const before = { ...row(A), geometry: { rings: [[[179.9, 52], [180, 52], [180, 52.1], [179.9, 52]]] } };
+    const after = { ...row(A), geometry: { rings: [[[179.9, 51.9], [180, 51.9], [180, 52.1], [179.9, 51.9]]] } };
+    expect(joinOutlinePages([{ features: [before] }, { features: [after] }]).features).toEqual([before, after]);
+    expect(joinOutlinePages([{ features: [before] }, { features: [structuredClone(before)] }]).features).toEqual([before]);
   });
 
   it('keeps every row with no usable OBJECTID or no attributes, and never throws', () => {

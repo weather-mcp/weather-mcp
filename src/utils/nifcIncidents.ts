@@ -322,15 +322,15 @@ function joinRows<T>(pages: ReadonlyArray<{ features: T[] }>, keyOf: (row: T) =>
 }
 
 /**
- * An outline's identity across pages: its `OBJECTID`, name and IRWIN ids. The id alone is not
- * enough: each page is cached by itself, so two pages can come from different refreshes, and an
- * `OBJECTID` that now belongs to another fire must not hide that fire. `null` when the row has no
- * finite `OBJECTID` or no readable attributes.
+ * An outline's identity across pages: its whole content, rings included. Each page is cached by
+ * itself, so two pages can hold different versions of one fire. Both versions stay: an older copy
+ * outside the radius must not hide a newer one that has grown into it. That shows too much and
+ * never too little. `null` when the row has no finite `OBJECTID` or no readable attributes.
  */
 function outlineKey(outline: FirePerimeterFeature): string | null {
   const attrs: Record<string, unknown> = isPlainObject(outline?.attributes) ? outline.attributes : {};
   if (typeof attrs.OBJECTID !== 'number' || !Number.isFinite(attrs.OBJECTID)) return null;
-  return JSON.stringify([attrs.OBJECTID, attrs.poly_IncidentName, outlineIrwinIds(outline)]);
+  return JSON.stringify(outline);
 }
 
 /**

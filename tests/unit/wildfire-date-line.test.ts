@@ -321,4 +321,66 @@ describe('half an answer is never read as a whole one', () => {
     expect(failures).toBe(6);
     expect(seen).toEqual([]);
   });
+
+  it.each<[string, boolean]>([
+    ['incident half fails first', true],
+    ['outline halves fail first', false]
+  ])('all four requests start before any answer (%s)', async (_label, incidentFirst) => {
+    const waiting: Array<{ layer: Layer; fail: () => void }> = [];
+    const failed: Layer[] = [];
+    const { service, requests } = upstream({
+      before: layer => new Promise<void>((_resolve, reject) => {
+        waiting.push({ layer, fail: () => { failed.push(layer); reject(new Error('down')); } });
+      })
+    });
+    const turn = (): Promise<void> => new Promise(resolve => { setImmediate(resolve); });
+    const answer = ask(service, AMCHITKA);
+    await turn();
+    // Nothing has been answered yet. A read that waits for the other layer has not started.
+    expect(requests.map(r => `${r.layer} ${r.box[0] === -180 ? 'second' : 'first'}`).sort())
+      .toEqual(['incidents first', 'incidents second', 'outlines first', 'outlines second']);
+
+    const order: Layer[] = incidentFirst ? ['incidents', 'outlines'] : ['outlines', 'incidents'];
+    for (const layer of order) {
+      for (const request of waiting.filter(w => w.layer === layer)) request.fail();
+      await turn();
+    }
+    expect((await answer).isError).toBe(true);
+    expect(failed).toEqual([order[0], order[0], order[1], order[1]]);
+  });
+});
+
+describe('two halves from different refreshes', () => {
+  // One fire split at 180 degrees. At first only its far part exists, 100.8 km away. Then it grows to 98.3 km.
+  const box = (west: number, east: number, south: number): Ring =>
+    [[west, south], [west, 52.19], [east, 52.19], [east, south], [west, south]];
+  const ID = { OBJECTID: 7, attr_IrwinID: '{AB-1}' };
+  const small = outline('Ridge', [box(179.99, 180, 52.17)], ID);
+  const grown = outline('Ridge', [box(179.99, 180, 52.17), box(-180, -179.99, 52.14)], ID);
+  const flip = (fire: FirePerimeterFeature): FirePerimeterFeature =>
+    ({ ...fire, geometry: { rings: (fire.geometry?.rings ?? []).map(mirrored) } });
+
+  // The old copy is in the cache from the half that answered. It is the first page, then the second.
+  it.each<[string, typeof AMCHITKA, Half, (fire: FirePerimeterFeature) => FirePerimeterFeature]>([
+    ['the first page', AMCHITKA, 'second', fire => fire],
+    ['the second page', MIRROR, 'first', flip]
+  ])('a fire that grew into the radius is listed when the old copy is %s', async (_label, point, downHalf, side) => {
+    const feeds: Upstream = {
+      outlines: [side(small)],
+      before: (layer, half) => { if (layer === 'outlines' && half === downHalf) throw new Error('down'); }
+    };
+    const { service } = upstream(feeds);
+    expect((await ask(service, point)).isError).toBe(true);
+
+    feeds.outlines = [side(grown)];
+    feeds.before = undefined;
+    const retried = await ask(service, point);
+    const cold = await ask(upstream(feeds).service, point);
+    for (const result of [retried, cold]) {
+      const text = bodyOf(result);
+      expect(lines(text)[0]).toBe('🔥 **Found 1 active fire**');
+      expect(distanceLines(text)).toEqual(['**Distance:** 98.3 km (61.08 mi)']);
+      expectNoAllClear(text);
+    }
+  });
 });
