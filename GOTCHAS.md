@@ -10883,6 +10883,29 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 ---
 
+## G289 — A test proxy that destroys one side when the other closes drops bytes it has not sent
+
+**Trigger:** a test proxy or relay with `upstream.on('close', () => socket.destroy())` beside `upstream.pipe(socket)`, or a test that fails at
+random with `ECONNRESET` in place of `end` on a large body.
+
+**Rule:** on the origin's close, destroy the client's socket only when `!socket.writableEnded`. Do not remove the line: an origin that dies
+mid-body sends no `end`, and the client would wait until its timeout.
+
+**Why:** after the origin's `end`, `pipe` calls `socket.end()`, which still has to send what the proxy holds. The origin's socket can close
+before that is done, and `destroy()` drops the rest.
+
+**Tests that prove nothing here:** a client that reads at once never shows it (0 of 400). Only a slow reader does, in 2 to 3 % of runs.
+
+**Verify:** a client that spends 1 ms on each chunk of an 8 MB body: 13 of 400 bodies cut with the plain destroy, 0 of 500 with the guard. The
+number of cut bodies equals the number of times the proxy held bytes when the origin closed.
+
+**Evidence:** 2026-12-19, proxy-tunnel-large-body. The test failed CI for v1.89.0, v1.91.1 and v1.91.4 and the publish run of v1.91.3. It read
+like a fault in the tunnel; the tunnel lost nothing.
+
+**Status:** active. Related: [G276].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
