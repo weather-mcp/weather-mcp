@@ -11,7 +11,9 @@ import {
   LONG_UNREPORTED_MAX_ACRES,
   wholeDaysSince,
   largestAcres,
-  isLongUnreported
+  isLongUnreported,
+  joinOutlinePages,
+  joinIncidentPages
 } from '../../src/utils/nifcIncidents.js';
 import type { FirePerimeterFeature, IncidentLocationFeature } from '../../src/types/wildfire.js';
 
@@ -359,5 +361,87 @@ describe('long-unreported rule', () => {
     expect(largestAcres([0, -50, NaN, Infinity, -Infinity, '9000', null, undefined, 12])).toBe(12);
     expect(largestAcres([0, -50, NaN, Infinity, '9000', null, undefined])).toBeNull();
     expect(largestAcres([])).toBeNull();
+  });
+});
+
+describe('joinOutlinePages', () => {
+  const row = (attrs: Record<string, unknown>): FirePerimeterFeature => outline(attrs);
+  const A = { OBJECTID: 7, poly_IncidentName: 'Ridge', attr_IrwinID: '{AB-1}' };
+
+  it('returns a single page itself, repeats and all', () => {
+    const page = { features: [row(A), row(A)], exceededTransferLimit: true, objectIdFieldName: 'OBJECTID' };
+    expect(joinOutlinePages([page])).toBe(page);
+  });
+
+  it('drops a repeat on a later page only, and keeps page order', () => {
+    const first = row(A);
+    const other = row({ OBJECTID: 8, poly_IncidentName: 'Creek' });
+    const repeat = row({ ...A, attr_IrwinID: 'ab-1' });
+    const joined = joinOutlinePages([{ features: [first] }, { features: [repeat, other] }]);
+    expect(joined.features).toEqual([first, other]);
+    expect(joined.features[0]).toBe(first);
+    // Two equal rows inside one page stay, on the first page and on the second.
+    expect(joinOutlinePages([{ features: [row(A), row(A)] }, { features: [] }]).features).toHaveLength(2);
+    expect(joinOutlinePages([{ features: [] }, { features: [row(A), row(A)] }]).features).toHaveLength(2);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['another name', { ...A, poly_IncidentName: 'Creek' }],
+    ['another IRWIN id', { ...A, attr_IrwinID: '{CD-2}' }],
+    ['no IRWIN id', { OBJECTID: 7, poly_IncidentName: 'Ridge' }],
+    ['another OBJECTID', { ...A, OBJECTID: 8 }]
+  ])('keeps a later row with %s', (_label, attrs) => {
+    expect(joinOutlinePages([{ features: [row(A)] }, { features: [row(attrs)] }]).features).toHaveLength(2);
+  });
+
+  it('keeps every row with no usable OBJECTID or no attributes, and never throws', () => {
+    const odd = [
+      row({ poly_IncidentName: 'Ridge' }), row({ OBJECTID: null }), row({ OBJECTID: '7' }), row({ OBJECTID: NaN }),
+      {}, { attributes: null }, { attributes: 'text' }, null
+    ] as unknown as FirePerimeterFeature[];
+    expect(joinOutlinePages([{ features: odd }, { features: odd }]).features).toEqual([...odd, ...odd]);
+  });
+});
+
+describe('joinIncidentPages', () => {
+  const A = { IrwinID: '{AB-1}', IncidentName: 'Ridge', IncidentSize: 50 };
+
+  it('returns a single page itself', () => {
+    const page = { features: [incident(A), incident(A)] };
+    expect(joinIncidentPages([page])).toBe(page);
+  });
+
+  it('drops a later row with the same id and content, once per page', () => {
+    const joined = joinIncidentPages([
+      { features: [incident(A, EAST)] },
+      { features: [incident({ ...A }, { ...EAST }), incident({ ...A, IrwinID: '{CD-2}' }, EAST)] }
+    ]);
+    expect(joined.features.map(f => f.attributes?.IrwinID)).toEqual(['{AB-1}', '{CD-2}']);
+    expect(joinIncidentPages([{ features: [] }, { features: [incident(A), incident(A)] }]).features).toHaveLength(2);
+  });
+
+  it('keeps a later row with the same id and another size or point', () => {
+    const base = { features: [incident(A, EAST)] };
+    expect(joinIncidentPages([base, { features: [incident({ ...A, IncidentSize: 900 }, EAST)] }]).features).toHaveLength(2);
+    expect(joinIncidentPages([base, { features: [incident(A, NORTH)] }]).features).toHaveLength(2);
+  });
+
+  it('keeps every row with no usable id or no attributes, and never throws', () => {
+    const odd = [
+      incident({ IncidentName: 'Ridge' }), incident({ IrwinID: '{}' }), incident({ IrwinID: 12 }), incident(undefined), null
+    ] as unknown as IncidentLocationFeature[];
+    expect(joinIncidentPages([{ features: odd }, { features: odd }]).features).toEqual([...odd, ...odd]);
+  });
+});
+
+describe('the joined page is cut when any page is', () => {
+  it.each<[string, boolean | undefined, boolean | undefined, boolean]>([
+    ['neither', undefined, false, false],
+    ['the first', true, undefined, true],
+    ['the second', undefined, true, true]
+  ])('%s', (_label, first, second, cut) => {
+    const pages = [first, second].map(exceededTransferLimit => ({ features: [], exceededTransferLimit }));
+    expect(joinOutlinePages(pages).exceededTransferLimit).toBe(cut);
+    expect(joinIncidentPages(pages).exceededTransferLimit).toBe(cut);
   });
 });
