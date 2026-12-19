@@ -161,7 +161,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `ng` only. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -350,6 +350,10 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // ssl. serves the index and 195 of 197 links, so the alias targets it. forms. is deliberately not on
     // allowedHosts: it is never fetched.
     linkHostAliases: { 'forms.smn.gob.ar': 'ssl.smn.gob.ar' }
+    // `discloseImpossibleExpiry` is absent on purpose. SMN sends a batch again with every period of the
+    // day, and one period had ended before the new send time (3 of 184 documents, read 2026-12-19).
+    // Nothing new was hidden, and the setting would take the all-clear from the whole country for 24
+    // hours.
   },
   th: {
     name: 'Thailand',
@@ -372,7 +376,11 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // HTML page is refused with the shape error, never read as an all-clear.
     // Item pubDate runs about 7 hours earlier than the CAP `sent`. It is only the cache stamp; the
     // rendered times come from the document.
-    strictIndexShape: true
+    strictIndexShape: true,
+    // 1 of 38 documents (2023 to 2026, read 2026-12-19) is a new warning that expired at 06:00 on the day
+    // it was sent at 16:30. The correct copy followed four minutes later. The count is for the whole
+    // country, although this feed is matched by polygon: a point outside the area loses the all-clear too.
+    discloseImpossibleExpiry: true
   },
   sb: {
     name: 'Solomon Islands',
@@ -397,7 +405,11 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     strictIndexShape: true,
     // The bucket host alone does not show whose index this is, so a quiet channel's link must be in this
     // publisher's own folder. Another publisher's empty index must never read as an all-clear here.
-    checkQuietLinkPath: true
+    checkQuietLinkPath: true,
+    // 2 of the 636 documents of 2025 and 2026 (read 2026-12-19) are new warnings that expired before they
+    // were sent. One expired 42 minutes before, and the correct message followed after 3 min 42 s. The
+    // other had the date of the year before, and the next message came 24.6 hours later.
+    discloseImpossibleExpiry: true
   },
   tc: {
     name: 'Turks and Caicos Islands',

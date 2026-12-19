@@ -414,7 +414,8 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         allowedHosts: ['cap-sources.s3.amazonaws.com'],
         allowedPathPrefixes: ['/sb-met-en/'],
         strictIndexShape: true,
-        checkQuietLinkPath: true
+        checkQuietLinkPath: true,
+        discloseImpossibleExpiry: true
       });
     });
 
@@ -435,13 +436,14 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
       });
     });
 
-    it('only ph and the nine later feeds of the shared bucket also read no geometry, and no other feed sets the settings that a shared bucket or a named forecaster needs', () => {
+    it('only ph and the nine later feeds of the shared bucket also read no geometry, and each other setting of these feeds is on only for the codes named here', () => {
       const laterInBucket = ['bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'];
       for (const [code, feed] of Object.entries(NATIONAL_CAP_FEEDS)) {
         if (code !== 'tc') expect(feed.omitSenderName, code).toBeUndefined();
         if (laterInBucket.includes(code)) continue;
         expect(feed.descriptionAtStandard, code).toBeUndefined();
-        expect(feed.discloseImpossibleExpiry, code).toBeUndefined();
+        // Thailand and the Solomon Islands have sent new warnings that expired before they were sent.
+        expect(feed.discloseImpossibleExpiry, code).toBe(code === 'sb' || code === 'th' ? true : undefined);
         if (code === 'sb' || code === 'tc') continue;
         if (code !== 'ph') expect(feed.polygonSource, code).not.toBe('none');
         expect(feed.checkQuietLinkPath, code).toBeUndefined();
