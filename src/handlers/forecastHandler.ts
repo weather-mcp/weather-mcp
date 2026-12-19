@@ -199,6 +199,26 @@ function insertNoteAfterHeading(text: string, note: string): string {
   return `${text.slice(0, newline)}\n\n${note}${text.slice(newline)}`;
 }
 
+/**
+ * How many days an Open-Meteo answer covers, for its header. The days requested,
+ * unless the service dropped ended days from a stored body: then the days left.
+ * A body that is short for another reason keeps the days requested.
+ */
+function shownDayCount(pastDaysDropped: number | undefined, daysLeft: number | undefined, days: number): number {
+  return pastDaysDropped && daysLeft !== undefined ? Math.min(daysLeft, days) : days;
+}
+
+/**
+ * The line under the header of a stored forecast that lost days at local
+ * midnight and no longer covers the request, as its own paragraph (G233). Empty
+ * when no day was dropped or when enough days are left. The one source of this
+ * text, so the render sites cannot differ.
+ */
+function pastMidnightLine(pastDaysDropped: number | undefined, shown: number, days: number): string {
+  if (!pastDaysDropped || shown >= days) return '';
+  return `*This forecast was loaded before midnight local time, so it covers ${shown} of the ${days} days requested.*\n\n`;
+}
+
 interface ForecastArgs extends UnitArgs {
   latitude?: number;
   longitude?: number;
@@ -1484,7 +1504,15 @@ async function formatMetnoForecast(
   // Computed from what was served, never from a constant — same rule as the
   // NOAA horizon disclosure this mirrors, minus its `source: "openmeteo"`
   // pointer, which would be wrong advice when Open-Meteo is what just failed.
-  if (served.length < days) {
+  // After a local midnight the count left is no longer MET Norway's horizon: the
+  // horizon is named with the dropped days, or not at all when it was long enough.
+  const dropped = aggregate.pastDaysDropped ?? 0;
+  const horizon = served.length + dropped;
+  if (dropped > 0 && served.length < days && horizon < days) {
+    output += `*MET Norway publishes a ${horizon}-day forecast, and this one was loaded before midnight local time; showing ${served.length} of the ${days} days requested.*\n\n`;
+  } else if (dropped > 0) {
+    output += pastMidnightLine(dropped, served.length, days);
+  } else if (served.length < days) {
     output += `*MET Norway publishes a ${served.length}-day forecast; showing all ${served.length} of the ${days} days requested.*\n\n`;
   }
 
@@ -1980,14 +2008,16 @@ async function formatOpenMeteoForecast(
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `**Elevation:** ${formatElevationFromM(forecast.elevation, prefs)}\n`;
   output += `**Timezone:** ${forecast.timezone}\n`;
-  output += `**Forecast Days:** ${days}\n\n`;
+  const shown = shownDayCount(forecast.pastDaysDropped, forecast.daily?.time.length, days);
+  output += `**Forecast Days:** ${shown}\n\n`;
+  output += pastMidnightLine(forecast.pastDaysDropped, shown, days);
 
   if (granularity === 'hourly' && forecast.hourly) {
     // Format hourly data (capped by verbosity unless detail="full")
     const hourly = forecast.hourly;
     const numHours = Math.min(hourly.time.length, hourlyEntryCap(detail, days));
     if (detail !== 'full' && hourly.time.length > numHours) {
-      output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${days}-day hourly forecast.*\n\n`;
+      output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
     }
 
     for (let i = 0; i < numHours; i++) {
@@ -2519,9 +2549,12 @@ async function formatModelComparisonForecast(
   let output = `# Weather Forecast (Model Comparison)\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `**Timezone:** ${timezone}\n`;
-  output += `**Forecast Days:** ${days}\n`;
+  // Counted before the trailing trim, which has its own note below.
+  const shown = shownDayCount(response.pastDaysDropped, response.daily.time.length, days);
+  output += `**Forecast Days:** ${shown}\n`;
   output += `**Models compared:** ${comparedModels.map(m => MODEL_LONG_NAMES[m] ?? m).join(', ')}\n`;
   output += `**Reference:** Open-Meteo best_match blend\n\n`;
+  output += pastMidnightLine(response.pastDaysDropped, shown, days);
 
   // Never trust the HTTP 200 — a model can return all-null arrays at a given
   // location (live-verified), and silently comparing four models under a
@@ -2796,10 +2829,13 @@ async function formatEnsembleSpreadForecast(
   let output = `# Weather Forecast (Ensemble Spread)\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `**Timezone:** ${timezone}\n`;
-  output += `**Forecast Days:** ${days}\n`;
+  // Counted before the trailing trim, which has its own note below.
+  const shown = shownDayCount(response.pastDaysDropped, response.daily.time.length, days);
+  output += `**Forecast Days:** ${shown}\n`;
   // Member count comes from the response, never from ENSEMBLE_MEMBER_COUNT —
   // a live run can publish a different number than the documentation does.
   output += `**Model:** ${ENSEMBLE_MODEL_LABEL} — ${spread.memberCount} perturbed members + control run\n\n`;
+  output += pastMidnightLine(response.pastDaysDropped, shown, days);
 
   output += ensembleOverallLine(spread, timezone, tempU);
   output += `\n`;
