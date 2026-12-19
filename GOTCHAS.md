@@ -10907,6 +10907,25 @@ like a fault in the tunnel; the tunnel lost nothing.
 
 ---
 
+## G290 — A moved server clock does not move the date of a live upstream
+
+**Trigger:** a live check across midnight, an expiry or a season that shifts `Date.now` in this server only.
+
+**Rule:** the part that reads the cache can be proven that way. A request made after the shift gets the upstream's real date, so do not require
+the shifted date there. Count the requests, require the render to follow the body that came back, and prove the date itself offline.
+
+**Why:** Open-Meteo's `forecast_days` starts at its own local today. After a one-hour shift over midnight, `days: 1` asked again and still got
+the same date. A check that demands "today" fails on correct code.
+
+**Verify:** `.claude/scratch/forecast-past-midnight/midnight.mjs`, the `d1` rows; offline, the `days: 1` rows of
+`tests/unit/openmeteo-past-midnight.test.ts`.
+
+**Evidence:** 2026-12-19, forecast-past-midnight (plan review codex R1).
+
+**Status:** active. Related: [G6], [G226].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
