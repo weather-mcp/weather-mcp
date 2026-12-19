@@ -179,4 +179,50 @@ describe('MetnoService: days that ended since the aggregate was built', () => {
     expect(read.days).toEqual(first.days);
     expect(read.pastDaysDropped).toBeUndefined();
   });
+
+  const dated = (data: MetnoForecastResponse, date: string) => () =>
+    Promise.resolve({ status: 200, data, headers: { date, 'last-modified': 'Fri, 11 Sep 2026 20:00:00 GMT' } });
+  // met.no sends whole hours, so an answer sent at 00:07 can start at 23:00 of the day before.
+  const FROM_2300 = '2026-09-11T21:00:00Z';
+  const SENT_0007 = 'Fri, 11 Sep 2026 22:07:00 GMT';
+
+  it('an answer sent just after midnight that starts before it: no yesterday, fresh, held or after a 304', async () => {
+    mockGet.mockImplementationOnce(dated(body(FROM_2300), SENT_0007)).mockImplementation(() => notModified());
+    const { at, ask } = make();
+    at.now = Date.parse('2026-09-11T22:07:01Z');
+    const seen = [await ask()];
+    at.now += HOUR_MS;
+    seen.push(await ask());
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    at.now += 3 * HOUR_MS;
+    seen.push(await ask());
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    for (const answer of seen) {
+      expect(answer.days[0]?.date).toBe('2026-09-12');
+      // It was not loaded before midnight, so nothing may say so.
+      expect(answer).not.toHaveProperty('pastDaysDropped');
+    }
+  });
+
+  it('an answer sent before midnight that starts after it keeps its first day', async () => {
+    mockGet.mockImplementation(dated(body('2026-09-11T22:00:00Z'), 'Fri, 11 Sep 2026 21:50:00 GMT'));
+    const { at, ask } = make();
+    at.now = Date.parse('2026-09-11T21:50:01Z');
+    const first = await ask();
+    at.now = AFTER_MIDNIGHT;
+    expect(await ask()).toBe(first);
+    expect(first.days[0]?.date).toBe('2026-09-12');
+  });
+
+  it.each([-1, 1])('a clock here that is wrong by %i day removes no good day', async days => {
+    mockGet.mockImplementation(dated(body('2026-09-10T22:00:00Z'), 'Fri, 11 Sep 2026 20:00:00 GMT'));
+    const { at, ask } = make();
+    at.now = BUILT + days * 24 * HOUR_MS;
+    const first = await ask();
+    expect(first.days[0]?.date).toBe('2026-09-11');
+    at.now += 2.5 * HOUR_MS;
+    const second = await ask();
+    expect(second.days[0]?.date).toBe('2026-09-12');
+    expect(second.pastDaysDropped).toBe(1);
+  });
 });

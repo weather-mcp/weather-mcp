@@ -62,8 +62,8 @@ import {
 } from '../utils/metnoParse.js';
 import type { MetnoDailyAggregate } from '../utils/metnoParse.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
-import { expiresLifetimeMs } from '../utils/httpDate.js';
-import { addCalendarDays, localMidnightsBetween } from '../utils/pastDays.js';
+import { expiresLifetimeMs, parseHttpDateMs } from '../utils/httpDate.js';
+import { addCalendarDays, localDateOf, localMidnightsBetween } from '../utils/pastDays.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { isAxiosLikeError, mapRequestFailure, type FixedFailureTexts } from '../utils/fixedTextErrorMapper.js';
 
@@ -121,6 +121,12 @@ interface CachedForecast {
    * the midnights to cut are counted from there.
    */
   builtAt: number;
+  /**
+   * The local date when met.no sent that 200 (`YYYY-MM-DD`, from its `Date` header), or the date
+   * of the first day when the header cannot be read. The first sample is not the measure: it is the
+   * start of the hour, so an answer sent just after midnight can start on the day that has ended.
+   */
+  sentDate: string | undefined;
 }
 
 export interface MetnoServiceConfig {
@@ -237,24 +243,26 @@ export class MetnoService {
   }
 
   /**
-   * The aggregate for return, without the local days that ended since it was
-   * built. The stored entry stays whole, and `completeDayCount` is counted again
-   * from the days left (G6). Nothing left returns the aggregate uncut.
+   * The aggregate for return, without the local days that have ended. Today is
+   * the date met.no sent the answer plus the midnights since it was built here,
+   * so a wrong clock on this computer does not remove a good day. The stored
+   * entry stays whole, and `completeDayCount` is counted again from the days left
+   * (G6). Nothing left returns the aggregate uncut. `pastDaysDropped` counts only
+   * days that ended while the answer was stored.
    */
   private cutEnded(entry: CachedForecast): MetnoDailyAggregate {
     const { result } = entry;
     const gone = localMidnightsBetween(entry.builtAt, this.now(), result.timezone);
-    if (gone <= 0) return result;
-    const first = result.days[0]?.date;
-    const newFirst = first === undefined ? undefined : addCalendarDays(first, gone);
-    if (newFirst === undefined) return result;
-    const days = result.days.filter(day => day.date >= newFirst);
-    if (days.length === 0) return result;
+    const today = entry.sentDate === undefined ? undefined : addCalendarDays(entry.sentDate, gone);
+    if (today === undefined) return result;
+    const days = result.days.filter(day => day.date >= today);
+    if (days.length === 0 || days.length === result.days.length) return result;
+    const pastDaysDropped = Math.min(gone, result.days.length - days.length);
     return {
       ...result,
       days,
       completeDayCount: days.filter(day => day.complete).length,
-      pastDaysDropped: gone,
+      ...(pastDaysDropped > 0 ? { pastDaysDropped } : {}),
     };
   }
 
@@ -315,7 +323,12 @@ export class MetnoService {
     const lastModified = response.headers?.['last-modified'];
     return this.store(
       cacheKey,
-      { result, builtAt: this.now(), ...(typeof lastModified === 'string' ? { lastModified } : {}) },
+      {
+        result,
+        builtAt: this.now(),
+        sentDate: localDateOf(parseHttpDateMs(response.headers?.date), timezone) ?? result.days[0]?.date,
+        ...(typeof lastModified === 'string' ? { lastModified } : {})
+      },
       response.headers
     );
   }
@@ -331,7 +344,7 @@ export class MetnoService {
    */
   private store(
     cacheKey: string,
-    answer: Pick<CachedForecast, 'result' | 'lastModified' | 'builtAt'>,
+    answer: Pick<CachedForecast, 'result' | 'lastModified' | 'builtAt' | 'sentDate'>,
     headers: Record<string, unknown> | undefined
   ): CachedForecast {
     const now = this.now();

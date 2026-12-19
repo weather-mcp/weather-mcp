@@ -52,6 +52,14 @@ export function addCalendarDays(date: string, days: number): string | undefined 
   return out.toISOString().slice(0, 10);
 }
 
+/** The local `YYYY-MM-DD` date of an instant, or `undefined` for an unreadable instant or zone. */
+export function localDateOf(ms: number | undefined, timezone: unknown): string | undefined {
+  if (ms === undefined || !Number.isFinite(ms)) return undefined;
+  if (typeof timezone !== 'string' || timezone === '') return undefined;
+  const at = DateTime.fromMillis(ms, { zone: timezone });
+  return at.isValid ? at.toISODate() ?? undefined : undefined;
+}
+
 /**
  * How many local midnights lie between two instants in a time zone: the
  * difference of the two local calendar dates. A 23 or 25 hour day counts as
@@ -62,14 +70,9 @@ export function addCalendarDays(date: string, days: number): string | undefined 
  * zone as the server's own and calls it valid.
  */
 export function localMidnightsBetween(fromMs: number, toMs: number, timezone: unknown): number {
-  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) return 0;
-  if (typeof timezone !== 'string' || timezone === '') return 0;
-  const from = DateTime.fromMillis(fromMs, { zone: timezone });
-  const to = DateTime.fromMillis(toMs, { zone: timezone });
-  if (!from.isValid || !to.isValid) return 0;
-  const fromDate = from.toISODate();
-  const toDate = to.toISODate();
-  if (fromDate === null || toDate === null) return 0;
+  const fromDate = localDateOf(fromMs, timezone);
+  const toDate = localDateOf(toMs, timezone);
+  if (fromDate === undefined || toDate === undefined) return 0;
   const diff = dayNumber(toDate) - dayNumber(fromDate);
   return Number.isFinite(diff) && diff > 0 ? diff : 0;
 }
