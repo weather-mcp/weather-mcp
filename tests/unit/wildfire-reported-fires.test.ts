@@ -890,8 +890,6 @@ describe('an old fire with no containment figure sets no danger level', () => {
   it('only old fires, from both layers: no level, and nothing reads as clear or contained', async () => {
     const text = await body({ outlines: [oldOutline('Mapped', 8.2)], incidents: [oldReport('Old', 3.2)] });
     expect(safety(text)).toBe(`${NO_LEVEL}\n${oldMany(2, 'Old, 3.2 km; Mapped, 8.2 km')}\n`);
-    expect(text).not.toContain('AWARENESS');
-    expect(text).not.toContain('100% contained');
     expectNoAllClear(text);
   });
 
@@ -953,6 +951,64 @@ describe('an old fire with no containment figure sets no danger level', () => {
       const text = await body({ outlines: [oldOutline('Old', 3.2, over)] });
       expect(safety(text)).toBe(`${NO_LEVEL}\n${oldOne('Old, 3.2 km')}\n`);
       expect(text).toContain(`**Size:** ${printed}`);
+    });
+  });
+
+  it.each<[string, Partial<OutlineSpec>, string, string]>([
+    ['mapped 999.4', { acres: 999.4 }, '999 acres', `${NO_LEVEL}\n${oldOne('Frac, 3.2 km')}\n`],
+    ['mapped 999.5', { acres: 999.5 }, '1000 acres', `${EXTREME}\n`],
+    ['mapped 744, reported 999.5', { acres: 744, reportedAcres: 999.5 }, '744 acres', `${EXTREME}\n`]
+  ])('a fractional outline size is read as it displays: %s', async (_label, over, printed, expected) => {
+    const text = await body({ outlines: [oldOutline('Frac', 3.2, over)] });
+    expect(safety(text)).toBe(expected);
+    expect(text).toContain(`**Size:** ${printed}`);
+  });
+
+  it.each<[number, Args]>([[5, {}], [5, { detail: 'full' }], [25, { detail: 'full' }]])(
+    'the one fire that can set the level is found behind %i old ones (%j)', async (n, args) => {
+      const old = Array.from({ length: n }, (_, i) => oldReport(`F${i}`, 3.2 + i / 2));
+      const text = safety(await body({ incidents: [...old, newReport(20.2)] }, args));
+      expect(text.startsWith(`${HIGH}\n${TIER_ORIGIN}\n⚠️ ${n} wildfires in this search area (F0, 3.2 km;`)).toBe(true);
+    });
+
+  describe('the incident list can contradict the outline of the same fire', () => {
+    const ID = '{AAAA-1}';
+    const match = (over: Partial<ReportSpec> = {}): IncidentLocationFeature =>
+      oldReport('Twin', 3.2, { id: 'aaaa-1', ...over });
+    const keeps = `${EXTREME}\n`;
+    const none = `${NO_LEVEL}\n${oldOne('Old, 3.2 km')}\n`;
+
+    it.each<[string, Partial<ReportSpec>, string]>([
+      ['0% contained', { containment: 0 }, keeps],
+      ['100% contained', { containment: 100 }, keeps],
+      ['1,318 acres', { acres: 1318 }, keeps],
+      ['30 days old', { discovered: NOW - 30 * DAY }, keeps],
+      ['a future date', { discovered: NOW + DAY }, keeps],
+      ['the same facts', {}, none],
+      ['no values at all', { acres: null, discovered: null }, none],
+      ['a planned burn row', { type: 'RX', containment: 0 }, none],
+      ['another fire', { id: 'bbbb-2', containment: 100, km: 900 }, none]
+    ])('%s', async (_label, over, expected) => {
+      const text = await body({ outlines: [oldOutline('Old', 3.2, { id: ID })], incidents: [match(over)] });
+      expect(safety(text)).toBe(expected);
+      // One fire, with the outline's own figures.
+      expect(text).not.toContain('Twin');
+      expect(text).toContain('**Size:** 50 acres');
+      expect(text).toContain('**Containment:** not reported');
+    });
+
+    it('matches on the other id field too, and on any of several rows', async () => {
+      const mapped = oldOutline('Old', 3.2);
+      mapped.attributes.poly_IRWINID = ID;
+      expect(safety(await body({ outlines: [mapped], incidents: [match(), match({ containment: 0 })] }))).toBe(keeps);
+    });
+
+    it('a failed list changes nothing, and the next successful one is read', async () => {
+      const outlines = [oldOutline('Old', 3.2, { id: ID })];
+      const failed = await body({ outlines, incidentsFail: true });
+      expect(failed).toContain(FAIL);
+      expect(safety(failed)).toBe(none);
+      expect(safety(await body({ outlines, incidents: [match({ containment: 0 })] }))).toBe(keeps);
     });
   });
 

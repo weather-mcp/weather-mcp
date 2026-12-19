@@ -133,15 +133,8 @@ export function largestAcres(candidates: unknown[]): number | null {
  * A missing figure is not evidence that a fire is out, so the caller must still name the
  * fire and say that no level was set for it.
  */
-export function isLongUnreported(
-  fire: { containment: number | null; discoveryDate: Date | null; acres: number | null },
-  nowMs: number
-): boolean {
-  if (fire.containment !== null) return false;
-  if (fire.discoveryDate === null) return false;
-  if (wholeDaysSince(fire.discoveryDate, nowMs) <= LONG_UNREPORTED_MIN_DAYS) return false;
-  if (fire.acres === null) return false;
-  return displayValue(fire.acres, 0) < LONG_UNREPORTED_MAX_ACRES;
+export function isLongUnreported(fire: FireAgeFacts, nowMs: number): boolean {
+  return fire.discoveryDate !== null && fire.acres !== null && !keepsLevel(fire, nowMs);
 }
 
 /**
@@ -152,6 +145,53 @@ export function normalizeIrwinId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const id = raw.trim().replace(/[{}]/g, '').trim().toLowerCase();
   return id.length > 0 ? id : null;
+}
+
+/** The usable IRWIN ids of an outline, from both of its id fields. */
+export function outlineIrwinIds(outline: FirePerimeterFeature): string[] {
+  const attrs: Record<string, unknown> = isPlainObject(outline?.attributes) ? outline.attributes : {};
+  return [attrs.attr_IrwinID, attrs.poly_IRWINID]
+    .map(normalizeIrwinId)
+    .filter((id): id is string => id !== null);
+}
+
+/** The values of one fire that the long-unreported rule reads. */
+export interface FireAgeFacts {
+  containment: number | null;
+  discoveryDate: Date | null;
+  acres: number | null;
+}
+
+/**
+ * What the incident list says about each IRWIN id, planned burns left out. A fire in both layers is
+ * shown once, with its outline, but the two rows can disagree, so the incident row still counts as
+ * evidence (`keepsLevel`).
+ */
+export function incidentFactsById(incidents: readonly IncidentLocationFeature[]): Map<string, FireAgeFacts[]> {
+  const byId = new Map<string, FireAgeFacts[]>();
+  for (const incident of incidents) {
+    const attrs: Record<string, unknown> = isPlainObject(incident?.attributes) ? incident.attributes : {};
+    const id = normalizeIrwinId(attrs.IrwinID);
+    if (id === null || categoryOf(attrs.IncidentTypeCategory) === 'RX') continue;
+    const facts: FireAgeFacts = {
+      containment: parseContainment(attrs.PercentContained),
+      discoveryDate: parseDiscoveryDate(attrs.FireDiscoveryDateTime),
+      acres: parseAcres([attrs.IncidentSize])
+    };
+    byId.set(id, [...(byId.get(id) ?? []), facts]);
+  }
+  return byId;
+}
+
+/**
+ * True when one usable value contradicts "old, small and with no containment figure": any
+ * containment figure, 1,000 acres or more, or a discovery 30 days ago or newer (a future date
+ * included). A missing value contradicts nothing.
+ */
+export function keepsLevel(facts: FireAgeFacts, nowMs: number): boolean {
+  return facts.containment !== null
+    || (facts.acres !== null && displayValue(facts.acres, 0) >= LONG_UNREPORTED_MAX_ACRES)
+    || (facts.discoveryDate !== null && wholeDaysSince(facts.discoveryDate, nowMs) <= LONG_UNREPORTED_MIN_DAYS);
 }
 
 /** One reported fire, with every value already decided usable or `null`. */
@@ -211,11 +251,7 @@ export function selectReportedFires(input: SelectReportedFiresInput): ReportedFi
   // beyond the radius is measured to that outline, not reported here.
   const outlineIds = new Set<string>();
   for (const outline of outlines) {
-    const attrs: Record<string, unknown> = isPlainObject(outline?.attributes) ? outline.attributes : {};
-    for (const raw of [attrs.attr_IrwinID, attrs.poly_IRWINID]) {
-      const id = normalizeIrwinId(raw);
-      if (id !== null) outlineIds.add(id);
-    }
+    for (const id of outlineIrwinIds(outline)) outlineIds.add(id);
   }
 
   const named: ReportedFire[] = [];

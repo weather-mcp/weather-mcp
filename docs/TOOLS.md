@@ -1744,6 +1744,8 @@ A fire reported without an outline at 10 acres or more takes part in the assessm
 - its size is known and shows as under 1,000 acres. For a fire with an outline this is the largest of the sizes NIFC publishes, mapped or reported, so it can be larger than the size printed
 - its discovery date is usable and not in the future
 
+For a fire with an outline, the incident list's own entry for it is read too. If that entry has a containment figure, 1,000 acres or more, or a newer discovery date, the fire keeps its place.
+
 Every other fire keeps its place in the assessment: one with any figure below 100%, one of 1,000 acres or more, a newer one, or one with no size or no discovery date. The 30-day and 1,000-acre limits are this server's own, not NIFC's.
 
 A missing figure does not mean that a fire is out, so it stays in the list and in the counts, and the assessment names it, for example: *⚠️ 1 wildfire in this search area (Red Stone, 12.4 km) does not set a danger level: it was discovered more than 30 days ago, is under 1,000 acres, and has no published containment figure. It can still be burning. The 30-day and 1,000-acre limits are this server's own.* Up to five are named, nearest first, then the number of others. If no other fire sets a tier, the assessment starts *ℹ️ **No danger level was set.** This is not an all-clear.* It never says that all fires are contained while such a fire is in range.

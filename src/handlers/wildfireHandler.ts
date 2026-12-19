@@ -47,9 +47,13 @@ import {
   parseAcres,
   parseDiscoveryDate,
   selectReportedFires,
+  incidentFactsById,
+  outlineIrwinIds,
+  keepsLevel,
   isLongUnreported,
   largestAcres,
   wholeDaysSince,
+  type FireAgeFacts,
   type ReportedFire,
   type ReportedFireSelection
 } from '../utils/nifcIncidents.js';
@@ -195,7 +199,7 @@ function formatLongUnreportedLine(fires: LocatedFire[]): string {
 }
 
 /** An outlined fire inside the radius, with the distance it sorts on. */
-type OutlinedFire = { fire: WildfireInfo; distance: number | null };
+type OutlinedFire = { fire: WildfireInfo; distance: number | null; irwinIds: string[] };
 
 /** Everything the NIFC renderers read, decided before any text is written. */
 interface NIFCAnswer {
@@ -209,6 +213,8 @@ interface NIFCAnswer {
   /** Reports in range with no outline; empty when the incident read failed. */
   reports: ReportedFireSelection;
   incidentsFailed: boolean;
+  /** What the incident list says about each IRWIN id; empty when the incident read failed. */
+  incidentFacts: Map<string, FireAgeFacts[]>;
   /** The incident page was cut, so its nearest row is only the nearest returned (G208). */
   incidentsTruncated: boolean;
   /** The outline page was cut, so its nearest row is only the nearest returned (G208). */
@@ -499,7 +505,9 @@ function assessedFires(answer: NIFCAnswer): AssessedFire[] {
         reported: false,
         // The largest published size, not the printed one: NIFC's mapped and reported sizes
         // can disagree, and a mix-up must not hide a large fire.
+        // The incident list's own row for the fire can hold a figure the outline row lacks.
         longUnreported: isLongUnreported({ ...f.fire, acres: f.fire.largestAcres }, answer.nowMs)
+          && !f.irwinIds.some(id => answer.incidentFacts.get(id)?.some(facts => keepsLevel(facts, answer.nowMs)))
       })),
     ...answer.reports.named
       .map(f => ({
@@ -942,7 +950,7 @@ async function formatNIFCWildfire(
           status: attrs.poly_FeatureStatus || 'Active'
         };
 
-        firesWithDistance.push({ fire: fireInfo, distance: fireDistance });
+        firesWithDistance.push({ fire: fireInfo, distance: fireDistance, irwinIds: outlineIrwinIds(feature) });
       }
     }
 
@@ -967,6 +975,7 @@ async function formatNIFCWildfire(
         })
         : { named: [], small: [] },
       incidentsFailed: !incidents.ok,
+      incidentFacts: incidentFactsById(incidents.ok ? incidents.response.features : []),
       incidentsTruncated: incidents.ok && Boolean(incidents.response.exceededTransferLimit),
       outlinesTruncated: Boolean(response.exceededTransferLimit),
       truncated: Boolean(response.exceededTransferLimit)
