@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.3] - 2026-12-19
+
 A weather service sometimes sends a warning with a wrong expiry time, so that it has already expired when it arrives. In Thailand and the Solomon Islands the server could then say that there were no alerts. It now says that a warning could not be shown. Warnings for the Turks and Caicos Islands now show their full text by default.
 
 ### Fixed
@@ -4408,7 +4410,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...HEAD
+[1.91.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...v1.91.3
 [1.91.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...v1.91.2
 [1.91.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...v1.91.1
 [1.91.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...v1.91.0
