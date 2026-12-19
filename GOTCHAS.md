@@ -8054,6 +8054,11 @@ prints nothing.
 **Evidence:** 2026-11-26, plan-review codex R1 on RF-36. The EA, JMA and met.no caches read and
 wrote unconditionally. Fixed in `70b50db`, pinned by `tests/unit/cache-disabled-services.test.ts`.
 
+**One deliberate exception (2026-12-18, metno-expires-credit, `ab7304d4`).** MET Norway's terms forbid a repeat request before
+`Expires`, so `metno.ts` reads its cache in both modes and holds an answer until then with caching off. The switch still
+decides the lifetime and the validator. The rows in `cache-disabled-services.test.ts` lock it. Another such exception needs
+its own decision.
+
 **Status:** active. Lint candidate: the Verify loop is mechanical. A structural alternative is to move
 the switch into `Cache` itself.
 

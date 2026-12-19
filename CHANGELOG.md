@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+MET Norway supplies the forecast when Open-Meteo or NOAA cannot. This release makes that fallback respect the expiry time of each forecast, gives the full credit, and says what MET Norway stores.
+
+### Fixed
+
+- **`get_forecast` no longer asks MET Norway again before its forecast expires.** MET Norway sends an expiry time with each forecast, usually up to about 30 minutes ahead, and its terms forbid an earlier repeat request. The server did not read that time, and with `CACHE_ENABLED=false` it repeated the request on every call. It now reuses the forecast until it expires (12 hours at most). This is the one exception to `CACHE_ENABLED=false`. With caching on, a forecast is still reused for at least 2 hours.
+- **A MET Norway forecast carries the whole credit that its licence asks for.** A second line links the CC BY 4.0 licence and says that this server calculated the daily values and converted the units where needed.
+
+### Changed
+
+- **The security page says what MET Norway stores.** When the fallback is used, MET Norway receives the coordinates, rounded to 4 decimal places, and its terms say that it stores them in its logs with the IP address. `SECURITY.md` now says when that happens and how to avoid it.
+
 ## [1.91.1] - 2026-12-18
 
 Near some US training ranges and rural areas, `get_wildfire_info` warned of extreme danger for months, because the national fire list still held a small fire that nobody had closed. A warning that never ends teaches people to ignore it. This release stops those old fires from setting the danger level, and still names them.

@@ -336,7 +336,8 @@ if (series.values.length > maxEntries) {
 ```bash
 # Cache Configuration
 CACHE_ENABLED=true              # Enable/disable caching (default: true); true/false/1/0, any case — anything else
-                               # warns and stays on. false reaches every service cache
+                               # warns and stays on. false reaches every service cache, except that a MET Norway
+                               # answer is held until its `Expires` time (its terms)
 WEATHER_ARCHIVE_DISK_CACHE=true # Keep the Open-Meteo normals and climate-trend tables on disk in ~/.weather-mcp/archive-cache/ (default: true;
                                # read in src/config/cache.ts as `diskEnabled`); true/false/1/0, any case — anything else warns and
                                # stays on. CACHE_ENABLED=false also turns it off. Files hold 2 dp keys: the directory records places asked about
@@ -426,6 +427,7 @@ via `src/utils/unitFormat.ts`.
 - **Grid coordinates:** Infinity (never change)
 - **Weather stations:** 24 hours (rarely change)
 - **Forecasts:** 2 hours (updated hourly)
+- **MET Norway fallback forecast (`metnoForecast`):** kept 12 hours for conditional requests; fresh for the longer of 2 hours and its `Expires`; with `CACHE_ENABLED=false` held until `Expires` only
 - **Current conditions:** 15 minutes (update frequency)
 - **Alerts:** 5 minutes (can change rapidly); the Environment Agency flood warning list at a point shares it
 - **Historical data (range ending more than 7 days ago):** Infinity (finalized)

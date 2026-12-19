@@ -122,7 +122,13 @@ plainly:
   request renders the daily view with a sentence saying so, rather than a
   fabricated hourly series.
 - **It carries its own attribution**, `*Forecast data by MET Norway (CC BY 4.0)*`,
-  and never Open-Meteo's — the response tells you which service answered it.
+  and never Open-Meteo's — the response tells you which service answered it. A
+  second line links the licence and says what was changed: this server calculated
+  the daily values and converted the units where needed.
+- **The same answer is reused until it expires.** MET Norway's terms forbid a
+  repeat request before the expiry time that it sends, so the server does not ask
+  again for that place before then (12 hours at most), also with
+  `CACHE_ENABLED=false`. With caching on, the minimum is 2 hours.
 
 If MET Norway also fails, the **original Open-Meteo error** is what you see. No
 forecast is fabricated and no empty-but-cheerful response is returned. The same
