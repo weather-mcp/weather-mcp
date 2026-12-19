@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A weather service sometimes sends a warning with a wrong expiry time, so that it has already expired when it arrives. In Thailand and the Solomon Islands the server could then say that there were no alerts. It now says that a warning could not be shown. Warnings for the Turks and Caicos Islands now show their full text by default.
+
 ### Fixed
 
 - **`get_alerts` no longer hides a new warning in Thailand or the Solomon Islands that was sent with a wrong expiry.** The weather services there have sometimes sent a new warning that had already expired when it was sent, because a date in it was wrong. The server dropped it, so the answer could be "No active weather alerts" until the next warning came, and once that took a day. For 24 hours after the issue time, the answer now counts such a warning as one that could not be loaded and says that this is not an all-clear. The count is for the whole country, so in Thailand a place outside the warning's area gets no ✅ in that time either. Nigeria already worked this way.
