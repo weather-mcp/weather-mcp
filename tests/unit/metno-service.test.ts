@@ -44,12 +44,11 @@ import axios from 'axios';
 import { MetnoService } from '../../src/services/metno.js';
 import { ApiError } from '../../src/errors/ApiError.js';
 import { Cache } from '../../src/utils/cache.js';
-import { CacheConfig } from '../../src/config/cache.js';
 import { logger } from '../../src/utils/logger.js';
 import type { MetnoForecastResponse, MetnoTimeseriesEntry } from '../../src/types/metno.js';
 
 const HOUR_MS = 3_600_000;
-const FRESHNESS_MS = CacheConfig.ttl.forecast; // 2h — the freshness clock this service reuses
+const FRESHNESS_MS = 3 * HOUR_MS; // MET Norway asks for 3 hours between identical requests
 const TZ = 'Europe/Oslo';
 
 /** Reach the service's private in-flight map the way this repo's other service tests reach private state. */
@@ -486,8 +485,8 @@ describe('MetnoService', () => {
       (mockGet.mock.calls[call] as [string, { headers?: Record<string, string> }])[1].headers?.['If-Modified-Since'];
 
     it.each<[string, number, number]>([
-      ['3 hours ahead: until then', 180 * MIN, 180 * MIN],
-      ['30 minutes ahead: still 2 hours', 30 * MIN, 120 * MIN],
+      ['5 hours ahead: until then', 300 * MIN, 300 * MIN],
+      ['30 minutes ahead: still 3 hours', 30 * MIN, 180 * MIN],
       ['10 days ahead: 12 hours at most', 14_400 * MIN, 720 * MIN],
     ])('%s', async (_label, lifeMs, freshMs) => {
       let now = SENT;
@@ -506,15 +505,15 @@ describe('MetnoService', () => {
     });
 
     it.each<[string, (at: number) => Record<string, string>, number]>([
-      ['with its own Expires, until then', at => sentAt(at, 180 * MIN), 180 * MIN],
-      ['with no Expires, 2 hours', () => ({}), 120 * MIN],
+      ['with its own Expires, until then', at => sentAt(at, 300 * MIN), 300 * MIN],
+      ['with no Expires, 3 hours', () => ({}), 180 * MIN],
     ])('a 304 extends the entry: %s', async (_label, headers, freshMs) => {
       let now = SENT;
       mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 30 * MIN)));
       const service = makeService(() => now);
       const first = await ask(service);
 
-      const confirmed = SENT + 121 * MIN;
+      const confirmed = SENT + 181 * MIN;
       now = confirmed;
       mockGet.mockImplementation(answer(304, headers(confirmed)));
       expect(await ask(service)).toBe(first);
@@ -547,12 +546,12 @@ describe('MetnoService', () => {
     it('each point keeps its own time', async () => {
       let now = SENT;
       const service = makeService(() => now);
-      mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 180 * MIN)));
+      mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 240 * MIN)));
       await ask(service, 59.9139);
-      mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 300 * MIN)));
+      mockGet.mockImplementationOnce(answer(200, sentAt(SENT, 360 * MIN)));
       await ask(service, 60.3913);
 
-      now = SENT + 181 * MIN;
+      now = SENT + 241 * MIN;
       mockGet.mockImplementation(answer(304, sentAt(now, 30 * MIN)));
       await ask(service, 60.3913);
       expect(mockGet).toHaveBeenCalledTimes(2);
@@ -566,7 +565,7 @@ describe('MetnoService', () => {
       const service = makeService(() => now);
       const first = await ask(service);
 
-      now = SENT + 121 * MIN;
+      now = SENT + 181 * MIN;
       mockGet.mockImplementationOnce(() => Promise.reject({ response: { status: 503, headers: sentAt(now, 180 * MIN) } }));
       await expect(ask(service)).rejects.toThrow('MET Norway forecast is not available');
 

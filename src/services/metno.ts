@@ -32,7 +32,8 @@
  *
  * **Terms of service, all five obligations, none of them cosmetic.**
  * An identifying User-Agent carrying contact information; no repeat request
- * before the `Expires` time of the last answer; conditional requests;
+ * before the `Expires` time of the last answer, nor within the 3 hours its
+ * Locationforecast page asks for outside the Nordic region; conditional requests;
  * coordinates truncated to four decimals; and a request rate well inside the
  * published ceiling. Excess coordinate precision is a documented 403 cause, so
  * the truncation below is a correctness requirement rather than tidiness.
@@ -81,18 +82,16 @@ const METNO_FORECAST_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/c
 const METNO_USER_AGENT = `weather-mcp/${VERSION} (+https://github.com/weather-mcp/weather-mcp)`;
 
 /**
- * How long a cached aggregate is served with no request to met.no at all, with
- * caching on. It is the minimum: an answer whose `Expires` is later is served
+ * How long an aggregate is served with no request to met.no at all, with caching
+ * on or off. It is the minimum: an answer whose `Expires` is later is served
  * until then (`store`).
  *
- * Reuses the existing forecast TTL rather than adding a number, exactly as the
- * JMA service reuses `alerts`. This is the **freshness** clock and is
- * deliberately much shorter than `CacheConfig.ttl.metnoForecast`, which is
+ * This is the **freshness** clock and is deliberately much shorter than `CacheConfig.ttl.metnoForecast`, which is
  * **retention** — how long the parse is kept so a conditional revalidation has
  * something to reuse. Past this interval the entry is revalidated, not
  * discarded.
  */
-const METNO_FRESHNESS_MS = CacheConfig.ttl.forecast;
+const METNO_FRESHNESS_MS = CacheConfig.ttl.metnoRepeat;
 
 /** Decimal places every coordinate is reduced to before it reaches a URL or a cache key. */
 const METNO_COORDINATE_DECIMALS = 4;
@@ -179,9 +178,10 @@ export class MetnoService {
   }
 
   /**
-   * The daily aggregate for one point. met.no is not asked again before the
-   * `Expires` time of its last answer, nor before `METNO_FRESHNESS_MS` with
-   * caching on. After that the entry is revalidated conditionally.
+   * The daily aggregate for one point. met.no is not asked again before
+   * `METNO_FRESHNESS_MS` has passed, nor before the `Expires` time of its last
+   * answer. After that the entry is revalidated conditionally, or with caching
+   * off the request is a plain one.
    *
    * @param latitude Latitude in degrees.
    * @param longitude Longitude in degrees.
@@ -208,9 +208,9 @@ export class MetnoService {
     const cacheKey = Cache.generateKey('metno', 'forecast', lat, lon, timezone);
 
     // The read is not gated on `CacheConfig.enabled`. It is the one deliberate
-    // exception to CACHE_ENABLED=false (Dan, 2026-12-18): met.no's terms forbid
-    // a repeat request before `Expires`, so `store` holds an answer until then,
-    // and no longer, with caching off too.
+    // exception to CACHE_ENABLED=false (Dan, 2026-12-18): met.no limits how soon
+    // a request may be repeated, so `store` holds an answer for that time, and
+    // no longer, with caching off too.
     const held = this.cache.get(cacheKey);
     if (held && this.now() < held.freshUntil) {
       return held.result;
@@ -293,11 +293,11 @@ export class MetnoService {
   /**
    * Keep an answer that met.no has just sent or confirmed.
    *
-   * Caching on: fresh for `METNO_FRESHNESS_MS` or until `Expires`, whichever is
-   * later, and kept for `ttl.metnoForecast` so that a 304 has something to
-   * reuse. Caching off: fresh and kept until `Expires` only, and not stored at
-   * all without a usable `Expires`. `ttl.metnoForecast` is also the cap on the
-   * lifetime, so a wrong header cannot freeze a forecast for days.
+   * Fresh for `METNO_FRESHNESS_MS` or until `Expires`, whichever is later.
+   * Caching on keeps it for `ttl.metnoForecast`, so that a 304 has something to
+   * reuse; caching off drops it when it is no longer fresh. `ttl.metnoForecast`
+   * is also the cap on the lifetime, so a wrong header cannot freeze a forecast
+   * for days.
    */
   private store(
     cacheKey: string,
@@ -307,12 +307,10 @@ export class MetnoService {
     const now = this.now();
     const retentionMs = CacheConfig.ttl.metnoForecast;
     const lifetimeMs = Math.min(expiresLifetimeMs(headers?.expires, headers?.date, now), retentionMs);
-    const freshMs = CacheConfig.enabled ? Math.max(METNO_FRESHNESS_MS, lifetimeMs) : lifetimeMs;
+    const freshMs = Math.max(METNO_FRESHNESS_MS, lifetimeMs);
     const entry: CachedForecast = { ...answer, freshUntil: now + freshMs };
-    if (freshMs > 0) {
-      const ttlMs = CacheConfig.enabled ? retentionMs : freshMs;
-      this.cache.set(cacheKey, entry, ttlMs);
-    }
+    const ttlMs = CacheConfig.enabled ? retentionMs : freshMs;
+    this.cache.set(cacheKey, entry, ttlMs);
     return entry;
   }
 

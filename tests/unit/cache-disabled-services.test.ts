@@ -234,20 +234,21 @@ function metnoOk() {
 }
 
 describe('MetnoService', () => {
-  it('CACHE_ENABLED=false: two calls make two requests, with no If-Modified-Since', async () => {
+  it('CACHE_ENABLED=false: two calls 3 hours apart make two requests, with no If-Modified-Since', async () => {
     await withCacheEnabled('false');
     const { MetnoService } = await import('../../src/services/metno.js');
+    let now = METNO_NOW;
     mockGet.mockImplementation(metnoOk);
-    const service = new MetnoService({ now: () => METNO_NOW });
+    const service = new MetnoService({ now: () => now });
 
     await service.getForecast(59.9139, 10.7522, 'Europe/Oslo');
+    now += 3 * 3_600_000;
     await service.getForecast(59.9139, 10.7522, 'Europe/Oslo');
 
     expect(mockGet).toHaveBeenCalledTimes(2);
     for (const [, config] of calls()) {
       expect(config?.headers?.['If-Modified-Since']).toBeUndefined();
     }
-    expect(cacheSize(service)).toBe(0);
   });
 
   it('control, CACHE_ENABLED=true: the second call is served from cache', async () => {
@@ -265,10 +266,11 @@ describe('MetnoService', () => {
 });
 
 /**
- * The one deliberate exception (Dan, 2026-12-18): MET Norway's terms forbid a repeat request before
- * the `Expires` time, so an answer is held until then, and no longer, with caching off too.
+ * The one deliberate exception (Dan, 2026-12-18): MET Norway asks for 3 hours between identical
+ * requests and forbids one before the `Expires` time, so an answer is held for the longer of the two,
+ * and no longer, with caching off too.
  */
-describe('MetnoService holds an answer until Expires with CACHE_ENABLED=false', () => {
+describe('MetnoService holds an answer for 3 hours or until Expires with CACHE_ENABLED=false', () => {
   const MIN = 60_000;
   const DAY = 1_440 * MIN;
   const http = (ms: number): string => new Date(ms).toUTCString();
@@ -288,11 +290,12 @@ describe('MetnoService holds an answer until Expires with CACHE_ENABLED=false', 
     return { service, at, ask: (lat = 59.9139) => service.getForecast(lat, 10.7522, 'Europe/Oslo') };
   }
   const in30Min = { ...MODIFIED, date: http(METNO_NOW), expires: http(METNO_NOW + 30 * MIN) };
+  const in5Hours = { ...in30Min, expires: http(METNO_NOW + 300 * MIN) };
 
   it.each([0, -DAY, DAY])('one request before Expires and a plain one after it, with the local clock off by %i ms', async off => {
-    const { at, ask } = await start(in30Min, METNO_NOW + off);
+    const { at, ask } = await start(in5Hours, METNO_NOW + off);
     const first = await ask();
-    at.now += 30 * MIN - 1;
+    at.now += 300 * MIN - 1;
     expect(await ask()).toBe(first);
     expect(mockGet).toHaveBeenCalledTimes(1);
 
@@ -303,9 +306,9 @@ describe('MetnoService holds an answer until Expires with CACHE_ENABLED=false', 
   });
 
   it('no Date header: measured from the local clock', async () => {
-    const { at, ask } = await start({ ...MODIFIED, expires: http(METNO_NOW + 30 * MIN) }, METNO_NOW + 10 * MIN);
+    const { at, ask } = await start({ ...MODIFIED, expires: http(METNO_NOW + 300 * MIN) }, METNO_NOW + 10 * MIN);
     await ask();
-    at.now += 20 * MIN - 1;
+    at.now += 290 * MIN - 1;
     await ask();
     expect(mockGet).toHaveBeenCalledTimes(1);
     at.now += 1;
@@ -318,14 +321,18 @@ describe('MetnoService holds an answer until Expires with CACHE_ENABLED=false', 
     ['unreadable', { expires: '0' }],
     ['a day that does not exist', { expires: 'Wed, 31 Feb 2027 13:00:00 GMT' }],
     ['equal to Date', { expires: http(METNO_NOW) }],
-    ['past', { expires: http(METNO_NOW - MIN) }]
-  ])('Expires %s: every call asks, and nothing is held', async (_label, expires) => {
-    const { service, ask } = await start({ ...MODIFIED, date: http(METNO_NOW), ...expires });
+    ['past', { expires: http(METNO_NOW - MIN) }],
+    ['30 minutes ahead', { expires: http(METNO_NOW + 30 * MIN) }]
+  ])('Expires %s: one request in 3 hours', async (_label, expires) => {
+    const { at, ask } = await start({ ...MODIFIED, date: http(METNO_NOW), ...expires });
     await ask();
-    expect(cacheSize(service)).toBe(0);
+    at.now += 180 * MIN - 1;
+    await ask();
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    at.now += 1;
     await ask();
     expect(mockGet).toHaveBeenCalledTimes(2);
-    expect(cacheSize(service)).toBe(0);
+    expect(calls()[1]![1]?.headers?.['If-Modified-Since']).toBeUndefined();
   });
 
   it('Expires 10 days ahead: 12 hours at most', async () => {
@@ -339,13 +346,16 @@ describe('MetnoService holds an answer until Expires with CACHE_ENABLED=false', 
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
-  it('the answer leaves memory at Expires', async () => {
-    const { service, ask } = await start(in30Min);
+  it.each<[string, Record<string, string>, number]>([
+    ['after 3 hours', in30Min, 180 * MIN],
+    ['at a later Expires', in5Hours, 300 * MIN]
+  ])('the answer leaves memory %s', async (_label, headers, heldMs) => {
+    const { service, ask } = await start(headers);
     vi.useFakeTimers({ toFake: ['Date'], now: METNO_NOW });
     await ask();
-    vi.setSystemTime(METNO_NOW + 30 * MIN - 1);
+    vi.setSystemTime(METNO_NOW + heldMs - 1);
     expect(cacheSize(service)).toBe(1);
-    vi.setSystemTime(METNO_NOW + 30 * MIN + 1);
+    vi.setSystemTime(METNO_NOW + heldMs + 1);
     expect(cacheSize(service)).toBe(0);
   });
 
@@ -358,9 +368,9 @@ describe('MetnoService holds an answer until Expires with CACHE_ENABLED=false', 
   it('each point keeps its own time', async () => {
     const { at, ask } = await start(in30Min);
     await ask();
-    at.now += 20 * MIN;
-    await ask(60.3913); // its Date is 20 minutes old by the local clock, which does not matter
-    at.now += 15 * MIN;
+    at.now += 120 * MIN;
+    await ask(60.3913); // its Date is 2 hours old by the local clock, which does not matter
+    at.now += 90 * MIN;
     await ask(60.3913);
     expect(mockGet).toHaveBeenCalledTimes(2);
     await ask();
