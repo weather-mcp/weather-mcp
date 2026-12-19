@@ -453,7 +453,10 @@ describe('GeoMetService', () => {
       ['features that is not an array', { features: 'x' }],
       ['a bare array', []],
       ['a null feature', { features: [null] }],
-      ['a feature without properties', { features: [{ type: 'Feature' }] }]
+      ['a feature without properties', { features: [{ type: 'Feature' }] }],
+      ['an error key beside no features', { features: [], error: 'down' }],
+      ['an error key beside a valid feature', { features: [{ type: 'Feature', id: 'a', properties: {} }], error: 'down' }],
+      ['a null error key beside no features', { features: [], error: null }]
     ])('refuses %s, does not retry it and does not cache it', async (_label, body) => {
       mockGet.mockImplementation(() => respond(body));
       const service = new GeoMetService();

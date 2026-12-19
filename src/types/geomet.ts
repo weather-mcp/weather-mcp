@@ -77,7 +77,10 @@ export interface GeoMetFeatureCollection {
    * happy-path empty result (HTTP 200, not an error) — see D4/plan.
    */
   numberMatched?: number;
-  /** Feature count of this page. Typed for completeness; the service does not read it. */
+  /**
+   * Feature count of this page. A whole number above the rows the page holds means rows are missing,
+   * and the alert read is then incomplete until they arrive. Any other value is ignored.
+   */
   numberReturned?: number;
   /**
    * OGC API link list. Typed `unknown` because it is read defensively: only a
@@ -89,10 +92,11 @@ export interface GeoMetFeatureCollection {
 
 /**
  * Set on a `getAlerts` answer whose read stopped short of the whole collection
- * (a `next` link or a larger `numberMatched` was still outstanding). `read` is
+ * (a `next` link or a larger known total was still outstanding). `read` is
  * the distinct feature count (by GeoJSON `id` and `feature_id`) across every page read, before
- * the ended / expiry filter. `matched` is the largest valid `numberMatched` seen on any page, and
- * is present only when it is greater than `read`.
+ * the ended / expiry filter. `matched` is the largest known total: a valid
+ * `numberMatched` seen on any page, or the distinct features read so far plus the rows a page counted
+ * in `numberReturned` and did not hold. It is present only when it is greater than `read`.
  */
 export interface GeoMetIncompleteRead {
   matched?: number;
