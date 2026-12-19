@@ -15,6 +15,7 @@ export interface FirePerimeterAttributes {
   poly_GISAcres?: number | null; // GIS-calculated acres
   attr_FinalAcres?: number | null; // Final incident acreage
   attr_CalculatedAcres?: number | null; // Calculated size metric
+  attr_IncidentSize?: number | null; // Reported incident acreage; can disagree with the mapped size
 
   // Containment & status
   attr_PercentContained?: number; // Containment percentage (0-100)
@@ -100,6 +101,12 @@ export interface WildfireInfo {
   distanceBasis: 'perimeter' | 'origin' | 'unlocated';
   /** Acres, or `null` when NIFC published no size greater than zero ("not reported"). */
   acres: number | null;
+  /**
+   * The largest usable size NIFC published for this fire, mapped or reported, or `null` when there
+   * is none. The long-unreported rule tests it, so a small figure cannot hide a large fire. It is
+   * never printed: the size shown is `acres`.
+   */
+  largestAcres: number | null;
   /**
    * Containment percentage 0-100, or `null` when NIFC published no usable
    * containment for this incident. `null` means "not reported", not
