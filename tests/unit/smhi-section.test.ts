@@ -726,3 +726,99 @@ describe('buildSmhiSection: the wait', () => {
     expect(infoSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('buildSmhiSection: the wait follows the clock, not the timer', () => {
+  // Fake `Date` only and spy `performance.now`: a synchronous parse moves the clock and no timer
+  // callback can run, which is the case under test. The real 12 s timer is armed, never fires and
+  // is cleared. The clock starts at 5,000 so a limit read as an absolute instant fails.
+  const steps = [...LIST_CALLS, 'lookup', ...RECENT];
+  let clock: number;
+
+  beforeEach(() => {
+    clock = 5_000;
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+  });
+
+  interface Plan {
+    /** Milliseconds a step moves the clock by just before it answers. */
+    moves?: Record<string, number>;
+    /** The step that rejects, with an error that nobody logged, after its move. */
+    failAt?: string;
+    /** The step that sets the system clock one hour ahead. */
+    dateJumpAt?: string;
+  }
+
+  function run(plan: Plan): { fake: Fake; result: Promise<string> } {
+    const answers = stockholmRecent();
+    const values: Record<string, SmhiFile | SmhiStation[]> = {
+      'list high': LISTS.high,
+      'list precip': LISTS.precip,
+      ...(answers as Record<string, SmhiFile>)
+    };
+    const step = (name: string): void => {
+      clock += plan.moves?.[name] ?? 0;
+      if (plan.dateJumpAt === name) vi.setSystemTime(NOW + 3_600_000);
+      if (plan.failAt === name) throw new Error('late failure');
+    };
+    const planned: Record<string, Answer> = {};
+    for (const name of steps.filter((s) => s !== 'lookup')) {
+      const value = values[name];
+      planned[name] = async () => {
+        step(name);
+        return value as SmhiFile & SmhiStation[];
+      };
+    }
+    const fake = fakeSmhi(planned);
+    const nominatim = nominatimFrom(async () => {
+      fake.calls.push('lookup');
+      step('lookup');
+      return 'se';
+    });
+    return { fake, result: stockholmRaw(fake, nominatim) };
+  }
+
+  it.each(steps)('the limit passes inside "%s": "" and one info, nothing after it', async (name) => {
+    const { fake, result } = run({ moves: { [name]: 12_000 } });
+    expect(await result).toBe('');
+    expect(fake.calls.filter((c) => c !== 'lookup')).toEqual(
+      steps.slice(0, steps.indexOf(name) + 1).filter((c) => c !== 'lookup')
+    );
+    expect(infoSpy.mock.calls).toEqual([EXPIRY_INFO]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('two steps add up: the high and the low take 6,000 ms each, and precipitation is not asked for', async () => {
+    const { fake, result } = run({ moves: { 'high 98230 latest-months': 6_000, 'low 98230 latest-months': 6_000 } });
+    expect(await result).toBe('');
+    expect(fake.calls).toEqual([...LIST_CALLS, 'lookup', RECENT[0], RECENT[1]]);
+    expect(infoSpy.mock.calls).toEqual([EXPIRY_INFO]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('one millisecond before the limit: the same text as a run that takes no time, and no info line', async () => {
+    const still = await run({}).result;
+    expect(still).toContain(HEADING);
+    infoSpy.mockClear();
+    const { result } = run({ moves: { 'precip 98230 latest-months': 11_999 } });
+    expect(await result).toBe(still);
+    expect(infoSpy).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(steps.filter((s) => s !== 'lookup'))(
+    'a step that fails at "%s" past the limit: one info and no warning',
+    async (name) => {
+      const { result } = run({ moves: { [name]: 12_000 }, failAt: name });
+      expect(await result).toBe('');
+      expect(infoSpy.mock.calls).toEqual([EXPIRY_INFO]);
+      expect(warnSpy).not.toHaveBeenCalled();
+    }
+  );
+
+  it('the system clock does not matter: Date one hour ahead leaves the section shown', async () => {
+    const { result } = run({ dateJumpAt: 'high 98230 latest-months' });
+    expect(await result).toContain(HEADING);
+    expect(infoSpy).not.toHaveBeenCalled();
+  });
+});
