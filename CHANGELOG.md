@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The air quality report starts with the US index in the US and with the European index elsewhere. Some parts of the US, such as Utqiagvik in Alaska and American Samoa, were missing from its map of the US. They are now in it.
+
 ### Fixed
 
 - **`get_air_quality` shows the US AQI first in every part of the US.** It showed the European index first in northern Alaska (Utqiagvik), the western Aleutians, Minnesota's Northwest Angle, the western Hawaiian islands with Midway, the edges of Puerto Rico, the Northern Mariana Islands and American Samoa. The eastern tip of Russia, across the Bering Strait, had the opposite fault and now shows the European index. The forecast uses the same index. The current value of the other index is still in the answer.
