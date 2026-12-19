@@ -498,14 +498,21 @@ describe('get_alerts and the summary over a reply that holds fewer rows than it 
 
   it('the missing rows arrive on page 1: all three alerts, no note, no ✅', async () => {
     servePages({
-      0: { features: [feature('w1')], numberReturned: 3 },
-      1: { features: [feature('w2'), feature('w3')], numberReturned: 2 }
+      0: { features: [feature('w1', { alert_name_en: 'wind warning' })], numberReturned: 3, numberMatched: 3 },
+      1: {
+        features: [feature('w2', { alert_name_en: 'fog advisory' }), feature('w3', { alert_name_en: 'snowfall warning' })],
+        numberReturned: 2,
+        numberMatched: 3
+      }
     });
 
     const text = await render(new GeoMetService(), 'standard');
 
     expect(mockGet).toHaveBeenCalledTimes(2);
     expect(text).toContain('⚠️ **3 active alerts found**\n\n');
+    for (const name of ['wind warning', 'fog advisory', 'snowfall warning']) {
+      expect(text.split(`**${name}** (warning)`)).toHaveLength(2);
+    }
     expect(text).not.toContain('*Note: GeoMet');
     expect(text).not.toContain(INFO_LINE);
     expect(text).not.toContain(ALL_CLEAR_LINE);
@@ -551,6 +558,23 @@ describe('get_alerts and the summary over a reply that holds fewer rows than it 
     expect(mockGet).toHaveBeenCalledTimes(1);
     expect(section).toContain(INFO_LINE + NONE_LINE);
     expect(section).not.toContain(ALL_CLEAR_LINE);
+  });
+
+  it('a lost row that later rows cover up, the rest ended: the ℹ️ pair and no ✅, first fetch and hit', async () => {
+    const ended = (id: string): GeoMetAlertFeature => feature(id, { status_en: 'ended' });
+    servePages({
+      0: { features: [ended('a'), ended('c')], numberReturned: 3 },
+      2: { features: [ended('c'), ended('d')], numberReturned: 2 }
+    });
+    const service = new GeoMetService();
+    for (const text of [await render(service), await render(service)]) {
+      expect(text).toBe(
+        HEAD + INFO_LINE +
+        '*GeoMet has more alerts for this area than the 3 that could be read, so an alert in force may be among the rest — this is not an all-clear.*\n\n' +
+        FOOTER
+      );
+    }
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
   it('an error key beside no rows: the call rejects with the shape text and never renders a ✅', async () => {

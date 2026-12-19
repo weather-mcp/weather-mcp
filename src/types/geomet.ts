@@ -79,7 +79,8 @@ export interface GeoMetFeatureCollection {
   numberMatched?: number;
   /**
    * Feature count of this page. A whole number above the rows the page holds means rows are missing,
-   * and the alert read is then incomplete until they arrive. Any other value is ignored.
+   * and the alert read is then complete only when `numberMatched` equals the distinct features read.
+   * Any other value is ignored.
    */
   numberReturned?: number;
   /**

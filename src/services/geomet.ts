@@ -19,9 +19,8 @@
  * is the largest, over every page, of a valid `numberMatched` and, for a page
  * whose `numberReturned` is above the rows it holds, the distinct features read
  * up to and including that page plus its missing rows. A `numberReturned` at or
- * below the rows is ignored. When such a short page also had a `next` link, the
- * read is complete only if the largest `numberMatched` equals the distinct
- * features read. While incomplete, the next page is requested with
+ * below the rows is ignored. After such a short page the read is complete only
+ * if the largest `numberMatched` equals the distinct features read. While incomplete, the next page is requested with
  * the same `bbox` and `offset` = raw rows read so far, repeats included —
  * computed here, never taken from the upstream `next` href — up to
  * `GEOMET_MAX_PAGES` pages, stopping early on a page that adds no features. A
@@ -393,9 +392,9 @@ export class GeoMetService {
     let rawRows = 0;
     let largestMatched: number | undefined;
     let lastMatched: number | undefined;
-    // The largest `numberMatched` alone, and whether a short page said that more pages follow.
+    // The largest `numberMatched` alone, and whether any page held fewer rows than it counted.
     let largestCount: number | undefined;
-    let gapBeforeMore = false;
+    let anyShortPage = false;
     let pages = 0;
     let complete = false;
     for (;;) {
@@ -415,15 +414,15 @@ export class GeoMetService {
         features.push(feature);
       }
       lastMatched = page.numberMatched;
-      if (page.numberMatched !== undefined && (largestMatched === undefined || page.numberMatched > largestMatched)) {
-        largestMatched = page.numberMatched;
-        largestCount = page.numberMatched;
+      if (page.numberMatched !== undefined) {
+        largestCount = Math.max(largestCount ?? page.numberMatched, page.numberMatched);
+        largestMatched = Math.max(largestMatched ?? page.numberMatched, page.numberMatched);
       }
       if (page.missing > 0) {
         // A short page: its missing rows come on top of the distinct features read, this page's
         // included, so this stays after the dedupe above. It only ever raises the total.
         largestMatched = Math.max(largestMatched ?? 0, features.length + page.missing);
-        gapBeforeMore ||= page.next;
+        anyShortPage = true;
       }
       complete = !page.next && (largestMatched === undefined || largestMatched <= features.length);
       // Stop on complete, at the page cap, or on a page that added nothing (no progress: the next
@@ -434,9 +433,9 @@ export class GeoMetService {
     }
 
     const read = features.length;
-    if (gapBeforeMore && largestCount !== read) {
-      // More rows were to follow the short page, so rows read later can fill its total while the missing
-      // ones never arrive. Only a `numberMatched` equal to the distinct features read proves the read whole.
+    if (anyShortPage && largestCount !== read) {
+      // Rows read after a short page can be other rows than its missing ones, so reaching its total proves
+      // nothing. Only a `numberMatched` equal to the distinct features read proves the read whole.
       complete = false;
     }
     const incomplete: GeoMetIncompleteRead | undefined = complete

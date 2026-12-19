@@ -726,8 +726,8 @@ describe('GeoMetService paging: short pages and error bodies', () => {
 
   it('the missing rows arrive on page 2: all three, complete', async () => {
     servePages({
-      0: { features: [a], numberReturned: 3 },
-      1: { features: [b, c], numberReturned: 2 }
+      0: { features: [a], numberReturned: 3, numberMatched: 3 },
+      1: { features: [b, c], numberReturned: 2, numberMatched: 3 }
     });
     const result = await new GeoMetService().getAlerts(LAT, LON);
 
@@ -751,6 +751,37 @@ describe('GeoMetService paging: short pages and error bodies', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
     expect(ids(result)).toEqual(['a', 'c', 'd', 'e']);
     expect(result.incomplete).toStrictEqual({ read: 4 });
+  });
+
+  // After a short page only a count equal to the rows read proves the read whole. First call and cache hit.
+  const d = feature('d');
+  it.each<[string, Record<number, Record<string, unknown>>, string[], boolean]>([
+    ['a short page with no next link, then a repeated row',
+      { 0: { features: [a, c], numberReturned: 3 }, 2: { features: [c, d], numberReturned: 2 } }, ['a', 'c', 'd'], false],
+    ['the next link only on the page after it',
+      { 0: { features: [a, c], numberReturned: 3 }, 2: { features: [c], numberReturned: 1, links: NEXT }, 3: { features: [d] } },
+      ['a', 'c', 'd'], false],
+    ['rows that reach the total with no numberMatched anywhere',
+      { 0: { features: [a], numberReturned: 3 }, 1: { features: [b, c], numberReturned: 2 } }, ['a', 'b', 'c'], false],
+    ['a later short page does not clear an earlier one',
+      { 0: { features: [a], numberReturned: 2, links: NEXT }, 1: { features: [b], numberReturned: 2 }, 2: { features: [c] } },
+      ['a', 'b', 'c'], false],
+    ['a first count on page 2 that ties the inferred total',
+      { 0: { features: [a], numberReturned: 2, links: NEXT }, 1: { features: [b], numberMatched: 2 } }, ['a', 'b'], true],
+    ['a smaller count first, then one that ties the total',
+      { 0: { features: [a], numberReturned: 2, numberMatched: 1, links: NEXT }, 1: { features: [b], numberMatched: 2 } }, ['a', 'b'], true],
+    ['a count on page 1 only',
+      { 0: { features: [a], numberReturned: 2, numberMatched: 2, links: NEXT }, 1: { features: [b] } }, ['a', 'b'], true],
+    ['a smaller count last',
+      { 0: { features: [a], numberReturned: 2, numberMatched: 2, links: NEXT }, 1: { features: [b], numberMatched: 1 } }, ['a', 'b'], true]
+  ])('after a short page: %s', async (_label, pages, expectedIds, whole) => {
+    servePages(pages);
+    const service = new GeoMetService();
+    for (const list of [await service.getAlerts(LAT, LON), await service.getAlerts(LAT, LON)]) {
+      expect(ids(list)).toEqual(expectedIds);
+      expect(list.incomplete).toStrictEqual(whole ? undefined : { read: expectedIds.length });
+    }
+    expect(mockGet).toHaveBeenCalledTimes(Object.keys(pages).length);
   });
 
   it('a short page with more to follow is complete when numberMatched equals the rows read', async () => {
