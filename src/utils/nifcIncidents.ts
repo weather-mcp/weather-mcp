@@ -11,11 +11,17 @@
  * set is safe for exclusion (G8). It also makes no nearest claim here: the caller must read
  * the truncation flag of both layers before it says "no fire" or "the nearest".
  *
- * It also holds the rule for a long-unreported fire (old, small, no containment figure), which
- * sets no danger level; the caller must still name that fire.
+ * It also joins the pages of a search that needs two boxes at the 180 degree line, and holds the
+ * rule for a long-unreported fire (old, small, no containment figure), which sets no danger level;
+ * the caller must still name that fire.
  */
 
-import type { FirePerimeterFeature, IncidentLocationFeature } from '../types/wildfire.js';
+import type {
+  FirePerimeterFeature,
+  IncidentLocationFeature,
+  NIFCIncidentResponse,
+  NIFCQueryResponse
+} from '../types/wildfire.js';
 import { calculateDistance } from './distance.js';
 import { displayValue } from './displayBanding.js';
 import { singleLineText } from './upstreamText.js';
@@ -293,4 +299,67 @@ export function selectReportedFires(input: SelectReportedFiresInput): ReportedFi
   named.sort(byDistance);
   small.sort(byDistance);
   return { named, small };
+}
+
+/**
+ * Put the rows of several pages together, in page order. A row is dropped only when a row of an
+ * earlier page has the same key; a `null` key is never a repeat. Repeats inside one page stay.
+ */
+function joinRows<T>(pages: ReadonlyArray<{ features: T[] }>, keyOf: (row: T) => string | null): T[] {
+  const earlier = new Set<string>();
+  const joined: T[] = [];
+  for (const page of pages) {
+    const keys = page.features.map(keyOf);
+    page.features.forEach((row, i) => {
+      const key = keys[i];
+      if (key === null || !earlier.has(key)) joined.push(row);
+    });
+    for (const key of keys) {
+      if (key !== null) earlier.add(key);
+    }
+  }
+  return joined;
+}
+
+/**
+ * An outline's identity across pages: its whole content, rings included. Each page is cached by
+ * itself, so two pages can hold different versions of one fire. Both versions stay: an older copy
+ * outside the radius must not hide a newer one that has grown into it. That shows too much and
+ * never too little. `null` when the row has no finite `OBJECTID` or no readable attributes.
+ */
+function outlineKey(outline: FirePerimeterFeature): string | null {
+  const attrs: Record<string, unknown> = isPlainObject(outline?.attributes) ? outline.attributes : {};
+  if (typeof attrs.OBJECTID !== 'number' || !Number.isFinite(attrs.OBJECTID)) return null;
+  return JSON.stringify(outline);
+}
+
+/**
+ * An incident's identity across pages: its IRWIN id and its whole content. Two rows of one id that
+ * differ both stay, which shows too much and never too little. `null` when the row has no usable id.
+ */
+function incidentKey(incident: IncidentLocationFeature): string | null {
+  const attrs: Record<string, unknown> = isPlainObject(incident?.attributes) ? incident.attributes : {};
+  const id = normalizeIrwinId(attrs.IrwinID);
+  return id === null ? null : JSON.stringify([id, incident]);
+}
+
+/**
+ * One outline answer from the pages of one search. The answer is cut when any page was. One page
+ * is returned as it is.
+ */
+export function joinOutlinePages(pages: readonly NIFCQueryResponse[]): NIFCQueryResponse {
+  if (pages.length === 1) return pages[0];
+  return {
+    features: joinRows(pages, outlineKey),
+    exceededTransferLimit: pages.some(page => Boolean(page.exceededTransferLimit))
+  };
+}
+
+/** One incident answer from the pages of one search, by the same rules as `joinOutlinePages`. */
+export function joinIncidentPages(pages: readonly NIFCIncidentResponse[]): NIFCIncidentResponse {
+  if (pages.length === 1) return pages[0];
+  return {
+    features: joinRows(pages, incidentKey),
+    exceededTransferLimit: pages.some(page => Boolean(page.exceededTransferLimit))
+  };
 }

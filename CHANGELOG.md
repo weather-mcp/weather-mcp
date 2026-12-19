@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.4] - 2026-12-19
+
+The US wildfire search could miss a fire at the edge of a large search in Alaska, and it did not work at all where the search crossed the 180° line in the western Aleutian Islands. Both now work.
+
+### Fixed
+
+- **`get_wildfire_info` no longer misses a US fire in a thin strip at the edge of the search area.** At high latitude with a large radius, the box that the server sent to NIFC left out a strip of the search circle, up to about 4 km wide at a 500 km radius in northern Alaska. A fire in that strip was not listed, and when nothing else was found the answer could be ✅. The server now asks for a box that holds the whole circle. At the default radius there is no strip.
+- **`get_wildfire_info` now answers in the western Aleutians.** A search that crossed the 180° line always ended in an error, for example Amchitka at the default radius or Adak at 500 km. The server now searches on both sides of the line and joins the answers, and the distances to fires on the far side are correct. If one side cannot be read, the answer says so and is never an all-clear.
+- **Equal `get_wildfire_info` requests at the same time now share one request.** Before, the older answer could stay in use for 30 minutes.
+
 ## [1.91.3] - 2026-12-19
 
 A weather service sometimes sends a warning with a wrong expiry time, so that it has already expired when it arrives. In Thailand and the Solomon Islands the server could then say that there were no alerts. It now says that a warning could not be shown. Warnings for the Turks and Caicos Islands now show their full text by default.
@@ -4410,7 +4420,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.4...HEAD
+[1.91.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.3...v1.91.4
 [1.91.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...v1.91.3
 [1.91.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...v1.91.2
 [1.91.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...v1.91.1

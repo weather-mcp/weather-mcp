@@ -26,6 +26,11 @@
  * error block; a failed incident read is always stated, and is not an error result, because the
  * outlines still answer. A ✅ needs both reads successful and complete, with no outline and no
  * report in range, at a point where NIFC coverage is not in doubt.
+ *
+ * Both layers are asked for the same boxes, which hold the whole search circle. A circle that
+ * crosses 180 degrees needs two boxes per layer, and the two pages are joined. Half an answer is
+ * never read as a whole one: a layer with one failed half is a failed layer, and one cut page makes
+ * the joined answer cut.
  */
 
 import { NIFCService } from '../services/nifc.js';
@@ -47,6 +52,8 @@ import {
   parseAcres,
   parseDiscoveryDate,
   selectReportedFires,
+  joinOutlinePages,
+  joinIncidentPages,
   incidentFactsById,
   outlineIrwinIds,
   keepsLevel,
@@ -234,40 +241,19 @@ const NOT_ALL_CLEAR_LINE = `This is not an all-clear.\n`;
 const NO_LEVEL_LINE = `ℹ️ **No danger level was set.** This is not an all-clear.\n`;
 
 /**
- * Read the incident list, settling to a value. Its failure is handled the moment it happens,
- * so it can never be an unhandled rejection while the outlines are still awaited (G202).
+ * Read the incident list for every box, settling to a value. One failed box fails the whole read.
+ * The failure is handled the moment it happens, so it can never be an unhandled rejection while
+ * the outlines are still awaited (G202).
  */
-async function readIncidentLocations(nifcService: NIFCService, box: BoundingBox): Promise<IncidentRead> {
+async function readIncidentLocations(nifcService: NIFCService, boxes: readonly BoundingBox[]): Promise<IncidentRead> {
   try {
-    return {
-      ok: true,
-      response: await nifcService.queryIncidentLocations(box.minLon, box.minLat, box.maxLon, box.maxLat)
-    };
+    const pages = await Promise.all(
+      boxes.map(box => nifcService.queryIncidentLocations(box.minLon, box.minLat, box.maxLon, box.maxLat))
+    );
+    return { ok: true, response: joinIncidentPages(pages) };
   } catch {
     return { ok: false };
   }
-}
-
-/**
- * The incident request's box: the outline box, widened to hold the whole search circle. At high
- * latitude the outline box is narrower than the circle, and an incident is a point, so one near
- * the edge would never be returned. Where the circle crosses 180° the outline box is kept.
- */
-function incidentSearchBox(
-  latitude: number,
-  longitude: number,
-  radius: number,
-  outlineBox: BoundingBox
-): BoundingBox {
-  const capBoxes = sphericalCapBoxes(latitude, longitude, radius / KM_PER_ARC_DEGREE);
-  if (capBoxes.length !== 1) return outlineBox;
-  const [cap] = capBoxes;
-  return {
-    minLat: Math.min(outlineBox.minLat, cap.minLat),
-    minLon: Math.min(outlineBox.minLon, cap.minLon),
-    maxLat: Math.max(outlineBox.maxLat, cap.maxLat),
-    maxLon: Math.max(outlineBox.maxLon, cap.maxLon)
-  };
 }
 
 /** The lines that say what this answer may lack, each as its own paragraph. */
@@ -854,25 +840,16 @@ async function formatNIFCWildfire(
 
   let failed = false;
   try {
-    // Calculate bounding box from center point and radius
-    // Approximate: 1 degree latitude ≈ 111 km
-    const latOffset = radius / 111;
-    const lonOffset = radius / (111 * Math.cos(latitude * Math.PI / 180));
+    // One box that holds the whole search circle, or two that meet at 180 degrees (G283).
+    const boxes = sphericalCapBoxes(latitude, longitude, radius / KM_PER_ARC_DEGREE);
 
-    const west = longitude - lonOffset;
-    const south = latitude - latOffset;
-    const east = longitude + lonOffset;
-    const north = latitude + latOffset;
-
-    const incidentBox = incidentSearchBox(latitude, longitude, radius, {
-      minLat: south, minLon: west, maxLat: north, maxLon: east
-    });
-
-    // Both requests start before any await. The outlines are awaited first, so their
+    // Every request starts before any await. The outlines are awaited first, so their
     // failure reaches the catch without waiting for the incident list.
-    const outlineRead = nifcService.queryFirePerimeters(west, south, east, north);
-    const incidentRead = readIncidentLocations(nifcService, incidentBox);
-    const response = await outlineRead;
+    const outlineRead = Promise.all(
+      boxes.map(box => nifcService.queryFirePerimeters(box.minLon, box.minLat, box.maxLon, box.maxLat))
+    );
+    const incidentRead = readIncidentLocations(nifcService, boxes);
+    const response = joinOutlinePages(await outlineRead);
     const features = response.features || [];
 
     // Measure and filter first, then branch on the filtered list (D3): a
@@ -1211,7 +1188,9 @@ async function collectFirmsDetections(
   const nowMs = Date.now();
 
   if (firmsService.isKeyAvailable()) {
-    // Same bbox math as the NIFC path. Latitude is clamped to valid
+    // An estimate from the centre latitude, not the NIFC path's
+    // `sphericalCapBoxes`: at high latitude with a large radius it can leave
+    // out a thin strip of the circle (G283). Latitude is clamped to valid
     // coordinate range (the pole genuinely ends at ±90). Longitude is
     // *sliced*, not clamped (F6): clamping truncated the query near the
     // antimeridian instead of wrapping it, silently dropping detections

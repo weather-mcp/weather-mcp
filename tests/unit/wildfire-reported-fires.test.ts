@@ -709,38 +709,64 @@ describe('the incident box holds the whole search circle (codex-R3)', () => {
   const POINT = { latitude: 65, longitude: -150 };
   const EDGE = { lat: 65.38, lon: -160.68 };
 
-  it('finds a report near the edge at 65 N, and leaves the outline box alone', async () => {
+  // An outline that lies only in the strip between the old estimate's box (-160.6586) and the circle.
+  const STRIP = [[-160.684, 65.3], [-160.684, 65.36], [-160.664, 65.36], [-160.664, 65.3], [-160.684, 65.3]];
+
+  it('gives both layers a box that holds the whole circle at 65 N, and finds a report and an outline near its edge', async () => {
     expect(calculateDistance(POINT.latitude, POINT.longitude, EDGE.lat, EDGE.lon)).toBeCloseTo(499.5, 1);
     const outlineBoxes: number[][] = [];
+    const incidentBoxes: number[][] = [];
     const result = await callWith(
-      async (...box) => { outlineBoxes.push(box); return { features: [] }; },
-      async (west, south, east, north) => ({
-        features: EDGE.lon >= west && EDGE.lon <= east && EDGE.lat >= south && EDGE.lat <= north
-          ? [{
-            attributes: { IncidentName: 'Edge', IncidentTypeCategory: 'WF', IncidentSize: 500 },
-            geometry: { x: EDGE.lon, y: EDGE.lat }
-          }]
-          : []
-      }),
+      async (...box) => {
+        outlineBoxes.push(box);
+        const [west, south, east, north] = box;
+        return {
+          features: STRIP.some(([lon, lat]) => lon >= west && lon <= east && lat >= south && lat <= north)
+            ? [{
+              attributes: { poly_IncidentName: 'Strip', attr_IncidentTypeCategory: 'WF', poly_GISAcres: 900 },
+              geometry: { rings: [STRIP] }
+            }]
+            : []
+        };
+      },
+      async (...box) => {
+        incidentBoxes.push(box);
+        const [west, south, east, north] = box;
+        return {
+          features: EDGE.lon >= west && EDGE.lon <= east && EDGE.lat >= south && EDGE.lat <= north
+            ? [{
+              attributes: { IncidentName: 'Edge', IncidentTypeCategory: 'WF', IncidentSize: 500 },
+              geometry: { x: EDGE.lon, y: EDGE.lat }
+            }]
+            : []
+        };
+      },
       { ...POINT, radius: 500 }
     );
     expect(bodyOf(result)).toContain('- **Edge** — 500 acres (202 hectares), 499.5 km (310.37 mi)');
+    expect(bodyOf(result)).toContain('🔥 **Found 1 active fire**\n');
+    expect(bodyOf(result)).toContain('Strip');
 
-    const lonOffset = 500 / (111 * Math.cos((65 * Math.PI) / 180));
-    expect(outlineBoxes).toEqual([[-150 - lonOffset, 65 - 500 / 111, -150 + lonOffset, 65 + 500 / 111]]);
-    expect(EDGE.lon).toBeLessThan(outlineBoxes[0][0]);
+    expect(outlineBoxes).toEqual([[-160.6909, 60.5033, -139.3091, 69.4967]]);
+    expect(incidentBoxes).toEqual(outlineBoxes);
+    const [west, south, east, north] = outlineBoxes[0];
+    expect(EDGE.lon > west && EDGE.lon < east && EDGE.lat > south && EDGE.lat < north).toBe(true);
   });
 
-  it('keeps the outline box where the circle crosses 180 degrees', async () => {
-    const boxes: number[][] = [];
-    // The outline box ends just short of 180; only the wider circle crosses it.
+  it('asks each layer for two boxes that meet at 180 degrees where the circle crosses it', async () => {
+    const outlineBoxes: number[][] = [];
+    const incidentBoxes: number[][] = [];
+    // The old estimate ended just short of 180 here; the circle crosses it.
     await callWith(
-      async (...box) => { boxes.push(box); return { features: [] }; },
-      async (...box) => { boxes.push(box); return { features: [] }; },
+      async (...box) => { outlineBoxes.push(box); return { features: [] }; },
+      async (...box) => { incidentBoxes.push(box); return { features: [] }; },
       { latitude: 65, longitude: -169.33, radius: 500 }
     );
-    expect(boxes).toHaveLength(2);
-    expect(boxes[1]).toEqual(boxes[0]);
+    expect(outlineBoxes).toEqual([
+      [179.9791, 60.5033, 180, 69.4967],
+      [-180, 60.5033, -158.6391, 69.4967]
+    ]);
+    expect(incidentBoxes).toEqual(outlineBoxes);
   });
 });
 
