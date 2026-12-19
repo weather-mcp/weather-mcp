@@ -14,11 +14,13 @@ describe('shouldUseUSAQI: US by the box', () => {
     ['Utqiagvik', 71.29, -156.79],
     ['Point Barrow', 71.39, -156.48],
     ['Shemya', 52.72, 174.11],
+    ['Attu', 52.9, 172.9],
     ['Angle Inlet', 49.345, -95.07],
     ['Niihau', 21.9, -160.15],
     ['Midway', 28.21, -177.37],
     ['Punta Agujereada', 18.515, -67.1],
     ['Mona', 18.09, -67.89],
+    ['Monito', 18.15861, -67.95167],
     ['Rota', 14.15, 145.2],
     ['Saipan', 15.19, 145.75],
     ['Pagan', 18.12, 145.76],
@@ -78,6 +80,12 @@ describe('shouldUseUSAQI: edges', () => {
     ['Chukotka corner, west of it', 66, -169.01, false],
     ['antimeridian, east spelling', 52, -180, true],
     ['antimeridian, west spelling', 52, 180, true],
+    ['western Aleutians west, on', 52, 172, true],
+    ['western Aleutians west, out', 52, 171.99, false],
+    ['western Aleutians south, on', 51, 175, true],
+    ['western Aleutians south, out', 50.99, 175, false],
+    ['western Aleutians north, on', 53.5, 175, true],
+    ['western Aleutians north, out', 53.51, 175, false],
     ['Hawaii north, on', 28.5, -165, true],
     ['Hawaii north, out', 28.51, -165, false],
     ['Hawaii west, on', 25, -178.4, true],
@@ -88,8 +96,8 @@ describe('shouldUseUSAQI: edges', () => {
     ['Puerto Rico north, out', 18.56, -66, false],
     ['Puerto Rico east, on', 18.53, -65.5, true],
     ['Puerto Rico east, out', 18.53, -65.49, false],
-    ['Puerto Rico west, on', 18.2, -67.95, true],
-    ['Puerto Rico west, out', 18.2, -67.96, false],
+    ['Puerto Rico west, on', 18.2, -67.96, true],
+    ['Puerto Rico west, out', 18.2, -67.97, false],
     ['Puerto Rico south, on', 17.5, -67, true],
     ['Puerto Rico south, out', 17.49, -67, false],
     ['Marianas north, on', 20.6, 145, true],
@@ -175,7 +183,7 @@ describe('aqiScaleNeedsCountry: the lookup band', () => {
 const US_HEADING = /^## \S+ US Air Quality Index: 42$/m;
 const EU_HEADING = /^## \S+ European Air Quality Index: 30$/m;
 const US_SECONDARY = '*US AQI: 42 (Good)*';
-const EU_SECONDARY = '*European AQI: 30';
+const EU_SECONDARY = '*European AQI: 30 (Fair)*';
 const US_DAY = '— peak US AQI 44 (Good)';
 const EU_DAY = '— peak EU AQI 29 (Fair)';
 

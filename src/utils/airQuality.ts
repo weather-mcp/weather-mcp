@@ -268,8 +268,8 @@ export function shouldUseUSAQI(latitude: number, longitude: number): boolean {
   const isWesternAleutians = isInWesternAleutians(latitude, longitude);
   // Hawaii out to Midway
   const isHawaii = latitude >= 18 && latitude <= 28.5 && longitude >= -178.4 && longitude <= -154;
-  // Puerto Rico with Mona Island and Punta Agujereada
-  const isPuertoRico = latitude >= 17.5 && latitude <= 18.55 && longitude >= -67.95 && longitude <= -65.5;
+  // Puerto Rico with Punta Agujereada, Mona Island and Monito (67.952°W)
+  const isPuertoRico = latitude >= 17.5 && latitude <= 18.55 && longitude >= -67.96 && longitude <= -65.5;
   const isUSVirginIslands = latitude >= 17.5 && latitude <= 18.5 && longitude >= -65.5 && longitude <= -64.5;
   // Guam and the Northern Mariana Islands up to Farallon de Pajaros
   const isGuamAndMarianas = latitude >= 13 && latitude <= 20.6 && longitude >= 144 && longitude <= 146.2;
