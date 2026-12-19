@@ -61,6 +61,11 @@ function offsetDeg(km: number): number {
 // and nothing renders. These contracts are about distance, not time.
 const FIXED_ACQUIRED_AT = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 
+// Ten days before the clock. These contracts are about containment and distance, and a small fire
+// discovered over 30 days ago with no containment figure sets no danger level, so a fixed past
+// date would turn the unknown-containment rows into a test of that rule (G67).
+const RECENT_DISCOVERY = Date.now() - 10 * 24 * 60 * 60 * 1000;
+
 const emptyStore = {} as never;
 const emptyGeocoding = {} as never;
 
@@ -81,7 +86,7 @@ function buildFire(overrides: { name: string; distanceKm: number; containment: u
       poly_IncidentName: overrides.name,
       attr_IncidentTypeCategory: 'WF',
       poly_GISAcres: 100,
-      attr_FireDiscoveryDateTime: Date.parse('2026-07-10T00:00:00Z'),
+      attr_FireDiscoveryDateTime: RECENT_DISCOVERY,
       attr_InitialLatitude: lat,
       attr_InitialLongitude: BASE_LON,
       attr_POOState: 'CA',
