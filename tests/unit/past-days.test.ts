@@ -60,8 +60,7 @@ describe('localMidnightsBetween', () => {
     it.each([undefined, '', 'Not/AZone', null, 5])('gives 0 for %j', (zone) => {
       process.env['TZ'] = 'Asia/Tokyo';
       // a sentinel that the switch took, so the undefined row is not vacuous
-      expect(new Date('2024-03-05T00:00:00').getHours()).toBe(0);
-      expect(new Date('2024-03-05T00:00:00Z').getDate()).toBe(5);
+      expect(new Date('2024-03-05T00:00:00Z').getHours()).toBe(9);
       expect(localMidnightsBetween(iso('2025-01-10T00:00:00Z'), iso('2025-01-13T00:00:00Z'), zone)).toBe(0);
     });
   });
