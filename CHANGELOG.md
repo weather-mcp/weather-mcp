@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`get_air_quality` shows the US AQI first in every part of the US.** It showed the European index first in northern Alaska (Utqiagvik), the western Aleutians, Minnesota's Northwest Angle, the western Hawaiian islands with Midway, the edges of Puerto Rico, the Northern Mariana Islands and American Samoa. The eastern tip of Russia, across the Bering Strait, had the opposite fault and now shows the European index. The forecast uses the same index. The current value of the other index is still in the answer.
+
 ## [1.91.6] - 2026-12-19
 
 A forecast that you asked for late in the evening was kept for a few hours. If you asked again after midnight, it still began with the day that had just ended. Now it begins with today.
