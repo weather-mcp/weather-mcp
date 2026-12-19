@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.2] - 2026-12-18
+
 MET Norway supplies the forecast when Open-Meteo or NOAA cannot. This release makes that fallback wait as long as MET Norway asks between requests, gives the full credit, and says what MET Norway stores.
 
 ### Fixed
@@ -4399,7 +4401,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.2...HEAD
+[1.91.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.1...v1.91.2
 [1.91.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.0...v1.91.1
 [1.91.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.90.0...v1.91.0
 [1.90.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.89.1...v1.90.0
