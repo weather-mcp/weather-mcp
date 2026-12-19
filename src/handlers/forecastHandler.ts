@@ -1414,6 +1414,9 @@ async function formatNOAAForecast(
   };
 }
 
+/** The licence of MET Norway's data. CC BY 4.0 asks for a link to it beside the credit. */
+const METNO_LICENCE_URL = 'https://creativecommons.org/licenses/by/4.0/';
+
 /**
  * Render a MET Norway forecast, for the Open-Meteo outage fallback only.
  *
@@ -1426,7 +1429,8 @@ async function formatNOAAForecast(
  * block, one `## <weekday, month day>` per day — and carries three things it
  * does not:
  *
- * - **The CC BY attribution footer**, which the licence requires.
+ * - **The CC BY attribution footer**, which the licence requires: the credit, a
+ *   link to the licence, and what this server changed.
  * - **A short-horizon disclosure.** `days` validates to 1-16 and Open-Meteo
  *   serves all 16; met.no serves nine or ten, so a `days: 14` request answered
  *   here is short by a third. The number comes from the aggregate, never from a
@@ -1525,7 +1529,9 @@ async function formatMetnoForecast(
   }
 
   output += `---\n`;
-  output += `*Forecast data by MET Norway (CC BY 4.0)*\n`;
+  // Two paragraphs: one newline would join them into one line when rendered (G233).
+  output += `*Forecast data by MET Norway (CC BY 4.0)*\n\n`;
+  output += `*Licence: CC BY 4.0 (${METNO_LICENCE_URL}). This server calculated the daily values from MET Norway's forecast and converted the units where needed.*\n`;
 
   return { content: [{ type: 'text', text: output }] };
 }

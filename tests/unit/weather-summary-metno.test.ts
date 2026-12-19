@@ -165,3 +165,16 @@ describe('handleGetWeatherSummary — met.no fallback threading (G19)', () => {
     expect(text).not.toContain('MET Norway');
   });
 });
+
+/** The whole credit, pinned: CC BY 4.0 asks for the credit, the licence link and the changes. */
+const METNO_CREDIT =
+  '*Forecast data by MET Norway (CC BY 4.0)*\n\n' +
+  '*Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). This server calculated the daily values ' +
+  "from MET Norway's forecast and converted the units where needed.*\n";
+
+describe('the MET Norway credit in the summary', () => {
+  it('is there whole, once', async () => {
+    const text = textOf(await callSummary({ ...NON_US }, buildFakes(), true));
+    expect(text.split(METNO_CREDIT)).toHaveLength(2);
+  });
+});
