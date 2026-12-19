@@ -18,6 +18,7 @@ describe('parseHttpDateMs', () => {
     ['0', '0'],
     ['-1', '-1'],
     ['an empty string', ''],
+    ['a 5-digit year', 'Sat, 01 Jan 10000 00:00:00 GMT'],
     ['an ISO stamp', '2026-12-19T01:52:42Z'],
     ['a number', SENT_MS],
     ['a list', [SENT]],

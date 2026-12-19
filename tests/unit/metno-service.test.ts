@@ -238,7 +238,7 @@ describe('MetnoService', () => {
       await service.getForecast(59.9139, 10.7522, TZ);
       expect(mockGet).toHaveBeenCalledTimes(1);
 
-      // Inside the freshness window (2h): no new request at all.
+      // Inside the freshness window (3h): no new request at all.
       now += FRESHNESS_MS - 1;
       await service.getForecast(59.9139, 10.7522, TZ);
       expect(mockGet).toHaveBeenCalledTimes(1);

@@ -7,7 +7,8 @@
  * warnings and met.no fallback forecasts. Each service is exercised twice in a
  * row with the cache disabled (two upstream requests, nothing retained, no
  * conditional-request validator), and once enabled as the control (the second
- * call is served from cache).
+ * call is served from cache). MET Norway is the one exception: with the cache
+ * disabled it makes one request until the later of 3 hours and `Expires`.
  *
  * `CacheConfig` is computed at import, so each block stubs the env, resets the
  * module registry and re-imports the service. Per G21, the service class is
