@@ -8454,6 +8454,10 @@ Lock it with a test that counts the upstream calls on a cold path.
 point per process, which is the call a rate limit punishes. Under a limit, the primary forecast can
 be the one refused because of a request that exists only for the optional section.
 
+**Extension — test that the cache write is inside the pull.** "Two equal calls, then a third reads the cache" stays
+green when each caller writes the cache after its own wait. Add a row where the only caller times out and the pull then
+ends: the next call must read the cache. Evidence: 2026-12-19, nifc-outline-box-and-cache T2 (`099b2d05`).
+
 **Verify:** `grep -n "getPointData" src/handlers/forecastHandler.ts` shows one call site on the NOAA
 path, fed by `sharedPointsPromise`; `tests/unit/forecast-discussion.test.ts` asserts one call on a
 cold NOAA request.
@@ -10785,7 +10789,7 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 **Verify:** a search at 65°, −150° with radius 500 km must ask for a box that holds 65.38°, −160.68° (499.50 km away).
 
-**Evidence:** 2026-12-17, plan review codex R3 of us-fires-without-outline; the NIFC incident request fixed in `ecbbe3ac`. The NIFC outline request still uses the estimate: an outline is an area, so its edge near the centre latitude is usually inside.
+**Evidence:** 2026-12-17, plan review codex R3 of us-fires-without-outline; the NIFC incident request fixed in `ecbbe3ac`. 2026-12-19, nifc-outline-box-and-cache: the NIFC outline request fixed in `03ede44f` (an outline only in the strip gave a false ✅). The FIRMS request in `wildfireHandler.ts` still uses the estimate.
 
 **Status:** active; lint candidate (a box built from `radius / (111 * cos(lat))`). Related: [G53], [G269].
 
@@ -10836,6 +10840,22 @@ Compare with the point's elevation from the main answer, not with a station's. W
 **Evidence:** 2026-12-17, diff review codex F2 of lightning-unsent-values (mutant M24 survived the plan's tests); locked in `e5db9dbe`.
 
 **Status:** active. Related: [G13].
+
+---
+
+## G287 — A distance helper that compares raw longitudes picks the wrong point across 180°, and a ring that starts at its nearest corner hides it
+
+**Trigger:** measuring from a point to a polygon or a line near the 180° line, or removing a refusal that kept such points away from the measurement.
+
+**Rule:** move the whole ring by 360° to the point's side before any arithmetic on longitude differences (`nearSideRing`, `src/utils/firePerimeter.ts`). Never move single vertices. Test with a closed ring that starts at each of its corners.
+
+**Why:** the haversine distance wraps at 180°, but the choice of the nearest point on an edge does not, so it takes the wrong end of the edge. A ring that starts at its nearest corner still gives the right number, because that corner is measured as an end point.
+
+**Verify:** from (51.38, 179.27), the closed diamond −179.6/51.4, −179.3/51.6, −179.0/51.4, −179.3/51.2 is 78.44 km away from every start corner. The fault gives 101.43 km from three of the four.
+
+**Evidence:** 2026-12-19, nifc-outline-box-and-cache (`db6584c9`). A box error had hidden it: without this fix, removing the error would have dropped a fire inside the default radius and given a ✅.
+
+**Status:** active. Related: [G205], [G269], [G283].
 
 ---
 
