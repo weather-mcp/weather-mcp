@@ -250,6 +250,7 @@ src/
 │   ├── capActiveFilter.ts   # CAP lifecycle filter shared by MeteoAlarm and national CAP: status, expiry, Cancel and Update matched by message identity (sender, identifier, sent); bare or ambiguous references retire only a unique match; `collapseAgreeingCapCopies`, the shared collapse that merges copies of one message only when every copy has one lifecycle signature (expires, msgType, status, references, referenceIdentities, onset, responseType) (pure)
 │   ├── jmaParse.ts          # JMA index + warning-document parsers; class10 level selection (pure); per area, counts the Kind entries it could not read (unreadKinds), and a reader treats that area as unconfirmed
 │   ├── metnoParse.ts        # met.no timeseries → daily across the 1 h/6 h seam; symbol gloss (pure, SI in/SI out)
+│   ├── pastDays.ts          # Ended days of a stored Open-Meteo forecast: `localMidnightsBetween` (calendar-date difference in the body's zone, 0 for an unreadable zone or instant), `addCalendarDays`, `dropPastDates` (the same object at 0; every array of `daily` and `hourly` loses the same leading count; `undefined` when nothing is left or a time on the way is unreadable); no clock read (pure)
 │   ├── jmaAreaResolver.ts   # Coordinate → class10 area (pure) + the artifact's one lazy load site
 │   ├── jmaWarningNames.ts   # JMA warning-name English gloss and tier classification (pure)
 │   ├── composite.ts         # PNG stitch/blend/marker/encode; satellite coverage test by alpha around the marker; outline visibility past the marker's clear zone (ΔRGB) (pure)
