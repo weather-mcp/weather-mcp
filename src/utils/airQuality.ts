@@ -3,6 +3,7 @@
  */
 
 import { isInCanadaGaugeBox } from './geography.js';
+import { isInWesternAleutians } from './nwsJurisdiction.js';
 
 /**
  * US AQI health category information
@@ -246,24 +247,48 @@ export function formatPollutantConcentration(value: number | undefined, units: s
 
 /**
  * Determine which AQI to prioritize based on location
- * US locations should show US AQI, others show European AQI
+ * US locations show the US AQI first, others the European AQI.
+ *
+ * The boxes hold the real extent of each place the docs name (G53). They are not `isInUS` and
+ * `isInNwsTerritory`: those answer whether NOAA serves a point, and their edges were measured
+ * against NOAA's API; the first also has a 49.4° N edge that would put Vancouver in the lookup band.
+ * All edges are inclusive.
  */
 export function shouldUseUSAQI(latitude: number, longitude: number): boolean {
-  // Continental US, Alaska, Hawaii, and territories
-  // Continental US: roughly 24°N to 49°N, -125°W to -66°W
-  // Alaska: roughly 51°N to 71°N, -180°W to -130°W
-  // Hawaii: roughly 18°N to 28°N, -160°W to -154°W
-  // Puerto Rico: roughly 17.5°N to 18.5°N, -67.5°W to -65.5°W
-  // Other territories are less common but generally in Pacific/Caribbean
-
+  // Continental US: 24°N to 49°N, 125°W to 66°W
   const isContiguousUS = latitude >= 24 && latitude <= 49 && longitude >= -125 && longitude <= -66;
-  const isAlaska = latitude >= 51 && latitude <= 71 && longitude >= -180 && longitude <= -130;
-  const isHawaii = latitude >= 18 && latitude <= 28 && longitude >= -160 && longitude <= -154;
-  const isPuertoRico = latitude >= 17.5 && latitude <= 18.5 && longitude >= -67.5 && longitude <= -65.5;
+  // The Northwest Angle of Minnesota, north of 49°N on Lake of the Woods. Its own small box:
+  // a 49.4°N edge for the whole border would put Vancouver in the country-lookup band.
+  const isNorthwestAngle = latitude >= 49.15 && latitude <= 49.39 && longitude >= -95.16 && longitude <= -94.8;
+  // Chukotka is Russian: St Lawrence Island ends at 63.8°N and Little Diomede lies at 168.93°W.
+  const isChukotka = latitude > 64.2 && longitude < -169;
+  // Alaska to its northern coast (Point Barrow is at 71.39°N), east of the 180° line
+  const isAlaska = latitude >= 51 && latitude <= 71.4 && longitude >= -180 && longitude <= -130 && !isChukotka;
+  // The Aleutians west of 180° (Attu, Shemya)
+  const isWesternAleutians = isInWesternAleutians(latitude, longitude);
+  // Hawaii out to Midway
+  const isHawaii = latitude >= 18 && latitude <= 28.5 && longitude >= -178.4 && longitude <= -154;
+  // Puerto Rico with Mona Island and Punta Agujereada
+  const isPuertoRico = latitude >= 17.5 && latitude <= 18.55 && longitude >= -67.95 && longitude <= -65.5;
   const isUSVirginIslands = latitude >= 17.5 && latitude <= 18.5 && longitude >= -65.5 && longitude <= -64.5;
-  const isGuam = latitude >= 13 && latitude <= 14 && longitude >= 144 && longitude <= 145;
+  // Guam and the Northern Mariana Islands up to Farallon de Pajaros
+  const isGuamAndMarianas = latitude >= 13 && latitude <= 20.6 && longitude >= 144 && longitude <= 146.2;
+  // American Samoa, and Swains Island apart from it
+  const isAmericanSamoa = latitude >= -14.65 && latitude <= -14.05 && longitude >= -171 && longitude <= -168.05;
+  const isSwains = latitude >= -11.2 && latitude <= -10.95 && longitude >= -171.2 && longitude <= -170.95;
 
-  return isContiguousUS || isAlaska || isHawaii || isPuertoRico || isUSVirginIslands || isGuam;
+  return (
+    isContiguousUS ||
+    isNorthwestAngle ||
+    isAlaska ||
+    isWesternAleutians ||
+    isHawaii ||
+    isPuertoRico ||
+    isUSVirginIslands ||
+    isGuamAndMarianas ||
+    isAmericanSamoa ||
+    isSwains
+  );
 }
 
 /**
@@ -274,6 +299,7 @@ export const AQI_SCALE_LOOKUP_WAIT_MS = 6_000;
 
 /**
  * True where the US box and the Canada box overlap, so only a country can pick the primary scale.
+ * The Northwest Angle of Minnesota is in the band.
  * Routing only: it decides whether a country is needed and is never rendered as a claim (G53).
  * A supplied country code is consulted only inside this band, never alone outside it (G99).
  */
