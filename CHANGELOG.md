@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The US wildfire search could miss a fire at the edge of a large search in Alaska, and it did not work at all where the search crossed the 180° line in the western Aleutian Islands. Both now work.
+
 ### Fixed
 
 - **`get_wildfire_info` no longer misses a US fire in a thin strip at the edge of the search area.** At high latitude with a large radius, the box that the server sent to NIFC left out a strip of the search circle, up to about 4 km wide at a 500 km radius in northern Alaska. A fire in that strip was not listed, and when nothing else was found the answer could be ✅. The server now asks for a box that holds the whole circle. At the default radius there is no strip.
