@@ -10929,6 +10929,8 @@ like a fault in the tunnel; the tunnel lost nothing.
 
 **Rule:** the part that reads the cache can be proven that way. A request made after the shift gets the upstream's real date, so do not require
 the shifted date there. Count the requests, require the render to follow the body that came back, and prove the date itself offline.
+Keep the step shorter than the entry's lifetime: a one-hour step expires a 15-minute or one-hour entry, so the old code asks again too and
+the test passes without the fix. 23:55 to 00:05 works for all of them.
 
 **Why:** Open-Meteo's `forecast_days` starts at its own local today. After a one-hour shift over midnight, `days: 1` asked again and still got
 the same date. A check that demands "today" fails on correct code.
@@ -10936,7 +10938,7 @@ the same date. A check that demands "today" fails on correct code.
 **Verify:** `.claude/scratch/forecast-past-midnight/midnight.mjs`, the `d1` rows; offline, the `days: 1` rows of
 `tests/unit/openmeteo-past-midnight.test.ts`.
 
-**Evidence:** 2026-12-19, forecast-past-midnight (plan review codex R1).
+**Evidence:** 2026-12-19, forecast-past-midnight (plan review codex R1). 2026-12-20, other-forecasts-past-midnight (plan review codex R2).
 
 **Status:** active. Related: [G6], [G226].
 
@@ -10964,14 +10966,16 @@ counts from the first sample keeps yesterday for as long as the answer is held, 
 **Trigger:** a cached body whose meaning depends on the local date, stored with its time of receipt.
 
 **Rule:** note the time before the request as well. When the boundary passed in between, serve the answer once and do not store it.
+A new getter whose body starts with the local date, a one-day "today" block included, reads and writes through the same helpers
+(`readForecastEntry`, `toForecastEntry`), or cuts its own parsed shape at read. Four getters were missed the first time.
 
 **Why:** the time of receipt says "today" for a body that starts with yesterday, so the cut at read removes nothing. A slow old request that ends
 last also overwrites the newer answer.
 
-**Verify:** `crossedMidnight` in `src/services/openmeteo.ts`, at each of its five writes; the "over midnight" rows and "keeps the newer answer" in
-`tests/unit/openmeteo-past-midnight.test.ts`.
+**Verify:** `crossedMidnight` in `src/services/openmeteo.ts`, at each of its nine writes; the "over midnight" rows and "keeps the newer answer" in
+`tests/unit/openmeteo-past-midnight.test.ts`, `openmeteo-past-midnight-readers.test.ts` and `agriculture-past-midnight.test.ts`.
 
-**Evidence:** 2026-12-19, forecast-past-midnight (diff review codex B2).
+**Evidence:** 2026-12-19, forecast-past-midnight (diff review codex B2). 2026-12-20, other-forecasts-past-midnight (`4aa1f62e`, `f27078e4`).
 
 **Status:** active. Related: [G6], [G290].
 
