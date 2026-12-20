@@ -170,7 +170,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -434,6 +434,25 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // prefix is again the publisher check.
     allowedHosts: ['cap-sources.s3.amazonaws.com'],
     allowedPathPrefixes: ['/tc-gov-en/'],
+    // The publisher sends each language through a feed of its own, and a warning can be in force in one
+    // only. On 2025-10-06 the English high surf message ended 10.1 hours before the Creole one (history
+    // read 2026-12-19), so English alone would have given an all-clear over a warning in force. The
+    // order is the display order.
+    languageName: 'English',
+    languageFeeds: [
+      {
+        language: 'ht',
+        languageName: 'Haitian Creole',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/tc-gov-ht/rss.xml',
+        allowedPathPrefixes: ['/tc-gov-ht/']
+      },
+      {
+        language: 'es',
+        languageName: 'Spanish',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/tc-gov-es/rss.xml',
+        allowedPathPrefixes: ['/tc-gov-es/']
+      }
+    ],
     // Public domain, about 10 days of index, small documents (longest ring 67 points) and no stated
     // request rate, so no window, bound or rate is set.
     strictIndexShape: true,
