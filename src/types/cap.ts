@@ -192,6 +192,12 @@ export interface NationalCapWarning {
   language?: string;
   /** ISO 3166-1 alpha-2 country code of the issuing authority. */
   countryCode: string;
+  /**
+   * The name of the language edition this warning was read from (e.g. "Haitian Creole"), in the
+   * server's own words and not the document's `language`. `NationalCapService` sets it on the
+   * returned copy. Absent for a feed without `languageFeeds`.
+   */
+  editionLanguage?: string;
 }
 
 /** Configuration for one national CAP alert feed. */
@@ -223,7 +229,26 @@ export interface NationalCapFeed {
   allowedHosts: string[];
   /** Allowed URL path prefixes, checked alongside `allowedHosts` on every feed-supplied URL. */
   allowedPathPrefixes: string[];
-  /** Optional rate limit (requests per minute) for the feed. */
+  /**
+   * The publisher's other language editions, in display order. Each has its own index and folder; all
+   * other settings are the feed's own. Set it where a warning can be in force in one language only,
+   * so that reading one edition could give a false all-clear. Absent for a publisher read in one
+   * language, and then the result has no `unreadLanguages` and no record has `editionLanguage`.
+   */
+  languageFeeds?: readonly {
+    /** Language code of the edition; its `preferLanguage`. */
+    language: string;
+    /** Name of the language, as shown to the user. */
+    languageName: string;
+    indexUrl: string;
+    allowedPathPrefixes: string[];
+  }[];
+  /** The name of the main feed's language; set with `languageFeeds`, and absent for a feed without it. */
+  languageName?: string;
+  /**
+   * Optional rate limit (requests per minute) for the feed. With `languageFeeds` it applies to each
+   * edition on its own, so the publisher can get that many requests for every edition.
+   */
   requestsPerMinute?: number;
   /**
    * Drop index entries whose stamp is provably older than this many days, before
@@ -353,4 +378,10 @@ export interface NationalCapResult {
     unreachable: number;
     unsettled: number;
   };
+  /**
+   * The names of the language editions that could not be read. A warning sent only in one of them is
+   * missing from `warnings`, so a result with this field is never an all-clear. Absent when every
+   * edition was read, and always absent for a feed without `languageFeeds`.
+   */
+  unreadLanguages?: string[];
 }
