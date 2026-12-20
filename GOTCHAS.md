@@ -10730,8 +10730,12 @@ fixture.
 
 **Evidence:** 2026-12-16, documents of 2025 and 2026. By send time, Qatar had 0 of 71 Arabic warnings with no English partner and Bahrain 1 of 191,
 and both were added (`8bf69782`). The diff review replayed them: Qatar 15 gaps (31.5 h), Bahrain 5 (37.7 h), Tanzania 2 (25.3 h), so all three were
-taken out again. Libya and Paraguay: none. The shipped Turks and Caicos feed has one gap of 10 h against Creole (roadmap). The Dominican
-Republic's index holds exactly 50 items, and up to 64 messages were in force.
+taken out again. Libya and Paraguay: none. The Dominican Republic's index holds exactly 50
+items, and up to 64 messages were in force. **Closed for the Turks and Caicos Islands 2026-12-20 (`6f9008e5` and the commits before it):**
+English alone was quiet for 10.1 h on 2025-10-06 over a Creole warning in force. `languageFeeds` now reads every edition of a publisher.
+Measured on its 223 documents: a reference never names a message of another language, and equal `onset`, `expires` and `severity` was always
+the same warning (118 pairs, unique on both sides). Both facts are this publisher's only. For the next one, add a table entry and replay
+its own history before `groupCapTranslations` is trusted there. A failed edition must be named and must take the ✅ away.
 
 **Status:** active. Related: [G4], [G8], [G255], [G256].
 

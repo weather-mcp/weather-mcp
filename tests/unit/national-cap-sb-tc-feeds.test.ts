@@ -242,6 +242,9 @@ function tripleOf(d: { id: string; sent: string }): string {
 }
 
 const indexUrl = (feed: Feed): string => `${BUCKET}/${feed.folder}/rss.xml`;
+/** The index URLs of the publisher's other language editions, which only `tc` has. */
+const editionIndexes = (feed: Feed): string[] =>
+  feed.code === 'tc' ? ['tc-gov-ht', 'tc-gov-es'].map(folder => `${BUCKET}/${folder}/rss.xml`) : [];
 const channelTitle = (feed: Feed): string => `    <title>${feed.channelTitle}</title>\n    <link>`;
 
 /** The live channel head. `link` is the text channel link; the `atom:link` and image links stay live. */
@@ -277,8 +280,17 @@ const docUrl = (feed: Feed, n: number): string => `${BUCKET}/${feed.folder}/doc-
 
 type Reply = string | { response: { status: number } } | { code: string; message: string };
 
-/** Serve exact URLs. A string is a 200 body; an object is an axios-style rejection; no route is a 404. */
-function serve(routes: Record<string, Reply>): void {
+/** The Creole and Spanish channels of `tc` with no items, each with its own link. */
+const QUIET_EDITIONS: Record<string, Reply> = Object.fromEntries(
+  editionIndexes(TC).map(url => [url, channel(channelHead(TC, url))])
+);
+
+/**
+ * Serve exact URLs. A string is a 200 body; an object is an axios-style rejection; no route is a 404.
+ * The other editions of `tc` are quiet unless `served` names them.
+ */
+function serve(served: Record<string, Reply>): void {
+  const routes: Record<string, Reply> = { ...QUIET_EDITIONS, ...served };
   mockGet.mockImplementation((url: string) => {
     const reply = Object.hasOwn(routes, url) ? routes[url] : { response: { status: 404 } };
     return typeof reply === 'string' ? Promise.resolve({ data: reply, status: 200 }) : Promise.reject(reply);
@@ -286,8 +298,9 @@ function serve(routes: Record<string, Reply>): void {
 }
 
 /** An index that lists these documents, newest first, each served from the publisher's own folder. */
-function serveDocs(feed: Feed, docs: Doc[], head = channelHead(feed)): void {
+function serveDocs(feed: Feed, docs: Doc[], head = channelHead(feed), others: Record<string, Reply> = {}): void {
   const routes: Record<string, Reply> = {
+    ...others,
     [indexUrl(feed)]: channel(head, docs.map((d, n) => item(feed, d.id, docUrl(feed, n))).join(''))
   };
   docs.forEach((d, n) => {
@@ -296,7 +309,17 @@ function serveDocs(feed: Feed, docs: Doc[], head = channelHead(feed)): void {
   serve(routes);
 }
 
-const requested = (): string[] => mockGet.mock.calls.map(call => call[0] as string);
+/** Exactly these URLs were requested, in order, and beside them each other language index once. */
+function expectRequested(feed: Feed, urls: string[]): void {
+  const requested = mockGet.mock.calls.map(call => call[0] as string);
+  const editions = editionIndexes(feed);
+  expect(requested.filter(url => !editions.includes(url))).toEqual(urls);
+  expect(requested.filter(url => editions.includes(url))).toEqual(editions);
+}
+
+/** The same reply for the index of every language edition. */
+const everyIndex = (feed: Feed, reply: Reply): Record<string, Reply> =>
+  Object.fromEntries([indexUrl(feed), ...editionIndexes(feed)].map(url => [url, reply]));
 
 const getPublicAlerts = vi.fn(async () => ({ alerts: [], covered: true }));
 
@@ -373,7 +396,8 @@ const notLoaded = (feed: Feed): string =>
 /** The all-clear for a feed with no warning in force. */
 function expectQuiet(feed: Feed, text: string): void {
   expect(text).toContain(`✅ **No active weather alerts for your location in ${feed.phrase}.**`);
-  expect(text).toContain(`Checked against ${feed.publisher}'s public CAP feed — no active warnings nationwide.`);
+  const feeds = feed.code === 'tc' ? 'public CAP feeds in English, Haitian Creole and Spanish' : 'public CAP feed';
+  expect(text).toContain(`Checked against ${feed.publisher}'s ${feeds} — no active warnings nationwide.`);
   expect(text).not.toContain(COUNTRY_LEVEL_LINE);
 }
 
@@ -438,6 +462,21 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         attribution: 'TCI Emergency Alerts (Turks and Caicos Islands), via its public CAP feed (public domain)',
         allowedHosts: ['cap-sources.s3.amazonaws.com'],
         allowedPathPrefixes: ['/tc-gov-en/'],
+        languageName: 'English',
+        languageFeeds: [
+          {
+            language: 'ht',
+            languageName: 'Haitian Creole',
+            indexUrl: 'https://cap-sources.s3.amazonaws.com/tc-gov-ht/rss.xml',
+            allowedPathPrefixes: ['/tc-gov-ht/']
+          },
+          {
+            language: 'es',
+            languageName: 'Spanish',
+            indexUrl: 'https://cap-sources.s3.amazonaws.com/tc-gov-es/rss.xml',
+            allowedPathPrefixes: ['/tc-gov-es/']
+          }
+        ],
         strictIndexShape: true,
         checkQuietLinkPath: true,
         omitSenderName: true,
@@ -449,6 +488,7 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
       const laterInBucket = ['bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'];
       for (const [code, feed] of Object.entries(NATIONAL_CAP_FEEDS)) {
         if (code !== 'tc') expect(feed.omitSenderName, code).toBeUndefined();
+        if (code !== 'tc') expect([feed.languageFeeds, feed.languageName], code).toEqual([undefined, undefined]);
         if (laterInBucket.includes(code)) continue;
         // The area text of Turks and Caicos names the whole territory, and the description names the part.
         expect(feed.descriptionAtStandard, code).toBe(code === 'tc' ? true : undefined);
@@ -552,7 +592,7 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         expectQuiet(feed, text);
         expect(text).not.toContain('could not be loaded');
         // Every document was read, so the answer comes from the lifecycle rules.
-        expect(requested()).toEqual([indexUrl(feed), ...docs.map((_, n) => docUrl(feed, n))]);
+        expectRequested(feed, [indexUrl(feed), ...docs.map((_, n) => docUrl(feed, n))]);
       });
 
       it('shows the new half of an Update pair and not the old one', async () => {
@@ -588,7 +628,7 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
       it('reads the live channel with no items as quiet, requesting only the index', async () => {
         serve({ [indexUrl(feed)]: channel(channelHead(feed)) });
         expectQuiet(feed, await call(feed, feed.outside));
-        expect(requested()).toEqual([indexUrl(feed)]);
+        expectRequested(feed, [indexUrl(feed)]);
       });
 
       const siblingLink = `${BUCKET}/${feed.otherFolder}/rss.xml`;
@@ -627,15 +667,15 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
           `${feed.publisher} alert feed request timed out`
         ]
       ])('never gives an all-clear for %s', async (_label, reply, sentence) => {
-        serve({ [indexUrl(feed)]: reply });
+        serve(everyIndex(feed, reply));
         await expectFailure(call, feed, sentence);
-        expect(requested()).toEqual([indexUrl(feed)]);
+        expectRequested(feed, [indexUrl(feed)]);
       });
 
       it("never gives an all-clear when the only warning has expired and the channel link names the other publisher's folder", async () => {
-        serveDocs(feed, [{ ...feed.active, expires: feed.expired }], channelHead(feed, siblingLink));
+        serveDocs(feed, [{ ...feed.active, expires: feed.expired }], channelHead(feed, siblingLink), everyIndex(feed, channel(channelHead(feed, siblingLink))));
         await expectFailure(call, feed, shapeSentence(feed));
-        expect(requested()).toEqual([indexUrl(feed), docUrl(feed, 0)]);
+        expectRequested(feed, [indexUrl(feed), docUrl(feed, 0)]);
       });
 
       it('counts a document that does not parse, and gives no all-clear', async () => {
@@ -664,7 +704,7 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         });
         const text = await call(feed, feed.outside);
 
-        expect(requested()).toEqual([indexUrl(feed)]);
+        expectRequested(feed, [indexUrl(feed)]);
         expect(text).toContain(notLoaded(feed));
         expect(text).not.toContain(`**${feed.event}**`);
         expect(text).not.toContain('✅');
@@ -685,7 +725,7 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         });
         const text = await call(feed, feed.outside);
 
-        expect(requested()).toEqual([indexUrl(feed), docUrl(feed, 0)]);
+        expectRequested(feed, [indexUrl(feed), docUrl(feed, 0)]);
         expect(text).toContain(`**Headline:** ${feed.headline}`);
         expect(text).not.toContain('Earlier message');
         expect(text).toContain(notLoaded(feed));
@@ -700,7 +740,7 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
         });
         const text = await call(feed, feed.outside);
 
-        expect(requested()).toEqual([indexUrl(feed)]);
+        expectRequested(feed, [indexUrl(feed)]);
         expect(text).toContain(notLoaded(feed));
         expect(text).not.toContain('✅');
       });

@@ -77,6 +77,7 @@ import {
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
 import type { NationalCapWarning } from '../types/cap.js';
+import { groupCapTranslations } from '../utils/capTranslations.js';
 import { pointInAnyRingAcrossAntimeridian } from '../utils/pointInPolygon.js';
 import { JmaService, JMA_SOURCE_URL } from '../services/jma.js';
 import { loadJmaAreas, resolveJmaArea } from '../utils/jmaAreaResolver.js';
@@ -968,17 +969,41 @@ async function handleMeteoAlarmAlerts(
   }, resolved);
 }
 
+/** "a", "a and b", "a, b and c". */
+function joinWithAnd(parts: readonly string[]): string {
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/** "Haitian Creole edition", "Haitian Creole and Spanish editions". */
+function editionsPhrase(languages: readonly string[]): string {
+  return `${joinWithAnd(languages)} edition${languages.length > 1 ? 's' : ''}`;
+}
+
 /**
  * The closing sentence of a national CAP answer that shows no warning while
- * some alerts could not be read. One sentence carries both reasons when the
- * index was also trimmed, rather than two lines that restate each other.
- * Shared by the two branches that print it, so they cannot drift.
+ * something could not be read: a language edition, some alerts, or the part of
+ * the index past the item cap. One sentence carries every reason, rather than
+ * lines that restate each other. `trimmedPart` says what was not checked, and is
+ * absent when the index was read whole. Shared by the two branches that print
+ * it, so they cannot drift. Each caller has an unread edition or an unread
+ * alert, so there is always a reason to name.
  */
-function notFullAllClearSentence(unavailableCount: number, indexTrimmed: boolean, windowed: boolean): string {
-  const unread = `The ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read`;
-  return indexTrimmed
-    ? `${unread} and alerts beyond the first ${MAX_INDEX_ITEMS} ${windowed ? 'entries within the index window' : 'in the feed'} were not checked, so this is not a full all-clear.`
-    : `${unread}, so this is not a full all-clear.`;
+function notFullAllClearSentence(
+  unavailableCount: number,
+  trimmedPart: string | undefined,
+  unreadLanguages: readonly string[]
+): string {
+  const reasons: string[] = [];
+  if (unreadLanguages.length > 0) {
+    reasons.push(`the ${editionsPhrase(unreadLanguages)} ${unreadLanguages.length > 1 ? 'were' : 'was'} not read`);
+  }
+  if (unavailableCount > 0) {
+    reasons.push(`the ${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} above could not be read`);
+  }
+  if (trimmedPart !== undefined) {
+    reasons.push(`${trimmedPart} were not checked`);
+  }
+  return `${capitalize(joinWithAnd(reasons))}, so this is not a full all-clear.`;
 }
 
 /**
@@ -1002,6 +1027,15 @@ function notFullAllClearSentence(unavailableCount: number, indexTrimmed: boolean
  * their warnings name, so a point outside every ring could still be under a
  * warning. The areas of Libya were not measured, so they are not trusted either.
  *
+ * A feed with `languageFeeds` (the Turks and Caicos Islands) is read in several
+ * language editions, and a warning can be in force in one of them only. An
+ * edition that could not be read is named under the header and takes the ✅ away,
+ * because a warning sent only there is missing from this answer. Messages that
+ * are safely the same warning become one block (`groupCapTranslations`), and
+ * each translation still prints its own headline, so a wrong match could not
+ * hide a hazard. The sort, the display cap and every count then work on blocks.
+ * Every other feed skips all of this.
+ *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
  * on safety data.
@@ -1023,8 +1057,36 @@ async function handleNationalCapAlerts(
   // published. An unwindowed feed (IN, PH, ID) keeps its original copy.
   const windowed = hasIndexWindow(feed);
 
-  const { warnings, unavailableCount, indexTrimmed, documentOutcomes } =
+  const { warnings, unavailableCount, indexTrimmed, documentOutcomes, unreadLanguages = [] } =
     await nationalCapService.getWarnings(countryCode);
+
+  // The language editions of this feed in display order; empty for a feed read in one language.
+  const languages = feed?.languageFeeds?.length
+    ? [feed.languageName ?? feed.preferLanguage, ...feed.languageFeeds.map(edition => edition.languageName)]
+    : [];
+  const hasEditions = languages.length > 0;
+  // What an answer with no warning was checked against: only the editions that were read.
+  const readLanguages = languages.filter(language => !unreadLanguages.includes(language));
+  const checkedAgainst = hasEditions
+    ? `${publisher}'s public CAP feed${readLanguages.length > 1 ? 's' : ''} in ${joinWithAnd(readLanguages)}`
+    : `${publisher}'s public CAP feed`;
+  // The item cap applies to each edition's index on its own.
+  const beyondCap = hasEditions
+    ? `alerts beyond the first ${MAX_INDEX_ITEMS} of each edition`
+    : `alerts beyond the first ${MAX_INDEX_ITEMS} ${windowed ? 'entries within the index window' : 'in the feed'}`;
+  const trimmedPart = indexTrimmed ? beyondCap : undefined;
+
+  // The translations of each original. It stays empty for a feed read in one language.
+  const translationsOf = new Map<NationalCapWarning, NationalCapWarning[]>();
+  const toOriginals = (list: NationalCapWarning[]): NationalCapWarning[] => {
+    if (!hasEditions) {
+      return list;
+    }
+    return groupCapTranslations(list, languages).map(({ original, translations }) => {
+      translationsOf.set(original, translations);
+      return original;
+    });
+  };
 
   // Split by geometry, in the one order that is safe on safety data:
   //   1. inside a published ring        -> matched, however partial the set;
@@ -1036,18 +1098,21 @@ async function handleNationalCapAlerts(
   // failed linked fetch, or the ring cap), and such a warning falls to the
   // country-level block rather than being dropped — dropping it would be a
   // fabricated all-clear for a point the publisher may well have drawn inside.
-  const matched: NationalCapWarning[] = [];
-  const countryLevel: NationalCapWarning[] = [];
+  const matchedMessages: NationalCapWarning[] = [];
+  const countryLevelMessages: NationalCapWarning[] = [];
   for (const warning of warnings) {
     if (
       warning.polygons.length > 0 &&
       pointInAnyRingAcrossAntimeridian(resolved.latitude, resolved.longitude, warning.polygons)
     ) {
-      matched.push(warning);
+      matchedMessages.push(warning);
     } else if (warning.polygonUnavailable || warning.polygons.length === 0) {
-      countryLevel.push(warning);
+      countryLevelMessages.push(warning);
     }
   }
+  // Grouped after the split, so a translation never moves its original to the other list.
+  const matched = toOriginals(matchedMessages);
+  const countryLevel = toOriginals(countryLevelMessages);
 
   const bySeverityThenExpiry = (a: NationalCapWarning, b: NationalCapWarning): number => {
     const bySeverity = capSeverityRank(a.severity) - capSeverityRank(b.severity);
@@ -1061,6 +1126,10 @@ async function handleNationalCapAlerts(
   matched.sort(bySeverityThenExpiry);
   countryLevel.sort(bySeverityThenExpiry);
 
+  // Printed only where nothing covers the point, so there it is the number of warnings elsewhere. It
+  // is counted apart from the two lists, whose translations must not change.
+  const elsewhere = hasEditions ? groupCapTranslations(warnings, languages).length : warnings.length;
+
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
 
@@ -1068,38 +1137,56 @@ async function handleNationalCapAlerts(
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
 
+  if (unreadLanguages.length > 0) {
+    output += `⚠️ *The ${editionsPhrase(unreadLanguages)} of the ${publisher} feed could not be read. `;
+    output += `A warning sent only in ${unreadLanguages.length > 1 ? 'those languages' : 'that language'} is not shown — this is not an all-clear.*\n\n`;
+  }
   if (indexTrimmed) {
-    output += windowed
-      ? `*Note: the ${publisher} feed listed more than 200 alerts within the index window; only the first 200 entries within the index window were checked.*\n\n`
-      : `*Note: the ${publisher} feed listed more than 200 alerts; only the first 200 were checked.*\n\n`;
+    if (hasEditions) {
+      output += `*Note: at least one language edition of the ${publisher} feed listed more than 200 alerts; only the first 200 of each edition were checked.*\n\n`;
+    } else {
+      output += windowed
+        ? `*Note: the ${publisher} feed listed more than 200 alerts within the index window; only the first 200 entries within the index window were checked.*\n\n`
+        : `*Note: the ${publisher} feed listed more than 200 alerts; only the first 200 were checked.*\n\n`;
+    }
   }
   if (unavailableCount > 0) {
     output += `⚠️ *${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} in the ${publisher} feed `;
     output += `could not be loaded and ${unavailableCount > 1 ? 'are' : 'is'} not shown — this is not an all-clear for those alerts.*\n\n`;
   }
 
-  if (warnings.length === 0 && unavailableCount > 0 && (documentOutcomes?.loaded ?? 0) > 0) {
-    // Documents loaded, none of them is in force, and others could not be read.
+  if (
+    warnings.length === 0 &&
+    (unavailableCount > 0 ? (documentOutcomes?.loaded ?? 0) > 0 : unreadLanguages.length > 0)
+  ) {
+    // Either documents loaded, none of them is in force, and others could not be
+    // read; or every alert was read and a whole language edition was not.
     // The list did not fail, so the nothing-loaded text below would name the
     // wrong fault. The headline does not say "covering your location": nothing
     // read is in force, so location was never tested. It does not say
     // "expired": a cancelled or superseded alert is not expired. No ✅, because
-    // the alerts that could not be read may be in force.
+    // the alerts that could not be read, or a warning sent only in the unread
+    // edition, may be in force.
     output += `ℹ️ **No alert in force among those that could be read.**\n\n`;
-    output += `*Checked against ${publisher}'s public CAP feed. `;
-    output += `${notFullAllClearSentence(unavailableCount, indexTrimmed, windowed)}*\n\n`;
+    output += `*Checked against ${checkedAgainst}. `;
+    output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
   } else if (warnings.length === 0 && unavailableCount > 0) {
     // Nothing loaded at all. A ✅ here would be a green check contradicted by
     // the caveat directly above it, so there is deliberately no ✅.
     output += `ℹ️ **The ${publisher} alert list could not be loaded for your location.**\n\n`;
-  } else if (matched.length === 0 && countryLevel.length === 0 && unavailableCount > 0) {
+  } else if (
+    matched.length === 0 &&
+    countryLevel.length === 0 &&
+    (unavailableCount > 0 || unreadLanguages.length > 0)
+  ) {
     // A *partial* load with nothing covering this point. The alerts that
-    // could not be read have unknown areas, so a green check would claim an
-    // all-clear the feed never supported — the same contradiction the
-    // nothing-loaded branch above avoids, one threshold further along.
+    // could not be read (those of an unread language edition included) have
+    // unknown areas, so a green check would claim an all-clear the feed never
+    // supported — the same contradiction the nothing-loaded branch above avoids,
+    // one threshold further along.
     output += `ℹ️ **No alert covering your location among those that could be read.**\n\n`;
-    output += `*Checked against ${publisher}'s public CAP feed — ${warnings.length} active warning${warnings.length > 1 ? 's' : ''} elsewhere in ${countryPhrase}. `;
-    output += `${notFullAllClearSentence(unavailableCount, indexTrimmed, windowed)}*\n\n`;
+    output += `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}. `;
+    output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
   } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
     // A trimmed index with nothing covering this point. The alerts past the
     // cut were never read, and unlike JMA's one-bulletin-per-office index a
@@ -1108,18 +1195,20 @@ async function handleNationalCapAlerts(
     // Its own sentence: the unavailable one above would print a zero count.
     output += `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
     output += warnings.length > 0
-      ? `*Checked against ${publisher}'s public CAP feed — ${warnings.length} active warning${warnings.length > 1 ? 's' : ''} elsewhere in ${countryPhrase}; alerts beyond the first ${MAX_INDEX_ITEMS} ${windowed ? 'entries within the index window' : 'in the feed'} were not checked.*\n\n`
-      : windowed
-        ? `*Checked against ${publisher}'s public CAP feed — no active warnings among the first ${MAX_INDEX_ITEMS} entries within the index window; the rest of the window was not checked.*\n\n`
-        : `*Checked against ${publisher}'s public CAP feed — no active warnings among the first ${MAX_INDEX_ITEMS} alerts; the rest of the feed was not checked.*\n\n`;
+      ? `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}; ${beyondCap} were not checked.*\n\n`
+      : hasEditions
+        ? `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} alerts of each edition; the rest was not checked.*\n\n`
+        : windowed
+          ? `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} entries within the index window; the rest of the window was not checked.*\n\n`
+          : `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} alerts; the rest of the feed was not checked.*\n\n`;
   } else if (matched.length === 0 && countryLevel.length === 0) {
-    // Honest empty: the whole feed was read (untrimmed, nothing unavailable),
-    // nothing covers this point. The
+    // Honest empty: the whole feed was read (untrimmed, nothing unavailable,
+    // every language edition), nothing covers this point. The
     // scope line says what was actually checked.
     output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
     output += warnings.length > 0
-      ? `*Checked against ${publisher}'s public CAP feed — ${warnings.length} active warning${warnings.length > 1 ? 's' : ''} elsewhere in ${countryPhrase}, none covering this point.*\n\n`
-      : `*Checked against ${publisher}'s public CAP feed — no active warnings nationwide.*\n\n`;
+      ? `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}, none covering this point.*\n\n`
+      : `*Checked against ${checkedAgainst} — no active warnings nationwide.*\n\n`;
   } else {
     if (matched.length > 0) {
       output += `⚠️ **${matched.length} active warning${matched.length > 1 ? 's' : ''} matched to your location**\n\n`;
@@ -1128,6 +1217,9 @@ async function handleNationalCapAlerts(
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
       output += renderNationalCapCounts('Country-level (no usable geometry)', countryLevel);
+      if (hasEditions) {
+        output += `\n*A warning and its translations count as one where their times and severity agree; otherwise each is counted.*\n`;
+      }
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n`;
     } else {
       // The display cap is combined across both blocks, so a long
@@ -1142,8 +1234,16 @@ async function handleNationalCapAlerts(
       ];
 
       const showDescription = detail === 'full' || feed?.descriptionAtStandard === true;
+      // The language is stated only where it is not the feed's main one.
+      const editionOf = (warning: NationalCapWarning): WarningEdition | undefined =>
+        hasEditions
+          ? {
+              language: warning.editionLanguage === languages[0] ? undefined : warning.editionLanguage,
+              translations: translationsOf.get(warning) ?? []
+            }
+          : undefined;
       for (const warning of shownMatched) {
-        output += renderNationalCapWarning(warning, detail, showDescription);
+        output += renderNationalCapWarning(warning, detail, showDescription, editionOf(warning));
       }
 
       // The count is computed from the block itself, never from the service's
@@ -1166,7 +1266,7 @@ async function handleNationalCapAlerts(
         }
         output += `**Country-level warnings** — *matched at country level (no usable area geometry for these alerts) — they may not affect your exact location:*\n\n`;
         for (const warning of shownCountryLevel) {
-          output += renderNationalCapWarning(warning, detail, showDescription);
+          output += renderNationalCapWarning(warning, detail, showDescription, editionOf(warning));
         }
       } else if (countryLevel.length > 0) {
         // The matched block consumed the whole display cap, so the
@@ -1183,9 +1283,13 @@ async function handleNationalCapAlerts(
         output += remainderNote(remainder, 'warning', detail);
       }
       if (detail !== 'full') {
-        // A feed whose descriptions are already printed above must not point to "full" for them.
+        // A feed whose descriptions are already printed above must not point to "full" for them. A
+        // translation prints its headline only, so there "full" has more to give.
+        const hasTranslation = [...shownMatched, ...shownCountryLevel].some(
+          warning => (translationsOf.get(warning)?.length ?? 0) > 0
+        );
         output += showDescription
-          ? `*Showing standard detail. Use detail="full" to list up to ${FULL_DISPLAY_CAP} warnings and to add any web link.*\n\n`
+          ? `*Showing standard detail. Use detail="full" to list up to ${FULL_DISPLAY_CAP} warnings and to add any web link${hasTranslation ? ' and the full text of each translation' : ''}.*\n\n`
           : `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
       }
     }
@@ -1583,14 +1687,24 @@ function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]):
     .join(' | ')}\n`;
 }
 
+/** What a feed with `languageFeeds` adds to a warning block. */
+interface WarningEdition {
+  /** The language of the main message, in the server's own words; absent when it is the feed's main one. */
+  language?: string;
+  translations: readonly NationalCapWarning[];
+}
+
 /**
  * One national-CAP warning block, shared by the matched and country-level lists. `showDescription` is
- * the caller's decision, because it depends on the feed as well as on `detail`.
+ * the caller's decision, because it depends on the feed as well as on `detail`. `edition` is passed
+ * for a feed with `languageFeeds` only. Each translation then ends the block with a paragraph of its
+ * own: the language and its headline at `standard`, and at `full` its description and instruction too.
  */
 function renderNationalCapWarning(
   warning: NationalCapWarning,
   detail: Detail,
-  showDescription: boolean
+  showDescription: boolean,
+  edition?: WarningEdition
 ): string {
   const event = singleLineText(warning.event);
   const headline = singleLineText(warning.headline);
@@ -1600,6 +1714,9 @@ function renderNationalCapWarning(
   let output = `${capSeverityEmoji(warning.severity)} **${event ?? headline ?? 'Weather warning'}**\n`;
   output += `\n---\n`;
 
+  if (edition?.language) {
+    output += `**Language:** ${edition.language}\n`;
+  }
   if (headline && headline !== event) {
     output += `**Headline:** ${headline}\n`;
   }
@@ -1642,6 +1759,16 @@ function renderNationalCapWarning(
   const senderName = singleLineText(warning.senderName);
   if (senderName) {
     output += `\n**Sender:** ${senderName}\n`;
+  }
+  for (const translation of edition?.translations ?? []) {
+    const language = translation.editionLanguage;
+    output += `\n**${language}:** ${singleLineText(translation.headline) ?? singleLineText(translation.event)}\n`;
+    if (detail === 'full' && hasText(translation.description)) {
+      output += `\n**Description (${language}):**\n${fenceRawText(translation.description)}\n`;
+    }
+    if (detail === 'full' && hasText(translation.instruction)) {
+      output += `\n**Instructions (${language}):**\n${fenceRawText(translation.instruction)}\n`;
+    }
   }
   return output + `\n`;
 }

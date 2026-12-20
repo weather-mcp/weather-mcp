@@ -104,6 +104,15 @@
  * count depends on the clock, so `unavailableAt` adds it on every read, cached or
  * fresh, and it is never written into the cached list or the refresh's progress.
  *
+ * **Language editions.** A publisher can send each language through a feed of its own, and a warning
+ * can be in force in one of them only. A feed with `languageFeeds` is therefore read once per
+ * edition, and `joinEditions` puts the results together. Each edition is read alone, under its own
+ * internal key (`editionKey`), which is what the private methods here then take as `countryCode`. So
+ * a reference never crosses editions (a `Cancel` in one language retires nothing in another), and an
+ * edition that failed is asked again on the next call while the others come from the cache. A failed
+ * edition is named in `unreadLanguages` and never silent, because a warning sent only there is
+ * missing from the answer. When every edition fails, the main feed's error is thrown.
+ *
  * All parsing lives in `src/utils/capParse.ts`; this module does fetching,
  * caching, bounding, and error mapping only. Errors are plain sanitized
  * `Error`s (the MeteoAlarm/ACIS/NIFC precedent — `ApiServiceName` is a closed
@@ -161,7 +170,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -425,6 +434,25 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // prefix is again the publisher check.
     allowedHosts: ['cap-sources.s3.amazonaws.com'],
     allowedPathPrefixes: ['/tc-gov-en/'],
+    // The publisher sends each language through a feed of its own, and a warning can be in force in one
+    // only. On 2025-10-06 the English high surf message ended 10.1 hours before the Creole one (history
+    // read 2026-12-19), so English alone would have given an all-clear over a warning in force. The
+    // order is the display order.
+    languageName: 'English',
+    languageFeeds: [
+      {
+        language: 'ht',
+        languageName: 'Haitian Creole',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/tc-gov-ht/rss.xml',
+        allowedPathPrefixes: ['/tc-gov-ht/']
+      },
+      {
+        language: 'es',
+        languageName: 'Spanish',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/tc-gov-es/rss.xml',
+        allowedPathPrefixes: ['/tc-gov-es/']
+      }
+    ],
     // Public domain, about 10 days of index, small documents (longest ring 67 points) and no stated
     // request rate, so no window, bound or rate is set.
     strictIndexShape: true,
@@ -632,6 +660,45 @@ export function isNationalCapCountry(countryCode: string): boolean {
 export function hasIndexWindow(feed: NationalCapFeed | undefined): boolean {
   const days = feed?.indexMaxAgeDays;
   return typeof days === 'number' && Number.isFinite(days) && days > 0;
+}
+
+/**
+ * The internal key of a language edition other than the main one, e.g. `tc/ht`. It names the
+ * edition's caches, limiter and shared refresh, and appears in log lines. Both parts are the server's
+ * own constants, and a country code holds no `/`, so no key can collide with another.
+ */
+function editionKey(countryCode: string, language: string): string {
+  return `${countryCode}/${language}`;
+}
+
+/** The country code of an internal key: `tc` for both `tc` and `tc/ht`. Records carry this one. */
+function countryOfKey(key: string): string {
+  return key.split('/', 1)[0];
+}
+
+/** One language edition of a feed, ready to be read as a feed of its own. */
+interface FeedEdition {
+  key: string;
+  languageName: string;
+  feed: NationalCapFeed;
+}
+
+/** The editions of a feed with `languageFeeds`: the main feed first, then the others in table order. */
+function feedEditions(countryCode: string, feed: NationalCapFeed): FeedEdition[] {
+  const main = { key: countryCode, languageName: feed.languageName ?? feed.preferLanguage, feed };
+  const others = (feed.languageFeeds ?? []).map(edition => ({
+    key: editionKey(countryCode, edition.language),
+    languageName: edition.languageName,
+    feed: {
+      ...feed,
+      indexUrl: edition.indexUrl,
+      // The folder is the publisher check on a shared host, so each edition accepts its own only.
+      allowedPathPrefixes: edition.allowedPathPrefixes,
+      preferLanguage: edition.language,
+      languageFeeds: undefined
+    }
+  }));
+  return [main, ...others];
 }
 
 /** Concurrent in-flight document/polygon fetches per refresh, for a feed that sets no fan-out. */
@@ -1184,13 +1251,88 @@ export class NationalCapService {
    *   sentence also covers a view that is empty at read time (no active warning, nothing counted
    *   unavailable, index not trimmed) under an index envelope that was not quiet: an empty answer
    *   from a feed whose envelope failed its quiet check is not an all-clear (`refusesEmptyView`).
+   *   For a feed with `languageFeeds`, only when every edition failed, and then with the main feed's
+   *   error; an edition that failed beside one that was read is named in `unreadLanguages`.
    */
   async getWarnings(countryCode: string): Promise<NationalCapResult> {
     const feed = this.feeds[countryCode];
     if (!feed) {
       throw new Error(`No national CAP feed for country code "${countryCode}"`);
     }
+    if (!feed.languageFeeds?.length) {
+      return this.readEdition(countryCode, feed);
+    }
+    const editions = feedEditions(countryCode, feed);
+    // All are started in one synchronous run, and joined only when all have settled.
+    const outcomes = await Promise.allSettled(
+      editions.map(edition => this.readEdition(edition.key, edition.feed))
+    );
+    return this.joinEditions(editions, outcomes);
+  }
 
+  /**
+   * Join the settled reads of a feed's language editions, in edition order. Nothing is filtered here:
+   * each edition's lifecycle filter has run over its own messages only, so an `Update` or `Cancel`
+   * cannot retire a message of another language. Each warning is a copy, so `editionLanguage` never
+   * reaches a cached record.
+   */
+  private joinEditions(
+    editions: FeedEdition[],
+    outcomes: PromiseSettledResult<NationalCapResult>[]
+  ): NationalCapResult {
+    const [main] = outcomes;
+    if (main.status === 'rejected' && outcomes.every(outcome => outcome.status === 'rejected')) {
+      // The main feed's error whichever edition failed first, so the text does not depend on timing.
+      throw main.reason;
+    }
+
+    const warnings: NationalCapWarning[] = [];
+    const documentOutcomes = { loaded: 0, unusable: 0, refused: 0, unreachable: 0, unsettled: 0 };
+    const unreadLanguages: string[] = [];
+    let unavailableCount = 0;
+    let polygonUnavailableCount = 0;
+    let indexTrimmed = false;
+
+    outcomes.forEach((outcome, index) => {
+      const { key, languageName, feed } = editions[index];
+      if (outcome.status === 'rejected') {
+        unreadLanguages.push(languageName);
+        logger.warn('National CAP language edition not read', {
+          country: key,
+          reason: fixedFailureReason(outcome.reason, feed),
+          securityEvent: true
+        });
+        return;
+      }
+      const result = outcome.value;
+      warnings.push(...result.warnings.map(warning => ({ ...warning, editionLanguage: languageName })));
+      unavailableCount += result.unavailableCount;
+      polygonUnavailableCount += result.polygonUnavailableCount;
+      // A trimmed index in one language can have lost a warning, so it holds for the whole answer.
+      indexTrimmed = indexTrimmed || result.indexTrimmed;
+      documentOutcomes.loaded += result.documentOutcomes?.loaded ?? 0;
+      documentOutcomes.unusable += result.documentOutcomes?.unusable ?? 0;
+      documentOutcomes.refused += result.documentOutcomes?.refused ?? 0;
+      documentOutcomes.unreachable += result.documentOutcomes?.unreachable ?? 0;
+      documentOutcomes.unsettled += result.documentOutcomes?.unsettled ?? 0;
+    });
+
+    return {
+      warnings,
+      unavailableCount,
+      polygonUnavailableCount,
+      indexTrimmed,
+      documentOutcomes,
+      ...(unreadLanguages.length > 0 ? { unreadLanguages } : {})
+    };
+  }
+
+  /**
+   * Read one feed, or one language edition of a feed, under its internal key: from the list cache,
+   * or by joining or starting its shared refresh. `countryCode` is the key (`editionKey`), which is
+   * the plain country code for a main feed.
+   */
+  private async readEdition(countryCode: string, feed: NationalCapFeed): Promise<NationalCapResult> {
     const listKey = Cache.generateKey('nationalcap', 'list', countryCode);
     if (CacheConfig.enabled) {
       const cached = this.cache.get(listKey) as CachedList | undefined;
@@ -1637,7 +1779,11 @@ export class NationalCapService {
 
     let record: NationalCapWarning | undefined;
     try {
-      record = flattenCapAlert(parseCapDocument(xml, feed.maxDocumentBytes), feed, countryCode);
+      record = flattenCapAlert(
+        parseCapDocument(xml, feed.maxDocumentBytes),
+        feed,
+        countryOfKey(countryCode)
+      );
     } catch (error) {
       logger.warn('National CAP document unavailable', {
         country: countryCode,
@@ -1796,7 +1942,17 @@ export class NationalCapService {
   }
 }
 
-/** The complete, unfiltered assembly cached per country. */
+/**
+ * The text of a failed read for a log line. Every sentence this service builds names the publisher's
+ * alert feed. Anything else, such as a runtime error, logs `'unclassified'`, so no library or
+ * upstream text reaches the log (G123).
+ */
+function fixedFailureReason(error: unknown, feed: NationalCapFeed): string {
+  const message = error instanceof Error ? error.message : '';
+  return message.includes(`${feed.publisher} alert feed`) ? message : 'unclassified';
+}
+
+/** The complete, unfiltered assembly cached per country, or per language edition. */
 interface CachedList {
   warnings: NationalCapWarning[];
   /** What the refresh could not read. A read takes its total from `unavailableAt`, never from here. */

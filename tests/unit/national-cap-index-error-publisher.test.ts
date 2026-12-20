@@ -121,8 +121,9 @@ describe('national CAP index parse errors name the publisher', () => {
     serve(crossRootBody(cc));
     const error = await rejection(makeService().getWarnings(cc));
     expect(error.message).toBe(shapeSentence(cc));
-    // Not retried: only the index URL, once.
-    expect(requested()).toEqual([NATIONAL_CAP_FEEDS[cc].indexUrl]);
+    // Not retried: only the index URL, and that of each other language edition, once.
+    const { indexUrl, languageFeeds = [] } = NATIONAL_CAP_FEEDS[cc];
+    expect(requested()).toEqual([indexUrl, ...languageFeeds.map(edition => edition.indexUrl)]);
   });
 
   it.each(['ar', 'ph'])('%s: getIndex rejects with the same sentence', async cc => {

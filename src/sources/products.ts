@@ -318,8 +318,9 @@ export function warningFeed(product: {
     cadence: 'When the service issues a warning',
     freshness: { notApplicable: 'A warning ends at its own expiry time, not at an age.' },
     budget: {
-      // The index, then at most one document for each entry kept from it.
-      requestsPerAnswer: 1 + MAX_INDEX_ITEMS,
+      // The index, then at most one document for each entry kept from it. Each further language
+      // edition reads an index and documents of its own.
+      requestsPerAnswer: (1 + (feed?.languageFeeds?.length ?? 0)) * (1 + MAX_INDEX_ITEMS),
       timeoutMs: CacheConfig.apiTimeoutMs,
       maxResponseBytes: feed?.maxDocumentBytes ?? MAX_DOCUMENT_BYTES,
       cacheTtl: 'alerts',

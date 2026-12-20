@@ -272,7 +272,10 @@ function docXml(d: Doc): string {
   );
 }
 
-/** Serve the feed's own index URL, listing `docs`, and the documents; any other URL is refused. */
+/**
+ * Serve the feed's own index URL, listing `docs`, and the documents, plus a channel with no items for
+ * each other language edition of the feed (`tc` only); any other URL is refused.
+ */
 function serve(code: Code, docs: Doc[]): void {
   const { title, folder } = CHANNELS[code];
   const { indexUrl } = NATIONAL_CAP_FEEDS[code];
@@ -287,6 +290,13 @@ function serve(code: Code, docs: Doc[]): void {
     '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel>' +
       `<title>${title}</title><link>${indexUrl}</link>${items.join('')}</channel></rss>`
   );
+  for (const edition of NATIONAL_CAP_FEEDS[code].languageFeeds ?? []) {
+    bodies.set(
+      edition.indexUrl,
+      '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel>' +
+        `<title>${title}</title><link>${edition.indexUrl}</link></channel></rss>`
+    );
+  }
   mockGet.mockImplementation((url: string) => {
     const data = bodies.get(url);
     return data === undefined
@@ -369,9 +379,9 @@ function expectCounted(text: string, publisher: string, dead: Doc): void {
 }
 
 /** The all-clear for a feed with no warning in force and nothing counted. */
-function expectQuiet(text: string, phrase: string, publisher: string): void {
+function expectQuiet(text: string, phrase: string, publisher: string, feeds = 'public CAP feed'): void {
   expect(text).toContain(`✅ **No active weather alerts for your location in ${phrase}.**`);
-  expect(text).toContain(`*Checked against ${publisher}'s public CAP feed — no active warnings nationwide.*`);
+  expect(text).toContain(`*Checked against ${publisher}'s ${feeds} — no active warnings nationwide.*`);
   expect(text).not.toContain('could not be loaded');
 }
 
@@ -594,7 +604,8 @@ describe('tc does not count its test message', () => {
     expectQuiet(
       await call(service(), 'tc', PROVIDENCIALES),
       'the Turks and Caicos Islands',
-      'TCI Emergency Alerts service'
+      'TCI Emergency Alerts service',
+      'public CAP feeds in English, Haitian Creole and Spanish'
     );
   });
 });
