@@ -1253,7 +1253,7 @@ async function handleNationalCapAlerts(
       output += renderNationalCapCounts('Matched to your location', matched);
       output += renderNationalCapCounts('Country-level (no usable geometry)', countryLevel);
       if (showUndrawn) {
-        output += renderNationalCapCounts('In force, not drawn over this point', undrawn);
+        output += `\n${renderNationalCapCounts('In force, not drawn over this point', undrawn)}`;
       }
       if (hasEditions) {
         output += `\n*A warning and its translations count as one where their times and severity agree; otherwise each is counted.*\n`;
