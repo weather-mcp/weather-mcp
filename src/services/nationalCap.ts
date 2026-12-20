@@ -171,7 +171,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
  *
  * Optional per-feed fields, each set only on the entries that name it (`ph` sets only
- * `polygonSource: 'none'`, `id` sets only `strictIndexShape`, and `in` sets only `htmlIndexFallback`, so
+ * `polygonSource: 'none'`, `id` sets `strictIndexShape` and `appendAccessDate`, and `in` sets only `htmlIndexFallback`, so
  * PH's Atom index and IN's RSS index are read by the default rules):
  * `htmlIndexFallback` (also read an HTML index body, with the SACHET reader; `in` only),
  * `indexMaxAgeDays` (drop index entries provably older than the
@@ -179,7 +179,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `listUndrawnWarnings` (list in one line, as not drawn over the point, a warning whose complete ring set leaves the point out, and withhold the honest-empty ✅ while any warning is in force, for a feed that names whole areas but draws only parts of them) is set on `mx` only. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `referenceIdentifierSuffix` (also read a full reference with the ending that the edition's own identifiers carry) is set on `th` only. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc` only. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `listUndrawnWarnings` (list in one line, as not drawn over the point, a warning whose complete ring set leaves the point out, and withhold the honest-empty ✅ while any warning is in force, for a feed that names whole areas but draws only parts of them) is set on `mx` only. `appendAccessDate` (follow the credit with the UTC date the answer was made, for a publisher whose terms ask for an access date) is set on `id` only. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `referenceIdentifierSuffix` (also read a full reference with the ending that the edition's own identifiers carry) is set on `th` only. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -231,7 +231,7 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     polygonSource: 'inline',
     preferLanguage: 'en',
     publisher: 'BMKG',
-    attribution: 'BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)',
+    attribution: 'Sumber: BMKG — Badan Meteorologi, Klimatologi, dan Geofisika, BMKG Weather Alerts, https://www.bmkg.go.id/alerts/nowcast/en',
     allowedHosts: ['www.bmkg.go.id'],
     allowedPathPrefixes: ['/alerts/'],
     // BMKG documents 60 requests/minute/IP; the limiter below enforces it.
@@ -239,7 +239,10 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // The live index (www.bmkg.go.id/alerts/nowcast/en, probe 2026-12-04) is RSS 2.0 whose channel
     // carries a title and a link on www.bmkg.go.id, so a quiet channel passes; an error element or a
     // channel without them is refused (G4).
-    strictIndexShape: true
+    strictIndexShape: true,
+    // BMKG's terms of use (https://www.bmkg.go.id/ketentuan-penggunaan, updated 2026-12-11), 10.a, require "Sumber: BMKG", the author,
+    // the title, the access date and a direct link; the titles are each warning's own, and the link is the public index the server reads.
+    appendAccessDate: true
   },
   mx: {
     name: 'Mexico',

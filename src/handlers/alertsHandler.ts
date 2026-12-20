@@ -1338,7 +1338,10 @@ async function handleNationalCapAlerts(
   }
 
   output += `---\n`;
-  output += `*Data source: ${feed?.attribution ?? publisher}; alerts shown unmodified as issued, times as published.*\n`;
+  const accessed = feed?.appendAccessDate === true
+    ? `, accessed ${new Date().toISOString().slice(0, 10)} (UTC)`
+    : '';
+  output += `*Data source: ${feed?.attribution ?? publisher}${accessed}; alerts shown unmodified as issued, times as published.*\n`;
 
   return prependLocationLine({
     content: [{ type: 'text', text: output }]

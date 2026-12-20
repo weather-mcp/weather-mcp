@@ -23,7 +23,7 @@
  * See .devdocs/archive/completed/plan-national-cap-alerts.md D1, D4, D6, D8, D9.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
@@ -782,14 +782,31 @@ describe('national CAP rendering', () => {
       NEW_DELHI,
       'NDMA SACHET (National Disaster Management Authority, Government of India) — public domain'
     ],
-    ['ph', MANILA, 'PAGASA-DOST, via its public CAP feed (CC BY 4.0)'],
-    ['id', JAKARTA, 'BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)']
+    ['ph', MANILA, 'PAGASA-DOST, via its public CAP feed (CC BY 4.0)']
   ])('renders the exact %s attribution footer', async (cc, coords, attribution) => {
     const { text } = await callAlerts(coords, { country: cc });
 
     expect(text).toContain(
       `*Data source: ${attribution}; alerts shown unmodified as issued, times as published.*`
     );
+  });
+
+  describe('under a pinned clock', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('renders the exact id attribution footer with the UTC access date', async () => {
+      // Fake only Date (G133); 23:30 UTC is already the next day in Jakarta, so a local-zone read would show 2026-12-21.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-20T23:30:00Z'));
+
+      const { text } = await callAlerts(JAKARTA, { country: 'id' });
+
+      expect(text).toContain(
+        '*Data source: Sumber: BMKG — Badan Meteorologi, Klimatologi, dan Geofisika, BMKG Weather Alerts, https://www.bmkg.go.id/alerts/nowcast/en, accessed 2026-12-20 (UTC); alerts shown unmodified as issued, times as published.*'
+      );
+    });
   });
 
   it('prepends the resolved location line for a city_name request', async () => {
