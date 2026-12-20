@@ -9885,7 +9885,10 @@ For national CAP, a reference that fits records of different text retires none o
 MeteoAlarm: one of its messages gives many entries with different text, and a real `Cancel` must end them all.
 **A publisher can name a message by the identifier of its other language edition** (TMD: the English edition leaves out
 its own `-en`). Repair it with a setting of that feed (`referenceIdentifierSuffix`), as one more full triple beside the
-published one. Never loosen the filter: it is shared, and a loose match hides a live warning. MeteoAlarm's render drops a record by its
+published one. Never loosen the filter: it is shared, and a loose match hides a live warning. **An `Update` can be the
+warning for the next period, sent early** (TMD: 33 and 83 minutes, once with a smaller area). A reference that we add
+must wait for the update's `effective` time (`CapReference.from`), or a place reads an all-clear while the old warning
+stands. Compare `sent` with `effective` before you let a new reference retire anything. MeteoAlarm's render drops a record by its
 disposition (`isMeteoAlarmNonWarning`: green or `AllClear`, [G240]), so MeteoAlarm passes its own signature,
 `meteoAlarmCopySignature`: the six shared fields (`capLifecycleBaseFields`) plus that disposition, not the raw
 `responseType`. A green copy and a yellow copy of one message then stay apart (a merge kept the first copy's colour,
@@ -9923,6 +9926,7 @@ every shared triple in saved documents; the lifecycle-only signature had looked 
 2026-12-20, thailand-update-reference T1 (`def68c10`): all 6 references in 18 English TMD documents left out `-en`, and an
 old warning stayed beside its replacement for up to 36 hours. A set keyed on `capIdentityKey` hid two mutations, because
 every partial reference has the key `undefined`.
+2026-12-20, T4 (`79c038b7`): the replay of T2 showed Hat Yai an all-clear 33 minutes early; Dan chose to wait for `effective`.
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).
