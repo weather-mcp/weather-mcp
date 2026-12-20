@@ -395,6 +395,12 @@ describe('29 July: a correction that takes effect one minute after it is sent', 
     expect(await alertsText(cap, BANGKOK)).toContain(TWO_MATCHED);
     expect(requested().sort()).toEqual([INDEX_URL, urlOf(JULY_CORRECTED), urlOf(JULY_WRONG)].sort());
 
+    // A warm read on each side of the start time (G6).
+    now = new Date('2026-07-29T05:59:45+07:00');
+    vi.setSystemTime(now);
+    expect(await alertsText(cap, BANGKOK)).toContain(TWO_MATCHED);
+    expect(requested()).toHaveLength(3);
+
     now = JULY_IN_EFFECT;
     vi.setSystemTime(now);
     expect(await alertsText(cap, BANGKOK)).toContain(ONE_MATCHED);

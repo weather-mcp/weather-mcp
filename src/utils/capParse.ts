@@ -1588,6 +1588,14 @@ export function linkedPolygonUrl(info: CapAlertInfo): string | undefined {
   return info.parameter?.find(parameter => parameter.valueName === 'Polygon URL')?.value;
 }
 
+/** A date, a time to the second and an offset, as CAP 1.2 asks. */
+const FULL_STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** Whether `text` is one instant in any server zone: the full shape, a real calendar date and a readable time. */
+function isFullStamp(text: string): boolean {
+  return FULL_STAMP.test(text) && isoDatePartRoundTrips(text) && Number.isFinite(Date.parse(text));
+}
+
 /**
  * The messages that a document's `references` name, for the lifecycle filter. With no `suffix` this
  * is `parseCapReferences`. With one (`referenceIdentifierSuffix`), the publisher leaves that ending
@@ -1602,7 +1610,9 @@ export function linkedPolygonUrl(info: CapAlertInfo): string | undefined {
  * period before the old one ends, and the new area can be smaller. So the added entry of an `Update`
  * works from that time only (`CapReference.from`): until then the old warning still stands, and a
  * place that only it covers must not read an all-clear. With no `effective` the entry works at once,
- * as CAP 1.2 says. A `Cancel` replaces nothing, so its entry has no such time.
+ * as CAP 1.2 says. With one that is not a full stamp of a real date, nothing is added, so the old
+ * warning stays until it expires: `Date` would read `0` or `2026-11-31` as some other instant, and a
+ * stamp with no offset in the server's zone. A `Cancel` replaces nothing, so it does not wait.
  */
 function referencesWithSuffix(
   doc: CapAlertDocument,
@@ -1611,6 +1621,10 @@ function referencesWithSuffix(
 ): CapReference[] {
   const published = parseCapReferences(doc.references);
   if (!suffix || !doc.identifier?.endsWith(suffix)) {
+    return published;
+  }
+  const from = doc.msgType === 'Update' ? effective : undefined;
+  if (from !== undefined && !isFullStamp(from)) {
     return published;
   }
   // Not `capIdentityKey`: it gives every partial reference the same key, `undefined`.
@@ -1624,8 +1638,8 @@ function referencesWithSuffix(
       continue;
     }
     const repaired: CapReference = { ...reference, identifier: reference.identifier + suffix };
-    if (effective !== undefined && doc.msgType !== 'Cancel') {
-      repaired.from = effective;
+    if (from !== undefined) {
+      repaired.from = from;
     }
     const key = keyOf(repaired);
     if (!seen.has(key)) {

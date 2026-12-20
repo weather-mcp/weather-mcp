@@ -9888,7 +9888,8 @@ its own `-en`). Repair it with a setting of that feed (`referenceIdentifierSuffi
 published one. Never loosen the filter: it is shared, and a loose match hides a live warning. **An `Update` can be the
 warning for the next period, sent early** (TMD: 33 and 83 minutes, once with a smaller area). A reference that we add
 must wait for the update's `effective` time (`CapReference.from`), or a place reads an all-clear while the old warning
-stands. Compare `sent` with `effective` before you let a new reference retire anything. MeteoAlarm's render drops a record by its
+stands. Compare `sent` with `effective` before you let a new reference retire anything. A new `CapReference` field that the filter reads
+must be in the `mergeCapCopies` key, and a time that can end a warning needs a full stamp: `Date` reads `0` as a year. MeteoAlarm's render drops a record by its
 disposition (`isMeteoAlarmNonWarning`: green or `AllClear`, [G240]), so MeteoAlarm passes its own signature,
 `meteoAlarmCopySignature`: the six shared fields (`capLifecycleBaseFields`) plus that disposition, not the raw
 `responseType`. A green copy and a yellow copy of one message then stay apart (a merge kept the first copy's colour,

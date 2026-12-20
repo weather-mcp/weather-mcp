@@ -16,6 +16,13 @@ import {
   flattenCapAlert,
   parseCapDocument
 } from '../../src/utils/capParse.js';
+import {
+  capMessageSignature,
+  collapseEqualCapCopies,
+  filterCapLifecycle,
+  mergeCapCopies
+} from '../../src/utils/capActiveFilter.js';
+import type { CapLifecycleFields } from '../../src/utils/capActiveFilter.js';
 import type { NationalCapFeed, NationalCapWarning } from '../../src/types/cap.js';
 
 type Feed = Pick<NationalCapFeed, 'preferLanguage' | 'polygonSource' | 'referenceIdentifierSuffix'>;
@@ -148,6 +155,12 @@ describe('the record', () => {
     ]);
   });
 
+  it('one name with two send times: the triple that is missing is added', () => {
+    const later = '2026-12-12T06:16:00+07:00';
+    const warning = read({ ...UPDATE, references: `${OLD_REFERENCE} TMD,${OLD_ID},${later}` });
+    expect(warning.referenceIdentities).toEqual([published, repaired, { ...repaired, sent: later }]);
+  });
+
   it('a reference that is listed twice is repaired once', () => {
     const warning = read({ ...UPDATE, references: `${OLD_REFERENCE} ${OLD_REFERENCE}` });
     expect(warning.referenceIdentities).toEqual([published, repaired, published]);
@@ -262,9 +275,28 @@ describe('the added reference works from the time that the update takes effect',
     ['at that instant', '2026-12-12T16:40:00+07:00', [NEW_ID]],
     ['one minute after', STARTED, [NEW_ID]],
     ['with no such time, as CAP 1.2 says', undefined, [NEW_ID]],
-    ['with a time that cannot be read, so the old warning stays', 'tomorrow', [OLD_ID, NEW_ID]]
+    ['with a time that is not one, so the old warning stays', 'tomorrow', [OLD_ID, NEW_ID]],
+    ['with an empty time', '', [OLD_ID, NEW_ID]],
+    ['with a number, which `Date` reads as the year 2000', '0', [OLD_ID, NEW_ID]],
+    ['with a date and no time', '2026-12-12', [OLD_ID, NEW_ID]],
+    // Passed in every zone, so the row does not depend on the zone that runs it.
+    ['with no offset', '2026-12-11T00:00:00', [OLD_ID, NEW_ID]],
+    ['with an hour that does not exist', '2026-12-11T25:00:00+07:00', [OLD_ID, NEW_ID]],
+    // `Date` reads 31 November as 1 December (G272).
+    ['with a day that does not exist', '2026-11-31T06:00:00+07:00', [OLD_ID, NEW_ID]],
+    ['control: with a fraction and Z', '2026-12-12T09:39:00.500Z', [NEW_ID]]
   ] as Array<[string, string | undefined, string[]]>)('%s', (_label, effective, expected) => {
     expect(inForce([OLD, { ...UPDATE, effective }])).toEqual(expected);
+  });
+
+  it('with a time that cannot be read, the record has the published entry only', () => {
+    for (const effective of ['0', '2026-12-11T25:00:00+07:00']) {
+      expect(read({ ...UPDATE, effective }).referenceIdentities).toEqual([published]);
+    }
+  });
+
+  it.each(['Alert', 'Ack', 'Error'])('the entry of an %s has no time', msgType => {
+    expect(read({ ...UPDATE, msgType, effective: SOON }).referenceIdentities).toEqual([published, repaired]);
   });
 
   it('a published reference that is correct does not wait', () => {
@@ -277,6 +309,34 @@ describe('the added reference works from the time that the update takes effect',
     const cancel = { ...CANCEL, effective: SOON };
     expect(read(cancel).referenceIdentities).toEqual([published, repaired]);
     expect(inForce([OLD, cancel])).toEqual([]);
+  });
+
+  it('the filter itself does not let a Cancel wait', () => {
+    const record = { identifier: OLD_ID, sender: 'TMD', sent: OLD_SENT, msgType: 'Alert', references: [] };
+    const holder = (msgType: string): CapLifecycleFields => ({
+      identifier: NEW_ID,
+      sender: 'TMD',
+      sent: NEW_SENT,
+      msgType,
+      references: [OLD_NAME],
+      referenceIdentities: [{ ...repaired, from: SOON }]
+    });
+    expect(filterCapLifecycle([record, holder('Cancel')], NOW)).toEqual([]);
+    expect(filterCapLifecycle([record, holder('Update')], NOW)).toHaveLength(2);
+  });
+
+  it('two copies of one update, one with the correct name: the merged record does not wait either', () => {
+    const wrongName = { ...UPDATE, effective: SOON };
+    const rightName = { ...wrongName, references: `TMD,${OLD_ID},${OLD_SENT}` };
+    for (const copies of [[wrongName, rightName], [rightName, wrongName]]) {
+      const raw = [OLD, ...copies].map(d => read(d));
+      expect(filterActiveCapWarnings(raw, NOW).map(w => w.identifier)).toEqual([NEW_ID, NEW_ID]);
+      const merged = collapseEqualCapCopies(raw, mergeCapCopies, capMessageSignature);
+      expect(merged).toHaveLength(2);
+      expect(filterActiveCapWarnings(merged, NOW).map(w => w.identifier)).toEqual([NEW_ID]);
+    }
+    const bothWrong = collapseEqualCapCopies([wrongName, wrongName].map(d => read(d)), mergeCapCopies, capMessageSignature);
+    expect(bothWrong.map(w => w.referenceIdentities)).toEqual([[published, { ...repaired, from: SOON }]]);
   });
 
   it('nothing but the added entry differs from the record without the setting', () => {

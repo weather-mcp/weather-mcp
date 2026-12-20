@@ -55,8 +55,9 @@ export interface CapReference {
   /**
    * The time from which an `Update` may retire a message through this entry. The parser never sets
    * it; only a reference that a feed setting adds carries it (`referencesWithSuffix`,
-   * `src/utils/capParse.ts`). Absent: from the moment the `Update` is in the list. Unreadable: never,
-   * so the old warning stays until it expires. A `Cancel` ends a warning at once and does not read it.
+   * `src/utils/capParse.ts`, which checks that it is a full stamp). Absent: from the moment the
+   * `Update` is in the list. Unreadable: never, so the old warning stays until it expires. A `Cancel`
+   * ends a warning at once and does not read it.
    */
   from?: string;
 }
@@ -693,7 +694,9 @@ function joinDistinct<V>(first: V[], second: V[], keyOf: (value: V) => string): 
 /**
  * Merge two copies of one national CAP warning: `mergeCapAreas`, plus the
  * references of both copies. `capMessageSignature` does not compare the
- * references, so the merged record must retire what either copy named.
+ * references, so the merged record must retire what either copy named. Two
+ * references that differ only in `from` both stay, or one that works at once
+ * could be lost to one that waits.
  *
  * A copy with no `referenceIdentities` gives its bare `references`, as the
  * filter would read them. If neither copy has the field, it stays absent.
@@ -710,7 +713,7 @@ export function mergeCapCopies<T extends CapMergeFields>(first: T, duplicate: T)
   };
   if (first.referenceIdentities !== undefined || duplicate.referenceIdentities !== undefined) {
     merged.referenceIdentities = joinDistinct(referencesOf(first), referencesOf(duplicate), reference =>
-      JSON.stringify([reference.sender, reference.identifier, reference.sent])
+      JSON.stringify([reference.sender, reference.identifier, reference.sent, reference.from])
     );
   }
   const isWaiting = (copy: T): boolean => copy.linkedPolygonUrl !== undefined && copy.polygons.length === 0;
