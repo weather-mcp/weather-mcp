@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.12] - 2026-12-20
+
+`get_wildfire_info` measures the distance from your point to the edge of a mapped fire. For a fire with a long straight edge, that distance could come out a little too long. Now it is measured to the true nearest point of the edge.
+
+### Fixed
+
+- **`get_wildfire_info` measures the distance to a mapped fire's outline to its true nearest point.** Before, a long straight edge could give a distance that was too long, by up to about 1.5 km for a 33 km edge at 500 km. A fire just inside the search radius could be left out because of this. A distance can only get shorter, so a fire that was inside the radius stays inside. In our checks with the fire list of 2026-12-20, no distance shown changed: no outline had an edge that long.
+
 ## [1.91.11] - 2026-12-20
 
 The server keeps a forecast for an hour or two, so that a repeated question is answered quickly. If local midnight passed in that time, marine, air quality and agricultural forecasts still started with the day before. Now the day that has ended is left out. `get_forecast` already did this.
@@ -4483,7 +4491,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.11...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.12...HEAD
+[1.91.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.11...v1.91.12
 [1.91.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.10...v1.91.11
 [1.91.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.9...v1.91.10
 [1.91.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.8...v1.91.9
