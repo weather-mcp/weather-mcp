@@ -104,6 +104,14 @@
  * count depends on the clock, so `unavailableAt` adds it on every read, cached or
  * fresh, and it is never written into the cached list or the refresh's progress.
  *
+ * **References that leave out an ending.** A feed may set `referenceIdentifierSuffix`. The
+ * publisher's edition then names the message that it replaces without the ending that the
+ * edition's own identifiers carry, so the old warning would stay beside the new one until it
+ * expires. `flattenCapAlert` adds the name with the ending beside the published one, as a full
+ * triple. The added name ends the old warning when the update takes effect, not when it is sent:
+ * the warning for the next period is sent early, and the old one stands until then. The lifecycle
+ * filter is the same for every feed and stays strict.
+ *
  * **Language editions.** A publisher can send each language through a feed of its own, and a warning
  * can be in force in one of them only. A feed with `languageFeeds` is therefore read once per
  * edition, and `joinEditions` puts the results together. Each edition is read alone, under its own
@@ -171,7 +179,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc` only. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `referenceIdentifierSuffix` (also read a full reference with the ending that the edition's own identifiers carry) is set on `th` only. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc` only. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -390,7 +398,12 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // 1 of 38 documents (2023 to 2026, read 2026-12-19) is a new warning that expired at 06:00 on the day
     // it was sent at 16:30. The correct copy followed four minutes later. The count is for the whole
     // country, although this feed is matched by polygon: a point outside the area loses the all-clear too.
-    discloseImpossibleExpiry: true
+    discloseImpossibleExpiry: true,
+    // An English document names the message that it replaces by the Thai document's identifier, which has
+    // no `-en`: 6 of the 6 references in the 18 readable English documents of 2026 (read 2026-12-20). The
+    // same reference in the Thai copy is correct. The old message is saved for three of the six, and its
+    // sender and send time match the reference exactly.
+    referenceIdentifierSuffix: '-en'
   },
   sb: {
     name: 'Solomon Islands',

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.13] - 2026-12-20
+
+Thailand's weather service sometimes replaces a warning with a new one. The new message names the old one by its Thai name, and the server read only the English name. The old warning then stayed in the answer beside the new one until it expired. Now the old warning ends when the update takes effect.
+
+### Fixed
+
+- **`get_alerts` and `get_weather_summary` no longer show a Thai warning beside the update that replaced it.** In July 2026 a corrected warning stood beside the wrong one for 36 hours, and Phuket, which the correction had taken out, still showed the wrong one. Thailand also sends the warning for the next period early. The current warning then stays until the new one takes effect, so that no place shows an all-clear too soon. From then on only the new warning counts, so a place that it leaves out no longer shows the old one.
+
 ## [1.91.12] - 2026-12-20
 
 `get_wildfire_info` measures the distance from your point to the edge of a mapped fire. For a fire with a long straight edge, that distance could come out a little too long. Now it is measured to the true nearest point of the edge.
@@ -4491,7 +4499,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.12...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.13...HEAD
+[1.91.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.12...v1.91.13
 [1.91.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.11...v1.91.12
 [1.91.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.10...v1.91.11
 [1.91.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.9...v1.91.10

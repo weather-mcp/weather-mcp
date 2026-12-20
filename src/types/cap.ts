@@ -338,6 +338,18 @@ export interface NationalCapFeed {
    */
   discloseImpossibleExpiry?: boolean;
   /**
+   * The ending that this edition's own identifiers carry and its `references` leave out (`'-en'`).
+   * Set it where the publisher's edition names the message that it replaces by the identifier of
+   * another language edition, so that an update or a cancellation would end nothing here. In a
+   * document whose own identifier ends with it, each reference that has all three parts (sender,
+   * identifier, send time) and no such ending also names the identifier with the ending, with the
+   * same sender and send time. The published reference stays beside it. The added name of an update
+   * works from the time that the update takes effect (`effective`). A reference with a part
+   * missing is left alone: it does not prove which message is meant. The comparison is exact.
+   * Default: off, so `references` are read as published.
+   */
+  referenceIdentifierSuffix?: string;
+  /**
    * When `true`, a warning's description prints at `detail: "standard"` as well as at `"full"`. Set
    * it where the area text does not say which places a warning means and the description does.
    * `"summary"` stays counts only. Default: off, so the description prints at `"full"` only.
