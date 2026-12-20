@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.14] - 2026-12-20
+
+Mexico's weather service names whole states in each warning but draws only parts of them on its map. A point in a named state but outside the drawing used to get a green check and "warnings elsewhere in Mexico", even when a warning named its own state. Now it gets no green check while a warning is in force, and each warning is listed in one line with the states it names.
+
+### Fixed
+
+- **In Mexico, `get_alerts` and the alerts section of `get_weather_summary` no longer show a ✅ and the word "elsewhere" at a point outside every drawn warning area while a warning is in force.** SMN-CONAGUA names whole states and draws only parts of them (measured: 23 % of city-against-named-state cases inside the drawing). The answer now says no drawn area covers the point and lists each warning in force in one line with its event, severity and states as published.
+
 ## [1.91.13] - 2026-12-20
 
 Thailand's weather service sometimes replaces a warning with a new one. The new message names the old one by its Thai name, and the server read only the English name. The old warning then stayed in the answer beside the new one until it expired. Now the old warning ends when the update takes effect.
@@ -4499,7 +4507,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.13...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.14...HEAD
+[1.91.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.13...v1.91.14
 [1.91.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.12...v1.91.13
 [1.91.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.11...v1.91.12
 [1.91.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.10...v1.91.11

@@ -264,14 +264,16 @@ describe('Mexico rendering', () => {
     expect(text).toContain(ATTRIBUTION);
   });
 
-  it('says "in Mexico" with no article on the honest-empty path', async () => {
+  it('says "in Mexico" with no article on the no-drawn-area path', async () => {
     const national = makeNationalFake(result([warning({ polygons: [RING_SONORA] })], 0, false));
     const text = await callAlerts(MEXICO_CITY, { nominatim: nominatimAnswering('mx'), national });
 
-    expect(text).toContain('✅ **No active weather alerts for your location in Mexico.**');
+    expect(text).toContain('ℹ️ **No drawn warning area covers your location in Mexico.**');
     expect(text).toContain(
-      "*Checked against SMN-CONAGUA's public CAP feed — 1 active warning elsewhere in Mexico, none covering this point.*"
+      "*Checked against SMN-CONAGUA's public CAP feed — 1 active warning in Mexico, none drawn over this point. SMN-CONAGUA's warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.*"
     );
+    expect(text).toContain('\n- **Warning:** Lluvias intensas, Severe: CHIH, SIN, SON\n');
+    expect(text).not.toContain('✅');
     expect(text).not.toContain('the Mexico');
   });
 });
@@ -323,9 +325,9 @@ describe('Mexico — trimmed index within the window (R6)', () => {
       "*Checked against SMN-CONAGUA's public CAP feed — no active warnings among the first 200 entries within the index window; the rest of the window was not checked.*"
     ],
     [
-      'one warning elsewhere',
+      'one warning not drawn here',
       [warning({ polygons: [RING_SONORA] })],
-      "*Checked against SMN-CONAGUA's public CAP feed — 1 active warning elsewhere in Mexico; alerts beyond the first 200 entries within the index window were not checked.*"
+      "*Checked against SMN-CONAGUA's public CAP feed — 1 active warning in Mexico, none drawn over this point; alerts beyond the first 200 entries within the index window were not checked.*"
     ]
   ])('trimmed no-match (%s) names the index window and shows no ✅', async (_label, warnings, scopeLine) => {
     const national = makeNationalFake(result(warnings, 0, true));
