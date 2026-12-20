@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **In Mexico, `get_alerts` and the alerts section of `get_weather_summary` no longer show a ✅ and the word "elsewhere" at a point outside every drawn warning area while a warning is in force.** SMN-CONAGUA names whole states and draws only parts of them (measured: 23 % of city-against-named-state cases inside the drawing). The answer now says no drawn area covers the point and lists each warning in force in one line with its event, severity and states as published.
+
 ## [1.91.13] - 2026-12-20
 
 Thailand's weather service sometimes replaces a warning with a new one. The new message names the old one by its Thai name, and the server read only the English name. The old warning then stayed in the answer beside the new one until it expired. Now the old warning ends when the update takes effect.
