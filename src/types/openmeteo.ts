@@ -509,6 +509,8 @@ export interface OpenMeteoAirQualityResponse {
   current?: OpenMeteoAirQualityCurrentData;
   hourly_units?: OpenMeteoAirQualityHourlyUnits;
   hourly?: OpenMeteoAirQualityHourlyData;
+  /** Days that ended since the stored body arrived, cut at read. Set by this server, never by the upstream. */
+  pastDaysDropped?: number;
 }
 
 /**
@@ -646,6 +648,8 @@ export interface OpenMeteoMarineResponse {
   hourly?: OpenMeteoMarineHourlyData;
   daily_units?: OpenMeteoDailyMarineUnits;
   daily?: OpenMeteoDailyMarineData;
+  /** Days that ended since the stored body arrived, cut at read. Set by this server, never by the upstream. */
+  pastDaysDropped?: number;
 }
 
 /**

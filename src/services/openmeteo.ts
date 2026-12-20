@@ -864,10 +864,10 @@ export class OpenMeteoService {
   }
 
   /**
-   * The cache entry for a forecast body that has just arrived. The five getters
-   * whose body starts with the local date store this, never the bare body, and
-   * read it back through `readForecastEntry`. Each keeps its own `cache.set`,
-   * so the TTL stays visible there.
+   * The cache entry for a body that has just arrived. The eight getters whose
+   * body can start with the local date store this, never the bare body, and read
+   * it back through `readForecastEntry`. Each keeps its own `cache.set`, so the
+   * TTL stays visible there. A body with no day list passes through uncut.
    */
   private toForecastEntry(body: PastDaysBody): ForecastEntry {
     return { body, receivedAt: Date.now() };
@@ -1205,11 +1205,14 @@ export class OpenMeteoService {
         unitSignature(prefs),
         includeFireWeather
       );
-      const cached = this.cache.get(cacheKey);
+      // The body holds one day, so after local midnight this is a miss.
+      const cached = this.readForecastEntry<OpenMeteoForecastResponse>(cacheKey);
       if (cached) {
-        return cached as OpenMeteoForecastResponse;
+        return cached;
       }
 
+      // Noted before both requests: the one without the fire variables counts too.
+      const sentAt = Date.now();
       const response = await this.fetchCurrentConditions(
         latitude,
         longitude,
@@ -1222,7 +1225,9 @@ export class OpenMeteoService {
       // variables were rejected and a garnish-free retry succeeded, the degraded response is
       // cached under this same (includeFireWeather = true) key — a re-request with the flag
       // would 400 on the same variables again.
-      this.cache.set(cacheKey, response, CacheConfig.ttl.currentConditions);
+      if (!this.crossedMidnight(sentAt, response)) {
+        this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.currentConditions);
+      }
 
       return response;
     }
@@ -1961,16 +1966,19 @@ export class OpenMeteoService {
     // Check cache first
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-airquality', latitude, longitude, forecast, forecastDays);
-      const cached = this.cache.get(cacheKey);
+      const cached = this.readForecastEntry<OpenMeteoAirQualityResponse>(cacheKey);
       if (cached) {
-        return cached as OpenMeteoAirQualityResponse;
+        return cached;
       }
 
+      const sentAt = Date.now();
       const response = await this.makeRequestToAirQuality<OpenMeteoAirQualityResponse>('/air-quality', params);
       this.validateAirQualityResponse(response, forecast);
 
       // Cached for CacheConfig.ttl.airQuality
-      this.cache.set(cacheKey, response, CacheConfig.ttl.airQuality);
+      if (!this.crossedMidnight(sentAt, response)) {
+        this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.airQuality);
+      }
 
       return response;
     }
@@ -2119,16 +2127,19 @@ export class OpenMeteoService {
     // Check cache first
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-marine', latitude, longitude, forecast, forecastDays);
-      const cached = this.cache.get(cacheKey);
+      const cached = this.readForecastEntry<OpenMeteoMarineResponse>(cacheKey);
       if (cached) {
-        return cached as OpenMeteoMarineResponse;
+        return cached;
       }
 
+      const sentAt = Date.now();
       const response = await this.makeRequestToMarine<OpenMeteoMarineResponse>('/marine', params);
       this.validateMarineResponse(response, forecast);
 
       // Cached for CacheConfig.ttl.marine
-      this.cache.set(cacheKey, response, CacheConfig.ttl.marine);
+      if (!this.crossedMidnight(sentAt, response)) {
+        this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.marine);
+      }
 
       return response;
     }
