@@ -60,6 +60,7 @@
 
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { capTextSignature, filterCapLifecycle, parseCapReferences } from './capActiveFilter.js';
+import type { CapReference } from './capActiveFilter.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -1588,6 +1589,41 @@ export function linkedPolygonUrl(info: CapAlertInfo): string | undefined {
 }
 
 /**
+ * The messages that a document's `references` name, for the lifecycle filter. With no `suffix` this
+ * is `parseCapReferences`. With one (`referenceIdentifierSuffix`), the publisher leaves that ending
+ * out when its edition names another of its own messages. So when the document's own identifier ends
+ * with it, each full reference without the ending is followed by the same triple with the ending.
+ *
+ * The published reference stays, so a correct one still works. Only a full triple is repaired: a
+ * partial one would reach the filter's bare-identifier rule, which needs less proof, and could end a
+ * warning that is in force. A triple that is already in the list is not added again.
+ */
+function referencesWithSuffix(doc: CapAlertDocument, suffix: string | undefined): CapReference[] {
+  const published = parseCapReferences(doc.references);
+  if (!suffix || !doc.identifier?.endsWith(suffix)) {
+    return published;
+  }
+  // Not `capIdentityKey`: it gives every partial reference the same key, `undefined`.
+  const keyOf = (reference: CapReference): string =>
+    JSON.stringify([reference.sender, reference.identifier, reference.sent]);
+  const seen = new Set(published.map(keyOf));
+  const out: CapReference[] = [];
+  for (const reference of published) {
+    out.push(reference);
+    if (!reference.sender || !reference.sent || reference.identifier.endsWith(suffix)) {
+      continue;
+    }
+    const repaired: CapReference = { ...reference, identifier: reference.identifier + suffix };
+    const key = keyOf(repaired);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(repaired);
+    }
+  }
+  return out;
+}
+
+/**
  * CAP 1.2 lets a cancellation stand alone, with no `info` block. Such a
  * document carries nothing to render, but its `references` are what
  * `filterCapLifecycle` retires, so it must survive normalisation: a
@@ -1599,7 +1635,8 @@ export function linkedPolygonUrl(info: CapAlertInfo): string | undefined {
 function lifecycleOnlyCancel(
   doc: CapAlertDocument,
   identifier: string,
-  countryCode: string
+  countryCode: string,
+  referenceIdentifierSuffix: string | undefined
 ): NationalCapWarning | undefined {
   const references = parseReferences(doc.references);
   if (doc.msgType !== 'Cancel' || references.length === 0) {
@@ -1610,7 +1647,7 @@ function lifecycleOnlyCancel(
     status: doc.status,
     msgType: doc.msgType,
     references,
-    referenceIdentities: parseCapReferences(doc.references),
+    referenceIdentities: referencesWithSuffix(doc, referenceIdentifierSuffix),
     sent: doc.sent,
     sender: doc.sender,
     areaDesc: [],
@@ -1636,6 +1673,10 @@ function lifecycleOnlyCancel(
  * `omitSenderName` leaves `senderName` undefined, for a feed that names an
  * individual there. `sender` stays, because the lifecycle filter matches on it.
  *
+ * `referenceIdentifierSuffix` adds entries to `referenceIdentities`, which is what the lifecycle
+ * filter reads (`referencesWithSuffix`), here and in an info-less `Cancel`. `references`, the bare
+ * list, stays as published.
+ *
  * `polygonUnavailable`/`geometryTrimmed` are normally the service's call,
  * with one exception handled here: an inline document whose `<polygon>`
  * elements *all* failed to parse, or whose ring count exceeded
@@ -1645,7 +1686,10 @@ function lifecycleOnlyCancel(
  */
 export function flattenCapAlert(
   doc: CapAlertDocument,
-  feed: Pick<NationalCapFeed, 'preferLanguage' | 'polygonSource' | 'maxPointsPerRing' | 'omitSenderName'>,
+  feed: Pick<
+    NationalCapFeed,
+    'preferLanguage' | 'polygonSource' | 'maxPointsPerRing' | 'omitSenderName' | 'referenceIdentifierSuffix'
+  >,
   countryCode: string
 ): NationalCapWarning | undefined {
   if (!doc.identifier) {
@@ -1655,7 +1699,7 @@ export function flattenCapAlert(
   const info =
     doc.info && doc.info.length > 0 ? selectPreferredInfo(doc.info, feed.preferLanguage) : undefined;
   if (!info) {
-    return lifecycleOnlyCancel(doc, doc.identifier, countryCode);
+    return lifecycleOnlyCancel(doc, doc.identifier, countryCode, feed.referenceIdentifierSuffix);
   }
 
   const areaDesc = (info.area ?? [])
@@ -1667,7 +1711,7 @@ export function flattenCapAlert(
     status: doc.status,
     msgType: doc.msgType,
     references: parseReferences(doc.references),
-    referenceIdentities: parseCapReferences(doc.references),
+    referenceIdentities: referencesWithSuffix(doc, feed.referenceIdentifierSuffix),
     event: info.event,
     severity: info.severity,
     urgency: info.urgency,
