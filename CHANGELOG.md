@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.11] - 2026-12-20
+
 The server keeps a forecast for an hour or two, so that a repeated question is answered quickly. If local midnight passed in that time, marine, air quality and agricultural forecasts still started with the day before. Now the day that has ended is left out. `get_forecast` already did this.
 
 ### Fixed
@@ -4481,7 +4483,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.10...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.11...HEAD
+[1.91.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.10...v1.91.11
 [1.91.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.9...v1.91.10
 [1.91.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.8...v1.91.9
 [1.91.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.7...v1.91.8
