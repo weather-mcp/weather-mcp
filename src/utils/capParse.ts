@@ -59,7 +59,7 @@
  */
 
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
-import { filterCapLifecycle, parseCapReferences } from './capActiveFilter.js';
+import { capTextSignature, filterCapLifecycle, parseCapReferences } from './capActiveFilter.js';
 import type {
   CapAlertArea,
   CapAlertDocument,
@@ -1743,9 +1743,16 @@ export function flattenCapAlert(
  * only expiry, an explicit AllClear (step 6) or a `Cancel` retires a SACHET
  * warning. SACHET publishes its `Cancel` in the cancelled alert's own index
  * slot, so the `Cancel` drop alone already removes it there.
+ *
+ * A publisher can give one `sender`, `identifier`, `sent` triple to different
+ * warnings. A `Cancel` or an `Update` that names such a triple does not say
+ * which one it means, so it retires none of them (`capTextSignature`). At worst
+ * a warning that was ended shows until it expires.
  */
 export function filterActiveCapWarnings(warnings: NationalCapWarning[], now: Date): NationalCapWarning[] {
-  return filterCapLifecycle(warnings, now).filter(warning => !(warning.responseType ?? []).includes('AllClear'));
+  return filterCapLifecycle(warnings, now, capTextSignature).filter(
+    warning => !(warning.responseType ?? []).includes('AllClear')
+  );
 }
 
 /** How long after its `sent` a warning with an impossible expiry is counted (`countImpossibleExpiries`): 24 hours. */

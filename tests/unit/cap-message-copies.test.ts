@@ -6,6 +6,9 @@
  * SMN Argentina gives one triple to different warnings of a batch, and also lists one warning twice
  * with different `references`. So the text and the lifecycle fields decide, and the merge joins the
  * references. A wrong "one warning" hides a warning; a wrong "two" shows one twice.
+ *
+ * The last part is the lifecycle filter: a reference that fits records of different text retires none
+ * of them. Each row that keeps a record has a control in which the same reference does retire.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -13,9 +16,14 @@ import {
   capMessageSignature,
   capTextSignature,
   collapseAgreeingCapCopies,
+  filterCapLifecycle,
   mergeCapCopies
 } from '../../src/utils/capActiveFilter.js';
+import type { CapReference } from '../../src/utils/capActiveFilter.js';
+import { filterActiveCapWarnings } from '../../src/utils/capParse.js';
+import { filterActiveWarnings } from '../../src/services/meteoalarm.js';
 import type { NationalCapWarning } from '../../src/types/cap.js';
+import type { MeteoAlarmWarning } from '../../src/types/meteoalarm.js';
 
 type Ring = Array<[number, number]>;
 
@@ -292,4 +300,113 @@ it('mergeCapCopies changes neither input', () => {
   expect(merged.references).toEqual(['OLD-1', 'OLD-2']);
   expect(merged.polygonUnavailable).toBe(true);
   expect([first, second]).toEqual(before);
+});
+
+const NOW = new Date('2026-12-20T06:25:00Z');
+
+const REFERENCE_FORMS: Array<[string, (identifier: string) => CapReference]> = [
+  ['a full triple', identifier => ({ sender: SENDER, identifier, sent: SENT })],
+  ['a bare identifier', identifier => ({ identifier })]
+];
+
+for (const msgType of ['Cancel', 'Update']) {
+  for (const [form, referenceTo] of REFERENCE_FORMS) {
+    describe(`filterActiveCapWarnings: ${msgType} with ${form}`, () => {
+      /** The message that names `identifiers`. It is in force, and its own text differs from its targets'. */
+      const naming = (...identifiers: string[]): NationalCapWarning =>
+        makeWarning({
+          identifier: 'MSG-NEW',
+          msgType,
+          event: 'Fin de aviso',
+          references: identifiers,
+          referenceIdentities: identifiers.map(referenceTo)
+        });
+
+      /** The records of `targets` still active beside `holder`, whichever side of them it is listed on. */
+      const remaining = (holder: NationalCapWarning, targets: NationalCapWarning[]): NationalCapWarning[] => {
+        const after = filterActiveCapWarnings([...targets, holder], NOW).filter(w => w !== holder);
+        const before = filterActiveCapWarnings([holder, ...targets], NOW).filter(w => w !== holder);
+        expect(before).toEqual(after);
+        return after;
+      };
+
+      const wind = makeWarning({});
+      const rain = makeWarning({ event: 'Lluvias' });
+
+      it('two records with different text both stay', () => {
+        expect(remaining(naming('MSG-1'), [wind, rain])).toEqual([wind, rain]);
+      });
+
+      for (const [difference, copy] of [
+        ['nothing', makeWarning({})],
+        ['expires', makeWarning({ expires: '2098-01-01T00:00:00Z' })],
+        ['references', makeWarning({ references: ['OLD-1'], referenceIdentities: [{ identifier: 'OLD-1' }] })]
+      ] as Array<[string, NationalCapWarning]>) {
+        it(`two records with equal text that differ in ${difference} are both retired`, () => {
+          expect(remaining(naming('MSG-1'), [wind, copy])).toEqual([]);
+        });
+      }
+
+      it('two equal copies beside a different record: all stay, in the raw and in the merged list', () => {
+        const raw = [wind, makeWarning({}), rain];
+        expect(remaining(naming('MSG-1'), raw)).toEqual(raw);
+        const merged = [mergeCapCopies(raw[0], raw[1]), rain];
+        expect(remaining(naming('MSG-1'), merged)).toEqual(merged);
+      });
+
+      it('two equal copies alone: retired in the raw and in the merged list', () => {
+        const raw = [wind, makeWarning({})];
+        expect(remaining(naming('MSG-1'), raw)).toEqual([]);
+        expect(collapse(...raw)).toHaveLength(1);
+        expect(remaining(naming('MSG-1'), collapse(...raw))).toEqual([]);
+      });
+
+      it('the different record is out of force: it still counts, so the live one stays', () => {
+        for (const outOfForce of [{ expires: '2026-12-20T06:00:00Z' }, { status: 'Test' }]) {
+          expect(remaining(naming('MSG-1'), [wind, makeWarning({ event: 'Lluvias', ...outOfForce })])).toEqual([wind]);
+        }
+      });
+
+      it('another message in the same reference list, with one text, is still retired', () => {
+        const single = makeWarning({ identifier: 'MSG-2', event: 'Nevadas' });
+        expect(remaining(naming('MSG-1', 'MSG-2'), [wind, rain, single])).toEqual([wind, rain]);
+      });
+
+      it('without textOf, two records with different text are both retired', () => {
+        const holder = naming('MSG-1');
+        expect(filterCapLifecycle([wind, rain, holder], NOW).filter(w => w !== holder)).toEqual([]);
+        expect(filterCapLifecycle([wind, rain, holder], NOW, capTextSignature)).toContain(rain);
+      });
+    });
+  }
+}
+
+describe('filterActiveWarnings (MeteoAlarm): a Cancel ends every entry of the message it names', () => {
+  const entry = (overrides: Partial<MeteoAlarmWarning>): MeteoAlarmWarning => ({
+    identifier: 'MSG-1',
+    sender: SENDER,
+    sent: SENT,
+    status: 'Actual',
+    msgType: 'Alert',
+    references: [],
+    referenceIdentities: [],
+    event: 'Yellow wind warning',
+    expires: '2099-01-01T00:00:00Z',
+    areaDesc: ['North'],
+    ...overrides
+  });
+  const entries = [entry({}), entry({ event: 'Orange wind warning', areaDesc: ['South'] })];
+
+  for (const [form, referenceTo] of REFERENCE_FORMS) {
+    it(`two entries with different text are both retired by ${form}`, () => {
+      const cancel = entry({
+        identifier: 'MSG-NEW',
+        msgType: 'Cancel',
+        references: ['MSG-1'],
+        referenceIdentities: [referenceTo('MSG-1')]
+      });
+      expect(filterActiveWarnings(entries, NOW)).toEqual(entries);
+      expect(filterActiveWarnings([...entries, cancel], NOW)).toEqual([]);
+    });
+  }
 });

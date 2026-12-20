@@ -5,7 +5,8 @@
  * SMN Argentina gave one triple to three warnings on 2026-12-20: rain in Patagonia, wind in
  * Patagonia and wind in the Cordillera. They were merged, so a place under a wind warning read the
  * rain warning. It also lists one warning twice, with different `references` and one garbled
- * `senderName`, and those two must stay one warning.
+ * `senderName`, and those two must stay one warning. A `Cancel` that names the shared triple does
+ * not say which warning it means, so it ends none of them.
  *
  * The axios seam is the one of national-cap-copy-lifecycle.test.ts (G70), on the shipped feed key
  * `ar` (G225). Every `expires` is anchored to the one fixed `NOW` (G67). The texts are synthetic.
@@ -56,7 +57,7 @@ import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
 import type { GeoMetService } from '../../src/services/geomet.js';
 import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
-import type { NationalCapResult } from '../../src/types/cap.js';
+import type { NationalCapFeed, NationalCapResult } from '../../src/types/cap.js';
 
 const NOW = new Date('2026-12-20T06:25:00Z');
 
@@ -91,6 +92,8 @@ interface Doc {
   areaDesc: string;
   /** `<polygon>` texts; empty for a warning with only an area text. */
   rings: string[];
+  /** A linked `Polygon URL` parameter beside the area; absent for an inline document. */
+  polygonUrl?: string;
 }
 
 const RAIN: Doc = {
@@ -115,6 +118,10 @@ const WIND_80: Doc = { ...WIND_90, description: 'Ráfagas de más de 80 km/h.', 
 function xml(d: Doc): string {
   const references = d.references === undefined ? '' : `<references>${d.references}</references>`;
   const polygons = d.rings.map(ring => `<polygon>${ring}</polygon>`).join('');
+  const link =
+    d.polygonUrl === undefined
+      ? ''
+      : `<parameter><valueName>Polygon URL</valueName><value>${d.polygonUrl}</value></parameter>`;
   return (
     `<?xml version="1.0"?>\n<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${d.id}</identifier>` +
     `<sender>${SENDER}</sender><sent>${d.sent}</sent><status>Actual</status><msgType>${d.msgType}</msgType>` +
@@ -122,12 +129,17 @@ function xml(d: Doc): string {
     `<event>${d.event}</event><urgency>Future</urgency><severity>Moderate</severity><certainty>Likely</certainty>` +
     `<onset>2026-12-20T00:00:00-03:00</onset><expires>2026-12-22T00:00:00-03:00</expires>` +
     `<senderName>${d.senderName}</senderName><headline>${d.event}</headline><description>${d.description}</description>` +
-    `<instruction>Evitá salir.</instruction><area><areaDesc>${d.areaDesc}</areaDesc>${polygons}</area></info></alert>`
+    `<instruction>Evitá salir.</instruction>${link}<area><areaDesc>${d.areaDesc}</areaDesc>${polygons}</area></info></alert>`
   );
 }
 
 /** Index the documents in the order given, each at its own URL. */
 function route(...docs: Doc[]): void {
+  routeWith({}, ...docs);
+}
+
+/** As `route`, and also serve the bodies of `extra`, which the index does not list. */
+function routeWith(extra: Record<string, string>, ...docs: Doc[]): void {
   const bodies = new Map(docs.map((d, i) => [`${SSL}CAP_${i}.xml`, xml(d)]));
   const items = [...bodies.keys()]
     .map(
@@ -142,6 +154,9 @@ function route(...docs: Doc[]): void {
       `<link>${INDEX_URL}</link><description>Avisos</description><language>es</language>` +
       `<pubDate>Sun, 20 Dec 2026 06:20:00 GMT</pubDate>${items}</channel></rss>`
   );
+  for (const [url, body] of Object.entries(extra)) {
+    bodies.set(url, body);
+  }
   mockGet.mockImplementation((url: string) => {
     const data = bodies.get(url);
     return data === undefined
@@ -150,9 +165,9 @@ function route(...docs: Doc[]): void {
   });
 }
 
-function service(): NationalCapService {
+function service(feed: NationalCapFeed = NATIONAL_CAP_FEEDS.ar): NationalCapService {
   return new NationalCapService({
-    feeds: { ar: NATIONAL_CAP_FEEDS.ar },
+    feeds: { ar: feed },
     now: () => NOW,
     backoffJitter: () => 0.5
   });
@@ -354,4 +369,67 @@ describe('one text, one copy with a ring and one with only an area text', () => 
       expect(summary).not.toContain('could not be loaded or parsed');
     });
   }
+});
+
+describe('a Cancel that names the shared triple', () => {
+  const CANCEL: Doc = {
+    ...RAIN,
+    id: `${ID}.cancel`,
+    sent: '2026-12-20T02:00:00-03:00',
+    msgType: 'Cancel',
+    references: reference(RAIN),
+    event: 'Cancelado'
+  };
+
+  it('two different warnings: both stay, and there is no all-clear', async () => {
+    route(RAIN, WIND_90, CANCEL);
+    const text = await alertsText(IN_ALL, 'full');
+    expect(text).toContain('⚠️ **2 active warnings matched to your location**');
+    expect(text).toContain(RAIN.description);
+    expect(text).toContain(WIND_90.description);
+    expect(text).not.toContain('✅');
+  });
+
+  it('two equal copies: both go, and the answer is the all-clear', async () => {
+    const all = [WIND_90, { ...WIND_90, references: reference(OLD_1) }];
+    route(...all);
+    expect(await alertsText(IN_ALL, 'full')).toContain('⚠️ **1 active warning matched to your location**');
+    route(...all, CANCEL);
+    const text = await alertsText(IN_ALL, 'full');
+    expect(text).toContain('✅ **No active weather alerts');
+    expect(text).not.toContain(WIND_90.description);
+  });
+
+  describe('linked polygons', () => {
+    const LINKED_AR: NationalCapFeed = { ...NATIONAL_CAP_FEEDS.ar, polygonSource: 'linked-parameter' };
+    const URL_RAIN = 'https://ssl.smn.gob.ar/feeds/CAP/poligonos/lluvia.xml';
+    const URL_WIND = 'https://ssl.smn.gob.ar/feeds/CAP/poligonos/viento.xml';
+    const polygonBody = (ring: string): string =>
+      `<?xml version="1.0"?><alert><identifier>${ID}</identifier><polygon>${ring}</polygon></alert>`;
+    const extra = { [URL_RAIN]: polygonBody(RING_RAIN), [URL_WIND]: polygonBody(RING_WIND_90) };
+    const polygonGets = (): unknown[] =>
+      mockGet.mock.calls.map(call => call[0] as unknown).filter(url => url === URL_RAIN || url === URL_WIND);
+
+    it('two different warnings: each one that stays gets its own polygon', async () => {
+      routeWith(
+        extra,
+        { ...RAIN, rings: [], polygonUrl: URL_RAIN },
+        { ...WIND_90, rings: [], polygonUrl: URL_WIND },
+        CANCEL
+      );
+      const { warnings } = await service(LINKED_AR).getWarnings('ar');
+      expect(warnings.map(w => [w.event, w.polygons.map(ring => ring[0]), w.polygonUnavailable])).toEqual([
+        ['Lluvias', [[-40, -70]], undefined],
+        ['Viento', [[-42, -72]], undefined]
+      ]);
+      expect(polygonGets()).toEqual([URL_RAIN, URL_WIND]);
+    });
+
+    it('control: two equal copies are cancelled, so no polygon is fetched', async () => {
+      const copy: Doc = { ...RAIN, rings: [], polygonUrl: URL_RAIN };
+      routeWith(extra, copy, copy, CANCEL);
+      expect((await service(LINKED_AR).getWarnings('ar')).warnings).toEqual([]);
+      expect(polygonGets()).toEqual([]);
+    });
+  });
 });

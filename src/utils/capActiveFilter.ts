@@ -14,6 +14,12 @@
  * retires nothing; the failure is an extra alert on screen, never a
  * fabricated all-clear. `parseCapReferences` is the shared parser.
  *
+ * One triple can also name several warnings with different text (SMN
+ * Argentina). National CAP passes `textOf`, and a reference that fits records
+ * of different text then retires none of them. MeteoAlarm must not pass it:
+ * one of its messages gives many entries with different text, and the guard
+ * would stop real cancellations.
+ *
  * Read-time only. Both services cache the **unfiltered** set and apply this
  * on every return, so a warning that expired, or was cancelled, after it was
  * cached is never served (G6).
@@ -148,8 +154,21 @@ function referencesOf(record: Pick<CapLifecycleFields, 'references' | 'reference
  *     distinct messages (records sharing a full key count once; a record
  *     without one counts alone). Exactly one message → retire all its
  *     records. Zero or several → nothing.
+ *
+ * With `textOf`, both steps end in one more rule: when the records to retire
+ * have more than one text, none is retired, because the reference does not say
+ * which warning it means. The failure is an extra warning until it expires.
+ * The rule counts texts, not records, so the raw copies and the merged list
+ * give the same answer. Expired and non-`Actual` records count too.
  */
-function retiredBy<T extends CapLifecycleFields>(holder: T, reference: CapReference, pool: T[]): T[] {
+function retiredBy<T extends CapLifecycleFields>(
+  holder: T,
+  reference: CapReference,
+  pool: T[],
+  textOf: ((record: T) => string) | undefined
+): T[] {
+  const unlessTextsDiffer = (records: T[]): T[] =>
+    textOf !== undefined && new Set(records.map(textOf)).size > 1 ? [] : records;
   const holderKey = fullIdentityKey(holder);
   const referenceKey = fullIdentityKey(reference);
   if (referenceKey !== undefined && referenceKey === holderKey) {
@@ -164,7 +183,7 @@ function retiredBy<T extends CapLifecycleFields>(holder: T, reference: CapRefere
   );
 
   if (referenceKey !== undefined && targets.some(record => fullIdentityKey(record) !== undefined)) {
-    return targets.filter(record => fullIdentityKey(record) === referenceKey);
+    return unlessTextsDiffer(targets.filter(record => fullIdentityKey(record) === referenceKey));
   }
 
   const messages = new Map<string, T[]>();
@@ -185,7 +204,7 @@ function retiredBy<T extends CapLifecycleFields>(holder: T, reference: CapRefere
   if (messages.size + unkeyed !== 1) {
     return [];
   }
-  return targets;
+  return unlessTextsDiffer(targets);
 }
 
 /**
@@ -210,13 +229,25 @@ function retiredBy<T extends CapLifecycleFields>(holder: T, reference: CapRefere
  * non-`Actual` record sharing an identifier makes a bare reference ambiguous;
  * an ambiguous reference retires nothing (over-warning, never a false
  * all-clear).
+ *
+ * `textOf` gives the text of a record as one string. When it is passed, a
+ * reference of a `Cancel` or an `Update` that fits records of different text
+ * retires none of them. It must not read the times: two copies that differ
+ * only in `expires` are one warning here and are retired together. National
+ * CAP passes `capTextSignature`. MeteoAlarm passes nothing, because one of its
+ * messages gives many entries with different text, and a `Cancel` must end
+ * them all.
  */
-export function filterCapLifecycle<T extends CapLifecycleFields>(warnings: T[], now: Date): T[] {
+export function filterCapLifecycle<T extends CapLifecycleFields>(
+  warnings: T[],
+  now: Date,
+  textOf?: (record: T) => string
+): T[] {
   const cancelled = new Set<T>();
   for (const warning of warnings) {
     if (warning.msgType === 'Cancel' && isActual(warning)) {
       for (const reference of referencesOf(warning)) {
-        for (const record of retiredBy(warning, reference, warnings)) {
+        for (const record of retiredBy(warning, reference, warnings, textOf)) {
           cancelled.add(record);
         }
       }
@@ -243,7 +274,7 @@ export function filterCapLifecycle<T extends CapLifecycleFields>(warnings: T[], 
   for (const warning of current) {
     if (warning.msgType === 'Update') {
       for (const reference of referencesOf(warning)) {
-        for (const record of retiredBy(warning, reference, warnings)) {
+        for (const record of retiredBy(warning, reference, warnings, textOf)) {
           superseded.add(record);
         }
       }
