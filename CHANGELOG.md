@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.10] - 2026-12-20
+
 Argentina's weather service sometimes gives different warnings the same identity. The server took them for copies of one warning and showed the text of the first one for all of them. A place under a wind warning could be told about rain. Now each warning is shown with its own text.
 
 ### Fixed
@@ -4472,7 +4474,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.10...HEAD
+[1.91.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.9...v1.91.10
 [1.91.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.8...v1.91.9
 [1.91.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.7...v1.91.8
 [1.91.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.6...v1.91.7
