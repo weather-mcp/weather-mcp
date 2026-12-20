@@ -99,6 +99,27 @@ have sent new warnings with a wrong date, often that of an earlier warning, and
 the server cannot tell when such a warning ends. After 24 hours it is treated as
 expired. It is not an error result.
 
+The Turks and Caicos Islands have three feeds, one each in English, Haitian Creole and
+Spanish. When one or two of them cannot be read, for any reason, `get_alerts` and the alerts
+section of `get_weather_summary` still answer from the others. It is not an error result. The
+answer shows no ✅, and one line names each language that is missing:
+
+```
+⚠️ The Haitian Creole edition of the TCI Emergency Alerts service feed could not be read. A warning sent only in that language is not shown — this is not an all-clear.
+```
+
+With no warning in force in the feeds that were read, the answer then says:
+
+```
+ℹ️ No alert in force among those that could be read.
+
+Checked against TCI Emergency Alerts service's public CAP feeds in English and Spanish. The Haitian Creole edition was not read, so this is not a full all-clear.
+```
+
+The next call tries the missing feed again. Only when all three feeds fail is the call an error,
+with the message for the English feed, for example
+`TCI Emergency Alerts service alert feed returned status 404`.
+
 One connection limit is shorter. On every upstream request made directly (not through a proxy), a
 connection that does not open within 5 seconds fails at 5 seconds with that service's timed-out
 message. Once the connection is open, the request gets its full timeout. An upstream that is down
@@ -1068,9 +1089,11 @@ FIRMS service response too large.
 It means the service answered with more data than this server accepts. It is not a network fault,
 and it is not retried, because the same request would get the same answer. On a safety path
 (`get_alerts`, `get_wildfire_info`) it is an error, never an empty "no alerts" or "no fires" answer.
-The one exception is `get_wildfire_info`'s second NIFC list, the incident locations: an oversize answer
+One exception is `get_wildfire_info`'s second NIFC list, the incident locations: an oversize answer
 there gives the partial answer described in [Wildfire (NIFC) Errors](#wildfire-nifc-errors), which says
-that fires may be missing and is not an all-clear.
+that fires may be missing and is not an all-clear. One language feed of the Turks and Caicos Islands that
+is too large also gives a partial answer, described under [NOAA API Errors](#noaa-api-errors): it names the
+language and is not an all-clear.
 The optional sections that use these services (climate records, the observed station record, pollen, FIRMS feed freshness) leave
 themselves out, exactly as they do on any other failure. The EFFIS fire danger section has its own
 limit and treats an oversize answer as a failed day

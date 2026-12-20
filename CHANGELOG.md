@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The Turks and Caicos Islands send their warnings through three feeds: English, Haitian Creole and Spanish. The server read only the English one. A warning can stay in force in one language after the English message has ended, and then the answer could show a ✅. Now the server reads all three feeds.
+
+### Fixed
+
+- **`get_alerts` and `get_weather_summary` no longer miss a Turks and Caicos warning that is in force only in Creole or Spanish.** The publisher's past messages show the fault: on 6 October 2025 a high surf warning stayed in force in Creole for 10 hours after the English one ended, and for those hours the answer would have been a ✅. Now a ✅ needs all three feeds, with no warning in force in any of them. A warning and its translations are shown as one entry: the English text, then one line for each other language, with the full translations at `detail="full"`. A message that does not clearly match another is listed on its own with its language. If one feed cannot be read, the answer names it and shows no ✅.
+
 ## [1.91.8] - 2026-12-19
 
 Past weather in Sweden and Switzerland comes with a section of measured station values. The server waits at most 12 seconds for that section. In a rare case it waited longer. Now the limit always holds.
