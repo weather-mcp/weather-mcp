@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Thailand's weather service sometimes replaces a warning with a new one. The new message names the old one by its Thai name, and the server read only the English name. The old warning then stayed in the answer beside the new one until it expired. Now the update ends it.
+
+### Fixed
+
+- **`get_alerts` and `get_weather_summary` no longer show a Thai warning beside the update that replaced it.** In the saved messages of 2026 this happened three times, for 36 hours in July and for 83 and 33 minutes in December. A place that only the old warning covered no longer shows it.
+
 ## [1.91.10] - 2026-12-20
 
 Argentina's weather service sometimes gives different warnings the same identity. The server took them for copies of one warning and showed the text of the first one for all of them. A place under a wind warning could be told about rain. Now each warning is shown with its own text.
