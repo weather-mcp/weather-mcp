@@ -170,4 +170,10 @@ describe('exact ends', () => {
     expect(km(65, -150, [[v]])).toBe(direct);
     expect(km(65, -150, [[v, v]])).toBe(direct);
   });
+
+  it('a corner exactly opposite on the Earth is half the circumference, not NaN', () => {
+    expect(calculateDistance(40.82, -120, -40.82, -300)).toBeNaN();
+    expect(km(40.82, -120, [[[60, -40.82]]])).toBeCloseTo(20015.087, 3);
+    expect(km(40.82, -120, [rect(60, 60.1, -40.82, -40.72)])).toBeLessThan(20015.087);
+  });
 });

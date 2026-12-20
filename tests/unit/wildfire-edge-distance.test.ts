@@ -28,7 +28,7 @@ function touches([west, south, east, north]: number[], ring: Ring): boolean {
 }
 
 /** The report body for one outline and an empty incident list, and how often the outline was sent. */
-async function search(longitude: number, ring: Ring): Promise<{ text: string; sent: number }> {
+async function search(longitude: number, rings: Ring[], latitude = 65, radius = 500): Promise<{ text: string; sent: number }> {
   const fire: FirePerimeterFeature = {
     attributes: {
       poly_IncidentName: 'Long Edge',
@@ -37,18 +37,18 @@ async function search(longitude: number, ring: Ring): Promise<{ text: string; se
       attr_PercentContained: 10,
       attr_FireDiscoveryDateTime: Date.parse('2026-12-03T20:00:00Z')
     },
-    geometry: { rings: [ring] }
+    geometry: { rings }
   };
   let sent = 0;
   const service = new NIFCService();
   (service as unknown as { client: { get: (url: string) => Promise<{ data: unknown }> } }).client.get = async url => {
     const box = (new URL(url).searchParams.get('geometry') ?? '').split(',').map(Number);
-    if (url.includes('WFIGS_Incident_Locations_Current') || !touches(box, ring)) return { data: { features: [] } };
+    if (url.includes('WFIGS_Incident_Locations_Current') || !rings.some(ring => touches(box, ring))) return { data: { features: [] } };
     sent++;
     return { data: structuredClone({ features: [fire] }) };
   };
   const result = await handleGetWildfireInfo(
-    { latitude: 65, longitude, radius: 500 },
+    { latitude, longitude, radius },
     service, {} as never, {} as never, undefined, { reverseCountry: async () => 'us' } as never
   );
   expect('isError' in result).toBe(false);
@@ -68,7 +68,7 @@ describe.each<[string, number, number, number]>([
   ['across 180 degrees', -169.33, 179.962, 179.982]
 ])('an outline with a long edge, %s', (_label, longitude, west, east) => {
   it('is listed when its true nearest point is inside the radius', async () => {
-    const { text, sent } = await search(longitude, rect(west, east, 65.25, 65.55));
+    const { text, sent } = await search(longitude, [rect(west, east, 65.25, 65.55)]);
     expect(sent).toBe(1);
     const lines = text.split('\n');
     expect(lines[0]).toBe('🔥 **Found 1 active fire**');
@@ -78,9 +78,20 @@ describe.each<[string, number, number, number]>([
   });
 
   it('is left out when the same outline is 0.3 degrees further north, 500.2 km away', async () => {
-    const { text, sent } = await search(longitude, rect(west, east, 65.55, 65.85));
+    const { text, sent } = await search(longitude, [rect(west, east, 65.55, 65.85)]);
     // The fire was sent, so the distance is what left it out.
     expect(sent).toBe(1);
     expect(text).toBe(ALL_CLEAR);
+  });
+});
+
+describe('an outline with a corner exactly opposite on the Earth', () => {
+  const far = rect(60, 60.1, -40.82, -40.72);
+  const near = rect(-120.2, -120.1, 40.82, 40.92);
+  it.each([['before', [far, near]], ['after', [near, far]]])('does not hide its nearer part, with the far part %s', async (_label, rings) => {
+    const { text, sent } = await search(-120, rings, 40.82, 100);
+    expect(sent).toBe(1);
+    expect(text.split('\n').filter(l => l.startsWith('**Distance:**'))).toEqual(['**Distance:** 8.4 km (5.22 mi)']);
+    expect(text).not.toContain('✅');
   });
 });

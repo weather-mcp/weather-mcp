@@ -41,7 +41,19 @@ const GOLDEN = (Math.sqrt(5) - 1) / 2;
  */
 const KM_PER_DEGREE_UPPER = 111.2;
 
+/** Half the circumference on `calculateDistance`'s sphere: the distance to the opposite point. */
+const OPPOSITE_POINT_KM = Math.PI * 6371;
+
 type Vertex = readonly [lon: number, lat: number];
+
+/**
+ * `calculateDistance`, always a number. For exactly opposite points rounding can make it NaN,
+ * and a NaN in a `Math.min` would hide every nearer edge of the fire.
+ */
+function kmBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const km = calculateDistance(lat1, lon1, lat2, lon2);
+  return Number.isNaN(km) ? OPPOSITE_POINT_KM : km;
+}
 
 function toVertex(raw: unknown): Vertex | null {
   if (!Array.isArray(raw)) return null;
@@ -94,9 +106,9 @@ function edgeDistanceKm(
   b: Vertex,
   best: number
 ): number {
-  const toVertexKm = (v: Vertex): number => calculateDistance(latitude, longitude, v[1], v[0]);
+  const toVertexKm = (v: Vertex): number => kmBetween(latitude, longitude, v[1], v[0]);
   const at = (t: number): number =>
-    calculateDistance(latitude, longitude, a[1] + t * (b[1] - a[1]), a[0] + t * (b[0] - a[0]));
+    kmBetween(latitude, longitude, a[1] + t * (b[1] - a[1]), a[0] + t * (b[0] - a[0]));
 
   const ax = (a[0] - longitude) * cosLat;
   const ay = a[1] - latitude;
@@ -174,7 +186,7 @@ export function distanceToPerimeterKm(
   for (const ring of usable) {
     if (ring.length === 1) {
       const v = ring[0] as Vertex;
-      best = Math.min(best, calculateDistance(latitude, longitude, v[1], v[0]));
+      best = Math.min(best, kmBetween(latitude, longitude, v[1], v[0]));
       continue;
     }
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
