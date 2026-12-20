@@ -6,7 +6,8 @@
  * stays whole; the reader counts the local midnights since the body arrived
  * (`localMidnightsBetween`) and cuts that many dates off the front
  * (`dropPastDates`). Pure: no I/O, no logger, no clock read. Both instants are
- * arguments.
+ * arguments. The module also holds the text that says so: `pastMidnightLine`,
+ * the line a forecast renders when the cut left it short.
  *
  * Both instants come from this computer's clock, so a clock that is wrong by a
  * fixed amount moves the cut by that amount and never removes a run of good
@@ -141,4 +142,15 @@ export function dropPastDates<T extends PastDaysBody>(body: T, count: number): T
   }
   copy['pastDaysDropped'] = count;
   return copy as T;
+}
+
+/**
+ * The line under the header of a stored forecast that lost days at local
+ * midnight and no longer covers the request, as its own paragraph (G233). Empty
+ * when no day was dropped or when enough days are left. The one source of this
+ * text, so the render sites cannot differ.
+ */
+export function pastMidnightLine(pastDaysDropped: number | undefined, shown: number, days: number): string {
+  if (!pastDaysDropped || shown >= days) return '';
+  return `*This forecast was loaded before midnight local time, so it covers ${shown} of the ${days} days requested.*\n\n`;
 }
