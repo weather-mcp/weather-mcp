@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.12] - 2026-12-20
+
 `get_wildfire_info` measures the distance from your point to the edge of a mapped fire. For a fire with a long straight edge, that distance could come out a little too long. Now it is measured to the true nearest point of the edge.
 
 ### Fixed
@@ -4489,7 +4491,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.11...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.12...HEAD
+[1.91.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.11...v1.91.12
 [1.91.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.10...v1.91.11
 [1.91.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.9...v1.91.10
 [1.91.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.8...v1.91.9
