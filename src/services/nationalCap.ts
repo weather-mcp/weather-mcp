@@ -144,8 +144,9 @@ import {
 } from '../utils/capParse.js';
 import {
   capIdentityKey,
+  capMessageSignature,
   collapseAgreeingCapCopies,
-  mergeCapAreas
+  mergeCapCopies
 } from '../utils/capActiveFilter.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache } from '../utils/cache.js';
@@ -2095,18 +2096,19 @@ function inIndexOrder(assembled: Map<number, NationalCapWarning>): NationalCapWa
 }
 
 /**
- * The loaded warnings with agreeing CAP-identity copies merged (`collapseAgreeingCapCopies`,
- * `mergeCapAreas`). Copies of one CAP message (SMN Argentina lists one message at two index URLs)
- * merge only when every copy carries the same lifecycle signature: then they become one record, the
- * copy at the lower index position with the areas of every copy, and every count the renderer
- * derives from the list counts the message once. The merged-in copy loaded and settled, so it is not
- * unavailable. A group whose copies disagree on any lifecycle field stays uncollapsed: every copy
- * keeps its own index position and the lifecycle filter judges each one. Such a message renders
- * twice when more than one copy survives the filter, and is counted twice: a duplicate, never a lost
- * warning. In index order; the merge returns new records and never mutates the assembly.
+ * The loaded warnings with the copies of one warning merged (`collapseAgreeingCapCopies`,
+ * `capMessageSignature`, `mergeCapCopies`). SMN Argentina lists one warning at two index URLs, and
+ * also gives one CAP identity to different warnings of a batch. So records with one identity merge
+ * only when the reader would see the same warning: equal text, equal lifecycle fields, and a drawn
+ * area on both or on neither. Then they become one record, the copy at the lower index position with
+ * the areas and the references of every copy, and every count the renderer derives from the list
+ * counts the warning once. The merged-in copy loaded and settled, so it is not unavailable. A group
+ * with any disagreement stays uncollapsed: every record keeps its own index position, text and area,
+ * and the lifecycle filter judges each one. At worst a warning renders and counts twice; none is
+ * lost. In index order; the merge returns new records and never mutates the assembly.
  */
 function assembledWarnings(assembled: Map<number, NationalCapWarning>): NationalCapWarning[] {
-  return collapseAgreeingCapCopies(inIndexOrder(assembled), mergeCapAreas);
+  return collapseAgreeingCapCopies(inIndexOrder(assembled), mergeCapCopies, capMessageSignature);
 }
 
 /** The polygon stage's work: the warnings to fetch for, and the copies each one stands for. */
@@ -2120,8 +2122,8 @@ interface PolygonFetchPlan {
 /**
  * The view's linked warnings still without geometry, one fetch per CAP identity and polygon URL: the
  * first copy in index order is the representative, and every later copy of that identity linking
- * the same URL is its sibling. This holds for every group, agreeing or not. An agreeing group merges
- * into one record (`assembledWarnings`), and a disagreeing group stays one record per copy, but
+ * the same URL is its sibling. This holds for every group, whether `assembledWarnings` merges it into
+ * one record or keeps one record per copy (different text, times or lifecycle fields):
  * either way the copies cite one resource, so one GET serves them all: N GETs of one slow polygon
  * would spend the refresh deadline that a distinct warning's polygon needs. After the stage,
  * `applyRepresentativeGeometry` gives each sibling the representative's rings or its
@@ -2161,8 +2163,8 @@ function polygonFetchList(
  * Give each sibling its representative's geometry outcome after the polygon stage: the rings (each
  * copied, so no two records share an array), or the missing-geometry state (`polygonUnavailable`,
  * `geometryTrimmed`, `ringsDropped`). Each copy then keeps its own record with the geometry the one
- * shared GET produced. For an agreeing group the merge unions equal rings once and ORs the same
- * flags, so its merged record is unchanged.
+ * shared GET produced. Where `assembledWarnings` merges the group, it unions equal rings once and
+ * ORs the same flags, so the merged record is the same as with one copy.
  */
 function applyRepresentativeGeometry(siblings: Map<NationalCapWarning, NationalCapWarning[]>): void {
   for (const [representative, copies] of siblings) {

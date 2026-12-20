@@ -23,11 +23,17 @@
  * case; this module adds no cap of its own (G8).
  *
  * `collapseAgreeingCapCopies` sits beside it: the services run it before this
- * filter, once per assembly (national CAP, with `mergeCapAreas`) or per fetch
- * (MeteoAlarm, with `mergeMeteoAlarmAreas`), so one CAP message listed twice
- * renders and counts once, with the areas of every copy. Only copies that
- * agree on every lifecycle field merge; a group that disagrees passes through
- * and this filter judges each copy on its own.
+ * filter, once per assembly (national CAP, with `capMessageSignature` and
+ * `mergeCapCopies`) or per fetch (MeteoAlarm, with its own signature and
+ * `mergeMeteoAlarmAreas`), so one CAP message listed twice renders and counts
+ * once, with the areas of every copy. Only copies that agree by the caller's
+ * signature merge; a group that disagrees passes through and this filter
+ * judges each copy on its own. An equal triple alone is not proof of one
+ * message: SMN Argentina gives one triple to different warnings of a batch.
+ *
+ * The rule for a signature: a field that the active filter reads is either
+ * compared by the signature or joined by the merge. A field that is neither
+ * takes the first copy's value, and that value can hide a live warning.
  */
 
 /**
@@ -119,7 +125,7 @@ function fullIdentityKey(fields: { identifier: unknown; sender?: unknown; sent?:
 }
 
 /** A record's references: `referenceIdentities` when present, else `references` as bare identifiers. */
-function referencesOf(record: CapLifecycleFields): CapReference[] {
+function referencesOf(record: Pick<CapLifecycleFields, 'references' | 'referenceIdentities'>): CapReference[] {
   if (record.referenceIdentities !== undefined) {
     return record.referenceIdentities;
   }
@@ -271,9 +277,10 @@ export function capIdentityKey(record: CapIdentityFields): string | undefined {
 /**
  * Collapse records that carry the same CAP message identity into one. CAP
  * 1.2 makes `(sender, identifier, sent)` unique per message, so two records
- * with an equal triple are one message listed twice; SMN Argentina, for one,
- * lists a warning at two RSS URLs, and the index's own identity (the URL)
- * cannot see it.
+ * with an equal triple should be one message listed twice. SMN Argentina lists
+ * a warning at two RSS URLs, and the index's own identity (the URL) cannot see
+ * it. Not every publisher keeps the CAP rule: SMN Argentina also gives one
+ * triple to different warnings.
  *
  * The merged record sits at the first copy's position and is built by
  * `merge(merged so far, next copy)`, in array order. Exact string equality on
@@ -284,11 +291,12 @@ export function capIdentityKey(record: CapIdentityFields): string | undefined {
  * filter matches a reference to the message it names by the same key.
  *
  * It merges every copy of an identity **unconditionally**: equal identity
- * does not prove equal lifecycle. Production code calls
+ * proves neither equal lifecycle nor equal text. Production code calls
  * `collapseAgreeingCapCopies` instead, which merges a group only when every
- * copy carries one `capLifecycleSignature`. A first-wins merge of copies that
- * disagree carries one copy's lifecycle fields, so an expired first copy hides
- * a live second one, which is a fabricated all-clear (G239).
+ * copy carries one signature. A first-wins merge of copies that disagree
+ * carries one copy's fields, so an expired first copy hides a live second one,
+ * which is a fabricated all-clear, and a rain warning hides a wind warning
+ * (G239).
  */
 export function collapseCapIdentityDuplicates<T extends CapIdentityFields>(
   warnings: T[],
@@ -319,7 +327,8 @@ export function collapseCapIdentityDuplicates<T extends CapIdentityFields>(
  * record and a national CAP record both fit by structure. Both carry
  * `responseType` when their feed sends one; a record without it fits too.
  * MeteoAlarm compares its warning disposition in place of the raw array
- * (`meteoAlarmCopySignature`, `src/services/meteoalarm.ts`).
+ * (`meteoAlarmCopySignature`, `src/services/meteoalarm.ts`). National CAP
+ * compares the text too (`CapMessageFields`).
  */
 export interface CapCopyFields extends CapLifecycleFields {
   onset?: string;
@@ -327,29 +336,33 @@ export interface CapCopyFields extends CapLifecycleFields {
 }
 
 /**
- * The one list of fields that decide whether a copy is active, retired, or
- * retires another. Every field a lifecycle filter reads must be here:
- * `filterCapLifecycle` reads `expires`, `msgType`, `status`, `references` and
- * `referenceIdentities`; national CAP's `filterActiveCapWarnings` also drops
- * a record whose `responseType` includes `AllClear`. `onset` is kept from
- * MeteoAlarm's original list. Arrays compare in order: the same entries in a
- * different order count as a disagreement, which is the conservative
- * direction (the copies stay apart) and needs no normalising.
+ * The fields that decide whether a copy is active, retired, or retires
+ * another. It compares every field a lifecycle filter reads, so it is safe
+ * with a merge that joins only the area: `filterCapLifecycle` reads `expires`,
+ * `msgType`, `status`, `references` and `referenceIdentities`; national CAP's
+ * `filterActiveCapWarnings` also drops a record whose `responseType` includes
+ * `AllClear`. `onset` is kept from MeteoAlarm's original list. Arrays compare
+ * in order: the same entries in a different order count as a disagreement,
+ * which is the conservative direction (the copies stay apart) and needs no
+ * normalising.
  *
  * This is the default signature of `collapseAgreeingCapCopies` and
- * `agreeingCapIdentityKeys`, and the one national CAP uses: its active filter
- * reads the raw `responseType`, so the signature compares the raw array.
+ * `agreeingCapIdentityKeys`. No service uses the default: it does not read the
+ * text, so it cannot tell two warnings apart when a publisher gives them one
+ * triple. National CAP passes `capMessageSignature`, and MeteoAlarm passes its
+ * own.
  */
 export function capLifecycleSignature(record: CapCopyFields): string {
   return JSON.stringify([...capLifecycleBaseFields(record), record.responseType]);
 }
 
 /**
- * The six fields every CAP copy signature compares, in order: `expires`,
- * `msgType`, `status`, `references`, `referenceIdentities`, `onset`. A feed
- * whose active filter reads something other than the raw `responseType`
- * builds its own signature from these plus the field it does read
- * (MeteoAlarm: the warning disposition, `meteoAlarmCopySignature`).
+ * The six fields `capLifecycleSignature` shares with MeteoAlarm's signature,
+ * in order: `expires`, `msgType`, `status`, `references`,
+ * `referenceIdentities`, `onset`. A feed whose active filter reads something
+ * other than the raw `responseType` builds its own signature from these plus
+ * the field it does read (MeteoAlarm: the warning disposition,
+ * `meteoAlarmCopySignature`).
  */
 export function capLifecycleBaseFields(record: CapCopyFields): unknown[] {
   return [
@@ -360,6 +373,92 @@ export function capLifecycleBaseFields(record: CapCopyFields): unknown[] {
     record.referenceIdentities,
     record.onset
   ];
+}
+
+/** The fields that carry what a warning says to its reader. */
+export interface CapTextFields {
+  event?: string;
+  headline?: string;
+  description?: string;
+  instruction?: string;
+  severity?: string;
+  urgency?: string;
+  certainty?: string;
+  language?: string;
+}
+
+/** The one list of text fields, so `capTextSignature` and `capMessageSignature` cannot drift. */
+const CAP_TEXT_FIELDS = [
+  'event',
+  'headline',
+  'description',
+  'instruction',
+  'severity',
+  'urgency',
+  'certainty',
+  'language'
+] as const satisfies ReadonlyArray<keyof CapTextFields>;
+
+function capTextValues(record: CapTextFields): Array<string | undefined> {
+  return CAP_TEXT_FIELDS.map(field => record[field]);
+}
+
+/**
+ * What a warning says, as one string. Two records with equal signatures have
+ * the same text. Exact string equality: nothing is trimmed and case counts, so
+ * a small difference reads as different text. The times, `status`, `msgType`
+ * and `responseType` are not text and are left out.
+ */
+export function capTextSignature(record: CapTextFields): string {
+  return JSON.stringify(capTextValues(record));
+}
+
+/** The fields `capMessageSignature` compares. */
+export interface CapMessageFields extends CapCopyFields, CapTextFields {
+  effective?: string;
+  polygons: Array<Array<[number, number]>>;
+  linkedPolygonUrl?: string;
+  polygonUnavailable?: boolean;
+}
+
+/**
+ * Whether the publisher drew an area for this copy, loaded or not. A linked
+ * polygon that is still waiting and polygons that could not be read both count.
+ */
+function hasDrawnArea(record: CapMessageFields): boolean {
+  return (
+    record.polygons.length > 0 || record.linkedPolygonUrl !== undefined || record.polygonUnavailable === true
+  );
+}
+
+/**
+ * National CAP's signature for `collapseAgreeingCapCopies`: two records with
+ * one triple are one warning only when the reader would see the same warning.
+ * It compares the text, the times, `status`, `msgType`, `responseType`, and
+ * whether the copy has a drawn area.
+ *
+ *  - The text, because SMN Argentina gives one triple to different warnings of
+ *    a batch. Merged, only the first one's text is shown, and a place under a
+ *    wind warning reads a rain warning.
+ *  - The drawn area, because a copy with none is a country-level warning. Merged
+ *    into a copy with rings, it would no longer reach a point outside them.
+ *
+ * `references` and `referenceIdentities` are left out because `mergeCapCopies`
+ * joins them. Use the two together: with another merge, the references of every
+ * copy but the first are lost. `senderName` and `web` decide nothing, so the
+ * first copy's values stay. The area itself is joined too.
+ */
+export function capMessageSignature(record: CapMessageFields): string {
+  return JSON.stringify([
+    ...capTextValues(record),
+    record.onset,
+    record.effective,
+    record.expires,
+    record.status,
+    record.msgType,
+    record.responseType,
+    hasDrawnArea(record)
+  ]);
 }
 
 /**
@@ -398,18 +497,18 @@ export function agreeingCapIdentityKeys<T extends CapCopyFields>(
 /**
  * Collapse copies of one CAP message (equal full `sender`, `identifier`,
  * `sent` triple) into one record, but only when every copy in the group
- * agrees on its lifecycle fields (`agreeingCapIdentityKeys`). An agreeing
+ * carries one signature (`agreeingCapIdentityKeys`). An agreeing
  * group becomes one record at the first copy's position, built by
  * `merge(merged so far, next copy)` in array order. A group with any
  * disagreement passes through unchanged, every copy at its own position, so
- * the lifecycle filter judges each copy on its own: a duplicate on screen,
- * never a lost warning. A record missing any part of the triple always passes
+ * the lifecycle filter judges each copy on its own: at worst a duplicate on
+ * screen, never a lost warning. A record missing any part of the triple always passes
  * through. Never mutates the input array or a record; `merge` must not either.
  *
- * `signature` decides agreement and defaults to `capLifecycleSignature`
- * (national CAP). It must cover every field the caller's active filter and
- * render read to keep or drop a record: a merge keeps the first copy's value
- * of any field it leaves out.
+ * `signature` decides agreement and defaults to `capLifecycleSignature`. A
+ * field that the caller's active filter or render reads to keep or drop a
+ * record is either compared by `signature` or joined by `merge`. The merged
+ * record has the first copy's value of any field that is neither.
  */
 export function collapseAgreeingCapCopies<T extends CapCopyFields>(
   warnings: T[],
@@ -484,6 +583,55 @@ export function mergeCapAreas<T extends CapAreaFields>(first: T, duplicate: T): 
   const ringsDropped = Math.max(first.ringsDropped ?? 0, duplicate.ringsDropped ?? 0);
   if (ringsDropped > 0) {
     merged.ringsDropped = ringsDropped;
+  }
+  return merged;
+}
+
+/** The fields `mergeCapCopies` reads beside the area. */
+export interface CapMergeFields extends CapAreaFields {
+  references: string[];
+  referenceIdentities?: CapReference[];
+  linkedPolygonUrl?: string;
+}
+
+/** Both lists in order, `first` first, with exact duplicates (by `keyOf`) dropped. */
+function joinDistinct<V>(first: V[], second: V[], keyOf: (value: V) => string): V[] {
+  const byKey = new Map<string, V>();
+  for (const value of [...first, ...second]) {
+    const key = keyOf(value);
+    if (!byKey.has(key)) {
+      byKey.set(key, value);
+    }
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * Merge two copies of one national CAP warning: `mergeCapAreas`, plus the
+ * references of both copies. `capMessageSignature` does not compare the
+ * references, so the merged record must retire what either copy named.
+ *
+ * A copy with no `referenceIdentities` gives its bare `references`, as the
+ * filter would read them. If neither copy has the field, it stays absent.
+ *
+ * Two copies may link different polygon documents. If one is still waiting for
+ * its rings, the merged set is partial, so it is flagged `polygonUnavailable`
+ * and never excludes a point (G8). Copies with one URL wait for the same rings
+ * and need no flag. Returns a new record and never mutates either input.
+ */
+export function mergeCapCopies<T extends CapMergeFields>(first: T, duplicate: T): T {
+  const merged: T = {
+    ...mergeCapAreas(first, duplicate),
+    references: joinDistinct(first.references, duplicate.references, identifier => identifier)
+  };
+  if (first.referenceIdentities !== undefined || duplicate.referenceIdentities !== undefined) {
+    merged.referenceIdentities = joinDistinct(referencesOf(first), referencesOf(duplicate), reference =>
+      JSON.stringify([reference.sender, reference.identifier, reference.sent])
+    );
+  }
+  const isWaiting = (copy: T): boolean => copy.linkedPolygonUrl !== undefined && copy.polygons.length === 0;
+  if (first.linkedPolygonUrl !== duplicate.linkedPolygonUrl && (isWaiting(first) || isWaiting(duplicate))) {
+    merged.polygonUnavailable = true;
   }
   return merged;
 }
