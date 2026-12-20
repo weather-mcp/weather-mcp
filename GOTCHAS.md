@@ -9866,16 +9866,23 @@ identifier (MeteoAlarm, national CAP feeds, a new CAP feed).
 one full key count once); an ambiguous one, or a full triple that names no message present, retires nothing. A
 reference to the holder's own full key is inert, and copies of the holder are never its targets. A fixture that sends
 a full triple must name its target's real triple: a placeholder `sender` or `sent` names a different message.
-The same triple decides **copies**: a CAP feed that lists one message twice is collapsed with
-`collapseAgreeingCapCopies` before the lifecycle filter (national CAP and MeteoAlarm both do), and a parser narrows
+The same triple decides **copies**: a CAP feed that lists one message twice is collapsed before the lifecycle filter
+(national CAP and MeteoAlarm both do, see below), and a parser narrows
 `sender` and `sent` to strings at the parse boundary, because `capIdentityKey` tests truthiness while the filter's
 `fullIdentityKey` requires strings. Unnarrowed, a numeric `sent` keys two distinct messages alike in the collapse and
 not in the filter, and one warning vanishes.
-Equal identity does not prove equal lifecycle: merge copies only when they also agree on `expires`, `msgType`,
-`status`, `references`, `referenceIdentities`, `onset` and `responseType` (`capLifecycleSignature`, read by
-`collapseAgreeingCapCopies`; a group with any disagreement passes through and the filter judges each copy). The
-signature must include **every field the active filter reads**: national CAP's `AllClear` step reads `responseType`,
-so a signature without it lets an all-clear copy hide a live one. MeteoAlarm's render drops a record by its
+**An equal triple does not prove one message.** SMN Argentina gives one triple to different warnings of a batch (rain
+and wind), so copies merge only when they also agree by a signature. National CAP merges each set of equal copies, whatever else
+carries their triple (`collapseEqualCapCopies`; test two equal copies beside a different text, in every order).
+MeteoAlarm leaves a group with any disagreement whole (`collapseAgreeingCapCopies`). The filter judges what stays. National CAP's `capMessageSignature` compares what the
+reader sees (event, headline, description, instruction, severity, urgency, certainty, language), the times, `status`,
+`msgType`, `responseType`, and whether the copy has a drawn area: a copy with none is a country-level warning, and
+merged into a mapped one it no longer reaches a point outside the rings ([G8]). **Every field the active filter reads
+is either compared by the signature or joined by the merge**, never neither: `references` are joined
+(`mergeCapCopies`), and `responseType` is compared, because without it an all-clear copy hides a live one.
+For national CAP, a reference that fits records of different text retires none of them (`textOf` in
+`filterCapLifecycle`; count texts, not records, so raw copies and the merged list agree). Never pass `textOf` for
+MeteoAlarm: one of its messages gives many entries with different text, and a real `Cancel` must end them all. MeteoAlarm's render drops a record by its
 disposition (`isMeteoAlarmNonWarning`: green or `AllClear`, [G240]), so MeteoAlarm passes its own signature,
 `meteoAlarmCopySignature`: the six shared fields (`capLifecycleBaseFields`) plus that disposition, not the raw
 `responseType`. A green copy and a yellow copy of one message then stay apart (a merge kept the first copy's colour,
@@ -9893,7 +9900,8 @@ disagreed between national CAP's raw-copy and merged-view calls.
 `tests/unit/meteoalarm-duplicate-collapse.test.ts` rows 3-4 (a shared identifier with a different `sender` or `sent`, a
 missing part, and a numeric `sent` all stay two warnings); `tests/unit/cap-agreeing-collapse.test.ts` (per-field
 disagreement, including a reordered `responseType`, keeps a group apart); `tests/unit/national-cap-copy-lifecycle.test.ts`
-(an expired, cancelling or all-clear copy no longer hides a live one through national CAP).
+(an expired, cancelling or all-clear copy no longer hides a live one through national CAP);
+`tests/unit/cap-message-copies.test.ts` and `tests/unit/national-cap-shared-identity.test.ts` (one triple, different text).
 
 **Evidence:** 2026-12-08, cap-reference-identity T1 (`cb5f8680`), T2 (`6b6d87ca`), T3 (`cc89feed`); review findings
 `codex-R1`, `codex-R4`. Four lock fixtures sent placeholder triples and were edited on Dan's D-A option 1.
@@ -9903,7 +9911,11 @@ found the numeric-`sent` disagreement before the run. Diff-review `codex-B1` fou
 2026-12-09, cap-copy-lifecycle-merge T1 (`20f91c66`) moved the agreeing collapse into `capActiveFilter.ts` and added
 `referenceIdentities` and `responseType` to the signature; T2 (`8792253b`) replaced national CAP's first-wins merge
 with it (ROADMAP row 279), and `polygonFetchList` skips a repeat linked polygon only for a group that will merge.
-A residual cost, accepted (plan-review `codex-R1`, deferred): copies that disagree and both stay active take two record slots, so at a point with ten or more matched warnings the extra copy can push a distinct warning into the remainder line. That warning is still counted, never lost. Revisit when a disagreeing group is seen live.
+A residual cost, accepted (plan-review `codex-R1`, deferred): copies that disagree and both stay active take two record slots, so at a point with ten or more matched warnings the extra copy can push a distinct warning into the remainder line. That warning is still counted, never lost. National CAP no longer has this cost for copies that are equal in text and lifecycle (2026-12-20); only records that differ take a slot each.
+2026-12-20, argentina-shared-identifiers T1 (`d5dd1560`), T2 (`baa652af`): on 20 December SMN gave one triple to a rain
+warning and two wind warnings with equal lifecycle fields, and `main` showed "Lluvias" for all three areas. 92 storm
+warnings were listed twice, apart only in `references` and a garbled `senderName`. Found by comparing the text of
+every shared triple in saved documents; the lifecycle-only signature had looked complete.
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).

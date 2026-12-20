@@ -386,11 +386,11 @@ describe('national CAP service: copies of one message with different lifecycle f
   });
 
   it('contract 4: an agreeing pair with different rings still becomes one record with both rings', async () => {
-    route(doc({ description: 'copia Patagonia' }), doc({ rings: [RING_2], description: 'copia Llanura' }));
+    route(doc(), doc({ rings: [RING_2] }));
     const result = await service().getWarnings('ar');
     expect(result.warnings).toHaveLength(1);
-    expect(result.warnings[0].description).toBe('copia Patagonia');
-    expect(result.warnings[0].polygons).toHaveLength(2);
+    // The first copy's ring comes first.
+    expect(result.warnings[0].polygons.map(ring => ring[0])).toEqual([[-38, -66], [-40, -64]]);
     expect(result.warnings[0].polygonUnavailable).toBeUndefined();
   });
 

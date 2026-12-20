@@ -87,6 +87,7 @@ interface Doc {
   id?: string;
   sent?: string;
   description?: string;
+  senderName?: string;
   /** `<polygon>` texts; default `[RING]`. */
   rings?: string[];
   /** A linked `Polygon URL` parameter in place of inline polygons. */
@@ -104,7 +105,7 @@ function doc(d: Doc = {}): string {
     `<sender>${sender}</sender>${sent}<status>Actual</status><msgType>Alert</msgType><scope>Public</scope>` +
     `<info><language>es-AR</language><category>Met</category><event>Tormentas</event><urgency>Future</urgency>` +
     `<severity>Moderate</severity><certainty>Likely</certainty><expires>${EXPIRES}</expires>` +
-    `<senderName>Servicio Meteorologico Nacional (SMN) de Argentina</senderName><headline>Tormentas</headline>` +
+    `<senderName>${d.senderName ?? 'Servicio Meteorologico Nacional (SMN) de Argentina'}</senderName><headline>Tormentas</headline>` +
     `<description>${d.description ?? 'Tormentas fuertes.'}</description><instruction>Evitá salir.</instruction>` +
     `${area}</info></alert>`
   );
@@ -281,14 +282,15 @@ describe('national CAP service: one CAP message at two index URLs', () => {
   });
 
   it('returns one warning, the copy at the lower index position; the dropped copy is not unavailable', async () => {
-    route(doc({ description: 'copia Patagonia' }), doc({ description: 'copia Llanura' }));
+    // Equal text makes them copies; `senderName` is not compared, so it shows which copy stays.
+    route(doc({ senderName: 'copia Patagonia' }), doc({ senderName: 'copia Llanura' }));
     const result = await service().getWarnings('ar');
 
     expect(mockGet.mock.calls.map(call => call[0] as string)).toEqual(
       expect.arrayContaining([URL_PATAGONIA, URL_LLANURA])
     );
     expect(result.warnings).toHaveLength(1);
-    expect(result.warnings[0].description).toBe('copia Patagonia');
+    expect(result.warnings[0].senderName).toBe('copia Patagonia');
     expect(result.warnings[0].sender).toBe(SENDER);
     expect(result.unavailableCount).toBe(0);
   });
