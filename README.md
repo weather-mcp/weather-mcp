@@ -171,7 +171,7 @@ All free, all public, no authentication required:
 | [MeteoSwiss](https://opendatadocs.meteoswiss.ch/) open data | Measured daily high, low and precipitation at nearby MeteoSwiss automatic stations (the `get_historical_weather` Swiss station section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Switzerland |
 | [NDMA SACHET](https://sachet.ndma.gov.in/) | Official Indian warnings (CAP; polygon geometry served from a separate endpoint, so alerts are matched at country level) — public domain | India |
 | [PAGASA](https://publicalert.pagasa.dost.gov.ph/) | Official Philippine warnings (CAP, matched at country level) — CC BY 4.0 | Philippines |
-| [BMKG](https://www.bmkg.go.id/) | Official Indonesian nowcast warnings (CAP, inline polygons) — attribution required | Indonesia |
+| [BMKG](https://www.bmkg.go.id/) | Official Indonesian nowcast warnings (CAP, inline polygons) — attribution required: shown as `Sumber: BMKG` with a link to the warning index and the access date | Indonesia |
 | [SMN-CONAGUA](https://smn.conagua.gob.mx/) | Official Mexican warnings (CAP, inline polygons; Spanish text shown as published) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Mexico |
 | [INMET](https://portal.inmet.gov.br/) | Official Brazilian warnings (CAP, inline polygons; Portuguese text shown as published) — reproduction permitted with the source cited | Brazil |
 | [SMN](https://www.smn.gob.ar/) | Official Argentine warnings (CAP, inline polygons; Spanish text shown as published) — CC BY 4.0 | Argentina |
