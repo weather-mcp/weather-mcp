@@ -36,6 +36,7 @@ import {
 } from './forecastThermalStress.js';
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
+import { pastMidnightLine } from '../utils/pastDays.js';
 import type { SpcService } from '../services/spc.js';
 import type { CpcService } from '../services/cpc.js';
 import type { CpcOutlookService } from '../services/cpcOutlook.js';
@@ -206,17 +207,6 @@ function insertNoteAfterHeading(text: string, note: string): string {
  */
 function shownDayCount(pastDaysDropped: number | undefined, daysLeft: number | undefined, days: number): number {
   return pastDaysDropped && daysLeft !== undefined ? Math.min(daysLeft, days) : days;
-}
-
-/**
- * The line under the header of a stored forecast that lost days at local
- * midnight and no longer covers the request, as its own paragraph (G233). Empty
- * when no day was dropped or when enough days are left. The one source of this
- * text, so the render sites cannot differ.
- */
-function pastMidnightLine(pastDaysDropped: number | undefined, shown: number, days: number): string {
-  if (!pastDaysDropped || shown >= days) return '';
-  return `*This forecast was loaded before midnight local time, so it covers ${shown} of the ${days} days requested.*\n\n`;
 }
 
 interface ForecastArgs extends UnitArgs {

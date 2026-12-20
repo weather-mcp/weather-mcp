@@ -23,6 +23,7 @@ import {
   type DegreeDayInput,
   type DegreeDayResult
 } from './degreeDays.js';
+import { pastMidnightLine } from './pastDays.js';
 import { formatDayLabel } from './spaceWeather.js';
 import {
   convertPrecipFromMm,
@@ -67,6 +68,10 @@ export interface AgriculturalForecast {
   soilTemperatureC: Record<SoilTemperatureDepth, (number | null)[]>;
   /** m3/m3. */
   soilMoisture: Record<SoilMoistureLayer, (number | null)[]>;
+  /** When the body arrived, and its zone as sent. Set by the service; the cut at read counts from it. */
+  received?: { at: number; timezone: unknown };
+  /** Days that ended since the stored forecast arrived, cut at read by `dropForecastDates`. */
+  pastDaysDropped?: number;
 }
 
 /** Fixed messages only, never body text. */
@@ -251,6 +256,55 @@ export function parseAgriculturalForecast(body: unknown): AgriculturalForecast {
   }
 
   return { dates, tMaxC, tMinC, et0Mm, precipMm, hourlyTime, soilTemperatureC, soilMoisture };
+}
+
+/** One copy of each named series, cut by `cut`. */
+function cutSeries<K extends string>(
+  series: Record<K, (number | null)[]>,
+  names: readonly K[],
+  cut: (values: (number | null)[]) => (number | null)[]
+): Record<K, (number | null)[]> {
+  const out = {} as Record<K, (number | null)[]>;
+  for (const name of names) {
+    out[name] = cut(series[name]);
+  }
+  return out;
+}
+
+/**
+ * The forecast without its first `count` dates, carrying `pastDaysDropped: count`.
+ *
+ * A count that is not a positive whole number returns the same object.
+ * `undefined` when no date is left; the caller reads that as a miss. The hours
+ * are kept by position, worked out once from `hourlyTime`, because a day can
+ * have 23 or 25 of them and a fall-back day repeats a stamp (G215). The input is
+ * never written to.
+ */
+export function dropForecastDates(
+  forecast: AgriculturalForecast,
+  count: number
+): AgriculturalForecast | undefined {
+  if (!(count > 0) || !Number.isInteger(count)) {
+    return forecast;
+  }
+  if (count >= forecast.dates.length) {
+    return undefined;
+  }
+  const newFirst = forecast.dates[count];
+  const kept = forecast.hourlyTime.map(stamp => stamp.slice(0, 10) >= newFirst);
+  const cutHours = <T>(values: readonly T[]): T[] => values.filter((_, i) => kept[i]);
+  return {
+    ...forecast,
+    dates: forecast.dates.slice(count),
+    tMaxC: forecast.tMaxC.slice(count),
+    tMinC: forecast.tMinC.slice(count),
+    et0Mm: forecast.et0Mm.slice(count),
+    precipMm: forecast.precipMm.slice(count),
+    hourlyTime: cutHours(forecast.hourlyTime),
+    soilTemperatureC: cutSeries(forecast.soilTemperatureC, SOIL_TEMPERATURE_DEPTHS, cutHours),
+    soilMoisture: cutSeries(forecast.soilMoisture, SOIL_MOISTURE_LAYERS, cutHours),
+    pastDaysDropped: count
+  };
 }
 
 /**
@@ -516,7 +570,7 @@ function dailySection(input: AgriculturalReportInput): string {
   const g = sumUsable(gdd);
   const e = sumUsable(et0);
   const p = sumUsable(precip);
-  const totalRow = `| **7-day total** | ${cell(g.total, g.used, v => displayValue(v * factor, 0).toFixed(0))} | ${cell(
+  const totalRow = `| **${days}-day total** | ${cell(g.total, g.used, v => displayValue(v * factor, 0).toFixed(0))} | ${cell(
     e.total, e.used, v => displayValue(convertPrecipFromMm(v, prefs), decimals).toFixed(decimals)
   )} | ${cell(p.total, p.used, v => displayValue(convertPrecipFromMm(v, prefs), decimals).toFixed(decimals))} |`;
 
@@ -547,7 +601,7 @@ function gddSection(input: AgriculturalReportInput): string {
     '## Growing Degree Days',
     '',
     `**Base:** ${base}${capText} (${label}).${disclosure}`,
-    `**Next 7 days:** ${whole(week.cooling)} ${unit} (${week.usedDays} of ${week.totalDays} days).`
+    `**Next ${forecast.dates.length} days:** ${whole(week.cooling)} ${unit} (${week.usedDays} of ${week.totalDays} days).`
   ];
   const lastDate = forecast.dates[forecast.dates.length - 1];
   switch (season.kind) {
@@ -572,7 +626,7 @@ function gddSection(input: AgriculturalReportInput): string {
       break;
     case 'failed':
       lines.push(
-        `**Since ${monthDay(season.startDate)}:** could not be retrieved from the Open-Meteo archive; the 7-day total above still stands.`
+        `**Since ${monthDay(season.startDate)}:** could not be retrieved from the Open-Meteo archive; the ${forecast.dates.length}-day total above still stands.`
       );
       break;
   }
@@ -631,9 +685,14 @@ export function formatAgriculturalReport(input: AgriculturalReportInput): string
   const soil = classifySoilMoisture(input.forecast) === 'water-or-ice'
     ? [WATER_OR_ICE_SECTION]
     : [soilTemperatureSection(input), soilMoistureSection(input)];
+  const days = input.forecast.dates.length;
+  const dropped = input.forecast.pastDaysDropped;
+  // Trimmed: the blocks are joined with a blank line already.
+  const shortLine = pastMidnightLine(dropped, days, days + (dropped ?? 0)).trim();
   return [
     '# Agricultural Weather',
-    '*Modelled by DWD ICON via Open-Meteo for the grid cell at this point, not measured in the field; next 7 days.*',
+    `*Modelled by DWD ICON via Open-Meteo for the grid cell at this point, not measured in the field; next ${days} days.*`,
+    ...(shortLine === '' ? [] : [shortLine]),
     dailySection(input),
     gddSection(input),
     ...soil,

@@ -4,6 +4,7 @@
  */
 
 import { DateTime } from 'luxon';
+import { pastMidnightLine } from '../utils/pastDays.js';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
@@ -435,6 +436,7 @@ function formatOpenMeteoMarineConditions(
     if (lastIdx < 0) {
       output += `*No marine forecast data available for this location.*\n\n`;
     } else {
+      output += pastMidnightLine(data.pastDaysDropped, requestedDays, requestedDays + (data.pastDaysDropped ?? 0));
       output += `**Next ${lastIdx + 1} days:**\n\n`;
 
       for (let i = 0; i <= lastIdx; i++) {

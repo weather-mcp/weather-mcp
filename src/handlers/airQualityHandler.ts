@@ -20,6 +20,7 @@ import {
   AQI_SCALE_LOOKUP_WAIT_MS
 } from '../utils/airQuality.js';
 import type { AQICategory, UVIndexCategory } from '../utils/airQuality.js';
+import { pastMidnightLine } from '../utils/pastDays.js';
 import { displayValue } from '../utils/displayBanding.js';
 import type {
   OpenMeteoAirQualityResponse,
@@ -492,7 +493,7 @@ function formatAirQuality(
   if (includeForecast && data.hourly && data.hourly.time && data.hourly.time.length > 0) {
     output += `---\n\n`;
     output += `## Air Quality Forecast\n\n`;
-    output += formatHourlyForecast(data.hourly, useUSAQI, current.time, primaryIsUs);
+    output += formatHourlyForecast(data.hourly, useUSAQI, current.time, primaryIsUs, data.pastDaysDropped);
   }
 
   return output;
@@ -564,6 +565,21 @@ function titleCase(value: string): string {
 }
 
 /**
+ * The line for a forecast loaded before midnight. `shown` counts whole days
+ * left after the end trim. When days were also trimmed from the end, midnight is
+ * blamed for the first day only; the footer explains the rest.
+ */
+function midnightNote(times: string[], shown: number, pastDaysDropped: number | undefined): string {
+  if (!pastDaysDropped) return '';
+  const left = new Set(times.map((t) => t.slice(0, 10))).size;
+  const days = left + pastDaysDropped;
+  if (shown < left) {
+    return `*This forecast was loaded before midnight local time, so the day that ended is left out; showing ${shown} of the ${days} days requested.*\n\n`;
+  }
+  return pastMidnightLine(pastDaysDropped, left, days);
+}
+
+/**
  * Format the hourly AQI forecast grouped by local calendar day, with 6-hour
  * period ranges inside each day. Hours before the current observation time
  * are skipped. Open-Meteo returns location-local ISO timestamps
@@ -583,7 +599,8 @@ function formatHourlyForecast(
   hourly: OpenMeteoAirQualityHourlyData,
   useUSAQI: boolean,
   currentTime: string,
-  primaryIsUs: boolean
+  primaryIsUs: boolean,
+  pastDaysDropped?: number
 ): string {
   const times = hourly.time;
   let output = '';
@@ -631,8 +648,6 @@ function formatHourlyForecast(
     return `*No AQI forecast data available for this location.*\n`;
   }
 
-  output += scaleNote;
-
   // Group remaining hourly indices by local calendar date
   const dayOrder: string[] = [];
   const dayIndices = new Map<string, number[]>();
@@ -646,6 +661,9 @@ function formatHourlyForecast(
     }
     indices.push(i);
   }
+
+  // First, before the scale note, once the shown days are known.
+  output += midnightNote(times, dayOrder.length, pastDaysDropped) + scaleNote;
 
   const aqiScale = scaleIsUs ? 'US' : 'EU';
 
