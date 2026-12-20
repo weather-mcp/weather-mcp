@@ -72,6 +72,7 @@ import {
   AgricultureUnitError,
   SOIL_MOISTURE_LAYERS,
   SOIL_TEMPERATURE_DEPTHS,
+  dropForecastDates,
   parseAgriculturalForecast,
   seasonDaysFromArchive,
   type AgriculturalForecast
@@ -1084,7 +1085,8 @@ export class OpenMeteoService {
    * Contract: the request goes through the retry ladder and a refused body
    * fails the call. No unit parameter is sent (the parser requires metric
    * units). The parsed object is cached, never the raw body, so a refused 200
-   * is never cached; the key carries no unit signature.
+   * is never cached; the key carries no unit signature. It is stored whole with
+   * its time of receipt and loses the days that have ended at each read (G6).
    */
   async getAgriculturalForecast(latitude: number, longitude: number): Promise<AgriculturalForecast> {
     validateLatitude(latitude);
@@ -1104,9 +1106,10 @@ export class OpenMeteoService {
     };
 
     const fetchForecast = async (): Promise<AgriculturalForecast> => {
-      const body = await this.makeRequestToForecast<unknown>('/forecast', params);
+      const body = await this.makeRequestToForecast<{ timezone?: unknown }>('/forecast', params);
       try {
-        return parseAgriculturalForecast(body);
+        const parsed = parseAgriculturalForecast(body);
+        return { ...parsed, received: { at: Date.now(), timezone: body.timezone } };
       } catch (error) {
         throw mapAgricultureRefusal(error, 'Agricultural forecast data');
       }
@@ -1114,12 +1117,20 @@ export class OpenMeteoService {
 
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('openmeteo-agriculture', latitude, longitude);
-      const cached = this.cache.get(cacheKey);
-      if (cached) {
-        return cached as AgriculturalForecast;
+      const stored = this.cache.get(cacheKey) as AgriculturalForecast | undefined;
+      if (stored?.received) {
+        const { at, timezone } = stored.received;
+        const cached = dropForecastDates(stored, localMidnightsBetween(at, Date.now(), timezone));
+        // `undefined` is a forecast with no day left: ask again.
+        if (cached) {
+          return cached;
+        }
       }
+      const sentAt = Date.now();
       const parsed = await fetchForecast();
-      this.cache.set(cacheKey, parsed, CacheConfig.ttl.forecast);
+      if (!this.crossedMidnight(sentAt, { timezone: parsed.received?.timezone })) {
+        this.cache.set(cacheKey, parsed, CacheConfig.ttl.forecast);
+      }
       return parsed;
     }
 
