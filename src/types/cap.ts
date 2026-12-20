@@ -355,6 +355,13 @@ export interface NationalCapFeed {
    * `"summary"` stays counts only. Default: off, so the description prints at `"full"` only.
    */
   descriptionAtStandard?: boolean;
+  /**
+   * When `true`, the feed names whole areas in each warning but draws only parts of them, so a
+   * warning whose complete ring set does not contain the point is listed in one line ("not drawn
+   * over this point") rather than counted as elsewhere, and the honest-empty ✅ is withheld while
+   * any warning is in force. Default: off, so such a warning is counted as elsewhere, as before.
+   */
+  listUndrawnWarnings?: boolean;
 }
 
 /** Result of fetching and parsing a national CAP feed. */

@@ -137,6 +137,8 @@ type HandlerResult = { content: Array<{ type: string; text: string }> };
 /** Display caps for the international renderers (country feeds routinely carry 50+ warnings). */
 const STANDARD_DISPLAY_CAP = 10;
 const FULL_DISPLAY_CAP = 25;
+/** Most one-line entries in a national CAP list of warnings not drawn over the point; the rest are counted. */
+const UNDRAWN_LIST_CAP = 10;
 
 /**
  * The one-line note every arm renders when a real country lookup failed and routing fell back to
@@ -1056,6 +1058,9 @@ async function handleNationalCapAlerts(
   // so a trim cut the first 200 entries *within the window*, not of the feed as
   // published. An unwindowed feed (IN, PH, ID) keeps its original copy.
   const windowed = hasIndexWindow(feed);
+  // The feed names whole areas but draws only parts of them, so a warning drawn elsewhere is listed,
+  // not called elsewhere, and no ✅ is given while one is in force.
+  const listUndrawn = feed?.listUndrawnWarnings === true;
 
   const { warnings, unavailableCount, indexTrimmed, documentOutcomes, unreadLanguages = [] } =
     await nationalCapService.getWarnings(countryCode);
@@ -1091,7 +1096,8 @@ async function handleNationalCapAlerts(
   // Split by geometry, in the one order that is safe on safety data:
   //   1. inside a published ring        -> matched, however partial the set;
   //   2. no usable/complete geometry    -> country-level, with the caveat;
-  //   3. outside a *complete* ring set  -> genuinely elsewhere, not shown.
+  //   3. outside a *complete* ring set  -> elsewhere; listed in one line when the feed sets
+  //                                        `listUndrawnWarnings`.
   //
   // Only a ring set that parsed in full may answer "this does not cover you".
   // `polygonUnavailable` marks a set that lost rings (unparseable siblings, a
@@ -1100,6 +1106,7 @@ async function handleNationalCapAlerts(
   // fabricated all-clear for a point the publisher may well have drawn inside.
   const matchedMessages: NationalCapWarning[] = [];
   const countryLevelMessages: NationalCapWarning[] = [];
+  const undrawnMessages: NationalCapWarning[] = [];
   for (const warning of warnings) {
     if (
       warning.polygons.length > 0 &&
@@ -1108,11 +1115,14 @@ async function handleNationalCapAlerts(
       matchedMessages.push(warning);
     } else if (warning.polygonUnavailable || warning.polygons.length === 0) {
       countryLevelMessages.push(warning);
+    } else {
+      undrawnMessages.push(warning);
     }
   }
   // Grouped after the split, so a translation never moves its original to the other list.
   const matched = toOriginals(matchedMessages);
   const countryLevel = toOriginals(countryLevelMessages);
+  const undrawn = toOriginals(undrawnMessages);
 
   const bySeverityThenExpiry = (a: NationalCapWarning, b: NationalCapWarning): number => {
     const bySeverity = capSeverityRank(a.severity) - capSeverityRank(b.severity);
@@ -1125,6 +1135,12 @@ async function handleNationalCapAlerts(
   };
   matched.sort(bySeverityThenExpiry);
   countryLevel.sort(bySeverityThenExpiry);
+  undrawn.sort(bySeverityThenExpiry);
+  // Read only when the feed sets `listUndrawnWarnings`; otherwise every branch takes its old text.
+  const showUndrawn = listUndrawn && undrawn.length > 0;
+  const undrawnBlock = (heading: string): string =>
+    `**${heading} ${countryPhrase}, not drawn over this point:**\n${renderUndrawnWarningList(undrawn, countryPhrase)}\n`;
+  const notDrawnScope = `${undrawn.length} active warning${undrawn.length > 1 ? 's' : ''} in ${countryPhrase}, none drawn over this point`;
 
   // Printed only where nothing covers the point, so there it is the number of warnings elsewhere. It
   // is counted apart from the two lists, whose translations must not change.
@@ -1185,8 +1201,14 @@ async function handleNationalCapAlerts(
     // supported — the same contradiction the nothing-loaded branch above avoids,
     // one threshold further along.
     output += `ℹ️ **No alert covering your location among those that could be read.**\n\n`;
-    output += `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}. `;
-    output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
+    if (showUndrawn) {
+      output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. `;
+      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
+      output += undrawnBlock('In force in');
+    } else {
+      output += `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}. `;
+      output += `${notFullAllClearSentence(unavailableCount, trimmedPart, unreadLanguages)}*\n\n`;
+    }
   } else if (matched.length === 0 && countryLevel.length === 0 && indexTrimmed) {
     // A trimmed index with nothing covering this point. The alerts past the
     // cut were never read, and unlike JMA's one-bulletin-per-office index a
@@ -1194,21 +1216,34 @@ async function handleNationalCapAlerts(
     // for this point. A trimmed set is never used for exclusion (G8), so no ✅.
     // Its own sentence: the unavailable one above would print a zero count.
     output += `ℹ️ **No alert covering your location among those checked — this is not an all-clear.**\n\n`;
-    output += warnings.length > 0
-      ? `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}; ${beyondCap} were not checked.*\n\n`
-      : hasEditions
-        ? `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} alerts of each edition; the rest was not checked.*\n\n`
-        : windowed
-          ? `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} entries within the index window; the rest of the window was not checked.*\n\n`
-          : `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} alerts; the rest of the feed was not checked.*\n\n`;
+    if (showUndrawn) {
+      output += `*Checked against ${checkedAgainst} — ${notDrawnScope}; ${beyondCap} were not checked.*\n\n`;
+      output += undrawnBlock('In force in');
+    } else {
+      output += warnings.length > 0
+        ? `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}; ${beyondCap} were not checked.*\n\n`
+        : hasEditions
+          ? `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} alerts of each edition; the rest was not checked.*\n\n`
+          : windowed
+            ? `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} entries within the index window; the rest of the window was not checked.*\n\n`
+            : `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} alerts; the rest of the feed was not checked.*\n\n`;
+    }
   } else if (matched.length === 0 && countryLevel.length === 0) {
     // Honest empty: the whole feed was read (untrimmed, nothing unavailable,
     // every language edition), nothing covers this point. The
     // scope line says what was actually checked.
-    output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
-    output += warnings.length > 0
-      ? `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}, none covering this point.*\n\n`
-      : `*Checked against ${checkedAgainst} — no active warnings nationwide.*\n\n`;
+    if (showUndrawn) {
+      // The feed draws only parts of the areas it names, so a warning drawn elsewhere may still
+      // apply here: no ✅ while any is in force, and each is listed.
+      output += `ℹ️ **No drawn warning area covers your location in ${countryPhrase}.**\n\n`;
+      output += `*Checked against ${checkedAgainst} — ${notDrawnScope}. ${publisher}'s warnings name whole states but draw only parts of them, so a warning below may still apply here: check the states it names.*\n\n`;
+      output += undrawnBlock('In force in');
+    } else {
+      output += `✅ **No active weather alerts for your location in ${countryPhrase}.**\n\n`;
+      output += warnings.length > 0
+        ? `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}, none covering this point.*\n\n`
+        : `*Checked against ${checkedAgainst} — no active warnings nationwide.*\n\n`;
+    }
   } else {
     if (matched.length > 0) {
       output += `⚠️ **${matched.length} active warning${matched.length > 1 ? 's' : ''} matched to your location**\n\n`;
@@ -1217,6 +1252,9 @@ async function handleNationalCapAlerts(
     if (detail === 'summary') {
       output += renderNationalCapCounts('Matched to your location', matched);
       output += renderNationalCapCounts('Country-level (no usable geometry)', countryLevel);
+      if (showUndrawn) {
+        output += renderNationalCapCounts('In force, not drawn over this point', undrawn);
+      }
       if (hasEditions) {
         output += `\n*A warning and its translations count as one where their times and severity agree; otherwise each is counted.*\n`;
       }
@@ -1281,6 +1319,10 @@ async function handleNationalCapAlerts(
 
       if (remainder.length > 0) {
         output += remainderNote(remainder, 'warning', detail);
+      }
+      if (showUndrawn) {
+        // Outside the display cap above: the matched and country-level blocks render as without the flag.
+        output += undrawnBlock('Also in force in');
       }
       if (detail !== 'full') {
         // A feed whose descriptions are already printed above must not point to "full" for them. A
@@ -1670,6 +1712,30 @@ const COUNTRY_NAMES_NEEDING_ARTICLE = new Set([
 
 function withArticle(countryName: string): string {
   return COUNTRY_NAMES_NEEDING_ARTICLE.has(countryName) ? `the ${countryName}` : countryName;
+}
+
+/**
+ * One line per national CAP warning not drawn over the point, for a feed that sets
+ * `listUndrawnWarnings`: event and severity, then the areas as published. Never the headline. At most
+ * `UNDRAWN_LIST_CAP` lines, then one note counting the rest from the whole list.
+ */
+function renderUndrawnWarningList(warnings: readonly NationalCapWarning[], countryPhrase: string): string {
+  let out = '';
+  for (const warning of warnings.slice(0, UNDRAWN_LIST_CAP)) {
+    const head = [singleLineText(warning.event), singleLineText(warning.severity)]
+      .filter((part): part is string => part !== undefined)
+      .join(', ');
+    const areas = singleLineList(warning.areaDesc).join('; ');
+    const parts = head && areas ? `${head}: ${areas}` : head || areas;
+    out += parts
+      ? `- **Warning:** ${parts}\n`
+      : `- **Warning:** no event, severity or area published\n`;
+  }
+  const more = warnings.length - UNDRAWN_LIST_CAP;
+  if (more > 0) {
+    out += `\n*${more} more warning${more > 1 ? 's' : ''} in force in ${countryPhrase} not listed here.*\n`;
+  }
+  return out;
 }
 
 /** Severity counts for one national-CAP block at detail="summary". */
