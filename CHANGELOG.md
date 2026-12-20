@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Mexico's weather service names whole states in each warning but draws only parts of them on its map. A point in a named state but outside the drawing used to get a green check and "warnings elsewhere in Mexico", even when a warning named its own state. Now it gets no green check while a warning is in force, and each warning is listed in one line with the states it names.
+
 ### Fixed
 
 - **In Mexico, `get_alerts` and the alerts section of `get_weather_summary` no longer show a ✅ and the word "elsewhere" at a point outside every drawn warning area while a warning is in force.** SMN-CONAGUA names whole states and draws only parts of them (measured: 23 % of city-against-named-state cases inside the drawing). The answer now says no drawn area covers the point and lists each warning in force in one line with its event, severity and states as published.
