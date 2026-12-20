@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.9] - 2026-12-20
+
 The Turks and Caicos Islands send their warnings through three feeds: English, Haitian Creole and Spanish. The server read only the English one. A warning can stay in force in one language after the English message has ended, and then the answer could show a ✅. Now the server reads all three feeds.
 
 ### Fixed
@@ -4462,7 +4464,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.8...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.9...HEAD
+[1.91.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.8...v1.91.9
 [1.91.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.7...v1.91.8
 [1.91.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.6...v1.91.7
 [1.91.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.5...v1.91.6
