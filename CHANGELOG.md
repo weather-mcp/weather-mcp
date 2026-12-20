@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.13] - 2026-12-20
+
 Thailand's weather service sometimes replaces a warning with a new one. The new message names the old one by its Thai name, and the server read only the English name. The old warning then stayed in the answer beside the new one until it expired. Now the old warning ends when the update takes effect.
 
 ### Fixed
@@ -4497,7 +4499,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.12...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.13...HEAD
+[1.91.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.12...v1.91.13
 [1.91.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.11...v1.91.12
 [1.91.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.10...v1.91.11
 [1.91.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.9...v1.91.10
