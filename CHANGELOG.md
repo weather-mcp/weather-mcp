@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Argentina's weather service sometimes gives different warnings the same identity. The server took them for copies of one warning and showed the text of the first one for all of them. A place under a wind warning could be told about rain. Now each warning is shown with its own text.
+
+### Fixed
+
+- **`get_alerts` shows each Argentine warning with its own text, also when several share one identity.** On 20 December 2026 a rain warning and two wind warnings for Patagonia and the Cordillera had the same identity. Places in the wind area, where gusts could pass 90 km/h, were shown the rain warning and its advice. In `get_weather_summary` the number of warnings could be too low.
+- **A warning that Argentina's service lists twice is shown and counted once.** On 19 December this was true of 52 storm warnings.
+- **A cancellation or an update that could mean more than one warning ends none of them.** The message does not say which one it means, so the answer can show one warning too many until it expires, but never one too few. This has not been seen yet. It applies to every country that is read from a national warning feed.
+
 ## [1.91.9] - 2026-12-20
 
 The Turks and Caicos Islands send their warnings through three feeds: English, Haitian Creole and Spanish. The server read only the English one. A warning can stay in force in one language after the English message has ended, and then the answer could show a ✅. Now the server reads all three feeds.
