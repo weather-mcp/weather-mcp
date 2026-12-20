@@ -11,7 +11,7 @@ Thailand's weather service sometimes replaces a warning with a new one. The new 
 
 ### Fixed
 
-- **`get_alerts` and `get_weather_summary` no longer show a Thai warning beside the update that replaced it.** In July 2026 a corrected warning stood beside the wrong one for 36 hours, and Phuket, which the correction had taken out, still showed the wrong one. Thailand also sends the warning for the next period early. The current warning then stays until the new one takes effect, so that no place shows an all-clear too soon.
+- **`get_alerts` and `get_weather_summary` no longer show a Thai warning beside the update that replaced it.** In July 2026 a corrected warning stood beside the wrong one for 36 hours, and Phuket, which the correction had taken out, still showed the wrong one. Thailand also sends the warning for the next period early. The current warning then stays until the new one takes effect, so that no place shows an all-clear too soon. From then on only the new warning counts, so a place that it leaves out no longer shows the old one.
 
 ## [1.91.12] - 2026-12-20
 
