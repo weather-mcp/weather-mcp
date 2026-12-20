@@ -108,7 +108,9 @@
  * publisher's edition then names the message that it replaces without the ending that the
  * edition's own identifiers carry, so the old warning would stay beside the new one until it
  * expires. `flattenCapAlert` adds the name with the ending beside the published one, as a full
- * triple. The lifecycle filter is the same for every feed and stays strict.
+ * triple. The added name ends the old warning when the update takes effect, not when it is sent:
+ * the warning for the next period is sent early, and the old one stands until then. The lifecycle
+ * filter is the same for every feed and stays strict.
  *
  * **Language editions.** A publisher can send each language through a feed of its own, and a warning
  * can be in force in one of them only. A feed with `languageFeeds` is therefore read once per

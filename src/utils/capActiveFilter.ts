@@ -52,6 +52,18 @@ export interface CapReference {
   identifier: string;
   sender?: string;
   sent?: string;
+  /**
+   * The time from which an `Update` may retire a message through this entry. The parser never sets
+   * it; only a reference that a feed setting adds carries it (`referencesWithSuffix`,
+   * `src/utils/capParse.ts`). Absent: from the moment the `Update` is in the list. Unreadable: never,
+   * so the old warning stays until it expires. A `Cancel` ends a warning at once and does not read it.
+   */
+  from?: string;
+}
+
+/** Whether `reference` already works at `now` (`CapReference.from`). An unreadable time gives `false`. */
+function hasStarted(reference: CapReference, now: Date): boolean {
+  return reference.from === undefined || new Date(reference.from).getTime() <= now.getTime();
 }
 
 /**
@@ -222,7 +234,8 @@ function retiredBy<T extends CapLifecycleFields>(
  *  2. **Current.** Drop non-`Actual` status, drop every `Cancel` (it never
  *     renders), drop expired `expires` (unparseable or missing → keep).
  *  3. **Superseded set** from every *surviving* `msgType === 'Update'` —
- *     after expiry, so the references of an expired `Update` stay inert.
+ *     after expiry, so the references of an expired `Update` stay inert. A
+ *     reference with a `from` time is inert until then.
  *  4. Return current minus superseded minus cancelled.
  *
  * A reference names a message, not an identifier, and the sets hold
@@ -274,7 +287,7 @@ export function filterCapLifecycle<T extends CapLifecycleFields>(
   const superseded = new Set<T>();
   for (const warning of current) {
     if (warning.msgType === 'Update') {
-      for (const reference of referencesOf(warning)) {
+      for (const reference of referencesOf(warning).filter(r => hasStarted(r, now))) {
         for (const record of retiredBy(warning, reference, warnings, textOf)) {
           superseded.add(record);
         }

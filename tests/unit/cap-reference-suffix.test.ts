@@ -40,6 +40,8 @@ interface Doc {
   status: string;
   msgType: string;
   event: string;
+  /** `undefined` leaves the element out. */
+  effective: string | undefined;
   expires: string;
   /** `false` gives a document with no `info` block. */
   info: boolean;
@@ -54,6 +56,7 @@ const OLD: Doc = {
   status: 'Actual',
   msgType: 'Alert',
   event: 'Heavy Rain',
+  effective: undefined,
   expires: '2026-12-12T18:00:00+07:00',
   info: true
 };
@@ -76,7 +79,7 @@ function xml(d: Doc): string {
   const info = d.info
     ? `<info><language>en-US</language><category>Met</category><event>${d.event}</event>` +
       `<urgency>Expected</urgency><severity>Severe</severity><certainty>Possible</certainty>` +
-      `<expires>${d.expires}</expires><headline>${d.event} Risk Area</headline>` +
+      `${element('effective', d.effective)}<expires>${d.expires}</expires><headline>${d.event} Risk Area</headline>` +
       `<area><areaDesc>Pattani</areaDesc></area></info>`
     : '';
   return (
@@ -238,6 +241,55 @@ describe('what the repaired reference ends', () => {
     const noSent = { ...OLD, sent: undefined };
     expect(inForce([noSent, UPDATE])).toEqual([NEW_ID]);
     expect(inForce([noSent, { ...noSent }, UPDATE])).toEqual([OLD_ID, OLD_ID, NEW_ID]);
+  });
+});
+
+describe('the added reference works from the time that the update takes effect', () => {
+  const SOON = '2026-12-12T16:41:00+07:00';
+  const STARTED = '2026-12-12T16:39:00+07:00';
+
+  it('the added entry of an Update has the time, and the published one has not', () => {
+    expect(read({ ...UPDATE, effective: SOON }).referenceIdentities).toEqual([
+      published,
+      { ...repaired, from: SOON }
+    ]);
+    const both = { ...UPDATE, effective: SOON, references: `${OLD_REFERENCE} TMD,${OLD_ID},${OLD_SENT}` };
+    expect(read(both).referenceIdentities).toEqual([published, repaired]);
+  });
+
+  it.each([
+    ['one minute before', SOON, [OLD_ID, NEW_ID]],
+    ['at that instant', '2026-12-12T16:40:00+07:00', [NEW_ID]],
+    ['one minute after', STARTED, [NEW_ID]],
+    ['with no such time, as CAP 1.2 says', undefined, [NEW_ID]],
+    ['with a time that cannot be read, so the old warning stays', 'tomorrow', [OLD_ID, NEW_ID]]
+  ] as Array<[string, string | undefined, string[]]>)('%s', (_label, effective, expected) => {
+    expect(inForce([OLD, { ...UPDATE, effective }])).toEqual(expected);
+  });
+
+  it('a published reference that is correct does not wait', () => {
+    const correct = { ...UPDATE, effective: SOON, references: `TMD,${OLD_ID},${OLD_SENT}` };
+    expect(inForce([OLD, correct])).toEqual([NEW_ID]);
+    expect(inForce([OLD, correct], PLAIN)).toEqual([NEW_ID]);
+  });
+
+  it('a Cancel does not wait, and its entry has no time', () => {
+    const cancel = { ...CANCEL, effective: SOON };
+    expect(read(cancel).referenceIdentities).toEqual([published, repaired]);
+    expect(inForce([OLD, cancel])).toEqual([]);
+  });
+
+  it('nothing but the added entry differs from the record without the setting', () => {
+    const update = { ...UPDATE, effective: SOON };
+    expect({ ...read(update), referenceIdentities: [published] }).toEqual(read(update, PLAIN));
+  });
+
+  it('a message that expired before it was sent still counts until the Update takes effect', () => {
+    const dead = { ...OLD, expires: '2026-12-12T06:00:00+07:00' };
+    const count = (effective: string): number =>
+      countImpossibleExpiries([dead, { ...UPDATE, effective }].map(d => read(d)), NOW);
+    expect(count(SOON)).toBe(1);
+    expect(count(STARTED)).toBe(0);
   });
 });
 

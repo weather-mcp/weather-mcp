@@ -7,10 +7,14 @@
  * two stood side by side until the old one expired. The feed's `referenceIdentifierSuffix` repairs
  * that. The control is the same feed with that one setting taken off.
  *
- * The fixtures are trimmed from the three saved documents of 12 and 13 December 2026: identifiers,
- * sender, times, references, texts and area names are as sent. Each province group has one ring, cut
- * to a few of its live vertices. The document of 13 December leaves the Songkhla ring out, as the
- * real one does. The clock is one fixed instant per pair (G67).
+ * The update ends the old warning when it takes effect, not when it is sent. TMD sends the warning
+ * for the next period early, and its area can be smaller. Until then the old warning stands, so no
+ * place may read an all-clear because of the update.
+ *
+ * The fixtures are trimmed from five saved documents of July and December 2026: identifiers, sender,
+ * times and references are as sent, and area names are as sent in December and cut in July. Each
+ * province group has one ring, cut to a few of its live vertices. A ring that the real update leaves
+ * out is left out here. The clock is a fixed instant (G67).
  */
 
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
@@ -68,9 +72,13 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
 
-/** Three minutes after the update of 12 December; the old warning ends at 18:00. */
+/** 30 seconds after the update of 29 July was sent, and 30 before it takes effect at 06:00. */
+const JULY_SENT = new Date('2026-07-29T05:59:30+07:00');
+/** One minute later. The old warning would stay until 18:00 on the next day. */
+const JULY_IN_EFFECT = new Date('2026-07-29T06:00:30+07:00');
+/** Three minutes after the update of 12 December; it takes effect at 18:00, when the old one ends. */
 const NOW_12 = new Date('2026-12-12T16:40:00+07:00');
-/** Thirteen minutes after the update of 13 December; the old warning ends at 06:00. */
+/** Thirteen minutes after the update of 13 December; it takes effect at 06:00, when the old one ends. */
 const NOW_13 = new Date('2026-12-13T05:40:00+07:00');
 
 const INDEX_URL = 'https://www.tmd.go.th/en/api/xml/CAP';
@@ -78,6 +86,7 @@ const INDEX_URL = 'https://www.tmd.go.th/en/api/xml/CAP';
 const PATTANI = { latitude: 6.87, longitude: 101.25 };
 const HAT_YAI = { latitude: 7.01, longitude: 100.47 };
 const BANGKOK = { latitude: 13.7563, longitude: 100.5018 };
+const PHUKET = { latitude: 7.95, longitude: 98.35 };
 
 /** Holds Pattani and not Hat Yai. */
 const RING_PATTANI =
@@ -87,6 +96,15 @@ const RING_PATTANI =
 const RING_SONGKHLA =
   '7.269303,100.394846 6.625395,101.105162 6.517737,101.043514 6.42753,100.922257 ' +
   '6.316246,100.917497 6.490539,100.517916 7.269303,100.394846';
+
+/** Holds Bangkok only. */
+const RING_BANGKOK =
+  '13.947725,100.91727 13.71677,100.71714 13.681186,100.557579 13.602312,100.456268 ' +
+  '13.618631,100.378527 13.815135,100.513383 13.947725,100.91727';
+/** Holds Phuket only. */
+const RING_PHUKET =
+  '8.194481,98.302881 8.083197,98.404193 7.957634,98.390821 7.834337,98.398753 ' +
+  '7.797847,98.297895 7.9701,98.27727 8.194481,98.302881';
 
 interface Doc {
   /** The identifier without `-en`, as the Thai document has it. */
@@ -105,6 +123,29 @@ interface Doc {
 
 const SIX_PROVINCES = 'Nakhon Sri Thammarat Songkhla Pattalung Pattani Yala Narathiwat';
 
+const JULY_WRONG: Doc = {
+  name: 'TMD20260729055748_2',
+  sent: '2026-07-29T05:52:00+07:00',
+  msgType: 'Alert',
+  references: undefined,
+  effective: '2026-07-29T05:57:00+07:00',
+  expires: '2026-07-30T18:00:00+07:00',
+  areaDesc: 'Bangkok Krabi Pang Nga Phuket Surat Thani Ranong Chumphon',
+  rings: [RING_BANGKOK, RING_PHUKET],
+  info: true
+};
+/** The correction: Phuket, Phang Nga and Ranong are taken out. */
+const JULY_CORRECTED: Doc = {
+  name: 'TMD20260729055941_2',
+  sent: '2026-07-29T05:59:00+07:00',
+  msgType: 'Update',
+  references: 'TMD,TMD20260729055748_2,2026-07-29T05:52:00+07:00',
+  effective: '2026-07-29T06:00:00+07:00',
+  expires: '2026-07-30T18:00:00+07:00',
+  areaDesc: 'Bangkok Krabi Surat Thani Chumphon',
+  rings: [RING_BANGKOK],
+  info: true
+};
 const DEC_12_MORNING: Doc = {
   name: 'TMD20261212061848_2',
   sent: '2026-12-12T06:15:00+07:00',
@@ -142,6 +183,8 @@ const DEC_13_MORNING: Doc = {
 const OLD_EXPIRY_12 = '**Expires:** 2026-12-12 18:00 (+07:00)';
 const NEW_EXPIRY_12 = '**Expires:** 2026-12-13 06:00 (+07:00)';
 const NEW_EXPIRY_13 = '**Expires:** 2026-12-13 18:00 (+07:00)';
+const BOTH_JULY = ['TMD20260729055941_2-en', 'TMD20260729055748_2-en'];
+const BOTH_12 = ['TMD20261212163725_2-en', 'TMD20261212061848_2-en'];
 const ONE_MATCHED = '⚠️ **1 active warning matched to your location**';
 const TWO_MATCHED = '⚠️ **2 active warnings matched to your location**';
 const ALL_CLEAR = '✅ **No active weather alerts for your location in Thailand.**';
@@ -205,8 +248,9 @@ function withoutSuffix(): NationalCapFeed {
 }
 
 /** A new service for each case, because it caches the list (G166). */
-function service(now: Date, feed: NationalCapFeed = NATIONAL_CAP_FEEDS.th): NationalCapService {
-  return new NationalCapService({ feeds: { th: feed }, now: () => now, backoffJitter: () => 0.5 });
+function service(now: Date | (() => Date), feed: NationalCapFeed = NATIONAL_CAP_FEEDS.th): NationalCapService {
+  const clock = typeof now === 'function' ? now : (): Date => now;
+  return new NationalCapService({ feeds: { th: feed }, now: clock, backoffJitter: () => 0.5 });
 }
 
 interface Point {
@@ -293,76 +337,122 @@ describe('the setting', () => {
   });
 });
 
-describe('12 December: the evening update replaces the morning warning, with the same area', () => {
-  beforeEach(() => route(DEC_12_EVENING, DEC_12_MORNING));
-
-  it('the service returns the new warning only; without the setting, both', async () => {
-    expect(await identifiers(NOW_12)).toEqual(['TMD20261212163725_2-en']);
-    expect(await identifiers(NOW_12, withoutSuffix())).toEqual(['TMD20261212163725_2-en', 'TMD20261212061848_2-en']);
+describe('29 July: a correction that takes effect one minute after it is sent', () => {
+  beforeEach(() => {
+    vi.setSystemTime(JULY_IN_EFFECT);
+    route(JULY_CORRECTED, JULY_WRONG);
   });
 
-  it('get_alerts in the area: one warning, with the new expiry', async () => {
-    const text = await alertsText(service(NOW_12), PATTANI);
+  it('the service returns the corrected warning only; without the setting, both', async () => {
+    expect(await identifiers(JULY_IN_EFFECT)).toEqual(['TMD20260729055941_2-en']);
+    expect(await identifiers(JULY_IN_EFFECT, withoutSuffix())).toEqual(BOTH_JULY);
+  });
+
+  it('until it takes effect, both are in force', async () => {
+    vi.setSystemTime(JULY_SENT);
+    expect(await identifiers(JULY_SENT)).toEqual(BOTH_JULY);
+    const text = await alertsText(service(JULY_SENT), PHUKET);
     expect(text).toContain(ONE_MATCHED);
-    expect(text).toContain(NEW_EXPIRY_12);
-    expect(text).not.toContain(OLD_EXPIRY_12);
-
-    const control = await alertsText(service(NOW_12, withoutSuffix()), PATTANI);
-    expect(control).toContain(TWO_MATCHED);
-    expect(control).toContain(NEW_EXPIRY_12);
-    expect(control).toContain(OLD_EXPIRY_12);
+    expect(text).not.toContain('✅');
   });
 
-  it('get_alerts outside the area: one warning elsewhere', async () => {
-    const text = await alertsText(service(NOW_12), BANGKOK);
+  it('get_alerts in both areas: one warning', async () => {
+    const text = await alertsText(service(JULY_IN_EFFECT), BANGKOK);
+    expect(text).toContain(ONE_MATCHED);
+    expect(text).not.toContain('Phuket');
+
+    const control = await alertsText(service(JULY_IN_EFFECT, withoutSuffix()), BANGKOK);
+    expect(control).toContain(TWO_MATCHED);
+    expect(control).toContain('Phuket');
+  });
+
+  // TMD took Phuket out with this correction. On that day a "Very Heavy Rain" warning still covered it;
+  // that document is not served here, so the point has none.
+  it('get_alerts in the old area only: the all-clear, with one warning elsewhere', async () => {
+    const text = await alertsText(service(JULY_IN_EFFECT), PHUKET);
     expect(text).toContain(ALL_CLEAR);
     expect(text).toContain(ONE_ELSEWHERE);
-    expect(await alertsText(service(NOW_12, withoutSuffix()), BANGKOK)).toContain(TWO_ELSEWHERE);
+
+    const control = await alertsText(service(JULY_IN_EFFECT, withoutSuffix()), PHUKET);
+    expect(control).toContain(ONE_MATCHED);
+    expect(control).not.toContain('✅');
+  });
+
+  it('get_alerts in neither area: one warning elsewhere', async () => {
+    expect(await alertsText(service(JULY_IN_EFFECT), HAT_YAI)).toContain(ONE_ELSEWHERE);
+    expect(await alertsText(service(JULY_IN_EFFECT, withoutSuffix()), HAT_YAI)).toContain(TWO_ELSEWHERE);
   });
 
   it('get_weather_summary counts one', async () => {
-    expect(await summaryText(service(NOW_12), PATTANI)).toContain(ONE_MATCHED);
-    expect(await summaryText(service(NOW_12, withoutSuffix()), PATTANI)).toContain(TWO_MATCHED);
+    expect(await summaryText(service(JULY_IN_EFFECT), BANGKOK)).toContain(ONE_MATCHED);
+    expect(await summaryText(service(JULY_IN_EFFECT, withoutSuffix()), BANGKOK)).toContain(TWO_MATCHED);
   });
 
-  it('a second call at the same instant is served from the cache with the same answer', async () => {
-    const cap = service(NOW_12);
-    const first = await alertsText(cap, PATTANI);
-    expect(requested().sort()).toEqual([INDEX_URL, urlOf(DEC_12_EVENING), urlOf(DEC_12_MORNING)].sort());
-    expect(await alertsText(cap, PATTANI)).toBe(first);
-    expect(first).toContain(ONE_MATCHED);
+  it('a cached list changes at that time, with no new request', async () => {
+    let now = JULY_SENT;
+    vi.setSystemTime(now);
+    const cap = service(() => now);
+    expect(await alertsText(cap, BANGKOK)).toContain(TWO_MATCHED);
+    expect(requested().sort()).toEqual([INDEX_URL, urlOf(JULY_CORRECTED), urlOf(JULY_WRONG)].sort());
+
+    now = JULY_IN_EFFECT;
+    vi.setSystemTime(now);
+    expect(await alertsText(cap, BANGKOK)).toContain(ONE_MATCHED);
     expect(requested()).toHaveLength(3);
   });
 });
 
-describe('13 December: the morning update covers less than the warning it replaces', () => {
+describe('12 December: the warning for the next period, sent 83 minutes early', () => {
+  beforeEach(() => route(DEC_12_EVENING, DEC_12_MORNING));
+
+  it('both are in force until the old one ends, as without the setting', async () => {
+    expect(await identifiers(NOW_12)).toEqual(BOTH_12);
+    const text = await alertsText(service(NOW_12), PATTANI);
+    expect(text).toContain(TWO_MATCHED);
+    expect(text).toContain(OLD_EXPIRY_12);
+    expect(text).toContain(NEW_EXPIRY_12);
+    expect(text).toBe(await alertsText(service(NOW_12, withoutSuffix()), PATTANI));
+  });
+
+  it('from 18:00 only the new one is', async () => {
+    const at18 = new Date('2026-12-12T18:00:00+07:00');
+    vi.setSystemTime(at18);
+    expect(await identifiers(at18)).toEqual(['TMD20261212163725_2-en']);
+  });
+});
+
+describe('13 December: the next period covers less, and is sent 33 minutes early', () => {
   beforeEach(() => {
     vi.setSystemTime(NOW_13);
     route(DEC_13_MORNING, DEC_12_EVENING);
   });
 
-  // TMD ended the warning for Songkhla with this update, so the all-clear there is the publisher's.
-  it('a place in the old area only has the all-clear, with one warning elsewhere', async () => {
+  it('a place in the old area only keeps the old warning, and has no all-clear', async () => {
     const text = await alertsText(service(NOW_13), HAT_YAI);
-    expect(text).toContain(ALL_CLEAR);
-    expect(text).toContain(ONE_ELSEWHERE);
-
-    const control = await alertsText(service(NOW_13, withoutSuffix()), HAT_YAI);
-    expect(control).toContain(ONE_MATCHED);
-    expect(control).toContain(NEW_EXPIRY_12);
-    expect(control).not.toContain('✅');
+    expect(text).toContain(ONE_MATCHED);
+    expect(text).toContain(NEW_EXPIRY_12);
+    expect(text).not.toContain('✅');
+    expect(await summaryText(service(NOW_13), HAT_YAI)).toContain(ONE_MATCHED);
   });
 
-  it('a place in the new area has the new warning only', async () => {
+  it('it has the all-clear from 06:00, when the old warning ends', async () => {
+    const at6 = new Date('2026-12-13T06:00:00+07:00');
+    vi.setSystemTime(at6);
+    const text = await alertsText(service(at6), HAT_YAI);
+    expect(text).toContain(ALL_CLEAR);
+    expect(text).toContain(ONE_ELSEWHERE);
+  });
+
+  it('a place in both areas has both', async () => {
     const text = await alertsText(service(NOW_13), PATTANI);
-    expect(text).toContain(ONE_MATCHED);
+    expect(text).toContain(TWO_MATCHED);
     expect(text).toContain(NEW_EXPIRY_13);
-    expect(text).not.toContain(NEW_EXPIRY_12);
-    expect(await alertsText(service(NOW_13, withoutSuffix()), PATTANI)).toContain(TWO_MATCHED);
+    expect(text).toContain(NEW_EXPIRY_12);
   });
 });
 
-// No TMD cancellation was seen. These are the update of 12 December with another msgType.
+// No TMD cancellation was seen. These are the update of 12 December with another
+// msgType. Its `effective` is 18:00, and a Cancel does not wait for it.
 describe.each([
   ['with an info block', true],
   ['with no info block', false]

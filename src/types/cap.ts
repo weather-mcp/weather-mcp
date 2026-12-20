@@ -343,7 +343,8 @@ export interface NationalCapFeed {
    * another language edition, so that an update or a cancellation would end nothing here. In a
    * document whose own identifier ends with it, each reference that has all three parts (sender,
    * identifier, send time) and no such ending also names the identifier with the ending, with the
-   * same sender and send time. The published reference stays beside it. A reference with a part
+   * same sender and send time. The published reference stays beside it. The added name of an update
+   * works from the time that the update takes effect (`effective`). A reference with a part
    * missing is left alone: it does not prove which message is meant. The comparison is exact.
    * Default: off, so `references` are read as published.
    */

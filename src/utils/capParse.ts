@@ -1597,8 +1597,18 @@ export function linkedPolygonUrl(info: CapAlertInfo): string | undefined {
  * The published reference stays, so a correct one still works. Only a full triple is repaired: a
  * partial one would reach the filter's bare-identifier rule, which needs less proof, and could end a
  * warning that is in force. A triple that is already in the list is not added again.
+ *
+ * `effective` is the time that the message takes effect. The publisher sends the warning for the next
+ * period before the old one ends, and the new area can be smaller. So the added entry of an `Update`
+ * works from that time only (`CapReference.from`): until then the old warning still stands, and a
+ * place that only it covers must not read an all-clear. With no `effective` the entry works at once,
+ * as CAP 1.2 says. A `Cancel` replaces nothing, so its entry has no such time.
  */
-function referencesWithSuffix(doc: CapAlertDocument, suffix: string | undefined): CapReference[] {
+function referencesWithSuffix(
+  doc: CapAlertDocument,
+  suffix: string | undefined,
+  effective: string | undefined
+): CapReference[] {
   const published = parseCapReferences(doc.references);
   if (!suffix || !doc.identifier?.endsWith(suffix)) {
     return published;
@@ -1614,6 +1624,9 @@ function referencesWithSuffix(doc: CapAlertDocument, suffix: string | undefined)
       continue;
     }
     const repaired: CapReference = { ...reference, identifier: reference.identifier + suffix };
+    if (effective !== undefined && doc.msgType !== 'Cancel') {
+      repaired.from = effective;
+    }
     const key = keyOf(repaired);
     if (!seen.has(key)) {
       seen.add(key);
@@ -1647,7 +1660,7 @@ function lifecycleOnlyCancel(
     status: doc.status,
     msgType: doc.msgType,
     references,
-    referenceIdentities: referencesWithSuffix(doc, referenceIdentifierSuffix),
+    referenceIdentities: referencesWithSuffix(doc, referenceIdentifierSuffix, undefined),
     sent: doc.sent,
     sender: doc.sender,
     areaDesc: [],
@@ -1711,7 +1724,7 @@ export function flattenCapAlert(
     status: doc.status,
     msgType: doc.msgType,
     references: parseReferences(doc.references),
-    referenceIdentities: referencesWithSuffix(doc, feed.referenceIdentifierSuffix),
+    referenceIdentities: referencesWithSuffix(doc, feed.referenceIdentifierSuffix, info.effective),
     event: info.event,
     severity: info.severity,
     urgency: info.urgency,
