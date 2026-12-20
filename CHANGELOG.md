@@ -7,11 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Thailand's weather service sometimes replaces a warning with a new one. The new message names the old one by its Thai name, and the server read only the English name. The old warning then stayed in the answer beside the new one until it expired. Now the update ends it.
+Thailand's weather service sometimes replaces a warning with a new one. The new message names the old one by its Thai name, and the server read only the English name. The old warning then stayed in the answer beside the new one until it expired. Now the old warning ends when the update takes effect.
 
 ### Fixed
 
-- **`get_alerts` and `get_weather_summary` no longer show a Thai warning beside the update that replaced it.** In the saved messages of 2026 this happened three times, for 36 hours in July and for 83 and 33 minutes in December. A place that only the old warning covered no longer shows it.
+- **`get_alerts` and `get_weather_summary` no longer show a Thai warning beside the update that replaced it.** In July 2026 a corrected warning stood beside the wrong one for 36 hours, and Phuket, which the correction had taken out, still showed the wrong one. Thailand also sends the warning for the next period early. The current warning then stays until the new one takes effect, so that no place shows an all-clear too soon.
 
 ## [1.91.12] - 2026-12-20
 
