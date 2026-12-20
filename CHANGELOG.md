@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The server keeps a forecast for an hour or two, so that a repeated question is answered quickly. If local midnight passed in that time, marine, air quality and agricultural forecasts still started with the day before. Now the day that has ended is left out. `get_forecast` already did this.
+
+### Fixed
+
+- **Marine, air quality and agricultural forecasts no longer start with yesterday after local midnight.** This affects `get_marine_conditions`, `get_air_quality` and `get_agricultural_weather`. An answer that covers fewer days than requested says so, for example 4 of the 5 days. A forecast for one day is loaded again. In the agricultural answer the totals count only the days shown, and the season total runs through the day that ended.
+- **"Today's Range" no longer shows yesterday's high and low after local midnight.** This affects `get_current_conditions` and `get_weather_summary` where the values come from Open-Meteo. The server now loads the conditions again for the new day.
+
 ## [1.91.10] - 2026-12-20
 
 Argentina's weather service sometimes gives different warnings the same identity. The server took them for copies of one warning and showed the text of the first one for all of them. A place under a wind warning could be told about rain. Now each warning is shown with its own text.
