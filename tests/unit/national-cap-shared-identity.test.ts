@@ -346,6 +346,66 @@ describe('one warning listed twice, with other references and a garbled senderNa
   });
 });
 
+describe('two equal copies and a different warning, all with one triple', () => {
+  const COPY_1: Doc = { ...WIND_90, msgType: 'Update', references: reference(OLD_1) };
+  const COPY_2: Doc = { ...COPY_1, references: reference(OLD_2) };
+  const CANCEL: Doc = { ...RAIN, id: `${ID}.cancel`, msgType: 'Cancel', references: reference(RAIN), event: 'Cancelado' };
+
+  for (const [label, docs, events] of [
+    ['first', [RAIN, COPY_1, COPY_2], ['Lluvias', 'Viento']],
+    ['between', [COPY_1, RAIN, COPY_2], ['Viento', 'Lluvias']],
+    ['last', [COPY_1, COPY_2, RAIN], ['Viento', 'Lluvias']]
+  ] as Array<[string, Doc[], string[]]>) {
+    it(`the different one ${label}: two warnings, and both old messages are retired`, async () => {
+      route(...docs, { ...RAIN, ...OLD_1, event: 'Nevadas' }, { ...RAIN, ...OLD_2, event: 'Tormentas' });
+      const { warnings } = await service().getWarnings('ar');
+      expect(warnings.map(w => w.event)).toEqual(events);
+
+      const text = await alertsText(IN_ALL, 'standard');
+      expect(text).toContain('⚠️ **2 active warnings matched to your location**');
+      expect(text.split('**Viento**')).toHaveLength(2);
+    });
+  }
+
+  it('a Cancel of the shared triple ends neither', async () => {
+    route(COPY_1, RAIN, COPY_2, CANCEL);
+    const { warnings } = await service().getWarnings('ar');
+    expect(warnings.map(w => w.event)).toEqual(['Viento', 'Lluvias']);
+  });
+
+  it('the second copy takes no display slot: the tenth warning is still named', async () => {
+    const others = Array.from({ length: 8 }, (_, i): Doc => ({ ...RAIN, id: `${ID}.otro.${i}`, event: `Aviso ${i}` }));
+    route(COPY_1, COPY_2, RAIN, ...others);
+    const text = await alertsText(IN_ALL, 'standard');
+    expect(text).toContain('⚠️ **10 active warnings matched to your location**');
+    expect(text).toContain('**Aviso 7**');
+  });
+});
+
+it('the rule is the same for another feed: Saudi Arabia keeps three warnings with one triple apart', async () => {
+  const docs = [RAIN, WIND_90, WIND_80];
+  const links = docs.map((_, i) => `https://www.ncm.gov.sa/cap/en/alerts/${i}.xml`);
+  const { indexUrl } = NATIONAL_CAP_FEEDS.sa;
+  const items = links.map(link => `<item><title>Alert</title><link>${link}</link><guid>${link}</guid></item>`).join('');
+  const bodies = new Map<string, string>(links.map((link, i) => [link, xml(docs[i])]));
+  bodies.set(
+    indexUrl,
+    `<?xml version="1.0"?><rss version="2.0"><channel><title>NCM</title><link>${indexUrl}</link>` +
+      `<description>Alerts</description>${items}</channel></rss>`
+  );
+  mockGet.mockImplementation((url: string) => {
+    const data = bodies.get(url);
+    return data === undefined ? Promise.reject(new Error('unexpected URL')) : Promise.resolve({ data, status: 200 });
+  });
+  const sa = new NationalCapService({ feeds: { sa: NATIONAL_CAP_FEEDS.sa }, now: () => NOW, backoffJitter: () => 0.5 });
+  const { warnings } = await sa.getWarnings('sa');
+  expect(warnings.map(w => [w.description, w.polygons.map(ring => ring[0])])).toEqual([
+    [RAIN.description, [[-40, -70]]],
+    [WIND_90.description, [[-42, -72]]],
+    [WIND_80.description, [[-41, -71]]]
+  ]);
+});
+
 describe('one text, one copy with a ring and one with only an area text', () => {
   const MAPPED: Doc = { ...WIND_90, msgType: 'Update', references: reference(OLD_1) };
   const AREA_ONLY: Doc = { ...MAPPED, references: reference(OLD_2), areaDesc: 'Toda la provincia', rings: [] };

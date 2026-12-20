@@ -145,7 +145,7 @@ import {
 import {
   capIdentityKey,
   capMessageSignature,
-  collapseAgreeingCapCopies,
+  collapseEqualCapCopies,
   mergeCapCopies
 } from '../utils/capActiveFilter.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
@@ -2096,19 +2096,18 @@ function inIndexOrder(assembled: Map<number, NationalCapWarning>): NationalCapWa
 }
 
 /**
- * The loaded warnings with the copies of one warning merged (`collapseAgreeingCapCopies`,
+ * The loaded warnings with the copies of one warning merged (`collapseEqualCapCopies`,
  * `capMessageSignature`, `mergeCapCopies`). SMN Argentina lists one warning at two index URLs, and
  * also gives one CAP identity to different warnings of a batch. So records with one identity merge
  * only when the reader would see the same warning: equal text, equal lifecycle fields, and a drawn
  * area on both or on neither. Then they become one record, the copy at the lower index position with
  * the areas and the references of every copy, and every count the renderer derives from the list
- * counts the warning once. The merged-in copy loaded and settled, so it is not unavailable. A group
- * with any disagreement stays uncollapsed: every record keeps its own index position, text and area,
- * and the lifecycle filter judges each one. At worst a warning renders and counts twice; none is
- * lost. In index order; the merge returns new records and never mutates the assembly.
+ * counts the warning once. The merged-in copy loaded and settled, so it is not unavailable. A record
+ * that differs keeps its own index position, text and area beside them, and the lifecycle filter
+ * judges each one. At worst a warning renders and counts twice; none is lost. In index order; the merge returns new records and never mutates the assembly.
  */
 function assembledWarnings(assembled: Map<number, NationalCapWarning>): NationalCapWarning[] {
-  return collapseAgreeingCapCopies(inIndexOrder(assembled), mergeCapCopies, capMessageSignature);
+  return collapseEqualCapCopies(inIndexOrder(assembled), mergeCapCopies, capMessageSignature);
 }
 
 /** The polygon stage's work: the warnings to fetch for, and the copies each one stands for. */

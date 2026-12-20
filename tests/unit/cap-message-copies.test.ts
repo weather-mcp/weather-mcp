@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest';
 import {
   capMessageSignature,
   capTextSignature,
-  collapseAgreeingCapCopies,
+  collapseEqualCapCopies,
   filterCapLifecycle,
   mergeCapCopies
 } from '../../src/utils/capActiveFilter.js';
@@ -67,7 +67,7 @@ function makeWarning(overrides: Partial<NationalCapWarning>): NationalCapWarning
 
 /** The pair of functions national CAP uses together. */
 function collapse(...warnings: NationalCapWarning[]): NationalCapWarning[] {
-  return collapseAgreeingCapCopies(warnings, mergeCapCopies, capMessageSignature);
+  return collapseEqualCapCopies(warnings, mergeCapCopies, capMessageSignature);
 }
 
 function deepFreeze<T>(value: T): T {
@@ -148,6 +148,30 @@ describe('capMessageSignature: a difference in a field it leaves out still gives
     expect(out).toHaveLength(1);
     expect(out[0].areaDesc).toEqual(['Patagonia', 'Litoral']);
     expect(out[0].polygons).toEqual([RING_A, RING_B]);
+  });
+});
+
+describe('collapseEqualCapCopies: two equal copies and a different warning with the same triple', () => {
+  const copy1 = makeWarning({ references: ['old-1'], referenceIdentities: [{ identifier: 'old-1' }] });
+  const copy2 = makeWarning({ references: ['old-2'], referenceIdentities: [{ identifier: 'old-2' }] });
+  const other = makeWarning({ event: 'Otro aviso', polygons: [RING_B] });
+
+  for (const [label, input, copyAt] of [
+    ['before', [other, copy1, copy2], 1],
+    ['between', [copy1, other, copy2], 0],
+    ['after', [copy1, copy2, other], 0]
+  ] as Array<[string, NationalCapWarning[], number]>) {
+    it(`the different one ${label}: the copies are one record at the first copy's position, the other is untouched`, () => {
+      const out = collapse(...input);
+      expect(out).toHaveLength(2);
+      expect(out[copyAt].references).toEqual(['old-1', 'old-2']);
+      expect(out[1 - copyAt]).toBe(other);
+    });
+  }
+
+  it('a record with no full triple is never merged', () => {
+    const noSent = makeWarning({ sent: undefined });
+    expect(collapse(noSent, { ...noSent })).toHaveLength(2);
   });
 });
 

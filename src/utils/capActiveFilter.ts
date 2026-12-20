@@ -28,14 +28,15 @@
  * reaches this filter. The renderer's trimmed-index disclosure covers that
  * case; this module adds no cap of its own (G8).
  *
- * `collapseAgreeingCapCopies` sits beside it: the services run it before this
- * filter, once per assembly (national CAP, with `capMessageSignature` and
- * `mergeCapCopies`) or per fetch (MeteoAlarm, with its own signature and
- * `mergeMeteoAlarmAreas`), so one CAP message listed twice renders and counts
- * once, with the areas of every copy. Only copies that agree by the caller's
- * signature merge; a group that disagrees passes through and this filter
- * judges each copy on its own. An equal triple alone is not proof of one
- * message: SMN Argentina gives one triple to different warnings of a batch.
+ * Two collapses sit beside it, and a service runs one of them before this
+ * filter, so one CAP message listed twice renders and counts once, with the
+ * areas of every copy. National CAP runs `collapseEqualCapCopies` once per
+ * assembly, with `capMessageSignature` and `mergeCapCopies`: equal copies merge
+ * whatever else carries their triple. MeteoAlarm runs `collapseAgreeingCapCopies`
+ * once per fetch, with its own signature and `mergeMeteoAlarmAreas`: a group
+ * with any disagreement passes through whole. This filter judges each record
+ * that stays. An equal triple alone is not proof of one message: SMN Argentina
+ * gives one triple to different warnings of a batch.
  *
  * The rule for a signature: a field that the active filter reads is either
  * compared by the signature or joined by the merge. A field that is neither
@@ -323,8 +324,8 @@ export function capIdentityKey(record: CapIdentityFields): string | undefined {
  *
  * It merges every copy of an identity **unconditionally**: equal identity
  * proves neither equal lifecycle nor equal text. Production code calls
- * `collapseAgreeingCapCopies` instead, which merges a group only when every
- * copy carries one signature. A first-wins merge of copies that disagree
+ * `collapseEqualCapCopies` (national CAP) or `collapseAgreeingCapCopies`
+ * (MeteoAlarm) instead, which also compare a signature. A first-wins merge of copies that disagree
  * carries one copy's fields, so an expired first copy hides a live second one,
  * which is a fabricated all-clear, and a rain warning hides a wind warning
  * (G239).
@@ -380,8 +381,8 @@ export interface CapCopyFields extends CapLifecycleFields {
  * This is the default signature of `collapseAgreeingCapCopies` and
  * `agreeingCapIdentityKeys`. No service uses the default: it does not read the
  * text, so it cannot tell two warnings apart when a publisher gives them one
- * triple. National CAP passes `capMessageSignature`, and MeteoAlarm passes its
- * own.
+ * triple. National CAP uses `collapseEqualCapCopies` with `capMessageSignature`,
+ * and MeteoAlarm passes its own signature.
  */
 export function capLifecycleSignature(record: CapCopyFields): string {
   return JSON.stringify([...capLifecycleBaseFields(record), record.responseType]);
@@ -463,7 +464,7 @@ function hasDrawnArea(record: CapMessageFields): boolean {
 }
 
 /**
- * National CAP's signature for `collapseAgreeingCapCopies`: two records with
+ * National CAP's signature for `collapseEqualCapCopies`: two records with
  * one triple are one warning only when the reader would see the same warning.
  * It compares the text, the times, `status`, `msgType`, `responseType`, and
  * whether the copy has a drawn area.
@@ -555,6 +556,45 @@ export function collapseAgreeingCapCopies<T extends CapCopyFields>(
       out.push(warning);
       continue;
     }
+    const position = positionByKey.get(key);
+    if (position === undefined) {
+      positionByKey.set(key, out.length);
+      out.push(warning);
+    } else {
+      out[position] = merge(out[position], warning);
+    }
+  }
+  return out;
+}
+
+/**
+ * Collapse records that carry one CAP identity **and** one `signature`, at the
+ * first such record's position, built by `merge(merged so far, next copy)` in
+ * array order. National CAP uses it: SMN Argentina gives one identity to
+ * different warnings and also lists a warning twice, sometimes in one batch.
+ * Two equal copies are one warning whatever else carries their identity, so a
+ * third record with other text stays apart and does not keep them apart.
+ *
+ * This is the difference from `collapseAgreeingCapCopies`, which leaves the
+ * whole group alone on any disagreement. A record missing any part of the
+ * triple passes through. Never mutates the input array or a record; `merge`
+ * must not either. The signature rule is the same: a field that the active
+ * filter or the render reads is either compared or joined.
+ */
+export function collapseEqualCapCopies<T extends CapIdentityFields>(
+  warnings: T[],
+  merge: (merged: T, duplicate: T) => T,
+  signature: (record: T) => string
+): T[] {
+  const out: T[] = [];
+  const positionByKey = new Map<string, number>();
+  for (const warning of warnings) {
+    const identity = capIdentityKey(warning);
+    if (identity === undefined) {
+      out.push(warning);
+      continue;
+    }
+    const key = JSON.stringify([identity, signature(warning)]);
     const position = positionByKey.get(key);
     if (position === undefined) {
       positionByKey.set(key, out.length);

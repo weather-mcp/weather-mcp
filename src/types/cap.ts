@@ -156,7 +156,7 @@ export interface NationalCapWarning {
   sent?: string;
   /**
    * The CAP `sender`. With `identifier` and `sent` it is the message's CAP
-   * identity, the triple `collapseAgreeingCapCopies` groups on. A publisher can
+   * identity, the triple `collapseEqualCapCopies` groups on. A publisher can
    * give one triple to different warnings, so equal triples alone do not make
    * two records one warning (`capMessageSignature`).
    */
