@@ -250,7 +250,8 @@ describe('Mexico undrawn warnings — no ✅, one line each', () => {
   });
 
   describe('7. the list is bounded at 10 and the count is taken before the cut', () => {
-    // Same severity, rising expiry: the order is the order given, so the 11th and 12th are the ones cut.
+    // Same severity, expiry rising with the number, but the input arrives in REVERSE order: the earliest
+    // expiries come last, so only the expiry tiebreak (not the stable order given) keeps Evento 1..10.
     const twelve = (): NationalCapWarning[] =>
       Array.from({ length: 12 }, (_, index) =>
         undrawn({
@@ -259,17 +260,20 @@ describe('Mexico undrawn warnings — no ✅, one line each', () => {
           areaDesc: ['SON'],
           expires: `2026-12-04T${String(index + 1).padStart(2, '0')}:00:00-06:00`
         })
-      );
+      ).reverse();
+    const TEN_IN_ORDER = Array.from({ length: 10 }, (_, index) => `- **Warning:** Evento ${index + 1}, Severe: SON`);
 
     it.each(['summary', 'standard', 'full'])('at detail %s', async detail => {
       const text = await mx(twelve(), { detail });
 
-      expect(listLines(text)).toHaveLength(10);
-      expect(text).toContain('\n*2 more warnings in force in Mexico not listed here.*\n');
+      expect(listLines(text)).toEqual(TEN_IN_ORDER);
+      // The disclosure is its own paragraph, never part of the last bullet.
+      expect(text).toContain(
+        '\n- **Warning:** Evento 10, Severe: SON\n\n*2 more warnings in force in Mexico not listed here.*\n'
+      );
       expect(text).toContain('12 active warnings in Mexico, none drawn over this point');
       expect(text).not.toContain('Evento Once');
       expect(text).not.toContain('Evento Doce');
-      expect(text).toContain('- **Warning:** Evento 10, Severe: SON');
     });
   });
 
@@ -294,7 +298,8 @@ describe('Mexico undrawn warnings — no ✅, one line each', () => {
   });
 
   describe('matched branch', () => {
-    const drawnHere = (): NationalCapWarning => warning({ identifier: 'MX-HERE', event: 'Lluvia aquí', areaDesc: ['CDMX'] });
+    const drawnHere = (overrides: Partial<NationalCapWarning> = {}): NationalCapWarning =>
+      warning({ identifier: 'MX-HERE', event: 'Lluvia aquí', areaDesc: ['CDMX'], ...overrides });
 
     it('10. the matched warning renders in full above "Also in force in", the Sonora line below it', async () => {
       const text = await mx([drawnHere(), undrawn({ identifier: 'MX-SON', event: 'Lluvia Sonora', areaDesc: ['SON'] })]);
@@ -308,12 +313,68 @@ describe('Mexico undrawn warnings — no ✅, one line each', () => {
       expect(listLines(text)).toEqual(['- **Warning:** Lluvia Sonora, Severe: SON']);
     });
 
-    it('11. at detail "summary" the undrawn warnings are one counts row and no list line', async () => {
-      const text = await mx([drawnHere(), undrawn({ areaDesc: ['SON'] })], { detail: 'summary' });
+    it('11. at detail "summary" the undrawn warnings are one counts row of their own, after a blank line, and no list line', async () => {
+      const text = await mx(
+        [
+          drawnHere({ severity: 'Moderate' }),
+          warning({ identifier: 'MX-LOST', severity: 'Minor', polygons: [], areaDesc: ['CDMX'] }),
+          undrawn({ identifier: 'MX-S1', severity: 'Extreme', areaDesc: ['SON'] }),
+          undrawn({ identifier: 'MX-S2', severity: 'Severe', areaDesc: ['SIN'] })
+        ],
+        { detail: 'summary' }
+      );
 
-      expect(text).toContain('\n**In force, not drawn over this point:** Severe: 1\n');
+      expect(text).toContain('**Matched to your location:** Moderate: 1\n');
+      expect(text).toContain('**Country-level (no usable geometry):** Minor: 1\n');
+      // A blank line first, so CommonMark does not join the row to the one above it.
+      expect(text).toContain('\n\n**In force, not drawn over this point:** Extreme: 1 | Severe: 1\n');
+      expect(text).not.toContain('**In force, not drawn over this point:** Moderate');
       expect(listLines(text)).toEqual([]);
     });
+
+    it('11b. country-level only plus undrawn at "summary": the undrawn row is still there, with its own counts', async () => {
+      const text = await mx(
+        [
+          warning({ identifier: 'MX-LOST', severity: 'Minor', polygons: [], areaDesc: ['CDMX'] }),
+          undrawn({ identifier: 'MX-S1', severity: 'Extreme', areaDesc: ['SON'] }),
+          undrawn({ identifier: 'MX-S2', severity: 'Moderate', areaDesc: ['SIN'] })
+        ],
+        { detail: 'summary' }
+      );
+
+      expect(text).not.toContain('**Matched to your location:**');
+      expect(text).toContain('**Country-level (no usable geometry):** Minor: 1\n');
+      expect(text).toContain('\n\n**In force, not drawn over this point:** Extreme: 1 | Moderate: 1\n');
+      expect(listLines(text)).toEqual([]);
+    });
+
+    it.each(['standard', 'full'])(
+      '10b. the matched warning renders the same with and without a distant one after it, at %s',
+      async detail => {
+        const here = (): NationalCapWarning =>
+          drawnHere({
+            areaDesc: ['ZONA-UNICA-AQUI'],
+            instruction: 'INSTRUCCION-UNICA-AQUI',
+            description: 'DESCRIPCION-UNICA-AQUI\nsegunda linea'
+          });
+        const alone = await mx([here()], { detail });
+        const withDistant = await mx([here(), undrawn({ event: 'Lluvia Sonora', areaDesc: ['SON'] })], { detail });
+
+        const start = withDistant.indexOf('🟠 **Lluvia aquí**');
+        const end = withDistant.indexOf('**Also in force in Mexico, not drawn over this point:**\n');
+        expect(start).toBeGreaterThan(-1);
+        expect(end).toBeGreaterThan(start);
+        const block = withDistant.slice(start, end);
+        expect(block).toContain('ZONA-UNICA-AQUI');
+        expect(block).toContain('INSTRUCCION-UNICA-AQUI');
+        if (detail === 'full') {
+          expect(block).toContain('DESCRIPCION-UNICA-AQUI');
+          expect(block).toContain('segunda linea');
+        }
+        // The very same block, byte for byte, is what the page prints without the distant warning.
+        expect(alone).toContain(block);
+      }
+    );
 
     it('12. 12 matched at standard: display cap and remainder note unchanged, the list follows the note', async () => {
       const matched = Array.from({ length: 12 }, (_, index) =>
