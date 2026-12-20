@@ -253,10 +253,13 @@ describe('through the real OpenMeteoService, loaded at 23:55 and read at 00:05',
       if (gone) {
         // One day left is none: the service asks again.
         const fresh = inRegina(marine([DATES[1]], undefined));
-        stub('marineClient', p => 'daily' in p, fresh);
+        const again = stub('marineClient', p => 'daily' in p, fresh);
         const text = await readAt(AT_0005, run);
         expect(text).not.toContain('loaded before midnight');
         expect(text).toContain('**Next 1 days:**');
+        expect(text).toContain('**Sat, Jan 11:**');
+        expect(text).not.toContain('Jan 10');
+        expect(again.mock.calls.filter(([, c]) => 'daily' in c.params)).toHaveLength(1);
         return;
       }
       const text = await readAt(AT_0005, run);
@@ -272,9 +275,12 @@ describe('through the real OpenMeteoService, loaded at 23:55 and read at 00:05',
       await readAt(AT_2355, run);
       if (gone) {
         const fresh = inRegina(air([DATES[1]], undefined));
-        stub('airQualityClient', () => true, fresh);
+        const again = stub('airQualityClient', () => true, fresh);
         const text = await readAt(AT_0005, run);
         expect(text).not.toContain('loaded before midnight');
+        expect(text).toContain('### Saturday, Jan 11 — ');
+        expect(text).not.toContain('Jan 10');
+        expect(again).toHaveBeenCalledTimes(1);
         return;
       }
       const text = await readAt(AT_0005, run);
