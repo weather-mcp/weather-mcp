@@ -2,7 +2,7 @@
  * Live integration smoke for the national CAP 1.2 alert feeds (T8,
  * NDMA SACHET / India, PAGASA / Philippines, BMKG / Indonesia, SMN-CONAGUA /
  * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand, INMET / Brazil, SMN / Argentina, TMD / Thailand, Solomon Islands
- * Meteorological Service, TCI Emergency Alerts / Turks and Caicos Islands, Botswana Department of
+ * Meteorological Service, TCI Emergency Alerts / Turks and Caicos Islands (three language feeds: English, Haitian Creole, Spanish), Botswana Department of
  * Meteorological Services, National Meteorological Service of Belize, Météo Madagascar and
  * NiMet / Nigeria, IMN / Costa Rica, INAMHI / Ecuador, IMHPA / Panama, DMH-DINAC / Paraguay and the
  * Libyan National Meteorological Center — see
@@ -45,6 +45,12 @@
  *
  * **TMD (Thailand).** Its item `pubDate` runs about 7 hours earlier than the CAP `sent`, so the logged
  * age of the newest entry reads high.
+ *
+ * **TCI (Turks and Caicos).** The publisher sends English, Haitian Creole (`ht`) and Spanish (`es`) through
+ * one feed each. The document loop reads each edition alone, from a copy of the shipped entry with that
+ * edition's index, path prefix and language, so a shape fault in one fails by its own name. One more test
+ * reads the joined `getWarnings('tc')`; it skips when the result names an unread edition, because the
+ * three cases already read each edition's index and documents.
  *
  * **Freshness (G72).** The Atom index's top-level stamp is generated per
  * request and proves nothing. The Mexico test reads the newest entry
@@ -97,9 +103,12 @@ const SHARED_BUCKET_CODES: ReadonlySet<string> = new Set([
   'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'
 ]);
 
-/** The language prefix each shared-bucket feed's documents carry. */
+/**
+ * The language prefix each shared-bucket feed's documents carry. `tc` is not here: it is read in three
+ * language editions, and each edition case below states its own language.
+ */
 const SHARED_BUCKET_LANGUAGE: Readonly<Record<string, string>> = {
-  sb: 'en', tc: 'en', bw: 'en', bz: 'en', mg: 'en', ng: 'en',
+  sb: 'en', bw: 'en', bz: 'en', mg: 'en', ng: 'en',
   cr: 'es', ec: 'es', pa: 'es', py: 'es', ly: 'ar'
 };
 
@@ -547,11 +556,81 @@ describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-o
   });
 });
 
-describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay and Libya freshness and document path (fan-out guarded, tolerant of network flake)', () => {
-  for (const cc of ['co', 'sa', 'nz', 'br', 'ar', 'th', 'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'] as const) {
+/**
+ * One case of the document path below. `cc` is the key the service is asked for and the country code a
+ * record must carry. `label` names the test. `service` is built per test. `language` is the language
+ * prefix of this case's documents; it is set for the Turks and Caicos editions only, and the other
+ * feeds look theirs up in `SHARED_BUCKET_LANGUAGE`.
+ */
+interface DocumentCase {
+  label: string;
+  cc: keyof typeof CAP_SMOKE_MAX_ENTRIES;
+  service: () => NationalCapService;
+  language?: string;
+}
+
+/**
+ * Turks and Caicos is read from three language feeds (one index each). Each edition gets its own case:
+ * a copy of the shipped `tc` entry with that edition's index, path prefix and language, and without
+ * `languageFeeds`, so the service reads that one edition and a shape fault in it fails here by name.
+ * The joined read has its own test further down.
+ */
+function turksAndCaicosEditionCases(): DocumentCase[] {
+  const tc = NATIONAL_CAP_FEEDS.tc;
+  const editions = [
+    {
+      label: 'tc',
+      language: tc.preferLanguage,
+      indexUrl: tc.indexUrl,
+      allowedPathPrefixes: tc.allowedPathPrefixes
+    },
+    ...(tc.languageFeeds ?? []).map(edition => ({
+      label: `tc/${edition.language}`,
+      language: edition.language,
+      indexUrl: edition.indexUrl,
+      allowedPathPrefixes: edition.allowedPathPrefixes
+    }))
+  ];
+  return editions.map(edition => ({
+    label: edition.label,
+    cc: 'tc' as const,
+    language: edition.language,
+    service: () =>
+      new NationalCapService({
+        feeds: {
+          ...NATIONAL_CAP_FEEDS,
+          tc: {
+            ...tc,
+            indexUrl: edition.indexUrl,
+            allowedPathPrefixes: edition.allowedPathPrefixes,
+            preferLanguage: edition.language,
+            languageFeeds: undefined,
+            languageName: undefined
+          }
+        }
+      })
+  }));
+}
+
+const DOCUMENT_CASES: DocumentCase[] = [
+  ...(['co', 'sa', 'nz', 'br', 'ar', 'th', 'sb'] as const).map(cc => ({
+    label: cc,
+    cc,
+    service: () => new NationalCapService()
+  })),
+  ...turksAndCaicosEditionCases(),
+  ...(['bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'] as const).map(cc => ({
+    label: cc,
+    cc,
+    service: () => new NationalCapService()
+  }))
+];
+
+describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos (three editions), Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay and Libya freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+  for (const { label, cc, service: makeService, language } of DOCUMENT_CASES) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
-    it(`${cc}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async (ctx) => {
-      const service = new NationalCapService();
+    it(`${label}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async (ctx) => {
+      const service = makeService();
 
       let indexResult: IndexSmokeResult;
       const indexStart = Date.now();
@@ -561,14 +640,14 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
         if (isTransportFailure(err)) {
           skipUnverified(
             ctx,
-            `National CAP (${cc}) index: transport failure (${err instanceof Error ? err.message : String(err)})`
+            `National CAP (${label}) index: transport failure (${err instanceof Error ? err.message : String(err)})`
           );
         } else {
           throw err;
         }
       }
       console.log(
-        `National CAP index (${cc}, pre-check for document smoke): ` +
+        `National CAP index (${label}, pre-check for document smoke): ` +
           `${indexResult.entries.length} entries, ` +
           `dropped=${indexResult.dropped}, ${Date.now() - indexStart}ms`
       );
@@ -588,12 +667,12 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
       }
       if (indexResult.entries.length === 0) {
         console.log(
-          `National CAP index (${cc}): freshness unconfirmed — no usable entries ` +
+          `National CAP index (${label}): freshness unconfirmed — no usable entries ` +
             `(dropped=${indexResult.dropped}); quiet feed or stale source.`
         );
       } else if (newestMs === undefined) {
         console.log(
-          `National CAP index (${cc}): freshness unconfirmed — no entry stamp parses ` +
+          `National CAP index (${label}): freshness unconfirmed — no entry stamp parses ` +
             `(${indexResult.entries.length} entries, ${unknownStamps} unknown, dropped=${indexResult.dropped}).`
         );
       } else {
@@ -604,7 +683,7 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
             ? `ahead of the clock by ${(-ageHours).toFixed(1)} h (an onset stamp; counts as fresh, D11)`
             : `${ageHours.toFixed(1)} h ago`;
         console.log(
-          `National CAP index (${cc}): newest parseable entry stamp ${new Date(newestMs).toISOString()} ` +
+          `National CAP index (${label}): newest parseable entry stamp ${new Date(newestMs).toISOString()} ` +
             `(${ageText}), ${unknownStamps} unknown stamp(s) of ` +
             `${indexResult.entries.length} entries, dropped=${indexResult.dropped}.`
         );
@@ -621,7 +700,7 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
       if (indexResult.entries.length > gate) {
         skipUnverified(
           ctx,
-          `National CAP (${cc}) document leg: index has ${indexResult.entries.length} entries, ` +
+          `National CAP (${label}) document leg: index has ${indexResult.entries.length} entries, ` +
             `above the smoke cap of ${gate}`
         );
       }
@@ -634,7 +713,7 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
         if (isTransportFailure(err)) {
           skipUnverified(
             ctx,
-            `National CAP (${cc}) document leg: transport failure (${err instanceof Error ? err.message : String(err)})`
+            `National CAP (${label}) document leg: transport failure (${err instanceof Error ? err.message : String(err)})`
           );
         } else {
           throw err;
@@ -647,29 +726,29 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
         ringCount += warning.polygons.length;
       }
       console.log(
-        `National CAP warnings (${cc}): getWarnings ran, ${result.warnings.length} warning(s), ` +
+        `National CAP warnings (${label}): getWarnings ran, ${result.warnings.length} warning(s), ` +
           `unavailableCount=${result.unavailableCount}, ` +
           `polygonUnavailableCount=${result.polygonUnavailableCount}, ` +
           `rings=${ringCount}, indexTrimmed=${result.indexTrimmed}, ${elapsed}ms`
       );
 
       const outcomes = result.documentOutcomes;
-      console.log(`National CAP document outcomes (${cc}): ${JSON.stringify(outcomes)}`);
+      console.log(`National CAP document outcomes (${label}): ${JSON.stringify(outcomes)}`);
       const verdict = capDocumentSmokeVerdict(outcomes, result.unavailableCount);
       const outcomeText = `loaded=${outcomes?.loaded}, unusable=${outcomes?.unusable}, refused=${outcomes?.refused}, unreachable=${outcomes?.unreachable}, unsettled=${outcomes?.unsettled}, unavailableCount=${result.unavailableCount}`;
       if (verdict === 'fail-all-unusable' || verdict === 'fail-index-dropped' || verdict === 'missing') {
-        expect.fail(`National CAP (${cc}) document smoke: ${verdict} (${outcomeText})`);
+        expect.fail(`National CAP (${label}) document smoke: ${verdict} (${outcomeText})`);
       } else if (verdict === 'transport') {
-        skipUnverified(ctx, `National CAP (${cc}) document leg: no document loaded (${outcomeText})`);
+        skipUnverified(ctx, `National CAP (${label}) document leg: no document loaded (${outcomeText})`);
       } else if (outcomes?.loaded === 0 && indexResult.entries.length > 0) {
         // 'pass' with nothing loaded on a non-empty index verified no document.
-        skipUnverified(ctx, `National CAP (${cc}) document leg: no document loaded (${outcomeText})`);
+        skipUnverified(ctx, `National CAP (${label}) document leg: no document loaded (${outcomeText})`);
       }
 
       expect(Array.isArray(result.warnings)).toBe(true);
 
       if (result.warnings.length === 0) {
-        console.log(`National CAP warnings (${cc}) list is empty right now.`);
+        console.log(`National CAP warnings (${label}) list is empty right now.`);
       } else {
         for (const warning of result.warnings) {
           expect(typeof warning.identifier).toBe('string');
@@ -682,7 +761,15 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
           }
           if (SHARED_BUCKET_CODES.has(cc) && warning.language !== undefined) {
             // Read from the document: every index channel says `en`, the Spanish and Arabic ones too.
-            expect(warning.language.toLowerCase().startsWith(SHARED_BUCKET_LANGUAGE[cc])).toBe(true);
+            // A Turks and Caicos edition states its own language, so a document in another edition's
+            // language fails here.
+            const expected = language ?? SHARED_BUCKET_LANGUAGE[cc];
+            expect(expected, `${label}: no expected language`).toBeDefined();
+            expect(warning.language.toLowerCase().startsWith(expected)).toBe(true);
+          }
+          if (language !== undefined) {
+            // One edition is read on its own here, so the join's edition name must not appear.
+            expect(warning.editionLanguage, `${label}: editionLanguage is set by the join only`).toBeUndefined();
           }
           if (cc === 'br' && warning.language !== undefined) {
             expect(warning.language.toLowerCase().startsWith('pt')).toBe(true);
@@ -731,4 +818,57 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
       expect(typeof result.indexTrimmed).toBe('boolean');
     });
   }
+});
+
+describe('National CAP alerts — Turks and Caicos, the three editions joined (tolerant of network flake)', () => {
+  it('tc: getWarnings joins the editions and each warning names its own', async (ctx) => {
+    const service = new NationalCapService();
+
+    let result: NationalCapResult;
+    const start = Date.now();
+    try {
+      result = await service.getWarnings('tc');
+    } catch (err) {
+      if (isTransportFailure(err)) {
+        skipUnverified(
+          ctx,
+          `National CAP (tc) joined read: transport failure (${err instanceof Error ? err.message : String(err)})`
+        );
+      } else {
+        throw err;
+      }
+    }
+
+    console.log(
+      `National CAP warnings (tc, joined): ${result.warnings.length} warning(s), ` +
+        `unreadLanguages=${JSON.stringify(result.unreadLanguages ?? [])}, ` +
+        `unavailableCount=${result.unavailableCount}, indexTrimmed=${result.indexTrimmed}, ` +
+        `${Date.now() - start}ms`
+    );
+
+    if (result.unreadLanguages !== undefined) {
+      // The three edition cases above read each index and its documents, and fail on a shape fault.
+      // An edition unread here is a read failure the service named, so this run did not verify the join.
+      skipUnverified(
+        ctx,
+        `National CAP (tc) joined read: edition(s) not read (${result.unreadLanguages.join(', ')})`
+      );
+    }
+
+    const editionLanguages: Readonly<Record<string, string>> = { en: 'English', ht: 'Haitian Creole', es: 'Spanish' };
+    for (const warning of result.warnings) {
+      expect(warning.countryCode).toBe('tc');
+      expect(warning.editionLanguage, 'tc: editionLanguage is not set').toBeDefined();
+      // The comparison is a boolean so a failure never prints the person's name.
+      expect(warning.senderName === undefined, 'tc must omit senderName').toBe(true);
+      if (warning.language !== undefined) {
+        const code = warning.language.toLowerCase().slice(0, 2);
+        expect(editionLanguages[code], `tc: unknown document language "${code}"`).toBeDefined();
+        expect(warning.editionLanguage).toBe(editionLanguages[code]);
+      }
+    }
+    if (result.warnings.length === 0) {
+      console.log('National CAP warnings (tc, joined) list is empty right now.');
+    }
+  });
 });
