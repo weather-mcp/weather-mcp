@@ -9882,7 +9882,10 @@ is either compared by the signature or joined by the merge**, never neither: `re
 (`mergeCapCopies`), and `responseType` is compared, because without it an all-clear copy hides a live one.
 For national CAP, a reference that fits records of different text retires none of them (`textOf` in
 `filterCapLifecycle`; count texts, not records, so raw copies and the merged list agree). Never pass `textOf` for
-MeteoAlarm: one of its messages gives many entries with different text, and a real `Cancel` must end them all. MeteoAlarm's render drops a record by its
+MeteoAlarm: one of its messages gives many entries with different text, and a real `Cancel` must end them all.
+**A publisher can name a message by the identifier of its other language edition** (TMD: the English edition leaves out
+its own `-en`). Repair it with a setting of that feed (`referenceIdentifierSuffix`), as one more full triple beside the
+published one. Never loosen the filter: it is shared, and a loose match hides a live warning. MeteoAlarm's render drops a record by its
 disposition (`isMeteoAlarmNonWarning`: green or `AllClear`, [G240]), so MeteoAlarm passes its own signature,
 `meteoAlarmCopySignature`: the six shared fields (`capLifecycleBaseFields`) plus that disposition, not the raw
 `responseType`. A green copy and a yellow copy of one message then stay apart (a merge kept the first copy's colour,
@@ -9901,7 +9904,8 @@ disagreed between national CAP's raw-copy and merged-view calls.
 missing part, and a numeric `sent` all stay two warnings); `tests/unit/cap-agreeing-collapse.test.ts` (per-field
 disagreement, including a reordered `responseType`, keeps a group apart); `tests/unit/national-cap-copy-lifecycle.test.ts`
 (an expired, cancelling or all-clear copy no longer hides a live one through national CAP);
-`tests/unit/cap-message-copies.test.ts` and `tests/unit/national-cap-shared-identity.test.ts` (one triple, different text).
+`tests/unit/cap-message-copies.test.ts` and `tests/unit/national-cap-shared-identity.test.ts` (one triple, different text);
+`tests/unit/cap-reference-suffix.test.ts` and `tests/unit/national-cap-thailand-update.test.ts` (the missing ending).
 
 **Evidence:** 2026-12-08, cap-reference-identity T1 (`cb5f8680`), T2 (`6b6d87ca`), T3 (`cc89feed`); review findings
 `codex-R1`, `codex-R4`. Four lock fixtures sent placeholder triples and were edited on Dan's D-A option 1.
@@ -9916,6 +9920,9 @@ A residual cost, accepted (plan-review `codex-R1`, deferred): copies that disagr
 warning and two wind warnings with equal lifecycle fields, and `main` showed "Lluvias" for all three areas. 92 storm
 warnings were listed twice, apart only in `references` and a garbled `senderName`. Found by comparing the text of
 every shared triple in saved documents; the lifecycle-only signature had looked complete.
+2026-12-20, thailand-update-reference T1 (`def68c10`): all 6 references in 18 English TMD documents left out `-en`, and an
+old warning stayed beside its replacement for up to 36 hours. A set keyed on `capIdentityKey` hid two mutations, because
+every partial reference has the key `undefined`.
 
 **Status:** active. Related: [G6] (the filter runs at read time over the unfiltered cache), [G77] (NWS cancellations
 are a different path), [G159] (test through the ingestion seams).
