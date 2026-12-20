@@ -10875,11 +10875,30 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 **Why:** the haversine distance wraps at 180°, but the choice of the nearest point on an edge does not, so it takes the wrong end of the edge. A ring that starts at its nearest corner still gives the right number, because that corner is measured as an end point.
 
-**Verify:** from (51.38, 179.27), the closed diamond −179.6/51.4, −179.3/51.6, −179.0/51.4, −179.3/51.2 is 78.44 km away from every start corner. The fault gives 101.43 km from three of the four.
+**Verify:** from (51.38, 179.27), the closed diamond −179.6/51.4, −179.3/51.6, −179.0/51.4, −179.3/51.2 is 78.44 km away from every start corner. The fault gives 101.43 km from three of the four. Since the search of G294 the distance repairs itself, and only the inside test in `tests/unit/fire-perimeter.test.ts` ("reads the moved ring") fails when a ring is not moved.
 
 **Evidence:** 2026-12-19, nifc-outline-box-and-cache (`db6584c9`). A box error had hidden it: without this fix, removing the error would have dropped a fire inside the default radius and given a ✅.
 
 **Status:** active. Related: [G205], [G269], [G283].
+
+---
+
+## G294 — The nearest point picked on a flat projection is not the nearest point on the sphere
+
+**Trigger:** measuring from a point to a line or an outline, when the distance then decides a radius filter or a band.
+
+**Rule:** choose the nearest point with the same measure that the filter uses. `edgeDistanceKm` (`src/utils/firePerimeter.ts`) searches along the edge on
+`calculateDistance`, and keeps the flat foot only as the start. Measure both end vertices too: the flat foot can clamp to the wrong one.
+
+**Why:** the flat foot's distance is always too long, so a thing just inside the radius is dropped, in the worst case under a ✅. The error grows with the
+edge and the distance: at 500 km, 0.06 km for a 1 km edge and 1.5 km for a 33 km edge. Short live edges hide it.
+
+**Verify:** from (65, -150) the rectangle -160.708…-160.688 by 65.25…65.55 is 499.866 km away; the flat foot gives 500.081 km.
+`tests/unit/fire-perimeter-edge.test.ts` and `wildfire-edge-distance.test.ts`.
+
+**Evidence:** 2026-12-20, wildfire-edge-distance (`d835d6a5`); found by the diff review of nifc-outline-box-and-cache (codex B2).
+
+**Status:** active. Related: [G287], [G13].
 
 ---
 
