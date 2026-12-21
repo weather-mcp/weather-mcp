@@ -80,8 +80,11 @@ const AREA_API_BASE = 'https://firms.modaps.eosdis.nasa.gov/api/area/csv';
 const FLAT_FILE_ROOT = 'https://firms.modaps.eosdis.nasa.gov/data/active_fire';
 const DATA_AVAILABILITY_BASE = 'https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv';
 
-/** Cap on the Global-file probe: it must not hold back an answer that is already in hand. */
-export const FIRMS_GLOBAL_PROBE_TIMEOUT_MS = 5000;
+/**
+ * Cap on the Global-file probe: it must not hold back an answer that is already in hand.
+ * 10 s, about twice the worst cold read of a small FIRMS file seen (5.18 s, 2026-12-21; G224).
+ */
+export const FIRMS_GLOBAL_PROBE_TIMEOUT_MS = 10_000;
 
 /** Fixed message for an HTTP 200 whose body is not a FIRMS CSV answer (G4). */
 const UNEXPECTED_RESPONSE_MESSAGE = 'FIRMS returned an unexpected response.';

@@ -81,7 +81,7 @@ describe('FIRMSService.hasGlobalDetections', () => {
   });
 
   it('pins the probe timeout literal', () => {
-    expect(FIRMS_GLOBAL_PROBE_TIMEOUT_MS).toBe(5000);
+    expect(FIRMS_GLOBAL_PROBE_TIMEOUT_MS).toBe(10000);
   });
 
   it('1: a header-only 206 is false, from one ranged GET of the product Global file', async () => {
@@ -94,7 +94,7 @@ describe('FIRMSService.hasGlobalDetections', () => {
     const [url, config] = mockGet.mock.calls[0];
     expect(url).toBe(N20_GLOBAL_URL);
     expect(config.headers).toEqual({ Range: 'bytes=0-1023' });
-    expect(config.timeout).toBe(5000);
+    expect(config.timeout).toBe(10000);
   });
 
   it('2: rows with the last row cut mid-field are true', async () => {
@@ -147,7 +147,7 @@ describe('FIRMSService.hasGlobalDetections', () => {
   });
 
   it.each([
-    ['ECONNABORTED', axiosError({ code: 'ECONNABORTED', message: 'timeout of 5000ms exceeded' }), undefined, 'ECONNABORTED'],
+    ['ECONNABORTED', axiosError({ code: 'ECONNABORTED', message: 'timeout of 10000ms exceeded' }), undefined, 'ECONNABORTED'],
     ['no response', axiosError({ code: 'ENOTFOUND' }), undefined, 'ENOTFOUND'],
     ['416', axiosError({ status: 416 }), 416, undefined],
     ['429', axiosError({ status: 429 }), 429, undefined],
