@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **On a stormy day in Argentina, all warnings can now be read.** The Argentine weather service (SMN) lets one address read 180 warnings in 10 minutes, and on 21 December 2026 it had 288 in its list. `get_alerts` stopped at 200, and it kept asking after SMN refused, which made the refusal last longer, so the rest never loaded however often you asked. The server now reads up to 600, stops asking for 11 minutes after a refusal, and tells you: `SMN Argentina limits how many warnings can be read in a short time. Ask again in about 15 minutes to read the rest.` Until then it still counts the warnings that it could not read, and it gives no all-clear.
+
 ## [1.96.1] - 2026-12-21
 
 On a calm day the marine answer could say `Ideal for all water activities` while the same answer warned of a high risk of rip currents. That line was chosen from the wave height and nothing else. It now describes the waves and says what it leaves out.

@@ -99,6 +99,12 @@ have sent new warnings with a wrong date, often that of an earlier warning, and
 the server cannot tell when such a warning ends. After 24 hours it is treated as
 expired. It is not an error result.
 
+They also cover warnings that SMN Argentina refuses because of its request limit. After
+a refusal the server asks for no warning document for 11 minutes, because each request
+during a refusal makes it last longer. The warnings that it did not ask for are counted
+as could-not-be-loaded too, and the answer says when to ask again. It is not an error
+result.
+
 The Turks and Caicos Islands have three feeds, one each in English, Haitian Creole and
 Spanish. When one or two of them cannot be read, for any reason, `get_alerts` and the alerts
 section of `get_weather_summary` still answer from the others. It is not an error result. The
