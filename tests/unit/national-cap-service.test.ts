@@ -325,8 +325,10 @@ describe('NationalCapService', () => {
         'PAGASA-DOST, via its public CAP feed (CC BY 4.0)'
       );
       expect(NATIONAL_CAP_FEEDS.id.attribution).toBe(
-        'BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)'
+        'Sumber: BMKG — Badan Meteorologi, Klimatologi, dan Geofisika, BMKG Weather Alerts, https://www.bmkg.go.id/alerts/nowcast/en'
       );
+      expect(NATIONAL_CAP_FEEDS.id.attribution.startsWith('Sumber: BMKG')).toBe(true);
+      expect(NATIONAL_CAP_FEEDS.id.attribution).toContain(NATIONAL_CAP_FEEDS.id.indexUrl);
       expect(NATIONAL_CAP_FEEDS.mx.attribution).toBe(
         'SMN (Servicio Meteorológico Nacional, CONAGUA), via its public CAP feed (CC BY 4.0)'
       );

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.15] - 2026-12-21
+
+BMKG, Indonesia's weather agency, asks that anyone who republishes its warnings credit it with "Sumber: BMKG" ("Source: BMKG"), a link to the source and the date the data was taken. The Indonesian alert answers named the agency but gave neither the link nor the date. They now carry the full credit.
+
+### Changed
+
+- **Indonesian alerts (`get_alerts`, and the alerts section of `get_weather_summary`) now credit BMKG as its terms of use ask:** `Sumber: BMKG`, the agency name, the title and link of BMKG's public warning index, and the UTC date the answer was made. Other countries' credits are unchanged.
+
 ## [1.91.14] - 2026-12-20
 
 Mexico's weather service names whole states in each warning but draws only parts of them on its map. A point in a named state but outside the drawing used to get a green check and "warnings elsewhere in Mexico", even when a warning named its own state. Now it gets no green check while a warning is in force, and each warning is listed in one line with the states it names.
@@ -4507,7 +4515,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.14...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.15...HEAD
+[1.91.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.14...v1.91.15
 [1.91.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.13...v1.91.14
 [1.91.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.12...v1.91.13
 [1.91.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.11...v1.91.12
