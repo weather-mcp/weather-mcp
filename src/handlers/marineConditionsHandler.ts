@@ -18,6 +18,7 @@ import {
   type ObservedWaveBuoySource
 } from './observedWaterSection.js';
 import { appendModelledSection, fetchModelledWaterData, type ModelledWaterSource } from './modelledWaterSection.js';
+import { appendRipCurrentBlock, buildRipCurrentBlock, type RipCurrentSource } from './ripCurrentSection.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import type { ResolvedLocation } from '../utils/locationResolver.js';
 import { validateOptionalBoolean, validatePositiveInteger } from '../utils/validation.js';
@@ -69,7 +70,8 @@ export async function handleGetMarineConditions(
   ndbcService?: NdbcService,
   seaLevelSource?: ModelledWaterSource,
   waterTempSource?: ObservedWaterTempSource,
-  waveBuoySource?: ObservedWaveBuoySource
+  waveBuoySource?: ObservedWaveBuoySource,
+  ripCurrentSource?: RipCurrentSource
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as MarineConditionsArgs, locationStore, geocodingService);
@@ -115,6 +117,13 @@ export async function handleGetMarineConditions(
     // Use fallback timezone
   }
 
+  // Daily rip current risk at a US beach (garnish), started beside the report with no await. After the
+  // station read on purpose: `/points` then comes from its cache, not from a second request (G185). The
+  // promise never rejects. No request and no block unless the source is supplied (only the dispatch does).
+  const ripCurrentPromise = ripCurrentSource !== undefined
+    ? buildRipCurrentBlock(ripCurrentSource, latitude, longitude, resolved.country_code, timezone)
+    : undefined;
+
   // Check if we should try NOAA first (Great Lakes or major coastal bays)
   const regionDetection = shouldUseNOAAMarine(latitude, longitude);
 
@@ -151,7 +160,7 @@ export async function handleGetMarineConditions(
             {
               type: 'text',
               text: await appendModelledSection(
-                await appendObservedSection(output, observedPromise, timezone),
+                await appendObservedSection(await appendRipCurrentBlock(output, ripCurrentPromise), observedPromise, timezone),
                 modelledPromise,
                 observedPromise,
                 timezone
@@ -199,7 +208,7 @@ export async function handleGetMarineConditions(
       {
         type: 'text',
         text: await appendModelledSection(
-          await appendObservedSection(output, observedPromise, timezone),
+          await appendObservedSection(await appendRipCurrentBlock(output, ripCurrentPromise), observedPromise, timezone),
           modelledPromise,
           observedPromise,
           timezone

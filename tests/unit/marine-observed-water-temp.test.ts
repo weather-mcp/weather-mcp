@@ -563,7 +563,7 @@ describe('dispatch', () => {
   it('passes coopsService in the ninth position (read as text)', () => {
     const source = readFileSync(new URL('../../src/server/weatherServer.ts', import.meta.url), 'utf8');
     expect(source).toContain(
-      'handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService, openMeteoService, coopsService, imosService)'
+      'handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService, openMeteoService, coopsService, imosService, noaaService)'
     );
   });
 });
