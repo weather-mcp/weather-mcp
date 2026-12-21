@@ -1302,6 +1302,7 @@ Provides comprehensive marine weather data with intelligent dual-source support:
 - **Great Lakes & Coastal Bays**: Automatically uses NOAA gridpoint data for all 5 Great Lakes (Superior, Michigan, Huron, Erie, Ontario) and major US coastal bays (Chesapeake Bay, San Francisco Bay, Tampa Bay, Puget Sound, Lake Okeechobee). Provides wave height, wave period, wave direction, and wind conditions — the forecast grid's values for the interval that contains the request time. NOAA answers only where the gridpoint carries a wave forecast. Where it does not, the Open-Meteo model answers instead. This is the case for land points inside these regions, and on 2026-11-25 it was the case for all of San Francisco Bay. NOAA fills an unforecast wave series with zeros, so an all-zero height series is treated as no forecast, not as a calm sea.
 - **Ocean Coverage**: Uses Open-Meteo Marine API for global ocean coverage, including significant wave height categorised on WMO Code Table 3700 (the Douglas sea scale), using the code table's own terms, wind waves vs swell separation, wave period/direction, ocean currents, and safety assessment for maritime activities.
 - **Automatic Selection**: Intelligent geographic detection automatically selects the best data source with zero configuration required.
+- **Rip current risk**: At some US beaches, the report shows the daily rip current risk in the words of the National Weather Service, above the sea state. No line is not a low risk. See below.
 - **Observed tides, water levels and buoys**: Near US coasts and the Great Lakes, the report ends with an observed-water section from NOAA CO-OPS (Tides & Currents) and the NOAA National Data Buoy Center (NDBC). Near some Australian coasts, the same section shows the nearest wave buoy with a recent reading (IMOS/AODN). See below.
 - **Modelled tide and sea temperature**: Worldwide, the report then ends with a modelled section from Open-Meteo Marine: the sea surface temperature and the next 48 hours of high and low tide as hour windows. See below.
 
@@ -1333,6 +1334,41 @@ With `forecast=true`, each of the first three forecast days also shows the lowes
 - **The tool gives no advice on when to go out.** It does not pick a time, and a low range does not mean that the sea is safe.
 
 Later days show the daily lines only. When NOAA answers for the Great Lakes or a US coastal bay, the report has no daily forecast, so it has no ranges either.
+
+**Rip current risk at US beaches (automatic):**
+
+At a US beach, the report can show the rip current risk that the National Weather Service (NWS) publishes for each day. There is no parameter, no key is needed, and it does not depend on `forecast`. The block stands near the top, above the sea-state lines. From Miami Beach (25.7907, -80.1300), captured 2026-12-21:
+
+```
+**NWS headline when issued:** HIGH RIP CURRENT RISK IN EFFECT FROM THIS EVENING THROUGH WEDNESDAY EVENING
+
+**Rip current risk (NWS Miami, FLZ173):** Monday: High. Tuesday: High.
+
+*Issued 12/21/2026, 3:11 AM EST for beaches of the zone, not for one beach. Words such as today or this evening in the headline count from that time. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. A day not listed does not mean low risk. Check the flags and ask the lifeguards. For statements in force use get_alerts.*
+```
+
+**No line is not a low risk.** The tool repeats what the NWS wrote when it can find and read it. When it cannot, it prints nothing and gives no reason.
+
+How to read the block:
+
+- **The word is the NWS's own:** `Low`, `Moderate` or `High`. The tool adds no rating or advice on swimming. **Low is not safe.**
+- **It is for a forecast zone, not for one beach.** The zone code, such as `FLZ173`, is in the line. Where the NWS gives a word for each part of a zone, each part is shown. On Nantucket on 2026-12-21 the line read `Monday: East Coast High, South Coast High.`
+- **The days are named, counted from the issue date** in the local time of the place, and go no further than two days after it. A day that has ended is left out.
+- **A day not listed is not a low risk.** An afternoon text can start with tomorrow: the San Juan text issued on Monday 2026-12-21 at 3:59 PM gave Tuesday and Wednesday only. A day under a holiday name, such as `CHRISTMAS DAY`, is not read, so that day can be missing. A day whose word cannot be read with certainty is left out too.
+- **The headline is the NWS's own, word for word.** It shows only when the text has one about rip currents. Its time words, such as *this evening*, count from the issue time, not from now. The headline and the day words can differ: the headline can say High where no day does. Read both.
+- **The sea-state line below it is about waves only.** At Miami Beach, the same answer said `Safety: Good conditions for most activities` for 0.6 m waves while the rip current risk was High.
+
+**At the water's edge, the block can be missing.** The NWS counts some points on the sand as sea, and a point at sea has no beach zone. At Cocoa Beach on 2026-12-21, a point on the sand showed nothing, and a point about 500 m inland showed `Monday: High`. If a beach shows no block, ask again with the name of the town or with a point a little inland.
+
+Other reasons for no block:
+
+- **The NWS office publishes no surf zone forecast.** On 2026-12-21 only 18 offices had one. Beaches of other offices show nothing, for example Galveston, Key West, Tybee Island, Myrtle Beach, Virginia Beach and Ocean City (Maryland) on that day.
+- **The office's forecast has no risk word.** Of those 18 offices, 13 gave the word: Boston, Brownsville, Corpus Christi, Guam, Jacksonville, Los Angeles, Melbourne (Florida), Miami, Mobile, San Diego, San Juan, Tallahassee and Tampa Bay. The other five gave none: Honolulu, Eureka, the San Francisco Bay Area, Medford and Portland. So there is no block in Hawaii, northern and central California or the Pacific Northwest.
+- **The zone is not in the forecast, or has no word in it.** On that day, this was the case for Santa Monica and for the coast of San Luis Obispo County, both in the area of the Los Angeles office.
+- **The text is too old, or cannot be read with certainty.** A forecast past its own expiry, or issued more than 30 hours ago, is not used.
+- **The request failed or was too slow.** See [Marine Rip Current Risk](ERROR_HANDLING.md#marine-rip-current-risk).
+
+The source is the surf zone forecast (`SRF`) of the local NWS office. The text is cached for 5 minutes. `get_weather_summary` does not show the block. For a rip current statement in force, use `get_alerts`.
 
 **Observed tides, water levels and buoys (automatic):**
 
@@ -1427,6 +1463,7 @@ The section is one extra request to Open-Meteo Marine, with the same coordinate 
   claim about distance to a coastline, which this server cannot compute.
 - Wave period for planning and safety
 - Optional daily forecast up to 16 days (`forecast_days`, default 5; days past the marine model's ~10-day horizon are trimmed with a note). The first three days also give the lowest and highest modelled wave height for each 6 hours, with one note on what the ranges leave out (see *Waves through the day* above)
+- At US beaches where the National Weather Service publishes it: the daily rip current risk (`Low`, `Moderate` or `High`) for the forecast zone, with the NWS's own headline when there is one and the issue time. No line is not a low risk, and Low is not safe (see *Rip current risk at US beaches* above)
 - Near US coasts and the Great Lakes: high and low tide predictions for the next 48 hours, the current observed water level, the current observed water temperature and the nearest buoy observation (NOAA CO-OPS and NDBC; see *Observed tides, water levels and buoys* above). Elsewhere, usually one line saying that no NOAA station is in range
 - Near an Australian wave buoy with a recent reading: the buoy's significant wave height, with its peak period and direction where published, its distance, operator and age (IMOS/AODN; one buoy's reading, not quality controlled; see above)
 - Worldwide, where the model has a sea cell: the modelled sea surface temperature and the next 48 hours of modelled high and low tide as hour windows (Open-Meteo Marine; heights against global mean sea level; not for navigation; the tide list is left out where CO-OPS predictions render; see *Modelled tide and sea temperature* above)

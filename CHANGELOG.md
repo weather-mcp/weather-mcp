@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **At some US beaches, `get_marine_conditions` now shows the rip current risk for each day, in the National Weather Service's own words.** The risk can be high when the waves are small. At Miami Beach on 21 December 2026 the waves were 0.6 m, and the answer said `Good conditions for most activities`, which is about the waves only. The answer now has a line above it, `**Rip current risk (NWS Miami, FLZ173):** Monday: High. Tuesday: High.` When the forecast has a headline about rip currents, it is shown word for word; words in it such as "this evening" count from the issue time, which is given below. The risk is for a zone, not for one beach. **Low is not safe, a day not listed is not a low risk, and no line at all is not a low risk.** Many beaches have no line, because their weather office does not publish the word: on 21 December, 13 offices did, and none of them in Hawaii, northern and central California or the Pacific Northwest. A day that the forecast names after a holiday, such as Christmas Day, can be missing. The line is also left out when the forecast is out of date or cannot be fetched. If you get no line at the water's edge, ask again with the name of the town or a point a little inland, because the weather service counts some points on the sand as sea. Check the flags and ask the lifeguards, and use `get_alerts` for statements in force. No key is needed. `get_weather_summary` does not include the line.
+
 ## [1.95.0] - 2026-12-21
 
 The marine forecast gave one wave height for a whole day, the highest, with no sign of when it comes. A day that starts at 1 m and ends at 4 m looked the same as a day at 4 m throughout. This release shows the range for each 6 hours of the first three days.

@@ -1565,6 +1565,45 @@ Missing hours in the daily marine forecast are not an error: a 6-hour block with
 `not known (hours missing)`, and a day with no complete block shows its maximum wave height and no
 ranges.
 
+### Marine Rip Current Risk
+
+At US beaches, `get_marine_conditions` can show the daily rip current risk from the National Weather
+Service (NWS) above the sea state (see [`get_marine_conditions`](TOOLS.md#9-get_marine_conditions)). The
+block is extra to the marine report, so it **never fails the tool**. It **fails silently**: on any
+failure no block renders, and nothing in the result says so.
+
+**No block is not a low risk.** Silence is acceptable here only because the block's absence says
+nothing about the beach. It is the same whether the NWS publishes no risk word there or a request failed.
+A "could not be retrieved" line could be true only where a word was due, and the server does not know that
+until it has read the text. For statements in force, use `get_alerts`, which reports its own failures.
+
+What renders no block:
+
+- A request to the NWS times out, cannot connect, answers with an error status, a redirect or an
+  oversize body, or answers with a body that cannot be used.
+- The block is not ready within 6 seconds. It runs beside the report, so the 6 seconds are a limit on
+  the block, not time added to every call.
+- The point is at sea for the NWS. This includes some points on the sand: use the name of the town or a
+  point a little inland.
+- The office publishes no surf zone forecast, or its forecast does not list the zone or has no risk word for it.
+- The forecast is past its own expiry, was issued more than 30 hours ago, or is stamped more than 60
+  minutes ahead of the clock.
+- The text for the zone cannot be read with certainty. This includes a rip current headline that cannot
+  be read cleanly, because the day words alone could understate the risk.
+
+What renders part of the block: a day whose word cannot be read with certainty, or whose heading is not a
+known form (a holiday name, for example), is left out, and the other days still show. The block then says, as always,
+`A day not listed does not mean low risk.`
+
+There is **no retry**. A text is cached for 5 minutes, and so is the answer that an office publishes none. A failed
+request is not cached, so the next call asks again.
+
+A failed request is logged once to stderr: by the NOAA client when it logged that answer (a rate limit
+or a rejected request), otherwise as `Rip current section omitted`, with the error class and code. An
+expired wait is one info line, `Rip current section omitted: wait expired`. A text over 256 KiB is
+refused whole, with one `securityEvent` warning. The other reasons above log nothing, and a
+404 from the NWS gives no warning. The block's own log lines carry no coordinate, office, zone or text.
+
 ### Marine Modelled Tide and Sea Temperature
 
 `get_marine_conditions` ends with a modelled section from Open-Meteo Marine: the sea surface
