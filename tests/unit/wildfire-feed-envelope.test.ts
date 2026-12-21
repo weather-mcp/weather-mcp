@@ -54,8 +54,11 @@ const csv = (header: string, rows: string[]): string => [header, ...rows].join('
 
 type FlatBodies = { n20: string; n21: string };
 
-/** URL-dispatching transport shared by both real services. */
-function installTransport(opts: { flat?: FlatBodies; area?: FlatBodies; nifc?: unknown }): void {
+/**
+ * URL-dispatching transport shared by both real services. `global`, when given,
+ * answers the products' `Global` files; otherwise they get the `flat` bodies.
+ */
+function installTransport(opts: { flat?: FlatBodies; global?: FlatBodies; area?: FlatBodies; nifc?: unknown }): void {
   mockGet.mockImplementation(async (url: string) => {
     if (url.includes('services3.arcgis.com')) {
       return { data: opts.nifc, headers: {} };
@@ -69,8 +72,9 @@ function installTransport(opts: { flat?: FlatBodies; area?: FlatBodies; nifc?: u
     }
     if (url.includes('noaa-20-viirs-c2') || url.includes('noaa-21-viirs-c2')) {
       if (!opts.flat) throw new Error(`unexpected flat-file request`);
+      const bodies = opts.global && url.endsWith('_Global_24h.csv') ? opts.global : opts.flat;
       return {
-        data: url.includes('noaa-20-viirs-c2') ? opts.flat.n20 : opts.flat.n21,
+        data: url.includes('noaa-20-viirs-c2') ? bodies.n20 : bodies.n21,
         headers: { 'last-modified': FRESH_LAST_MODIFIED }
       };
     }
@@ -190,13 +194,19 @@ describe('wildfire feed envelope: an unusable feed is an error, not an all-clear
 
   it('7: positive control — keyless header-only on both products renders the honest empty', async () => {
     const empty = csv(HEADER, []);
-    installTransport({ flat: { n20: empty, n21: empty } });
+    installTransport({
+      flat: { n20: empty, n21: empty },
+      // Each satellite still sends data somewhere, so Lisbon's empty files are a quiet region.
+      global: { n20: csv(HEADER, [validRow('N20')]), n21: csv(HEADER, [validRow('N21')]) }
+    });
     const result = await runFirms(new FIRMSService({ mapKey: '' }));
     const text = result.content[0].text;
 
     expect('isError' in result).toBe(false);
     expect(text).toContain(FIRMS_ALL_CLEAR);
-    expect(requestedUrls().filter(u => u.includes('active_fire')).length).toBe(2);
+    const flatUrls = requestedUrls().filter(u => u.includes('active_fire'));
+    expect(flatUrls.filter(u => !u.endsWith('_Global_24h.csv')).length).toBe(2);
+    expect(flatUrls.filter(u => u.endsWith('_Global_24h.csv')).length).toBe(2);
   });
 
   it('8: positive control — NIFC { features: [] } renders the all-clear', async () => {

@@ -344,6 +344,7 @@ describe('get_wildfire_info through the MCP dispatch', () => {
     vi.spyOn(FIRMSService.prototype, 'isKeyAvailable').mockReturnValue(false);
     const firms = vi.spyOn(FIRMSService.prototype, 'getDetectionsByRegion')
       .mockImplementation(async (_region, product) => regionAnswer(product, [detectionAt(ATHENS)]));
+    vi.spyOn(FIRMSService.prototype, 'hasGlobalDetections').mockResolvedValue(true);
     const effis = vi.spyOn(EffisService.prototype, 'getFireDanger').mockImplementation(effisAnswer);
 
     const result = await client.callTool({ name: 'get_wildfire_info', arguments: ATHENS });
