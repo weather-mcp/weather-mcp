@@ -106,6 +106,70 @@ function bandUv(raw: number, decimals: 0 | 1): { shown: number; category: UVInde
   return { shown, category: getUVIndexCategory(shown) };
 }
 
+/** The heading's displayed UV from which an hour counts as strong (the WHO protection level). */
+const STRONG_UV_SHOWN = 3;
+
+/** One-line footnote for the UV hours line, printed once per response. */
+const UV_HOURS_FOOTNOTE =
+  '*UV hours are hourly CAMS model values, rounded as in the day heading. The UV in get_forecast comes from another model and can differ. A day without a UV line has no hour at 3 or higher in the data shown.*';
+
+/**
+ * The `- **UV 3 or higher:**` line for one day, or '' when it has none.
+ * `entries` are the day's hours (first shown index to the last of that date in
+ * the whole array); `present(i)` says whether the hour has a UV value that the
+ * AQI trim has not dropped. A range is given only when the hours are known:
+ * no hole before the end, and the end is the day's last hour or a night (0).
+ * Runs are by entry position, so a 23- or 25-hour day needs no hour arithmetic.
+ */
+function uvStrongHoursLine(
+  times: string[],
+  entries: number[],
+  uvOf: (i: number) => number | undefined,
+  present: (i: number) => boolean,
+  dayPeakShown: number | undefined
+): string {
+  let n = 0;
+  while (n < entries.length && present(entries[n])) {
+    n++;
+  }
+  const noneAfter = entries.slice(n).every((i) => !present(i));
+  const lastValue = n > 0 ? uvOf(entries[n - 1]) : undefined;
+  const reachesEnd = n === entries.length && times[entries[n - 1]].slice(11, 13) === '23';
+  const known = noneAfter && (reachesEnd || (lastValue === 0));
+
+  if (!known) {
+    return dayPeakShown !== undefined && dayPeakShown >= STRONG_UV_SHOWN
+      ? '- **UV 3 or higher:** hours not known (the UV data for this day is incomplete)\n'
+      : '';
+  }
+
+  const runs: string[] = [];
+  let k = 0;
+  while (k < n) {
+    if (bandUv(uvOf(entries[k])!, 0).shown < STRONG_UV_SHOWN) {
+      k++;
+      continue;
+    }
+    let end = k;
+    while (end + 1 < n && bandUv(uvOf(entries[end + 1])!, 0).shown >= STRONG_UV_SHOWN) {
+      end++;
+    }
+    const first = formatHour(parseInt(times[entries[k]].slice(11, 13), 10));
+    const last = formatHour(parseInt(times[entries[end]].slice(11, 13), 10));
+    runs.push(end === k ? first : `${first} through ${last}`);
+    k = end + 1;
+  }
+  if (runs.length === 0) {
+    return '';
+  }
+  const joined = runs.length === 1
+    ? runs[0]
+    : runs.length === 2
+      ? `${runs[0]}, and ${runs[1]}`
+      : `${runs.slice(0, -1).join(', ')}, and ${runs[runs.length - 1]}`;
+  return `- **UV 3 or higher:** ${joined}\n`;
+}
+
 /**
  * The six CAMS European-model pollen species, filtered to those carrying a
  * real number. Non-European points return HTTP 200 with every species null,
@@ -666,6 +730,7 @@ function formatHourlyForecast(
   output += midnightNote(times, dayOrder.length, pastDaysDropped) + scaleNote;
 
   const aqiScale = scaleIsUs ? 'US' : 'EU';
+  let uvLinePrinted = false;
 
   for (const date of dayOrder) {
     const indices = dayIndices.get(date)!;
@@ -690,13 +755,33 @@ function formatHourlyForecast(
 
     // A day with no real UV data omits the UV clause entirely — never "UV 0 (Low)".
     let uvClause = '';
+    let dayPeakUvShown: number | undefined;
     if (dayPeakUV !== -Infinity) {
       const { shown: uvShown, category: uvCategory } = bandUv(dayPeakUV, 0);
       uvClause = ` · UV ${uvShown} (${uvCategory.level})`;
+      dayPeakUvShown = uvShown;
     }
 
     const { shown: peakShown, category: peakCategory } = bandAqi(dayPeak, scaleIsUs);
     output += `### ${formatDayLabel(date)} — peak ${aqiScale} AQI ${peakShown} (${peakCategory.level})${uvClause}\n\n`;
+
+    // The day's own hours run to its last entry in the whole array, so hours
+    // the AQI trim dropped count as missing, as the heading's peak sees them.
+    const dayEntries: number[] = [];
+    for (let i = indices[0]; i < times.length && times[i]?.slice(0, 10) === date; i++) {
+      dayEntries.push(i);
+    }
+    const uvLine = uvStrongHoursLine(
+      times,
+      dayEntries,
+      uvAt,
+      (i) => i <= lastIdx && uvAt(i) !== undefined,
+      dayPeakUvShown
+    );
+    if (uvLine) {
+      output += uvLine;
+      uvLinePrinted = true;
+    }
 
     // 6-hour periods aligned to the local clock (12 AM / 6 AM / 12 PM / 6 PM)
     const periods = new Map<number, number[]>();
@@ -744,6 +829,9 @@ function formatHourlyForecast(
   if (lastIdx < times.length - 1) {
     const missing = times.length - 1 - lastIdx;
     output += `*The air quality model provided no data for the final ${missing} requested hour(s).*\n`;
+  }
+  if (uvLinePrinted) {
+    output += `\n${UV_HOURS_FOOTNOTE}\n`;
   }
 
   return output;

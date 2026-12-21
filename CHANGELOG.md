@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.93.0] - 2026-12-21
+
+A forecast that says "UV 9 on Thursday" leaves out the part you plan around: when. The air quality forecast now gives the hours when the UV index is 3 or higher, the level from which sun protection is recommended, for each day that reaches it.
+
+### Added
+
+- **The `get_air_quality` forecast now tells you when the sun is strong, not only how strong it gets.** With `forecast: true`, each day already showed its highest UV index but not the time of day. A day that reaches UV 3 now has a line under its heading, such as `**UV 3 or higher:** 9 AM through 5 PM`. If the UV drops below 3 and rises again, each stretch is listed: `9 AM through 2 PM, and 4 PM through 5 PM`. If part of the day's UV data is missing, which is common on the last day, the line says that the hours are not known instead of giving a range that could be too short. The hours are forecast model values, and the UV in `get_forecast` comes from another model, so the two can differ. Days that stay below UV 3 have no such line.
+
 ## [1.92.0] - 2026-12-21
 
 A storm is remembered for its gusts, and past weather never showed them, although the data was already there. Now you can ask how strong the gusts were in a past storm, anywhere in the world back to 1940, and the answer names the strongest one and when it came.
@@ -4539,7 +4547,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.92.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.93.0...HEAD
+[1.93.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.92.0...v1.93.0
 [1.92.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.17...v1.92.0
 [1.91.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.16...v1.91.17
 [1.91.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.15...v1.91.16
