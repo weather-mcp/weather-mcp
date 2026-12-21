@@ -322,7 +322,8 @@ export async function handleGetHistoricalWeather(
               }
               output += `\n`;
               const windGust = finiteSampleAt(weatherData.hourly.wind_gusts_10m, i);
-              if (windGust !== undefined && windGust > windSpeed * 1.2) {
+              // gust > 1.2 x wind, in whole numbers: 12 * 1.2 is 14.399..., so 14.4 would pass.
+              if (windGust !== undefined && windGust * 5 > windSpeed * 6) {
                 output += `- **Wind Gusts:** ${Math.round(windGust)} ${windU}\n`;
               }
             }

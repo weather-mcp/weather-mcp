@@ -144,10 +144,10 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
   });
 
   it('rounds the value for display but compares as published', async () => {
-    const gust = filled(72, 20, { 4: 59.6, 9: 59.4 });
+    const gust = filled(72, 20, { 4: 59.6, 9: 59.8, 12: 59.8, 15: 59.4 });
     const f = fakes(hourlyResponse(filled(72, 10, {}), gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 60 mph, ${H(4)} ${DISCLOSURE}`);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 60 mph, ${H(9)} ${DISCLOSURE}`);
   });
 
   it('a partly null series skips the null hours and prints no row line for them', async () => {
@@ -175,10 +175,18 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
   });
 
   it('a non-finite sample is not a gust', async () => {
-    const gust = filled(72, 20, { 2: Number.NaN, 6: 31 });
+    const gust = filled(72, 20, { 2: Number.NaN, 4: Number.POSITIVE_INFINITY, 6: 31 });
     const f = fakes(hourlyResponse(filled(72, 10, {}), gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
     expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 31 mph, ${H(6)} ${DISCLOSURE}`);
+    expect(row(text, H(2))).not.toMatch(/Wind Gusts?:/);
+    expect(row(text, H(4))).not.toMatch(/Wind Gusts?:/);
+  });
+
+  it('a gust of 0 is a value', async () => {
+    const f = fakes(hourlyResponse(filled(72, 0, {}), filled(72, null, { 5: 0 }), 72));
+    const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 0 mph, ${H(5)} ${DISCLOSURE}`);
   });
 
   it('sits after the degree-day line and before Data source', async () => {
@@ -224,6 +232,17 @@ describe('get_historical_weather hourly gust row line', () => {
     expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 90 mph, ${H(3)} ${DISCLOSURE}`);
   });
 
+  it('the gate reads the published values, exactly: a tie prints nothing', async () => {
+    // Literals, not `wind * 1.2`: 12 * 1.2 is 14.399999999999999 in floating point.
+    const wind = filled(72, 10, { 0: 12, 1: 12, 2: 12, 3: 10, 4: 11.4 });
+    const gust = filled(72, 10, { 0: 14.3, 1: 14.4, 2: 14.5, 3: 12.1, 4: 13.6 });
+    const f = fakes(hourlyResponse(wind, gust, 72));
+    const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial' }, f);
+    const shown = [0, 1, 2, 3, 4].map(h => /Wind Gusts:/.test(row(text, H(h))));
+    // Rounding before the gate would flip the last two.
+    expect(shown).toEqual([false, false, true, true, false]);
+  });
+
   it('the gust line follows the wind line, wind direction included', async () => {
     const wind = filled(72, 10, {});
     const gust = filled(72, 10, { 2: 30 });
@@ -250,6 +269,14 @@ describe('get_historical_weather daily gust lines', () => {
     expect(row(text, D(2))).not.toContain('Max Wind Gust');
     // No 1.2 gate on the daily rows: a gust barely above the wind still prints.
     expect(row(text, D(3))).toContain('- **Max Wind Gust:** 30 mph\n');
+  });
+
+  it('has no gate: a gust at or just under 1.2 x the wind, and a gust of 0, all print', async () => {
+    const f = fakes(dailyResponse(dates, [25, 25, 0, 20], [29.9, 30, 0, 31]));
+    const text = await call({ ...LONDON, ...DAILY_RANGE, units: 'imperial' }, f);
+    expect(row(text, D(0))).toContain('- **Max Wind Gust:** 30 mph\n');
+    expect(row(text, D(1))).toContain('- **Max Wind Gust:** 30 mph\n');
+    expect(row(text, D(2))).toContain('- **Max Wind Gust:** 0 mph\n');
   });
 
   it('the header names the day of the highest value, the first of equal ones', async () => {
