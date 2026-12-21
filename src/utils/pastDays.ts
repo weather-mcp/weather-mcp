@@ -7,7 +7,8 @@
  * (`localMidnightsBetween`) and cuts that many dates off the front
  * (`dropPastDates`). Pure: no I/O, no logger, no clock read. Both instants are
  * arguments. The module also holds the text that says so: `pastMidnightLine`,
- * the line a forecast renders when the cut left it short.
+ * the line a forecast renders when the cut left it short. `hasReusableTimeAxes`
+ * is the write-side check that a body's time axes can be cut at all.
  *
  * Both instants come from this computer's clock, so a clock that is wrong by a
  * fixed amount moves the cut by that amount and never removes a run of good
@@ -142,6 +143,39 @@ export function dropPastDates<T extends PastDaysBody>(body: T, count: number): T
   }
   copy['pastDaysDropped'] = count;
   return copy as T;
+}
+
+/**
+ * Whether a body's time axes can be cut by `dropPastDates` later, so a caller
+ * can refuse to store one that cannot.
+ *
+ * - A `daily` or `hourly` block that is `undefined` or `null` is absent and
+ *   skipped, as `dropPastDates` skips it. A body with neither block is `true`.
+ * - A present block needs a non-empty `time` array: no array, or an empty one,
+ *   is `false`.
+ * - Every entry must be readable (`datePartOf`), not only the first.
+ * - `daily`: the date parts strictly increase.
+ * - `hourly`: the whole strings never decrease. They may repeat, because a
+ *   fall-back day carries one local hour twice (G215).
+ *
+ * Strings only: no `Date`, no zone (G162). The input is never written to.
+ */
+export function hasReusableTimeAxes(body: PastDaysBody): boolean {
+  for (const name of ['daily', 'hourly'] as const) {
+    const block = body[name];
+    if (block === undefined || block === null) continue;
+    const times = timesOf(block);
+    if (times === undefined || times.length === 0) return false;
+    let previous: string | undefined;
+    for (const entry of times) {
+      const date = datePartOf(entry);
+      if (date === undefined) return false;
+      const key = name === 'daily' ? date : (entry as string);
+      if (previous !== undefined && (name === 'daily' ? key <= previous : key < previous)) return false;
+      previous = key;
+    }
+  }
+  return true;
 }
 
 /**

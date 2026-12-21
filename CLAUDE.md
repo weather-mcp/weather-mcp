@@ -426,7 +426,7 @@ via `src/utils/unitFormat.ts`.
 
 - **Grid coordinates:** Infinity (never change)
 - **Weather stations:** 24 hours (rarely change)
-- **Forecasts:** 2 hours (updated hourly); the Open-Meteo bodies behind `get_forecast`, and the marine, air-quality, agricultural (parsed) and current-conditions answers under their own TTLs, are stored whole with their time of receipt and lose ended local days at read (`src/utils/pastDays.ts`), and one with no day left is a miss; an answer that was on its way over local midnight is not stored
+- **Forecasts:** 2 hours (updated hourly); the Open-Meteo bodies behind `get_forecast`, and the marine, air-quality, agricultural (parsed) and current-conditions answers under their own TTLs, are stored whole with their time of receipt and lose ended local days at read (`src/utils/pastDays.ts`), and one with no day left is a miss; an answer that was on its way over local midnight is not stored, and neither is one whose time axis is empty, unreadable or out of order (`hasReusableTimeAxes`; agriculture's parsed answer excepted)
 - **MET Norway fallback forecast (`metnoForecast`):** kept 12 hours for conditional requests; fresh for the longer of 3 hours (`metnoRepeat`) and its `Expires`, 12 hours at most; with `CACHE_ENABLED=false` held for that fresh time only; ended local days are cut at read, counted from the local date in the last 200's `Date` header, with no early request
 - **Current conditions:** 15 minutes (update frequency)
 - **Alerts:** 5 minutes (can change rapidly); the Environment Agency flood warning list at a point shares it
