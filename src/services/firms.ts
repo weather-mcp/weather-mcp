@@ -10,6 +10,10 @@
  * - **Keyless flat files** (`getDetectionsByRegion`): fixed 24 h regional
  *   CSV cuts, no key required, no key in the URL. Returns the file's
  *   `Last-Modified` header with the rows, for the handler's freshness check.
+ * - **Global-file probe** (`hasGlobalDetections`): a keyless freshness signal. A
+ *   satellite whose `Global` 24 h file holds no data row sends nothing anywhere.
+ *   Reads the first 1 KB of that file. Never throws; a failure answers
+ *   `undefined` ("could not tell"), is logged once and is not cached.
  * - **Keyed `data_availability`** (`getProductAvailability`): each product's
  *   latest data date. Garnish — it never throws, and a failure is not cached.
  *
@@ -75,6 +79,9 @@ const FIRMS_MAX_RESPONSE_BYTES = 60 * 1024 * 1024;
 const AREA_API_BASE = 'https://firms.modaps.eosdis.nasa.gov/api/area/csv';
 const FLAT_FILE_ROOT = 'https://firms.modaps.eosdis.nasa.gov/data/active_fire';
 const DATA_AVAILABILITY_BASE = 'https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv';
+
+/** Cap on the Global-file probe: it must not hold back an answer that is already in hand. */
+export const FIRMS_GLOBAL_PROBE_TIMEOUT_MS = 5000;
 
 /** Fixed message for an HTTP 200 whose body is not a FIRMS CSV answer (G4). */
 const UNEXPECTED_RESPONSE_MESSAGE = 'FIRMS returned an unexpected response.';
@@ -293,7 +300,7 @@ export class FIRMSService {
     regionFile: FIRMSRegionFile,
     product: FIRMSProduct
   ): Promise<FIRMSRegionResult> {
-    const url = `${FLAT_FILE_ROOT}/${product.flatFileDir}/csv/${product.flatFilePrefix}_${regionFile}_24h.csv`;
+    const url = flatFileUrl(regionFile, product);
 
     logger.info('Fetching FIRMS regional flat file', { regionFile, product: product.id });
 
@@ -352,6 +359,60 @@ export class FIRMSService {
   }
 
   /**
+   * Keyless freshness signal: does the product's `Global` 24 h file hold any data row?
+   *
+   * **Never throws.** `true` = a row, `false` = a valid header and no data line,
+   * `undefined` = could not tell (request failure, or a body that is not a usable
+   * FIRMS CSV — G4). Reads only the first 1 KB (`Range`); a server that ignores
+   * `Range` and sends the whole file is read the same way. No retry. Only `true`
+   * and `false` are cached (G7), per product.
+   */
+  async hasGlobalDetections(product: FIRMSProduct): Promise<boolean | undefined> {
+    const cacheKey = Cache.generateKey('firms-global-probe', product.id);
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey);
+      if (cached !== undefined) {
+        return cached as boolean;
+      }
+    }
+
+    let text: string;
+    try {
+      const response = await this.client.get<string>(flatFileUrl('Global', product), {
+        responseType: 'text',
+        headers: { Range: 'bytes=0-1023' },
+        timeout: FIRMS_GLOBAL_PROBE_TIMEOUT_MS
+      });
+      const data: unknown = response.data;
+      text = data == null ? '' : typeof data === 'string' ? data : String(data);
+    } catch (error) {
+      // Never the axios error or a URL: fixed fields only.
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const code = axios.isAxiosError(error) ? error.code : undefined;
+      logger.warn('FIRMS global file check failed', { product: product.id, status, code });
+      return undefined;
+    }
+
+    const detections = parseFIRMSCsv(text);
+    const envelope = classifyFIRMSCsvEnvelope(text, detections.length);
+    if (envelope !== 'usable') {
+      logger.warn('FIRMS global file check failed', {
+        product: product.id,
+        status: 200,
+        code: envelope === 'no-header' ? 'NO_HEADER' : 'NO_USABLE_ROWS',
+        securityEvent: true
+      });
+      return undefined;
+    }
+
+    const hasRows = detections.length > 0;
+    if (CacheConfig.enabled) {
+      this.cache.set(cacheKey, hasRows, CacheConfig.ttl.firmsRegionalFile);
+    }
+    return hasRows;
+  }
+
+  /**
    * Keyed freshness signal: `data_availability`'s `data_id` → `max_date` map.
    *
    * **Garnish — never throws.** Resolves `undefined` when no key is configured
@@ -404,6 +465,11 @@ export class FIRMSService {
     }
     return availability;
   }
+}
+
+/** One product's keyless flat-file URL for a regional cut (or `Global`). */
+function flatFileUrl(regionFile: FIRMSRegionFile, product: FIRMSProduct): string {
+  return `${FLAT_FILE_ROOT}/${product.flatFileDir}/csv/${product.flatFilePrefix}_${regionFile}_24h.csv`;
 }
 
 /**
