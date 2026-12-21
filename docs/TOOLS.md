@@ -1171,6 +1171,22 @@ Get comprehensive air quality data for any location worldwide.
 **Description:**
 Provides current air quality conditions using the Open-Meteo Air Quality API with automatic AQI scale selection (US AQI for US locations, European EAQI elsewhere, Canada included; see **Primary scale** below). Includes health recommendations, pollutant concentrations, and UV index. With `forecast=true`, the full forecast range is shown grouped by calendar day — each day gets a dated header with its peak AQI **and peak UV index** (e.g. `— peak US AQI 63 (Moderate) · UV 10 (Very High)`), plus 6-hour period ranges labeled by the period's peak AQI category. Hours already past are skipped; days with no UV data omit the UV clause. The AQI and UV categories are keyed on the figures **as displayed** — the rounded AQI and the one-decimal UV index the report prints — so a number and the category beside it can never disagree.
 
+**Hours of strong sun.** With `forecast=true`, each day whose UV index reaches 3 has a line directly under its heading that gives the hours:
+
+```
+### Wednesday, Dec 23 — peak EU AQI 14 (Good) · UV 9 (Very High)
+
+- **UV 3 or higher:** 9 AM through 2 PM, and 4 PM through 5 PM
+```
+
+- **An hour counts on its rounded value,** the same rounding as in the day heading. An hour at 2.75 counts as 3, and an hour at 2.3 does not. A day headed `UV 3` or more always has the line, and a day headed `UV 2` or less never has it.
+- **"Through" includes the last hour named.** When the UV drops below 3 and rises again, each stretch is listed separately, as above. A stretch of one hour is that hour alone, such as `2 PM`.
+- **`hours not known (the UV data for this day is incomplete)`** replaces the hours when the day has a gap in its UV data, or when the data stops before the UV has fallen to 0. The hours that remain could make the strong sun look shorter than it is. This is common on the last day, where the model's data often ends partway through. Hours left out of the forecast because the AQI data ended count as missing too. When the data stops after the UV has reached 0, the hours are given as usual.
+- **The first day starts at the current hour,** as its AQI periods do, so earlier hours of strong sun are not listed.
+- **The hours are model values** from the CAMS air quality forecast, one per hour. The UV index in `get_forecast` comes from another model and can differ. A footnote under the forecast says so whenever a UV line is shown.
+
+There is no parameter for this. `get_weather_summary` does not show it.
+
 A forecast that is reused after local midnight leaves out the day that has ended. If that is fewer days than requested, the answer says how many it covers. When no day is left (`forecast_days: 1`), Open-Meteo is asked again. The current conditions above the forecast can still be from before midnight; they carry their own observation time.
 
 **Primary scale.** The primary index is the US AQI for a point inside boxes drawn around the US and its territories (all of Alaska with the Aleutians, Hawaii, Puerto Rico, the US Virgin Islands, Guam, the Northern Mariana Islands and American Samoa), and the European EAQI everywhere else, Canada included. The other scale's value, when Open-Meteo returns one, follows on a secondary line, and the forecast's day and period lines name the primary scale (`US AQI` or `EU AQI`). When the point's own scale has no current value and the other scale has one, the other scale is shown as the primary index, under a one-line note naming both (`*The European AQI was not available for this point; the US AQI is shown.*`), and the secondary line is left out. The forecast follows the same rule for a whole response, from European to US only: an EAQI point whose European forecast series is empty uses the US series, and a US point whose US series is empty shows no forecast. When the forecast's scale differs from the scale of the block above it, one note under the forecast heading says which part fell back: `*The European AQI forecast was not available for this point; the forecast is on the US AQI.*`, or, when the block fell back and the forecast did not, `*The forecast is on the European AQI, this point's own scale.*` (or the US AQI). Three of the US boxes overlap a box drawn around Canada: about 41.6°N to 49°N across the contiguous US, the Northwest Angle of Minnesota (about 49.15°N to 49.39°N), and southeast Alaska with the neighbouring Yukon and British Columbia. Inside that overlap the point's country decides:
