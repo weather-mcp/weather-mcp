@@ -1104,7 +1104,9 @@ file has a limit too, and an oversize file drops only its own line of the Singap
 its own column of the Singapore air quality section. The
 Canadian station readings section has its own limit, and an oversize answer leaves the section out. The
 MET Malaysia district forecast section does the same
-(see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)). Each SMHI
+(see [MET Malaysia District Forecast Failures](#met-malaysia-district-forecast-failures)), and so does
+the Environment Canada city forecast section
+(see [Environment Canada City Forecast Failures](#environment-canada-city-forecast-failures)). Each SMHI
 station list and file has a limit too, and an oversize one drops only its own columns of the Swedish
 station section (see [Swedish Station History Section Failures](#swedish-station-history-section-failures)).
 Each MeteoSwiss list and station file has a limit as well. An oversize list leaves the Swiss station
@@ -1427,6 +1429,39 @@ A failed request, or an answer that is not usable, is logged once to stderr as
 is logged once as `Malaysian forecast section omitted`, with the error class and code. A failed
 country lookup logs its own warning. An expired wait is one info line, `Malaysian forecast section
 omitted: wait expired`. The MET Malaysia lines carry no coordinate, district name or URL.
+
+### Environment Canada City Forecast Failures
+
+`get_forecast`'s Environment Canada section (see
+[Environment Canada city forecast section](TOOLS.md#environment-canada-city-forecast-section)) is an
+addition to the model forecast. A failure in it is never an error result, and the forecast is
+unaffected. **The section is omitted silently** when:
+
+- the request to Environment and Climate Change Canada (ECCC) fails, takes longer than 5 seconds or
+  is refused by a rate limit (HTTP 429);
+- the answer is too large or not usable;
+- the country lookup fails, or does not give Canada;
+- the section is not ready within 6 seconds. It runs beside the forecast, so the 6 seconds are a
+  limit on the section, not time added to every call.
+
+The section is also absent, with no failure, when no place within 10 km has a forecast issued in the
+last 18 hours. A missing section says nothing about the weather, and nothing about warnings. When the
+forecast itself fails, the error is the same as before and no section is shown.
+
+Nothing is retried within the call, and that includes a rate limit. A good answer is cached for 30
+minutes. A failure is not cached, so the next call asks again, until three requests in a row have
+failed. The server then stops asking ECCC for city forecasts for 60 seconds, or longer when ECCC
+asks for it (`Retry-After`), up to 10 minutes. In that time the section is absent, unless the answer for the
+point is still in the cache. Then one call asks again. The other Canadian sources, alerts included,
+are not affected.
+
+A failed request, or an answer that is not usable, is logged once to stderr as
+`ECCC city forecast request failed`, with the status and the error code. Any other failure in the
+section is logged once as `Canadian city forecast section omitted`, with the error class and code. A
+failed country lookup logs its own warning. An expired wait is one info line, `Canadian city forecast
+section omitted: wait expired`. The start of a rest is logged once as
+`Optional source resting after repeated failures`. The ECCC lines carry no coordinate, place name,
+region or URL.
 
 ### Forecast Discussion Failures
 

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.94.0] - 2026-12-21
+
+For a place in Canada, the daily forecast gave only a weather model's numbers, although Environment Canada writes a forecast in words for hundreds of places. This release shows that forecast below the model's, for the nearest place, with its region and issue time.
+
+### Added
+
+- **Environment Canada's own forecast in `get_forecast`, with no key.** Below the model forecast, a daily forecast now adds an `## Environment Canada forecast` section with the worded forecast that Environment Canada publishes for the nearest city or other named place, for up to 7 days. For Ottawa, one line read `**Tuesday:** Mainly sunny. Wind up to 15 km/h. High minus 3. Wind chill minus 14 in the morning and minus 5 in the afternoon. UV index 1 or low.` The forecast is for a whole region, not for your exact point, and the section names the place, its distance, the region and the issue time. It can differ from the model forecast, which does not change. The server uses only a place within 10 km with a forecast from the last 18 hours; if the nearest one is older, it takes the next. The text stays in English and in metric units whatever your unit settings. The section is not a warning service: use `get_alerts` for warnings. If no place is near enough, if Environment Canada is slow or fails, or if the server cannot confirm that the place is in Canada, the section is left out, which says nothing about the weather. Hourly forecasts and `get_weather_summary` do not include it. Environment Canada marks this data as experimental.
+
 ## [1.93.0] - 2026-12-21
 
 A forecast that says "UV 9 on Thursday" leaves out the part you plan around: when. The air quality forecast now gives the hours when the UV index is 3 or higher, the level from which sun protection is recommended, for each day that reaches it.
@@ -4547,7 +4555,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.93.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.94.0...HEAD
+[1.94.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.93.0...v1.94.0
 [1.93.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.92.0...v1.93.0
 [1.92.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.17...v1.92.0
 [1.91.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.16...v1.91.17

@@ -461,6 +461,9 @@ export const CacheConfig = {
     // MET Malaysia district forecast: the parsed national list under one key. The source updates daily and
     // allows four requests a minute. The dates shown are picked at read time; a failure is never written.
     malaysiaForecast: 60 * MINUTE,
+    // ECCC city forecast: the parsed places near one 2 dp point, an empty list included. Age, choice and days are
+    // applied at read time; a failure is never written.
+    cityForecast: 30 * MINUTE,
     // SMHI station lists: the parsed list of one parameter. Stations open and close a few times a year.
     // A failure is never written.
     smhiStations: 24 * HOUR,

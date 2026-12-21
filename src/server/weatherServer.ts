@@ -62,6 +62,7 @@ import { SnotelService } from '../services/snotel.js';
 import { NeaSingaporeService } from '../services/neaSingapore.js';
 import { EcccSwobService } from '../services/ecccSwob.js';
 import { MetMalaysiaService } from '../services/metMalaysia.js';
+import { EcccCityForecastService } from '../services/ecccCityForecast.js';
 import { SwpcService } from '../services/swpc.js';
 import { MetnoService } from '../services/metno.js';
 import { EnvironmentAgencyService } from '../services/environmentAgency.js';
@@ -304,6 +305,10 @@ const neaSingaporeService = new NeaSingaporeService();
 // passed to get_current_conditions only (the Measured nearby section), never to the summary.
 // The request sends a box around the 2 dp point.
 const ecccSwobService = new EcccSwobService();
+// Environment Canada's city forecasts (MSC GeoMet, keyless, ECCC Data Server End-use Licence):
+// passed to get_forecast only (the Environment Canada forecast section), never to the summary.
+// The request sends a box around the 2 dp point.
+const ecccCityForecastService = new EcccCityForecastService();
 // SMHI daily station values for Sweden (opendata-download-metobs.smhi.se, keyless, CC BY 4.0):
 // passed to get_historical_weather only (the Measured by SMHI stations section), never to the
 // summary, which does not reach that tool. No coordinate is sent, only a station number.
@@ -1164,7 +1169,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         switch (name) {
           case 'get_forecast':
             return await withAnalytics('get_forecast', async () =>
-              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true, cpcOutlookService, { service: metMalaysiaService, nominatimService })
+              handleGetForecast(args, noaaService, openMeteoService, locationStore, geocodingService, nceiService, acisService, true, metnoService, spcService, true, cpcService, true, cpcOutlookService, { service: metMalaysiaService, nominatimService }, { service: ecccCityForecastService, nominatimService })
             );
 
           case 'get_current_conditions':

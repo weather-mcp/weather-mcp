@@ -11044,6 +11044,44 @@ blocked for 12.1 s after a real file, `main` asked for one more file or showed t
 
 ---
 
+## G295 — A source can publish an issue before the time it stamps on it
+
+**Trigger:** a freshness test on a scheduled forecast or bulletin that refuses a time stamp ahead of the clock.
+
+**Rule:** compare the stamp with the publish time of the same record (`lastUpdated`, the `Date` header) over many records before you set the
+limit for a time ahead of the clock. A limit of 5 minutes covers clock error on an observation. It does not cover a scheduled issue.
+
+**Why:** the stamp of a scheduled product is its nominal time. When the feed keeps only the newest issue, a refused stamp leaves nothing to show,
+for every place of the region at once, and with no log line. A capture taken between two issues does not show it.
+
+**Verify:** `CITY_FORECAST_FUTURE_SKEW_MS` back to 5 minutes turns the "22 minutes before its own stamp" row of
+`tests/unit/city-forecast.test.ts` red.
+
+**Evidence:** 2026-12-21, canada-city-forecast, `50374ef2`. At 16:45Z, 51 of 54 Alberta places carried 17:00Z; ECCC had published them 17 to 22
+minutes before that stamp.
+
+**Status:** active. Related: [G4], [G272].
+
+---
+
+## G296 — A new service file with no definition moves a count in two test files
+
+**Trigger:** a new file in `src/services/` with a `state: 'none'` entry in `UNMAPPED_SERVICES` (`src/sources/products.ts`).
+
+**Rule:** change the count in `tests/unit/source-registry-indexes.test.ts` (`undefinedFiles`) and in
+`tests/integration/source-commands.test.ts` (`Service files with no definition`) in the same commit, and name both in the plan.
+
+**Why:** `source-registry.test.ts` compares the two lists by name and passes. The counts are pinned elsewhere, in files that never name
+`UNMAPPED_SERVICES`, so a plan that lists `source-registry*` as unedited stops at a red gate.
+
+**Verify:** `npx vitest run tests/unit/source-registry-indexes.test.ts tests/integration/source-commands.test.ts`.
+
+**Evidence:** 2026-12-21, canada-city-forecast (plan review, gemini R2); the count moved from 34 to 35.
+
+**Status:** active. Related: [G278].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
