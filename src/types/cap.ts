@@ -265,6 +265,19 @@ export interface NationalCapFeed {
    * this one, so a feed with `htmlIndexFallback` must not set it.
    */
   maxIndexItems?: number;
+  /**
+   * Minutes to leave the feed's documents alone after it refused one with HTTP 429. Set it where a
+   * request during a refusal keeps the refusal alive. The refused document is then not asked for
+   * again, and until this many minutes after the last refusal no document is requested, in this
+   * refresh or a later one. The pause is kept in memory for each feed (and each language edition). A
+   * document in the cache still loads, and the index is still read: an index 429 starts no pause and
+   * keeps its retries. An entry left out this way counts as `unreachable`, in `unavailableCount` and
+   * in `limitedCount`. A linked polygon obeys the same rule and its warning ends as
+   * `polygonUnavailable`; it is not in `limitedCount`. No shipped feed has both. Default: no pause,
+   * so a 429 is retried once and the other documents go on. A value that is not a positive finite
+   * number means the default.
+   */
+  documentRefusalPauseMinutes?: number;
   /** Maximum coordinate pairs kept for one polygon ring. Default: `MAX_POINTS_PER_RING`. */
   maxPointsPerRing?: number;
   /**
@@ -397,7 +410,8 @@ export interface NationalCapResult {
    * document-cache hit. `unusable`: a body arrived and could not be used (allowlist refusal,
    * oversize, parse failure, no usable record). `refused`: the fetch got a definitive HTTP refusal
    * (a 4xx other than 429). `unreachable`: the fetch failed any other way (timeout, connection
-   * failure, 429, 5xx). `unsettled`: not settled by the refresh deadline.
+   * failure, 429, 5xx), or the document was not requested because of the feed's pause after a
+   * refusal (`documentRefusalPauseMinutes`). `unsettled`: not settled by the refresh deadline.
    * `unusable + refused + unreachable + unsettled` plus the entries dropped at the index
    * (normalisation drops, SACHET HTML unpaired links, non-element members and unrecognised
    * structured envelope members of a strict or windowed index: index losses that count towards
@@ -414,6 +428,13 @@ export interface NationalCapResult {
     unreachable: number;
     unsettled: number;
   };
+  /**
+   * How many index entries were not read because of the publisher's request limit: refused with HTTP
+   * 429, or not requested during the pause after a refusal (`documentRefusalPauseMinutes`). They are
+   * part of `unavailableCount`. Present only when above 0, so always absent for a feed without the
+   * pause.
+   */
+  limitedCount?: number;
   /**
    * The names of the language editions that could not be read. A warning sent only in one of them is
    * missing from `warnings`, so a result with this field is never an all-clear. Absent when every
