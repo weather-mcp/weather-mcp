@@ -28,7 +28,7 @@ import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
-import { dropPastDates, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
+import { dropPastDates, hasReusableTimeAxes, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged, wasLogged } from '../utils/loggedFailure.js';
 import {
@@ -869,6 +869,8 @@ export class OpenMeteoService {
    * body can start with the local date store this, never the bare body, and read
    * it back through `readForecastEntry`. Each keeps its own `cache.set`, so the
    * TTL stays visible there. A body with no day list passes through uncut.
+   * A body whose time axis the reader cannot cut (`hasStorableAxes` is false)
+   * is served once and never stored.
    */
   private toForecastEntry(body: PastDaysBody): ForecastEntry {
     return { body, receivedAt: Date.now() };
@@ -881,6 +883,18 @@ export class OpenMeteoService {
    */
   private crossedMidnight(sentAt: number, body: PastDaysBody): boolean {
     return localMidnightsBetween(sentAt, Date.now(), body.timezone) > 0;
+  }
+
+  /**
+   * Whether a body's time axes can be cut at read later. When they cannot (an
+   * empty or out-of-order axis, an unreadable entry), the body is served once and
+   * not stored, and this says so once. The text carries no coordinate, key, URL
+   * or upstream text.
+   */
+  private hasStorableAxes(body: PastDaysBody, getter: string): boolean {
+    if (hasReusableTimeAxes(body)) return true;
+    logger.warn('Open-Meteo forecast body not cached: unusable time axis', { service: 'OpenMeteo', getter });
+    return false;
   }
 
   /**
@@ -942,7 +956,7 @@ export class OpenMeteoService {
       this.validateForecastResponse(response, hourly);
 
       // Cached for CacheConfig.ttl.forecast
-      if (!this.crossedMidnight(sentAt, response)) {
+      if (!this.crossedMidnight(sentAt, response) && this.hasStorableAxes(response, 'getForecast')) {
         this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
       }
 
@@ -1006,7 +1020,7 @@ export class OpenMeteoService {
       }
       const sentAt = Date.now();
       const response = await fetchHours();
-      if (!this.crossedMidnight(sentAt, response)) {
+      if (!this.crossedMidnight(sentAt, response) && this.hasStorableAxes(response, 'getThermalStressHours')) {
         this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
       }
       return response;
@@ -1069,7 +1083,7 @@ export class OpenMeteoService {
       }
       const sentAt = Date.now();
       const response = await fetchSolar();
-      if (!this.crossedMidnight(sentAt, response)) {
+      if (!this.crossedMidnight(sentAt, response) && this.hasStorableAxes(response, 'getSolarDaily')) {
         this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
       }
       return response;
@@ -1236,7 +1250,7 @@ export class OpenMeteoService {
       // variables were rejected and a garnish-free retry succeeded, the degraded response is
       // cached under this same (includeFireWeather = true) key — a re-request with the flag
       // would 400 on the same variables again.
-      if (!this.crossedMidnight(sentAt, response)) {
+      if (!this.crossedMidnight(sentAt, response) && this.hasStorableAxes(response, 'getCurrentConditions')) {
         this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.currentConditions);
       }
 
@@ -1650,7 +1664,7 @@ export class OpenMeteoService {
       this.validateModelComparisonResponse(response);
 
       // TTL from config, the same entry getForecast reads — see D8.
-      if (!this.crossedMidnight(sentAt, response)) {
+      if (!this.crossedMidnight(sentAt, response) && this.hasStorableAxes(response, 'getModelComparison')) {
         this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
       }
 
@@ -1858,7 +1872,7 @@ export class OpenMeteoService {
       this.validateEnsembleResponse(response);
 
       // TTL from config, matching getModelComparison's D8 pattern.
-      if (!this.crossedMidnight(sentAt, response)) {
+      if (!this.crossedMidnight(sentAt, response) && this.hasStorableAxes(response, 'getEnsembleSpread')) {
         this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.forecast);
       }
 
@@ -1987,7 +2001,7 @@ export class OpenMeteoService {
       this.validateAirQualityResponse(response, forecast);
 
       // Cached for CacheConfig.ttl.airQuality
-      if (!this.crossedMidnight(sentAt, response)) {
+      if (!this.crossedMidnight(sentAt, response) && this.hasStorableAxes(response, 'getAirQuality')) {
         this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.airQuality);
       }
 
@@ -2148,7 +2162,7 @@ export class OpenMeteoService {
       this.validateMarineResponse(response, forecast);
 
       // Cached for CacheConfig.ttl.marine
-      if (!this.crossedMidnight(sentAt, response)) {
+      if (!this.crossedMidnight(sentAt, response) && this.hasStorableAxes(response, 'getMarine')) {
         this.cache.set(cacheKey, this.toForecastEntry(response), CacheConfig.ttl.marine);
       }
 
