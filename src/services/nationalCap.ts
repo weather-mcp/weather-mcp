@@ -54,7 +54,7 @@
  *
  * **Per-feed index window and bounds.** A feed may set `indexMaxAgeDays`:
  * index entries whose stamp is provably older than that, measured from the
- * injected clock, are dropped by `parseCapIndex` *before* the 200-item cap and
+ * injected clock, are dropped by `parseCapIndex` *before* the item cap and
  * before any document fetch, so an index that keeps months of history (SMN
  * publishes 471 entries, newest past position 200) cannot crowd its live
  * entries out. An entry with no readable stamp is kept. A dropped entry is
@@ -67,6 +67,9 @@
  * title), so the window never turns a status body into an all-clear (G4).
  * A feed may also set `maxPointsPerRing` and `maxDocumentBytes`; with neither
  * set (IN, PH, ID) the parse and the request config are exactly the defaults.
+ * The item cap is 200 entries (`MAX_INDEX_ITEMS`) unless the feed sets `maxIndexItems`
+ * (`indexItemLimit`). An entry past the cap is never read, so a trimmed list is
+ * never an all-clear (G8).
  * A feed may set `strictIndexShape: true`, independent of the window: the index
  * parse then refuses an envelope-level `error` element and a member-less
  * envelope without the full quiet envelope the live feed carries (RSS
@@ -138,6 +141,7 @@ import type {
 } from '../types/cap.js';
 import {
   MAX_DOCUMENT_BYTES,
+  MAX_INDEX_ITEMS,
   countImpossibleExpiries,
   filterActiveCapWarnings,
   flattenCapAlert,
@@ -175,7 +179,8 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * PH's Atom index and IN's RSS index are read by the default rules):
  * `htmlIndexFallback` (also read an HTML index body, with the SACHET reader; `in` only),
  * `indexMaxAgeDays` (drop index entries provably older than the
- * window, before the item cap; a missing stamp is kept), `maxPointsPerRing`
+ * window, before the item cap; a missing stamp is kept), `maxIndexItems` (the item cap itself,
+ * default `MAX_INDEX_ITEMS`, 200; set on `ar` only), `maxPointsPerRing`
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
@@ -357,10 +362,13 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     allowedPathPrefixes: ['/CAP/', '/feeds/CAP/'],
     // Licence (RSS channel `copyright`): CC BY 4.0; the attribution renders in every Argentina response
     // footer.
-    // 11 indexed items (probe 2026-12-04), several already expired; the lifecycle filter drops those, so
-    // there is no indexMaxAgeDays.
-    // Largest document 7,112 B, largest ring 415 points, 11 items: the defaults meet the 8x convention,
-    // so no override. SMN states no request rate, so there is no requestsPerMinute.
+    // The index lists no old entry that a window could drop: the 171 area warnings parsed on 2026-12-21
+    // were all in force or to come. So there is no indexMaxAgeDays.
+    // On a stormy day it lists far more than the default 200: 288 entries on 2026-12-21 and 261 on
+    // 2026-12-20. 600 is about twice the most seen.
+    maxIndexItems: 600,
+    // Largest document 7,112 B and largest ring 415 points (probe 2026-12-04): the defaults meet the 8x
+    // convention, so no override. SMN states no request rate, so there is no requestsPerMinute.
     // The live channel title and link (`https:` on ssl.smn.gob.ar) make a quiet envelope valid; an HTML
     // body or an error envelope is refused with the shape error, never read as an all-clear.
     strictIndexShape: true,
@@ -683,6 +691,16 @@ export function hasIndexWindow(feed: NationalCapFeed | undefined): boolean {
 }
 
 /**
+ * How many entries of a feed's index are read: its `maxIndexItems` when that is a positive safe
+ * integer, else `MAX_INDEX_ITEMS`. The one definition, read by the service's parse options, by the
+ * renderer's trim copy and by the source registry's request budget, so they cannot disagree.
+ */
+export function indexItemLimit(feed: NationalCapFeed | undefined): number {
+  const limit = feed?.maxIndexItems;
+  return typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? limit : MAX_INDEX_ITEMS;
+}
+
+/**
  * The internal key of a language edition other than the main one, e.g. `tc/ht`. It names the
  * edition's caches, limiter and shared refresh, and appears in log lines. Both parts are the server's
  * own constants, and a country code holds no `/`, so no key can collide with another.
@@ -973,7 +991,7 @@ export class NationalCapService {
 
   /**
    * The parse options for a feed's index: the lower bound of its age window, read from the injected
-   * clock, its size bound, and whether its index shape is strict. A feed with no positive finite
+   * clock, its size bound, its item limit, and whether its index shape is strict. A feed with no positive finite
    * `indexMaxAgeDays` has no window, one with no `maxDocumentBytes` gets the parser's default, and
    * one without `strictIndexShape: true` is not strict, so IN/PH/MX parse exactly as before.
    * A strict feed also gets `quietLinkHosts`, the hosts its member-less RSS channel `link` may name
@@ -994,6 +1012,7 @@ export class NationalCapService {
     quietLinkPathPrefixes?: string[];
     reportUnquietEnvelope: true;
     reportUnknownMembers: true;
+    maxItems: number;
   } {
     const notBeforeMs = hasIndexWindow(feed)
       ? this.now().getTime() - (feed.indexMaxAgeDays as number) * DAY_MS
@@ -1004,7 +1023,8 @@ export class NationalCapService {
         maxBytes: feed.maxDocumentBytes,
         strict: false,
         reportUnquietEnvelope: true,
-        reportUnknownMembers: true
+        reportUnknownMembers: true,
+        maxItems: indexItemLimit(feed)
       };
     }
     return {
@@ -1014,7 +1034,8 @@ export class NationalCapService {
       quietLinkHosts: [...feed.allowedHosts, ...(feed.quietIndexLinkHosts ?? [])],
       ...(feed.checkQuietLinkPath === true ? { quietLinkPathPrefixes: feed.allowedPathPrefixes } : {}),
       reportUnquietEnvelope: true,
-      reportUnknownMembers: true
+      reportUnknownMembers: true,
+      maxItems: indexItemLimit(feed)
     };
   }
 

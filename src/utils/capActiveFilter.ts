@@ -24,7 +24,7 @@
  * on every return, so a warning that expired, or was cancelled, after it was
  * cached is never served (G6).
  *
- * A `Cancel` that sits past a national feed's 200-item index cut never
+ * A `Cancel` that sits past the item cap of a national feed's index never
  * reaches this filter. The renderer's trimmed-index disclosure covers that
  * case; this module adds no cap of its own (G8).
  *

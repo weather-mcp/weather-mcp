@@ -73,6 +73,7 @@ import {
   NationalCapService,
   NATIONAL_CAP_FEEDS,
   hasIndexWindow,
+  indexItemLimit,
   isNationalCapCountry
 } from '../services/nationalCap.js';
 import type { GoogleWeatherAlert } from '../types/googleWeather.js';
@@ -96,7 +97,6 @@ import { validateOptionalBoolean, validateDetail } from '../utils/validation.js'
 import { formatInTimezoneWithZone, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
-import { MAX_INDEX_ITEMS } from '../utils/capParse.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
@@ -1055,9 +1055,11 @@ async function handleNationalCapAlerts(
   const countryPhrase = withArticle(countryName);
   const publisher = feed?.publisher ?? countryName;
   // A windowed feed (SMN) drops provably old index entries before the item cap,
-  // so a trim cut the first 200 entries *within the window*, not of the feed as
+  // so a trim keeps the first entries *within the window*, not of the feed as
   // published. An unwindowed feed (IN, PH, ID) keeps its original copy.
   const windowed = hasIndexWindow(feed);
+  // How many index entries this feed reads. Every sentence about a trimmed list names this number.
+  const itemLimit = indexItemLimit(feed);
   // The feed names whole areas but draws only parts of them, so a warning drawn elsewhere is listed,
   // not called elsewhere, and no ✅ is given while one is in force.
   const listUndrawn = feed?.listUndrawnWarnings === true;
@@ -1077,8 +1079,8 @@ async function handleNationalCapAlerts(
     : `${publisher}'s public CAP feed`;
   // The item cap applies to each edition's index on its own.
   const beyondCap = hasEditions
-    ? `alerts beyond the first ${MAX_INDEX_ITEMS} of each edition`
-    : `alerts beyond the first ${MAX_INDEX_ITEMS} ${windowed ? 'entries within the index window' : 'in the feed'}`;
+    ? `alerts beyond the first ${itemLimit} of each edition`
+    : `alerts beyond the first ${itemLimit} ${windowed ? 'entries within the index window' : 'in the feed'}`;
   const trimmedPart = indexTrimmed ? beyondCap : undefined;
 
   // The translations of each original. It stays empty for a feed read in one language.
@@ -1159,11 +1161,11 @@ async function handleNationalCapAlerts(
   }
   if (indexTrimmed) {
     if (hasEditions) {
-      output += `*Note: at least one language edition of the ${publisher} feed listed more than 200 alerts; only the first 200 of each edition were checked.*\n\n`;
+      output += `*Note: at least one language edition of the ${publisher} feed listed more than ${itemLimit} alerts; only the first ${itemLimit} of each edition were checked.*\n\n`;
     } else {
       output += windowed
-        ? `*Note: the ${publisher} feed listed more than 200 alerts within the index window; only the first 200 entries within the index window were checked.*\n\n`
-        : `*Note: the ${publisher} feed listed more than 200 alerts; only the first 200 were checked.*\n\n`;
+        ? `*Note: the ${publisher} feed listed more than ${itemLimit} alerts within the index window; only the first ${itemLimit} entries within the index window were checked.*\n\n`
+        : `*Note: the ${publisher} feed listed more than ${itemLimit} alerts; only the first ${itemLimit} were checked.*\n\n`;
     }
   }
   if (unavailableCount > 0) {
@@ -1223,10 +1225,10 @@ async function handleNationalCapAlerts(
       output += warnings.length > 0
         ? `*Checked against ${checkedAgainst} — ${elsewhere} active warning${elsewhere > 1 ? 's' : ''} elsewhere in ${countryPhrase}; ${beyondCap} were not checked.*\n\n`
         : hasEditions
-          ? `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} alerts of each edition; the rest was not checked.*\n\n`
+          ? `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} alerts of each edition; the rest was not checked.*\n\n`
           : windowed
-            ? `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} entries within the index window; the rest of the window was not checked.*\n\n`
-            : `*Checked against ${checkedAgainst} — no active warnings among the first ${MAX_INDEX_ITEMS} alerts; the rest of the feed was not checked.*\n\n`;
+            ? `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} entries within the index window; the rest of the window was not checked.*\n\n`
+            : `*Checked against ${checkedAgainst} — no active warnings among the first ${itemLimit} alerts; the rest of the feed was not checked.*\n\n`;
     }
   } else if (matched.length === 0 && countryLevel.length === 0) {
     // Honest empty: the whole feed was read (untrimmed, nothing unavailable,

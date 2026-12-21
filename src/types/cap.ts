@@ -254,9 +254,17 @@ export interface NationalCapFeed {
   requestsPerMinute?: number;
   /**
    * Drop index entries whose stamp is provably older than this many days, before
-   * the 200-item cap. A missing or unreadable stamp is kept.
+   * the item cap (`maxIndexItems`). A missing or unreadable stamp is kept.
    */
   indexMaxAgeDays?: number;
+  /**
+   * Maximum number of entries read from one index. Default: `MAX_INDEX_ITEMS`. Set it where the
+   * publisher lists more warnings than that on a busy day, because an entry past the limit is never
+   * read. A value that is not a positive safe integer means the default (`indexItemLimit`,
+   * `src/services/nationalCap.ts`). The HTML index reader has a limit of its own and does not read
+   * this one, so a feed with `htmlIndexFallback` must not set it.
+   */
+  maxIndexItems?: number;
   /** Maximum coordinate pairs kept for one polygon ring. Default: `MAX_POINTS_PER_RING`. */
   maxPointsPerRing?: number;
   /**

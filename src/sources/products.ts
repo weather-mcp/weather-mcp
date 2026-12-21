@@ -1,10 +1,10 @@
 import { CacheConfig } from '../config/cache.js';
 import { SWOB_REQUEST_TIMEOUT_MS } from '../services/ecccSwob.js';
-import { NATIONAL_CAP_FEEDS } from '../services/nationalCap.js';
+import { NATIONAL_CAP_FEEDS, indexItemLimit } from '../services/nationalCap.js';
 import { NEA_REQUEST_TIMEOUT_MS } from '../services/neaSingapore.js';
 import { OPENMETEO_MAX_RESPONSE_BYTES } from '../services/openmeteo.js';
 import { PEGEL_REQUEST_TIMEOUT_MS } from '../services/pegelonline.js';
-import { MAX_DOCUMENT_BYTES, MAX_INDEX_ITEMS } from '../utils/capParse.js';
+import { MAX_DOCUMENT_BYTES } from '../utils/capParse.js';
 import {
   PEGEL_MAX_AGE_MS,
   PEGEL_MAX_RESPONSE_BYTES,
@@ -320,7 +320,7 @@ export function warningFeed(product: {
     budget: {
       // The index, then at most one document for each entry kept from it. Each further language
       // edition reads an index and documents of its own.
-      requestsPerAnswer: (1 + (feed?.languageFeeds?.length ?? 0)) * (1 + MAX_INDEX_ITEMS),
+      requestsPerAnswer: (1 + (feed?.languageFeeds?.length ?? 0)) * (1 + indexItemLimit(feed)),
       timeoutMs: CacheConfig.apiTimeoutMs,
       maxResponseBytes: feed?.maxDocumentBytes ?? MAX_DOCUMENT_BYTES,
       cacheTtl: 'alerts',
