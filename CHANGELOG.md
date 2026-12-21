@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Environment Canada's own forecast in `get_forecast`, with no key.** For a place in Canada the tool gave only a model forecast. Below it, a daily forecast now adds an `## Environment Canada forecast` section with the worded forecast that Environment Canada publishes for the nearest city or other named place, for up to 7 days. For Ottawa, one line read `**Tuesday:** Mainly sunny. Wind up to 15 km/h. High minus 3. Wind chill minus 14 in the morning and minus 5 in the afternoon. UV index 1 or low.` The forecast is for a whole region, not for your exact point, and the section names the place, its distance, the region and the issue time. It can differ from the model forecast, which does not change. The server uses only a place within 10 km with a forecast from the last 18 hours; if the nearest one is older, it takes the next. The text stays in English and in metric units whatever your unit settings. The section is not a warning service: use `get_alerts` for warnings. If no place is near enough, if Environment Canada is slow or fails, or if the server cannot confirm that the place is in Canada, the section is left out, which says nothing about the weather. Hourly forecasts and `get_weather_summary` do not include it. Environment Canada marks this data as experimental.
+
 ## [1.93.0] - 2026-12-21
 
 A forecast that says "UV 9 on Thursday" leaves out the part you plan around: when. The air quality forecast now gives the hours when the UV index is 3 or higher, the level from which sun protection is recommended, for each day that reaches it.

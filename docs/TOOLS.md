@@ -53,6 +53,7 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 
 Also in this document:
 - [MET Malaysia district forecast section](#met-malaysia-district-forecast-section)
+- [Environment Canada city forecast section](#environment-canada-city-forecast-section)
 - [US Drought Monitor line](#us-drought-monitor-line)
 - [Mountain snowpack section](#mountain-snowpack-section)
 - [Singapore readings section](#singapore-readings-section)
@@ -382,6 +383,7 @@ reason it strips `compare_models`.
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NOAA Climate Prediction Center's 6-10 and 8-14 day outlooks, automatically, on daily and hourly forecasts with `days` of 6 or more (the default `days: 7` included) at points in the contiguous US, Alaska and Hawaii (see [CPC 6-10 and 8-14 day outlook section](#cpc-6-10-and-8-14-day-outlook-section))
 - The official MET Malaysia forecast for the district, automatically, on daily forecasts at points in Malaysia: morning, afternoon and night, with the low and high, for up to 7 days (see [MET Malaysia district forecast section](#met-malaysia-district-forecast-section))
+- Environment Canada's own worded forecast for the nearest city or named place, automatically, on daily forecasts at points in Canada with one within 10 km, for up to 7 days (see [Environment Canada city forecast section](#environment-canada-city-forecast-section))
 - The NWS forecast discussion (when `include_discussion=true`)
 - Daily solar radiation and sunshine hours (when `include_solar=true`; see [Solar radiation section](#solar-radiation-section))
 - A life-threatening alert banner at the very top of the response, when the National Weather Service has one active for the point (the United States and its NWS-served territories — see [Life-threatening alert banner](#life-threatening-alert-banner))
@@ -2305,7 +2307,8 @@ On the Open-Meteo daily forecast, a day that prints a `**Precipitation:**` amoun
 ## Solar radiation section
 
 With `include_solar: true`, `get_forecast` appends one section after the forecast (and after any
-SPC line, CPC outlook section and MET Malaysia section), before the NWS discussion:
+SPC line, CPC outlook section, MET Malaysia section and Environment Canada section), before the
+NWS discussion:
 
 ```
 ## Solar
@@ -2520,6 +2523,87 @@ it read:
   [Open Data License](https://github.com/dosm-malaysia/data-open/blob/main/LICENSE.md).
   This server simplified them and matched them to MET Malaysia's districts. They
   are not official boundaries.
+
+## Environment Canada city forecast section
+
+For a point in Canada, a daily `get_forecast` also shows the worded forecast that
+Environment and Climate Change Canada (ECCC) publishes for the nearest city or
+other named place. The section needs no parameter and no key. It comes after the
+model forecast, which does not change, and before any solar section. For Ottawa on
+2026-12-21, with `days: 3`, it read:
+
+```
+## Environment Canada forecast: Ottawa (1.5 mi away)
+
+*For the region Ottawa North - Kanata - Orléans, issued 12/21/2026, 11:00 AM EST. The text is Environment Canada's own, in metric units.*
+
+- **Monday:** Mainly cloudy with 40 percent chance of flurries. Wind west 30 km/h gusting to 50 becoming light late this afternoon. High plus 2. UV index 1 or low.
+- **Monday night:** Mainly cloudy. 30 percent chance of flurries this evening. Clearing overnight. Wind up to 15 km/h. Low minus 10. Wind chill minus 5 this evening and minus 14 overnight.
+- **Tuesday:** Mainly sunny. Wind up to 15 km/h. High minus 3. Wind chill minus 14 in the morning and minus 5 in the afternoon. UV index 1 or low.
+- **Tuesday night:** Cloudy. Low minus 3.
+- **Wednesday:** Cloudy. High plus 4.
+- **Wednesday night:** Periods of rain. Low plus 4.
+
+*One region's forecast, separate from the model forecast above; the two can differ. It is not a warning service: use get_alerts for warnings.*
+
+*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/*
+```
+
+- **When.** Daily forecasts only, on Open-Meteo and MET Norway answers. It does not
+  appear on a NOAA answer, with `granularity` set to `"hourly"`, `"minutely"` or
+  `"seasonal"`, with `compare_models` or `ensemble_spread`, or with
+  `source: "noaa"`. `get_weather_summary` does not show it.
+- **Which place.** The nearest place within a fixed 10 km whose forecast was issued
+  at most 18 hours ago. The heading gives its name and its distance. If the nearest
+  place has only an older forecast, the next nearest is used: at Hartland, near
+  Victoria, on 2026-12-21, the section showed Malahat. You cannot choose the place,
+  but you can ask for the forecast of another city.
+- **One forecast for a whole region.** The forecast is for the region named under
+  the heading, not for your exact point. Several places can share a region, and your
+  point can lie in the next one.
+- **Mountains.** ECCC gives no height for the place, so the section cannot say how
+  far above or below your point it is. In the mountains the difference can be large.
+- **Days.** The list has as many days as you ask for, up to seven, which is all that
+  ECCC publishes. A larger `days` still stops there. Days are counted from the first
+  period of the forecast, not from today. A forecast that starts with a night counts
+  that night as its first day. In the early morning the newest forecast can be from
+  the day before, and `days: 1` then shows only that day.
+- **Day names.** Periods have day names, such as `Monday night`, and not "tonight". A
+  period that has already ended can still be listed. The text itself can say "this
+  morning" or "this evening", so read it together with the issue time.
+- **Issue time.** It is local to the place you asked about, in the 12-hour or 24-hour
+  format you use. ECCC publishes a forecast some minutes before the time it prints on
+  it, so the issue time can be a little ahead of the clock. The server accepts up to
+  60 minutes.
+- **Text and units.** The text is ECCC's own English wording, not changed. It stays
+  in metric units in every unit setting. Only the distance in the heading follows
+  your units. The French text is not shown.
+- **Not a warning service.** The section shows no weather warnings, and a quiet
+  forecast does not mean that none is in force. Use [get_alerts](#3-get_alerts) for
+  warnings.
+- **Experimental source.** ECCC marks this
+  [data collection](https://api.weather.gc.ca/collections/citypageweather-realtime)
+  as experimental, so it can change or stop.
+- **What is sent.** The server rounds the coordinates to 2 decimal places and asks
+  ECCC for the places in a box around that point. A point outside a larger box drawn
+  around Canada makes no request, and neither does a place whose known country is not
+  Canada. The larger box also holds much of the northern US. Raw coordinates there
+  make the request too, but the section appears only when the country is Canada. A
+  place saved or found by name normally carries its country. For raw coordinates, the
+  server looks the country up with Nominatim, and only when there is a forecast to
+  show.
+- **Caching.** The server keeps each answer for 30 minutes. It works out the age, the
+  place and the days again on every call.
+- **When it is absent.** The section is left out with no message when no place within
+  10 km has a recent forecast, when the request or the country lookup fails, when the
+  country is not Canada, or when the section is not ready within 6 seconds. There is
+  no retry within the call. A missing section says nothing about the weather. When
+  the forecast itself fails, the error answer carries no section. See
+  [Error handling](ERROR_HANDLING.md#environment-canada-city-forecast-failures).
+- **Licence.** The last line of the section is the licence notice. The data is
+  published under ECCC's
+  [Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/).
+  ECCC does not endorse this server.
 
 ## US Drought Monitor line
 
