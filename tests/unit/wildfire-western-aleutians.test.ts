@@ -82,7 +82,7 @@ function makeFirmsFake() {
   return { service, getDetectionsByBbox, getDetectionsByRegion };
 }
 
-type Lookup = 'fails' | 'null' | 'us' | 'ru';
+type Lookup = 'fails' | 'null' | 'us' | 'ru' | 'gu';
 
 function makeLookup(lookup: Lookup): { service: NominatimService } {
   switch (lookup) {
@@ -96,6 +96,8 @@ function makeLookup(lookup: Lookup): { service: NominatimService } {
       return makeNominatimFake(async () => 'us');
     case 'ru':
       return makeNominatimFake(async () => 'ru');
+    case 'gu':
+      return makeNominatimFake(async () => 'gu');
   }
 }
 
@@ -241,6 +243,18 @@ describe('get_wildfire_info, forced nifc, Amchitka — a known country decides a
 
     expect(r.body).toBe(OUTSIDE_BODY);
     expect(r.text).not.toContain('✅');
+  });
+});
+
+describe('get_wildfire_info, forced nifc — a known covered country outside both boxes decides alone', () => {
+  it.each<[string, Point, Lookup]>([
+    ["Guam, 'gu'", { latitude: 13.44, longitude: 144.79 }, 'gu'],
+    ["53.6 N, 173.0 E, 'us'", { latitude: 53.6, longitude: 173.0 }, 'us'],
+  ])('%s: the all-clear, never the outside answer', async (_label, point, lookup) => {
+    const r = await run(point, lookup, 'nifc');
+
+    expect(lines(r.body)[0]).toBe(ALL_CLEAR_LINE);
+    expect(r.text).not.toContain(OUTSIDE_SENTENCE);
   });
 });
 
