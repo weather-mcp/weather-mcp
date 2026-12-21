@@ -1561,6 +1561,10 @@ failure is not cached, so the next call asks again.
 returns its error as before, and no observed section is shown: the section is never a fallback for
 the modelled report.
 
+Missing hours in the daily marine forecast are not an error: a 6-hour block with a missing hour reads
+`not known (hours missing)`, and a day with no complete block shows its maximum wave height and no
+ranges.
+
 ### Marine Modelled Tide and Sea Temperature
 
 `get_marine_conditions` ends with a modelled section from Open-Meteo Marine: the sea surface
