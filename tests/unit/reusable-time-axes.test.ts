@@ -21,6 +21,8 @@ const cases: Array<[string, PastDaysBody, boolean]> = [
   ['unreadable entry first', { daily: { time: ['soon', '2026-03-02'] } }, false],
   ['unreadable entry in the middle', { daily: { time: ['2026-03-01', 'soon', '2026-03-03'] } }, false],
   ['non-string entry in the middle', { hourly: { time: ['2026-03-01T00:00', 5, '2026-03-01T02:00'] } }, false],
+  ['daily entries on one date with different times', { daily: { time: ['2025-01-10T00:00', '2025-01-10T12:00'] } }, false],
+  ['hourly entries 12 h apart on one date', { hourly: { time: ['2025-01-10T00:00', '2025-01-10T12:00'] } }, true],
   ['decreasing daily', { daily: { time: ['2026-03-02', '2026-03-01'] } }, false],
   ['repeated daily date', { daily: { time: ['2026-03-01', '2026-03-01'] } }, false],
   ['decreasing hourly within one day', { hourly: { time: ['2026-03-01T02:00', '2026-03-01T01:00'] } }, false],

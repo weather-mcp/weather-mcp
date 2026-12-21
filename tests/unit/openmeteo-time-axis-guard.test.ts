@@ -209,7 +209,7 @@ describe('an Open-Meteo body with an unusable time axis is not stored', () => {
 
   const stored = (): number => internals().cache.cache.size;
 
-  describe.each(GETTERS)('$name', ({ client, call, good, empty }) => {
+  describe.each(GETTERS)('$name', ({ name, client, call, good, empty }) => {
     it('row 1: serves an out-of-order body once, stores nothing, then asks again and stores the good one', async () => {
       const bad = reversed(good());
       const fine = good();
@@ -223,16 +223,21 @@ describe('an Open-Meteo body with an unusable time axis is not stored', () => {
       expect(get).toHaveBeenCalledTimes(2);
     });
 
-    it('row 2: serves an empty axis or a block with no time once, stores nothing', async () => {
+    it('row 2: serves an empty axis or a block with no time once, stores nothing, and warns once', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const bad = empty();
       const fine = good();
       const get = stub(client, bad, fine);
       expect(await call(service, LAT, LON, false)).toBe(bad);
       expect(stored()).toBe(0);
-      expect(await call(service, LAT, LON, true)).toBe(fine);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(FIXED_MESSAGE, { service: 'OpenMeteo', getter: name });
+      expect(await call(service, LAT, LON, false)).toBe(fine);
       expect(get).toHaveBeenCalledTimes(2);
-      expect(await call(service, LAT, LON, true)).toBe(fine);
+      expect(stored()).toBe(1);
+      expect(await call(service, LAT, LON, false)).toBe(fine);
       expect(get).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenCalledTimes(1);
     });
 
     it('row 5: logs exactly one fixed warn per refusal, with no coordinate, and none for a good body', async () => {
@@ -262,6 +267,37 @@ describe('an Open-Meteo body with an unusable time axis is not stored', () => {
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn.mock.calls[0]).toEqual([FIXED_MESSAGE, { service: 'OpenMeteo', getter: g.name }]);
     }
+  });
+
+  it('row 6: a local midnight that falls while the time axis is being read keeps the ended day out of the store', async () => {
+    const stale = goodForecast();
+    const times = stale.daily?.time as string[];
+    const second = times[1];
+    let armed = false;
+    // Reading the second date moves the clock to 01:00 on D2 in Regina, once the body has arrived.
+    Object.defineProperty(times, 1, {
+      get: () => {
+        if (armed) {
+          armed = false;
+          vi.setSystemTime(new Date('2025-01-11T07:00:00Z'));
+        }
+        return second;
+      },
+    });
+    const get: Get = vi.fn();
+    get.mockImplementationOnce(() => {
+      armed = true;
+      return Promise.resolve({ data: stale });
+    });
+    get.mockRejectedValue(new Error('one request too many'));
+    internals().forecastClient.get = get;
+
+    expect(await service.getForecast(LAT, LON, 3)).toBe(stale);
+    // Stamped before the scan, so the warm read sees the midnight and cuts the ended day.
+    const warm = await service.getForecast(LAT, LON, 3);
+    expect(warm.daily?.time[0]).toBe(D2);
+    expect(warm.daily?.time).toEqual([D2, D3]);
+    expect(get).toHaveBeenCalledTimes(1);
   });
 
   it('row 3: a repeated daily date is not stored', async () => {
