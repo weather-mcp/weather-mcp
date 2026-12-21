@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-21%2C861%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-21%2C878%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 21 tools, zero API keys, zero signup, zero cost.**
@@ -64,7 +64,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 21,861 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 21,878 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 21 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -171,7 +171,7 @@ All free, all public, no authentication required:
 | [MeteoSwiss](https://opendatadocs.meteoswiss.ch/) open data | Measured daily high, low and precipitation at nearby MeteoSwiss automatic stations (the `get_historical_weather` Swiss station section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Switzerland |
 | [NDMA SACHET](https://sachet.ndma.gov.in/) | Official Indian warnings (CAP; polygon geometry served from a separate endpoint, so alerts are matched at country level) — public domain | India |
 | [PAGASA](https://publicalert.pagasa.dost.gov.ph/) | Official Philippine warnings (CAP, matched at country level) — CC BY 4.0 | Philippines |
-| [BMKG](https://www.bmkg.go.id/) | Official Indonesian nowcast warnings (CAP, inline polygons) — attribution required | Indonesia |
+| [BMKG](https://www.bmkg.go.id/) | Official Indonesian nowcast warnings (CAP, inline polygons) — attribution required: shown as `Sumber: BMKG` with a link to the warning index and the access date | Indonesia |
 | [SMN-CONAGUA](https://smn.conagua.gob.mx/) | Official Mexican warnings (CAP, inline polygons; Spanish text shown as published) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Mexico |
 | [INMET](https://portal.inmet.gov.br/) | Official Brazilian warnings (CAP, inline polygons; Portuguese text shown as published) — reproduction permitted with the source cited | Brazil |
 | [SMN](https://www.smn.gob.ar/) | Official Argentine warnings (CAP, inline polygons; Spanish text shown as published) — CC BY 4.0 | Argentina |
@@ -511,7 +511,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 21,861 tests
+npm test && npm run test:live   # Run all 21,878 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```

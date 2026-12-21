@@ -362,6 +362,13 @@ export interface NationalCapFeed {
    * any warning is in force. Default: off, so such a warning is counted as elsewhere, as before.
    */
   listUndrawnWarnings?: boolean;
+  /**
+   * When `true`, the footer's credit is followed by `, accessed YYYY-MM-DD (UTC)`, the UTC date the
+   * answer was made, for a publisher whose terms ask for the access date (BMKG, terms of use 10.a).
+   * The list shown was read at most one alerts TTL earlier: the date is when the answer was made, not
+   * a promise of when the list was fetched. Default: off, so the footer is the attribution alone.
+   */
+  appendAccessDate?: boolean;
 }
 
 /** Result of fetching and parsing a national CAP feed. */
