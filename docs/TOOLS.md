@@ -814,6 +814,15 @@ under its header, for example
   record's 1,329. Phoenix, June–July 2026, gave 1,763 cooling against 1,882. The reanalysis grid is
   not the airport station, so expect a few percent of difference.
 
+**Wind gusts.** Every Open-Meteo historical response with a gust value names the strongest one under
+its header, for example (London, 16–20 February 2022)
+`**Strongest gust:** 70 mph, 2/18/2022, 1:00:00 PM (model value for the grid cell, not a measured peak)`.
+The line covers the whole requested range, whatever the hourly `limit` shows, and names the first of
+equal values. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
+day with a value. Hourly rows print `**Wind Gusts:**` only when the gust is more than 1.2 times the
+wind speed, as in the forecast. All of these are model values for the grid cell, not measured peaks.
+Recent US dates served by NOAA observations show none of these lines, and that absence asserts nothing.
+
 **Examples:**
 
 Recent data (US locations, detailed observations):

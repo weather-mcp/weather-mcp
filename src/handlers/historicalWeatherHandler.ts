@@ -30,6 +30,7 @@ import type { NominatimService } from '../services/nominatim.js';
 import { buildSmhiSection } from './smhiSection.js';
 import type { MeteoSwissService } from '../services/meteoSwiss.js';
 import { startMeteoSwissSection } from './meteoSwissSection.js';
+import { finiteSampleAt } from '../utils/finiteSample.js';
 import { formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -76,6 +77,31 @@ function insertNoteAfterHeading(text: string, note: string): string {
 /** The degree-day header line for the given per-day extremes, or '' when no day is usable. */
 function degreeDaysHeader(days: readonly DegreeDayInput[], unit: TemperatureUnit): string {
   return formatDegreeDaysLine(computeDegreeDays(days, DEGREE_DAY_BASE[unit]), unit) ?? '';
+}
+
+/**
+ * The strongest-gust header line over the whole fetched series, or '' when no gust is finite.
+ * Compares the values as published and replaces the best only on strictly greater, so equal
+ * highest values name the first. The disclosure is part of the line: a peak gust is the number
+ * most likely to be quoted as a measurement.
+ */
+function strongestGustHeader(
+  times: readonly string[],
+  gusts: (number | null)[] | undefined,
+  formatTime: (time: string) => string,
+  windU: string
+): string {
+  let bestIndex = -1;
+  let best = -Infinity;
+  for (let i = 0; i < times.length; i++) {
+    const gust = finiteSampleAt(gusts, i);
+    if (gust !== undefined && gust > best) {
+      best = gust;
+      bestIndex = i;
+    }
+  }
+  if (bestIndex === -1) return '';
+  return `**Strongest gust:** ${Math.round(best)} ${windU}, ${formatTime(times[bestIndex])} (model value for the grid cell, not a measured peak)\n`;
 }
 
 /** Format signed coordinates with hemisphere labels (e.g. "32.8647°S, 70.1714°W"). */
@@ -251,6 +277,12 @@ export async function handleGetHistoricalWeather(
             dailyExtremesFromHourly(weatherData.hourly.time, weatherData.hourly.temperature_2m),
             prefs.temperature
           );
+          output += strongestGustHeader(
+            weatherData.hourly.time,
+            weatherData.hourly.wind_gusts_10m,
+            formatWallClockDateTime,
+            windU
+          );
           output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
           for (let i = 0; i < maxObservations; i++) {
@@ -289,6 +321,11 @@ export async function handleGetHistoricalWeather(
                 output += ` from ${Math.round(windDirection)}°`;
               }
               output += `\n`;
+              const windGust = finiteSampleAt(weatherData.hourly.wind_gusts_10m, i);
+              // gust > 1.2 x wind, in whole numbers: 12 * 1.2 is 14.399..., so 14.4 would pass.
+              if (windGust !== undefined && windGust * 5 > windSpeed * 6) {
+                output += `- **Wind Gusts:** ${Math.round(windGust)} ${windU}\n`;
+              }
             }
 
             const relativeHumidity = weatherData.hourly.relative_humidity_2m?.[i];
@@ -331,6 +368,12 @@ export async function handleGetHistoricalWeather(
             })),
             prefs.temperature
           );
+          output += strongestGustHeader(
+            weatherData.daily.time,
+            weatherData.daily.wind_gusts_10m_max,
+            formatWallClockDate,
+            windU
+          );
           output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
           for (let i = 0; i < weatherData.daily.time.length; i++) {
@@ -369,6 +412,11 @@ export async function handleGetHistoricalWeather(
             const maxWindSpeed = weatherData.daily.wind_speed_10m_max?.[i];
             if (maxWindSpeed != null) {
               output += `- **Max Wind Speed:** ${Math.round(maxWindSpeed)} ${windU}\n`;
+            }
+
+            const maxWindGust = finiteSampleAt(weatherData.daily.wind_gusts_10m_max, i);
+            if (maxWindGust !== undefined) {
+              output += `- **Max Wind Gust:** ${Math.round(maxWindGust)} ${windU}\n`;
             }
 
             output += `\n`;
