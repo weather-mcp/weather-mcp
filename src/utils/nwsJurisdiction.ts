@@ -121,7 +121,7 @@ interface LatLonBox {
 /** The western Aleutians west of 180° (Attu 52.9 N, 172.9 E), which `isInUS`'s Alaska box does not reach. */
 const WESTERN_ALEUTIANS_BOX: LatLonBox = { latMin: 51.0, latMax: 53.5, lonMin: 172.0, lonMax: 180.0 };
 
-/** True inside the western-Aleutians box. Shared by the office-candidate pre-filter, the storm-report gate and the primary air-quality scale. */
+/** True inside the western-Aleutians box. Shared by the office-candidate pre-filter, the storm-report gate, the primary air-quality scale and the wildfire tool's forced-NIFC coverage check. */
 export function isInWesternAleutians(latitude: number, longitude: number): boolean {
   const b = WESTERN_ALEUTIANS_BOX;
   return latitude >= b.latMin && latitude <= b.latMax && longitude >= b.lonMin && longitude <= b.lonMax;
