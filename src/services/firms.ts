@@ -99,6 +99,15 @@ export interface FIRMSRegionResult {
 // Both ingestion paths read the same products (every one VIIRS), so results
 // are comparable across the keyed/keyless split (see D3).
 
+/** True for `bytes 0-<end>/<total>` with `end + 1 === total`; anything else (absent included) is false. */
+function coversWholeFile(header: unknown): boolean {
+  if (typeof header !== 'string') {
+    return false;
+  }
+  const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(header.trim());
+  return match !== null && Number(match[1]) === 0 && Number(match[2]) + 1 === Number(match[3]);
+}
+
 export class FIRMSService {
   private client: AxiosInstance;
   private cache: Cache;
@@ -366,9 +375,11 @@ export class FIRMSService {
    *
    * **Never throws.** `true` = a row, `false` = a valid header and no data line,
    * `undefined` = could not tell (request failure, or a body that is not a usable
-   * FIRMS CSV — G4). Reads only the first 1 KB (`Range`); a server that ignores
-   * `Range` and sends the whole file is read the same way. No retry. Only `true`
-   * and `false` are cached (G7), per product.
+   * FIRMS CSV — G4, or a header-only 206 whose `Content-Range` does not show the
+   * header is the whole file: `bytes 0-<end>/<total>` with `end + 1 === total`; a
+   * missing or unreadable header counts as incomplete). Reads only the first 1 KB
+   * (`Range`); a server that ignores `Range` and sends the whole file is read the
+   * same way. No retry. Only `true` and `false` are cached (G7), per product.
    */
   async hasGlobalDetections(product: FIRMSProduct): Promise<boolean | undefined> {
     const cacheKey = Cache.generateKey('firms-global-probe', product.id);
@@ -380,6 +391,8 @@ export class FIRMSService {
     }
 
     let text: string;
+    let status: number;
+    let contentRange: unknown;
     try {
       const response = await this.client.get<string>(flatFileUrl('Global', product), {
         responseType: 'text',
@@ -388,6 +401,8 @@ export class FIRMSService {
       });
       const data: unknown = response.data;
       text = data == null ? '' : typeof data === 'string' ? data : String(data);
+      status = response.status;
+      contentRange = response.headers?.['content-range'];
     } catch (error) {
       // Never the axios error or a URL: fixed fields only.
       const status = axios.isAxiosError(error) ? error.response?.status : undefined;
@@ -401,8 +416,19 @@ export class FIRMSService {
     if (envelope !== 'usable') {
       logger.warn('FIRMS global file check failed', {
         product: product.id,
-        status: 200,
+        status,
         code: envelope === 'no-header' ? 'NO_HEADER' : 'NO_USABLE_ROWS',
+        securityEvent: true
+      });
+      return undefined;
+    }
+
+    // A header-only 206 is "no detections" only when its range covers the whole file.
+    if (detections.length === 0 && status === 206 && !coversWholeFile(contentRange)) {
+      logger.warn('FIRMS global file check failed', {
+        product: product.id,
+        status,
+        code: 'INCOMPLETE_RANGE',
         securityEvent: true
       });
       return undefined;

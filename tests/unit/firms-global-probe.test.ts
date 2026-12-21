@@ -39,8 +39,12 @@ const WITH_ROWS = `${HEADER}\n${ROW_A}\n${ROW_B}`;
 const CUT_ROW = `${HEADER}\n${ROW_A}\n-15.8,-47.9,330.0,0.4,0.4,2026-08-1`;
 const UNREADABLE_ROWS = `${HEADER}\nnot,a,row\nstill,not,one`;
 
-function reply(data: string, status = 206) {
-  return Promise.resolve({ data, status });
+function reply(data: string, status = 206, headers?: Record<string, string>) {
+  // A 206 of the whole (short) file carries a complete Content-Range, as NASA's does.
+  const length = Buffer.byteLength(data);
+  const defaults: Record<string, string> =
+    status === 206 && length > 0 ? { 'content-range': `bytes 0-${length - 1}/${length}` } : {};
+  return Promise.resolve({ data, status, headers: headers ?? defaults });
 }
 
 function axiosError(opts: { status?: number; code?: string; message?: string }) {
@@ -189,6 +193,72 @@ describe('FIRMSService.hasGlobalDetections', () => {
     expect(logged).not.toContain('firms.modaps');
     expect(logged).not.toContain('Request failed');
     expect(logged).not.toContain('timeout ');
+  });
+
+  it('9: a header-only 206 whose Content-Range says more follows is undefined, warned with 206, not cached', async () => {
+    const total = Buffer.byteLength(HEADER_ONLY) + 4000;
+    mockGet.mockImplementationOnce(() =>
+      reply(HEADER_ONLY, 206, { 'content-range': `bytes 0-${Buffer.byteLength(HEADER_ONLY) - 1}/${total}` })
+    );
+    mockGet.mockImplementationOnce(() => reply(WITH_ROWS));
+    const service = new FIRMSService();
+
+    expect(await service.hasGlobalDetections(N20)).toBeUndefined();
+    expect(warn()).toHaveLength(1);
+    expect(warn()[0][0]).toBe('FIRMS global file check failed');
+    expect(warn()[0][1]).toEqual({
+      product: 'VIIRS_NOAA20_NRT',
+      status: 206,
+      code: 'INCOMPLETE_RANGE',
+      securityEvent: true
+    });
+
+    // Nothing was cached: the next call asks again.
+    expect(await service.hasGlobalDetections(N20)).toBe(true);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a missing header', {}],
+    ['an unreadable header', { 'content-range': 'bytes */112' }],
+    ['a range not starting at 0', { 'content-range': 'bytes 5-111/112' }],
+    ['an unknown total', { 'content-range': 'bytes 0-111/*' }]
+  ])('10: a header-only 206 with %s is undefined, not cached', async (_n, headers) => {
+    mockGet.mockImplementation(() => reply(HEADER_ONLY, 206, headers));
+    const service = new FIRMSService();
+    expect(await service.hasGlobalDetections(N20)).toBeUndefined();
+    expect(warn()[0][1]).toMatchObject({ status: 206, code: 'INCOMPLETE_RANGE' });
+    await service.hasGlobalDetections(N20);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('11: a malformed 206 body is logged with status 206', async () => {
+    mockGet.mockImplementation(() => reply('<html>Maintenance</html>', 206));
+    const service = new FIRMSService();
+    expect(await service.hasGlobalDetections(N20)).toBeUndefined();
+    expect(warn()[0][1]).toMatchObject({ status: 206, code: 'NO_HEADER' });
+  });
+
+  it('12: a cached false expires at 30 minutes (1,800,000 ms), not before', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-21T12:00:00.000Z'));
+      mockGet.mockImplementation(() => reply(HEADER_ONLY));
+      const service = new FIRMSService();
+
+      expect(await service.hasGlobalDetections(N20)).toBe(false);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(new Date('2026-12-21T12:29:59.000Z'));
+      expect(await service.hasGlobalDetections(N20)).toBe(false);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(new Date('2026-12-21T12:30:01.000Z'));
+      expect(await service.hasGlobalDetections(N20)).toBe(false);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('8: with the cache disabled, two calls make two requests', async () => {
