@@ -37,7 +37,8 @@ import type { NominatimService } from '../../src/services/nominatim.js';
 import { isFirmsTransportFailure } from '../helpers/liveServiceTransport.js';
 import { skipUnverified } from '../helpers/liveSkip.js';
 
-const KEY = process.env.FIRMS_MAP_KEY;
+// Trimmed, as `isKeyAvailable()` does: a blank key would run the keyed leg on the keyless path.
+const KEY = process.env.FIRMS_MAP_KEY?.trim();
 const itKeyed = KEY ? it : it.skip;
 
 const inertNifcService = {} as unknown as NIFCService;
@@ -102,16 +103,25 @@ async function runLeg(
   // A fresh service per leg (G166). `mapKey: ''` pins the keyless path even with FIRMS_MAP_KEY exported.
   const service = new FIRMSService({ mapKey: path === 'keyed' ? KEY : '' });
   const rejections: unknown[] = [];
+  const rejectedProducts = new Set<string>();
   const unvouched = new Map<string, string>();
   const legUnverified: string[] = [];
   const maxDates = new Map<string, string>();
 
+  // Both detection methods take the product among their arguments.
+  const productIdOf = (args: unknown[]): string => {
+    const found = args.find(
+      (a): a is { id: string } => typeof a === 'object' && a !== null && typeof (a as { id?: unknown }).id === 'string',
+    );
+    return found?.id ?? '';
+  };
   const realByRegion = service.getDetectionsByRegion.bind(service);
-  vi.spyOn(service, 'getDetectionsByRegion').mockImplementation(async (...args) => {
+  const spyByRegion = vi.spyOn(service, 'getDetectionsByRegion').mockImplementation(async (...args) => {
     try {
       return await realByRegion(...args);
     } catch (error) {
       rejections.push(error);
+      rejectedProducts.add(productIdOf(args));
       throw error;
     }
   });
@@ -121,6 +131,7 @@ async function runLeg(
       return await realByBbox(...args);
     } catch (error) {
       rejections.push(error);
+      rejectedProducts.add(productIdOf(args));
       throw error;
     }
   });
@@ -133,7 +144,7 @@ async function runLeg(
     return answer;
   });
   const realAvailability = service.getProductAvailability.bind(service);
-  vi.spyOn(service, 'getProductAvailability').mockImplementation(async () => {
+  const spyAvailability = vi.spyOn(service, 'getProductAvailability').mockImplementation(async () => {
     const table = await realAvailability();
     if (table === undefined) {
       legUnverified.push('data_availability table missing (keyed freshness fails open)');
@@ -170,6 +181,17 @@ async function runLeg(
     throw regression;
   }
 
+  // The run must have taken the path it names (a blank key or a skipped branch would pass silently).
+  if (path === 'keyed') {
+    expect(spyAvailability, `${point.label} keyed: the keyed freshness call was not made`).toHaveBeenCalled();
+    expect(spyByRegion, `${point.label} keyed: the keyless region read ran`).not.toHaveBeenCalled();
+  } else {
+    expect(spyAvailability, `${point.label} keyless: the keyed freshness call ran`).not.toHaveBeenCalled();
+    expect(spyByRegion, `${point.label} keyless: the region read was not made once per product`).toHaveBeenCalledTimes(
+      FIRMS_PRODUCTS.length,
+    );
+  }
+
   const states = new Map<string, ProductState | undefined>();
   const { states: read, shapeProblem } = readStates(text);
   for (const product of FIRMS_PRODUCTS) {
@@ -178,9 +200,14 @@ async function runLeg(
   if (rejections.length > 0) {
     // Every rejection is a transport failure by now. The answered products still count; the others do not.
     legUnverified.push(`FIRMS transport failure on ${rejections.length} request(s)`);
+    // When the answer is the error block, nothing contributed: a product that did not reject was
+    // excluded, so it still counts. Only a product whose own request failed stays unread.
+    const errorBlock = /not currently updating/.test(text);
     for (const product of FIRMS_PRODUCTS) {
-      if (states.get(product.id) === 'failed' || states.get(product.id) === undefined) {
+      if (rejectedProducts.has(product.id)) {
         states.set(product.id, undefined);
+      } else if (states.get(product.id) === undefined || states.get(product.id) === 'failed') {
+        states.set(product.id, errorBlock ? 'excluded' : undefined);
       }
     }
   } else {
