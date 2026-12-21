@@ -33,6 +33,9 @@ import {
   formatNoMarineCellNote,
   formatSeaStateLegend,
   NO_DATA_LEVEL,
+  wavesThroughDay,
+  WAVES_THROUGH_DAY_CAVEAT,
+  WAVES_THROUGH_DAY_DAYS,
   extractNOAAMarineConditions,
   type NOAAMarineConditions
 } from '../utils/marine.js';
@@ -439,6 +442,21 @@ function formatOpenMeteoMarineConditions(
       output += pastMidnightLine(data.pastDaysDropped, requestedDays, requestedDays + (data.pastDaysDropped ?? 0));
       output += `**Next ${lastIdx + 1} days:**\n\n`;
 
+      // The waves through the day, for the first days only. Built before the loop so that the
+      // lists and their one caveat come from the same decision. A no-data day gets no list and
+      // still counts as one of the days.
+      const waveLists: (string | undefined)[] = [];
+      let lastListIdx = -1;
+      for (let i = 0; i <= lastIdx && i < WAVES_THROUGH_DAY_DAYS; i++) {
+        const list = finiteSampleAt(daily.wave_height_max, i) === undefined
+          ? undefined
+          : wavesThroughDay(data.hourly, daily.time[i]);
+        waveLists.push(list);
+        if (list !== undefined) {
+          lastListIdx = i;
+        }
+      }
+
       for (let i = 0; i <= lastIdx; i++) {
         // Open-Meteo daily dates are location-local; parse in the location timezone
         const dt = DateTime.fromISO(daily.time[i], { zone: data.timezone });
@@ -477,7 +495,13 @@ function formatOpenMeteoMarineConditions(
           }
         }
 
+        output += waveLists[i] ?? '';
         output += `\n`;
+
+        // Once, straight after the last list; never left out when a list was printed.
+        if (i === lastListIdx) {
+          output += `${WAVES_THROUGH_DAY_CAVEAT}\n\n`;
+        }
       }
 
       if (lastIdx < requestedDays - 1) {

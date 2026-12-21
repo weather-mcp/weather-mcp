@@ -1292,7 +1292,7 @@ Get marine weather conditions including wave height, swell, ocean currents, and 
 - `longitude` (required*): Longitude coordinate (-180 to 180)
 - `location_name` (optional): Name of a saved location — use instead of coordinates
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
-- `forecast` (optional): Include daily marine forecast (default: false)
+- `forecast` (optional): Include daily marine forecast (default: false). The first three days also show the range of wave heights for each 6 hours — see **Waves through the day** below
 - `forecast_days` (optional): Number of forecast days when `forecast=true` (1-16, default: 5). The marine model typically provides ~10 days of data — trailing days without data are omitted with a note.
 
 *Coordinates not required when `location_name` or `city_name` is provided.
@@ -1308,6 +1308,31 @@ Provides comprehensive marine weather data with intelligent dual-source support:
 An Open-Meteo daily forecast that is reused after local midnight leaves out the day that has ended. If that is fewer days than requested, the answer says how many it covers. When no day is left (`forecast_days: 1`), Open-Meteo is asked again. The current conditions above the forecast can still be from before midnight; they carry their own observation time.
 
 **Important:** Data has limited accuracy in coastal areas and is NOT suitable for coastal navigation — always consult official marine forecasts.
+
+**Waves through the day (automatic):**
+
+With `forecast=true`, each of the first three forecast days also shows the lowest and highest modelled wave height for each 6 hours of the day, in the local time of the place. `12 AM – 5 AM` covers the six hourly values from midnight to 5 AM. There is no parameter. When both ends of a range round to the same number, that unit shows one value, such as `1.1m (3.5–3.7ft)`. One day from off Sydney Heads, captured 2026-12-21:
+
+```
+**Thu, Dec 24:**
+  • Max Wave Height: 3.9m (12.7ft) (Rough)
+  • Wave Direction: SE (137°)
+  • Max Wave Period: 8.9s
+  • Swell Height: 1.3m (4.3ft)
+  • Swell Direction: ENE (70°)
+  • Wave height through the day:
+   - 12 AM – 5 AM: 1.1–1.3m (3.7–4.3ft)
+   - 6 AM – 11 AM: 1.0–1.1m (3.4–3.6ft)
+   - 12 PM – 5 PM: 1.4–3.0m (4.5–9.7ft)
+   - 6 PM – 11 PM: 3.1–3.9m (10.2–12.7ft)
+```
+
+- **Today's list starts at midnight,** as the day's maximum does, so it can include hours that have already passed.
+- **A block with any missing hour reads `not known (hours missing)`.** A range from only some of the hours could read lower than the sea will be. When no block of a day is complete, the day has no list. So a day can show a maximum and no ranges at all.
+- **The ranges are modelled wave height only.** One note after the last list says so: `*These ranges are modelled wave height only. They leave out wind, currents, tide and weather, and single waves can be about twice the height shown. The lowest range is the lowest modelled waves, not a statement that the sea is safe.*`
+- **The tool gives no advice on when to go out.** It does not pick a time, and a low range does not mean that the sea is safe.
+
+Later days show the daily lines only. When NOAA answers for the Great Lakes or a US coastal bay, the report has no daily forecast, so it has no ranges either.
 
 **Observed tides, water levels and buoys (automatic):**
 
@@ -1401,7 +1426,7 @@ The section is one extra request to Open-Meteo Marine, with the same coordinate 
   coordinates: the `**Location:**` header above the report already carries both. It makes no
   claim about distance to a coastline, which this server cannot compute.
 - Wave period for planning and safety
-- Optional daily forecast up to 16 days (`forecast_days`, default 5; days past the marine model's ~10-day horizon are trimmed with a note)
+- Optional daily forecast up to 16 days (`forecast_days`, default 5; days past the marine model's ~10-day horizon are trimmed with a note). The first three days also give the lowest and highest modelled wave height for each 6 hours, with one note on what the ranges leave out (see *Waves through the day* above)
 - Near US coasts and the Great Lakes: high and low tide predictions for the next 48 hours, the current observed water level, the current observed water temperature and the nearest buoy observation (NOAA CO-OPS and NDBC; see *Observed tides, water levels and buoys* above). Elsewhere, usually one line saying that no NOAA station is in range
 - Near an Australian wave buoy with a recent reading: the buoy's significant wave height, with its peak period and direction where published, its distance, operator and age (IMOS/AODN; one buoy's reading, not quality controlled; see above)
 - Worldwide, where the model has a sea cell: the modelled sea surface temperature and the next 48 hours of modelled high and low tide as hour windows (Open-Meteo Marine; heights against global mean sea level; not for navigation; the tide list is left out where CO-OPS predictions render; see *Modelled tide and sea temperature* above)

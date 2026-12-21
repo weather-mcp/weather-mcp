@@ -2136,7 +2136,7 @@ export class OpenMeteoService {
    *
    * @param latitude - Latitude coordinate (-90 to 90)
    * @param longitude - Longitude coordinate (-180 to 180)
-   * @param forecast - Whether to include daily forecast aggregates (default: false, returns current only)
+   * @param forecast - Whether to include daily forecast aggregates and the hourly wave height (default: false, returns current only)
    * @param forecastDays - Number of forecast days (1-16, default: 5). The Marine API
    *   accepts up to 16 days (verified live 2026-07-16), but the underlying model's
    *   horizon is typically ~10 days — trailing days beyond that are null-padded.
@@ -2244,7 +2244,8 @@ export class OpenMeteoService {
   }
 
   /**
-   * Build request parameters for marine data
+   * Build request parameters for marine data. A forecast call also asks for the
+   * hourly wave height, which rides in the same request as the daily block.
    * @private
    */
   private buildMarineParams(
@@ -2292,6 +2293,7 @@ export class OpenMeteoService {
         'swell_wave_period_max',
         'swell_wave_peak_period_max'
       ].join(',');
+      params.hourly = 'wave_height';
     }
 
     return params;

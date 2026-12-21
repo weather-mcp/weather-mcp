@@ -5,6 +5,8 @@
 import { displayValue } from './displayBanding.js';
 import type { GridpointResponse, GridpointDataSeries } from '../types/noaa.js';
 import { gridpointToDisplayUnit, isAllZero, valueAt } from './gridpointSeries.js';
+import { finiteSampleAt } from './finiteSample.js';
+import type { OpenMeteoMarineHourlyData } from '../types/openmeteo.js';
 
 /**
  * NOAA Marine Conditions extracted from gridpoint data
@@ -96,6 +98,77 @@ export function formatWaveHeight(meters: number | undefined): string {
 
   const feet = meters * 3.28084;
   return `${meters.toFixed(1)}m (${feet.toFixed(1)}ft)`;
+}
+
+/**
+ * Format a range of wave heights in both units, with the arithmetic of
+ * `formatWaveHeight`. A unit whose two ends print the same shows one value,
+ * so a day's highest printed end equals its `Max Wave Height` line.
+ */
+export function formatWaveHeightRange(min: number, max: number): string {
+  const span = (lo: string, hi: string, unit: string): string =>
+    lo === hi ? `${lo}${unit}` : `${lo}\u2013${hi}${unit}`;
+  const metres = span(min.toFixed(1), max.toFixed(1), 'm');
+  const feet = span((min * 3.28084).toFixed(1), (max * 3.28084).toFixed(1), 'ft');
+  return `${metres} (${feet})`;
+}
+
+/** How many forecast days get the waves through the day. */
+export const WAVES_THROUGH_DAY_DAYS = 3;
+
+/** The one caveat printed after the last day that has the list. */
+export const WAVES_THROUGH_DAY_CAVEAT =
+  '*These ranges are modelled wave height only. They leave out wind, currents, tide and weather, and single waves can be about twice the height shown. The lowest range is the lowest modelled waves, not a statement that the sea is safe.*';
+
+const BLOCK_LABELS = ['12 AM \u2013 5 AM', '6 AM \u2013 11 AM', '12 PM \u2013 5 PM', '6 PM \u2013 11 PM'];
+const HOURLY_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2})/;
+
+/**
+ * The lowest and highest modelled wave height for each 6 hours of one local
+ * date, as the five lines of the list, each ending in a newline. Hours are
+ * matched by the date and hour in the time string, never by position. A block
+ * with a missing or unusable hour, or a day with fewer than six distinct hours
+ * in it, reads `not known (hours missing)`: a range over part of a block could
+ * read lower than the sea will be. `undefined` when no block is known, and for
+ * any body that cannot be read. Pure: no clock, no zone.
+ */
+export function wavesThroughDay(hourly: OpenMeteoMarineHourlyData | undefined, date: string): string | undefined {
+  if (hourly === undefined || hourly === null || typeof hourly !== 'object') return undefined;
+  const times: unknown = hourly.time;
+  const heights: unknown = hourly.wave_height;
+  if (!Array.isArray(times) || !Array.isArray(heights)) return undefined;
+
+  const seen: Set<number>[] = BLOCK_LABELS.map(() => new Set<number>());
+  const spoiled: boolean[] = BLOCK_LABELS.map(() => false);
+  const low: number[] = BLOCK_LABELS.map(() => Infinity);
+  const high: number[] = BLOCK_LABELS.map(() => -Infinity);
+
+  for (let i = 0; i < times.length; i++) {
+    const time: unknown = times[i];
+    const match = typeof time === 'string' ? HOURLY_TIME.exec(time) : null;
+    if (match === null || match[1] !== date) continue;
+    const hour = Number(match[2]);
+    if (hour > 23) continue;
+    const block = Math.floor(hour / 6);
+    seen[block].add(hour);
+    const value = finiteSampleAt(heights as (number | null)[], i);
+    if (value === undefined || value < 0) {
+      spoiled[block] = true;
+      continue;
+    }
+    low[block] = Math.min(low[block], value);
+    high[block] = Math.max(high[block], value);
+  }
+
+  let known = 0;
+  let text = '  \u2022 Wave height through the day:\n';
+  BLOCK_LABELS.forEach((label, block) => {
+    const complete = seen[block].size === 6 && !spoiled[block];
+    if (complete) known++;
+    const range = complete ? formatWaveHeightRange(low[block], high[block]) : 'not known (hours missing)';
+    text += `   - ${label}: ${range}\n`;
+  });
+  return known === 0 ? undefined : text;
 }
 
 /**

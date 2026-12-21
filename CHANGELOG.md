@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.95.0] - 2026-12-21
+
+The marine forecast gave one wave height for a whole day, the highest, with no sign of when it comes. A day that starts at 1 m and ends at 4 m looked the same as a day at 4 m throughout. This release shows the range for each 6 hours of the first three days.
+
+### Added
+
+- **The `get_marine_conditions` forecast now shows how the waves change through the day, not only the day's highest wave.** With `forecast: true`, each of the first three days now lists the lowest and highest wave height for each 6 hours, in the local time of the place. Off Sydney, the forecast for 24 December gave a highest wave of `3.9m (12.7ft)` and no time. The new list shows the waves building from `1.0–1.1m (3.4–3.6ft)` between 6 AM and 11 AM to `3.1–3.9m (10.2–12.7ft)` between 6 PM and 11 PM. Today's list starts at midnight, so it can include hours that have already passed. If any hour in a block is missing, the block reads `not known (hours missing)`, because a range from only some of the hours could read too low. If no block is complete, the day shows its maximum and no list. The ranges are modelled wave height only: they leave out wind, currents, tide and weather, and single waves can be about twice the height shown. They do not tell you when it is safe to go out, and a low range does not mean that the sea is safe. Where the answer comes from NOAA, on the Great Lakes and in some US coastal bays, there is no daily forecast and so no list.
+
 ## [1.94.0] - 2026-12-21
 
 For a place in Canada, the daily forecast gave only a weather model's numbers, although Environment Canada writes a forecast in words for hundreds of places. This release shows that forecast below the model's, for the nearest place, with its region and issue time.
@@ -4555,7 +4563,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.94.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.95.0...HEAD
+[1.95.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.94.0...v1.95.0
 [1.94.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.93.0...v1.94.0
 [1.93.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.92.0...v1.93.0
 [1.92.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.17...v1.92.0
