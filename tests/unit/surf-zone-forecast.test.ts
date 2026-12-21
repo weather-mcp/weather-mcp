@@ -908,9 +908,9 @@ describe('surf zone forecast: the block', () => {
   }
 
   const HEADLINE_CAVEAT =
-    'for beaches of the zone, not for one beach. Words such as today or this evening in the headline count from that time. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. Check the flags and ask the lifeguards. For statements in force use get_alerts.*';
+    'for beaches of the zone, not for one beach. Words such as today or this evening in the headline count from that time. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. A day not listed does not mean low risk. Check the flags and ask the lifeguards. For statements in force use get_alerts.*';
   const CAVEAT =
-    'for beaches of the zone, not for one beach. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. Check the flags and ask the lifeguards. For statements in force use get_alerts.*';
+    'for beaches of the zone, not for one beach. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. A day not listed does not mean low risk. Check the flags and ask the lifeguards. For statements in force use get_alerts.*';
 
   it('Miami, whole', () => {
     expect(block('mfl', 'FLZ173', NEW_YORK, 'MFL')).toBe(

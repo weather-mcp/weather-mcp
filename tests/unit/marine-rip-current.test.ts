@@ -41,7 +41,6 @@ import { NOAAService, NWS_PRODUCT_NOT_PUBLISHED } from '../../src/services/noaa.
 import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import type { GridpointResponse, NwsTextProduct, PointsResponse, StationCollectionResponse } from '../../src/types/noaa.js';
 import type { OpenMeteoMarineResponse, OpenMeteoSeaLevelResponse } from '../../src/types/openmeteo.js';
-import { formatSeaStateLegend } from '../../src/utils/marine.js';
 import { formatRipCurrentBlock, selectRipCurrentRisk } from '../../src/utils/surfZoneForecast.js';
 
 // ---------------------------------------------------------------------------
@@ -198,11 +197,22 @@ async function textOf(answer: Answer): Promise<string> {
   return (await answer).content[0].text;
 }
 
+/** The paragraph that the block stands straight after: the disclaimer, or the NOAA path's update time. */
+const PARAGRAPH_ABOVE = /^(?:⚠️ \*\*DISCLAIMER:\*\*|\*\*Last Updated:\*\*) [^\n]*\n\n/gm;
+
 /** `text` with the block put where it belongs, or a throw when the place is not there exactly once. */
 function withBlock(text: string, block: string): string {
-  const parts = text.split(`\n\n${OBSERVED_HEADING}\n`);
-  if (parts.length !== 2) throw new Error(`expected one observed section in:\n${text}`);
-  return `${parts[0]}\n\n${block}\n\n${OBSERVED_HEADING}\n${parts[1]}`;
+  const places = [...text.matchAll(PARAGRAPH_ABOVE)];
+  if (places.length !== 1) throw new Error(`expected one paragraph to stand under in:\n${text}`);
+  const at = places[0].index + places[0][0].length;
+  return `${text.slice(0, at)}${block}\n\n${text.slice(at)}`;
+}
+
+/** Where `part` starts, or a throw: an index of -1 would pass an order check (G96). */
+function indexIn(text: string, part: string): number {
+  const at = text.indexOf(part);
+  if (at === -1) throw new Error(`expected ${part} in:\n${text}`);
+  return at;
 }
 
 beforeEach(() => {
@@ -228,7 +238,7 @@ describe.each([
     if (noaaPath) getGridpoint.mockResolvedValue(gridpointWithWaves());
   });
 
-  it('adds the block between the legend and the observed section, and changes nothing else', async () => {
+  it('adds the block above the sea state, and changes nothing else', async () => {
     const source = answering(beach);
     const before = await textOf(run10(beach.at));
     const after = await textOf(run11(beach.at, source));
@@ -240,10 +250,11 @@ describe.each([
 
     const block = blockOf(beach, 'America/New_York');
     expect(after).toBe(withBlock(before, block));
-    expect(after.split(`\n${block}\n`)[0]?.endsWith(formatSeaStateLegend())).toBe(true);
-    expect(after.indexOf(MODELLED_HEADING)).toBeGreaterThan(after.indexOf(OBSERVED_HEADING));
-    // One blank line between the parts, never two.
-    expect(after.slice(after.indexOf(block) - 3, after.indexOf(block))).toMatch(/[^\n]\n\n$/);
+    // Said again without the helper: nothing about the sea stands above the risk.
+    expect(indexIn(after, block)).toBeLessThan(indexIn(after, ' Current Conditions: '));
+    expect(indexIn(after, block)).toBeLessThan(indexIn(after, '**Safety:**'));
+    expect(indexIn(after, OBSERVED_HEADING)).toBeLessThan(indexIn(after, MODELLED_HEADING));
+    expect(after).not.toContain('\n\n\n');
     expect(source.getPointData).toHaveBeenCalledTimes(1);
     expect(source.getPointData).toHaveBeenCalledWith(beach.at.latitude, beach.at.longitude, 0);
     expect(source.getLatestTextProduct).toHaveBeenCalledWith('SRF', beach.office);
@@ -296,7 +307,7 @@ describe.each([
 });
 
 describe('handler', () => {
-  it('a report with no observed or modelled section ends with the block', async () => {
+  it('a report with no observed or modelled section gets the block', async () => {
     const plain = await textOf(handleGetMarineConditions(MIAMI.at, noaa, openMeteo, {} as LocationStore, geocoding));
     const text = await textOf(
       handleGetMarineConditions(
@@ -304,14 +315,18 @@ describe('handler', () => {
         undefined, undefined, undefined, undefined, undefined, answering(MIAMI)
       )
     );
-    expect(text).toBe(`${plain}\n${blockOf(MIAMI, 'America/New_York')}\n`);
+    expect(text).toBe(withBlock(plain, blockOf(MIAMI, 'America/New_York')));
   });
 
   it('the no-current-data report gets the block too', async () => {
     getMarine.mockImplementation(async (lat, lon) => ({ ...marineBody(lat, lon), current: undefined }));
     const before = await textOf(run10(MIAMI.at));
-    expect(before).toContain('**No current marine conditions data available for this location.**');
-    expect(await textOf(run11(MIAMI.at, answering(MIAMI)))).toBe(withBlock(before, blockOf(MIAMI, 'America/New_York')));
+    const noData = '⚠️ **No current marine conditions data available for this location.**';
+    const block = blockOf(MIAMI, 'America/New_York');
+    const after = await textOf(run11(MIAMI.at, answering(MIAMI)));
+    expect(before).toContain(noData);
+    expect(after).toBe(withBlock(before, block));
+    expect(indexIn(after, block)).toBeLessThan(indexIn(after, noData));
   });
 
   it('asks nothing until the station read has settled, and counts days in its zone when the point names none', async () => {
@@ -345,14 +360,18 @@ describe('handler', () => {
     expect(await pending).toContain(MIAMI.words[1]);
   });
 
-  it('hands on the country that the location is known to have', async () => {
+  it('a named location keeps its header above the block and hands on its known country', async () => {
     const savedIn = (country_code: string): LocationStore =>
       ({ get: () => ({ name: 'Beach', ...MIAMI.at, country_code }) }) as unknown as LocationStore;
     const args = { location_name: 'beach' };
     const abroad = answering(MIAMI);
     expect(await textOf(run11(args, abroad, savedIn('MX')))).toBe(await textOf(run10(args, savedIn('MX'))));
     expect(abroad.getPointData).not.toHaveBeenCalled();
-    expect(await textOf(run11(args, answering(MIAMI), savedIn('US')))).toContain(MIAMI.words[1]);
+    const named = await textOf(run11(args, answering(MIAMI), savedIn('US')));
+    const block = blockOf(MIAMI, 'America/New_York');
+    expect(named).toBe(withBlock(await textOf(run10(args, savedIn('US'))), block));
+    // The place that the name gave stays first.
+    expect(named.startsWith('**Location:** beach (25.7907, -80.1300)\n\n# Marine Conditions Report\n')).toBe(true);
   });
 
   it('London: no call, and the ten-argument text', async () => {
@@ -402,7 +421,7 @@ describe('a cold cache through the real NOAAService (G185)', () => {
         beach.at, service, openMeteo, {} as LocationStore, geocoding, coops, ndbc, seaLevel, waterTemp, waveBuoys, service
       )
     );
-    expect(text).toContain(`\n\n${blockOf(beach, 'America/New_York')}\n\n${OBSERVED_HEADING}\n`);
+    expect(text).toContain(`\n\n${blockOf(beach, 'America/New_York')}\n\n`);
     expect(urls.filter((url) => url.startsWith('/points/'))).toHaveLength(1);
     expect(urls).toHaveLength(4 + gridpointCalls);
   });
@@ -431,7 +450,7 @@ describe('dispatch', () => {
 
       const result = await client.callTool({ name: 'get_marine_conditions', arguments: { ...MIAMI.at } });
       const content = result.content as Array<{ type: string; text: string }>;
-      expect(content[0].text).toContain(`\n\n${blockOf(MIAMI, 'America/New_York')}\n\n${OBSERVED_HEADING}\n`);
+      expect(content[0].text).toContain(`\n\n${blockOf(MIAMI, 'America/New_York')}\n\n**Observation Time:**`);
       expect(result).not.toHaveProperty('isError');
       expect(points).toHaveBeenCalledTimes(1);
       expect(text).toHaveBeenCalledTimes(1);

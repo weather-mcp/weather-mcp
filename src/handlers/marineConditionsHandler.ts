@@ -18,7 +18,7 @@ import {
   type ObservedWaveBuoySource
 } from './observedWaterSection.js';
 import { appendModelledSection, fetchModelledWaterData, type ModelledWaterSource } from './modelledWaterSection.js';
-import { appendRipCurrentBlock, buildRipCurrentBlock, type RipCurrentSource } from './ripCurrentSection.js';
+import { buildRipCurrentBlock, type RipCurrentSource } from './ripCurrentSection.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import type { ResolvedLocation } from '../utils/locationResolver.js';
 import { validateOptionalBoolean, validatePositiveInteger } from '../utils/validation.js';
@@ -152,7 +152,8 @@ export async function handleGetMarineConditions(
           longitude,
           regionDetection.region || 'Unknown Region',
           timezone,
-          forecast
+          forecast,
+          await ripCurrentPromise
         );
 
         return prependLocationLine({
@@ -160,7 +161,7 @@ export async function handleGetMarineConditions(
             {
               type: 'text',
               text: await appendModelledSection(
-                await appendObservedSection(await appendRipCurrentBlock(output, ripCurrentPromise), observedPromise, timezone),
+                await appendObservedSection(output, observedPromise, timezone),
                 modelledPromise,
                 observedPromise,
                 timezone
@@ -201,14 +202,16 @@ export async function handleGetMarineConditions(
   );
 
   // Format the marine data for display
-  const output = formatOpenMeteoMarineConditions(marineData, latitude, longitude, forecast, resolved);
+  const output = formatOpenMeteoMarineConditions(
+    marineData, latitude, longitude, forecast, resolved, await ripCurrentPromise
+  );
 
   return prependLocationLine({
     content: [
       {
         type: 'text',
         text: await appendModelledSection(
-          await appendObservedSection(await appendRipCurrentBlock(output, ripCurrentPromise), observedPromise, timezone),
+          await appendObservedSection(output, observedPromise, timezone),
           modelledPromise,
           observedPromise,
           timezone
@@ -227,13 +230,17 @@ function formatNOAAMarineConditions(
   longitude: number,
   region: string,
   timezone: string,
-  includeForecast: boolean
+  includeForecast: boolean,
+  ripCurrentBlock = ''
 ): string {
   let output = `# Marine Conditions Report - ${region}\n\n`;
   output += `*Conditions describe ${region} — the nearest covered water body, which may be distant from the requested point.*\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
   output += `**Region:** ${region}\n`;
   output += `**Last Updated:** ${formatInTimezone(data.timestamp, timezone)}\n\n`;
+
+  // Above the sea state on purpose: its line speaks of boats and can read as "good" on a High day.
+  output += ripCurrentBlock === '' ? '' : `${ripCurrentBlock}\n\n`;
 
   // The shared sea-state block, identical to the Open-Meteo path's. Gridpoint data carries no
   // wind-wave/swell split, so those two arguments are undefined by construction and the context
@@ -304,7 +311,8 @@ function formatOpenMeteoMarineConditions(
   latitude: number,
   longitude: number,
   includeForecast: boolean,
-  resolved: ResolvedLocation
+  resolved: ResolvedLocation,
+  ripCurrentBlock = ''
 ): string {
   let output = `# Marine Conditions Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -314,6 +322,9 @@ function formatOpenMeteoMarineConditions(
   // Important disclaimer at the top
   output += `⚠️ **DISCLAIMER:** This data is modeled and may have limited accuracy in coastal areas. `;
   output += `**NOT suitable for coastal navigation.** Always consult official marine forecasts for safety-critical decisions.\n\n`;
+
+  // Above the sea state on purpose (as on the NOAA path), and with no current data too.
+  output += ripCurrentBlock === '' ? '' : `${ripCurrentBlock}\n\n`;
 
   if (!data.current) {
     output += `⚠️ **No current marine conditions data available for this location.**\n`;

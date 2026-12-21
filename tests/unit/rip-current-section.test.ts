@@ -16,7 +16,6 @@ import { AsyncResource } from 'node:async_hooks';
 import { Settings } from 'luxon';
 import { DataNotFoundError } from '../../src/errors/ApiError.js';
 import {
-  appendRipCurrentBlock,
   buildRipCurrentBlock,
   type RipCurrentSource
 } from '../../src/handlers/ripCurrentSection.js';
@@ -498,16 +497,5 @@ describe('buildRipCurrentBlock: the wait follows the clock, not the timer (G293)
     );
     expect(await build(source, MIAMI, 'us')).toContain(MIAMI_LINE);
     expect(infoSpy).not.toHaveBeenCalled();
-  });
-});
-
-describe('appendRipCurrentBlock', () => {
-  it('returns the report itself when there is no promise or the block is empty', async () => {
-    expect(await appendRipCurrentBlock('report', undefined)).toBe('report');
-    expect(await appendRipCurrentBlock('report', Promise.resolve(''))).toBe('report');
-  });
-
-  it('puts the block under the report', async () => {
-    expect(await appendRipCurrentBlock('report', Promise.resolve('block'))).toBe('report\nblock\n');
   });
 });

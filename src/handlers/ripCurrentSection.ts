@@ -156,10 +156,3 @@ export async function buildRipCurrentBlock(
     clearTimeout(timer);
   }
 }
-
-/** The report with the block under it, or the report itself when there is no block. Never rejects. */
-export async function appendRipCurrentBlock(report: string, pending: Promise<string> | undefined): Promise<string> {
-  if (pending === undefined) return report;
-  const block = await pending;
-  return block === '' ? report : `${report}\n${block}\n`;
-}

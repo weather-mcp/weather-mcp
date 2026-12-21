@@ -538,7 +538,8 @@ const SCOPE = 'for beaches of the zone, not for one beach.';
 const HEADLINE_CLOCK = 'Words such as today or this evening in the headline count from that time.';
 const CAVEAT =
   'Low does not mean safe: rip currents can still occur, ' +
-  'above all near jetties, piers and reefs. Check the flags and ask the lifeguards. ' +
+  'above all near jetties, piers and reefs. A day not listed does not mean low risk. ' +
+  'Check the flags and ask the lifeguards. ' +
   'For statements in force use get_alerts.';
 
 /** ICU prints a narrow no-break space before AM/PM; the line carries a plain one (G75). */
