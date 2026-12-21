@@ -10996,17 +10996,19 @@ counts from the first sample keeps yesterday for as long as the answer is held, 
 
 **Trigger:** a cached body whose meaning depends on the local date, stored with its time of receipt.
 
-**Rule:** note the time before the request as well. When the boundary passed in between, serve the answer once and do not store it.
+**Rule:** note the time before the request as well. When the boundary passed in between, serve the answer once and do not store it. Read the
+receipt clock once: the same instant answers the midnight check and becomes the stored `receivedAt`, with no work between them.
 A new getter whose body starts with the local date, a one-day "today" block included, reads and writes through the same helpers
-(`readForecastEntry`, `toForecastEntry`), or cuts its own parsed shape at read. Four getters were missed the first time.
+(`readForecastEntry`, `storableEntry`), or cuts its own parsed shape at read. Four getters were missed the first time.
 
 **Why:** the time of receipt says "today" for a body that starts with yesterday, so the cut at read removes nothing. A slow old request that ends
 last also overwrites the newer answer.
 
-**Verify:** `crossedMidnight` in `src/services/openmeteo.ts`, at each of its nine writes; the "over midnight" rows and "keeps the newer answer" in
+**Verify:** `storableEntry` in `src/services/openmeteo.ts` at its eight writes, and `crossedMidnight` at agriculture's; the "over midnight" rows and "keeps the newer answer" in
 `tests/unit/openmeteo-past-midnight.test.ts`, `openmeteo-past-midnight-readers.test.ts` and `agriculture-past-midnight.test.ts`.
 
-**Evidence:** 2026-12-19, forecast-past-midnight (diff review codex B2). 2026-12-20, other-forecasts-past-midnight (`4aa1f62e`, `f27078e4`).
+**Evidence:** 2026-12-19, forecast-past-midnight (diff review codex B2). 2026-12-20, other-forecasts-past-midnight (`4aa1f62e`, `f27078e4`). 2026-12-21, openmeteo-time-axis-guard (diff review codex B1: a
+time-axis scan between two clock reads kept an ended day).
 
 **Status:** active. Related: [G6], [G290].
 
