@@ -41,11 +41,22 @@ function words(product: Product, zone: string, timeZone: string, now?: string | 
       : typeof now === 'number' ? now : Date.parse(now);
   const risk = selectRipCurrentRisk(product, zone, timeZone, nowMs);
   if (risk === null) return null;
-  const line = /^\*\*Rip current risk \(NWS [^)]+, ([A-Z]{2}Z\d{3})\):\*\* (.+)\n\n\*Issued /.exec(
-    formatRipCurrentBlock(risk, 'XXX')
-  );
+  const line =
+    /^(?:\*\*NWS headline when issued:\*\* .+\n\n)?\*\*Rip current risk \(NWS [^)]+, ([A-Z]{2}Z\d{3})\):\*\* (.+)\n\n\*Issued /.exec(
+      formatRipCurrentBlock(risk, 'XXX')
+    );
   if (!line || line[1] !== zone) throw new Error('unexpected block');
   return line[2];
+}
+
+/** The printed headline above the words of a zone, or `null`. The zone must have words. */
+function headlineOf(product: Product, zone: string, timeZone: string): string | null {
+  const risk = selectRipCurrentRisk(product, zone, timeZone, Date.parse(product.issuanceTime) + 5 * MINUTE);
+  const block = formatRipCurrentBlock(risk!, 'XXX');
+  if (block.startsWith('**Rip current risk (NWS ')) return null;
+  const line = /^\*\*NWS headline when issued:\*\* (.+)\n\n\*\*Rip current risk \(NWS /.exec(block);
+  if (!line) throw new Error('unexpected block');
+  return line[1];
 }
 
 /** A Miami text issued on Monday 21 December 2026 at 03:11 EST, around the given day lines. */
@@ -72,8 +83,8 @@ function monday(...lines: string[]): string {
 const read = (body: string | string[]) => words(product(body), 'FLZ173', NEW_YORK);
 
 describe('surf zone forecast: the captured texts', () => {
-  /** fixture, time zone, zones of one segment, its words */
-  const rows: [string, string, string[], string][] = [
+  /** fixture, time zone, zones of one segment, its words, its rip current headline if it has one */
+  const rows: [string, string, string[], string, string?][] = [
     ['box', NEW_YORK, ['MAZ022'], 'Monday: East Coast High. Tuesday: East Coast High.'],
     ['box', NEW_YORK, ['MAZ024'], 'Monday: East Coast High, South Coast High. Tuesday: East Coast High, South Coast High.'],
     ['box', NEW_YORK, ['MAZ023'], 'Monday: Moderate. Tuesday: Moderate.'],
@@ -84,37 +95,133 @@ describe('surf zone forecast: the captured texts', () => {
     ['box', NEW_YORK, ['MAZ019'], 'Monday: Moderate. Tuesday: Moderate.'],
     ['box', NEW_YORK, ['MAZ015', 'MAZ016'], 'Monday: Low. Tuesday: Low.'],
     ['box', NEW_YORK, ['MAZ007'], 'Monday: High. Tuesday: Moderate.'],
-    ['bro', CHICAGO, ['TXZ451', 'TXZ454', 'TXZ455'], 'Monday: Moderate. Monday night: Moderate. Tuesday: Moderate.'],
+    [
+      'bro', CHICAGO, ['TXZ451', 'TXZ454', 'TXZ455'],
+      'Monday: Moderate. Monday night: Moderate. Tuesday: Moderate.',
+      'THERE IS A MODERATE RISK OF RIP CURRENTS TODAY'
+    ],
     ['crp', CHICAGO, ['TXZ442', 'TXZ443'], 'Monday: Low. Monday night: Low. Tuesday: Low.'],
     ['crp', CHICAGO, ['TXZ345', 'TXZ447'], 'Monday: Low. Monday night: Low. Tuesday: Low.'],
-    ['gum', GUAM, ['GUZ001', 'MPZ001', 'MPZ002', 'MPZ003'], 'Monday night: High. Tuesday: High. Tuesday night: High.'],
-    ['jax', NEW_YORK, ['FLZ124', 'FLZ125', 'FLZ138', 'FLZ233', 'FLZ333'], 'Monday: Moderate. Tuesday: Moderate.'],
-    ['jax', NEW_YORK, ['GAZ154', 'GAZ166'], 'Monday: Moderate. Tuesday: Moderate.'],
-    ['lox', LOS_ANGELES, ['CAZ362', 'CAZ364'], 'Monday: High. Tuesday: High.'],
-    ['lox', LOS_ANGELES, ['CAZ354'], 'Monday: High. Tuesday: High.'],
-    ['lox', LOS_ANGELES, ['CAZ349', 'CAZ350'], 'Monday: High. Tuesday: High.'],
-    ['mfl', NEW_YORK, ['FLZ168'], 'Monday: High. Tuesday: High.'],
-    ['mfl', NEW_YORK, ['FLZ172'], 'Monday: High. Tuesday: High.'],
-    ['mfl', NEW_YORK, ['FLZ173'], 'Monday: High. Tuesday: High.'],
+    [
+      'gum', GUAM, ['GUZ001', 'MPZ001', 'MPZ002', 'MPZ003'],
+      'Monday night: High. Tuesday: High. Tuesday night: High.',
+      'HIGH RIP CURRENT RISK NOW IN EFFECT THROUGH THURSDAY AFTERNOON FOR NORTH AND EAST FACING REEFS'
+    ],
+    [
+      'jax', NEW_YORK, ['FLZ124', 'FLZ125', 'FLZ138', 'FLZ233', 'FLZ333'],
+      'Monday: Moderate. Tuesday: Moderate.',
+      'A MODERATE RISK OF RIP CURRENTS IS IN EFFECT'
+    ],
+    [
+      'jax', NEW_YORK, ['GAZ154', 'GAZ166'],
+      'Monday: Moderate. Tuesday: Moderate.',
+      'A MODERATE RISK OF RIP CURRENTS IS IN EFFECT'
+    ],
+    [
+      'lox', LOS_ANGELES, ['CAZ362', 'CAZ364'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'lox', LOS_ANGELES, ['CAZ354'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'lox', LOS_ANGELES, ['CAZ349', 'CAZ350'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'mfl', NEW_YORK, ['FLZ168'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT FROM 10 AM EST THIS MORNING THROUGH WEDNESDAY EVENING'
+    ],
+    [
+      'mfl', NEW_YORK, ['FLZ172'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT FROM THIS EVENING THROUGH WEDNESDAY EVENING'
+    ],
+    [
+      'mfl', NEW_YORK, ['FLZ173'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT FROM THIS EVENING THROUGH WEDNESDAY EVENING'
+    ],
     ['mfl', NEW_YORK, ['FLZ069'], 'Monday: Low. Tuesday: Low.'],
-    ['mlb', NEW_YORK, ['FLZ141', 'FLZ347', 'FLZ447'], 'Monday: High. Tuesday: Moderate.'],
-    ['mlb', NEW_YORK, ['FLZ154', 'FLZ647', 'FLZ747'], 'Monday: High. Tuesday: Moderate.'],
-    ['mlb', NEW_YORK, ['FLZ159', 'FLZ164'], 'Monday: High. Tuesday: Moderate.'],
-    ['mob', CHICAGO, ['ALZ265', 'ALZ266'], 'Monday: Low. Monday night: Low. Tuesday: High.'],
-    ['mob', CHICAGO, ['FLZ202', 'FLZ204', 'FLZ206'], 'Monday: Low. Monday night: Low. Tuesday: High.'],
-    ['sgx', LOS_ANGELES, ['CAZ552'], 'Monday: High. Tuesday: High.'],
-    ['sgx', LOS_ANGELES, ['CAZ043'], 'Monday: High. Tuesday: High.'],
-    ['sju', PUERTO_RICO, ['PRZ001'], 'Monday: High. Tuesday: High.'],
-    ['sju', PUERTO_RICO, ['PRZ002'], 'Monday: High. Tuesday: High.'],
-    ['sju', PUERTO_RICO, ['PRZ005'], 'Monday: High. Tuesday: High.'],
-    ['sju', PUERTO_RICO, ['PRZ008'], 'Monday: High. Tuesday: High.'],
-    ['sju', PUERTO_RICO, ['PRZ010'], 'Monday: High. Tuesday: High.'],
+    [
+      'mlb', NEW_YORK, ['FLZ141', 'FLZ347', 'FLZ447'],
+      'Monday: High. Tuesday: Moderate.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH LATE TONIGHT'
+    ],
+    [
+      'mlb', NEW_YORK, ['FLZ154', 'FLZ647', 'FLZ747'],
+      'Monday: High. Tuesday: Moderate.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH LATE TONIGHT'
+    ],
+    [
+      'mlb', NEW_YORK, ['FLZ159', 'FLZ164'],
+      'Monday: High. Tuesday: Moderate.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH LATE TONIGHT'
+    ],
+    [
+      'mob', CHICAGO, ['ALZ265', 'ALZ266'],
+      'Monday: Low. Monday night: Low. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT FROM TUESDAY AFTERNOON THROUGH THURSDAY AFTERNOON'
+    ],
+    [
+      'mob', CHICAGO, ['FLZ202', 'FLZ204', 'FLZ206'],
+      'Monday: Low. Monday night: Low. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT FROM TUESDAY AFTERNOON THROUGH THURSDAY AFTERNOON'
+    ],
+    [
+      'sgx', LOS_ANGELES, ['CAZ552'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'sgx', LOS_ANGELES, ['CAZ043'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'sju', PUERTO_RICO, ['PRZ001'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH WEDNESDAY AFTERNOON'
+    ],
+    [
+      'sju', PUERTO_RICO, ['PRZ002'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH WEDNESDAY AFTERNOON'
+    ],
+    [
+      'sju', PUERTO_RICO, ['PRZ005'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH WEDNESDAY AFTERNOON'
+    ],
+    [
+      'sju', PUERTO_RICO, ['PRZ008'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH WEDNESDAY AFTERNOON'
+    ],
+    [
+      'sju', PUERTO_RICO, ['PRZ010'],
+      'Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH WEDNESDAY AFTERNOON'
+    ],
     ['sju', PUERTO_RICO, ['PRZ011'], 'Monday: Low. Tuesday: High.'],
     ['sju', PUERTO_RICO, ['PRZ007'], 'Monday: Low. Tuesday: Low.'],
     ['sju', PUERTO_RICO, ['PRZ003'], 'Monday: Low. Tuesday: Low.'],
-    ['sju', PUERTO_RICO, ['PRZ012'], 'Monday: Moderate. Tuesday: High.'],
+    [
+      'sju', PUERTO_RICO, ['PRZ012'],
+      'Monday: Moderate. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT FROM 6 PM AST THIS EVENING THROUGH WEDNESDAY AFTERNOON'
+    ],
     ['sju', PUERTO_RICO, ['PRZ013'], 'Monday: Moderate. Tuesday: Moderate.'],
-    ['sju', PUERTO_RICO, ['VIZ001'], 'Monday: Low. Tuesday: High.'],
+    [
+      'sju', PUERTO_RICO, ['VIZ001'],
+      'Monday: Low. Tuesday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT FROM 6 PM AST THIS EVENING THROUGH WEDNESDAY AFTERNOON'
+    ],
     ['sju', PUERTO_RICO, ['VIZ002'], 'Monday: Moderate. Tuesday: Moderate.'],
     ['tae', CHICAGO, ['FLZ108'], 'Monday: Moderate. Tuesday: High.'],
     ['tae', CHICAGO, ['FLZ112'], 'Monday: Moderate. Tuesday: High.'],
@@ -128,37 +235,141 @@ describe('surf zone forecast: the captured texts', () => {
     ['tbw', NEW_YORK, ['FLZ050', 'FLZ151', 'FLZ155', 'FLZ160'], 'Monday: Low. Monday night: Low. Tuesday: Low.'],
     ['tbw', NEW_YORK, ['FLZ162', 'FLZ165'], 'Monday: Low. Monday night: Low. Tuesday: Low.'],
     // Older issues, for the headings and the issue days that the newest ones do not have.
-    ['sgx-afternoon', LOS_ANGELES, ['CAZ552'], 'Sunday afternoon through Monday: High. Tuesday: High.'],
-    ['sgx-afternoon', LOS_ANGELES, ['CAZ043'], 'Sunday afternoon through Monday: High. Tuesday: High.'],
-    ['lox-through', LOS_ANGELES, ['CAZ362', 'CAZ364'], 'Through Sunday: High. Monday: High.'],
-    ['lox-through', LOS_ANGELES, ['CAZ354'], 'Through Sunday: High. Monday: High.'],
-    ['lox-through', LOS_ANGELES, ['CAZ349', 'CAZ350'], 'Through Sunday: High. Monday: High.'],
+    [
+      'sgx-afternoon', LOS_ANGELES, ['CAZ552'],
+      'Sunday afternoon through Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'sgx-afternoon', LOS_ANGELES, ['CAZ043'],
+      'Sunday afternoon through Monday: High. Tuesday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'lox-through', LOS_ANGELES, ['CAZ362', 'CAZ364'],
+      'Through Sunday: High. Monday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'lox-through', LOS_ANGELES, ['CAZ354'],
+      'Through Sunday: High. Monday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'lox-through', LOS_ANGELES, ['CAZ349', 'CAZ350'],
+      'Through Sunday: High. Monday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
     // Friday 20:18 PST; the first word has no full stop.
-    ['lox-no-full-stop', LOS_ANGELES, ['CAZ362', 'CAZ364'], 'Friday afternoon through Saturday: High. Sunday: High.'],
-    ['lox-no-full-stop', LOS_ANGELES, ['CAZ354'], 'Friday afternoon through Saturday: High. Sunday: High.'],
-    ['lox-no-full-stop', LOS_ANGELES, ['CAZ349', 'CAZ350'], 'Friday afternoon through Saturday: High. Sunday: Moderate.'],
+    [
+      'lox-no-full-stop', LOS_ANGELES, ['CAZ362', 'CAZ364'],
+      'Friday afternoon through Saturday: High. Sunday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'lox-no-full-stop', LOS_ANGELES, ['CAZ354'],
+      'Friday afternoon through Saturday: High. Sunday: High.',
+      'HIGH RIP CURRENT RISK'
+    ],
+    [
+      'lox-no-full-stop', LOS_ANGELES, ['CAZ349', 'CAZ350'],
+      'Friday afternoon through Saturday: High. Sunday: Moderate.',
+      'HIGH RIP CURRENT RISK'
+    ],
     // Sunday 17:00 EST: the second block is two days ahead.
-    ['jax-evening', NEW_YORK, ['FLZ124', 'FLZ333'], 'Monday: Moderate. Tuesday: Moderate.'],
-    ['jax-evening', NEW_YORK, ['GAZ154', 'GAZ166'], 'Monday: Moderate. Tuesday: Moderate.'],
+    [
+      'jax-evening', NEW_YORK, ['FLZ124', 'FLZ333'],
+      'Monday: Moderate. Tuesday: Moderate.',
+      'HIGH RIP CURRENT RISK IN EFFECT UNTIL 4 AM EST MONDAY'
+    ],
+    [
+      'jax-evening', NEW_YORK, ['GAZ154', 'GAZ166'],
+      'Monday: Moderate. Tuesday: Moderate.',
+      'A MODERATE RISK OF RIP CURRENTS IS IN EFFECT'
+    ],
     // 19:17Z on Sunday is 05:17 on Monday in Guam.
-    ['gum-early', GUAM, ['GUZ001', 'MPZ001', 'MPZ002', 'MPZ003'], 'Monday: High. Monday night: High. Tuesday: High.'],
+    [
+      'gum-early', GUAM, ['GUZ001', 'MPZ001', 'MPZ002', 'MPZ003'],
+      'Monday: High. Monday night: High. Tuesday: High.',
+      'HIGH RISK OF RIP CURRENTS THROUGH LATE TUESDAY NIGHT ALONG NORTH AND EAST FACING REEFS'
+    ],
     // 01:52Z on Saturday is 21:52 on Friday in San Juan.
-    ['sju-late', PUERTO_RICO, ['PRZ001'], 'Saturday: High. Sunday: High.'],
-    ['sju-late', PUERTO_RICO, ['PRZ002'], 'Saturday: High. Sunday: High.'],
-    ['sju-late', PUERTO_RICO, ['PRZ005'], 'Saturday: High. Sunday: High.'],
-    ['sju-late', PUERTO_RICO, ['PRZ008'], 'Saturday: High. Sunday: High.'],
-    ['sju-late', PUERTO_RICO, ['PRZ010'], 'Saturday: High. Sunday: Moderate.'],
+    [
+      'sju-late', PUERTO_RICO, ['PRZ001'],
+      'Saturday: High. Sunday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH SUNDAY AFTERNOON'
+    ],
+    [
+      'sju-late', PUERTO_RICO, ['PRZ002'],
+      'Saturday: High. Sunday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH SUNDAY AFTERNOON'
+    ],
+    [
+      'sju-late', PUERTO_RICO, ['PRZ005'],
+      'Saturday: High. Sunday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH SUNDAY AFTERNOON'
+    ],
+    [
+      'sju-late', PUERTO_RICO, ['PRZ008'],
+      'Saturday: High. Sunday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH SUNDAY AFTERNOON'
+    ],
+    [
+      'sju-late', PUERTO_RICO, ['PRZ010'],
+      'Saturday: High. Sunday: Moderate.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH SATURDAY AFTERNOON'
+    ],
     ['sju-late', PUERTO_RICO, ['PRZ011'], 'Saturday: Low. Sunday: Low.'],
     ['sju-late', PUERTO_RICO, ['PRZ007'], 'Saturday: Low. Sunday: Low.'],
+    // A High in force when issued, over days that never say High.
+    [
+      'sju-evening-high', PUERTO_RICO, ['PRZ010'],
+      'Sunday: Moderate. Monday: Low.',
+      'HIGH RIP CURRENT RISK IN EFFECT UNTIL 6 PM AST THIS EVENING'
+    ],
+    [
+      'sju-morning-high', PUERTO_RICO, ['PRZ012'],
+      'Sunday: Moderate. Monday: Moderate.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH THIS AFTERNOON'
+    ],
+    [
+      'sgx-low', LOS_ANGELES, ['CAZ552'],
+      'Tuesday afternoon through Wednesday: Low. Thursday: Low.',
+      'LOW RIP CURRENT RISK'
+    ],
+    [
+      'sgx-low', LOS_ANGELES, ['CAZ043'],
+      'Tuesday afternoon through Wednesday: Low. Thursday: Moderate.',
+      'MODERATE RIP CURRENT RISK'
+    ],
     ['sju-late', PUERTO_RICO, ['PRZ003'], 'Saturday: Moderate. Sunday: Moderate.'],
-    ['sju-late', PUERTO_RICO, ['PRZ012'], 'Saturday: High. Sunday: High.'],
-    ['sju-late', PUERTO_RICO, ['PRZ013'], 'Saturday: High. Sunday: Moderate.'],
-    ['sju-late', PUERTO_RICO, ['VIZ001'], 'Saturday: High. Sunday: Moderate.'],
-    ['sju-late', PUERTO_RICO, ['VIZ002'], 'Saturday: High. Sunday: High.']
+    [
+      'sju-late', PUERTO_RICO, ['PRZ012'],
+      'Saturday: High. Sunday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH SUNDAY AFTERNOON'
+    ],
+    [
+      'sju-late', PUERTO_RICO, ['PRZ013'],
+      'Saturday: High. Sunday: Moderate.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH SATURDAY AFTERNOON'
+    ],
+    [
+      'sju-late', PUERTO_RICO, ['VIZ001'],
+      'Saturday: High. Sunday: Moderate.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH SATURDAY AFTERNOON'
+    ],
+    [
+      'sju-late', PUERTO_RICO, ['VIZ002'],
+      'Saturday: High. Sunday: High.',
+      'HIGH RIP CURRENT RISK IN EFFECT THROUGH SUNDAY AFTERNOON'
+    ]
   ];
 
-  it.each(rows)('%s (%s) %j', (name, timeZone, zones, expected) => {
-    for (const zone of zones) expect(words(fixture(name), zone, timeZone)).toBe(expected);
+  it.each(rows)('%s (%s) %j', (name, timeZone, zones, expected, headline) => {
+    for (const zone of zones) {
+      expect(words(fixture(name), zone, timeZone)).toBe(expected);
+      expect(headlineOf(fixture(name), zone, timeZone)).toBe(headline ?? null);
+    }
   });
 
   /** Puts a risk line under each Tuesday heading, to prove that only the word was missing. */
@@ -207,7 +418,12 @@ describe('surf zone forecast: the captured texts', () => {
     expect(words(mob, 'ALZ265', CHICAGO, '2026-12-21T23:59:00-06:00')).toBe('Monday: Low. Monday night: Low. Tuesday: High.');
     const after = selectRipCurrentRisk(mob, 'ALZ265', CHICAGO, Date.parse('2026-12-22T00:30:00-06:00'));
     expect(after?.days).toEqual([{ name: 'Tuesday', values: [{ level: 'High' }] }]);
-    expect(formatRipCurrentBlock(after!, 'MOB')).not.toMatch(/today|tonight|Monday/i);
+    // The headline is as published; the days below it are named.
+    const [headline, days] = formatRipCurrentBlock(after!, 'MOB').split('\n\n');
+    expect(headline).toBe(
+      '**NWS headline when issued:** HIGH RIP CURRENT RISK IN EFFECT FROM TUESDAY AFTERNOON THROUGH THURSDAY AFTERNOON'
+    );
+    expect(days).toBe('**Rip current risk (NWS Mobile, ALZ265):** Tuesday: High.');
   });
 
   it('keeps an afternoon range until its last date has ended', () => {
@@ -402,6 +618,108 @@ describe('surf zone forecast: values', () => {
   });
 });
 
+describe('surf zone forecast: the headline', () => {
+  const DAYS = `${MONDAY_LOW}\n${TUESDAY_HIGH}`;
+  const READ = 'Monday: Low. Tuesday: High.';
+  /** The headlines and the words with `lines` between the zone line and the days. */
+  function under(...lines: string[]): [string[], string] | null {
+    const source = product(`${lines.join('\n')}\n\n${DAYS}`);
+    const risk = selectRipCurrentRisk(source, 'FLZ173', NEW_YORK, Date.parse('2026-12-21T08:20:00Z'));
+    return risk && [risk.headlines, words(source, 'FLZ173', NEW_YORK)!];
+  }
+
+  it('keeps the slashes and the wrap of a text with two clocks', () => {
+    expect(headlineOf(fixture('tae-two-clocks'), 'FLZ114', NEW_YORK)).toBe(
+      'HIGH RIP CURRENT RISK IN EFFECT UNTIL 7 PM EST /6 PM CST/ THIS EVENING'
+    );
+  });
+
+  it.each<[string, string[], string]>([
+    ['one line', ['...HIGH RIP CURRENT RISK...'], 'HIGH RIP CURRENT RISK'],
+    ['the plural, in mixed case', ['...High risk of Rip Currents today...'], 'High risk of Rip Currents today'],
+    ['padding, a wrap and a fourth dot', ['...HIGH RIP \t', '  CURRENT  RISK.... '], 'HIGH RIP CURRENT RISK'],
+    ['four lines', ['...HIGH', 'RIP', 'CURRENT', 'RISK...'], 'HIGH RIP CURRENT RISK'],
+    ['every mark that is allowed', ["...RIP CURRENT: A/B, C.D; E'S & (F) 1-2..."], "RIP CURRENT: A/B, C.D; E'S & (F) 1-2"],
+    ['200 characters', [`...RIP CURRENT ${'A'.repeat(188)}...`], `RIP CURRENT ${'A'.repeat(188)}`]
+  ])('reads %s', (_case, lines, expected) => {
+    expect(under(...lines)).toEqual([[expected], READ]);
+  });
+
+  it('keeps no headline that does not name rip currents', () => {
+    expect(under('...HIGH SURF ADVISORY...', '...COASTAL FLOOD WATCH FROM 4 AM', 'TODAY...')).toEqual([[], READ]);
+    // Not even one that cannot be read.
+    expect(under('...HIGH SURF ADVISORY', '', `...${'A'.repeat(300)}...`, '...*SURF*...')).toEqual([[], READ]);
+    expect(under('...HIGH SURF ADVISORY...', '...HIGH RIP CURRENT RISK...', '...HEAVY RAIN...')).toEqual([
+      ['HIGH RIP CURRENT RISK'], READ
+    ]);
+  });
+
+  it('prints up to three, in order, and refuses four', () => {
+    const three = ['...HIGH RIP CURRENT RISK TODAY...', '...LOW RIP CURRENT RISK TUESDAY...', '...RIP CURRENTS...'];
+    expect(under(...three)?.[0]).toEqual(['HIGH RIP CURRENT RISK TODAY', 'LOW RIP CURRENT RISK TUESDAY', 'RIP CURRENTS']);
+    expect(headlineOf(product(`${three.join('\n')}\n\n${DAYS}`), 'FLZ173', NEW_YORK)).toBe(
+      'HIGH RIP CURRENT RISK TODAY ... LOW RIP CURRENT RISK TUESDAY ... RIP CURRENTS'
+    );
+    expect(under(...three, '...HIGH RIP CURRENT RISK...')).toBeNull();
+  });
+
+  it.each<[string, string[]]>([
+    ['no closing dots', ['...HIGH RIP CURRENT RISK']],
+    ['two closing dots', ['...HIGH RIP CURRENT RISK..']],
+    ['no closing dots before the next headline', ['...HIGH RIP CURRENT RISK', '...HIGH SURF ADVISORY...']],
+    ['a blank line in it', ['...HIGH RIP CURRENT', '', 'RISK...']],
+    ['five lines', ['...HIGH', 'RIP', 'CURRENT', 'RISK', 'TODAY...']],
+    ['201 characters', [`...RIP CURRENT ${'A'.repeat(189)}...`]],
+    ['a mark', ['...HIGH *RIP CURRENT* RISK...']],
+    ['a backtick', ['...HIGH RIP CURRENT RISK `x`...']],
+    ['a link', ['...HIGH RIP CURRENT RISK [x](y)...']],
+    ['a tag', ['...HIGH RIP CURRENT RISK <b>...']],
+    ['a direction mark', ['...HIGH RIP CURRENT RISK\u202E NOW...']],
+    ['a no-break space in the words', ['...HIGH RIP\u00A0CURRENT RISK...']],
+    ['the words with no dots', ['HIGH RIP CURRENT RISK']],
+    ['the words over two lines with no dots', ['There is a high risk of rip', 'currents today.']],
+    ['the words beside a good headline', ['...HIGH RIP CURRENT RISK...', 'Rip currents are likely.']],
+    ['an indented headline', [' ...HIGH RIP CURRENT RISK...']],
+    ['two opening dots', ['..HIGH RIP CURRENT RISK...']],
+    ['two opening dots and two wraps', ['..HIGH', 'RISK OF RIP', 'CURRENTS TODAY...']],
+    ['one opening dot', ['.HIGH RIP CURRENT RISK...']],
+    ['one opening dot and a wrap', ['.HIGH RISK OF RIP', 'CURRENTS TODAY...']],
+    ['a risk line above the days', ['TODAY...', 'Rip Current Risk*....High.']]
+  ])('refuses the segment for %s', (_case, lines) => {
+    expect(under(...lines)).toBeNull();
+    // The control: the same lines without the words change nothing.
+    expect(under(...lines.map((line) => line.replace(/rip/gi, 'BIG')))).toEqual([[], READ]);
+  });
+
+  it('refuses the segment for a rip current headline among the days', () => {
+    const among = (...lines: string[]) => read(`${MONDAY_LOW}\n${lines.join('\n')}\n\n${TUESDAY_HIGH}`);
+    expect(among('...HIGH RIP CURRENT RISK...')).toBeNull();
+    expect(among('...HIGH RISK OF RIP', 'CURRENTS TODAY...')).toBeNull();
+    expect(among('...HIGH RIP CURRENT RISK')).toBeNull();
+    expect(among('.HIGH RIP CURRENT RISK...')).toBeNull();
+    expect(among('...HIGH SURF ADVISORY...')).toBe(READ);
+    // The prose of a later day is not a headline.
+    expect(among('.WEDNESDAY...High rip current risk*. Sunny.')).toBe(READ);
+    // Under a heading that is skipped, too.
+    expect(read(`.EXTENDED...\n...HIGH RIP CURRENT RISK...\n\n${DAYS}`)).toBeNull();
+    expect(read(`.EXTENDED...\n...HIGH SURF ADVISORY...\n\n${DAYS}`)).toBe(READ);
+  });
+
+  it('prints nothing for a headline with no readable day', () => {
+    const headline = '...HIGH RIP CURRENT RISK...\n\n';
+    expect(read(`${headline}.TODAY...\nSurf Height....1 foot.\n`)).toBeNull();
+    expect(read(headline)).toBeNull();
+    expect(read(`${headline}${MONDAY_LOW}`)).toBe('Monday: Low.');
+  });
+
+  it('does not read a headline of another zone, or one below &&', () => {
+    const source = product(`...HIGH RIP CURRENT RISK...\n\n${DAYS}`, 'FLZ172-212200-');
+    source.productText += segment(`${DAYS}\n&&\n\n...HIGH RIP CURRENT RISK...\n`);
+    expect(headlineOf(source, 'FLZ172', NEW_YORK)).toBe('HIGH RIP CURRENT RISK');
+    expect(headlineOf(source, 'FLZ173', NEW_YORK)).toBeNull();
+  });
+});
+
 describe('surf zone forecast: refusals', () => {
   const body = MONDAY_LOW + TUESDAY_HIGH;
   const both = 'Monday: Low. Tuesday: High.';
@@ -589,12 +907,38 @@ describe('surf zone forecast: the block', () => {
     return formatRipCurrentBlock(risk!, office);
   }
 
+  const HEADLINE_CAVEAT =
+    'for beaches of the zone, not for one beach. Words such as today or this evening in the headline count from that time. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. Check the flags and ask the lifeguards. For statements in force use get_alerts.*';
   const CAVEAT =
     'for beaches of the zone, not for one beach. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. Check the flags and ask the lifeguards. For statements in force use get_alerts.*';
 
   it('Miami, whole', () => {
     expect(block('mfl', 'FLZ173', NEW_YORK, 'MFL')).toBe(
-      '**Rip current risk (NWS Miami, FLZ173):** Monday: High. Tuesday: High.\n\n' +
+      '**NWS headline when issued:** HIGH RIP CURRENT RISK IN EFFECT FROM THIS EVENING THROUGH WEDNESDAY EVENING\n\n' +
+        '**Rip current risk (NWS Miami, FLZ173):** Monday: High. Tuesday: High.\n\n' +
+        `*Issued ${stamp('2026-12-21T08:11:00Z', NEW_YORK)} ${HEADLINE_CAVEAT}`
+    );
+  });
+
+  it('San Juan with a High in force until the evening, whole', () => {
+    expect(block('sju-evening-high', 'PRZ010', PUERTO_RICO, 'SJU')).toBe(
+      '**NWS headline when issued:** HIGH RIP CURRENT RISK IN EFFECT UNTIL 6 PM AST THIS EVENING\n\n' +
+        '**Rip current risk (NWS San Juan, PRZ010):** Sunday: Moderate. Monday: Low.\n\n' +
+        `*Issued ${stamp('2026-12-19T19:38:00Z', PUERTO_RICO)} ${HEADLINE_CAVEAT}`
+    );
+  });
+
+  it('San Juan with a High in force through the afternoon, whole', () => {
+    expect(block('sju-morning-high', 'PRZ012', PUERTO_RICO, 'SJU')).toBe(
+      '**NWS headline when issued:** HIGH RIP CURRENT RISK IN EFFECT THROUGH THIS AFTERNOON\n\n' +
+        '**Rip current risk (NWS San Juan, PRZ012):** Sunday: Moderate. Monday: Moderate.\n\n' +
+        `*Issued ${stamp('2026-12-20T08:05:00Z', PUERTO_RICO)} ${HEADLINE_CAVEAT}`
+    );
+  });
+
+  it('a text with no rip current headline, whole', () => {
+    expect(block('mfl', 'FLZ069', NEW_YORK, 'MFL')).toBe(
+      '**Rip current risk (NWS Miami, FLZ069):** Monday: Low. Tuesday: Low.\n\n' +
         `*Issued ${stamp('2026-12-21T08:11:00Z', NEW_YORK)} ${CAVEAT}`
     );
   });
@@ -690,6 +1034,9 @@ describe('the constants', () => {
     expect(surf.RIP_CURRENT_MAX_PLACES).toBe(8);
     expect(surf.RIP_CURRENT_MAX_PLACE_LENGTH).toBe(40);
     expect(surf.RIP_CURRENT_MAX_OFFICE_LENGTH).toBe(40);
+    expect(surf.RIP_CURRENT_MAX_HEADLINE_LENGTH).toBe(200);
+    expect(surf.RIP_CURRENT_MAX_HEADLINE_LINES).toBe(4);
+    expect(surf.RIP_CURRENT_MAX_HEADLINES).toBe(3);
     expect(surf.RIP_CURRENT_SECTION_WAIT_MS).toBe(6000);
   });
 });

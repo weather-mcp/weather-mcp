@@ -2,10 +2,10 @@
  * The daily rip current risk in an NWS surf zone forecast (product `SRF`): pure, zero-I/O middle layer.
  *
  * Three-layer split: `NOAAService` fetches the text of one forecast office, this module reads the risk
- * word of one public zone from it against a clock it is handed and renders the block, and the handler
- * decides when the section runs. This module owns the constants below. It makes no network call and
- * knows no country: routing belongs to the section (G53). One log line exists, for a text over the size
- * limit.
+ * words and the rip current headline of one public zone from it against a clock it is handed and
+ * renders the block, and the handler decides when the section runs. This module owns the constants
+ * below. It makes no network call and knows no country: routing belongs to the section (G53). One log
+ * line exists, for a text over the size limit.
  *
  * Posture (G4, G8, G87, G162, G203, G232, G233, G262, G272, G295):
  * - This is beach-safety text, so anything that is not read with certainty is refused, and nothing is
@@ -17,6 +17,10 @@
  * - Day names are absolute, counted from the issue date in the point's zone, never from the UTC date
  *   and never from the clock at read time. A block whose last date has ended is not kept.
  * - Any heading ends the block before it, known or not, so a word cannot reach the wrong day.
+ * - The NWS's own rip current headline is printed word for word above the days: it can say High where
+ *   the day words do not. It is not interpreted, ranked or compared with them. One that cannot be read
+ *   cleanly, or rip current words where no headline or day word is due, drops the **segment**, because
+ *   the days alone could understate the risk. A headline with no readable day prints nothing.
  * - Every unusable value is decided here, before the render, so "is there anything to show" and the
  *   render read the same days.
  * - The caveat is part of the one formatter: no risk word can be printed without it.
@@ -52,6 +56,12 @@ export const RIP_CURRENT_MAX_PLACES = 8;
 export const RIP_CURRENT_MAX_PLACE_LENGTH = 40;
 /** Longest office name printed; a longer one gives way to the office code. */
 export const RIP_CURRENT_MAX_OFFICE_LENGTH = 40;
+/** Longest rip current headline, joined, in characters (98 is the most seen). */
+export const RIP_CURRENT_MAX_HEADLINE_LENGTH = 200;
+/** Most physical lines of one headline (two is the most seen). */
+export const RIP_CURRENT_MAX_HEADLINE_LINES = 4;
+/** Most rip current headlines in one segment (one is the most seen). */
+export const RIP_CURRENT_MAX_HEADLINES = 3;
 /** The one wait for the whole section, in milliseconds. */
 export const RIP_CURRENT_SECTION_WAIT_MS = 6_000;
 
@@ -89,6 +99,15 @@ const PLACE_LINE = /^[ \t]+([^ \t].*?)\.{3,}([^.].*)$/;
 const VALUE = /^(Low|Moderate|High)(?: \*)?\.?$/;
 const PLACE_NAME = /^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 /.'&-]*$/;
 
+const HEADLINE_DOTS = '...';
+/**
+ * A day heading, known or not, with its own words. Two dots open none here: that may be a headline
+ * that lost one.
+ */
+const HEADING_START = /^[ \t]*\.([^.].*?)(?:\.{3}|$)/;
+const RIP_CURRENT = /rip current/i;
+const HEADLINE_TEXT = /^[A-Za-z0-9 /.,:;'&()-]+$/;
+
 const OFFICE_LINE = /^National Weather Service (.+)$/;
 const OFFICE_NAME = /^[A-Za-z][A-Za-z /.'-]*$/;
 
@@ -120,6 +139,8 @@ export interface RipCurrentRisk {
   issuedAt: string;
   /** The IANA zone the days were counted in; the issue time is printed in it too. */
   timeZone: string;
+  /** The NWS's rip current headlines, word for word, in the text's order. Usually one or none. */
+  headlines: string[];
   days: RipCurrentDay[];
 }
 
@@ -223,6 +244,74 @@ function listsZone(tokens: readonly string[], zone: string): boolean | undefined
     if (prefix === wantedPrefix && wanted >= from && wanted <= to) found = true;
   }
   return found;
+}
+
+// ---------------------------------------------------------------------------
+// Headlines
+// ---------------------------------------------------------------------------
+
+/** Whether the text speaks of rip currents, whatever white space stands between the two words. */
+function namesRipCurrent(text: string): boolean {
+  return RIP_CURRENT.test(text.replace(/\s+/g, ' '));
+}
+
+interface Headline {
+  text: string;
+  closed: boolean;
+  /** Physical lines it stands on. */
+  lineCount: number;
+}
+
+/**
+ * The headline that opens at `start`, joined with one space. It runs to the line that ends with three
+ * dots. A blank line, a day heading or the next headline before that leaves it open.
+ */
+function readHeadline(lines: readonly string[], start: number): Headline {
+  const parts: string[] = [];
+  let closed = false;
+  for (let i = start; i < lines.length && !closed; i++) {
+    const line = lines[i].trim();
+    if (i > start && (line === '' || line.startsWith(HEADLINE_DOTS) || HEADING_START.test(line))) break;
+    const part = i === start ? line.replace(/^\.+/, '') : line;
+    closed = part.endsWith(HEADLINE_DOTS);
+    let end = part.length;
+    while (closed && part[end - 1] === '.') end--;
+    parts.push(part.slice(0, end).trim());
+  }
+  return { text: parts.join(' ').replace(/ {2,}/g, ' '), closed, lineCount: parts.length };
+}
+
+/**
+ * The rip current headlines between the zone line and the first day heading, or `null` when the segment
+ * is refused: one of them is open, over a limit or holds an unexpected character, or the words stand
+ * elsewhere above the days, or in a headline among the days.
+ */
+function readHeadlines(body: readonly string[]): string[] | null {
+  const headlines: string[] = [];
+  const others: string[] = [];
+  let inDays = false;
+  for (let i = 0; i < body.length; ) {
+    if (!body[i].startsWith(HEADLINE_DOTS)) {
+      // The next line is there for a heading whose own dots stand on it.
+      const heading = HEADING_START.exec(`${body[i]} ${body[i + 1] ?? ''}`)?.[1];
+      if (heading !== undefined) {
+        // A headline that lost two of its dots is not a day.
+        if (namesRipCurrent(heading)) return null;
+        inDays = true;
+      }
+      if (!inDays) others.push(body[i]);
+      i++;
+      continue;
+    }
+    const { text, closed, lineCount } = readHeadline(body, i);
+    i += lineCount;
+    if (!namesRipCurrent(text)) continue;
+    if (inDays || !closed || lineCount > RIP_CURRENT_MAX_HEADLINE_LINES) return null;
+    if (text.length > RIP_CURRENT_MAX_HEADLINE_LENGTH || !HEADLINE_TEXT.test(text)) return null;
+    headlines.push(text);
+  }
+  if (headlines.length > RIP_CURRENT_MAX_HEADLINES || namesRipCurrent(others.join(' '))) return null;
+  return headlines;
 }
 
 // ---------------------------------------------------------------------------
@@ -430,19 +519,25 @@ export function selectRipCurrentRisk(
   // The zone in two live segments: which one is meant is not known.
   if (bodies.length !== 1) return null;
 
+  const headlines = readHeadlines(bodies[0]);
+  if (headlines === null) return null;
+
   const issued = DateTime.fromMillis(issuedMs, { zone: timeZone });
   const today = dayNumber(DateTime.fromMillis(nowMs, { zone: timeZone }));
   const days = readDays(bodies[0], issued, today);
   if (days.length === 0) return null;
-  return { zone, officeName: readOfficeName(lines), issuedAt: issuanceTime, timeZone, days };
+  return { zone, officeName: readOfficeName(lines), issuedAt: issuanceTime, timeZone, headlines, days };
 }
 
 // ---------------------------------------------------------------------------
 // Block copy
 // ---------------------------------------------------------------------------
 
+const SCOPE = 'for beaches of the zone, not for one beach.';
+/** A headline can be read hours after its issue, and it is printed as published. */
+const HEADLINE_CLOCK = 'Words such as today or this evening in the headline count from that time.';
 const CAVEAT =
-  'for beaches of the zone, not for one beach. Low does not mean safe: rip currents can still occur, ' +
+  'Low does not mean safe: rip currents can still occur, ' +
   'above all near jetties, piers and reefs. Check the flags and ask the lifeguards. ' +
   'For statements in force use get_alerts.';
 
@@ -452,8 +547,9 @@ function issuedText(risk: RipCurrentRisk): string {
 }
 
 /**
- * The block, with no blank line at either end: the words, then the issue time and the caveat as a
- * paragraph of their own (G233). `officeCode` stands in for an office name that cannot be printed.
+ * The block, with no blank line at either end: the headline if there is one, the words, then the issue
+ * time and the caveat, each a paragraph of its own (G233). `officeCode` stands in for an office name
+ * that cannot be printed.
  */
 export function formatRipCurrentBlock(risk: RipCurrentRisk, officeCode: string): string {
   const office = risk.officeName ?? (OFFICE_CODE.test(officeCode) ? officeCode : null);
@@ -462,8 +558,11 @@ export function formatRipCurrentBlock(risk: RipCurrentRisk, officeCode: string):
     const words = values.map(({ place, level }) => (place === undefined ? level : `${place} ${level}`));
     return `${name}: ${words.join(', ')}.`;
   });
+  const hasHeadline = risk.headlines.length > 0;
+  // Several are separated as in the text itself.
+  const headline = hasHeadline ? `**NWS headline when issued:** ${risk.headlines.join(' ... ')}\n\n` : '';
   return (
-    `**Rip current risk (${source}, ${risk.zone}):** ${days.join(' ')}\n\n` +
-    `*Issued ${issuedText(risk)} ${CAVEAT}*`
+    `${headline}**Rip current risk (${source}, ${risk.zone}):** ${days.join(' ')}\n\n` +
+    `*Issued ${issuedText(risk)} ${SCOPE} ${hasHeadline ? `${HEADLINE_CLOCK} ` : ''}${CAVEAT}*`
   );
 }
