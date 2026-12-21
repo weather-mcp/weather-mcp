@@ -239,7 +239,7 @@ function formatNOAAMarineConditions(
   output += `**Region:** ${region}\n`;
   output += `**Last Updated:** ${formatInTimezone(data.timestamp, timezone)}\n\n`;
 
-  // Above the sea state on purpose: its line speaks of boats and can read as "good" on a High day.
+  // Above the sea state on purpose: that block judges the waves alone, and small waves can stand on a High day.
   output += ripCurrentBlock === '' ? '' : `${ripCurrentBlock}\n\n`;
 
   // The shared sea-state block, identical to the Open-Meteo path's. Gridpoint data carries no

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.96.1] - 2026-12-21
+
+On a calm day the marine answer could say `Ideal for all water activities` while the same answer warned of a high risk of rip currents. That line was chosen from the wave height and nothing else. It now describes the waves and says what it leaves out.
+
+### Changed
+
+- **The marine `Safety:` line now says that it is about waves only.** `get_marine_conditions` chose this line from the wave height alone, but on a calm day it said `Ideal for all water activities` or `Good conditions for most activities`. That could stand in the same answer as a High rip current risk, a strong wind or a storm. For low waves the line now only describes them, for example `Small waves`, and on every report with a wave height it ends with `Judged on wave height only, not on wind, currents, rip currents or storms.` In the list of colours at the end of the report, the green row now reads `Small waves for most vessels` instead of `Safe for most vessels`. The wave heights at which the wording and the colours change are the same as before, and so are the warnings for rough seas.
+
 ## [1.96.0] - 2026-12-21
 
 Small waves can hide a dangerous beach. Until now the marine answer judged only the height of the waves, so it could call conditions good on a day when the National Weather Service gave a high risk of rip currents. The Weather Service's own word for each day, and its headline, now stand at the top of the answer where it publishes them.
@@ -4571,7 +4579,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.1...HEAD
+[1.96.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.0...v1.96.1
 [1.96.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.95.0...v1.96.0
 [1.95.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.94.0...v1.95.0
 [1.94.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.93.0...v1.94.0

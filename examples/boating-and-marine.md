@@ -52,7 +52,7 @@ get_marine_conditions({
 ## 🟢 Current Conditions: Slight
 
 **Sea state:** Slight. Conditions dominated by swell from distant systems.
-**Safety:** Good conditions for most activities
+**Safety:** Small waves. Judged on wave height only, not on wind, currents, rip currents or storms.
 
 ## 🌊 Wave Conditions
 
@@ -130,7 +130,7 @@ get_marine_conditions({
 **Swell:** Long-period waves from distant weather systems (longer period)
 **Wave Period:** Time between successive wave crests (longer = more powerful)
 
-🟢 **Calm / Smooth (wavelets) / Slight** (0–1.25 m): Safe for most vessels
+🟢 **Calm / Smooth (wavelets) / Slight** (0–1.25 m): Small waves for most vessels
 🟡 **Moderate** (1.25–2.5 m): Challenging for small craft
 🟠 **Rough** (2.5–4 m): Hazardous for small vessels
 🔴 **Very rough / High** (4–9 m): Dangerous for most vessels
@@ -239,7 +239,7 @@ No lightning strikes detected in the search area during the time window.
 
 ---
 
-**Features shown:** `get_marine_conditions` with `forecast_days` (waves, swell, period, the wave height range for each 6 hours, currents, safety assessment, a measured reading from the nearest Australian wave buoy, modelled tide windows and sea surface temperature) · `get_lightning_activity` real-time strike detection with `radius`/`timeWindow` and a 4-level safety assessment · metric units for an Australian location.
+**Features shown:** `get_marine_conditions` with `forecast_days` (waves, swell, period, the wave height range for each 6 hours, currents, a safety line judged on wave height only, a measured reading from the nearest Australian wave buoy, modelled tide windows and sea surface temperature) · `get_lightning_activity` real-time strike detection with `radius`/`timeWindow` and a 4-level safety assessment · metric units for an Australian location.
 
 <!-- capture-stamp -->
 *Captured 2026-12-21 — raw output is live data and will differ when regenerated (`npm run examples`).*
