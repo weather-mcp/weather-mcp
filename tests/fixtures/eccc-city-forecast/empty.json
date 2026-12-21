@@ -1,0 +1,33 @@
+{
+ "type": "FeatureCollection",
+ "features": [],
+ "numberMatched": 0,
+ "numberReturned": 0,
+ "links": [
+  {
+   "type": "application/geo+json",
+   "rel": "self",
+   "title": "This document as GeoJSON",
+   "href": "https://api.weather.gc.ca/collections/citypageweather-realtime/items?f=json&bbox=-105.2,57.9,-104.8,58.1&limit=20"
+  },
+  {
+   "rel": "alternate",
+   "type": "application/ld+json",
+   "title": "This document as RDF (JSON-LD)",
+   "href": "https://api.weather.gc.ca/collections/citypageweather-realtime/items?f=jsonld&bbox=-105.2,57.9,-104.8,58.1&limit=20"
+  },
+  {
+   "type": "text/html",
+   "rel": "alternate",
+   "title": "This document as HTML",
+   "href": "https://api.weather.gc.ca/collections/citypageweather-realtime/items?f=html&bbox=-105.2,57.9,-104.8,58.1&limit=20"
+  },
+  {
+   "type": "application/json",
+   "title": "City Page Weather [experimental]",
+   "rel": "collection",
+   "href": "https://api.weather.gc.ca/collections/citypageweather-realtime"
+  }
+ ],
+ "timeStamp": "2026-12-21T16:01:01.186314Z"
+}
