@@ -400,6 +400,16 @@ describe('buildCityForecastSection: the wait follows the clock, not the timer (G
     expect(infoSpy.mock.calls).toEqual([[`${SECTION_WARN}: wait expired`, { service: 'EcccCityForecast' }]]);
   });
 
+  it('a failure that lands past the limit writes the info line alone', async () => {
+    const service = fakeService(async () => {
+      clock += 6_000;
+      throw new Error('late');
+    });
+    expect(await build(service, lookupOf(async () => 'ca'), OTTAWA)).toBe('');
+    expect(infoSpy.mock.calls).toEqual([[`${SECTION_WARN}: wait expired`, { service: 'EcccCityForecast' }]]);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   it('5,999 ms is still in time', async () => {
     const lookup = lookupOf(async () => {
       clock += 5_999;

@@ -83,7 +83,7 @@ function ottawaBody(edit?: (feature: Feature) => void): Body {
   const body = load('ottawa');
   const feature = body.features[2];
   edit?.(feature);
-  return { ...body, features: [feature], numberMatched: 1 };
+  return { ...body, features: [feature], numberMatched: 1, numberReturned: 1 };
 }
 
 function ottawaPlace(): CityForecastPlace {
@@ -395,7 +395,7 @@ describe('refusals', () => {
     });
     const tooMany = { ...good(), features: Array.from({ length: 21 }, () => trap), numberMatched: 21 };
     expect(() => parseCityForecasts(tooMany)).toThrow(CITY_FORECAST_UNUSABLE_MESSAGE);
-    const full = { ...good(), features: Array.from({ length: 20 }, () => feature), numberMatched: 20 };
+    const full = { ...good(), features: Array.from({ length: 20 }, (_, i) => ({ ...feature, id: `place-${i}` })), numberMatched: 20 };
     expect(parseCityForecasts(full)).toHaveLength(20);
   });
 
@@ -412,6 +412,22 @@ describe('refusals', () => {
 
   it('accepts a numberMatched below the rows', () => {
     expect(parseCityForecasts({ ...good(), numberMatched: 2 })).toHaveLength(3);
+  });
+
+  it('refuses a page with fewer places than its own numberReturned, and ignores a count that is no signal', () => {
+    const cut = { ...good(), features: good().features.slice(0, 2), numberMatched: 2, numberReturned: 3 };
+    expect(() => parseCityForecasts(cut)).toThrow(CITY_FORECAST_UNUSABLE_MESSAGE);
+    for (const numberReturned of [undefined, '9', 9.5, 2]) {
+      expect(parseCityForecasts({ ...good(), numberReturned })).toHaveLength(3);
+    }
+  });
+
+  it('refuses a page that repeats a place where another should be, and does not compare a feature with no id', () => {
+    const [first, second] = good().features;
+    const repeated = { ...good(), features: [first, second, second] };
+    expect(() => parseCityForecasts(repeated)).toThrow(CITY_FORECAST_UNUSABLE_MESSAGE);
+    const noIds = good().features.map((feature) => ({ ...feature, id: undefined }));
+    expect(parseCityForecasts({ ...good(), features: noIds })).toHaveLength(3);
   });
 
   it('refuses a next link on a full page and on an empty one', () => {

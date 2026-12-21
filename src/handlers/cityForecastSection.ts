@@ -70,7 +70,8 @@ function waitIsOver(state: WaitState): boolean {
 }
 
 function warnOmitted(state: WaitState, error: unknown): void {
-  if (state.expired) return;
+  // The clock too: a failure can land past the limit before the timer can fire (G293).
+  if (waitIsOver(state)) return;
   const described = describeErrorForLogging(error);
   logger.warn('Canadian city forecast section omitted', {
     service: 'EcccCityForecast',

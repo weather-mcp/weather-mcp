@@ -102,6 +102,16 @@ describe('EcccCityForecastService', () => {
     expect(config.timeout).toBe(Math.min(CacheConfig.apiTimeoutMs, 5000));
   });
 
+  it('does not cache a page that repeats a place: the next call asks again and gets the healthy one', async () => {
+    const healthy = OTTAWA as { features: unknown[] };
+    const damaged = { ...healthy, features: [healthy.features[0], healthy.features[1], healthy.features[1]] };
+    mockGet.mockImplementationOnce(() => ok(damaged)).mockImplementationOnce(() => ok(healthy));
+    const service = new EcccCityForecastService();
+    await expect(service.getForecastsNear(45.4215, -75.6972)).rejects.toThrow(CITY_FORECAST_UNUSABLE_MESSAGE);
+    expect((await service.getForecastsNear(45.4215, -75.6972)).map((place) => place.name)).toContain('Ottawa');
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
   describe('request', () => {
     it('sends the documented URL and exactly f, bbox and limit (positive control)', async () => {
       mockGet.mockImplementation(() => ok(OTTAWA));
