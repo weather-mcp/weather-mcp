@@ -407,6 +407,29 @@ describe('buildRipCurrentBlock: the wait', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('an oversize text that arrives late is not parsed: one info line, no warning', async () => {
+    const oversize = { id: 'x', ...fixture('mfl'), productText: 'a'.repeat(262_145) };
+    // The control: in time, it is parsed and warned of.
+    vi.useFakeTimers({ now: MFL_NOW });
+    const inTime = fake(async () => ({ properties: miamiProperties() }), async () => oversize);
+    expect(await build(inTime, MIAMI, 'us')).toBe('');
+    expect(warnSpy.mock.calls.map((call) => call[0])).toEqual(['Surf zone forecast text exceeds the size limit']);
+    expect(sectionInfos()).toHaveLength(0);
+    warnSpy.mockClear();
+
+    const answer = parked<unknown>();
+    const late = fake(async () => ({ properties: miamiProperties() }), () => answer.promise);
+    const pending = build(late, MIAMI, 'us');
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await pending).toBe('');
+    expect(late.getLatestTextProduct).toHaveBeenCalledTimes(1);
+    answer.resolve(oversize);
+    await vi.advanceTimersByTimeAsync(0);
+    await realHop();
+    expect(sectionInfos()).toHaveLength(1);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   it('the timer is ref\'d (G114) and its callback is bound to the scheduling context (G201)', async () => {
     vi.useFakeTimers({ now: MFL_NOW });
     const timers: { hasRef: () => boolean }[] = [];

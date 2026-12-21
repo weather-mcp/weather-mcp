@@ -104,7 +104,8 @@ async function ripCurrentWork(
 
   // 3. The newest surf zone forecast of the office.
   const product = await source.getLatestTextProduct('SRF', office);
-  if (product === NWS_PRODUCT_NOT_PUBLISHED) return '';
+  // A late text is not parsed, so it logs nothing either.
+  if (waitIsOver(state) || product === NWS_PRODUCT_NOT_PUBLISHED) return '';
 
   // 4. The clock as it is now, after the answer, in a zone Luxon knows.
   const pointZone = properties.timeZone;

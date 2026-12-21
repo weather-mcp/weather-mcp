@@ -16,7 +16,9 @@
  *   below repeats the words `Rip Current Risk`. A piece with no closing `$$` is a cut text.
  * - Day names are absolute, counted from the issue date in the point's zone, never from the UTC date
  *   and never from the clock at read time. A block whose last date has ended is not kept.
- * - Any heading ends the block before it, known or not, so a word cannot reach the wrong day.
+ * - Any heading ends the block before it, known or not, and the risk line is the first line of its day,
+ *   so a word cannot reach the wrong day over a damaged heading. Below the words only a known field may
+ *   follow, so a place that lost its indentation cannot be left out unseen.
  * - The NWS's own rip current headline is printed word for word above the days: it can say High where
  *   the day words do not. It is not interpreted, ranked or compared with them. One that cannot be read
  *   cleanly, or rip current words where no headline or day word is due, drops the **segment**, because
@@ -92,12 +94,22 @@ const HEADING = /^\.([A-Z][A-Z ]*)\.{3,}$/;
  * heading, or a heading that lost its first dot. Three dots open a headline, which ends nothing.
  */
 const BLOCK_END = /^(?:[ \t]*\.{1,2}[^.]|[A-Z][A-Z ]*\.{3,}[ \t]*$)/;
-/** Any line that speaks of the risk, readable or not. Two in one block, or an unreadable one, drop the day. */
-const RISK_LINE_START = /^[ \t]*rip current risk/i;
+/**
+ * Any line that speaks of the risk, readable or not, matched on its letters alone. Two in one block, or
+ * an unreadable one, drop the day.
+ */
+const RISK_LETTERS = /^ripcurrents?(?:risk|$)/;
 const RISK_LINE = /^Rip Current Risk\*?\.{3,}([^.].*)?$/;
 const PLACE_LINE = /^[ \t]+([^ \t].*?)\.{3,}([^.].*)$/;
 const VALUE = /^(Low|Moderate|High)(?: \*)?\.?$/;
 const PLACE_NAME = /^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 /.'&-]*$/;
+
+/** The fields that may stand below the risk words, as the offices name them. */
+const NEXT_FIELD = new RegExp(
+  '^(?:Surf Height|Surf Temperature|Swell/Period|Offshore Swell|Offshore Waves|Water Temperature|' +
+    'High Temperature|Low Temperature|Max Heat Index|UV Index|Thunderstorm Potential|Waterspout Risk|' +
+    'Weather|Winds?|Tides|Astronomical Tides|Sunrise|Sunset|Remarks)\\*{0,2}(?:\\.{3}|$)'
+);
 
 const HEADLINE_DOTS = '...';
 /**
@@ -105,7 +117,7 @@ const HEADLINE_DOTS = '...';
  * that lost one.
  */
 const HEADING_START = /^[ \t]*\.([^.].*?)(?:\.{3}|$)/;
-const RIP_CURRENT = /rip current/i;
+const RIP_CURRENT = /\brip currents?\b/i;
 const HEADLINE_TEXT = /^[A-Za-z0-9 /.,:;'&()-]+$/;
 
 const OFFICE_LINE = /^National Weather Service (.+)$/;
@@ -250,9 +262,17 @@ function listsZone(tokens: readonly string[], zone: string): boolean | undefined
 // Headlines
 // ---------------------------------------------------------------------------
 
-/** Whether the text speaks of rip currents, whatever white space stands between the two words. */
+/** The letters of the text alone, in lower case: what stands between or inside its words is not seen. */
+function lettersOf(text: string): string {
+  return text.replace(/[^A-Za-z]+/g, '').toLowerCase();
+}
+
+/**
+ * Whether the text may speak of rip currents. Wider than what is printed (`RIP_CURRENT`): the word
+ * "rip" alone counts, because the rest of a damaged headline may be lost.
+ */
 function namesRipCurrent(text: string): boolean {
-  return RIP_CURRENT.test(text.replace(/\s+/g, ' '));
+  return /\brip\b/i.test(text) || lettersOf(text).includes('ripcurrent');
 }
 
 interface Headline {
@@ -284,7 +304,7 @@ function readHeadline(lines: readonly string[], start: number): Headline {
 /**
  * The rip current headlines between the zone line and the first day heading, or `null` when the segment
  * is refused: one of them is open, over a limit or holds an unexpected character, or the words stand
- * elsewhere above the days, or in a headline among the days.
+ * elsewhere above the days, over the pieces of a broken headline, or in a headline among the days.
  */
 function readHeadlines(body: readonly string[]): string[] | null {
   const headlines: string[] = [];
@@ -293,10 +313,11 @@ function readHeadlines(body: readonly string[]): string[] | null {
   for (let i = 0; i < body.length; ) {
     if (!body[i].startsWith(HEADLINE_DOTS)) {
       // The next line is there for a heading whose own dots stand on it.
-      const heading = HEADING_START.exec(`${body[i]} ${body[i + 1] ?? ''}`)?.[1];
+      const joined = body[i].trim() === '' ? '' : `${body[i]} ${body[i + 1] ?? ''}`;
+      const heading = HEADING_START.exec(joined)?.[1];
       if (heading !== undefined) {
-        // A headline that lost two of its dots is not a day.
-        if (namesRipCurrent(heading)) return null;
+        // A headline that lost two of its dots is not a day. One that does not close may wrap further.
+        if (namesRipCurrent(heading) || !joined.includes(HEADLINE_DOTS)) return null;
         inDays = true;
       }
       if (!inDays) others.push(body[i]);
@@ -305,9 +326,13 @@ function readHeadlines(body: readonly string[]): string[] | null {
     }
     const { text, closed, lineCount } = readHeadline(body, i);
     i += lineCount;
-    if (!namesRipCurrent(text)) continue;
+    if (!namesRipCurrent(text)) {
+      others.push(text);
+      continue;
+    }
     if (inDays || !closed || lineCount > RIP_CURRENT_MAX_HEADLINE_LINES) return null;
-    if (text.length > RIP_CURRENT_MAX_HEADLINE_LENGTH || !HEADLINE_TEXT.test(text)) return null;
+    if (text.length > RIP_CURRENT_MAX_HEADLINE_LENGTH) return null;
+    if (!HEADLINE_TEXT.test(text) || !RIP_CURRENT.test(text)) return null;
     headlines.push(text);
   }
   if (headlines.length > RIP_CURRENT_MAX_HEADLINES || namesRipCurrent(others.join(' '))) return null;
@@ -358,23 +383,27 @@ function isIndented(line: string): boolean {
   return /^[ \t]+[^ \t]/.test(line);
 }
 
-/** Whether more of the value may follow from `index` on: the next line with text is an indented one. */
-function valueContinues(lines: readonly string[], index: number): boolean {
+/** Whether the value ends before `index`: the next line with text, if there is one, is a known field. */
+function valueEnds(lines: readonly string[], index: number): boolean {
   const next = lines.slice(index).find((line) => line.trim() !== '');
-  return next !== undefined && isIndented(next);
+  return next === undefined || NEXT_FIELD.test(next.trimEnd());
 }
 
-/** The words of one day block, or `null` when it has no risk line or one that is not read with certainty. */
+function speaksOfRisk(line: string): boolean {
+  return RISK_LETTERS.test(lettersOf(line));
+}
+
+/** The words of one day block, or `null` when it does not open with one risk line, read with certainty. */
 function readDayValues(lines: readonly string[]): RipCurrentValue[] | null {
-  const at = lines.findIndex((line) => RISK_LINE_START.test(line));
-  if (at === -1 || lines.slice(at + 1).some((line) => RISK_LINE_START.test(line))) return null;
+  const at = lines.findIndex((line) => line.trim() !== '');
+  if (at === -1 || lines.slice(at + 1).some(speaksOfRisk)) return null;
   const line = matchable(lines[at]);
   const match = line === undefined ? null : RISK_LINE.exec(line);
   if (!match) return null;
 
   if (match[1] !== undefined) {
     const level = readLevel(match[1]);
-    return level === undefined || valueContinues(lines, at + 1) ? null : [{ level }];
+    return level === undefined || !valueEnds(lines, at + 1) ? null : [{ level }];
   }
 
   // The split form: one word for each place, on the indented lines straight below.
@@ -391,7 +420,7 @@ function readDayValues(lines: readonly string[]): RipCurrentValue[] | null {
     if (values.some((value) => value.place === place)) return null;
     values.push({ place, level });
   }
-  if (values.length === 0 || values.length > RIP_CURRENT_MAX_PLACES || valueContinues(lines, i)) return null;
+  if (values.length === 0 || values.length > RIP_CURRENT_MAX_PLACES || !valueEnds(lines, i)) return null;
   return values;
 }
 

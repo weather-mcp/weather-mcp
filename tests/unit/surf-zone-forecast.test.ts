@@ -487,8 +487,30 @@ describe('surf zone forecast: day headings', () => {
   ])('the word under %s is not given to the day before it', (heading) => {
     const word = 'Rip Current Risk*....High.\n';
     expect(read(`${MONDAY_LOW}\n.TUESDAY...\nSurf Height....1 foot.\n${heading}\n${word}`)).toBe('Monday: Low.');
+    // It ends a day that has its word, too. An indented one may be a place, so it drops that day.
+    expect(read(`.TODAY...\nRip Current Risk*....Low.\n${heading}\n${word}`)).toBe(
+      heading.startsWith(' ') ? null : 'Monday: Low.'
+    );
     // The control: with no heading between them the word is Tuesday's.
-    expect(read(`${MONDAY_LOW}\n.TUESDAY...\nSurf Height....1 foot.\n${word}`)).toBe('Monday: Low. Tuesday: High.');
+    expect(read(`${MONDAY_LOW}\n.TUESDAY...\n${word}`)).toBe('Monday: Low. Tuesday: High.');
+  });
+
+  it.each([
+    '...TUESDAY...', '....TUESDAY...', 'TUESDAY...Sunny.', 'TUESDAY', 'Tuesday...', '#TUESDAY...',
+    '\u200B.TUESDAY...', 'REST OF TODAY...Sunny.', ''
+  ])('the word under the damaged heading %j is not given to a day that has none', (heading) => {
+    const word = 'Rip Current Risk*....Low.';
+    for (const above of ['Surf Height....1 foot.\n', ...(heading === '' ? [] : [''])]) {
+      expect(read(`.TODAY...\n${above}${heading}\n${word}\n\n.WEDNESDAY...\nRip Current Risk*....High.\n`)).toBe(
+        'Wednesday: High.'
+      );
+    }
+    // After a day that has its word, which of the two is meant is not known.
+    expect(read(`.TODAY...\nRip Current Risk*....High.\n${heading}\n${word}\n`)).toBeNull();
+    // Three dots and no closing ones open a headline, which then runs into the risk line.
+    expect(read(`.TODAY...\nSurf Height....1 foot.\n...TUESDAY\n${word}\n`)).toBeNull();
+    // The control: the heading as it should be.
+    expect(read(`.TODAY...\nSurf Height....1 foot.\n.TUESDAY...\n\n${word}\n`)).toBe('Tuesday: Low.');
   });
 
   it('refuses the segment when two blocks have one name', () => {
@@ -552,6 +574,47 @@ describe('surf zone forecast: values', () => {
     expect(read(monday(line))).toBe('Monday: Low. Tuesday: High.');
   });
 
+  it.each([
+    'Rip  Current Risk*....High.', 'Rip\tCurrent Risk*....High.', 'Rip Current \t Risk*....High.',
+    'Rip\u00A0Current Risk*....High.', 'Rip\u200B Current Risk*....High.', '\u200BRip Current Risk*....High.',
+    'R\u200Bip Current Risk*....High.', '* Rip Current Risk....High.', 'Rip-Current Risk....High.',
+    'Rip Currents Risk....High.', 'Rip Current\nRisk*....High.', 'RIP CURRENT RISK HIGH'
+  ])('sees the second risk line %j, above or below the first', (other) => {
+    const line = 'Rip Current Risk*....Low.';
+    const height = 'Surf Height....1 foot.';
+    expect(read(monday(line, other))).toBe('Tuesday: High.');
+    expect(read(monday(line, height, other))).toBe('Tuesday: High.');
+    expect(read(monday(other, line))).toBe('Tuesday: High.');
+    expect(read(monday(other, height, line))).toBe('Tuesday: High.');
+    // Prose that speaks of rip currents is no second word.
+    expect(read(monday(line, height, 'Remarks....Swim near a lifeguard.', '* Low Risk of rip currents - Strong', 'rip currents are rare.'))).toBe(
+      'Monday: Low. Tuesday: High.'
+    );
+  });
+
+  it.each([
+    'South Coast....High.', 'South Coast..High.', 'South Coast....Very High.', 'South Coast', 'to High.', 'High.',
+    '\u200B   South Coast....High.'
+  ])('drops a day with %j straight below its word, a gap between them or not', (line) => {
+    for (const above of [['Rip Current Risk*....Low.'], ['Rip Current Risk*...', '   East Coast....Low.']]) {
+      expect(read(monday(...above, line))).toBe('Tuesday: High.');
+      expect(read(monday(...above, '', line))).toBe('Tuesday: High.');
+      expect(read(monday(...above))).toMatch(/^Monday: (?:East Coast )?Low\. Tuesday: High\.$/);
+    }
+  });
+
+  it.each([
+    'Surf Height', 'Surf Temperature...', 'Swell/Period', 'Offshore Swell...', 'Offshore Waves...',
+    'Water Temperature...', 'High Temperature...', 'Low Temperature...', 'Max Heat Index...', 'UV Index**....Low. ',
+    'Thunderstorm Potential**....High.', 'Thunderstorm Potential....None.', 'Waterspout Risk**...', 'Weather...',
+    'Wind...', 'Winds...', 'Tides...', 'Astronomical Tides...', 'Sunrise...', 'Sunset...', 'Remarks...None.'
+  ])('reads a day whose next field is %j', (field) => {
+    expect(read(monday('Rip Current Risk*....Low.', field))).toBe('Monday: Low. Tuesday: High.');
+    expect(read(monday('Rip Current Risk*...', '   East Coast....Low.', '   South Coast....High.', '', field))).toBe(
+      'Monday: East Coast Low, South Coast High. Tuesday: High.'
+    );
+  });
+
   it('gives a day with no risk line no word', () => {
     expect(read(`.TODAY...\nSurf Height....1 foot.\n\n${TUESDAY_HIGH}`)).toBe('Tuesday: High.');
     expect(read('.TODAY...\nSurf Height....1 foot.\n')).toBeNull();
@@ -590,6 +653,20 @@ describe('surf zone forecast: values', () => {
       expect(split(...places)).toBe('Tuesday: High.');
     });
 
+    it.each([
+      ['S Facing Beaches', 'Monday: W Facing Beaches Low, S Facing Beaches Low, State Park Beaches Low.'],
+      ['State Park Beaches', 'Monday: W Facing Beaches Low, S Facing Beaches Low, State Park Beaches Low.']
+    ])('Tallahassee: a day whose %s lost its indentation is dropped whole', (place, monday) => {
+      const tae = fixture('tae');
+      const tuesday = tae.productText.indexOf('.TUESDAY...', tae.productText.indexOf('FLZ114-'));
+      expect(words(tae, 'FLZ114', NEW_YORK)).toBe(
+        `${monday} Tuesday: W Facing Beaches Moderate, S Facing Beaches High, State Park Beaches High.`
+      );
+      const damaged = tae.productText.slice(tuesday).replace(`   ${place}`, place);
+      expect(damaged).not.toBe(tae.productText.slice(tuesday));
+      expect(words({ ...tae, productText: tae.productText.slice(0, tuesday) + damaged }, 'FLZ114', NEW_YORK)).toBe(monday);
+    });
+
     it('takes a place of 40 characters, and eight places', () => {
       const name = 'A'.repeat(40);
       expect(split(`   ${name}....Low.`)).toBe(`Monday: ${name} Low. Tuesday: High.`);
@@ -603,8 +680,8 @@ describe('surf zone forecast: values', () => {
     const noTuesdayWord = `${MONDAY_LOW}\n.TUESDAY...\nSurf Height....3 feet.\n`;
     expect(read(`${noTuesdayWord}\n&&\n\nRip Current Risk....High.\n`)).toBe('Monday: Low.');
     expect(read(`${noTuesdayWord}\n&& \t\nRip Current Risk....High.\n`)).toBe('Monday: Low.');
-    // The same line above it is Tuesday's word.
-    expect(read(`${noTuesdayWord}\nRip Current Risk....High.\n\n&&\n`)).toBe('Monday: Low. Tuesday: High.');
+    // The same line above it, as the first of its day, is Tuesday's word.
+    expect(read(`${MONDAY_LOW}\n.TUESDAY...\nRip Current Risk....High.\n\n&&\n`)).toBe('Monday: Low. Tuesday: High.');
     // The captured legend stands beside a readable last day.
     expect(read(`${MONDAY_LOW}${TUESDAY_HIGH}\n&&\n\nRip Current Risk Category\n* Low Risk - The risk is low.\n`)).toBe(
       'Monday: Low. Tuesday: High.'
@@ -668,6 +745,15 @@ describe('surf zone forecast: the headline', () => {
     ['two closing dots', ['...HIGH RIP CURRENT RISK..']],
     ['no closing dots before the next headline', ['...HIGH RIP CURRENT RISK', '...HIGH SURF ADVISORY...']],
     ['a blank line in it', ['...HIGH RIP CURRENT', '', 'RISK...']],
+    ['a blank line between the two words', ['...HIGH RIP', '', 'CURRENT RISK...']],
+    ['the two words in two headlines', ['...HIGH RISK OF RIP...', '...CURRENTS TODAY...']],
+    ['a cut after the first word', ['...HIGH RISK OF RIP']],
+    ['a zero-width space between the words', ['...HIGH RIP\u200B CURRENT RISK...']],
+    ['a zero-width space for the space', ['...HIGH RIP\u200BCURRENT RISK...']],
+    ['a zero-width space in a word', ['...HIGH RIP CUR\u200BRENT RISK...']],
+    ['a soft hyphen in a word', ['...HIGH RIP CUR\u00ADRENT RISK...']],
+    ['a hyphen between the words', ['...HIGH RIP-CURRENT RISK...']],
+    ['no space between the words', ['...HIGH RIPCURRENT RISK...']],
     ['five lines', ['...HIGH', 'RIP', 'CURRENT', 'RISK', 'TODAY...']],
     ['201 characters', [`...RIP CURRENT ${'A'.repeat(189)}...`]],
     ['a mark', ['...HIGH *RIP CURRENT* RISK...']],
@@ -683,7 +769,9 @@ describe('surf zone forecast: the headline', () => {
     ['two opening dots', ['..HIGH RIP CURRENT RISK...']],
     ['two opening dots and two wraps', ['..HIGH', 'RISK OF RIP', 'CURRENTS TODAY...']],
     ['one opening dot', ['.HIGH RIP CURRENT RISK...']],
+    ['two opening dots and the words after two wraps', ['..HIGH', 'RISK OF', 'RIP CURRENTS TODAY...']],
     ['one opening dot and a wrap', ['.HIGH RISK OF RIP', 'CURRENTS TODAY...']],
+    ['one opening dot and the words after a wrap', ['.HIGH RISK', 'OF RIP CURRENTS TODAY...']],
     ['a risk line above the days', ['TODAY...', 'Rip Current Risk*....High.']]
   ])('refuses the segment for %s', (_case, lines) => {
     expect(under(...lines)).toBeNull();
@@ -691,11 +779,40 @@ describe('surf zone forecast: the headline', () => {
     expect(under(...lines.map((line) => line.replace(/rip/gi, 'BIG')))).toEqual([[], READ]);
   });
 
+  it('refuses the segment for a first word that is broken in two', () => {
+    expect(under('There is a high risk of r', 'ip currents today.')).toBeNull();
+    expect(under('...HIGH R', '', 'IP CURRENT RISK...')).toBeNull();
+    expect(under('...HIGH SURF', '', 'ADVISORY...')).toEqual([[], READ]);
+  });
+
+  it('refuses the segment when a one-dot line never closes: it may be a wrapped headline', () => {
+    expect(under('.HIGH', 'RISK OF', 'RIP CURRENTS TODAY...')).toBeNull();
+    expect(read(`${MONDAY_LOW}\n.HIGH\nRISK OF\nRIP CURRENTS TODAY...\n\n${TUESDAY_HIGH}`)).toBeNull();
+    // The control: a heading that closes on its next line.
+    expect(under('.HIGH', 'SURF TODAY...')).toEqual([[], READ]);
+  });
+
+  it.each(['RIP\n\nCURRENT', 'RIP\u200B CURRENT', 'RIP \u2060CURRENT', 'R\u200BIP CURRENT'])(
+    'San Juan: no lower word is printed alone when the High headline is damaged: %j',
+    (broken) => {
+      const sju = fixture('sju-evening-high');
+      const withWords = (between: string) => ({ ...sju, productText: sju.productText.replaceAll('RIP CURRENT', between) });
+      expect(words(withWords(broken), 'PRZ010', PUERTO_RICO)).toBeNull();
+      // The control: a wrap is no damage.
+      expect(words(withWords('RIP\nCURRENT'), 'PRZ010', PUERTO_RICO)).toBe('Sunday: Moderate. Monday: Low.');
+      expect(headlineOf(withWords('RIP\nCURRENT'), 'PRZ010', PUERTO_RICO)).toBe(
+        'HIGH RIP CURRENT RISK IN EFFECT UNTIL 6 PM AST THIS EVENING'
+      );
+    }
+  );
+
   it('refuses the segment for a rip current headline among the days', () => {
     const among = (...lines: string[]) => read(`${MONDAY_LOW}\n${lines.join('\n')}\n\n${TUESDAY_HIGH}`);
     expect(among('...HIGH RIP CURRENT RISK...')).toBeNull();
     expect(among('...HIGH RISK OF RIP', 'CURRENTS TODAY...')).toBeNull();
     expect(among('...HIGH RIP CURRENT RISK')).toBeNull();
+    expect(among('...HIGH RISK OF RIP', '', 'CURRENTS TODAY...')).toBeNull();
+    expect(among('...HIGH RIP\u200BCURRENT RISK...')).toBeNull();
     expect(among('.HIGH RIP CURRENT RISK...')).toBeNull();
     expect(among('...HIGH SURF ADVISORY...')).toBe(READ);
     // The prose of a later day is not a headline.

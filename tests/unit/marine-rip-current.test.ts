@@ -21,6 +21,7 @@ vi.hoisted(() => {
   process.env.ENABLED_TOOLS = 'all';
   process.env.CACHE_ENABLED = 'true';
   process.env.ANALYTICS_ENABLED = 'false';
+  process.env.ANALYTICS_SALT = 'marine-rip-current-test';
   process.env.WEATHER_DEFAULT_LOCATION = '';
 });
 
