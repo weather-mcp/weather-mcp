@@ -20,6 +20,7 @@ vi.mock('axios', () => ({
 
 import { CpcService } from '../../src/services/cpc.js';
 import { EcccSwobService } from '../../src/services/ecccSwob.js';
+import { EcccCityForecastService } from '../../src/services/ecccCityForecast.js';
 import { MetMalaysiaService } from '../../src/services/metMalaysia.js';
 import { NdbcService } from '../../src/services/ndbc.js';
 import { NeaSingaporeService } from '../../src/services/neaSingapore.js';
@@ -221,6 +222,13 @@ const SITES: Site[] = [
     make: () => new MeteoSwissService(),
     call: s => (s as MeteoSwissService).getFile('BER', 'recent'),
     body: () => bytes('meteoswiss/ber-recent.csv')
+  },
+  {
+    name: 'eccc-city-forecast getForecastsNear',
+    message: 'ECCC city forecast request timed out',
+    make: () => new EcccCityForecastService(),
+    call: s => (s as EcccCityForecastService).getForecastsNear(45.42, -75.7),
+    body: () => json('eccc-city-forecast/ottawa.json')
   }
 ];
 
