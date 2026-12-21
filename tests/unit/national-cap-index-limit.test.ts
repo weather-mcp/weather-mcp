@@ -195,9 +195,11 @@ describe('every other feed reads 200 index entries', () => {
   it.each(OTHERS)('%s trims 201 entries to 200', async code => {
     mockGet.mockResolvedValue({ data: plainIndex(NATIONAL_CAP_FEEDS[code].indexKind), status: 200 });
     // `getIndex` reads no document, so Indonesia's limiter is not met.
-    const { entries, trimmed } = await service().getIndex(code);
+    const { entries, trimmed, dropped } = await service().getIndex(code);
 
     expect(entries).toHaveLength(200);
+    // An entry past the cap is trimmed, never counted as dropped too.
+    expect(dropped).toBe(0);
     expect(trimmed).toBe(true);
   });
 });
