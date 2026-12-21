@@ -53,6 +53,7 @@ export interface PointsProperties {
   fireWeatherZone: string;
   timeZone: string;
   radarStation: string;
+  type?: string; // 'land' or 'marine'
 }
 
 export type PointsResponse = NOAAResponse<PointsProperties>;

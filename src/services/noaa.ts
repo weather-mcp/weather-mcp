@@ -113,6 +113,9 @@ const NOAA_TOO_LARGE_MESSAGE = 'NOAA response too large';
 /** The office publishes no product of this type: an honest empty list, not a failure (GD1). */
 export const NWS_PRODUCT_NOT_PUBLISHED: unique symbol = Symbol('nws-product-not-published');
 
+/** The NWS text products the reader asks for: discussion, hazardous weather outlook, surf zone forecast. */
+export type NwsTextProductType = 'AFD' | 'HWO' | 'SRF';
+
 /**
  * NWS answered an `/alerts` request with its exact out-of-bounds refusal (`nwsOutOfBounds.ts`): the
  * point is outside the NWS alert area. A coverage answer, not a failure. A plain `Error` with fixed
@@ -1030,7 +1033,7 @@ export class NOAAService {
   }
 
   /**
-   * The newest text product (AFD or HWO) of one forecast office (GD1). Two requests, neither retried
+   * The newest text product (AFD, HWO or SRF) of one forecast office (GD1). Two requests, neither retried
    * (G132): the office's list, then the newest member. `/latest` is not used: it answers HTTP 500 for
    * an office with no product, which cannot be told from a failure. An empty list is the typed
    * not-published sentinel; a missing or wrong-shaped envelope throws (G4). The resolved answer,
@@ -1038,11 +1041,11 @@ export class NOAAService {
    * dedupe stays on when the cache is disabled (G169).
    */
   async getLatestTextProduct(
-    productType: 'AFD' | 'HWO',
+    productType: NwsTextProductType,
     office: string
   ): Promise<NwsTextProduct | typeof NWS_PRODUCT_NOT_PUBLISHED> {
-    if (productType !== 'AFD' && productType !== 'HWO') {
-      throw new Error('Invalid NWS product type: must be AFD or HWO');
+    if (productType !== 'AFD' && productType !== 'HWO' && productType !== 'SRF') {
+      throw new Error('Invalid NWS product type: must be AFD, HWO or SRF');
     }
     if (typeof office !== 'string' || !NWS_OFFICE_PATTERN.test(office)) {
       throw new Error('Invalid NWS office: must be three upper-case letters');
@@ -1075,7 +1078,7 @@ export class NOAAService {
   }
 
   private async pullLatestTextProduct(
-    productType: 'AFD' | 'HWO',
+    productType: NwsTextProductType,
     office: string
   ): Promise<NwsTextProduct | typeof NWS_PRODUCT_NOT_PUBLISHED> {
     const list = await this.makeRequest<unknown>(`/products/types/${productType}/locations/${office}`, 0);

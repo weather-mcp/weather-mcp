@@ -11082,6 +11082,43 @@ minutes before that stamp.
 
 ---
 
+## G297 — `isValidTimezone` accepts a missing zone as the server's own zone
+
+**Trigger:** a time zone taken from an upstream answer (`points.properties.timeZone`) that decides which day a text means.
+
+**Rule:** accept it only when it is a string and `IANAZone.isValidZone` (Luxon) accepts it. Else use the caller's fallback zone, and give the
+same zone to the date arithmetic and to the formatter.
+
+**Why:** Luxon reads `undefined`, `null`, `0` and `'local'` as the host's zone, so `isValidTimezone` answers true. The day names are then right on a
+developer's machine and wrong on a UTC host.
+
+**Verify:** `npx vitest run tests/unit/rip-current-section.test.ts`: the Guam rows force the default zone to UTC.
+
+**Evidence:** 2026-12-21, us-rip-current-risk (plan review, codex R1), `9b9b4d31`.
+
+**Status:** active. Related: [G162].
+
+---
+
+## G298 — A field read from a bulletin can say less than the headline above it
+
+**Trigger:** a parser that takes one labelled value (a risk word, a level) from a text that also has a free headline or statement.
+
+**Rule:** before the output is settled, compare the value with every headline of the same segment over a week of texts. Read the whole
+rendered answer too, from the top: an older line can say the opposite of the new one.
+
+**Why:** a parser can agree with the text on every value and still mislead. The NWS keeps the risk in force now in the headline, and
+the day lines can start tomorrow.
+
+**Verify:** `npx vitest run tests/unit/surf-zone-forecast.test.ts`: the San Juan `PRZ010` block shows a HIGH headline over `Sunday: Moderate`.
+
+**Evidence:** 2026-12-21, us-rip-current-risk, `540a1af0` and `087eb70e`. In 10 of 570 segments a HIGH headline stood over days that never say High, and
+the marine answer opened with `Good conditions for most activities` on a High day.
+
+**Status:** active. Related: [G11], [G47].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
