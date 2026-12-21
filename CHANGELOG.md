@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **With `source: "nifc"` and no known country, `get_wildfire_info` no longer says that Alaska's islands west of 180° (Amchitka, Kiska, Attu) are outside NIFC coverage.** When the country lookup failed, the answer now says that coverage could not be confirmed and that an empty list is not an all-clear, as it does elsewhere in Alaska.
+- **With `source: "nifc"` and no known country, `get_wildfire_info` no longer says that Alaska's islands west of 180° (Amchitka, Kiska, Attu) are outside NIFC coverage.** When the country lookup failed, the answer now says that coverage could not be confirmed and that an empty list is not an all-clear, as it does elsewhere in Alaska. When the lookup answers but names no country (open water near the islands), the answer is now NIFC's own, the ✅ included, as for open water elsewhere in Alaska.
 
 ## [1.91.14] - 2026-12-20
 
