@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Without a `FIRMS_MAP_KEY` (or with a rejected one), `get_wildfire_info` no longer lists a satellite as checked when NASA's file for it is empty worldwide.** NASA can keep re-saving a satellite's file on time with no detections in it, as it did for NOAA-20 on 2026-12-21. Such a satellite is now left out of the `**Satellites:**` line and named in a note: `NOAA-20: no detections anywhere in NASA's 24-hour file`. When that is true of both satellites, or one is empty and the other stale, the answer is the error saying the FIRMS satellite feeds are not currently updating. An empty file for one region alone, such as Alaska in December, still counts as a quiet region.
+
 ## [1.91.16] - 2026-12-21
 
 Alaska's islands west of 180° (Amchitka, Kiska, Attu) sit on the far side of the date line, outside the box the server used for the United States. When `get_wildfire_info` was asked for NIFC data there and could not learn the country, it told the user the point was outside NIFC's coverage. It now answers as it does elsewhere in Alaska.
