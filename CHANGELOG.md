@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.92.0] - 2026-12-21
+
+A storm is remembered for its gusts, and past weather never showed them, although the data was already there. Now you can ask how strong the gusts were in a past storm, anywhere in the world back to 1940, and the answer names the strongest one and when it came.
+
 ### Added
 
 - **`get_historical_weather` now shows wind gusts, and names the strongest one in the range.** Past weather used to give only the wind speed: for the storm of 18 February 2022 in London it showed at most 42 mph, while the data held a 70 mph gust. A `**Strongest gust:**` line under the header now gives the highest gust and when it came, over the whole range even when `limit` cuts the rows short. Daily rows show `**Max Wind Gust:**`, and hourly rows show `**Wind Gusts:**` when the gust is more than 1.2 times the wind speed, as in the forecast. These are model values for the grid cell, not measured peaks. Answers from NOAA stations for recent US dates are unchanged and show no gust lines.
@@ -4535,7 +4539,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.17...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.92.0...HEAD
+[1.92.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.17...v1.92.0
 [1.91.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.16...v1.91.17
 [1.91.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.15...v1.91.16
 [1.91.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.14...v1.91.15
