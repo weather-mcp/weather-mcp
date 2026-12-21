@@ -4505,6 +4505,15 @@ count: live NOAA-21 returned **0** rows for Alaska while current. On this host t
 did **not** suppress `last-modified`. Verify re-run 2026-11-24 05:21 UTC: NOAA-20, NOAA-21 and
 the MODIS sibling current; SNPP still 12 Nov.
 
+**The keyless clock can lie, third instance:** 2026-12-21, NOAA-20 outage. NASA kept re-saving every
+NOAA-20 `_24h` file hourly with a header and no rows, so `Last-Modified` stayed current and the keyless
+answer listed NOAA-20 as checked; keyed `max_date` (2026-12-19) caught it. A row count alone still
+cannot decide (both satellites' Alaska files were empty that day), so the second keyless signal is the
+product's `Global` file: a working satellite always has rows somewhere. `hasGlobalDetections`
+(`src/services/firms.ts`) reads its first 1 KB only when the regional file is empty, and fails open
+(firms-empty-file-freshness, `73ccd24f`). `tests/live/firms-path-agreement.test.ts` checks the keyed and
+keyless paths agree.
+
 **Status:** active. Related: [G47] (the fast sibling — a throttled upstream
 returning a plausible zero; same "well-formed body, wrong answer" family, but
 its control is a count and this one's is a clock), [G4] (never trust the HTTP
@@ -9462,7 +9471,8 @@ re-times minutes later stayed under 15.2 s: the tail is real but rare, so one pr
 
 **Verify:** the cold read in a fresh process at a point nobody has queried that session; zero cap-length failures.
 
-**Evidence:** 2026-12-05, ea-typical-range-failure T4 HALT; rev 2 raised the cap to 30 s (Dan's call).
+**Evidence:** 2026-12-05, ea-typical-range-failure T4 HALT; rev 2 raised the cap to 30 s (Dan's call). 2026-12-21, firms-empty-file-freshness: a 5 s FIRMS probe cap set from one session's
+~0.1 s reads; the live read then saw a 112-byte FIRMS file take 5.18 s cold, and the cap went to 10 s (`4d09edea`).
 2026-12-12, pacific-marine-observations T5: a 10 s cap was set from probes of 3.3 to 8.8 s; live, 4 of 25 requests took over 10 s
 to the first byte and 2 of 7 cold servers printed the failure line on a working feed. The cap is now 30 s.
 

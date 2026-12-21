@@ -10,6 +10,10 @@
  * - **Keyless flat files** (`getDetectionsByRegion`): fixed 24 h regional
  *   CSV cuts, no key required, no key in the URL. Returns the file's
  *   `Last-Modified` header with the rows, for the handler's freshness check.
+ * - **Global-file probe** (`hasGlobalDetections`): a keyless freshness signal. A
+ *   satellite whose `Global` 24 h file holds no data row sends nothing anywhere.
+ *   Reads the first 1 KB of that file. Never throws; a failure answers
+ *   `undefined` ("could not tell"), is logged once and is not cached.
  * - **Keyed `data_availability`** (`getProductAvailability`): each product's
  *   latest data date. Garnish — it never throws, and a failure is not cached.
  *
@@ -76,6 +80,12 @@ const AREA_API_BASE = 'https://firms.modaps.eosdis.nasa.gov/api/area/csv';
 const FLAT_FILE_ROOT = 'https://firms.modaps.eosdis.nasa.gov/data/active_fire';
 const DATA_AVAILABILITY_BASE = 'https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv';
 
+/**
+ * Cap on the Global-file probe: it must not hold back an answer that is already in hand.
+ * 10 s, about twice the worst cold read of a small FIRMS file seen (5.18 s, 2026-12-21; G224).
+ */
+export const FIRMS_GLOBAL_PROBE_TIMEOUT_MS = 10_000;
+
 /** Fixed message for an HTTP 200 whose body is not a FIRMS CSV answer (G4). */
 const UNEXPECTED_RESPONSE_MESSAGE = 'FIRMS returned an unexpected response.';
 
@@ -88,6 +98,15 @@ export interface FIRMSRegionResult {
 
 // Both ingestion paths read the same products (every one VIIRS), so results
 // are comparable across the keyed/keyless split (see D3).
+
+/** True for `bytes 0-<end>/<total>` with `end + 1 === total`; anything else (absent included) is false. */
+function coversWholeFile(header: unknown): boolean {
+  if (typeof header !== 'string') {
+    return false;
+  }
+  const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(header.trim());
+  return match !== null && Number(match[1]) === 0 && Number(match[2]) + 1 === Number(match[3]);
+}
 
 export class FIRMSService {
   private client: AxiosInstance;
@@ -293,7 +312,7 @@ export class FIRMSService {
     regionFile: FIRMSRegionFile,
     product: FIRMSProduct
   ): Promise<FIRMSRegionResult> {
-    const url = `${FLAT_FILE_ROOT}/${product.flatFileDir}/csv/${product.flatFilePrefix}_${regionFile}_24h.csv`;
+    const url = flatFileUrl(regionFile, product);
 
     logger.info('Fetching FIRMS regional flat file', { regionFile, product: product.id });
 
@@ -352,6 +371,77 @@ export class FIRMSService {
   }
 
   /**
+   * Keyless freshness signal: does the product's `Global` 24 h file hold any data row?
+   *
+   * **Never throws.** `true` = a row, `false` = a valid header and no data line,
+   * `undefined` = could not tell (request failure, or a body that is not a usable
+   * FIRMS CSV — G4, or a header-only 206 whose `Content-Range` does not show the
+   * header is the whole file: `bytes 0-<end>/<total>` with `end + 1 === total`; a
+   * missing or unreadable header counts as incomplete). Reads only the first 1 KB
+   * (`Range`); a server that ignores `Range` and sends the whole file is read the
+   * same way. No retry. Only `true` and `false` are cached (G7), per product.
+   */
+  async hasGlobalDetections(product: FIRMSProduct): Promise<boolean | undefined> {
+    const cacheKey = Cache.generateKey('firms-global-probe', product.id);
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey);
+      if (cached !== undefined) {
+        return cached as boolean;
+      }
+    }
+
+    let text: string;
+    let status: number;
+    let contentRange: unknown;
+    try {
+      const response = await this.client.get<string>(flatFileUrl('Global', product), {
+        responseType: 'text',
+        headers: { Range: 'bytes=0-1023' },
+        timeout: FIRMS_GLOBAL_PROBE_TIMEOUT_MS
+      });
+      const data: unknown = response.data;
+      text = data == null ? '' : typeof data === 'string' ? data : String(data);
+      status = response.status;
+      contentRange = response.headers?.['content-range'];
+    } catch (error) {
+      // Never the axios error or a URL: fixed fields only.
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const code = axios.isAxiosError(error) ? error.code : undefined;
+      logger.warn('FIRMS global file check failed', { product: product.id, status, code });
+      return undefined;
+    }
+
+    const detections = parseFIRMSCsv(text);
+    const envelope = classifyFIRMSCsvEnvelope(text, detections.length);
+    if (envelope !== 'usable') {
+      logger.warn('FIRMS global file check failed', {
+        product: product.id,
+        status,
+        code: envelope === 'no-header' ? 'NO_HEADER' : 'NO_USABLE_ROWS',
+        securityEvent: true
+      });
+      return undefined;
+    }
+
+    // A header-only 206 is "no detections" only when its range covers the whole file.
+    if (detections.length === 0 && status === 206 && !coversWholeFile(contentRange)) {
+      logger.warn('FIRMS global file check failed', {
+        product: product.id,
+        status,
+        code: 'INCOMPLETE_RANGE',
+        securityEvent: true
+      });
+      return undefined;
+    }
+
+    const hasRows = detections.length > 0;
+    if (CacheConfig.enabled) {
+      this.cache.set(cacheKey, hasRows, CacheConfig.ttl.firmsRegionalFile);
+    }
+    return hasRows;
+  }
+
+  /**
    * Keyed freshness signal: `data_availability`'s `data_id` → `max_date` map.
    *
    * **Garnish — never throws.** Resolves `undefined` when no key is configured
@@ -404,6 +494,11 @@ export class FIRMSService {
     }
     return availability;
   }
+}
+
+/** One product's keyless flat-file URL for a regional cut (or `Global`). */
+function flatFileUrl(regionFile: FIRMSRegionFile, product: FIRMSProduct): string {
+  return `${FLAT_FILE_ROOT}/${product.flatFileDir}/csv/${product.flatFilePrefix}_${regionFile}_24h.csv`;
 }
 
 /**

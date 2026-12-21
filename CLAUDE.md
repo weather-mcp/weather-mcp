@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.91.16 (Production Ready)
+- **Version:** 1.91.17 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -178,7 +178,7 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 
 - **Never trust the HTTP 200 alone.** Open-Meteo and others return 200 with all-null series for uncovered points (pollen outside Europe, flood at sea, ensemble probability). Guard with `!= null`, not `!== undefined` — JSON `null` survives `!== undefined` and then coerces to 0 in arithmetic/conversion (the v1.20.0 F1 and normals-averaging bugs). The Open-Meteo series types declare this honestly (`field?: (number | null)[]`), and so do the `current.*` and geocoding scalars (`field?: number | null`), so the compiler now enumerates the guard sites rather than certifying their absence; `finiteSampleAt` (`src/utils/finiteSample.ts`) is the shared accessor for reading one sample. `finiteOrNull`, beside it, is the result-side twin: a derived value that reaches a render goes through it, and a `null` takes the module's own "no value" path rather than a new message.
 - **An NWS gridpoint marine series of all zeros is a fill value for "not forecast", not a calm sea.** An office with no wave forecast for a cell fills the series with `0` rather than leaving it empty. A `0` inside a varying series is a reading; a wave period that displays as 0.0 s is absent, because zero is physically impossible for a period. `extractNOAAMarineConditions` checks `isAllZero` (`src/utils/gridpointSeries.ts`) before the unit guard, and returns `null` with no height, so the handler answers from Open-Meteo.
-- **A dead feed and a quiet region both answer with zero rows; only the clock tells them apart.** FIRMS products are freshness-checked on every call, by clock (the flat file's `Last-Modified`, `data_availability`'s `max_date`), and a stale product is named and excluded, never merged; a missing signal fails open (`src/utils/firmsProducts.ts`).
+- **A dead feed and a quiet region both answer with zero rows; the clock tells them apart, and on the keyless path the clock can lie.** FIRMS products are freshness-checked on every call, by clock (the flat file's `Last-Modified`, `data_availability`'s `max_date`), and a stale product is named and excluded, never merged; a missing signal fails open (`src/utils/firmsProducts.ts`). NASA re-saves a dead product's keyless files every hour, header only, so `Last-Modified` stays current. The second keyless signal is the product's `Global` file: when the regional file is empty, one ranged read of `Global` (`FIRMSService.hasGlobalDetections`) decides, and a `Global` file with no row excludes the product as no-data, named without a date. A regional file can be honestly empty (Alaska in December), so only `Global` decides. A failed check fails open.
 - **A product fact lives in the module that uses it, and `src/sources/` references it.** A definition imports the radius, age limit, timeout, size limit or feed entry from its service or util. It does not repeat the number. A host or a credit that no module exports is written out, and `tests/unit/source-registry.test.ts` compares it with the code. Approval is a review decision. It says nothing about whether the upstream works today. The server does not import the registry.
 - **Parse CSV/JSON by field name, never by position.** Two live shapes of the same feed have differed in column order and count.
 - **A pushed feed is validated before it is buffered.** The Blitzortung strike buffer holds only strikes with finite, in-range coordinates and a time no later than ingest plus 5 minutes; `parseStrike` (`src/utils/strikeBuffer.ts`) is the only way in, and latitude or longitude 0 is valid. Rejects are counted per reason and warned at most once a minute, with no topic or payload text, because a per-message warn hands the broker the stderr write rate and copies its bytes into the log.
@@ -736,15 +736,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.91.16 — Production Ready ✅
-- **Test Coverage:** 21,955 tests, 100% pass rate
+- **Version:** 1.91.17 — Production Ready ✅
+- **Test Coverage:** 21,993 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.91.17:** Without a FIRMS key, a satellite whose NASA file is empty worldwide is no longer listed as checked
 - **New in v1.91.16:** A forced NIFC wildfire request in Alaska's western Aleutians is no longer called out of coverage
 - **New in v1.91.15:** Indonesian alerts credit BMKG as its terms of use ask
-- **New in v1.91.14:** A Mexican point outside every drawn warning area lists the warnings in force instead of showing a green check
 
 ## Useful References
 
@@ -768,7 +768,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-21 (v1.91.16)
+**Last Updated:** 2026-12-21 (v1.91.17)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

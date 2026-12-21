@@ -83,7 +83,7 @@ import {
   clusterDetections,
   MAX_RADIUS_DETECTIONS
 } from '../utils/firmsHotspots.js';
-import type { FIRMSDetection, FIRMSCluster, FIRMSProduct } from '../types/firms.js';
+import type { FIRMSDetection, FIRMSCluster, FIRMSProduct, FIRMSRegionFile } from '../types/firms.js';
 import type { NIFCIncidentResponse, WildfireInfo } from '../types/wildfire.js';
 
 interface WildfireArgs {
@@ -991,6 +991,12 @@ async function formatNIFCWildfire(
 }
 
 /**
+ * Why a keyless product with no data is left out, in the not-every-satellite
+ * note and the not-updating error. No date: the file gives none.
+ */
+const FIRMS_NO_DATA_TEXT = "no detections anywhere in NASA's 24-hour file";
+
+/**
  * The global path: NASA FIRMS satellite heat detections, clustered and
  * framed honestly (D5) — these are hotspots, not managed incidents, so there
  * are no fire names, sizes, or containment percentages, and a no-detections
@@ -1030,11 +1036,13 @@ async function formatFIRMSWildfire(
         // No product answered and at least one failed: today's error block.
         throw collected.failed[0].error;
       }
-      // Every product stale: a distinct state from "unreachable", not an answer.
-      const dates = collected.stale
-        .map(s => `${s.product.displayName}: last data ${s.lastDataDate}`)
-        .join('; ');
-      throw new Error(`NASA FIRMS satellite feeds are not currently updating (${dates}).`);
+      // Every product stale or holding no data anywhere: a distinct state from
+      // "unreachable", not an answer. Stale products first, with their dates.
+      const reasons = [
+        ...collected.stale.map(s => `${s.product.displayName}: last data ${s.lastDataDate}`),
+        ...collected.noData.map(p => `${p.displayName}: ${FIRMS_NO_DATA_TEXT}`)
+      ].join('; ');
+      throw new Error(`NASA FIRMS satellite feeds are not currently updating (${reasons}).`);
     }
 
     output += `**Satellites:** ${collected.contributing.map(p => p.displayName).join(', ')} (VIIRS)\n`;
@@ -1054,9 +1062,10 @@ async function formatFIRMSWildfire(
     // drops one satellite's detections as a block.
     const { detections, truncated } = filterByRadius(rows, latitude, longitude, radius);
 
-    if (collected.stale.length > 0 || collected.failed.length > 0) {
+    if (collected.stale.length > 0 || collected.noData.length > 0 || collected.failed.length > 0) {
       const parts = [
         ...collected.stale.map(s => `${s.product.displayName}: no new data since ${s.lastDataDate} (UTC)`),
+        ...collected.noData.map(p => `${p.displayName}: ${FIRMS_NO_DATA_TEXT}`),
         ...collected.failed.map(f => `${f.product.displayName}: request failed`)
       ];
       output += `*Note: not every satellite is included — ${parts.join('; ')}.*\n\n`;
@@ -1168,6 +1177,13 @@ interface FirmsCollection {
   contributing: FIRMSProduct[];
   /** Products excluded as stale, in table order. */
   stale: Array<{ product: FIRMSProduct; lastDataDate: string }>;
+  /**
+   * Keyless only: current products excluded because their 24 h file holds no
+   * detection anywhere in the world (the `Global` file is header-only), in table
+   * order. No date: the file gives none, and its `Last-Modified` is re-saved
+   * every hour while empty.
+   */
+  noData: FIRMSProduct[];
   /** Products whose request failed (other than a key rejection), in table order. */
   failed: Array<{ product: FIRMSProduct; error: unknown }>;
   /** The keyed path's key was rejected and the keyless path answered instead (D3). */
@@ -1186,7 +1202,12 @@ interface FirmsCollection {
  * discards the keyed results and runs the keyless branch (D3).
  *
  * Keyless: every product's regional file concurrently; a fulfilled product is
- * judged by its `Last-Modified` header (missing ⇒ current).
+ * judged by its `Last-Modified` header first (missing ⇒ current). A current
+ * product whose regional file has no rows is asked, in the same concurrent step,
+ * whether its `Global` file has any (`hasGlobalDetections`): none ⇒ no data,
+ * excluded and named; a row, or a check that could not tell ⇒ a quiet region,
+ * and the product contributes (fail open). A regional file with zero rows alone
+ * decides nothing (G72).
  */
 async function collectFirmsDetections(
   firmsService: FIRMSService,
@@ -1271,7 +1292,7 @@ async function collectFirmsDetections(
     );
     if (!keyRejected) {
       const collection: FirmsCollection = {
-        raw: [], contributing: [], stale, failed: [], keyRejected: false, keyed: true
+        raw: [], contributing: [], stale, noData: [], failed: [], keyRejected: false, keyed: true
       };
       settled.forEach((result, i) => {
         const product = toFetch[i];
@@ -1301,11 +1322,24 @@ async function collectKeyless(
   nowMs: number
 ): Promise<FirmsCollection> {
   const regionFile = pickRegionFile(latitude, longitude);
+  // One async step per product, so one product's Global check never waits on
+  // the other's. A rejected regional request rejects the step, as before.
   const settled = await Promise.allSettled(
-    FIRMS_PRODUCTS.map(product => firmsService.getDetectionsByRegion(regionFile, product))
+    FIRMS_PRODUCTS.map(async product => {
+      const result = await firmsService.getDetectionsByRegion(regionFile, product);
+      // The clock first: a stale product keeps its date and needs no check.
+      const freshness = classifyLastModified(result.lastModified, nowMs);
+      if (freshness.state === 'stale') {
+        return { kind: 'stale' as const, lastDataDate: freshness.lastDataDate };
+      }
+      if (result.detections.length === 0 && !(await productHasData(firmsService, regionFile, product))) {
+        return { kind: 'no-data' as const };
+      }
+      return { kind: 'current' as const, detections: result.detections };
+    })
   );
   const collection: FirmsCollection = {
-    raw: [], contributing: [], stale: [], failed: [], keyRejected: false, keyed: false
+    raw: [], contributing: [], stale: [], noData: [], failed: [], keyRejected: false, keyed: false
   };
   settled.forEach((result, i) => {
     const product = FIRMS_PRODUCTS[i];
@@ -1313,16 +1347,42 @@ async function collectKeyless(
       collection.failed.push({ product, error: result.reason });
       return;
     }
-    const freshness = classifyLastModified(result.value.lastModified, nowMs);
-    if (freshness.state === 'stale') {
+    const outcome = result.value;
+    if (outcome.kind === 'stale') {
       logger.warn('FIRMS product feed is stale', { product: product.id, path: 'keyless' });
-      collection.stale.push({ product, lastDataDate: freshness.lastDataDate });
+      collection.stale.push({ product, lastDataDate: outcome.lastDataDate });
+      return;
+    }
+    if (outcome.kind === 'no-data') {
+      logger.warn('FIRMS product file holds no detections worldwide', { product: product.id, path: 'keyless' });
+      collection.noData.push(product);
       return;
     }
     collection.contributing.push(product);
-    collection.raw = collection.raw.concat(result.value.detections);
+    collection.raw = collection.raw.concat(outcome.detections);
   });
   return collection;
+}
+
+/**
+ * Whether a current product whose regional file has no rows sends data anywhere.
+ * The point's file is `Global` itself → no, with no request. Otherwise the
+ * product's `Global` file decides: only a definite `false` means no data. A check
+ * that could not tell (`undefined`) or threw answers yes (fail open, design D2).
+ */
+async function productHasData(
+  firmsService: FIRMSService,
+  regionFile: FIRMSRegionFile,
+  product: FIRMSProduct
+): Promise<boolean> {
+  if (regionFile === 'Global') {
+    return false;
+  }
+  try {
+    return (await firmsService.hasGlobalDetections(product)) !== false;
+  } catch {
+    return true;
+  }
 }
 
 /** Non-zero confidence buckets, highest first — e.g. "3 high, 12 nominal". */

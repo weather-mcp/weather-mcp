@@ -1682,7 +1682,12 @@ The satellite path reads two satellites, NOAA-20 and NOAA-21. A partial answer �
 request failed, or its feed is stale — is **not** an error either. The report shows the other
 satellite's detections and one note naming each satellite left out, for example
 *Note: not every satellite is included — NOAA-21: no new data since 2026-11-12 (UTC).* or
-*… NOAA-21: request failed.* A satellite whose answer is not a FIRMS data file (an error page, an
+*… NOAA-21: request failed.* Without a key (or with a rejected one), a satellite whose file holds no
+detection anywhere in the world is left out the same way, with no date because the file gives none:
+*Note: not every satellite is included — NOAA-20: no detections anywhere in NASA's 24-hour file.*
+The tool reads the start of the worldwide file only when the file for the point's region is empty. If
+that read fails, or its answer is not a FIRMS data file, the satellite is included as before: the
+failure is logged and the answer does not change. A satellite whose answer is not a FIRMS data file (an error page, an
 empty answer, or a file whose rows cannot be read) is treated like a failed request. The error block
 above appears only when no satellite answered usably. It carries the first failed satellite's fixed
 error: a rate limit (HTTP 429) reads `FIRMS service rate limit reached. Please try again later.`, any
@@ -1690,8 +1695,11 @@ error: a rate limit (HTTP 429) reads `FIRMS service rate limit reached. Please t
 redirect reads `FIRMS service returned an error response.`; when that failure is an unusable HTTP 200 body, the message is
 `FIRMS returned an unexpected response.` Neither case is ever reported as "no satellite fire
 detections". When
-every satellite's feed is stale, the block carries `isError: true` and the message
+every satellite is stale or has no detections anywhere, the block carries `isError: true` and the message
 `NASA FIRMS satellite feeds are not currently updating (NOAA-20: last data <date>; NOAA-21: last data <date>).`
+A satellite with no detections anywhere appears in it as `NOAA-20: no detections anywhere in NASA's 24-hour file`,
+after any stale satellite, for example
+`NASA FIRMS satellite feeds are not currently updating (NOAA-21: last data <date>; NOAA-20: no detections anywhere in NASA's 24-hour file).`
 
 ### Wildfire Containment: `not reported`
 
