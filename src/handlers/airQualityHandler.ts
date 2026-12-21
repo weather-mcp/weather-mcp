@@ -768,7 +768,7 @@ function formatHourlyForecast(
     // The day's own hours run to its last entry in the whole array, so hours
     // the AQI trim dropped count as missing, as the heading's peak sees them.
     const dayEntries: number[] = [];
-    for (let i = indices[0]; i < times.length && times[i].slice(0, 10) === date; i++) {
+    for (let i = indices[0]; i < times.length && times[i]?.slice(0, 10) === date; i++) {
       dayEntries.push(i);
     }
     const uvLine = uvStrongHoursLine(

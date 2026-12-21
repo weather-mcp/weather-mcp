@@ -161,14 +161,16 @@ describe('get_air_quality UV hours line', () => {
   });
 
   it('gives the range when the trailing nulls follow an exact 0', async () => {
-    const uv = [...dayUv(9, 15, 7), null, null, null, null, null, null, null, null];
-    uv[16] = 0;
+    const uv = [...dayUv(9, 15, 7).slice(0, 17), ...Array<Uv>(7).fill(null)];
+    expect(uv).toHaveLength(24);
+    expect(uv[16]).toBe(0);
     const text = await render([{ date: '2026-12-22', uv }]);
     expect(dayBlock(text, 'Tuesday, Dec 22')).toContain(`\n${LINE}9 AM through 3 PM\n`);
   });
 
   it('says hours not known when the trailing nulls follow 0.05', async () => {
-    const uv: Uv[] = [...dayUv(9, 15, 7), 0.05, null, null, null, null, null, null, null];
+    const uv = [...dayUv(9, 15, 7).slice(0, 16), 0.05, ...Array<Uv>(7).fill(null)];
+    expect(uv).toHaveLength(24);
     const text = await render([{ date: '2026-12-22', uv }]);
     expect(dayBlock(text, 'Tuesday, Dec 22')).toContain(`\n${NOT_KNOWN}\n`);
   });
@@ -182,6 +184,24 @@ describe('get_air_quality UV hours line', () => {
       '2026-12-22T14:00'
     );
     expect(dayBlock(first, 'Tuesday, Dec 22')).toContain(`\n${NOT_KNOWN}\n`);
+  });
+
+  it('says hours not known when UV resumes after a hole that follows an exact 0', async () => {
+    const uv = withHours(dayUv(9, 17, 8), { 7: null });
+    expect(uv[6]).toBe(0);
+    const text = await render([{ date: '2026-12-22', uv }]);
+    expect(dayBlock(text, 'Tuesday, Dec 22')).toContain(`\n${NOT_KNOWN}\n`);
+    expect(text).toContain(FOOTNOTE);
+  });
+
+  it('survives a null last time entry past the AQI trim', async () => {
+    const response = build([{ date: '2026-12-22', uv: withHours(dayUv(9, 17, 2), { 23: null }), aqiNullFrom: 23 }], '2026-12-22T00:00');
+    (response.hourly as unknown as { time: (string | null)[] }).time[23] = null;
+    getAirQualityMock.mockResolvedValue(response);
+    const result = await handleGetAirQuality({ ...COORDS, forecast: true }, openMeteoService, locationStore, geocodingService);
+    const block = dayBlock(result.content[0].text, 'Tuesday, Dec 22');
+    expect(block).toContain('· UV 2 (Low)');
+    expect(block).not.toContain('**UV 3 or higher:**');
   });
 
   it('prints no line for the same hole when the peak displays 2', async () => {
