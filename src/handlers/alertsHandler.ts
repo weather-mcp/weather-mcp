@@ -93,6 +93,7 @@ import {
   prependLocationLine,
   ResolvedLocation
 } from '../utils/locationResolver.js';
+import { CacheConfig } from '../config/cache.js';
 import { validateOptionalBoolean, validateDetail } from '../utils/validation.js';
 import { formatInTimezoneWithZone, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
@@ -139,6 +140,14 @@ const STANDARD_DISPLAY_CAP = 10;
 const FULL_DISPLAY_CAP = 25;
 /** Most one-line entries in a national CAP list of warnings not drawn over the point; the rest are counted. */
 const UNDRAWN_LIST_CAP = 10;
+
+/**
+ * How many minutes to wait before asking again for the warnings that a publisher's request limit kept
+ * back: 11 minutes of pause after SMN Argentina's last refusal (`documentRefusalPauseMinutes`), up to
+ * 5 in which the last list is used again (`CacheConfig.ttl.alerts`), rounded to "about". A feed with
+ * another pause needs another figure.
+ */
+const LIMITED_FEED_RETRY_MINUTES = 15;
 
 /**
  * The one-line note every arm renders when a real country lookup failed and routing fell back to
@@ -1064,8 +1073,14 @@ async function handleNationalCapAlerts(
   // not called elsewhere, and no ✅ is given while one is in force.
   const listUndrawn = feed?.listUndrawnWarnings === true;
 
-  const { warnings, unavailableCount, indexTrimmed, documentOutcomes, unreadLanguages = [] } =
-    await nationalCapService.getWarnings(countryCode);
+  const {
+    warnings,
+    unavailableCount,
+    limitedCount = 0,
+    indexTrimmed,
+    documentOutcomes,
+    unreadLanguages = []
+  } = await nationalCapService.getWarnings(countryCode);
 
   // The language editions of this feed in display order; empty for a feed read in one language.
   const languages = feed?.languageFeeds?.length
@@ -1171,6 +1186,14 @@ async function handleNationalCapAlerts(
   if (unavailableCount > 0) {
     output += `⚠️ *${unavailableCount} alert${unavailableCount > 1 ? 's' : ''} in the ${publisher} feed `;
     output += `could not be loaded and ${unavailableCount > 1 ? 'are' : 'is'} not shown — this is not an all-clear for those alerts.*\n\n`;
+  }
+  if (limitedCount > 0) {
+    // The part of the line above that a later question can read. With the cache off no document is
+    // kept, so every question starts again at the first one and never reads the rest.
+    output += `*${publisher} limits how many warnings can be read in a short time.`;
+    output += CacheConfig.enabled
+      ? ` Ask again in about ${LIMITED_FEED_RETRY_MINUTES} minutes to read the rest.*\n\n`
+      : '*\n\n';
   }
 
   if (
