@@ -29,6 +29,7 @@ import { resolveSpcOutlookLines } from './spcOutlookLine.js';
 import { resolveCpcOutlookSection } from './cpcOutlookSection.js';
 import { CPC_OUTLOOK_MIN_DAYS } from '../utils/cpcOutlook.js';
 import { buildMalaysiaForecastSection, type MalaysiaForecastDeps } from './malaysiaForecastSection.js';
+import { buildCityForecastSection, type CityForecastDeps } from './cityForecastSection.js';
 import {
   renderThermalStressByDay,
   resolveForecastThermalStress,
@@ -463,7 +464,10 @@ export async function handleGetForecast(
   cpcOutlookService?: CpcOutlookService,
   // Fifteenth and trailing (G93): only the `get_forecast` dispatch passes it; the
   // summary passes nine positionals, so the MET Malaysia district forecast never reaches it.
-  malaysiaForecast?: MalaysiaForecastDeps
+  malaysiaForecast?: MalaysiaForecastDeps,
+  // Sixteenth and trailing (G93): only the `get_forecast` dispatch passes it; the summary
+  // passes nine positionals, so the Environment Canada city forecast never reaches it.
+  cityForecast?: CityForecastDeps
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // An unknown `source` is refused first, before the seasonal guards and before any
   // request, the location lookup included.
@@ -690,10 +694,23 @@ export async function handleGetForecast(
       ? buildMalaysiaForecastSection(malaysiaForecast, latitude, longitude, resolved.country_code, days, prefs)
       : undefined;
 
+  // The Environment Canada city forecast: garnish, never rejects, under the same conditions. It
+  // starts before the provider is known (G270); a NOAA answer never waits for it or shows it.
+  const cityForecastPromise =
+    cityForecast &&
+    granularity === 'daily' &&
+    !compare_models &&
+    !ensemble_spread &&
+    requestedSource !== 'noaa'
+      ? buildCityForecastSection(cityForecast, latitude, longitude, resolved.country_code, days, prefs)
+      : undefined;
+
   // Use NOAA for US locations or if explicitly requested
   let result: { content: Array<{ type: string; text: string }> };
   // True when MET Norway, handed the forecast at the handoff point, answered first.
   let metnoHandoffWon = false;
+  // True when the forecast served is NOAA's own, not Open-Meteo's or MET Norway's.
+  let noaaAnswered = false;
   try {
     if (granularity === 'seasonal') {
       // Seasonal short-circuits routing: ECMWF SEAS5 via Open-Meteo at every point, US
@@ -743,6 +760,8 @@ export async function handleGetForecast(
         detail
       );
     } else if (useNOAA) {
+      // Set where the reject guard below goes on to Open-Meteo.
+      let noaaRefused = false;
       // On `auto` with met.no wired, MET Norway is handed the forecast at the
       // handoff point while this chain keeps running; the first core forecast
       // wins (design §2, `runWithMetnoHandoff`). Before that point every guard
@@ -802,6 +821,7 @@ export async function handleGetForecast(
           ) {
             throw error;
           }
+          noaaRefused = true;
           const productFailure = isNoaaProductFailure(error);
           if (handoff) {
             handoff.stage = productFailure ? 'noaa-product' : 'noaa-reject';
@@ -850,6 +870,7 @@ export async function handleGetForecast(
       });
       result = outcome.result;
       metnoHandoffWon = outcome.metnoStage !== undefined;
+      noaaAnswered = !noaaRefused && !metnoHandoffWon;
     } else {
       // Use Open-Meteo for international locations. MET Norway is handed the
       // forecast at the handoff point as on the NOAA arm (design §2).
@@ -904,8 +925,8 @@ export async function handleGetForecast(
   // Appended after the forecast body; the location line and banner below are
   // prepended, so their order is unchanged.
   // The SPC lines first, directly under the forecast body, then the CPC outlook, the MET
-  // Malaysia district forecast, the solar section and the discussion. No point has both US
-  // lines and the Malaysian section.
+  // Malaysia district forecast, the Environment Canada city forecast, the solar section and the
+  // discussion. No point has both US lines and the Malaysian section, or both national sections.
   if (spcPromise) {
     const spcLines = await spcPromise;
     if (spcLines && result.content.length > 0 && result.content[0]?.type === 'text') {
@@ -920,6 +941,13 @@ export async function handleGetForecast(
   }
   if (malaysiaPromise) {
     const section = await malaysiaPromise;
+    if (section && result.content.length > 0 && result.content[0]?.type === 'text') {
+      result.content[0].text += `\n${section}\n`;
+    }
+  }
+  // Not awaited when NOAA answered: the section would only cost that answer time.
+  if (cityForecastPromise && !noaaAnswered) {
+    const section = await cityForecastPromise;
     if (section && result.content.length > 0 && result.content[0]?.type === 'text') {
       result.content[0].text += `\n${section}\n`;
     }
