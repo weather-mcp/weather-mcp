@@ -67,6 +67,7 @@ import {
 import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import type { BoundingBox } from '../utils/geohash.js';
 import { isInUS } from '../utils/geography.js';
+import { isInWesternAleutians } from '../utils/nwsJurisdiction.js';
 import { logger } from '../utils/logger.js';
 import { errorTextForCaller } from '../errors/ApiError.js';
 import { buildFireDangerSection } from './fireDangerSection.js';
@@ -397,8 +398,9 @@ function formatNoOutlineAnswer(
   }
 
   if (coverage === 'unconfirmed') {
-    // The country lookup failed and the point sits inside the isInUS boxes,
-    // which also hold southern Canada and the Mexican border cities. NIFC
+    // The country lookup failed and the point sits inside the isInUS boxes
+    // (for forced `nifc`, also the western-Aleutians box), which also hold
+    // southern Canada and the Mexican border cities. NIFC
     // answers a bounding-box query with an empty list whether or not it
     // covers the point, so the empty list is not an all-clear: no ✅ and no
     // "currently clear" sentence. Name the global source only — never
@@ -690,7 +692,8 @@ export async function handleGetWildfireInfo(
   // instead of an affirmative all-clear (F3/D3).
   let outsideNifcCoverage = false;
   // Also only meaningful on a NIFC render: the country lookup failed and the
-  // point is inside the isInUS boxes, so NIFC was asked on geography alone.
+  // point is inside the isInUS boxes (for forced `nifc`, also the
+  // western-Aleutians box), so NIFC was asked on geography alone.
   // The boxes are a routing heuristic (G53) and hold Toronto, Vancouver and the
   // Mexican border cities, so an empty answer here is not evidence of coverage:
   // a failed lookup is an unknown country, and an unknown country backs no
@@ -716,12 +719,17 @@ export async function handleGetWildfireInfo(
       nominatimService
     );
     reverseLookupFailed = lookupFailed;
+    // isInUS's Alaska box stops at −180, so the islands west of 180°
+    // (Amchitka, Kiska, Attu) need the second box. Both no-country terms read
+    // the same value, because a point that is neither outside nor unconfirmed
+    // prints the all-clear.
+    const inNifcBoxes = isInUS(latitude, longitude) || isInWesternAleutians(latitude, longitude);
     outsideNifcCoverage = countryCode
       ? !NIFC_COVERED_COUNTRIES.has(countryCode)
-      : !isInUS(latitude, longitude);
+      : !inNifcBoxes;
     // A failed lookup leaves countryCode null, so `outside` is exactly
-    // !isInUS here and the two flags never hold together.
-    unconfirmedNifcCoverage = lookupFailed && isInUS(latitude, longitude);
+    // !inNifcBoxes here and the two flags never hold together.
+    unconfirmedNifcCoverage = lookupFailed && inNifcBoxes;
   } else {
     const { countryCode, lookupFailed } = await resolveCountryCode(
       resolved.country_code,
@@ -741,6 +749,7 @@ export async function handleGetWildfireInfo(
       // carries named incidents there.
       useFirms = !NIFC_COVERED_COUNTRIES.has(countryCode);
     } else {
+      // A western-Aleutians point with no country goes to FIRMS on purpose: it is global and makes no coverage claim.
       useFirms = !isInUS(latitude, longitude);
     }
     // Exactly the case where a failed lookup routes auto to NIFC. The isInUS
@@ -824,7 +833,8 @@ async function formatNIFCWildfire(
    *   cover (F3/D3): an all-clear must never stand in for "this authority
    *   has no data here".
    * - `'unconfirmed'`: the country lookup failed and only the isInUS boxes
-   *   routed here, so the point may be outside NIFC coverage. The empty
+   *   (for forced `nifc`, also the western-Aleutians box) routed here, so the
+   *   point may be outside NIFC coverage. The empty
    *   answer is disclosed as unconfirmed, never as an all-clear.
    * Optional and trailing so every existing caller and test harness keeps
    * the `'covered'` path by construction.
