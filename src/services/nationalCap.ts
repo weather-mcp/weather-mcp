@@ -241,7 +241,8 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // channel without them is refused (G4).
     strictIndexShape: true,
     // BMKG's terms of use (https://www.bmkg.go.id/ketentuan-penggunaan, updated 2026-12-11), 10.a, require "Sumber: BMKG", the author,
-    // the title, the access date and a direct link; the titles are each warning's own, and the link is the public index the server reads.
+    // the title, the access date and a direct link. Each warning prints its own title; the index's own title, BMKG Weather Alerts,
+    // covers a quiet or counts-only answer, where no warning title is printed. The link is the public index the server reads.
     appendAccessDate: true
   },
   mx: {

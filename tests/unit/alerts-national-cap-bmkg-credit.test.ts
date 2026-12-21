@@ -117,7 +117,8 @@ const geoMet = { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async (
 async function callAlerts(
   args: Record<string, unknown>,
   country: string,
-  warnings: NationalCapWarning[]
+  warnings: NationalCapWarning[],
+  national: NationalCapService = makeNationalFake(warnings)
 ): Promise<string> {
   const out = await handleGetAlerts(
     args,
@@ -128,7 +129,7 @@ async function callAlerts(
     geoMet,
     nominatimAnswering(country) as NominatimService,
     makeGoogleFake(),
-    makeNationalFake(warnings),
+    national,
     undefined,
     undefined
   );
@@ -258,6 +259,27 @@ describe('BMKG credit line (id)', () => {
 
     expect(before).toContain('accessed 2026-12-20 (UTC)');
     expect(after).toContain('accessed 2026-12-21 (UTC)');
+  });
+
+  it('7b. the clock is read at render, after the warnings arrive: a call that crosses UTC midnight prints the new day', async () => {
+    pinClock('2026-12-20T23:59:59Z');
+    const answer: NationalCapResult = {
+      warnings: [],
+      unavailableCount: 0,
+      polygonUnavailableCount: 0,
+      indexTrimmed: false
+    };
+    const crossesMidnight = {
+      getWarnings: vi.fn(async () => {
+        vi.setSystemTime(new Date('2026-12-21T00:00:00Z'));
+        return answer;
+      })
+    } as unknown as NationalCapService;
+
+    const text = await callAlerts(JAKARTA, 'id', [], crossesMidnight);
+
+    expect(crossesMidnight.getWarnings).toHaveBeenCalledTimes(1);
+    expect(footerLine(text)).toBe(exactFooter('2026-12-21'));
   });
 });
 
