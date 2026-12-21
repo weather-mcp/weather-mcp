@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.16] - 2026-12-21
+
+Alaska's islands west of 180° (Amchitka, Kiska, Attu) sit on the far side of the date line, outside the box the server used for the United States. When `get_wildfire_info` was asked for NIFC data there and could not learn the country, it told the user the point was outside NIFC's coverage. It now answers as it does elsewhere in Alaska.
+
 ### Fixed
 
 - **With `source: "nifc"` and no known country, `get_wildfire_info` no longer says that Alaska's islands west of 180° (Amchitka, Kiska, Attu) are outside NIFC coverage.** When the country lookup failed, the answer now says that coverage could not be confirmed and that an empty list is not an all-clear, as it does elsewhere in Alaska. When the lookup answers but names no country (open water near the islands), the answer is now NIFC's own, the ✅ included, as for open water elsewhere in Alaska.
@@ -4519,7 +4523,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.15...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.16...HEAD
+[1.91.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.15...v1.91.16
 [1.91.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.14...v1.91.15
 [1.91.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.13...v1.91.14
 [1.91.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.91.12...v1.91.13
