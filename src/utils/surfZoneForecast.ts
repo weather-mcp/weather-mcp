@@ -85,7 +85,7 @@ const DAYS_END = '&&';
 /** The start of a zone line, a county (`C`) line included: that one is a segment too, but not readable. */
 const ZONE_LINE_START = /^[A-Z]{2}[CZ]\d{3}[->]/;
 const ZONE_LINE_END = /-(\d{6})-$/;
-const ZONE_TOKEN = /^(?:([A-Z]{2})Z)?(\d{3})(?:>(\d{3}))?$/;
+const ZONE_PART = /^(?:([A-Z]{2})Z)?(\d{3})(?:>(\d{3}))?$/;
 
 /** A day heading alone on its line. */
 const HEADING = /^\.([A-Z][A-Z ]*)\.{3,}$/;
@@ -203,10 +203,10 @@ function dayNumber(date: DateTime): number {
  * `DDHHMM` as an instant: the first real UTC date with that day number on or after the issue date, in
  * the issue month or the next. `undefined` for a day, hour or minute that does not exist.
  */
-function expiryMs(token: string, issuedMs: number): number | undefined {
-  const day = Number(token.slice(0, 2));
-  const hour = Number(token.slice(2, 4));
-  const minute = Number(token.slice(4, 6));
+function expiryMs(stamp: string, issuedMs: number): number | undefined {
+  const day = Number(stamp.slice(0, 2));
+  const hour = Number(stamp.slice(2, 4));
+  const minute = Number(stamp.slice(4, 6));
   // Luxon reads 24:00 as the next midnight.
   if (hour > 23 || minute > 59) return undefined;
   const issued = DateTime.fromMillis(issuedMs, { zone: 'utc' });
@@ -219,7 +219,7 @@ function expiryMs(token: string, issuedMs: number): number | undefined {
 }
 
 interface ZoneLine {
-  tokens: string[];
+  parts: string[];
   expiry: string;
   /** Index of the line after it. */
   next: number;
@@ -235,19 +235,19 @@ function readZoneLine(lines: readonly string[], start: number): ZoneLine | undef
     if (line === undefined || !line.endsWith('-')) return undefined;
     joined += line;
     const match = ZONE_LINE_END.exec(joined);
-    if (match) return { tokens: joined.slice(0, match.index).split('-'), expiry: match[1], next: i + 1 };
+    if (match) return { parts: joined.slice(0, match.index).split('-'), expiry: match[1], next: i + 1 };
   }
   return undefined;
 }
 
-/** Whether the zone line lists `zone`; `undefined` when any token has another form. Ranges are not expanded. */
-function listsZone(tokens: readonly string[], zone: string): boolean | undefined {
+/** Whether the zone line lists `zone`; `undefined` when any part has another form. Ranges are not expanded. */
+function listsZone(parts: readonly string[], zone: string): boolean | undefined {
   const wantedPrefix = zone.slice(0, 2);
   const wanted = Number(zone.slice(3));
   let prefix: string | undefined;
   let found = false;
-  for (const token of tokens) {
-    const match = ZONE_TOKEN.exec(token);
+  for (const part of parts) {
+    const match = ZONE_PART.exec(part);
     if (!match) return undefined;
     prefix = match[1] ?? prefix;
     const from = Number(match[2]);
@@ -500,7 +500,7 @@ function liveSegmentBody(
   const start = piece.findIndex((line) => ZONE_LINE_START.test(line));
   if (start === -1) return undefined;
   const zoneLine = readZoneLine(piece, start);
-  if (zoneLine === undefined || listsZone(zoneLine.tokens, zone) !== true) return undefined;
+  if (zoneLine === undefined || listsZone(zoneLine.parts, zone) !== true) return undefined;
   const expires = expiryMs(zoneLine.expiry, issuedMs);
   if (expires === undefined || expires <= issuedMs || expires - issuedMs > RIP_CURRENT_MAX_VALIDITY_MS) {
     return undefined;
