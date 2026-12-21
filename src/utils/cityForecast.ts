@@ -47,8 +47,12 @@ export const CITY_FORECAST_RADIUS_KM = 10;
 export const CITY_FORECAST_REQUEST_RADIUS_KM = 11;
 /** A place issued longer ago than this is not shown: exactly 18 h is shown, 1 ms more is not. */
 export const CITY_FORECAST_MAX_AGE_MS = 18 * 60 * 60 * 1000;
-/** An issue time this far ahead of the clock reads as just now; one millisecond more is not usable. */
-export const CITY_FORECAST_FUTURE_SKEW_MS = 5 * 60 * 1000;
+/**
+ * An issue time up to this far ahead of the clock is usable; one millisecond more is not. ECCC
+ * publishes an issue before the time it stamps on it (up to 22 minutes seen, 2026-12-21) and the
+ * collection keeps only the newest one, so a limit for clock error alone hides a whole region.
+ */
+export const CITY_FORECAST_FUTURE_SKEW_MS = 60 * 60 * 1000;
 /** Most places one answer may hold (8 is the most seen). A longer list throws (G8). */
 export const CITY_FORECAST_MAX_PLACES = 20;
 /** Most periods one place may hold (13 is the most seen). A place with more is dropped whole. */
@@ -363,7 +367,7 @@ export function formatCityForecastSection(
   const heading = `## Environment Canada forecast: ${name} (${distance} away)`;
   const intro =
     `*For the region ${region}, issued ${issuedText(selected.issuedAt, prefs, timezone)}. ` +
-    "The text is Environment Canada's own, in °C and km/h.*";
+    "The text is Environment Canada's own, in metric units.*";
   const lines = selected.periods.map((period) => {
     const periodName = singleLineText(period.name) ?? 'Period';
     const text = singleLineText(period.text) ?? '';

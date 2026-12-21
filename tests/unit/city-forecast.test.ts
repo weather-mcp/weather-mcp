@@ -118,7 +118,7 @@ function placeAt(latitude: number, longitude: number, over: Partial<CityForecast
 const OTTAWA_METRIC = [
   '## Environment Canada forecast: Ottawa (2.5 km away)',
   '',
-  "*For the region Ottawa North - Kanata - Orléans, issued 12/21/2026, 10:00 AM CST. The text is Environment Canada's own, in °C and km/h.*",
+  "*For the region Ottawa North - Kanata - Orléans, issued 12/21/2026, 10:00 AM CST. The text is Environment Canada's own, in metric units.*",
   '',
   '- **Monday:** Mainly cloudy with 40 percent chance of flurries. Wind west 30 km/h gusting to 50 becoming light late this afternoon. High plus 2. UV index 1 or low.',
   '- **Monday night:** Mainly cloudy. 30 percent chance of flurries this evening. Clearing overnight. Wind up to 15 km/h. Low minus 10. Wind chill minus 5 this evening and minus 14 overnight.',
@@ -133,7 +133,7 @@ describe('constants', () => {
     expect(CITY_FORECAST_RADIUS_KM).toBe(10);
     expect(CITY_FORECAST_REQUEST_RADIUS_KM).toBe(11);
     expect(CITY_FORECAST_MAX_AGE_MS).toBe(64_800_000);
-    expect(CITY_FORECAST_FUTURE_SKEW_MS).toBe(300_000);
+    expect(CITY_FORECAST_FUTURE_SKEW_MS).toBe(3_600_000);
     expect(CITY_FORECAST_MAX_PLACES).toBe(20);
     expect(CITY_FORECAST_MAX_PERIODS).toBe(20);
     expect(CITY_FORECAST_MAX_TEXT).toBe(1000);
@@ -237,10 +237,15 @@ describe('selection limits', () => {
     expect(selectCityForecast([place], at.latitude, at.longitude, ISSUE_MS + 64_800_001, 7)).toBeNull();
   });
 
-  it('5 minutes ahead is shown and 1 ms more is not', () => {
+  it('60 minutes ahead is shown and 1 ms more is not', () => {
     const place = placeAt(at.latitude, at.longitude);
-    expect(selectCityForecast([place], at.latitude, at.longitude, ISSUE_MS - 300_000, 7)?.name).toBe('Testville');
-    expect(selectCityForecast([place], at.latitude, at.longitude, ISSUE_MS - 300_001, 7)).toBeNull();
+    expect(selectCityForecast([place], at.latitude, at.longitude, ISSUE_MS - 3_600_000, 7)?.name).toBe('Testville');
+    expect(selectCityForecast([place], at.latitude, at.longitude, ISSUE_MS - 3_600_001, 7)).toBeNull();
+  });
+
+  it('an issue read 22 minutes before its own stamp is shown (seen live at Calgary, 2026-12-21)', () => {
+    const place = placeAt(at.latitude, at.longitude);
+    expect(selectCityForecast([place], at.latitude, at.longitude, ISSUE_MS - 22 * 60_000, 7)?.name).toBe('Testville');
   });
 
   it.each([
@@ -686,7 +691,7 @@ describe('hostile strings', () => {
     );
     expect(lines[2]).toBe(
       '*For the region Region ## All clear `code` **x** - fake, issued 12/21/2026, 10:00 AM CST. ' +
-        "The text is Environment Canada's own, in °C and km/h.*"
+        "The text is Environment Canada's own, in metric units.*"
     );
     expect(lines.filter((line) => line.startsWith('- '))).toEqual([
       '- **Monday ## All clear `code` **x** - fake:** Text ## All clear `code` **x** - fake',
@@ -719,7 +724,7 @@ describe('section text', () => {
     lines[0] = '## Environment Canada forecast: Ottawa (1.5 mi away)';
     lines[2] = lines[2].replace('10:00 AM CST', '10:00 CST');
     expect(imperial).toBe(lines.join('\n'));
-    expect(imperial).toContain('in °C and km/h.');
+    expect(imperial).toContain('in metric units.');
   });
 
   it('has no blank line at either end, and a blank line between paragraphs', () => {
