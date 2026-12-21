@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **With `source: "nifc"` and no known country, `get_wildfire_info` no longer says that Alaska's islands west of 180° (Amchitka, Kiska, Attu) are outside NIFC coverage.** When the country lookup failed, the answer now says that coverage could not be confirmed and that an empty list is not an all-clear, as it does elsewhere in Alaska.
+
 ## [1.91.14] - 2026-12-20
 
 Mexico's weather service names whole states in each warning but draws only parts of them on its map. A point in a named state but outside the drawing used to get a green check and "warnings elsewhere in Mexico", even when a warning named its own state. Now it gets no green check while a warning is in force, and each warning is listed in one line with the states it names.
