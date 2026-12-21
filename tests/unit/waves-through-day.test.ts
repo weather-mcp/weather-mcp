@@ -171,16 +171,24 @@ describe('wavesThroughDay', () => {
         expect(wavesThroughDay(body as OpenMeteoMarineHourlyData, D1)).toBeUndefined();
       }
     });
-    it('is undefined for an object with numeric keys, before and after dropPastDates', () => {
-      const keyed = {
-        time: { 0: stamp(D1, 0), 1: stamp(D1, 1) },
-        wave_height: { 0: 1, 1: 1 }
-      };
-      const body = { daily: { time: [D1, D2] }, hourly: keyed };
-      expect(wavesThroughDay(keyed as unknown as OpenMeteoMarineHourlyData, D1)).toBeUndefined();
-      const cut = dropPastDates(body as never, 1) as unknown as { hourly?: OpenMeteoMarineHourlyData };
-      expect(() => wavesThroughDay(cut?.hourly, D2)).not.toThrow();
-      expect(wavesThroughDay(cut?.hourly, D2)).toBeUndefined();
+    it('is undefined for heights as an object with numeric keys, before and after dropPastDates', () => {
+      // Two full days, so that only the array check can refuse them: the midnight cut leaves an
+      // object uncut, and yesterday's 1 m would print under today.
+      const one = dayOf(D1, () => 1);
+      const two = dayOf(D2, () => 5);
+      const time = [...one.times, ...two.times];
+      const heights = [...one.values, ...two.values];
+      const read = (wave_height: unknown): { hourly: OpenMeteoMarineHourlyData } =>
+        dropPastDates({ daily: { time: [D1, D2] }, hourly: { time: [...time], wave_height } } as never, 1) as never;
+
+      const keyed = { ...heights };
+      expect(wavesThroughDay({ time, wave_height: keyed } as unknown as OpenMeteoMarineHourlyData, D1)).toBeUndefined();
+      const cut = read(keyed).hourly;
+      expect(cut.time?.[0]).toBe(stamp(D2, 0));
+      expect(wavesThroughDay(cut, D2)).toBeUndefined();
+
+      const five = '5.0m (16.4ft)';
+      expect(wavesThroughDay(read([...heights]).hourly, D2)).toBe(listOf([five, five, five, five]));
     });
   });
 
