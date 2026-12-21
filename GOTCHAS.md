@@ -11136,6 +11136,21 @@ finds none, and `.vitest/` is not ignored, so it stands in `git status` as an un
 
 ---
 
+## G300 — A refused request can keep a publisher's limit alive
+
+**Trigger:** an upstream answers HTTP 429 to part of a fan-out, and the client retries, polls, or simply asks for the rest again.
+
+**Rule:** read the refusal's body for the limit. Find out whether refused requests count, with two tests that differ only in that: one request a minute until it clears, then no request at all for the stated window. If they count, stop at the first refusal, wait from the **last** one, and show the user when to ask again. Judge the pause where the request starts, with no `await` between the check and the send (G20).
+
+**Why:** SMN Argentina allows 180 documents in 10 minutes. With one probe a minute the refusal still stood after 11 minutes; after 11 quiet minutes the remaining 107 loaded in 8 seconds. The one retry per document and the refresh every 5 minutes kept it alive, so 107 warnings never loaded however often the user asked.
+
+**Verify:** `tests/unit/national-cap-refusal-pause.test.ts`. A test that gives several expiry times to one service passes for the wrong reason: the first follow-up caches its list for 5 minutes. Use one service for each time.
+
+**Evidence:** 2026-12-21, argentina-refused-reads. A captured index can also hold a repeated entry (288 items, 287 documents), so give replayed bodies by URL, never by request number.
+
+**Status:** active. Related to G260, G266, G271.
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
