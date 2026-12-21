@@ -251,10 +251,11 @@ export function formatDirection(degrees: number | undefined): string {
  * exact bounding height to the lower code figure. docs/TOOLS.md states this.
  *
  * Recommendations belong to the threshold RANGE, not to the name — a rung renamed by this
- * table keeps the advice its range always carried.
+ * table keeps the advice its range always carried. A text here describes the waves, or cautions
+ * about them, and never permits an activity: the table knows nothing but the wave height.
  */
 export const SEA_STATE_TIERS = {
-  calm: { marker: '🟢', blurb: 'Safe for most vessels' },
+  calm: { marker: '🟢', blurb: 'Small waves for most vessels' },
   moderate: { marker: '🟡', blurb: 'Challenging for small craft' },
   rough: { marker: '🟠', blurb: 'Hazardous for small vessels' },
   veryRough: { marker: '🔴', blurb: 'Dangerous for most vessels' },
@@ -277,10 +278,10 @@ interface SeaStateRung {
 }
 
 export const SEA_STATE_SCALE = [
-  { wmoCode: '0–1', name: 'Calm', upperBound: 0.1, tier: 'calm', recommendation: 'Ideal for all water activities' },
-  { wmoCode: '2', name: 'Smooth (wavelets)', upperBound: 0.5, tier: 'calm', recommendation: 'Excellent conditions for all vessels' },
-  { wmoCode: '3', name: 'Slight', upperBound: 1.25, tier: 'calm', recommendation: 'Good conditions for most activities' },
-  { wmoCode: '4', name: 'Moderate', upperBound: 2.5, tier: 'moderate', recommendation: 'Safe for experienced boaters' },
+  { wmoCode: '0–1', name: 'Calm', upperBound: 0.1, tier: 'calm', recommendation: 'Almost no waves' },
+  { wmoCode: '2', name: 'Smooth (wavelets)', upperBound: 0.5, tier: 'calm', recommendation: 'Very small waves' },
+  { wmoCode: '3', name: 'Slight', upperBound: 1.25, tier: 'calm', recommendation: 'Small waves' },
+  { wmoCode: '4', name: 'Moderate', upperBound: 2.5, tier: 'moderate', recommendation: 'Waves are challenging for small craft' },
   { wmoCode: '5', name: 'Rough', upperBound: 4.0, tier: 'rough', recommendation: 'Use caution, especially for small craft' },
   { wmoCode: '6', name: 'Very rough', upperBound: 6.0, tier: 'veryRough', recommendation: 'Hazardous for small vessels, secure all gear' },
   { wmoCode: '7', name: 'High', upperBound: 9.0, tier: 'veryRough', recommendation: 'Dangerous conditions, avoid non-essential travel' },
@@ -425,18 +426,25 @@ export function getSafetyAssessment(
   };
 }
 
+/** What the safety line leaves out. Printed after its text whenever there is a wave height. */
+const SAFETY_LINE_SCOPE = 'Judged on wave height only, not on wind, currents, rip currents or storms.';
+
 /**
  * The shared sea-state block: both marine render paths (NOAA gridpoint and Open-Meteo) obtain
  * their sea-state block from this function; neither formats the header, the sea-state line or
  * the safety line itself. The header line is byte-compatible with the pre-existing Open-Meteo
  * render site (`## ${marker} Current Conditions: ${level}`), which
  * tests/unit/marine-sea-state-taxonomy.test.ts contract 6 parses directly — do not reformat it.
+ * With a wave height, on every rung, the safety line ends with `SAFETY_LINE_SCOPE`, on the same
+ * line. With none, nothing was judged, so the line stands without it.
  */
 export function formatSeaStateBlock(safety: SafetyAssessment): string {
+  const safetyText =
+    safety.level === NO_DATA_LEVEL ? safety.recommendation : `${safety.recommendation}. ${SAFETY_LINE_SCOPE}`;
   return (
     `## ${seaStateMarker(safety.level)} Current Conditions: ${safety.level}\n\n` +
     `**Sea state:** ${safety.description}\n` +
-    `**Safety:** ${safety.recommendation}\n\n`
+    `**Safety:** ${safetyText}\n\n`
   );
 }
 
