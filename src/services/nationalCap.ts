@@ -1208,7 +1208,8 @@ export class NationalCapService {
 
   /**
    * Whether the feed refused a document less than `pauseMs` ago. A clock that was set back to before
-   * the refusal ends the pause, so it can never last longer than its length.
+   * the refusal ends the pause, so it can never last longer than its length. A pause that has ended
+   * is forgotten here, so a later change of the clock does not bring it back.
    */
   private inRefusalPause(countryCode: string, pauseMs: number): boolean {
     const refusedAt = this.lastRefusal.get(countryCode);
@@ -1216,7 +1217,11 @@ export class NationalCapService {
       return false;
     }
     const elapsed = this.now().getTime() - refusedAt;
-    return elapsed >= 0 && elapsed < pauseMs;
+    if (elapsed >= 0 && elapsed < pauseMs) {
+      return true;
+    }
+    this.lastRefusal.delete(countryCode);
+    return false;
   }
 
   /**

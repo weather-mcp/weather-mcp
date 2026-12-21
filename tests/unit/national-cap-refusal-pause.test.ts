@@ -392,6 +392,33 @@ describe('a later question', () => {
     expect(counts(await result)).toEqual({ unavailable: 0, limited: undefined, outcomes: outcomes(3, 0) });
   });
 
+  it.each([
+    ['set back 60 minutes, then forward into the old pause', -60, 1],
+    ['past the pause, then set back into it', 12, 5]
+  ])('an ended pause does not come back: clock %s', async (_name, first, second) => {
+    const service = serviceFor();
+    await refuseFirstOfTwenty(service);
+
+    // New documents each time, so that none comes from the cache.
+    vi.setSystemTime(new Date(START.getTime() + first * MINUTE));
+    service.clearCache();
+    const one = await ask(service, indexXml(3, 100));
+    await answerAll();
+    expect(counts(await one.result)).toEqual({ unavailable: 0, limited: undefined, outcomes: outcomes(3, 0) });
+
+    vi.setSystemTime(new Date(START.getTime() + second * MINUTE));
+    service.clearCache();
+    const two = await ask(service, indexXml(3, 200));
+    expect(inFlight()).toEqual([200, 201, 202].map(docUrl));
+    // A new refusal starts a new pause.
+    await fail(docUrl(200), refusal());
+    await answerAll();
+    expect(counts(await two.result)).toEqual({ unavailable: 1, limited: 1, outcomes: outcomes(2, 1) });
+    service.clearCache();
+    const three = await ask(service, indexXml(3, 300));
+    expect(counts(await three.result)).toEqual({ unavailable: 3, limited: 3, outcomes: outcomes(0, 3) });
+  });
+
   it('two questions at once during the pause share one index request and one answer', async () => {
     const service = serviceFor();
     await refuseFirstOfTwenty(service);

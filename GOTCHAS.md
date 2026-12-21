@@ -11140,7 +11140,7 @@ finds none, and `.vitest/` is not ignored, so it stands in `git status` as an un
 
 **Trigger:** an upstream answers HTTP 429 to part of a fan-out, and the client retries, polls, or simply asks for the rest again.
 
-**Rule:** read the refusal's body for the limit. Find out whether refused requests count, with two tests that differ only in that: one request a minute until it clears, then no request at all for the stated window. If they count, stop at the first refusal, wait from the **last** one, and show the user when to ask again. Judge the pause where the request starts, with no `await` between the check and the send (G20).
+**Rule:** read the refusal's body for the limit. Find out whether refused requests count, with two tests that differ only in that: one request a minute until it clears, then no request at all for the stated window. If they count, stop at the first refusal, wait from the **last** one, and show the user when to ask again. Judge the pause where the request starts, with no `await` between the check and the send (G20). Forget a pause that has ended: with only a time compare, a corrected clock can bring it back.
 
 **Why:** SMN Argentina allows 180 documents in 10 minutes. With one probe a minute the refusal still stood after 11 minutes; after 11 quiet minutes the remaining 107 loaded in 8 seconds. The one retry per document and the refresh every 5 minutes kept it alive, so 107 warnings never loaded however often the user asked.
 
