@@ -41,6 +41,7 @@ get_historical_weather({
 **Location:** 52.5483°N, 13.4078°E (37m elevation)
 **Number of days:** 33
 **Degree days (base 18°C, from daily high and low):** 23 heating · 37 cooling over 33 days
+**Strongest gust:** 63 km/h, 7/29/1945 (model value for the grid cell, not a measured peak)
 **Data source:** Open-Meteo Historical Weather API (Reanalysis)
 
 ## 7/16/1945
@@ -50,6 +51,7 @@ get_historical_weather({
 - **Conditions:** Moderate drizzle
 - **Precipitation:** 0.90 mm
 - **Max Wind Speed:** 13 km/h
+- **Max Wind Gust:** 29 km/h
 
 ## 7/17/1945
 - **High Temperature:** 21°C
@@ -58,6 +60,7 @@ get_historical_weather({
 - **Conditions:** Moderate rain
 - **Precipitation:** 27.10 mm
 - **Max Wind Speed:** 20 km/h
+- **Max Wind Gust:** 34 km/h
 
 ## 7/18/1945
 - **High Temperature:** 21°C
@@ -66,6 +69,7 @@ get_historical_weather({
 - **Conditions:** Slight rain
 - **Precipitation:** 8.10 mm
 - **Max Wind Speed:** 14 km/h
+- **Max Wind Gust:** 28 km/h
 
 ## 7/19/1945
 - **High Temperature:** 26°C
@@ -74,6 +78,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.50 mm
 - **Max Wind Speed:** 15 km/h
+- **Max Wind Gust:** 30 km/h
 
 ## 7/20/1945
 - **High Temperature:** 24°C
@@ -82,6 +87,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.20 mm
 - **Max Wind Speed:** 17 km/h
+- **Max Wind Gust:** 44 km/h
 
 ## 7/21/1945
 - **High Temperature:** 24°C
@@ -90,6 +96,7 @@ get_historical_weather({
 - **Conditions:** Overcast
 - **Precipitation:** 0.00 mm
 - **Max Wind Speed:** 25 km/h
+- **Max Wind Gust:** 48 km/h
 
 ## 7/22/1945
 - **High Temperature:** 28°C
@@ -98,6 +105,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.30 mm
 - **Max Wind Speed:** 25 km/h
+- **Max Wind Gust:** 51 km/h
 
 ## 7/23/1945
 - **High Temperature:** 20°C
@@ -106,6 +114,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.70 mm
 - **Max Wind Speed:** 31 km/h
+- **Max Wind Gust:** 59 km/h
 
 ## 7/24/1945
 - **High Temperature:** 22°C
@@ -114,6 +123,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.40 mm
 - **Max Wind Speed:** 23 km/h
+- **Max Wind Gust:** 45 km/h
 
 ## 7/25/1945
 - **High Temperature:** 20°C
@@ -122,6 +132,7 @@ get_historical_weather({
 - **Conditions:** Mainly clear
 - **Precipitation:** 0.00 mm
 - **Max Wind Speed:** 14 km/h
+- **Max Wind Gust:** 30 km/h
 
 ## 7/26/1945
 - **High Temperature:** 24°C
@@ -130,6 +141,7 @@ get_historical_weather({
 - **Conditions:** Overcast
 - **Precipitation:** 0.00 mm
 - **Max Wind Speed:** 12 km/h
+- **Max Wind Gust:** 24 km/h
 
 ## 7/27/1945
 - **High Temperature:** 28°C
@@ -138,6 +150,7 @@ get_historical_weather({
 - **Conditions:** Moderate rain
 - **Precipitation:** 9.30 mm
 - **Max Wind Speed:** 20 km/h
+- **Max Wind Gust:** 45 km/h
 
 ## 7/28/1945
 - **High Temperature:** 21°C
@@ -146,6 +159,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.10 mm
 - **Max Wind Speed:** 20 km/h
+- **Max Wind Gust:** 41 km/h
 
 ## 7/29/1945
 - **High Temperature:** 18°C
@@ -154,6 +168,7 @@ get_historical_weather({
 - **Conditions:** Moderate drizzle
 - **Precipitation:** 1.90 mm
 - **Max Wind Speed:** 34 km/h
+- **Max Wind Gust:** 63 km/h
 
 ## 7/30/1945
 - **High Temperature:** 20°C
@@ -162,6 +177,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.70 mm
 - **Max Wind Speed:** 34 km/h
+- **Max Wind Gust:** 61 km/h
 
 ## 7/31/1945
 - **High Temperature:** 18°C
@@ -170,6 +186,7 @@ get_historical_weather({
 - **Conditions:** Moderate drizzle
 - **Precipitation:** 1.90 mm
 - **Max Wind Speed:** 29 km/h
+- **Max Wind Gust:** 54 km/h
 
 ## 8/1/1945
 - **High Temperature:** 20°C
@@ -178,6 +195,7 @@ get_historical_weather({
 - **Conditions:** Moderate drizzle
 - **Precipitation:** 1.50 mm
 - **Max Wind Speed:** 21 km/h
+- **Max Wind Gust:** 41 km/h
 
 ## 8/2/1945
 - **High Temperature:** 23°C
@@ -186,6 +204,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.10 mm
 - **Max Wind Speed:** 18 km/h
+- **Max Wind Gust:** 41 km/h
 
 ## 8/3/1945
 - **High Temperature:** 19°C
@@ -194,6 +213,7 @@ get_historical_weather({
 - **Conditions:** Moderate drizzle
 - **Precipitation:** 2.60 mm
 - **Max Wind Speed:** 20 km/h
+- **Max Wind Gust:** 36 km/h
 
 ## 8/4/1945
 - **High Temperature:** 22°C
@@ -202,6 +222,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.90 mm
 - **Max Wind Speed:** 11 km/h
+- **Max Wind Gust:** 26 km/h
 
 ## 8/5/1945
 - **High Temperature:** 22°C
@@ -210,6 +231,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.70 mm
 - **Max Wind Speed:** 8 km/h
+- **Max Wind Gust:** 18 km/h
 
 ## 8/6/1945
 - **High Temperature:** 25°C
@@ -218,6 +240,7 @@ get_historical_weather({
 - **Conditions:** Overcast
 - **Precipitation:** 0.00 mm
 - **Max Wind Speed:** 10 km/h
+- **Max Wind Gust:** 19 km/h
 
 ## 8/7/1945
 - **High Temperature:** 24°C
@@ -226,6 +249,7 @@ get_historical_weather({
 - **Conditions:** Slight rain
 - **Precipitation:** 6.80 mm
 - **Max Wind Speed:** 14 km/h
+- **Max Wind Gust:** 30 km/h
 
 ## 8/8/1945
 - **High Temperature:** 26°C
@@ -234,6 +258,7 @@ get_historical_weather({
 - **Conditions:** Moderate rain
 - **Precipitation:** 14.70 mm
 - **Max Wind Speed:** 17 km/h
+- **Max Wind Gust:** 40 km/h
 
 ## 8/9/1945
 - **High Temperature:** 25°C
@@ -242,6 +267,7 @@ get_historical_weather({
 - **Conditions:** Moderate rain
 - **Precipitation:** 22.80 mm
 - **Max Wind Speed:** 19 km/h
+- **Max Wind Gust:** 37 km/h
 
 ## 8/10/1945
 - **High Temperature:** 18°C
@@ -250,6 +276,7 @@ get_historical_weather({
 - **Conditions:** Slight rain
 - **Precipitation:** 8.50 mm
 - **Max Wind Speed:** 25 km/h
+- **Max Wind Gust:** 59 km/h
 
 ## 8/11/1945
 - **High Temperature:** 17°C
@@ -258,6 +285,7 @@ get_historical_weather({
 - **Conditions:** Slight rain
 - **Precipitation:** 12.90 mm
 - **Max Wind Speed:** 24 km/h
+- **Max Wind Gust:** 42 km/h
 
 ## 8/12/1945
 - **High Temperature:** 20°C
@@ -266,6 +294,7 @@ get_historical_weather({
 - **Conditions:** Dense drizzle
 - **Precipitation:** 8.50 mm
 - **Max Wind Speed:** 15 km/h
+- **Max Wind Gust:** 29 km/h
 
 ## 8/13/1945
 - **High Temperature:** 20°C
@@ -274,6 +303,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 1.10 mm
 - **Max Wind Speed:** 7 km/h
+- **Max Wind Gust:** 15 km/h
 
 ## 8/14/1945
 - **High Temperature:** 22°C
@@ -282,6 +312,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 1.00 mm
 - **Max Wind Speed:** 9 km/h
+- **Max Wind Gust:** 26 km/h
 
 ## 8/15/1945
 - **High Temperature:** 22°C
@@ -290,6 +321,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.30 mm
 - **Max Wind Speed:** 20 km/h
+- **Max Wind Gust:** 37 km/h
 
 ## 8/16/1945
 - **High Temperature:** 21°C
@@ -298,6 +330,7 @@ get_historical_weather({
 - **Conditions:** Light drizzle
 - **Precipitation:** 0.70 mm
 - **Max Wind Speed:** 20 km/h
+- **Max Wind Gust:** 39 km/h
 
 ## 8/17/1945
 - **High Temperature:** 19°C
@@ -306,6 +339,7 @@ get_historical_weather({
 - **Conditions:** Overcast
 - **Precipitation:** 0.00 mm
 - **Max Wind Speed:** 20 km/h
+- **Max Wind Gust:** 39 km/h
 ````
 
 </details>
@@ -420,6 +454,7 @@ get_historical_weather({
 **Location:** 38.9104°N, 77.0725°W (39ft elevation)
 **Number of observations:** 24 (of 168 available)
 **Degree days (base 65°F, from daily high and low):** 277 heating · 0 cooling over 7 days
+**Strongest gust:** 36 mph, 1/9/2025, 10:00:00 AM (model value for the grid cell, not a measured peak)
 **Data source:** Open-Meteo Historical Weather API (Reanalysis)
 
 ## 1/5/2025, 12:00:00 AM
@@ -427,6 +462,7 @@ get_historical_weather({
 - **Feels Like:** 15°F
 - **Conditions:** Clear sky
 - **Wind:** 8 mph from 300°
+- **Wind Gusts:** 20 mph
 - **Humidity:** 58%
 - **Pressure:** 30.19 inHg
 - **Cloud Cover:** 3%
@@ -436,6 +472,7 @@ get_historical_weather({
 - **Feels Like:** 15°F
 - **Conditions:** Clear sky
 - **Wind:** 7 mph from 289°
+- **Wind Gusts:** 17 mph
 - **Humidity:** 60%
 - **Pressure:** 30.19 inHg
 - **Cloud Cover:** 2%
@@ -445,6 +482,7 @@ get_historical_weather({
 - **Feels Like:** 15°F
 - **Conditions:** Clear sky
 - **Wind:** 7 mph from 279°
+- **Wind Gusts:** 15 mph
 - **Humidity:** 60%
 - **Pressure:** 30.19 inHg
 - **Cloud Cover:** 0%
@@ -454,6 +492,7 @@ get_historical_weather({
 - **Feels Like:** 14°F
 - **Conditions:** Clear sky
 - **Wind:** 8 mph from 280°
+- **Wind Gusts:** 16 mph
 - **Humidity:** 59%
 - **Pressure:** 30.20 inHg
 - **Cloud Cover:** 0%
@@ -463,6 +502,7 @@ get_historical_weather({
 - **Feels Like:** 14°F
 - **Conditions:** Clear sky
 - **Wind:** 8 mph from 276°
+- **Wind Gusts:** 16 mph
 - **Humidity:** 58%
 - **Pressure:** 30.21 inHg
 - **Cloud Cover:** 0%
@@ -472,6 +512,7 @@ get_historical_weather({
 - **Feels Like:** 13°F
 - **Conditions:** Clear sky
 - **Wind:** 9 mph from 279°
+- **Wind Gusts:** 19 mph
 - **Humidity:** 57%
 - **Pressure:** 30.22 inHg
 - **Cloud Cover:** 0%
@@ -481,6 +522,7 @@ get_historical_weather({
 - **Feels Like:** 12°F
 - **Conditions:** Clear sky
 - **Wind:** 10 mph from 287°
+- **Wind Gusts:** 20 mph
 - **Humidity:** 53%
 - **Pressure:** 30.22 inHg
 - **Cloud Cover:** 13%
@@ -490,6 +532,7 @@ get_historical_weather({
 - **Feels Like:** 12°F
 - **Conditions:** Mainly clear
 - **Wind:** 10 mph from 293°
+- **Wind Gusts:** 22 mph
 - **Humidity:** 52%
 - **Pressure:** 30.24 inHg
 - **Cloud Cover:** 33%
@@ -499,6 +542,7 @@ get_historical_weather({
 - **Feels Like:** 14°F
 - **Conditions:** Mainly clear
 - **Wind:** 7 mph from 283°
+- **Wind Gusts:** 18 mph
 - **Humidity:** 49%
 - **Pressure:** 30.24 inHg
 - **Cloud Cover:** 33%
@@ -508,6 +552,7 @@ get_historical_weather({
 - **Feels Like:** 17°F
 - **Conditions:** Clear sky
 - **Wind:** 6 mph from 280°
+- **Wind Gusts:** 14 mph
 - **Humidity:** 46%
 - **Pressure:** 30.25 inHg
 - **Cloud Cover:** 10%
@@ -517,6 +562,7 @@ get_historical_weather({
 - **Feels Like:** 18°F
 - **Conditions:** Mainly clear
 - **Wind:** 9 mph from 286°
+- **Wind Gusts:** 21 mph
 - **Humidity:** 38%
 - **Pressure:** 30.25 inHg
 - **Cloud Cover:** 22%
@@ -526,6 +572,7 @@ get_historical_weather({
 - **Feels Like:** 19°F
 - **Conditions:** Overcast
 - **Wind:** 10 mph from 290°
+- **Wind Gusts:** 24 mph
 - **Humidity:** 35%
 - **Pressure:** 30.25 inHg
 - **Cloud Cover:** 88%
@@ -535,6 +582,7 @@ get_historical_weather({
 - **Feels Like:** 20°F
 - **Conditions:** Overcast
 - **Wind:** 11 mph from 289°
+- **Wind Gusts:** 25 mph
 - **Humidity:** 31%
 - **Pressure:** 30.22 inHg
 - **Cloud Cover:** 93%
@@ -544,6 +592,7 @@ get_historical_weather({
 - **Feels Like:** 21°F
 - **Conditions:** Overcast
 - **Wind:** 10 mph from 289°
+- **Wind Gusts:** 25 mph
 - **Humidity:** 28%
 - **Pressure:** 30.19 inHg
 - **Cloud Cover:** 94%
@@ -553,6 +602,7 @@ get_historical_weather({
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
 - **Wind:** 10 mph from 305°
+- **Wind Gusts:** 25 mph
 - **Humidity:** 26%
 - **Pressure:** 30.16 inHg
 - **Cloud Cover:** 100%
@@ -562,6 +612,7 @@ get_historical_weather({
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
 - **Wind:** 9 mph from 296°
+- **Wind Gusts:** 23 mph
 - **Humidity:** 25%
 - **Pressure:** 30.15 inHg
 - **Cloud Cover:** 100%
@@ -571,6 +622,7 @@ get_historical_weather({
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
 - **Wind:** 8 mph from 293°
+- **Wind Gusts:** 19 mph
 - **Humidity:** 29%
 - **Pressure:** 30.16 inHg
 - **Cloud Cover:** 100%
@@ -580,6 +632,7 @@ get_historical_weather({
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
 - **Wind:** 7 mph from 296°
+- **Wind Gusts:** 16 mph
 - **Humidity:** 32%
 - **Pressure:** 30.18 inHg
 - **Cloud Cover:** 99%
@@ -589,6 +642,7 @@ get_historical_weather({
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
 - **Wind:** 6 mph from 310°
+- **Wind Gusts:** 15 mph
 - **Humidity:** 35%
 - **Pressure:** 30.18 inHg
 - **Cloud Cover:** 100%
@@ -598,6 +652,7 @@ get_historical_weather({
 - **Feels Like:** 22°F
 - **Conditions:** Overcast
 - **Wind:** 6 mph from 320°
+- **Wind Gusts:** 12 mph
 - **Humidity:** 37%
 - **Pressure:** 30.18 inHg
 - **Cloud Cover:** 100%
@@ -607,6 +662,7 @@ get_historical_weather({
 - **Feels Like:** 24°F
 - **Conditions:** Overcast
 - **Wind:** 3 mph from 318°
+- **Wind Gusts:** 8 mph
 - **Humidity:** 38%
 - **Pressure:** 30.14 inHg
 - **Cloud Cover:** 100%
@@ -616,6 +672,7 @@ get_historical_weather({
 - **Feels Like:** 24°F
 - **Conditions:** Overcast
 - **Wind:** 3 mph from 336°
+- **Wind Gusts:** 6 mph
 - **Humidity:** 38%
 - **Pressure:** 30.14 inHg
 - **Cloud Cover:** 100%
@@ -625,6 +682,7 @@ get_historical_weather({
 - **Feels Like:** 24°F
 - **Conditions:** Overcast
 - **Wind:** 2 mph from 360°
+- **Wind Gusts:** 6 mph
 - **Humidity:** 39%
 - **Pressure:** 30.14 inHg
 - **Cloud Cover:** 100%
@@ -636,6 +694,7 @@ get_historical_weather({
 - **Precipitation:** 0.01 in
 - **Snowfall:** 0.1 in
 - **Wind:** 3 mph from 343°
+- **Wind Gusts:** 6 mph
 - **Humidity:** 44%
 - **Pressure:** 30.15 inHg
 - **Cloud Cover:** 100%

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`get_historical_weather` now shows wind gusts, and names the strongest one in the range.** Past weather used to give only the wind speed: for the storm of 18 February 2022 in London it showed at most 42 mph, while the data held a 70 mph gust. A `**Strongest gust:**` line under the header now gives the highest gust and when it came, over the whole range even when `limit` cuts the rows short. Daily rows show `**Max Wind Gust:**`, and hourly rows show `**Wind Gusts:**` when the gust is more than 1.2 times the wind speed, as in the forecast. These are model values for the grid cell, not measured peaks. Answers from NOAA stations for recent US dates are unchanged and show no gust lines.
+
 ## [1.91.17] - 2026-12-21
 
 When NASA's NOAA-20 satellite stopped sending fire detections on 2026-12-21, NASA kept publishing its files on time, just empty. Without a FIRMS key, the wildfire tool read the fresh file time and listed NOAA-20 as checked, so a place could look free of fires on the strength of a satellite that was seeing nothing. The tool now checks whether the satellite has any detection anywhere in the world before counting it.
