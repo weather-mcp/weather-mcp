@@ -17,6 +17,7 @@
  * the historical Swedish station section, the historical Swiss station section,
  * the forecast CPC 6-10 / 8-14 day outlook section,
  * the forecast MET Malaysia district section,
+ * the forecast Environment Canada city section,
  * the current-conditions drought line, the
  * current-conditions snowpack section, the current-conditions Singapore
  * readings section, the get_air_quality Singapore air quality section, the
