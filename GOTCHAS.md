@@ -11119,6 +11119,23 @@ the marine answer opened with `Good conditions for most activities` on a High da
 
 ---
 
+## G299 — Vitest's JSON reporter writes a file into the checkout, not JSON to stdout
+
+**Trigger:** a script (a mutation run, a count) that reads the result of `vitest run --reporter=json`.
+
+**Rule:** give it `--outputFile=<scratch path>` and read that file. Do not parse stdout.
+
+**Why:** Vitest 5 writes `.vitest/json/output.json` in the checkout and prints only its path. A script that looks for JSON on stdout
+finds none, and `.vitest/` is not ignored, so it stands in `git status` as an untracked path.
+
+**Verify:** `npx vitest run tests/unit/marine-safety-line.test.ts --reporter=json` prints `JSON report written to …`; then remove `.vitest/`.
+
+**Evidence:** 2026-12-21, marine-safety-line-waves (diff review codex, Vitest 5.1.2). The builder's first mutation script failed this way.
+
+**Status:** active. Related: [G27].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
