@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.98.0] - 2026-12-22
+
+Outside the US, an hourly forecast now starts at the place's current hour. It says whether the sea-level pressure is falling or rising over the next 24 hours, and which hours have poor visibility.
+
 ### Added
 
 - **The pressure trend in the hourly forecast.** Outside the US, and with `source: "openmeteo"`, an hourly forecast now has one line with the sea-level pressure at the start and after 24 hours, and says whether it is falling, rising or shows little change. It needs `days: 2` or more.
@@ -4631,7 +4635,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.98.0...HEAD
+[1.98.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.1...v1.98.0
 [1.97.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.0...v1.97.1
 [1.97.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.4...v1.97.0
 [1.96.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.3...v1.96.4
