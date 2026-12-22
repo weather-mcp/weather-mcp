@@ -52,6 +52,7 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 21. [get_climate_trend](#21-get_climate_trend) — Observed temperature and precipitation trend per decade since 1950 (ERA5 reanalysis), global
 
 Also in this document:
+- [Hourly forecast: start hour, pressure and visibility](#hourly-forecast-start-hour-pressure-and-visibility)
 - [MET Malaysia district forecast section](#met-malaysia-district-forecast-section)
 - [Environment Canada city forecast section](#environment-canada-city-forecast-section)
 - [US Drought Monitor line](#us-drought-monitor-line)
@@ -379,6 +380,7 @@ reason it strips `compare_models`.
 - Snow and ice accumulation forecasts (when available)
 - Per-day heat-stress and frostbite lines, automatically, on both the NOAA and Open-Meteo forecast paths, and an NWS HeatRisk line on NOAA forecast days rated level 1–4 in the contiguous US; the NOAA heat line uses NWS's own WBGT forecast where the grid publishes a usable one (see [Forecast heat stress and frostbite](#forecast-heat-stress-and-frostbite))
 - A precipitation-type line, automatically, on Open-Meteo forecast days with snow or a freezing-drizzle / freezing-rain weather code (see [Precipitation type line](#precipitation-type-line))
+- The sea-level pressure trend over 24 hours and a visibility line for each hour below 5 km (3.1 mi), automatically, on Open-Meteo hourly forecasts, which start at the current local hour (see [Hourly forecast: start hour, pressure and visibility](#hourly-forecast-start-hour-pressure-and-visibility))
 - A precipitation amount line, automatically, on each NOAA daily forecast period: `**Precipitation:** 0.16 in` (or `4.1 mm`), in the period's header lines, after the chance line when that is shown. It is NWS's forecast liquid precipitation (QPF) from the forecast grid, shared out over the period by how much of each grid interval falls inside it. For a period already under way, NWS starts the period at the current hour, so its amount covers only the rain still ahead and shrinks as the period goes on. It shows only when the amount rounds above zero in your precipitation unit, so a period of 0.12 mm or less has no line in inches. It does not depend on `include_precipitation_probability`. A period that the grid does not cover from start to end, a failed grid read, or a grid series in an unexpected unit has no line. No line does not mean no rain; the chance line tells you how likely rain is. The grid can be updated hours apart from the period text, so the amount and the text can disagree. Not on hourly NOAA output, not on the Open-Meteo path (which shows its own amounts), and not in `get_weather_summary`
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NOAA Climate Prediction Center's 6-10 and 8-14 day outlooks, automatically, on daily and hourly forecasts with `days` of 6 or more (the default `days: 7` included) at points in the contiguous US, Alaska and Hawaii (see [CPC 6-10 and 8-14 day outlook section](#cpc-6-10-and-8-14-day-outlook-section))
@@ -2503,6 +2505,40 @@ the solar section. For Kansas City on 2026-12-05 it read:
 **Absence says nothing.** A missing section is not a statement about the
 outlook: the section may have been skipped, or every request may have failed.
 For CPC's own maps see [cpc.ncep.noaa.gov](https://www.cpc.ncep.noaa.gov/).
+
+## Hourly forecast: start hour, pressure and visibility
+
+This applies to `get_forecast` with `granularity: "hourly"` when Open-Meteo answers: outside the US, and
+anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily forecast do not have these lines.
+
+```
+**Sea-Level Pressure:** 29.73 inHg at the start, 30.12 inHg after 24 hours (rising)
+
+*Falling or rising means a change of 3 hPa (0.09 inHg) or more, a limit set by this server. On high ground, sea-level pressure is a calculated value.*
+
+*Visibility is shown only below 5 km (3.1 mi), a limit set by this server. It can disagree with the Conditions line; both come from the forecast model.*
+
+## Dec 22, 2026, 7:00 AM
+**Temperature:** 37°F (feels like 32°F)
+**Precipitation Chance:** 0%
+**Wind:** 4 mph WSW
+**Wind Gusts:** 7 mph
+**Humidity:** 98%
+**Visibility:** 0.1 mi
+**Conditions:** Foggy
+```
+
+(Milan, 22 December 2026.)
+
+- **Start hour.** The first row is the current hour at the place, and the row limits (24 at
+  `detail: "summary"`, 48 at `"standard"`) count from there. `days` still counts local calendar days from
+  today, so with `days: 1` the list ends at midnight and is short late in the day.
+- **Pressure.** The line compares the first row with the value 24 hours later, also when the rows shown stop
+  before that. It needs both values, so it is not there with `days: 1`: use `days: 2` or more. It says which way the pressure goes and makes no claim about the weather that follows.
+- **Visibility.** Only an hour whose visibility shows as less than 5.0 km (3.1 mi) gets the line. An hour
+  without it is not a statement that visibility is good: the value can be missing.
+- **Gusts.** A row, and a day of the daily forecast, prints `**Wind Gusts:**` only when the gust is more than
+  1.2 times the wind speed.
 
 ## MET Malaysia district forecast section
 

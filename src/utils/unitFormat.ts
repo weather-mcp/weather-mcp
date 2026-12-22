@@ -179,6 +179,11 @@ export function formatVisibilityFromM(meters: number, prefs: UnitPreferences): s
   return withLabel(visibilityDisplayValue(meters, prefs), prefs.distance === 'km' ? 'km' : 'miles', 1);
 }
 
+/** The pressure number `formatPressureFromPa` prints, for comparing two displayed values. */
+export function pressureDisplayValue(pa: number, prefs: UnitPreferences): number {
+  return displayValue(convertPressureFromPa(pa, prefs), pressureDecimals(prefs));
+}
+
 /** The precipitation number `formatPrecipFromMm` prints, for banding on the display value. */
 export function precipitationDisplayValue(mm: number, prefs: UnitPreferences): number {
   return displayValue(convertPrecipFromMm(mm, prefs), precipDecimals(prefs));

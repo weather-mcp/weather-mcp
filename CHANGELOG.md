@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.98.0] - 2026-12-22
+
+Outside the US, an hourly forecast now starts at the place's current hour. It says whether the sea-level pressure is falling or rising over the next 24 hours, and which hours have poor visibility.
+
+### Added
+
+- **The pressure trend in the hourly forecast.** Outside the US, and with `source: "openmeteo"`, an hourly forecast now has one line with the sea-level pressure at the start and after 24 hours, and says whether it is falling, rising or shows little change. It needs `days: 2` or more.
+- **Poor visibility in the hourly forecast.** On the same forecasts, each hour with visibility below 5 km (3.1 mi) now says how far you can see.
+
 ### Fixed
 
+- **The hourly forecast starts at the current hour.** Outside the US, the list started at midnight, so in the evening most of its 24 or 48 rows were hours that had already passed. It now starts at the place's current hour, and the row limit counts from there.
+- **A gust of exactly 1.2 times the wind no longer gets its own line.** The rule is "more than 1.2 times", and rounding inside the computer let some exact ties through. This applies to hourly and daily Open-Meteo forecasts, and to the forecast in `get_weather_summary`.
 - **One log line for a section that fails late.** Six automatic sections (the Canadian air-quality index and station readings, the German river gauges, the two Singapore sections and the Malaysian forecast) could write two log lines of their own when their source failed just after the time allowed for it. Each now writes at most one, "wait expired"; the source's own failure line can still stand beside it. No answer changes.
 
 ## [1.97.1] - 2026-12-22
@@ -4624,7 +4635,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.98.0...HEAD
+[1.98.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.1...v1.98.0
 [1.97.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.0...v1.97.1
 [1.97.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.4...v1.97.0
 [1.96.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.3...v1.96.4
