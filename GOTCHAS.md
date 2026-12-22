@@ -7809,7 +7809,7 @@ date-only string. The shapes are `new Date(s).toLocaleDateString()`, `.toLocaleS
 
 **Rule:** a wall-clock string never meets a process-zone read. To display one, use
 `formatWallClockDate` / `formatWallClockDateTime` (`src/utils/timezone.ts`). They read the string
-as UTC and print with `timeZone: 'UTC'`, so the output equals today's UTC-server output. To take
+as UTC and print with `timeZone: 'UTC'` in `en-US`, with the month as a word. To take
 the location's calendar day, use `getDateComponents(iso, timeZone)` (`src/utils/normals.ts`) with
 the location's zone. An *instant* (an offset or `Z`) needs the location's zone too, never the
 server's (`formatInTimezone`). A test pins this by switching `process.env.TZ` at runtime (Node
@@ -11155,6 +11155,22 @@ finds none, and `.vitest/` is not ignored, so it stands in `git status` as an un
 **Evidence:** 2026-12-21, argentina-refused-reads. A captured index can also hold a repeated entry (288 items, 287 documents), so give replayed bodies by URL, never by request number.
 
 **Status:** active. Related to G260, G266, G271.
+---
+
+## G301 — A tool with no unit parameters can sit inside one that has them
+
+**Trigger:** a render that reads the server's own unit or clock setting (`resolveUnitPreferences(undefined)`) because its tool declares no unit parameters.
+
+**Rule:** check who else calls the handler. `get_weather_summary` declares `units` and `time_format` and calls the air-quality handler, so the caller's choice must reach the render as a trailing optional argument. Do not read it from `args` in the inner handler: a stray value in the standalone tool would become an error.
+
+**Why:** the inner tool looks right on its own, and its tests pass. A before/after comparison that turns every time into one form also hides it, because the 12-hour and the 24-hour text then compare equal. Compare the clock form separately from the value.
+
+**Verify:** the summary rows of `tests/unit/historical-date-form.test.ts`; pass `undefined` in place of the clock in `weatherSummaryHandler.ts` and three go red.
+
+**Evidence:** 2026-12-21, metric-date-order: plan, plan review and a live comparison of 28 answers all missed it; the diff review found it (codex-R3, `6872f8db`).
+
+**Status:** active. Related: [G19], [G21], [G52].
+
 ---
 
 ## Graveyard
