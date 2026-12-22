@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Warnings from Argentina's weather service now start and end at the right time.
+
 ### Fixed
 
 - **Argentina's warning times.** Warnings from SMN Argentina started and ended three hours late, so a one-hour storm notice stayed for four hours. `get_alerts`, and the alerts in `get_weather_summary`, now give the right times where a warning shows the fault, and say that the times are corrected. A warning that does not show it keeps its published times.
