@@ -38,7 +38,12 @@ import {
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
-import { firstHourIndex } from '../utils/hourlyForecastLines.js';
+import {
+  POOR_VISIBILITY_NOTE,
+  firstHourIndex,
+  poorVisibilityLine,
+  pressureTrendLines,
+} from '../utils/hourlyForecastLines.js';
 import type { SpcService } from '../services/spc.js';
 import type { CpcService } from '../services/cpc.js';
 import type { CpcOutlookService } from '../services/cpcOutlook.js';
@@ -2043,6 +2048,12 @@ async function formatOpenMeteoForecast(
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
     }
 
+    output += pressureTrendLines(hourly.pressure_msl, start, prefs);
+    const visibilityLines = Array.from({ length: numHours }, (_, row) =>
+      poorVisibilityLine(finiteSampleAt(hourly.visibility, start + row), forecast.hourly_units?.visibility, prefs)
+    );
+    if (visibilityLines.some((line) => line !== '')) output += `${POOR_VISIBILITY_NOTE}\n\n`;
+
     for (let i = start; i < start + numHours; i++) {
       // A zone name nobody can read makes `formatInTimezone` throw; the time is already the place's own.
       const heading = clockHour === undefined
@@ -2089,6 +2100,8 @@ async function formatOpenMeteoForecast(
       if (relativeHumidity != null) {
         output += `**Humidity:** ${relativeHumidity}%\n`;
       }
+
+      output += visibilityLines[i - start];
 
       const weatherCode = hourly.weather_code?.[i];
       if (weatherCode != null) {
