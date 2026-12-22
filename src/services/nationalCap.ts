@@ -197,7 +197,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `omitSenderName` (leave `senderName` out, for a feed that names an individual there) is set on `tc` only. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py` and `ly`. `listUndrawnWarnings` (list in one line, as not drawn over the point, a warning whose complete ring set leaves the point out, and withhold the honest-empty ✅ while any warning is in force, for a feed that names whole areas but draws only parts of them) is set on `mx` only. `appendAccessDate` (follow the credit with the UTC date the answer was made, for a publisher whose terms ask for an access date) is set on `id` only. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb` and `ng`. `referenceIdentifierSuffix` (also read a full reference with the ending that the edition's own identifiers carry) is set on `th` only. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc` only. `matchTranslations` (show a warning and its translations as one entry, where a replay of the publisher's history proved the match) is set on `tc` only. `documentFetchConcurrency` (default
+ * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `omitSenderName` (leave `senderName` out, for a feed that names an individual or a user account there) is set on `tc` and `bh`. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `listUndrawnWarnings` (list in one line, as not drawn over the point, a warning whose complete ring set leaves the point out, and withhold the honest-empty ✅ while any warning is in force, for a feed that names whole areas but draws only parts of them) is set on `mx` only. `appendAccessDate` (follow the credit with the UTC date the answer was made, for a publisher whose terms ask for an access date) is set on `id` only. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb`, `ng` and `tz`. `referenceIdentifierSuffix` (also read a full reference with the ending that the edition's own identifiers carry) is set on `th` only. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc`, `qa`, `bh` and `tz`. `matchTranslations` (show a warning and its translations as one entry, where a replay of the publisher's history proved the match) is set on `tc` and `bh`. `documentFetchConcurrency` (default
  * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
  * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
  * cap (the raw text one refresh holds in flight) stays bounded.
@@ -694,6 +694,99 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     checkQuietLinkPath: true,
     // The area text is a broad part of the country, and the towns are in the description.
     descriptionAtStandard: true
+  },
+  qa: {
+    name: 'Qatar',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/qa-caa-en/rss.xml',
+    indexKind: 'rss',
+    // The drawn areas leave out places that the warnings name: 27 of the 83 national warnings are drawn
+    // so that a named city is outside (history of 2025 and 2026, read 2026-12-21).
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Qatar Civil Aviation Authority',
+    attribution: 'Qatar Civil Aviation Authority, via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/qa-caa-en/'],
+    // Neither language is complete: a warning was in force in Arabic only for 33.5 hours, and in English
+    // only for much longer. `matchTranslations` is left out: the forecaster types each edition by hand, so
+    // the two start and end some minutes apart and no pair has equal times.
+    languageName: 'English',
+    languageFeeds: [
+      {
+        language: 'ar',
+        languageName: 'Arabic',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/qa-caa-ar/rss.xml',
+        allowedPathPrefixes: ['/qa-caa-ar/']
+      }
+    ],
+    // Public domain, documents of 5.4 KB at most and no stated request rate, so no window, bound or rate is
+    // set. The same holds for `bh` and `tz`.
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text is always the whole country, and the description says which waters are meant.
+    descriptionAtStandard: true
+  },
+  bh: {
+    name: 'Bahrain',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/bh-meteo-en/rss.xml',
+    indexKind: 'rss',
+    // As for `qa`: 3 of 191 warnings.
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Bahrain Meteorological Directorate',
+    attribution: 'Bahrain Meteorological Directorate, via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/bh-meteo-en/'],
+    // A warning was in force in Arabic only for 40.6 hours of 2025 and 2026.
+    languageName: 'English',
+    languageFeeds: [
+      {
+        language: 'ar',
+        languageName: 'Arabic',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/bh-meteo-ar/rss.xml',
+        allowedPathPrefixes: ['/bh-meteo-ar/']
+      }
+    ],
+    // 178 message pairs of 2025 and 2026 have equal times and severity, and each is one warning (read
+    // 2026-12-21). In 8 of them the two texts give other numbers for the wind or the waves.
+    matchTranslations: true,
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The English `senderName` is a user account and not an office.
+    omitSenderName: true,
+    // The area text is always the kingdom "and nearby areas".
+    descriptionAtStandard: true
+  },
+  tz: {
+    name: 'Tanzania',
+    indexUrl: 'https://cap-sources.s3.amazonaws.com/tz-tma-en/rss.xml',
+    indexKind: 'rss',
+    // The drawn areas were not measured, so they are not trusted.
+    polygonSource: 'none',
+    preferLanguage: 'en',
+    publisher: 'Tanzania Meteorological Authority',
+    attribution: 'Tanzania Meteorological Authority, via its public CAP feed (public domain)',
+    allowedHosts: ['cap-sources.s3.amazonaws.com'],
+    allowedPathPrefixes: ['/tz-tma-en/'],
+    // A warning was in force in Swahili only for 74.4 hours of 2025 and 2026. Never set `matchTranslations`
+    // here: the publisher gives every warning of a day the same times and severity, one for each region. On
+    // 2026-09-08 the match joined Lake Rukwa with Lake Victoria, which would hide the second area.
+    languageName: 'English',
+    languageFeeds: [
+      {
+        language: 'sw',
+        languageName: 'Swahili',
+        indexUrl: 'https://cap-sources.s3.amazonaws.com/tz-tma-sw/rss.xml',
+        allowedPathPrefixes: ['/tz-tma-sw/']
+      }
+    ],
+    strictIndexShape: true,
+    checkQuietLinkPath: true,
+    // The area text can name other regions than the description does.
+    descriptionAtStandard: true,
+    // 2 of the 580 documents of 2025 and 2026, one in each language, are new warnings that expired before
+    // they were sent.
+    discloseImpossibleExpiry: true
   }
 };
 

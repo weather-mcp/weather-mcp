@@ -343,7 +343,7 @@ export interface NationalCapFeed {
   linkHostAliases?: Readonly<Record<string, string>>;
   /**
    * When `true`, `senderName` is left out of every warning of this feed. Set it where the publisher
-   * puts an individual's name there and not an office, because the render prints the field. `sender`
+   * puts an individual's name or a user account there and not an office, because the render prints the field. `sender`
    * is kept, because cancellations and updates match on it; it is never rendered or logged.
    * Default: off.
    */
