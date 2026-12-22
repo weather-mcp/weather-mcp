@@ -285,7 +285,8 @@ describe('through the real OpenMeteoService, loaded at 23:55 and read at 00:05',
       }
       const text = await readAt(AT_0005, run);
       expect(text).toContain(`${AIR_HEADING}${lineOf(after.length, days)}\n\n`);
-      expect(text).not.toContain('Jan 10');
+      // Below the heading only: the reading above it was taken on the day that ended.
+      expect(text.slice(text.indexOf(AIR_HEADING))).not.toContain('Jan 10');
       expect(get).toHaveBeenCalledTimes(1);
     });
   });

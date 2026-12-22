@@ -103,7 +103,7 @@ describe('NOAA historical output with unusable observation members', () => {
   });
 
   const zoneTime = (iso: string): string =>
-    new Date(iso).toLocaleString(undefined, { timeZone: 'America/Los_Angeles' });
+    new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' });
 
   it('names the newest usable member in the stale note on a partial list', async () => {
     const first = '2025-11-07T20:00:00Z';

@@ -87,7 +87,7 @@ describe('the first hour of the air-quality forecast', () => {
     expect(firstPeriod(text)).toBe('- **2 PM – 5 PM:** US AQI 50-90 (Moderate)');
     expect(hours(text)).toBe(34);
     // The reading keeps its own time.
-    expect(text).toContain('**Observation Time:** 1/10/2025, 12:00:00');
+    expect(text.replace(/[\u202F\u00A0]/g, ' ')).toContain('**Observation Time:** Jan 10, 2025, 12:00 PM\n');
   });
 
   it('is the reading hour when the clock is in it, behind it, past the series or unreadable', async () => {
@@ -130,7 +130,7 @@ describe('the first hour of the air-quality forecast', () => {
     };
     const text = await render(series({ 13: 150, 15: 90 }), '2025-01-10T13:00', '2025-01-10T19:59:59Z', { pollen });
     expect(firstPeriod(text)).toBe('- **2 PM – 5 PM:** US AQI 50-90 (Moderate)');
-    expect(text).toContain('**Observation Time:** 1/10/2025, 1:00:00');
+    expect(text.replace(/[\u202F\u00A0]/g, ' ')).toContain('**Observation Time:** Jan 10, 2025, 1:00 PM\n');
   });
 
   it('passes over an entry that is not a string', async () => {

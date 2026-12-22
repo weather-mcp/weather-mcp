@@ -1,9 +1,9 @@
 /**
  * The Open-Meteo historical headings name a wall-clock day or hour, not an
  * instant. They must render identically in every process zone, and equal to
- * what the old expression printed on a UTC server. Driven through
+ * what the same options print on a UTC server. Driven through
  * handleGetHistoricalWeather (G45). Expectations are computed under TZ=UTC
- * with the old expression, never pasted (G75).
+ * with the options written out, never pasted (G75).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
@@ -69,8 +69,9 @@ function headings(text: string): string[] {
   return text.split('\n').filter(l => l.startsWith('## ')).map(l => l.slice(3));
 }
 
-const DAILY_REFERENCE = inZone('UTC', () => DAILY_TIMES.map(s => new Date(s).toLocaleDateString()));
-const HOURLY_REFERENCE = inZone('UTC', () => HOURLY_TIMES.map(h => new Date(h).toLocaleString()));
+const DATE = { month: 'short', day: 'numeric', year: 'numeric' } as const;
+const DAILY_REFERENCE = inZone('UTC', () => DAILY_TIMES.map(s => new Date(s).toLocaleDateString('en-US', DATE)));
+const HOURLY_REFERENCE = inZone('UTC', () => HOURLY_TIMES.map(h => new Date(h).toLocaleString('en-US', { ...DATE, hour: 'numeric', minute: '2-digit' })));
 
 describe('historical Open-Meteo headings are zone independent', () => {
   it.each(ZONES)('daily headings equal the TZ=UTC reference in %s', async zone => {

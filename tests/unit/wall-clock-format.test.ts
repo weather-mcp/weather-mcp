@@ -1,8 +1,8 @@
 /**
  * formatWallClockDate / formatWallClockDateTime: Open-Meteo wall-clock strings
- * print the same in every process zone, equal to the old expression's output
- * on a UTC server. Expectations come from the old expression run under TZ=UTC
- * (G75), never from pasted terminal output.
+ * print the same in every process zone, equal to the same `Intl` options run on
+ * a UTC server. The options are written out here (G75); calling the helper would
+ * compare it with itself.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { formatWallClockDate, formatWallClockDateTime } from '../../src/utils/timezone.js';
@@ -16,6 +16,8 @@ function inZone<T>(zone: string, fn: () => T): T {
   return fn();
 }
 
+const DATE = { month: 'short', day: 'numeric', year: 'numeric' } as const;
+const DATE_TIME = { ...DATE, hour: 'numeric', minute: '2-digit' } as const;
 const ZONES = ['UTC', 'America/New_York', 'Pacific/Auckland'];
 const DATES = ['2024-03-05', '2024-03-10', '2024-12-31', '2025-01-01'];
 const DATE_TIMES = [
@@ -32,8 +34,8 @@ function sentinel(zone: string): void {
 
 describe('formatWallClockDate', () => {
   for (const zone of ZONES) {
-    it(`equals the TZ=UTC old-expression output in ${zone}`, () => {
-      const reference = inZone('UTC', () => DATES.map(d => new Date(d).toLocaleDateString()));
+    it(`equals the TZ=UTC reference in ${zone}`, () => {
+      const reference = inZone('UTC', () => DATES.map(d => new Date(d).toLocaleDateString('en-US', DATE)));
       const actual = inZone(zone, () => {
         sentinel(zone);
         return DATES.map(d => formatWallClockDate(d));
@@ -51,8 +53,8 @@ describe('formatWallClockDate', () => {
 
 describe('formatWallClockDateTime', () => {
   for (const zone of ZONES) {
-    it(`equals the TZ=UTC old-expression output in ${zone}`, () => {
-      const reference = inZone('UTC', () => DATE_TIMES.map(h => new Date(h).toLocaleString()));
+    it(`equals the TZ=UTC reference in ${zone}`, () => {
+      const reference = inZone('UTC', () => DATE_TIMES.map(h => new Date(h).toLocaleString('en-US', DATE_TIME)));
       const actual = inZone(zone, () => {
         sentinel(zone);
         return DATE_TIMES.map(h => formatWallClockDateTime(h));
@@ -69,9 +71,9 @@ describe('formatWallClockDateTime', () => {
     expect(new Set(out).size).toBe(3);
   });
 
-  it('prints the literal wall-clock hour (en locales)', () => {
-    if (!Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en-US')) return;
+  it('prints the literal wall-clock hour, on both clocks', () => {
     const out = inZone('Pacific/Auckland', () => formatWallClockDateTime('2024-03-10T02:00'));
-    expect(out.replace(/[  ]/g, ' ')).toBe('3/10/2024, 2:00:00 AM');
+    expect(out.replace(/[  ]/g, ' ')).toBe('Mar 10, 2024, 2:00 AM');
+    expect(inZone('Pacific/Auckland', () => formatWallClockDateTime('2024-03-10T02:00', '24h'))).toBe('Mar 10, 2024, 02:00');
   });
 });

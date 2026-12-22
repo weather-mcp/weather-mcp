@@ -296,15 +296,14 @@ export function isValidTimezone(timezone: string): boolean {
   }
 }
 
-/** Format an Open-Meteo `YYYY-MM-DD` as a calendar date. The string names a wall-clock day,
- *  not an instant, so it is read and printed in UTC and the process zone cannot move it.
- *  Output equals `new Date(date).toLocaleDateString()` on a UTC server. */
+/** Format an Open-Meteo `YYYY-MM-DD` as a calendar date (`Jan 5, 2025`). The string names a wall-clock
+ *  day, not an instant, so it is read and printed in UTC and the process zone cannot move it. */
 export function formatWallClockDate(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC' });
+  return formatNamedDate(new Date(`${date}T00:00:00Z`), 'UTC');
 }
 
-/** Format an Open-Meteo naive `YYYY-MM-DDTHH:MM` (no offset) the same way. Precondition: no offset
- *  or `Z` in the input. Output equals `new Date(dateTime).toLocaleString()` on a UTC server. */
-export function formatWallClockDateTime(dateTime: string): string {
-  return new Date(`${dateTime}Z`).toLocaleString(undefined, { timeZone: 'UTC' });
+/** Format an Open-Meteo naive `YYYY-MM-DDTHH:MM` the same way, with its time (`Jan 5, 2025, 5:00 AM`).
+ *  Precondition: no offset or `Z` in the input. */
+export function formatWallClockDateTime(dateTime: string, timeFormat: '12h' | '24h' = '12h'): string {
+  return formatNamedDateTime(new Date(`${dateTime}Z`), timeFormat, 'UTC');
 }

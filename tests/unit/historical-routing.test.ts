@@ -272,7 +272,7 @@ describe('handleGetHistoricalWeather — early-end note on NOAA recent path (F2)
 
     expect(text).toContain('the reporting station may have gone offline');
     expect(text).toContain(
-      `*Observations end ${new Date(newest).toLocaleString(undefined, { timeZone: 'America/Los_Angeles' })}; the reporting station may have gone offline.*`
+      `*Observations end ${new Date(newest).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })}; the reporting station may have gone offline.*`
     );
 
     vi.useRealTimers();
@@ -301,7 +301,7 @@ describe('handleGetHistoricalWeather — early-end note on NOAA recent path (F2)
 
     expect(text).toContain('the reporting station may have gone offline');
     expect(text).toContain(
-      `*Observations end ${new Date(newest).toLocaleString(undefined, { timeZone: 'America/Los_Angeles' })}; the reporting station may have gone offline.*`
+      `*Observations end ${new Date(newest).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })}; the reporting station may have gone offline.*`
     );
 
     vi.useRealTimers();

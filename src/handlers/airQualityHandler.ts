@@ -410,7 +410,8 @@ function formatAirQuality(
   }
 
   const current = data.current;
-  output += `**Observation Time:** ${formatWallClockDateTime(current.time)}\n\n`;
+  // The tool has no unit parameters, so the server's own clock format applies.
+  output += `**Observation Time:** ${formatWallClockDateTime(current.time, resolveUnitPreferences(undefined).timeFormat)}\n\n`;
 
   // The scale actually shown: the point's own scale when it has a value,
   // else the other scale when that one does. With neither, no block renders.
