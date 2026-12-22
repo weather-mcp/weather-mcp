@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.5] - 2026-12-22
+
 A mapped US fire with no type is now assessed as a wildfire, and wildfire dates name the month.
 
 ### Fixed
@@ -4697,7 +4699,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.5...HEAD
+[1.100.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.4...v1.100.5
 [1.100.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.3...v1.100.4
 [1.100.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.2...v1.100.3
 [1.100.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.1...v1.100.2
