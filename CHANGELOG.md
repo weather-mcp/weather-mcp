@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Lightning answers no longer say SAFE for ground or time that was not watched.
+
 ### Fixed
 
 - **Lightning is watched over the whole search circle.** `get_lightning_activity`, and the lightning section of `get_weather_summary`, could miss strikes in part of the area you asked about and still say SAFE. For Seattle at 50 km, a strike 2.4 km away could go unseen. Every part of the circle is now watched. A place needs more of the 50 feed subscriptions than before, so fewer saved places far apart are watched in advance.
