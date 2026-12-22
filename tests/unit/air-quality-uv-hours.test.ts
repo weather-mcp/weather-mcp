@@ -3,7 +3,7 @@
  * The OpenMeteoService is stubbed; coordinates skip the location store.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
 import type { OpenMeteoAirQualityResponse } from '../../src/types/openmeteo.js';
 
@@ -86,6 +86,13 @@ function withHours(base: Uv[], over: Record<number, Uv>): Uv[] {
 describe('get_air_quality UV hours line', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The forecast starts at the running hour. This is 23:00 in Sydney on the day before the fixtures.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-21T12:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('prints one run directly after the heading and before the first period line', async () => {

@@ -20,7 +20,7 @@ import {
   AQI_SCALE_LOOKUP_WAIT_MS
 } from '../utils/airQuality.js';
 import type { AQICategory, UVIndexCategory } from '../utils/airQuality.js';
-import { pastMidnightLine } from '../utils/pastDays.js';
+import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import { displayValue } from '../utils/displayBanding.js';
 import type {
   OpenMeteoAirQualityResponse,
@@ -365,6 +365,8 @@ export async function handleGetAirQuality(
     longitude,
     forecast,
     useUSAQI,
+    // Read here, after the last wait, so a slow section cannot make it stale.
+    Date.now(),
     googlePollen,
     googleKeyRejected,
     aqhiSection,
@@ -390,6 +392,7 @@ function formatAirQuality(
   longitude: number,
   includeForecast: boolean,
   useUSAQI: boolean,
+  nowMs: number,
   googlePollen?: GooglePollenDailyInfo,
   googleKeyRejected?: boolean,
   aqhiSection?: string,
@@ -557,7 +560,14 @@ function formatAirQuality(
   if (includeForecast && data.hourly && data.hourly.time && data.hourly.time.length > 0) {
     output += `---\n\n`;
     output += `## Air Quality Forecast\n\n`;
-    output += formatHourlyForecast(data.hourly, useUSAQI, current.time, primaryIsUs, data.pastDaysDropped);
+    output += formatHourlyForecast(
+      data.hourly,
+      useUSAQI,
+      current.time,
+      localHourOf(nowMs, data.timezone),
+      primaryIsUs,
+      data.pastDaysDropped
+    );
   }
 
   return output;
@@ -645,8 +655,9 @@ function midnightNote(times: string[], shown: number, pastDaysDropped: number | 
 
 /**
  * Format the hourly AQI forecast grouped by local calendar day, with 6-hour
- * period ranges inside each day. Hours before the current observation time
- * are skipped. Open-Meteo returns location-local ISO timestamps
+ * period ranges inside each day. The first hour is the running local hour
+ * (`clockHour`), or the reading's hour when that is later or when the clock's
+ * hour is not in the series. Open-Meteo returns location-local ISO timestamps
  * ("YYYY-MM-DDTHH:mm" with timezone=auto), so dates and hours are read
  * directly from the strings instead of being parsed through the server's
  * local timezone.
@@ -663,17 +674,24 @@ function formatHourlyForecast(
   hourly: OpenMeteoAirQualityHourlyData,
   useUSAQI: boolean,
   currentTime: string,
+  clockHour: string | undefined,
   primaryIsUs: boolean,
   pastDaysDropped?: number
 ): string {
   const times = hourly.time;
   let output = '';
 
-  // Skip hours already past. ISO local timestamps compare lexicographically.
+  // Skip hours before the reading. ISO local timestamps compare lexicographically.
   const nowHour = currentTime.slice(0, 13);
   let startIdx = times.findIndex((t) => t.slice(0, 13) >= nowHour);
   if (startIdx === -1) {
     startIdx = 0;
+  }
+  // The body can be an hour old, and so can its reading: skip the hours that ended since.
+  // Never back: a slow clock, or an hour the series does not hold, leaves the reading's hour.
+  if (clockHour !== undefined && clockHour > nowHour) {
+    const clockIdx = times.findIndex((t) => typeof t === 'string' && t.slice(0, 13) === clockHour);
+    startIdx = Math.max(startIdx, clockIdx);
   }
 
   const scaleIsUs = resolveForecastScaleIsUs(hourly, useUSAQI, startIdx);

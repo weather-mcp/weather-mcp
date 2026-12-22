@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.96.4] - 2026-12-21
+
+With `forecast`, `get_air_quality` could begin with an hour or two that had already ended, and the day's peak could be one that was over. It now counts from the current local hour.
+
+### Fixed
+
+- **The air-quality forecast starts at the current hour.** With `forecast`, `get_air_quality` could begin with an hour or two that had already ended, so the day's peak could be one that was over. The periods, the peak and the hours of strong sun now count from the current local hour.
+
 ## [1.96.3] - 2026-12-21
 
 Environment and Climate Change Canada moved its documentation, and the licence link under the measured values in `get_current_conditions` led to a missing page. It works again. An incomplete answer from the stations is now refused as well.
@@ -4596,7 +4604,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.4...HEAD
+[1.96.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.3...v1.96.4
 [1.96.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.2...v1.96.3
 [1.96.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.1...v1.96.2
 [1.96.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.0...v1.96.1
