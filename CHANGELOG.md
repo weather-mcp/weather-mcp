@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.1] - 2026-12-22
+
 Warnings from Argentina's weather service now start and end at the right time.
 
 ### Fixed
@@ -4658,7 +4660,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.1...HEAD
+[1.100.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.0...v1.100.1
 [1.100.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.99.0...v1.100.0
 [1.99.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.98.0...v1.99.0
 [1.98.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.1...v1.98.0
