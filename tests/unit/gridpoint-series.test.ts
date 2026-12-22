@@ -239,7 +239,7 @@ describe('accumulationInWindowMm', () => {
   });
 
   it('counts a period wholly inside exactly', () => {
-    expect(sum(entry(from + H, 'PT3H', 0.1))).toBe(0.1);
+    expect(sum(entry(from + H, 'PT3H', 6.8580000000000005))).toBe(6.8580000000000005);
   });
 
   it('counts nothing for a period that only touches the window', () => {
