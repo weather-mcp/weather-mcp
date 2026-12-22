@@ -143,15 +143,15 @@ describe('Snow/Ice Utilities', () => {
           values: [
             {
               validTime: '2025-11-07T12:00:00+00:00/PT6H',
-              value: 25.4 // Before startTime, should be excluded
+              value: 25.4 // 3 of its 6 hours are in the window
             },
             {
               validTime: '2025-11-07T18:00:00+00:00/PT6H',
-              value: 50.8 // Within range, should be included
+              value: 50.8 // 2 of its 6 hours are in the window
             },
             {
               validTime: '2025-11-07T22:00:00+00:00/PT6H',
-              value: 25.4 // After endTime, should be excluded
+              value: 25.4 // Starts after endTime
             }
           ]
         }
@@ -160,7 +160,7 @@ describe('Snow/Ice Utilities', () => {
       const result = extractSnowfallForecast(gridpoint, startTime, endTime);
 
       expect(result).toBeDefined();
-      expect(result?.value).toBe(2.0); // Only middle entry
+      expect(result?.value).toBe(1.2); // 12.7 + 16.93 mm
     });
 
     it('should return undefined for no snowfall data', () => {
@@ -281,11 +281,11 @@ describe('Snow/Ice Utilities', () => {
           values: [
             {
               validTime: '2025-11-07T12:00:00+00:00/PT6H',
-              value: 2.54 // Before startTime
+              value: 2.54 // 3 of its 6 hours are in the window
             },
             {
               validTime: '2025-11-07T18:00:00+00:00/PT6H',
-              value: 5.08 // Within range
+              value: 5.08 // 2 of its 6 hours are in the window
             }
           ]
         }
@@ -294,7 +294,7 @@ describe('Snow/Ice Utilities', () => {
       const result = extractIceAccumulation(gridpoint, startTime, endTime);
 
       expect(result).toBeDefined();
-      expect(result?.value).toBe(0.20); // Only middle entry
+      expect(result?.value).toBe(0.12); // 1.27 + 1.69 mm
     });
 
     it('should return undefined for no ice data', () => {
@@ -339,6 +339,52 @@ describe('Snow/Ice Utilities', () => {
       const result = extractIceAccumulation(gridpoint);
 
       expect(result?.value).toBe(0.13); // Rounded to 2 decimals
+    });
+  });
+
+  describe('periods partly inside the window', () => {
+    const series = (...values: Array<[string, number]>) => ({
+      uom: 'wmoUnit:mm',
+      values: values.map(([validTime, value]) => ({ validTime, value }))
+    });
+    const snow = (...values: Array<[string, number]>) => ({ snowfallAmount: series(...values) }) as unknown as GridpointProperties;
+    const ice = (...values: Array<[string, number]>) => ({ iceAccumulation: series(...values) }) as unknown as GridpointProperties;
+    const now = new Date('2025-11-07T15:00:00Z');
+    const later = new Date('2025-11-09T15:00:00Z');
+
+    it('should keep the snow line when the only period is in progress', () => {
+      const result = extractSnowfallForecast(snow(['2025-11-07T12:00:00+00:00/PT6H', 50.8]), now, later);
+
+      expect(result?.value).toBe(1.0);
+      expect(result?.mm).toBeCloseTo(25.4, 10);
+    });
+
+    it('should keep the ice line when the only period is in progress', () => {
+      const result = extractIceAccumulation(ice(['2025-11-07T12:00:00+00:00/PT6H', 5.08]), now, later);
+
+      expect(result?.value).toBe(0.1);
+      expect(result?.mm).toBeCloseTo(2.54, 10);
+    });
+
+    it('should count only the share of a period that starts just before endTime', () => {
+      const result = extractSnowfallForecast(
+        snow(['2025-11-07T12:00:00+00:00/PT6H', 25.4], ['2025-11-07T18:00:00+00:00/PT6H', 152.4]),
+        new Date('2025-11-07T12:00:00Z'),
+        new Date('2025-11-07T19:00:00Z')
+      );
+
+      expect(result?.value).toBe(2.0); // 25.4 mm whole + 1/6 of 152.4 mm
+    });
+
+    it('should give snow and ice the same share of the same series', () => {
+      const values: Array<[string, number]> = [
+        ['2025-11-07T13:00:00+00:00/PT6H', 30],
+        ['2025-11-07T19:00:00+00:00/PT4H', 20]
+      ];
+      const end = new Date('2025-11-07T20:00:00Z');
+
+      expect(extractSnowfallForecast(snow(...values), now, end)?.mm).toBeCloseTo(25, 10); // 4/6 of 30 + 1/4 of 20
+      expect(extractIceAccumulation(ice(...values), now, end)?.mm).toBeCloseTo(25, 10);
     });
   });
 
