@@ -19,22 +19,20 @@
  *    resolver logs a failed lookup itself (G244).
  * 6. `formatSwobSection` in the point's own time zone.
  *
- * **The wait.** Steps 3-6 race one ref'd timer of `SWOB_SECTION_WAIT_MS` armed after steps 1-2
- * (G114), cleared in a `finally`, its callback bound to the scheduling context (G201). On expiry:
- * one `info` and `''`. The work is not cancelled (a late answer is cached for the next call); its
- * rejection handler is attached before the race and its omission log is skipped once the wait has
- * expired, so a call writes one section line at most.
+ * **The wait.** Steps 3-6 run under `runBoundedSection` with `SWOB_SECTION_WAIT_MS`, started after the steps before
+ * them. The helper holds the timer, the clock test (G293) and the rule that one line at most explains a
+ * missing section; its header states them. A late answer is still cached for the next call.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`); this module
  * warns only for a failure nobody logged, with class and code only. No coordinate, station or URL
  * in any log line.
  */
 
-import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
 import type { EcccSwobService } from '../services/ecccSwob.js';
 import type { NominatimService } from '../services/nominatim.js';
 import { SWOB_SECTION_WAIT_MS, formatSwobSection, selectSwobReading } from '../utils/swobReadings.js';
+import { runBoundedSection } from '../utils/boundedSection.js';
 import { isInCanadaGaugeBox } from '../utils/geography.js';
 import { guessTimezoneFromCoords } from '../utils/timezone.js';
 import { resolveCountryCode } from '../utils/locationResolver.js';
@@ -44,13 +42,7 @@ import { wasLogged } from '../utils/loggedFailure.js';
 /** The one reader the section uses; a test hands in a plain fake. */
 export type SwobReadingsSource = Pick<EcccSwobService, 'getReadingsNear'>;
 
-/** Shared between the race and the work: once true, the work writes no omission log. */
-interface WaitState {
-  expired: boolean;
-}
-
-function warnOmitted(state: WaitState, error: unknown): void {
-  if (state.expired) return;
+function warnOmitted(error: unknown): void {
   const described = describeErrorForLogging(error);
   logger.warn('Canadian station section omitted', {
     service: 'EcccSwob',
@@ -106,31 +98,12 @@ export async function buildSwobSection(
     return '';
   }
 
-  const state: WaitState = { expired: false };
-  const EXPIRED = Symbol('expired');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Ref'd on purpose (G114): it is the bound on this section, and it is cleared below.
-  const expiry = new Promise<typeof EXPIRED>((resolve) => {
-    timer = setTimeout(AsyncResource.bind(() => resolve(EXPIRED)), SWOB_SECTION_WAIT_MS);
-  });
-
-  // The rejection handler is attached before the race, so a late failure is never unhandled.
-  const work = swobWork(service, nominatimService, latitude, longitude, resolvedCountryCode, prefs).catch(
-    (error: unknown) => {
-      if (!wasLogged(error)) warnOmitted(state, error);
-      return '';
-    }
+  return runBoundedSection(
+    SWOB_SECTION_WAIT_MS,
+    () => swobWork(service, nominatimService, latitude, longitude, resolvedCountryCode, prefs),
+    (error) => {
+      if (!wasLogged(error)) warnOmitted(error);
+    },
+    () => logger.info('Canadian station section omitted: wait expired', { service: 'EcccSwob' })
   );
-
-  try {
-    const result = await Promise.race([work, expiry]);
-    if (result === EXPIRED) {
-      state.expired = true;
-      logger.info('Canadian station section omitted: wait expired', { service: 'EcccSwob' });
-      return '';
-    }
-    return result;
-  } finally {
-    clearTimeout(timer);
-  }
 }
