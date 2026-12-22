@@ -689,7 +689,7 @@ function formatHourlyForecast(
   }
   // The body can be an hour old, and so can its reading: skip the hours that ended since.
   // Never back: a slow clock, or an hour the series does not hold, leaves the reading's hour.
-  if (clockHour !== undefined) {
+  if (clockHour !== undefined && clockHour > nowHour) {
     const clockIdx = times.findIndex((t) => typeof t === 'string' && t.slice(0, 13) === clockHour);
     startIdx = Math.max(startIdx, clockIdx);
   }

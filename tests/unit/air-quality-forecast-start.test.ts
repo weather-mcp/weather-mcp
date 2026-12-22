@@ -37,7 +37,7 @@ async function render(
   hourly: Series,
   reading: string,
   clock: string,
-  { timezone = REGINA as unknown, coords = SASK, current = {}, extra = {} } = {}
+  { timezone = REGINA as unknown, coords = SASK, current = {}, extra = {}, pollen = undefined as unknown } = {}
 ): Promise<string> {
   vi.setSystemTime(new Date(clock));
   getAirQuality.mockResolvedValue({
@@ -52,7 +52,8 @@ async function render(
     { ...coords, forecast: true },
     { getAirQuality } as never,
     {} as never,
-    {} as never
+    {} as never,
+    pollen as never
   );
   return result.content[0].text;
 }
@@ -82,7 +83,7 @@ describe('the first hour of the air-quality forecast', () => {
     const lines = day(text, 'Friday, Jan 10');
     // The European scale rules in Canada; this body has only US hourly values, so the forecast says so.
     expect(lines[0]).toBe('### Friday, Jan 10 — peak US AQI 90 (Moderate) · UV 5 (Moderate)');
-    expect(lines.find((l) => l.includes('UV 3 or higher'))).toContain('2 PM');
+    expect(lines.find((l) => l.includes('UV 3 or higher'))).toBe('- **UV 3 or higher:** 2 PM through 4 PM');
     expect(firstPeriod(text)).toBe('- **2 PM – 5 PM:** US AQI 50-90 (Moderate)');
     expect(hours(text)).toBe(34);
     // The reading keeps its own time.
@@ -108,6 +109,28 @@ describe('the first hour of the air-quality forecast', () => {
     const text = await render(data, '2025-01-10T12:00', '2025-01-10T20:05:00Z');
     expect(firstPeriod(text)).toBe('- **12 PM – 5 PM:** US AQI 50 (Good)');
     expect(hours(text)).toBe(35);
+  });
+
+  it('is not moved by a slow clock when the series ends before the reading', async () => {
+    for (const last of [70, null]) {
+      const time = hoursOf('2025-01-10').slice(0, 13);
+      const data = { time, us_aqi: time.map((_, i) => (i === 12 ? last : 50)) };
+      const today = await render(data, '2025-01-10T13:00', PAST_THE_SERIES);
+      expect(await render(data, '2025-01-10T13:00', '2025-01-10T18:05:00Z')).toBe(today);
+    }
+  });
+
+  it('is read after the last wait of the call', async () => {
+    const pollen = {
+      isKeyAvailable: () => true,
+      getCurrentPollen: () => {
+        vi.setSystemTime(new Date('2025-01-10T20:00:01Z'));
+        return Promise.reject(new Error('no pollen'));
+      }
+    };
+    const text = await render(series({ 13: 150, 15: 90 }), '2025-01-10T13:00', '2025-01-10T19:59:59Z', { pollen });
+    expect(firstPeriod(text)).toBe('- **2 PM – 5 PM:** US AQI 50-90 (Moderate)');
+    expect(text).toContain('**Observation Time:** 1/10/2025, 1:00:00');
   });
 
   it('passes over an entry that is not a string', async () => {
