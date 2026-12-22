@@ -1308,20 +1308,22 @@ async function collectFirmsDetections(
     // Key rejected → keyless fallback with a disclosure note (D3): the tool
     // keeps working while surfacing the misconfiguration. The keyless path
     // applies its own freshness rules; the keyed verdicts are discarded.
-    const fallback = await collectKeyless(firmsService, latitude, longitude, nowMs);
+    const fallback = await collectKeyless(firmsService, latitude, longitude, radius, nowMs);
     return { ...fallback, keyRejected: true };
   }
 
-  return collectKeyless(firmsService, latitude, longitude, nowMs);
+  return collectKeyless(firmsService, latitude, longitude, radius, nowMs);
 }
 
 async function collectKeyless(
   firmsService: FIRMSService,
   latitude: number,
   longitude: number,
+  radius: number,
   nowMs: number
 ): Promise<FirmsCollection> {
-  const regionFile = pickRegionFile(latitude, longitude);
+  // The file must cover the whole circle, not only its centre.
+  const regionFile = pickRegionFile(latitude, longitude, radius);
   // One async step per product, so one product's Global check never waits on
   // the other's. A rejected regional request rejects the step, as before.
   const settled = await Promise.allSettled(

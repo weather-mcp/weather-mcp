@@ -72,8 +72,8 @@ export interface FIRMSBoundingBox {
 
 /**
  * One of the 12 live-verified FIRMS regional flat-file cuts, or `Global`
- * (the ~10 MB file covering everywhere, used whenever a point does not fall
- * comfortably inside a regional inset — see D3/D4 and `pickRegionFile`).
+ * (the larger file covering everywhere, used whenever no regional box holds the
+ * whole search circle — see `pickRegionFile`).
  */
 export type FIRMSRegionFile =
   | 'Alaska'
