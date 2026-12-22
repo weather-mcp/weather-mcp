@@ -74,7 +74,7 @@ import type {
 
 /** Maximum accepted byte size of a fetched CAP document or feed index. */
 export const MAX_DOCUMENT_BYTES = 2_000_000;
-/** Maximum number of entries kept from one feed index. */
+/** Maximum number of entries kept from one feed index, for a feed that sets no limit of its own. */
 export const MAX_INDEX_ITEMS = 200;
 /**
  * Deepest envelope-metadata key the strict and windowed index paths read when they look for an
@@ -269,10 +269,10 @@ export function parseXml(xml: string, maxBytes: number = MAX_DOCUMENT_BYTES): un
   return parsed;
 }
 
-/** Cap a raw items/entries array at `MAX_INDEX_ITEMS`, reporting whether it trimmed anything. */
-function capIndexItems<T>(items: T[]): { items: T[]; trimmed: boolean } {
-  if (items.length > MAX_INDEX_ITEMS) {
-    return { items: items.slice(0, MAX_INDEX_ITEMS), trimmed: true };
+/** Cap a raw items/entries array at `maxItems`, reporting whether it trimmed anything. */
+function capIndexItems<T>(items: T[], maxItems = MAX_INDEX_ITEMS): { items: T[]; trimmed: boolean } {
+  if (items.length > maxItems) {
+    return { items: items.slice(0, maxItems), trimmed: true };
   }
   return { items, trimmed: false };
 }
@@ -375,6 +375,8 @@ function isoDatePartRoundTrips(text: string): boolean {
  * list non-empty for the quiet test, so a member-less or window-emptied envelope with one is not
  * refused; the service counts it unavailable (G4). Off, absent or on the loose path, the parse is
  * unchanged and the key is absent.
+ *
+ * `maxItems` (trailing, default `MAX_INDEX_ITEMS`) is the item cap, on every path of both kinds.
  */
 export function parseCapIndex(
   xml: string,
@@ -387,6 +389,7 @@ export function parseCapIndex(
     reportUnquietEnvelope?: boolean;
     quietLinkPathPrefixes?: readonly string[];
     reportUnknownMembers?: boolean;
+    maxItems?: number;
   } = {}
 ): {
   entries: CapIndexEntry[];
@@ -399,6 +402,7 @@ export function parseCapIndex(
   const notBeforeMs = options.notBeforeMs;
   const windowed = typeof notBeforeMs === 'number' && Number.isFinite(notBeforeMs);
   const strict = options.strict === true;
+  const maxItems = options.maxItems ?? MAX_INDEX_ITEMS;
   /**
    * The age window drops an index item only when its stamp parses to a finite
    * instant strictly before `notBeforeMs`. A missing, non-string or unreadable
@@ -458,13 +462,14 @@ export function parseCapIndex(
         rssIndexEntry,
         inWindow,
         options.reportUnquietEnvelope === true,
-        unknownMemberCount
+        unknownMemberCount,
+        maxItems
       );
     }
     const rawItems = Array.isArray(rss.channel.item)
       ? rss.channel.item.filter(isPlainObject).filter(item => inWindow(item.pubDate))
       : [];
-    const { items, trimmed } = capIndexItems(rawItems);
+    const { items, trimmed } = capIndexItems(rawItems, maxItems);
     const entries: CapIndexEntry[] = items.map(rssIndexEntry);
     return { entries, trimmed };
   }
@@ -488,11 +493,12 @@ export function parseCapIndex(
       atomIndexEntry,
       inWindow,
       options.reportUnquietEnvelope === true,
-      unknownMemberCount
+      unknownMemberCount,
+      maxItems
     );
   }
   const rawEntries = Array.isArray(feed.entry) ? feed.entry.filter(isPlainObject) : [];
-  const { items, trimmed } = capIndexItems(rawEntries);
+  const { items, trimmed } = capIndexItems(rawEntries, maxItems);
   const entries: CapIndexEntry[] = items.map(atomIndexEntry);
   return { entries, trimmed };
 }
@@ -757,6 +763,7 @@ function isQuietRssChannel(
  *   otherwise), and it skips the quiet refusal in both places, as a non-element does: a member-less
  *   envelope and a window-emptied list are not the empty answer when something could not be read.
  *   With the member key absent the member list is empty.
+ * - `maxItems` (trailing, default `MAX_INDEX_ITEMS`) is the item cap.
  */
 function parseCheckedMembers(
   envelope: RawRecord,
@@ -765,7 +772,8 @@ function parseCheckedMembers(
   toEntry: (member: RawRecord) => CapIndexEntry,
   inWindow: (stamp: unknown) => boolean,
   reportUnquietEnvelope = false,
-  unknownMemberCount = 0
+  unknownMemberCount = 0,
+  maxItems = MAX_INDEX_ITEMS
 ): {
   entries: CapIndexEntry[];
   trimmed: boolean;
@@ -801,7 +809,7 @@ function parseCheckedMembers(
       throw new Error('Alert feed index has an unexpected shape');
     }
   }
-  const { items, trimmed } = capIndexItems(kept);
+  const { items, trimmed } = capIndexItems(kept, maxItems);
   const entries: CapIndexEntry[] = items.map(toEntry);
   const unquiet = reportUnquietEnvelope && (quiet ?? isQuiet(envelope)) === false;
   return {

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.96.2] - 2026-12-21
+
+On a stormy day the Argentine weather service publishes more warnings than it lets one reader fetch at once, and this server made that worse by asking again. Some warnings then never loaded, however often you asked. Now a second question about 15 minutes later reads the rest, and the answer tells you so.
+
+### Fixed
+
+- **On a stormy day in Argentina, all warnings can now be read.** The Argentine weather service (SMN) lets one address read 180 warnings in 10 minutes, and on 21 December 2026 it had 288 in its list. `get_alerts` stopped at 200, and it kept asking after SMN refused, which made the refusal last longer, so the rest never loaded however often you asked. The server now reads up to 600, stops asking for 11 minutes after a refusal, and tells you: `SMN Argentina limits how many warnings can be read in a short time. Ask again in about 15 minutes to read the rest.` Until then it still counts the warnings that it could not read, and it gives no all-clear.
+
 ## [1.96.1] - 2026-12-21
 
 On a calm day the marine answer could say `Ideal for all water activities` while the same answer warned of a high risk of rip currents. That line was chosen from the wave height and nothing else. It now describes the waves and says what it leaves out.
@@ -4579,7 +4587,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.2...HEAD
+[1.96.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.1...v1.96.2
 [1.96.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.0...v1.96.1
 [1.96.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.95.0...v1.96.0
 [1.95.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.94.0...v1.95.0

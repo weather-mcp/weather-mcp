@@ -233,7 +233,7 @@ describe('attribution', () => {
 describe('the request budget of a warning feed', () => {
   it('counts an index and its documents once for each language edition', () => {
     expect(product('tci-emergency-alerts-cap').budget.requestsPerAnswer).toBe(603);
-    expect(product('smn-argentina-cap').budget.requestsPerAnswer).toBe(201);
+    expect(product('smn-argentina-cap').budget.requestsPerAnswer).toBe(601);
   });
 });
 

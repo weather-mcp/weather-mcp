@@ -54,7 +54,7 @@
  *
  * **Per-feed index window and bounds.** A feed may set `indexMaxAgeDays`:
  * index entries whose stamp is provably older than that, measured from the
- * injected clock, are dropped by `parseCapIndex` *before* the 200-item cap and
+ * injected clock, are dropped by `parseCapIndex` *before* the item cap and
  * before any document fetch, so an index that keeps months of history (SMN
  * publishes 471 entries, newest past position 200) cannot crowd its live
  * entries out. An entry with no readable stamp is kept. A dropped entry is
@@ -67,6 +67,9 @@
  * title), so the window never turns a status body into an all-clear (G4).
  * A feed may also set `maxPointsPerRing` and `maxDocumentBytes`; with neither
  * set (IN, PH, ID) the parse and the request config are exactly the defaults.
+ * The item cap is 200 entries (`MAX_INDEX_ITEMS`) unless the feed sets `maxIndexItems`
+ * (`indexItemLimit`). An entry past the cap is never read, so a trimmed list is
+ * never an all-clear (G8).
  * A feed may set `strictIndexShape: true`, independent of the window: the index
  * parse then refuses an envelope-level `error` element and a member-less
  * envelope without the full quiet envelope the live feed carries (RSS
@@ -95,6 +98,17 @@
  * byte cap, so a feed that raises the cap to 16 MB runs at 2 (about 32 MB),
  * against 6 × 2 MB = 12 MB for the defaults. A value that is not a positive
  * safe integer falls back to 6, never to 0 runners.
+ *
+ * **Pause after a refusal.** A feed may set `documentRefusalPauseMinutes`. A document answered with
+ * HTTP 429 is then not asked for again, and no document of that feed is requested until that many
+ * minutes after the last refusal, in this refresh or a later one. SMN Argentina needs it: a request
+ * during its refusal keeps the refusal alive, so a retry makes it longer. The pause is judged in
+ * `fetchText`, where the request starts, and set there too, each in one synchronous run (G20). It is
+ * kept in memory for each feed and is not a cache entry, so it holds with the cache off. A cached
+ * document still loads, and the index is outside the rule on both sides: it is read during a pause,
+ * and its own 429 is retried and starts none. An entry left out this way is `unreachable` and counts
+ * in `unavailableCount`, so it always takes the all-clear away, and in `limitedCount`, which says
+ * that asking again later can read it.
  *
  * **Impossible expiry.** A feed may set `discloseImpossibleExpiry`. Its publisher
  * has sent new warnings whose `expires` is at or before their own `sent`, and the
@@ -138,6 +152,7 @@ import type {
 } from '../types/cap.js';
 import {
   MAX_DOCUMENT_BYTES,
+  MAX_INDEX_ITEMS,
   countImpossibleExpiries,
   filterActiveCapWarnings,
   flattenCapAlert,
@@ -156,6 +171,7 @@ import {
   collapseEqualCapCopies,
   mergeCapCopies
 } from '../utils/capActiveFilter.js';
+import { isRefusedTunnel } from '../utils/circuitBreaker.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
@@ -175,7 +191,9 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * PH's Atom index and IN's RSS index are read by the default rules):
  * `htmlIndexFallback` (also read an HTML index body, with the SACHET reader; `in` only),
  * `indexMaxAgeDays` (drop index entries provably older than the
- * window, before the item cap; a missing stamp is kept), `maxPointsPerRing`
+ * window, before the item cap; a missing stamp is kept), `maxIndexItems` (the item cap itself,
+ * default `MAX_INDEX_ITEMS`, 200; set on `ar` only), `documentRefusalPauseMinutes` (request no
+ * document for this long after the last HTTP 429 on one; set on `ar` only), `maxPointsPerRing`
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
@@ -357,10 +375,18 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     allowedPathPrefixes: ['/CAP/', '/feeds/CAP/'],
     // Licence (RSS channel `copyright`): CC BY 4.0; the attribution renders in every Argentina response
     // footer.
-    // 11 indexed items (probe 2026-12-04), several already expired; the lifecycle filter drops those, so
-    // there is no indexMaxAgeDays.
-    // Largest document 7,112 B, largest ring 415 points, 11 items: the defaults meet the 8x convention,
-    // so no override. SMN states no request rate, so there is no requestsPerMinute.
+    // The index lists no old entry that a window could drop: the 171 area warnings parsed on 2026-12-21
+    // were all in force or to come. So there is no indexMaxAgeDays.
+    // On a stormy day it lists far more than the default 200: 288 entries on 2026-12-21 and 261 on
+    // 2026-12-20. 600 is about twice the most seen.
+    maxIndexItems: 600,
+    // Largest document 7,112 B and largest ring 415 points (probe 2026-12-04): the defaults meet the 8x
+    // convention, so no override.
+    // SMN refuses with HTTP 429 and says why in the body: 180 requests in 10 minutes for its XML files.
+    // With one request a minute the refusal still stood after 11 minutes; after 11 minutes with no
+    // request it was over (measured 2026-12-21). The index answered all the time. A busy day has more than 180
+    // documents, so a slower rate (requestsPerMinute) could not read them in one answer either.
+    documentRefusalPauseMinutes: 11,
     // The live channel title and link (`https:` on ssl.smn.gob.ar) make a quiet envelope valid; an HTML
     // body or an error envelope is refused with the shape error, never read as an all-clear.
     strictIndexShape: true,
@@ -683,6 +709,16 @@ export function hasIndexWindow(feed: NationalCapFeed | undefined): boolean {
 }
 
 /**
+ * How many entries of a feed's index are read: its `maxIndexItems` when that is a positive safe
+ * integer, else `MAX_INDEX_ITEMS`. The one definition, read by the service's parse options, by the
+ * renderer's trim copy and by the source registry's request budget, so they cannot disagree.
+ */
+export function indexItemLimit(feed: NationalCapFeed | undefined): number {
+  const limit = feed?.maxIndexItems;
+  return typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? limit : MAX_INDEX_ITEMS;
+}
+
+/**
  * The internal key of a language edition other than the main one, e.g. `tc/ht`. It names the
  * edition's caches, limiter and shared refresh, and appears in log lines. Both parts are the server's
  * own constants, and a country code holds no `/`, so no key can collide with another.
@@ -734,10 +770,20 @@ function fetchConcurrency(feed: NationalCapFeed): number {
     ? value
     : DOCUMENT_FETCH_CONCURRENCY;
 }
+/**
+ * How long a feed's documents are left alone after a refusal, in ms: its
+ * `documentRefusalPauseMinutes` when that is a positive finite number, else 0, which means no pause.
+ */
+function documentPauseMs(feed: NationalCapFeed): number {
+  const minutes = feed.documentRefusalPauseMinutes;
+  return typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0 ? minutes * MINUTE_MS : 0;
+}
 /** Whole-refresh budget, measured from refresh start. */
 const REFRESH_DEADLINE_MS = 40_000;
 /** Per-document/polygon request timeout ceiling (the index gets the full API timeout). */
 const DOCUMENT_TIMEOUT_CEILING_MS = 10_000;
+/** One minute, for a feed's `documentRefusalPauseMinutes`. */
+const MINUTE_MS = 60_000;
 /** One day, for a feed's `indexMaxAgeDays` window. */
 const DAY_MS = 86_400_000;
 
@@ -837,13 +883,24 @@ const oversizeFailures = new WeakSet<Error>();
 const refusedFailures = new WeakSet<Error>();
 
 /**
+ * The errors of a request that the publisher's limit stopped, on a feed that sets
+ * `documentRefusalPauseMinutes`: a 429, and a request that the pause did not let start. Such a
+ * request is never retried, and an index entry that fails with one counts in `limitedCount`. A mark,
+ * like the two above, so that no decision reads a message (`isRetryable` does).
+ */
+const limitFailures = new WeakSet<Error>();
+/** The part of `limitFailures` that was never sent: the pause stopped the request. */
+const pausedRequests = new WeakSet<Error>();
+
+/**
  * One document's outcome in a refresh, classified by which step failed — the fetch or the parse —
- * never by message text.
+ * never by message text. `limited` is set when the publisher's request limit was the cause
+ * (`limitFailures`), and `paused` when the request was not even sent (`pausedRequests`).
  */
 type DocumentOutcome =
   | { kind: 'loaded'; warning: NationalCapWarning }
   | { kind: 'refused' }
-  | { kind: 'unreachable' }
+  | { kind: 'unreachable'; limited: boolean; paused: boolean }
   | { kind: 'unusable' };
 
 export class NationalCapService {
@@ -851,6 +908,12 @@ export class NationalCapService {
   private cache: Cache<unknown>;
   private feeds: Record<string, NationalCapFeed>;
   private limiters = new Map<string, FeedLimiter>();
+  /**
+   * When each feed last refused a document with HTTP 429, in ms, keyed as `limiters` is. Written only
+   * for a feed with `documentRefusalPauseMinutes`. It belongs to the feed and not to one request, on
+   * purpose: the publisher counts every request from this address together.
+   */
+  private lastRefusal = new Map<string, number>();
   private inFlight = new Map<string, Promise<NationalCapResult>>();
   /**
    * The state of the refresh in flight per country, so a caller whose tool budget ends before the
@@ -973,7 +1036,7 @@ export class NationalCapService {
 
   /**
    * The parse options for a feed's index: the lower bound of its age window, read from the injected
-   * clock, its size bound, and whether its index shape is strict. A feed with no positive finite
+   * clock, its size bound, its item limit, and whether its index shape is strict. A feed with no positive finite
    * `indexMaxAgeDays` has no window, one with no `maxDocumentBytes` gets the parser's default, and
    * one without `strictIndexShape: true` is not strict, so IN/PH/MX parse exactly as before.
    * A strict feed also gets `quietLinkHosts`, the hosts its member-less RSS channel `link` may name
@@ -994,6 +1057,7 @@ export class NationalCapService {
     quietLinkPathPrefixes?: string[];
     reportUnquietEnvelope: true;
     reportUnknownMembers: true;
+    maxItems: number;
   } {
     const notBeforeMs = hasIndexWindow(feed)
       ? this.now().getTime() - (feed.indexMaxAgeDays as number) * DAY_MS
@@ -1004,7 +1068,8 @@ export class NationalCapService {
         maxBytes: feed.maxDocumentBytes,
         strict: false,
         reportUnquietEnvelope: true,
-        reportUnknownMembers: true
+        reportUnknownMembers: true,
+        maxItems: indexItemLimit(feed)
       };
     }
     return {
@@ -1014,7 +1079,8 @@ export class NationalCapService {
       quietLinkHosts: [...feed.allowedHosts, ...(feed.quietIndexLinkHosts ?? [])],
       ...(feed.checkQuietLinkPath === true ? { quietLinkPathPrefixes: feed.allowedPathPrefixes } : {}),
       reportUnquietEnvelope: true,
-      reportUnknownMembers: true
+      reportUnknownMembers: true,
+      maxItems: indexItemLimit(feed)
     };
   }
 
@@ -1096,14 +1162,27 @@ export class NationalCapService {
    * One limited GET returning the response body as text. A feed with `maxDocumentBytes` raises the
    * client's transport bound for its own requests; with none, the request config carries only the
    * timeout and the signal, so the client's default bound applies.
+   *
+   * `isDocument` is set for a document or a linked polygon and never for the index. On a feed with
+   * `documentRefusalPauseMinutes` such a request is not sent during the pause, and its 429 starts the
+   * pause again. The pause is read after the limiter's wait with no `await` before the request, so a
+   * refusal that arrives during the wait stops it (G20). A proxy that refuses the tunnel is not the
+   * publisher, whatever its status, so it starts no pause (G266).
    */
   private async fetchText(
     url: string,
     countryCode: string,
     feed: NationalCapFeed,
-    options: { timeout?: number; signal?: AbortSignal } = {}
+    options: { timeout?: number; signal?: AbortSignal; isDocument?: boolean } = {}
   ): Promise<string> {
+    const pauseMs = options.isDocument === true ? documentPauseMs(feed) : 0;
     await this.limiterFor(countryCode, feed).acquire();
+    if (pauseMs > 0 && this.inRefusalPause(countryCode, pauseMs)) {
+      const paused = new Error(`${feed.publisher} alert feed not asked during the pause after a refusal`);
+      limitFailures.add(paused);
+      pausedRequests.add(paused);
+      throw paused;
+    }
     try {
       const response = await this.client.get<string>(url, {
         timeout: options.timeout,
@@ -1114,8 +1193,35 @@ export class NationalCapService {
       });
       return typeof response.data === 'string' ? response.data : String(response.data);
     } catch (error) {
-      throw this.toFeedError(error, feed);
+      const response = pauseMs > 0 && isAxiosLikeError(error) ? error.response : undefined;
+      if (response && isRefusedTunnel(response)) {
+        throw new Error(`Unable to connect to the ${feed.publisher} alert feed`);
+      }
+      const mapped = this.toFeedError(error, feed);
+      if (response?.status === 429) {
+        this.lastRefusal.set(countryCode, this.now().getTime());
+        limitFailures.add(mapped);
+      }
+      throw mapped;
     }
+  }
+
+  /**
+   * Whether the feed refused a document less than `pauseMs` ago. A clock that was set back to before
+   * the refusal ends the pause, so it can never last longer than its length. A pause that has ended
+   * is forgotten here, so a later change of the clock does not bring it back.
+   */
+  private inRefusalPause(countryCode: string, pauseMs: number): boolean {
+    const refusedAt = this.lastRefusal.get(countryCode);
+    if (refusedAt === undefined) {
+      return false;
+    }
+    const elapsed = this.now().getTime() - refusedAt;
+    if (elapsed >= 0 && elapsed < pauseMs) {
+      return true;
+    }
+    this.lastRefusal.delete(countryCode);
+    return false;
   }
 
   /**
@@ -1183,7 +1289,10 @@ export class NationalCapService {
     }
   }
 
-  /** A document/polygon fetch: one retry on a rate limit or a 5xx; none on a timeout, 4xx or 3xx. */
+  /**
+   * A document/polygon fetch: one retry on a rate limit or a 5xx; none on a timeout, 4xx or 3xx. On a
+   * feed with `documentRefusalPauseMinutes` a rate limit is not retried (`limitFailures`).
+   */
   private async fetchDocument(
     url: string,
     countryCode: string,
@@ -1193,14 +1302,19 @@ export class NationalCapService {
     try {
       return await this.fetchText(url, countryCode, feed, {
         timeout: this.documentTimeout,
-        signal
+        signal,
+        isDocument: true
       });
     } catch (error) {
       const mapped = error as Error;
+      if (limitFailures.has(mapped)) {
+        throw mapped;
+      }
       if (this.isRetryable(mapped) && !signal.aborted) {
         return this.fetchText(url, countryCode, feed, {
           timeout: this.documentTimeout,
-          signal
+          signal,
+          isDocument: true
         });
       }
       throw mapped;
@@ -1311,6 +1425,7 @@ export class NationalCapService {
     const unreadLanguages: string[] = [];
     let unavailableCount = 0;
     let polygonUnavailableCount = 0;
+    let limitedCount = 0;
     let indexTrimmed = false;
 
     outcomes.forEach((outcome, index) => {
@@ -1328,6 +1443,7 @@ export class NationalCapService {
       warnings.push(...result.warnings.map(warning => ({ ...warning, editionLanguage: languageName })));
       unavailableCount += result.unavailableCount;
       polygonUnavailableCount += result.polygonUnavailableCount;
+      limitedCount += result.limitedCount ?? 0;
       // A trimmed index in one language can have lost a warning, so it holds for the whole answer.
       indexTrimmed = indexTrimmed || result.indexTrimmed;
       documentOutcomes.loaded += result.documentOutcomes?.loaded ?? 0;
@@ -1343,6 +1459,7 @@ export class NationalCapService {
       polygonUnavailableCount,
       indexTrimmed,
       documentOutcomes,
+      ...(limitedCount > 0 ? { limitedCount } : {}),
       ...(unreadLanguages.length > 0 ? { unreadLanguages } : {})
     };
   }
@@ -1456,7 +1573,8 @@ export class NationalCapService {
       // since expired must stop counting.
       polygonUnavailableCount: warnings.filter(warning => warning.polygonUnavailable).length,
       // A copy: the cached counts are never handed to a caller to mutate.
-      documentOutcomes: { ...cached.documentOutcomes }
+      documentOutcomes: { ...cached.documentOutcomes },
+      ...(cached.limitedCount > 0 ? { limitedCount: cached.limitedCount } : {})
     };
   }
 
@@ -1478,6 +1596,7 @@ export class NationalCapService {
       documentsUnusable: 0,
       documentsRefused: 0,
       documentsUnreachable: 0,
+      documentsLimited: 0,
       indexTrimmed: false,
       indexEnvelopeUnquiet: false,
       indexReadOnRetry: false
@@ -1576,6 +1695,7 @@ export class NationalCapService {
       const versionByWarning = new Map<NationalCapWarning, string>();
       // Read from the feed synchronously; the same fan-out bounds the polygon stage below.
       const fanOut = fetchConcurrency(feed);
+      let pausedCount = 0;
 
       await this.runBounded(
         entries,
@@ -1607,6 +1727,12 @@ export class NationalCapService {
             case 'unreachable':
               progress.documentsUnreachable += 1;
               progress.unavailableCount += 1;
+              if (outcome.limited) {
+                progress.documentsLimited += 1;
+              }
+              if (outcome.paused) {
+                pausedCount += 1;
+              }
               break;
             default: {
               const unhandled: never = outcome;
@@ -1618,6 +1744,16 @@ export class NationalCapService {
         () => deadlinePassed,
         fanOut
       );
+
+      // One warn for all of them: a pause can stop hundreds of documents.
+      if (pausedCount > 0) {
+        logger.warn('National CAP documents not requested during a rate-limit pause', {
+          country: countryCode,
+          count: pausedCount,
+          reason: 'document-refusal-pause',
+          securityEvent: true
+        });
+      }
 
       const all = [...assembled.values()];
 
@@ -1742,7 +1878,8 @@ export class NationalCapService {
    * One index entry → its outcome: `loaded` with a flattened warning (a fresh fetch or a
    * document-cache hit); `unusable` when a body arrived and could not be used (allowlist refusal,
    * oversize, parse failure, no usable record); `refused` when the fetch got a definitive 4xx
-   * other than 429; `unreachable` when the fetch failed any other way. Classified by which step
+   * other than 429; `unreachable` when the fetch failed any other way, or was not sent because of the
+   * feed's pause after a refusal (no warn here: `refresh` logs the number once). Classified by which step
    * failed and by the mark `toFeedError` set, never by message text.
    *
    * The document cache holds the flattened record **without any refresh-time
@@ -1782,6 +1919,9 @@ export class NationalCapService {
     try {
       xml = await this.fetchDocument(documentUrl, countryCode, feed, signal);
     } catch (error) {
+      if (error instanceof Error && pausedRequests.has(error)) {
+        return { kind: 'unreachable', limited: true, paused: true };
+      }
       logger.warn('National CAP document unavailable', {
         country: countryCode,
         reason: (error as Error).message
@@ -1794,7 +1934,11 @@ export class NationalCapService {
       if (error instanceof Error && refusedFailures.has(error)) {
         return { kind: 'refused' };
       }
-      return { kind: 'unreachable' };
+      return {
+        kind: 'unreachable',
+        limited: error instanceof Error && limitFailures.has(error),
+        paused: false
+      };
     }
 
     let record: NationalCapWarning | undefined;
@@ -1992,6 +2136,8 @@ interface CachedList {
     unreachable: number;
     unsettled: number;
   };
+  /** Entries not read because of the publisher's limit (`NationalCapResult.limitedCount`); 0 when none. */
+  limitedCount: number;
 }
 
 /** A parsed linked-polygon document, as cached. */
@@ -2036,6 +2182,8 @@ interface RefreshProgress {
   documentsRefused: number;
   /** Documents settled `unreachable`: the fetch failed any other way. */
   documentsUnreachable: number;
+  /** The part of `documentsUnreachable` that the publisher's request limit caused. */
+  documentsLimited: number;
   indexTrimmed: boolean;
   /** Whether the index envelope was not quiet (`CachedList.indexEnvelopeUnquiet`); set with `indexTrimmed`. */
   indexEnvelopeUnquiet: boolean;
@@ -2076,7 +2224,8 @@ function refreshView(progress: RefreshProgress, now: Date): CachedList {
       refused: progress.documentsRefused,
       unreachable: progress.documentsUnreachable,
       unsettled
-    }
+    },
+    limitedCount: progress.documentsLimited
   };
 }
 
