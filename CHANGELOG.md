@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Snow on the ground in the hourly forecast.** Outside the US, and with `source: "openmeteo"`, an hourly forecast now ends with one line for each day that gives the lowest and highest snow depth, in inches or centimetres.
+- **The freezing level in the hourly forecast.** The same line gives the height above sea level where it freezes, in feet or metres, and, for the days where the model has it, the height above which precipitation falls as snow. A day on which the freezing level stays more than 3,000 m (about 10,000 ft) above the ground leaves it out.
+
 ## [1.98.0] - 2026-12-22
 
 Outside the US, an hourly forecast now starts at the place's current hour. It says whether the sea-level pressure is falling or rising over the next 24 hours, and which hours have poor visibility.

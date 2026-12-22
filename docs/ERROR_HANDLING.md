@@ -61,7 +61,9 @@ no rain is forecast: the `**Precipitation Chance:**` line gives the likelihood.
 The Open-Meteo hourly forecast leaves out its `**Sea-Level Pressure:**` line when the value for the first hour
 or the one 24 hours later is missing. It leaves out a `**Visibility:**` line when the value is missing or the
 answer gives it in a unit other than metres or feet. Neither writes a log line, and a missing visibility line
-is not a statement that visibility is good.
+is not a statement that visibility is good. The snow depth and the freezing level under the hourly rows follow
+the same rule, each on its own: with no value or an unknown unit that part is left out, with no log line, and
+that is not a statement that there is no snow.
 
 All the requests of one tool call share one budget of `max(API_TIMEOUT_MS, 55 s)`,
 counted from the moment the tool is called. This is 55 seconds at the default,
