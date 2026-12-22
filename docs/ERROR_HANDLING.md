@@ -1922,8 +1922,8 @@ A single gauge whose detail or trend request fails is **not** a failure. That ga
 its trend or flood-stage section, and the result is a normal report.
 
 The same holds on the Environment Agency path (Great Britain) for a gauge's typical range. When that
-request fails, or runs past its limit (30 seconds, or `API_TIMEOUT_MS` when that is lower), the gauge
-still renders its level, with `Against typical range: not checked — the Environment Agency's typical
+request fails, runs past its limit (30 seconds, or `API_TIMEOUT_MS` when that is lower), or gets an answer
+that is not usable, the gauge still renders its level, with `Against typical range: not checked — the Environment Agency's typical
 range for this gauge could not be retrieved` in place of the comparison. The result is a normal report.
 A gauge that publishes no typical range shows no comparison and no such line.
 
@@ -1931,6 +1931,13 @@ The Environment Agency path (Great Britain), the ECCC hydrometric path (Canada) 
 path (elsewhere) also return an error response on failure. On the Environment Agency path that means a
 failed station-list or readings request; a failed typical-range request does not, as above. A failed ECCC station or reading request
 is never rendered as "no station found".
+
+The Environment Agency can also answer with status 200 and no usable list, for example a maintenance
+page. For the station list and the readings, that is an error response:
+`Environment Agency flood-monitoring response is not usable`. It covers an empty body, an answer with no list, a list in
+which no entry is usable, and a station list with unreadable entries in which no readable station is a
+river gauge. Such an answer is not kept, so the next call asks again. An empty station list is still a
+real empty answer. One unreadable entry beside usable ones is left out, and the other gauges render.
 
 ### German River Gauge Section Failures
 

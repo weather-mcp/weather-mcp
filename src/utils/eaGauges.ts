@@ -126,12 +126,18 @@ export interface EASelectedMeasure {
   ageMinutes: number;
 }
 
-/** Normalise `measures`, which is a single object on some stations and an array on others. */
+/**
+ * Normalise `measures`, which is a single object on some stations and an array on others.
+ * An array member that is not an object is dropped, so one bad member costs only itself.
+ */
 function normalizeMeasures(measures: EAMeasure | EAMeasure[] | undefined): EAMeasure[] {
   if (measures === undefined || measures === null) {
     return [];
   }
-  return Array.isArray(measures) ? measures : [measures];
+  if (!Array.isArray(measures)) {
+    return [measures];
+  }
+  return measures.filter((measure: unknown) => typeof measure === 'object' && measure !== null);
 }
 
 interface ResolvedMeasureReading {

@@ -129,7 +129,14 @@ object, so the check must be `isPlainObject`, not truthiness.
 JSON feeds, the `wrong-shaped 200 body` blocks in `tests/unit/meteoalarm.test.ts` /
 `tests/unit/geomet.test.ts` and `tests/integration/alert-feed-body-shape.test.ts`; for Google
 Weather, the `wrong-shaped 200 body` block in `tests/unit/google-weather-service.test.ts` and
-`tests/unit/google-alerts-envelope-dispatch.test.ts`.
+`tests/unit/google-alerts-envelope-dispatch.test.ts`; for the Environment Agency gauges, the
+`wrong-shaped 200 body` block in `tests/unit/environment-agency-service.test.ts` and
+`tests/unit/river-ea-bad-body-dispatch.test.ts`.
+
+**A dropped entry can make a later filter's empty result false.** `[null, a tidal station]` is not an
+empty list, but the river-name filter leaves none, and the answer then says that no river gauges exist.
+When entries were dropped and the filter that the reader's sentence rests on keeps none, refuse the
+body, or carry the dropped count to the render (2026-12-22, `54d160fa`).
 
 **Evidence:** 2026-08-23 (`f1b757e`) — raised as a blocker in the Codex plan
 review (codex-R2) before implementation. 2026-11-10, alert-feed-body-shape

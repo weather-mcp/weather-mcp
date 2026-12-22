@@ -14,8 +14,11 @@
  * **Contract, not garnish.** This is river-safety output. A failed EA fetch
  * **propagates** with a fixed sanitized message; it must never degrade to an
  * empty gauge list, because an empty gauge list reads as "no flooding here".
+ * An HTTP 200 whose body has no usable `items` (a maintenance page, an empty
+ * body) is a failed fetch too: it is refused and never cached. An empty `items`
+ * array is a real empty answer.
  * The *typical range* alone is garnish **within** that contract: a station
- * whose detail fetch fails renders its level with no range, with no retry, and
+ * whose detail fetch fails or is refused renders its level with no range, with no retry, and
  * the handler states on that gauge that the range could not be retrieved. A
  * station that publishes no range (`null`) stays silent. The request runs on
  * its own cap (`EA_STATION_DETAIL_TIMEOUT_MS`), so a hung detail fetch cannot
@@ -57,19 +60,17 @@
  *
  * **Errors.** Plain fixed-message `Error`s, never `ApiError`: `ApiServiceName`
  * is a closed union and this is a peripheral service. No message or log
- * argument ever carries a URL or a raw axios error; logs carry `{ status, code }`
- * only. The API is keyless, so there is no secret to leak — the house pattern
+ * argument ever carries a URL, a raw axios error or any part of a body: a failed
+ * request logs `{ status, code }`, a refused body logs its operation, and dropped
+ * entries log their count. The API is keyless, so there is no secret to leak — the house pattern
  * is uniform and cheap to keep.
  */
 
 import axios, { AxiosInstance } from 'axios';
 import type {
   EABulkReadingItem,
-  EABulkReadingsResponse,
   EAStageScale,
-  EAStation,
-  EAStationDetailResponse,
-  EAStationListResponse
+  EAStation
 } from '../types/environmentAgency.js';
 import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
@@ -80,6 +81,7 @@ import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
 import { isAxiosLikeError, mapRequestFailure } from '../utils/fixedTextErrorMapper.js';
 import { parseEaFloods, EA_FLOOD_MATCH_DIST_KM, type EaFloodList } from '../utils/eaFloodWarnings.js';
+import { filterStationsWithRiverName } from '../utils/eaGauges.js';
 
 /** Base URL for every flood-monitoring endpoint this service reads. */
 const EA_BASE_URL = 'https://environment.data.gov.uk/flood-monitoring';
@@ -169,15 +171,19 @@ export interface EALatestReadingsResult {
   truncated: boolean;
 }
 
-/**
- * Normalise the API's `items`, which is an array on collection endpoints and a
- * bare object on a single-resource fetch.
- */
-function toItemArray<T>(items: T | T[] | undefined): T[] {
-  if (items === undefined || items === null) {
-    return [];
-  }
-  return Array.isArray(items) ? items : [items];
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** What `readItems` accepts beyond an array that holds at least one object, or none at all. */
+interface ReadItemsOptions<T> {
+  /** Accept one bare object as `items`, as a single-resource fetch sends it. */
+  acceptSingleObject?: boolean;
+  /**
+   * Asked only when unreadable entries were dropped: whether the readable ones
+   * can still carry the answer. `false` refuses the body.
+   */
+  usableAfterDrop?: (entries: T[]) => boolean;
 }
 
 export interface EnvironmentAgencyServiceConfig {
@@ -263,6 +269,57 @@ export class EnvironmentAgencyService {
   }
 
   /**
+   * The readable entries of a 200 body, or a refusal with a fixed message.
+   *
+   * A body with no `items` is not an empty list: a maintenance page read as one
+   * would say that no gauges exist. An entry that is not an object is dropped
+   * and counted; a list whose entries are all unreadable is refused.
+   *
+   * Call it inside the pull, so a refusal is never cached, and outside the
+   * request's `try`, whose catch would replace the message.
+   */
+  private readItems<T extends object>(
+    operation: string,
+    body: unknown,
+    options: ReadItemsOptions<T> = {}
+  ): T[] {
+    const items = isPlainObject(body) ? body.items : undefined;
+
+    let entries: unknown[];
+    if (Array.isArray(items)) {
+      entries = items;
+    } else if (options.acceptSingleObject && isPlainObject(items)) {
+      entries = [items];
+    } else {
+      this.refuseBody(operation);
+    }
+
+    const usable = entries.filter(isPlainObject) as T[];
+    const unreadable = entries.length - usable.length;
+    if (unreadable > 0) {
+      if (usable.length === 0 || options.usableAfterDrop?.(usable) === false) {
+        this.refuseBody(operation);
+      }
+      logger.warn('Environment Agency response contained unreadable entries', {
+        service: 'EnvironmentAgency',
+        operation,
+        unreadable
+      });
+    }
+    return usable;
+  }
+
+  /** Log and throw the refusal of an unusable 200 body. Carries no part of the body. */
+  private refuseBody(operation: string): never {
+    logger.warn('Environment Agency response not usable', {
+      service: 'EnvironmentAgency',
+      operation,
+      securityEvent: true
+    });
+    throw new Error('Environment Agency flood-monitoring response is not usable');
+  }
+
+  /**
    * Cache-then-in-flight-then-fetch. The single-flight map is keyed by the same
    * cache key, so N concurrent callers make one request; the entry is removed in
    * `finally`, so a rejection is retried rather than remembered.
@@ -314,7 +371,7 @@ export class EnvironmentAgencyService {
     return this.pull(cacheKey, CacheConfig.ttl.stations, async () => {
       let response;
       try {
-        response = await this.client.get<EAStationListResponse>(`${this.baseUrl}/id/stations`, {
+        response = await this.client.get<unknown>(`${this.baseUrl}/id/stations`, {
           params: {
             lat: latitude,
             long: longitude,
@@ -326,7 +383,12 @@ export class EnvironmentAgencyService {
         this.failRequest('getStationsNear', error);
       }
 
-      const parsed = toItemArray<EAStation>(response.data?.items);
+      const parsed = this.readItems<EAStation>('getStationsNear', response.data, {
+        // Stations with no river name read as "no river gauges here". A list with
+        // unreadable entries cannot support that: one of them may be a river gauge.
+        // This only checks; the list is still returned unfiltered (G6).
+        usableAfterDrop: (stations) => filterStationsWithRiverName(stations).length > 0
+      });
       const truncated = parsed.length > MAX_STATIONS;
       if (truncated) {
         logger.warn('Environment Agency station list exceeds max entries', {
@@ -358,7 +420,7 @@ export class EnvironmentAgencyService {
     return this.pull(cacheKey, CacheConfig.ttl.eaLatestReadings, async () => {
       let response;
       try {
-        response = await this.client.get<EABulkReadingsResponse>(`${this.baseUrl}/data/readings`, {
+        response = await this.client.get<unknown>(`${this.baseUrl}/data/readings`, {
           params: {
             latest: '',
             parameter: 'level'
@@ -368,7 +430,7 @@ export class EnvironmentAgencyService {
         this.failRequest('getLatestLevelReadings', error);
       }
 
-      const parsed = toItemArray<EABulkReadingItem>(response.data?.items);
+      const parsed = this.readItems<EABulkReadingItem>('getLatestLevelReadings', response.data);
       const truncated = parsed.length > MAX_READINGS;
       if (truncated) {
         logger.warn('Environment Agency bulk readings exceed max entries', {
@@ -422,7 +484,7 @@ export class EnvironmentAgencyService {
     return this.pull(cacheKey, CacheConfig.ttl.eaStationDetail, async () => {
       let response;
       try {
-        response = await this.client.get<EAStationDetailResponse>(
+        response = await this.client.get<unknown>(
           `${this.baseUrl}/id/stations/${encodeURIComponent(stationReference)}`,
           { params: { _view: 'full' }, timeout: this.detailTimeoutMs }
         );
@@ -430,7 +492,9 @@ export class EnvironmentAgencyService {
         this.failRequest('getStationDetail', error);
       }
 
-      const station = toItemArray<EAStation>(response.data?.items)[0];
+      const [station] = this.readItems<EAStation>('getStationDetail', response.data, {
+        acceptSingleObject: true
+      });
       const stageScale = station?.stageScale;
 
       // The list endpoint sends a URL string here; only `?_view=full` inlines

@@ -126,8 +126,9 @@ export interface EABulkReadingItem {
  * Envelope common to every flood-monitoring API response. `items` is the
  * payload; on a single-resource fetch (e.g. one station by reference) the
  * API has been observed to return a single object rather than a one-element
- * array, so callers must normalise (`Array.isArray` check) rather than
- * assume an array.
+ * array. This type documents the shape only: a 200 can carry a maintenance
+ * page, so the service reads the body as `unknown` and refuses one with no
+ * usable `items`. It never reads a missing `items` as an empty list.
  */
 export interface EAResponse<T> {
   '@context'?: string;
