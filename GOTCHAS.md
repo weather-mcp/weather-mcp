@@ -10722,7 +10722,8 @@ a newer feed than the register does (Vanuatu).
 434 from Vanuatu. Commit `b79c2c9c`. The same day, 1 of 301 from Tanzania and 87 of 182 from Guyana (both left out), and none in the
 five feeds of CR, EC, PA, PY and LY. 2026-12-19, cap-impossible-expiry, the twelve older feeds: SB 2 of 636 and TH 1 of 38, all real
 warnings (setting on, commit `c89052d0`); AR 3 of 184, an ended period sent again (off); TC 1 of 92, and that one a test (off); none in the samples of the
-other eight (PH 88, ID 50, MX 252, BR 121, CO 24, SA 66, NZ 179, IN 100).
+other eight (PH 88, ID 50, MX 252, BR 121, CO 24, SA 66, NZ 179, IN 100). 2026-12-21: TZ 2 of 580, one in each language, both real (on,
+`3ca48567`); none in the 159 of QA and the 482 of BH.
 
 **Status:** active. Related: [G4], [G239], [G256].
 
@@ -10770,6 +10771,11 @@ English alone was quiet for 10.1 h on 2025-10-06 over a Creole warning in force.
 Measured on its 223 documents: a reference never names a message of another language, and equal `onset`, `expires` and `severity` was always
 the same warning (118 pairs, unique on both sides). Both facts are this publisher's only. For the next one, add a table entry and replay
 its own history before `groupCapTranslations` is trusted there. A failed edition must be named and must take the ✅ away.
+**Closed for Qatar, Bahrain and Tanzania 2026-12-21 (`3ca48567`):** both editions of each are read. English alone would have been a false ✅
+for 33.5, 40.6 and 74.4 h. The match is a setting now (`matchTranslations`, off by default). Bahrain: 178 pairs, all one warning, 8 with
+other numbers in the two texts (on). Qatar: no pair with equal times (off). Tanzania: 181 pairs, some of two different regions, because the
+publisher gives a day's warnings the same times (off, never turn it on). **The folder does not prove the language** (`a782ad07`): a message in
+the wrong folder would have joined as a "translation" of another hazard, so the label comes from the document's own `language` when it states one.
 
 **Status:** active. Related: [G4], [G8], [G255], [G256].
 
