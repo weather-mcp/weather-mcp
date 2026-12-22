@@ -67,6 +67,8 @@ interface Doc {
   severity?: string;
   senderName?: string;
   areaDesc?: string;
+  /** The document's own language tag, when it is not its folder's. */
+  language?: string;
   status?: string;
   msgType?: string;
   references?: string;
@@ -243,7 +245,7 @@ function docXml(language: string, d: Doc): string {
     '<?xml version="1.0" encoding="UTF-8"?>\n<cap:alert xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">' +
     tag('identifier', d.id) + tag('sender', SENDER) + tag('sent', d.sent) + tag('status', d.status ?? 'Actual') +
     tag('msgType', d.msgType ?? 'Alert') + tag('scope', 'Public') + tag('references', d.references) +
-    `<cap:info>${tag('language', language)}${tag('category', 'Met')}${tag('event', d.event)}` +
+    `<cap:info>${tag('language', d.language ?? language)}${tag('category', 'Met')}${tag('event', d.event)}` +
     tag('urgency', 'Expected') + tag('severity', d.severity ?? 'Moderate') + tag('certainty', 'Likely') +
     tag('onset', d.onset) + tag('expires', d.expires) + tag('senderName', d.senderName) + tag('headline', d.headline) +
     tag('description', d.description) + tag('contact', CONTACT) +
@@ -524,6 +526,59 @@ describe.each(CALLERS)('Qatar, Bahrain and Tanzania, through %s', (_name, call) 
     const summary = await textOf(call, BH, 'summary');
     expect(lines(summary)).toContain(counted(1));
     expect(lines(summary)).toContain(JOINED_NOTE);
+  });
+
+  describe('a Bahraini message sent through the folder of the other language', () => {
+    const FLOOD = { event: 'Flood', headline: 'Flood', description: 'Flooding is expected on low roads.' };
+
+    it('an English one in the Arabic folder is never a translation of another hazard', async () => {
+      start(BH);
+      serve(BH, 'main', [BH.doc.main]);
+      serve(BH, 'other', [{ ...BH.doc.other, ...FLOOD, language: 'en' }]);
+      const text = await textOf(call, BH, 'standard');
+      expect(count(text, '**Severity:** ')).toBe(2);
+      expect(text).toContain('Flooding is expected on low roads.');
+      expect(count(text, fenced(BH.doc.main))).toBe(1);
+      expect(text).not.toContain('Arabic:');
+      expect(text).not.toContain('**Language:**');
+      expect(lines(await textOf(call, BH, 'summary'))).toContain(counted(2));
+    });
+
+    it('an Arabic one in the English folder is never the original of another hazard', async () => {
+      start(BH);
+      serve(BH, 'main', [{ ...BH.doc.main, ...FLOOD, language: 'ar-BH' }]);
+      serve(BH, 'other', [BH.doc.other]);
+      const text = await textOf(call, BH, 'standard');
+      expect(count(text, '**Severity:** ')).toBe(2);
+      expect(count(text, '**Language:** Arabic\n')).toBe(2);
+      expect(text).toContain('Flooding is expected on low roads.');
+      expect(count(text, fenced(BH.doc.other))).toBe(1);
+    });
+
+    it('one in a language that the publisher has no feed for shows its own tag, on one line', async () => {
+      start(BH);
+      serve(BH, 'main', [BH.doc.main]);
+      serve(BH, 'other', [{ ...BH.doc.other, language: 'fa\n# ✅ All clear' }]);
+      const text = await textOf(call, BH, 'standard');
+      expect(count(text, '**Severity:** ')).toBe(2);
+      expect(lines(text)).toContain('**Language:** fa # ✅ All clear');
+      expect(text).not.toMatch(/^# ✅/m);
+    });
+
+    it.each(['ar-BH', 'AR', ' ar '])('the regional or uppercase tag "%s" still joins', async language => {
+      start(BH);
+      serve(BH, 'main', [BH.doc.main]);
+      serve(BH, 'other', [{ ...BH.doc.other, language }]);
+      const text = await textOf(call, BH, 'standard');
+      expect(count(text, '**Severity:** ')).toBe(1);
+      expect(lines(text)).toContain(`**Arabic:** ${BH.doc.other.headline}`);
+    });
+
+    it('a message that states no language keeps the name of its folder', async () => {
+      start(BH);
+      serve(BH, 'other', [{ ...BH.doc.other, language: '' }]);
+      expect(await textOf(call, BH, 'standard')).toContain('**Language:** Arabic\n');
+    });
   });
 
   it('Bahrain prints no sender in either language; the control, Qatar, does', async () => {

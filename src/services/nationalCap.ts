@@ -853,6 +853,26 @@ function feedEditions(countryCode: string, feed: NationalCapFeed): FeedEdition[]
   return [main, ...others];
 }
 
+/** The primary part of a language tag in lowercase: `ar` for `ar-BH`. `undefined` for no tag. */
+function primaryLanguage(tag: string | undefined): string | undefined {
+  return tag?.trim().toLowerCase().split(/[-_]/, 1)[0] || undefined;
+}
+
+/**
+ * The language name a warning carries as `editionLanguage`: the name of the folder it was read from,
+ * unless the document itself states another language. A message sent through the wrong folder must not
+ * pass for a translation of one that it has nothing to do with, so it takes the name of the edition
+ * whose language it states, or its own tag when the feed has no such edition.
+ */
+function statedEditionLanguage(warning: NationalCapWarning, edition: FeedEdition, editions: readonly FeedEdition[]): string {
+  const stated = primaryLanguage(warning.language);
+  if (stated === undefined || stated === primaryLanguage(edition.feed.preferLanguage)) {
+    return edition.languageName;
+  }
+  const other = editions.find(candidate => primaryLanguage(candidate.feed.preferLanguage) === stated);
+  return other?.languageName ?? warning.language ?? edition.languageName;
+}
+
 /** Concurrent in-flight document/polygon fetches per refresh, for a feed that sets no fan-out. */
 const DOCUMENT_FETCH_CONCURRENCY = 6;
 /**
@@ -1536,7 +1556,12 @@ export class NationalCapService {
         return;
       }
       const result = outcome.value;
-      warnings.push(...result.warnings.map(warning => ({ ...warning, editionLanguage: languageName })));
+      warnings.push(
+        ...result.warnings.map(warning => ({
+          ...warning,
+          editionLanguage: statedEditionLanguage(warning, editions[index], editions)
+        }))
+      );
       unavailableCount += result.unavailableCount;
       polygonUnavailableCount += result.polygonUnavailableCount;
       limitedCount += result.limitedCount ?? 0;

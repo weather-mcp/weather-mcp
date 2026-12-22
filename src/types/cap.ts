@@ -196,8 +196,9 @@ export interface NationalCapWarning {
   countryCode: string;
   /**
    * The name of the language edition this warning was read from (e.g. "Haitian Creole"), in the
-   * server's own words and not the document's `language`. `NationalCapService` sets it on the
-   * returned copy. Absent for a feed without `languageFeeds`.
+   * server's own words. A document that states another language takes that edition's name, or its own
+   * tag as published when the feed has no such edition, so it is upstream text at the render.
+   * `NationalCapService` sets it on the returned copy. Absent for a feed without `languageFeeds`.
    */
   editionLanguage?: string;
 }

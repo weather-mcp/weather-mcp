@@ -1309,7 +1309,7 @@ async function handleNationalCapAlerts(
       const editionOf = (warning: NationalCapWarning): WarningEdition | undefined =>
         hasEditions
           ? {
-              language: warning.editionLanguage === languages[0] ? undefined : warning.editionLanguage,
+              language: warning.editionLanguage === languages[0] ? undefined : singleLineText(warning.editionLanguage),
               translations: translationsOf.get(warning) ?? []
             }
           : undefined;
