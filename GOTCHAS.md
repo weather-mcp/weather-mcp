@@ -11046,6 +11046,10 @@ so the code behind it runs before the callback: the flag still says "in time", o
 **Evidence:** 2026-12-19, station-section-deadline (found by the Swiss section's diff review, codex B1). On the built server, with the event loop
 blocked for 12.1 s after a real file, `main` asked for one more file or showed the section; the branch did neither.
 
+**2026-12-22 (`duplicate-omission-logs`):** six more sections had the flag alone and could log one failure twice. They share `runBoundedSection`
+(`src/utils/boundedSection.ts`) now; use it for a new section. In a test of a late rejection, wait a whole event-loop turn (`setImmediate`)
+before you read the log: after one `await Promise.resolve()` the late handler has not run, and the row passes whatever the code does.
+
 **Status:** active. Related: [G114], [G201], [G20].
 
 ---
