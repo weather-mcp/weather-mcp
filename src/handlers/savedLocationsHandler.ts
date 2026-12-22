@@ -17,6 +17,8 @@ import {
   type LimitViolation
 } from '../utils/savedLocationShape.js';
 import { isRemoteCaller } from '../utils/callerAudience.js';
+import { formatNamedDate, formatNamedDateTime } from '../utils/timezone.js';
+import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 import {
   UNSAFE_TEXT_CHARS,
   UNSAFE_TEXT_CHAR_CLASS,
@@ -706,10 +708,10 @@ export async function handleListSavedLocations(
       output += `**Activities:** ${location.activities.map(a => escapeMarkdown(a)).join(', ')}\n`;
     }
 
-    output += `**Saved:** ${new Date(location.saved_at).toLocaleDateString()}\n`;
+    output += `**Saved:** ${formatNamedDate(new Date(location.saved_at))}\n`;
 
     if (location.saved_at !== location.updated_at) {
-      output += `**Updated:** ${new Date(location.updated_at).toLocaleDateString()}\n`;
+      output += `**Updated:** ${formatNamedDate(new Date(location.updated_at))}\n`;
     }
 
     output += `\n`;
@@ -812,10 +814,12 @@ export async function handleGetSavedLocation(
     output += `**Activities:** ${location.activities.map(a => escapeMarkdown(a)).join(', ')}\n`;
   }
 
-  output += `**Saved:** ${new Date(location.saved_at).toLocaleString()}\n`;
+  // The tool has no unit parameters, so the server's own clock format applies.
+  const { timeFormat } = resolveUnitPreferences(undefined);
+  output += `**Saved:** ${formatNamedDateTime(new Date(location.saved_at), timeFormat)}\n`;
 
   if (location.saved_at !== location.updated_at) {
-    output += `**Last Updated:** ${new Date(location.updated_at).toLocaleString()}\n`;
+    output += `**Last Updated:** ${formatNamedDateTime(new Date(location.updated_at), timeFormat)}\n`;
   }
 
   output += `\n`;
