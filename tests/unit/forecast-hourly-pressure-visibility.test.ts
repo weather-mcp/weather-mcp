@@ -123,6 +123,19 @@ describe('visibility', () => {
     expect(text).not.toContain('Visibility');
   });
 
+  it('stands in the row of its own hour', async () => {
+    // 11 PM on the first day, 2 AM on the next, and the last of the 48 rows.
+    const text = await ask(series(72, 24000, { 23: 200, 26: 1200, [START + 47]: 3400 }), 'm');
+    const found = text.split(/^## /m).slice(1)
+      .filter(row => row.includes('**Visibility:**'))
+      .map(row => [row.split('\n')[0], row.match(/Visibility:\*\* (.*)/)?.[1]]);
+    expect(found).toEqual([
+      ['Jan 10, 2026, 23:00', '0.2 km'],
+      ['Jan 11, 2026, 02:00', '1.2 km'],
+      ['Jan 12, 2026, 13:00', '3.4 km']
+    ]);
+  });
+
   it('prints in a row with no humidity', async () => {
     const text = await ask(series(72, 24000, { [START]: 100 }), 'm', {}, series(72, null, {}));
     expect(text).toContain('**Temperature:** 20°C\n**Visibility:** 0.1 km\n**Conditions:** WX-45\n');

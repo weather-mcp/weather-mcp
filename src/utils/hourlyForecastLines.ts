@@ -34,8 +34,12 @@ export function firstHourIndex(times: readonly unknown[], clockHour: string | un
   return Math.max(0, index);
 }
 
-/** The pressure line and its note, or `''`. `series` is `pressure_msl`: hPa in every unit setting. */
+/**
+ * The pressure line and its note, or `''`. `series` is `pressure_msl`: hPa in every unit setting. The end row
+ * must stand 24 hours after the first on the answer's own clock, so a list with an hour missing has no line.
+ */
 export function pressureTrendLines(
+  times: readonly unknown[],
   series: (number | null)[] | undefined,
   start: number,
   prefs: UnitPreferences
@@ -43,6 +47,8 @@ export function pressureTrendLines(
   const first = finiteSampleAt(series, start);
   const last = finiteSampleAt(series, start + TREND_HOURS);
   if (first === undefined || last === undefined) return '';
+  const hoursApart = (Date.parse(`${times[start + TREND_HOURS]}Z`) - Date.parse(`${times[start]}Z`)) / 3_600_000;
+  if (hoursApart !== TREND_HOURS) return '';
 
   // Whole display steps: 29.71 - 29.62 is 0.0899...
   const change = pressureDisplayValue(last * 100, prefs) - pressureDisplayValue(first * 100, prefs);

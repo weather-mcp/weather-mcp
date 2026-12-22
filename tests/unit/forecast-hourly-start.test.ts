@@ -110,16 +110,16 @@ describe('the row limit counts from the first row', () => {
   });
 });
 
-it('the heat and cold block keeps a day whose hot hours are before the first row', async () => {
+it.each(['America/Regina', 'Not/AZone'])('the heat and cold block keeps a day whose hot hours are before the first row (%s)', async zone => {
   vi.setSystemTime(new Date('2026-01-11T01:20:00Z')); // 19:20 in Regina
   const time = hours(1);
   const hot = (value: number, other: number): number[] => time.map((_, h) => (h === 13 ? value : other));
-  const answer = body('America/Regina', time);
+  const answer = body(zone, time);
   answer.daily = { ...answer.daily, temperature_2m_max: [98], temperature_2m_min: [70] };
   const service = {
     ...(fake(answer) as object),
     getThermalStressHours: vi.fn().mockResolvedValue({
-      timezone: 'America/Regina',
+      timezone: zone,
       hourly: {
         time, temperature_2m: hot(98, 70), relative_humidity_2m: hot(60, 50),
         wind_speed_10m: hot(4, 4), is_day: hot(1, 0), cloud_cover: hot(10, 10)
@@ -127,7 +127,7 @@ it('the heat and cold block keeps a day whose hot hours are before the first row
     })
   };
   const text = await forecast(service, { days: 1 }, true);
-  expect(indexes(text)[0]).toBe(19);
+  expect(indexes(text)[0]).toBe(zone === 'Not/AZone' ? 0 : 19);
   expect(text).toMatch(/Heat and cold stress by day[^\n]*\n- \*\*Saturday, January 10:\*\* 🥵/);
 });
 

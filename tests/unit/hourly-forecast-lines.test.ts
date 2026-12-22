@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { firstHourIndex, poorVisibilityLine, pressureTrendLines } from '../../src/utils/hourlyForecastLines.js';
-import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES } from '../../src/config/units.js';
+import { IMPERIAL_PREFERENCES, METRIC_PREFERENCES, type UnitPreferences } from '../../src/config/units.js';
 
 const imperial = IMPERIAL_PREFERENCES;
 const metric = METRIC_PREFERENCES;
@@ -26,12 +26,17 @@ describe('firstHourIndex', () => {
 });
 
 describe('pressureTrendLines', () => {
+  /** 60 hours from midnight, with none missing. */
+  const TIMES = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2026, 0, 10, i)).toISOString().slice(0, 16));
+  const trend = (values: (number | null)[] | undefined, start: number, prefs: UnitPreferences): string =>
+    pressureTrendLines(TIMES, values, start, prefs);
+
   /** 60 hours at 900, with the two values that count at `start` and 24 hours later. */
   const series = (first: number | null, last: number | null, start = 5): (number | null)[] =>
     Array.from({ length: 60 }, (_, i) => (i === start ? first : i === start + 24 ? last : 900));
 
   it('pins the whole text', () => {
-    expect(pressureTrendLines(series(1006, 985), 5, metric)).toBe(
+    expect(trend(series(1006, 985), 5, metric)).toBe(
       '**Sea-Level Pressure:** 1006 hPa at the start, 985 hPa after 24 hours (falling)\n\n' +
         '*Falling or rising means a change of 3 hPa or more (0.09 inHg in that unit), a limit set by this server. On high ground, sea-level pressure is a calculated value.*\n\n'
     );
@@ -47,7 +52,7 @@ describe('pressureTrendLines', () => {
     [1000.4, 1003.3, '1000 hPa at the start, 1003 hPa after 24 hours (rising)'],
     [999.6, 1002.4, '1000 hPa at the start, 1002 hPa after 24 hours (little change)']
   ])('hPa: %d then %d', (first, last, text) => {
-    expect(pressureTrendLines(series(first, last), 5, metric)).toContain(text);
+    expect(trend(series(first, last), 5, metric)).toContain(text);
   });
 
   it.each<[number, number, string]>([
@@ -55,16 +60,21 @@ describe('pressureTrendLines', () => {
     [1003, 1006, '29.62 inHg at the start, 29.71 inHg after 24 hours (rising)'],
     [1000, 1002.7, '29.53 inHg at the start, 29.61 inHg after 24 hours (little change)']
   ])('inHg: %d then %d', (first, last, text) => {
-    expect(pressureTrendLines(series(first, last), 5, imperial)).toContain(text);
+    expect(trend(series(first, last), 5, imperial)).toContain(text);
+  });
+
+  it.each<[string, number]>([['an hour between the two', 12], ['the end hour itself', 29]])('no line when %s is missing', (_name, gone) => {
+    const cut = <T>(list: T[]): T[] => list.filter((_, i) => i !== gone);
+    expect(pressureTrendLines(cut(TIMES), cut(series(1006, 985)), 5, metric)).toBe('');
   });
 
   it('needs both ends', () => {
-    expect(pressureTrendLines(series(null, 985), 5, metric)).toBe('');
-    expect(pressureTrendLines(series(1006, null), 5, metric)).toBe('');
-    expect(pressureTrendLines(new Array<number>(24).fill(1000), 0, metric)).toBe('');
-    expect(pressureTrendLines(new Array<number>(25).fill(1000), 0, metric)).not.toBe('');
-    expect(pressureTrendLines([], 0, metric)).toBe('');
-    expect(pressureTrendLines(undefined, 0, metric)).toBe('');
+    expect(trend(series(null, 985), 5, metric)).toBe('');
+    expect(trend(series(1006, null), 5, metric)).toBe('');
+    expect(trend(new Array<number>(24).fill(1000), 0, metric)).toBe('');
+    expect(trend(new Array<number>(25).fill(1000), 0, metric)).not.toBe('');
+    expect(trend([], 0, metric)).toBe('');
+    expect(trend(undefined, 0, metric)).toBe('');
   });
 });
 

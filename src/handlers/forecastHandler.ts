@@ -2048,7 +2048,7 @@ async function formatOpenMeteoForecast(
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
     }
 
-    output += pressureTrendLines(hourly.pressure_msl, start, prefs);
+    output += pressureTrendLines(hourly.time, hourly.pressure_msl, start, prefs);
     const visibilityLines = Array.from({ length: numHours }, (_, row) =>
       poorVisibilityLine(finiteSampleAt(hourly.visibility, start + row), forecast.hourly_units?.visibility, prefs)
     );
@@ -2113,7 +2113,8 @@ async function formatOpenMeteoForecast(
 
     // Hourly has no day headings, so every qualifying day's lines go in one block,
     // covering the whole requested range, not only the hours the display cap shows.
-    output += renderThermalStressByDay(thermalLines, forecast.timezone);
+    // The day names are calendar dates, so UTC reads them right when the zone name cannot be read.
+    output += renderThermalStressByDay(thermalLines, clockHour === undefined ? 'UTC' : forecast.timezone);
   } else if (forecast.daily) {
     // Format daily data with sunrise/sunset
     const daily = forecast.daily;
