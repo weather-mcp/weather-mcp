@@ -41,10 +41,10 @@ get_historical_weather({
 **Location:** 52.5483°N, 13.4078°E (37m elevation)
 **Number of days:** 33
 **Degree days (base 18°C, from daily high and low):** 23 heating · 37 cooling over 33 days
-**Strongest gust:** 63 km/h, 7/29/1945 (model value for the grid cell, not a measured peak)
+**Strongest gust:** 63 km/h, Jul 29, 1945 (model value for the grid cell, not a measured peak)
 **Data source:** Open-Meteo Historical Weather API (Reanalysis)
 
-## 7/16/1945
+## Jul 16, 1945
 - **High Temperature:** 30°C
 - **Low Temperature:** 20°C
 - **Average Temperature:** 25°C
@@ -53,7 +53,7 @@ get_historical_weather({
 - **Max Wind Speed:** 13 km/h
 - **Max Wind Gust:** 29 km/h
 
-## 7/17/1945
+## Jul 17, 1945
 - **High Temperature:** 21°C
 - **Low Temperature:** 16°C
 - **Average Temperature:** 19°C
@@ -62,7 +62,7 @@ get_historical_weather({
 - **Max Wind Speed:** 20 km/h
 - **Max Wind Gust:** 34 km/h
 
-## 7/18/1945
+## Jul 18, 1945
 - **High Temperature:** 21°C
 - **Low Temperature:** 17°C
 - **Average Temperature:** 19°C
@@ -71,7 +71,7 @@ get_historical_weather({
 - **Max Wind Speed:** 14 km/h
 - **Max Wind Gust:** 28 km/h
 
-## 7/19/1945
+## Jul 19, 1945
 - **High Temperature:** 26°C
 - **Low Temperature:** 17°C
 - **Average Temperature:** 21°C
@@ -80,7 +80,7 @@ get_historical_weather({
 - **Max Wind Speed:** 15 km/h
 - **Max Wind Gust:** 30 km/h
 
-## 7/20/1945
+## Jul 20, 1945
 - **High Temperature:** 24°C
 - **Low Temperature:** 17°C
 - **Average Temperature:** 21°C
@@ -89,7 +89,7 @@ get_historical_weather({
 - **Max Wind Speed:** 17 km/h
 - **Max Wind Gust:** 44 km/h
 
-## 7/21/1945
+## Jul 21, 1945
 - **High Temperature:** 24°C
 - **Low Temperature:** 17°C
 - **Average Temperature:** 20°C
@@ -98,7 +98,7 @@ get_historical_weather({
 - **Max Wind Speed:** 25 km/h
 - **Max Wind Gust:** 48 km/h
 
-## 7/22/1945
+## Jul 22, 1945
 - **High Temperature:** 28°C
 - **Low Temperature:** 17°C
 - **Average Temperature:** 22°C
@@ -107,7 +107,7 @@ get_historical_weather({
 - **Max Wind Speed:** 25 km/h
 - **Max Wind Gust:** 51 km/h
 
-## 7/23/1945
+## Jul 23, 1945
 - **High Temperature:** 20°C
 - **Low Temperature:** 16°C
 - **Average Temperature:** 18°C
@@ -116,7 +116,7 @@ get_historical_weather({
 - **Max Wind Speed:** 31 km/h
 - **Max Wind Gust:** 59 km/h
 
-## 7/24/1945
+## Jul 24, 1945
 - **High Temperature:** 22°C
 - **Low Temperature:** 16°C
 - **Average Temperature:** 19°C
@@ -125,7 +125,7 @@ get_historical_weather({
 - **Max Wind Speed:** 23 km/h
 - **Max Wind Gust:** 45 km/h
 
-## 7/25/1945
+## Jul 25, 1945
 - **High Temperature:** 20°C
 - **Low Temperature:** 13°C
 - **Average Temperature:** 17°C
@@ -134,7 +134,7 @@ get_historical_weather({
 - **Max Wind Speed:** 14 km/h
 - **Max Wind Gust:** 30 km/h
 
-## 7/26/1945
+## Jul 26, 1945
 - **High Temperature:** 24°C
 - **Low Temperature:** 11°C
 - **Average Temperature:** 18°C
@@ -143,7 +143,7 @@ get_historical_weather({
 - **Max Wind Speed:** 12 km/h
 - **Max Wind Gust:** 24 km/h
 
-## 7/27/1945
+## Jul 27, 1945
 - **High Temperature:** 28°C
 - **Low Temperature:** 18°C
 - **Average Temperature:** 22°C
@@ -152,7 +152,7 @@ get_historical_weather({
 - **Max Wind Speed:** 20 km/h
 - **Max Wind Gust:** 45 km/h
 
-## 7/28/1945
+## Jul 28, 1945
 - **High Temperature:** 21°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 19°C
@@ -161,7 +161,7 @@ get_historical_weather({
 - **Max Wind Speed:** 20 km/h
 - **Max Wind Gust:** 41 km/h
 
-## 7/29/1945
+## Jul 29, 1945
 - **High Temperature:** 18°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 16°C
@@ -170,7 +170,7 @@ get_historical_weather({
 - **Max Wind Speed:** 34 km/h
 - **Max Wind Gust:** 63 km/h
 
-## 7/30/1945
+## Jul 30, 1945
 - **High Temperature:** 20°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 17°C
@@ -179,7 +179,7 @@ get_historical_weather({
 - **Max Wind Speed:** 34 km/h
 - **Max Wind Gust:** 61 km/h
 
-## 7/31/1945
+## Jul 31, 1945
 - **High Temperature:** 18°C
 - **Low Temperature:** 13°C
 - **Average Temperature:** 16°C
@@ -188,7 +188,7 @@ get_historical_weather({
 - **Max Wind Speed:** 29 km/h
 - **Max Wind Gust:** 54 km/h
 
-## 8/1/1945
+## Aug 1, 1945
 - **High Temperature:** 20°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 17°C
@@ -197,7 +197,7 @@ get_historical_weather({
 - **Max Wind Speed:** 21 km/h
 - **Max Wind Gust:** 41 km/h
 
-## 8/2/1945
+## Aug 2, 1945
 - **High Temperature:** 23°C
 - **Low Temperature:** 13°C
 - **Average Temperature:** 18°C
@@ -206,7 +206,7 @@ get_historical_weather({
 - **Max Wind Speed:** 18 km/h
 - **Max Wind Gust:** 41 km/h
 
-## 8/3/1945
+## Aug 3, 1945
 - **High Temperature:** 19°C
 - **Low Temperature:** 13°C
 - **Average Temperature:** 16°C
@@ -215,7 +215,7 @@ get_historical_weather({
 - **Max Wind Speed:** 20 km/h
 - **Max Wind Gust:** 36 km/h
 
-## 8/4/1945
+## Aug 4, 1945
 - **High Temperature:** 22°C
 - **Low Temperature:** 13°C
 - **Average Temperature:** 18°C
@@ -224,7 +224,7 @@ get_historical_weather({
 - **Max Wind Speed:** 11 km/h
 - **Max Wind Gust:** 26 km/h
 
-## 8/5/1945
+## Aug 5, 1945
 - **High Temperature:** 22°C
 - **Low Temperature:** 12°C
 - **Average Temperature:** 18°C
@@ -233,7 +233,7 @@ get_historical_weather({
 - **Max Wind Speed:** 8 km/h
 - **Max Wind Gust:** 18 km/h
 
-## 8/6/1945
+## Aug 6, 1945
 - **High Temperature:** 25°C
 - **Low Temperature:** 15°C
 - **Average Temperature:** 20°C
@@ -242,7 +242,7 @@ get_historical_weather({
 - **Max Wind Speed:** 10 km/h
 - **Max Wind Gust:** 19 km/h
 
-## 8/7/1945
+## Aug 7, 1945
 - **High Temperature:** 24°C
 - **Low Temperature:** 17°C
 - **Average Temperature:** 20°C
@@ -251,7 +251,7 @@ get_historical_weather({
 - **Max Wind Speed:** 14 km/h
 - **Max Wind Gust:** 30 km/h
 
-## 8/8/1945
+## Aug 8, 1945
 - **High Temperature:** 26°C
 - **Low Temperature:** 17°C
 - **Average Temperature:** 21°C
@@ -260,7 +260,7 @@ get_historical_weather({
 - **Max Wind Speed:** 17 km/h
 - **Max Wind Gust:** 40 km/h
 
-## 8/9/1945
+## Aug 9, 1945
 - **High Temperature:** 25°C
 - **Low Temperature:** 17°C
 - **Average Temperature:** 21°C
@@ -269,7 +269,7 @@ get_historical_weather({
 - **Max Wind Speed:** 19 km/h
 - **Max Wind Gust:** 37 km/h
 
-## 8/10/1945
+## Aug 10, 1945
 - **High Temperature:** 18°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 16°C
@@ -278,7 +278,7 @@ get_historical_weather({
 - **Max Wind Speed:** 25 km/h
 - **Max Wind Gust:** 59 km/h
 
-## 8/11/1945
+## Aug 11, 1945
 - **High Temperature:** 17°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 15°C
@@ -287,7 +287,7 @@ get_historical_weather({
 - **Max Wind Speed:** 24 km/h
 - **Max Wind Gust:** 42 km/h
 
-## 8/12/1945
+## Aug 12, 1945
 - **High Temperature:** 20°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 16°C
@@ -296,7 +296,7 @@ get_historical_weather({
 - **Max Wind Speed:** 15 km/h
 - **Max Wind Gust:** 29 km/h
 
-## 8/13/1945
+## Aug 13, 1945
 - **High Temperature:** 20°C
 - **Low Temperature:** 12°C
 - **Average Temperature:** 16°C
@@ -305,7 +305,7 @@ get_historical_weather({
 - **Max Wind Speed:** 7 km/h
 - **Max Wind Gust:** 15 km/h
 
-## 8/14/1945
+## Aug 14, 1945
 - **High Temperature:** 22°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 18°C
@@ -314,7 +314,7 @@ get_historical_weather({
 - **Max Wind Speed:** 9 km/h
 - **Max Wind Gust:** 26 km/h
 
-## 8/15/1945
+## Aug 15, 1945
 - **High Temperature:** 22°C
 - **Low Temperature:** 14°C
 - **Average Temperature:** 18°C
@@ -323,7 +323,7 @@ get_historical_weather({
 - **Max Wind Speed:** 20 km/h
 - **Max Wind Gust:** 37 km/h
 
-## 8/16/1945
+## Aug 16, 1945
 - **High Temperature:** 21°C
 - **Low Temperature:** 15°C
 - **Average Temperature:** 18°C
@@ -332,7 +332,7 @@ get_historical_weather({
 - **Max Wind Speed:** 20 km/h
 - **Max Wind Gust:** 39 km/h
 
-## 8/17/1945
+## Aug 17, 1945
 - **High Temperature:** 19°C
 - **Low Temperature:** 13°C
 - **Average Temperature:** 16°C
@@ -454,10 +454,10 @@ get_historical_weather({
 **Location:** 38.9104°N, 77.0725°W (39ft elevation)
 **Number of observations:** 24 (of 168 available)
 **Degree days (base 65°F, from daily high and low):** 277 heating · 0 cooling over 7 days
-**Strongest gust:** 36 mph, 1/9/2025, 10:00:00 AM (model value for the grid cell, not a measured peak)
+**Strongest gust:** 36 mph, Jan 9, 2025, 10:00 AM (model value for the grid cell, not a measured peak)
 **Data source:** Open-Meteo Historical Weather API (Reanalysis)
 
-## 1/5/2025, 12:00:00 AM
+## Jan 5, 2025, 12:00 AM
 - **Temperature:** 24°F
 - **Feels Like:** 15°F
 - **Conditions:** Clear sky
@@ -467,7 +467,7 @@ get_historical_weather({
 - **Pressure:** 30.19 inHg
 - **Cloud Cover:** 3%
 
-## 1/5/2025, 1:00:00 AM
+## Jan 5, 2025, 1:00 AM
 - **Temperature:** 24°F
 - **Feels Like:** 15°F
 - **Conditions:** Clear sky
@@ -477,7 +477,7 @@ get_historical_weather({
 - **Pressure:** 30.19 inHg
 - **Cloud Cover:** 2%
 
-## 1/5/2025, 2:00:00 AM
+## Jan 5, 2025, 2:00 AM
 - **Temperature:** 24°F
 - **Feels Like:** 15°F
 - **Conditions:** Clear sky
@@ -487,7 +487,7 @@ get_historical_weather({
 - **Pressure:** 30.19 inHg
 - **Cloud Cover:** 0%
 
-## 1/5/2025, 3:00:00 AM
+## Jan 5, 2025, 3:00 AM
 - **Temperature:** 24°F
 - **Feels Like:** 14°F
 - **Conditions:** Clear sky
@@ -497,7 +497,7 @@ get_historical_weather({
 - **Pressure:** 30.20 inHg
 - **Cloud Cover:** 0%
 
-## 1/5/2025, 4:00:00 AM
+## Jan 5, 2025, 4:00 AM
 - **Temperature:** 23°F
 - **Feels Like:** 14°F
 - **Conditions:** Clear sky
@@ -507,7 +507,7 @@ get_historical_weather({
 - **Pressure:** 30.21 inHg
 - **Cloud Cover:** 0%
 
-## 1/5/2025, 5:00:00 AM
+## Jan 5, 2025, 5:00 AM
 - **Temperature:** 23°F
 - **Feels Like:** 13°F
 - **Conditions:** Clear sky
@@ -517,7 +517,7 @@ get_historical_weather({
 - **Pressure:** 30.22 inHg
 - **Cloud Cover:** 0%
 
-## 1/5/2025, 6:00:00 AM
+## Jan 5, 2025, 6:00 AM
 - **Temperature:** 23°F
 - **Feels Like:** 12°F
 - **Conditions:** Clear sky
@@ -527,7 +527,7 @@ get_historical_weather({
 - **Pressure:** 30.22 inHg
 - **Cloud Cover:** 13%
 
-## 1/5/2025, 7:00:00 AM
+## Jan 5, 2025, 7:00 AM
 - **Temperature:** 23°F
 - **Feels Like:** 12°F
 - **Conditions:** Mainly clear
@@ -537,7 +537,7 @@ get_historical_weather({
 - **Pressure:** 30.24 inHg
 - **Cloud Cover:** 33%
 
-## 1/5/2025, 8:00:00 AM
+## Jan 5, 2025, 8:00 AM
 - **Temperature:** 24°F
 - **Feels Like:** 14°F
 - **Conditions:** Mainly clear
@@ -547,7 +547,7 @@ get_historical_weather({
 - **Pressure:** 30.24 inHg
 - **Cloud Cover:** 33%
 
-## 1/5/2025, 9:00:00 AM
+## Jan 5, 2025, 9:00 AM
 - **Temperature:** 26°F
 - **Feels Like:** 17°F
 - **Conditions:** Clear sky
@@ -557,7 +557,7 @@ get_historical_weather({
 - **Pressure:** 30.25 inHg
 - **Cloud Cover:** 10%
 
-## 1/5/2025, 10:00:00 AM
+## Jan 5, 2025, 10:00 AM
 - **Temperature:** 28°F
 - **Feels Like:** 18°F
 - **Conditions:** Mainly clear
@@ -567,7 +567,7 @@ get_historical_weather({
 - **Pressure:** 30.25 inHg
 - **Cloud Cover:** 22%
 
-## 1/5/2025, 11:00:00 AM
+## Jan 5, 2025, 11:00 AM
 - **Temperature:** 29°F
 - **Feels Like:** 19°F
 - **Conditions:** Overcast
@@ -577,7 +577,7 @@ get_historical_weather({
 - **Pressure:** 30.25 inHg
 - **Cloud Cover:** 88%
 
-## 1/5/2025, 12:00:00 PM
+## Jan 5, 2025, 12:00 PM
 - **Temperature:** 31°F
 - **Feels Like:** 20°F
 - **Conditions:** Overcast
@@ -587,7 +587,7 @@ get_historical_weather({
 - **Pressure:** 30.22 inHg
 - **Cloud Cover:** 93%
 
-## 1/5/2025, 1:00:00 PM
+## Jan 5, 2025, 1:00 PM
 - **Temperature:** 32°F
 - **Feels Like:** 21°F
 - **Conditions:** Overcast
@@ -597,7 +597,7 @@ get_historical_weather({
 - **Pressure:** 30.19 inHg
 - **Cloud Cover:** 94%
 
-## 1/5/2025, 2:00:00 PM
+## Jan 5, 2025, 2:00 PM
 - **Temperature:** 33°F
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
@@ -607,7 +607,7 @@ get_historical_weather({
 - **Pressure:** 30.16 inHg
 - **Cloud Cover:** 100%
 
-## 1/5/2025, 3:00:00 PM
+## Jan 5, 2025, 3:00 PM
 - **Temperature:** 33°F
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
@@ -617,7 +617,7 @@ get_historical_weather({
 - **Pressure:** 30.15 inHg
 - **Cloud Cover:** 100%
 
-## 1/5/2025, 4:00:00 PM
+## Jan 5, 2025, 4:00 PM
 - **Temperature:** 33°F
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
@@ -627,7 +627,7 @@ get_historical_weather({
 - **Pressure:** 30.16 inHg
 - **Cloud Cover:** 100%
 
-## 1/5/2025, 5:00:00 PM
+## Jan 5, 2025, 5:00 PM
 - **Temperature:** 32°F
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
@@ -637,7 +637,7 @@ get_historical_weather({
 - **Pressure:** 30.18 inHg
 - **Cloud Cover:** 99%
 
-## 1/5/2025, 6:00:00 PM
+## Jan 5, 2025, 6:00 PM
 - **Temperature:** 32°F
 - **Feels Like:** 23°F
 - **Conditions:** Overcast
@@ -647,7 +647,7 @@ get_historical_weather({
 - **Pressure:** 30.18 inHg
 - **Cloud Cover:** 100%
 
-## 1/5/2025, 7:00:00 PM
+## Jan 5, 2025, 7:00 PM
 - **Temperature:** 31°F
 - **Feels Like:** 22°F
 - **Conditions:** Overcast
@@ -657,7 +657,7 @@ get_historical_weather({
 - **Pressure:** 30.18 inHg
 - **Cloud Cover:** 100%
 
-## 1/5/2025, 8:00:00 PM
+## Jan 5, 2025, 8:00 PM
 - **Temperature:** 31°F
 - **Feels Like:** 24°F
 - **Conditions:** Overcast
@@ -667,7 +667,7 @@ get_historical_weather({
 - **Pressure:** 30.14 inHg
 - **Cloud Cover:** 100%
 
-## 1/5/2025, 9:00:00 PM
+## Jan 5, 2025, 9:00 PM
 - **Temperature:** 31°F
 - **Feels Like:** 24°F
 - **Conditions:** Overcast
@@ -677,7 +677,7 @@ get_historical_weather({
 - **Pressure:** 30.14 inHg
 - **Cloud Cover:** 100%
 
-## 1/5/2025, 10:00:00 PM
+## Jan 5, 2025, 10:00 PM
 - **Temperature:** 31°F
 - **Feels Like:** 24°F
 - **Conditions:** Overcast
@@ -687,7 +687,7 @@ get_historical_weather({
 - **Pressure:** 30.14 inHg
 - **Cloud Cover:** 100%
 
-## 1/5/2025, 11:00:00 PM
+## Jan 5, 2025, 11:00 PM
 - **Temperature:** 30°F
 - **Feels Like:** 23°F
 - **Conditions:** Slight snow

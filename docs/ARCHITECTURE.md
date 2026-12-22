@@ -224,7 +224,7 @@ src/
 │   ├── noaaProductFailure.ts# markNoaaProductFailure / isNoaaProductFailure: a WeakSet mark NOAAService sets on a grid-forecast, station-list or observations failure after the point resolved; read only by the get_forecast, get_current_conditions and get_historical_weather NOAA fallback arms to pick a product-failure note over the coverage note (pure)
 │   ├── locationResolver.ts  # location_name / city_name / lat-lon → coordinates; shared country-code resolution
 │   ├── geography.ts         # isInUS and region helpers
-│   ├── timezone.ts          # Local-time formatting, formatObservationAge
+│   ├── timezone.ts          # Local-time formatting, formatObservationAge. A date with a year is printed by `formatNamedDate` / `formatNamedDateTime` or a Luxon style that names the month: always a word, in `en-US`, never `12/21/2026`
 │   ├── timezoneOverrides.ts # Point-override boxes for tz-lookup's date-line defects (AS, Tokelau, St Lawrence Is., Umnak); consulted first by guessTimezoneFromCoords (pure)
 │   ├── normals.ts / records.ts / astronomy.ts        # Climate normals (US cascade, only at an isUsStationPoint: NCEI with a token → RCC ACIS station → Open-Meteo computed; garnish), US records (station filtered to the resolved country's class by ACIS `state`), almanac
 │   ├── acisNormals.ts       # ACIS station normals: MultiStnData station list (by field name, both temperature normals to qualify, cap refuses), nearest within 25 km over the whole list, StnData leap-year table by row date, station line, station-list cap (5-20 s, from the tool budget) (pure)

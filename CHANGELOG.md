@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Dates name the month.** A date such as `3/4/2026` could be read as 3 April or as March 4. It now reads `Mar 4, 2026`, in imperial and in metric output. This covers the hourly forecast headings, past weather, the snowfall and ice period, the air-quality observation time, the Canadian air-quality and forecast issue times, the rip current issue time, saved-location dates and the service status check time. Past-weather headings also follow your 12-hour or 24-hour setting and no longer print seconds. The discovery date of a wildfire is not changed yet.
+
 ## [1.97.0] - 2026-12-21
 
 `get_alerts` now shows the national weather services' own warnings for Qatar, Bahrain and Tanzania, with no API key. Each service publishes in two languages, and a warning can be in force in only one of them, so both are read before the answer says that nothing is in force.
