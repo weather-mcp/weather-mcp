@@ -45,7 +45,7 @@ import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveCountryCode, resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
 import { validateDetail, validateSource, WILDFIRE_SOURCES } from '../utils/validation.js';
-import { guessTimezoneFromCoords, formatObservationAge } from '../utils/timezone.js';
+import { guessTimezoneFromCoords, formatObservationAge, formatNamedDate } from '../utils/timezone.js';
 import { calculateDistance, kmToMiles } from '../utils/distance.js';
 import { distanceToPerimeterKm } from '../utils/firePerimeter.js';
 import { displayValue } from '../utils/displayBanding.js';
@@ -312,7 +312,7 @@ function formatNamedReport(fire: ReportedFire, timezone: string): string {
       : `${displayValue(fire.containment, 0)}% contained`,
     fire.discoveryDate === null
       ? 'discovery date not reported'
-      : `discovered ${fire.discoveryDate.toLocaleDateString('en-US', { timeZone: timezone })}`,
+      : `discovered ${formatNamedDate(fire.discoveryDate, timezone)}`,
     ...(fire.typeReported ? [] : ['type not reported'])
   ];
   return `- ${name} — ${facts.join(', ')}\n`;
@@ -1514,7 +1514,7 @@ function formatFireDetails(fire: WildfireInfo, timezone: string, nowMs: number):
   if (fire.discoveryDate === null) {
     output += `**Discovery Date:** not reported\n`;
   } else {
-    output += `**Discovery Date:** ${fire.discoveryDate.toLocaleDateString('en-US', { timeZone: timezone })}\n`;
+    output += `**Discovery Date:** ${formatNamedDate(fire.discoveryDate, timezone)}\n`;
     output += `**Days Active:** ${wholeDaysSince(fire.discoveryDate, nowMs)}\n`;
   }
 

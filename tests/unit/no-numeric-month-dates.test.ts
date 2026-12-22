@@ -10,6 +10,7 @@ import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { handleGetSavedLocation, handleListSavedLocations } from '../../src/handlers/savedLocationsHandler.js';
+import { handleGetWildfireInfo } from '../../src/handlers/wildfireHandler.js';
 import { textOf } from '../helpers/toolResult.js';
 
 const NUMERIC_DATE = /\d{1,2}\/\d{1,2}\/\d{4}/;
@@ -64,6 +65,25 @@ const dailyBlock = { daily: { time: ['2024-04-03'], temperature_2m_max: [9], tem
 const NAMED = '[A-Z][a-z]{2} \\d{1,2}, \\d{4}';
 
 type Answer = Promise<{ content: Array<{ type: string; text?: string }> }>;
+
+/** 23:00 on Jun 28 in Denver, so the named day is the day before the UTC day. */
+const DISCOVERED = Date.parse('2026-06-29T05:00:00Z');
+const AT_DENVER = { x: DENVER.longitude, y: DENVER.latitude + 0.05 };
+const fireOutline = {
+  attributes: { poly_IncidentName: 'Ridge', attr_IncidentTypeCategory: 'WF', poly_GISAcres: 1200, attr_PercentContained: 20, attr_FireDiscoveryDateTime: DISCOVERED },
+  geometry: { rings: [[[AT_DENVER.x, AT_DENVER.y]]] }
+};
+const fireReport = {
+  attributes: { IrwinID: null, IncidentName: 'Border', IncidentTypeCategory: 'WF', IncidentSize: 1200, PercentContained: 20, FireDiscoveryDateTime: DISCOVERED },
+  geometry: AT_DENVER
+};
+const wildfire = (outlines: unknown[], incidents: unknown[]): Answer =>
+  handleGetWildfireInfo(
+    { ...DENVER },
+    { queryFirePerimeters: async () => ({ features: outlines }), queryIncidentLocations: async () => ({ features: incidents }) } as never,
+    none, none, undefined,
+    { reverseCountry: async () => 'us' } as never
+  ) as Answer;
 const ANSWERS: Array<[string, RegExp, (units: string) => Answer]> = [
   ['hourly forecast, Open-Meteo', /^## Apr 3, 2026, /m, units =>
     handleGetForecast({ ...LONDON, days: 1, source: 'openmeteo', granularity: 'hourly', units }, none, openMeteo, none, none) as Answer],
@@ -79,7 +99,9 @@ const ANSWERS: Array<[string, RegExp, (units: string) => Answer]> = [
     handleGetHistoricalWeather({ ...DENVER, start_date: today(), end_date: today(), units }, noaa(), none, none, none) as Answer],
   ['air quality', /^\*\*Observation Time:\*\* Apr 3, 2026, /m, () => handleGetAirQuality({ ...LONDON }, openMeteo, none, none) as Answer],
   ['saved locations, the list', /^\*\*Saved:\*\* Apr 3, 2026$/m, () => handleListSavedLocations(store) as Answer],
-  ['one saved location', /^\*\*Saved:\*\* Apr 3, 2026, /m, () => handleGetSavedLocation({ alias: 'home' }, store) as Answer]
+  ['one saved location', /^\*\*Saved:\*\* Apr 3, 2026, /m, () => handleGetSavedLocation({ alias: 'home' }, store) as Answer],
+  ['wildfire, a mapped outline', /^\*\*Discovery Date:\*\* Jun 28, 2026$/m, () => wildfire([fireOutline], [])],
+  ['wildfire, a named report', /^- \*\*Border\*\* .*, discovered Jun 28, 2026$/m, () => wildfire([], [fireReport])]
 ];
 
 describe('no answer prints a month as a number', () => {
@@ -96,7 +118,6 @@ const SRC = fileURLToPath(new URL('../../src', import.meta.url));
 
 /** Files with a flagged call, how many, and why each may stay. The list shrinks; it does not grow. */
 const ALLOWED: Record<string, { calls: number; reason: string }> = {
-  'handlers/wildfireHandler.ts': { calls: 2, reason: 'the two discovery dates; a safety answer, filed on the roadmap' },
   'handlers/locationHandler.ts': { calls: 1, reason: 'a population, not a date' },
   'handlers/aviationWeatherHandler.ts': { calls: 2, reason: 'feet and nautical miles' },
   'handlers/stormReportsSection.ts': { calls: 2, reason: 'a row limit' },
