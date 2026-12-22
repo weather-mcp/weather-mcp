@@ -6,7 +6,8 @@
  * the hourly sampler (sampleGridpointHourly), which reads one series at many
  * instants with one bound and one unit check, and the period allocator
  * (allocatePeriodPrecipitationMm), which spreads precipitation intervals over
- * forecast periods by overlap.
+ * forecast periods by overlap, and the windowed sum (accumulationInWindowMm),
+ * which counts each interval by its share inside one window.
  * Pure: reads no clock; callers pass the instants.
  */
 import { logger } from './logger.js';
@@ -158,6 +159,35 @@ export function maxOverlapping(
     }
   }
   return max;
+}
+
+/**
+ * The sum of an accumulation series over [fromMs, toMs]: each interval adds its
+ * value times the share of its length inside the window. An entry with an
+ * unreadable validTime or a non-finite value is skipped and the rest still
+ * counts, so a gap does not hide a storm. 0 when nothing counts, null only
+ * when the total is not finite. The unit is the caller's check. Never throws.
+ */
+export function accumulationInWindowMm(
+  series: SeriesLike | undefined,
+  fromMs: number,
+  toMs: number,
+  maxEntries: number = GRIDPOINT_MAX_ENTRIES
+): number | null {
+  let total = 0;
+  for (const entry of boundedValues(series, maxEntries)) {
+    const interval = parseValidTime(entry.validTime);
+    const value = finiteOrNull(entry.value);
+    if (!interval || value === null) {
+      continue;
+    }
+    const shared = Math.min(interval.endMs, toMs) - Math.max(interval.startMs, fromMs);
+    if (shared > 0) {
+      // Divide first: an interval wholly inside adds exactly its value.
+      total += value * (shared / (interval.endMs - interval.startMs));
+    }
+  }
+  return finiteOrNull(total);
 }
 
 /**
