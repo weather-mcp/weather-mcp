@@ -116,7 +116,8 @@ describe('the timer fires', () => {
     await vi.advanceTimersByTimeAsync(LIMIT);
     expect(await pending).toBe('');
     fail(new Error('late'));
-    await Promise.resolve();
+    // A whole turn of the event loop: one microtask is too early for the late catch to have run.
+    await new Promise(resolve => setImmediate(resolve));
     expect(lines).toEqual(['expired']);
   });
 });

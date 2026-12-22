@@ -38,22 +38,23 @@ const failAfter = (ms: number) => async (): Promise<never> => {
 };
 
 type Read = () => Promise<never>;
-const SECTIONS: Array<[string, string, string, (read: Read) => Promise<string>]> = [
-  ['aqhi', 'AQHI section', 'EcccAqhi', read =>
+/** Name, the label in its log lines, the service, how many files it reads (one warn each), the call. */
+const SECTIONS: Array<[string, string, string, number, (read: Read) => Promise<string>]> = [
+  ['aqhi', 'AQHI section', 'EcccAqhi', 1, read =>
     buildAqhiSection({ getStations: read } as never, undefined, 43.65, -79.38, 'ca')],
-  ['german gauges', 'German river gauge section', 'PEGELONLINE', read =>
+  ['german gauges', 'German river gauge section', 'PEGELONLINE', 1, read =>
     buildGermanGaugeSection({ getStationsNear: read } as never, undefined, 50.94, 6.96, 'de', prefs, 'standard')],
-  ['singapore air', 'Singapore air quality section', 'NEA', read =>
+  ['singapore air', 'Singapore air quality section', 'NEA', 2, read =>
     buildSingaporeAirSection({ getPsi: read, getPm25: read }, undefined, 1.35, 103.82, 'sg', prefs)],
-  ['singapore', 'Singapore readings section', 'NEA', read =>
+  ['singapore', 'Singapore readings section', 'NEA', 4, read =>
     buildSingaporeSection({ getWbgt: read, getRainfall: read, getTemperature: read, getHumidity: read }, undefined, 1.35, 103.82, 'sg', prefs)],
-  ['canadian stations', 'Canadian station section', 'EcccSwob', read =>
+  ['canadian stations', 'Canadian station section', 'EcccSwob', 1, read =>
     buildSwobSection({ getReadingsNear: read }, undefined, 43.65, -79.38, 'ca', prefs)],
-  ['malaysia', 'Malaysian forecast section', 'MetMalaysia', read =>
+  ['malaysia', 'Malaysian forecast section', 'MetMalaysia', 1, read =>
     buildMalaysiaForecastSection({ service: { getDistrictForecasts: read } } as never, 1.553, 110.359, 'my', 7, prefs)]
 ];
 
-describe.each(SECTIONS)('%s', (_name, label, service, build) => {
+describe.each(SECTIONS)('%s', (_name, label, service, files, build) => {
   it('a failure past the wait writes the expired line only', async () => {
     expect(await build(failAfter(60_000))).toBe('');
     expect(info.mock.calls).toEqual([[`${label} omitted: wait expired`, { service }]]);
@@ -63,7 +64,7 @@ describe.each(SECTIONS)('%s', (_name, label, service, build) => {
   it('a failure inside the wait writes its own warn and no expired line', async () => {
     expect(await build(failAfter(0))).toBe('');
     expect(info).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(files);
     for (const [text, fields] of warn.mock.calls) {
       expect(text).toBe(`${label} omitted`);
       expect(fields).toMatchObject({ service });
@@ -78,7 +79,8 @@ describe('aqhi, a line written on the way', () => {
     const none = async (): Promise<unknown> => ({ type: 'FeatureCollection', features: [], numberMatched: 0, numberReturned: 0 });
     const service = { getStations: async () => ({ stations }), getLatestObservation: none, getLatestPeriodForecast: none };
     expect(await buildAqhiSection(service as never, undefined, 43.65, -79.38, 'ca')).toBe('');
-    expect(info.mock.calls.map(c => c[0]).concat(warn.mock.calls.map(c => c[0]))).toHaveLength(1);
+    expect(info.mock.calls.map(c => c[0])).toEqual(['AQHI section omitted: no current content']);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('a country lookup that fails after the wait is neither logged as a failure nor unhandled', async () => {
@@ -86,5 +88,8 @@ describe('aqhi, a line written on the way', () => {
     const nominatim = { reverseCountry: failAfter(60_000) };
     expect(await buildAqhiSection({ getStations: async () => ({ stations }) } as never, nominatim as never, 43.65, -79.38, undefined)).toBe('');
     expect(info.mock.calls.filter(c => String(c[0]).includes('AQHI'))).toEqual([['AQHI section omitted: wait expired', { service: 'EcccAqhi' }]]);
+    // The country resolver's own line, and nothing from the section (G244).
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).not.toContain('AQHI');
   });
 });
