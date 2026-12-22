@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.96.3] - 2026-12-21
+
+Environment and Climate Change Canada moved its documentation, and the licence link under the measured values in `get_current_conditions` led to a missing page. It works again. An incomplete answer from the stations is now refused as well.
+
 ### Fixed
 
 - **The licence link under the Canadian station readings works again.** Environment and Climate Change Canada moved its documentation, so the link that `get_current_conditions` printed under the measured values led to a missing page.
@@ -4592,7 +4596,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.3...HEAD
+[1.96.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.2...v1.96.3
 [1.96.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.1...v1.96.2
 [1.96.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.0...v1.96.1
 [1.96.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.95.0...v1.96.0
