@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.99.0] - 2026-12-22
+
+Outside the US, an hourly forecast now ends with one line for each day that says how much snow is on the ground, how high up it freezes, and above what height any precipitation falls as snow.
+
 ### Added
 
 - **Snow on the ground in the hourly forecast.** Outside the US, and with `source: "openmeteo"`, an hourly forecast now ends with one line for each day that gives the lowest and highest snow depth, in inches or centimetres.
@@ -4640,7 +4644,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.98.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.99.0...HEAD
+[1.99.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.98.0...v1.99.0
 [1.98.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.1...v1.98.0
 [1.97.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.0...v1.97.1
 [1.97.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.4...v1.97.0
