@@ -10845,7 +10845,7 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 **Verify:** a search at 65°, −150° with radius 500 km must ask for a box that holds 65.38°, −160.68° (499.50 km away).
 
-**Evidence:** 2026-12-17, plan review codex R3 of us-fires-without-outline; the NIFC incident request fixed in `ecbbe3ac`. 2026-12-19, nifc-outline-box-and-cache: the NIFC outline request fixed in `03ede44f` (an outline only in the strip gave a false ✅). The FIRMS request in `wildfireHandler.ts` still uses the estimate.
+**Evidence:** 2026-12-17, plan review codex R3 of us-fires-without-outline; the NIFC incident request fixed in `ecbbe3ac`. 2026-12-19, nifc-outline-box-and-cache: the NIFC outline request fixed in `03ede44f` (an outline only in the strip gave a false ✅). 2026-12-22, satellite-fire-search: the FIRMS request uses `sphericalCapBoxes` too, so no box in `src/` uses the estimate.
 
 **Status:** active; lint candidate (a box built from `radius / (111 * cos(lat))`). Related: [G53], [G269].
 
@@ -11304,6 +11304,8 @@ show this.
 **Verify:** `npx vitest run tests/unit/geohash-coverage.test.ts`; put a centre test back in `listCircleTiles` and the seeded row goes red.
 
 **Evidence:** 2026-12-22, lightning-coverage-claim. At 50 km Seattle was watched through one tile, and a strike 2.4 km away was never received under `🟢 SAFE`, `60.0 of 60 minutes`. Up to 73 % of the circle was not watched at Atlanta. T2 (`153414b4`): 148,796 points on the built tiler, none uncovered; removing the rounding survived the seeded test and was caught only by the edge row.
+
+**Same trap, a regional data file:** 2026-12-22, satellite-fire-search. The FIRMS file was chosen from the search centre. From Mersin at 500 km the answer held 8 of 296 detections. The chooser now needs the whole circle inside a region's box, and the box table is itself a claim about files whose edges NASA does not publish: two of its boxes reached, or nearly reached, past their file. `tests/live/firms-region-coverage.test.ts` compares each box with the `Global` file. A region with no rows that day proves nothing, so the test prints it as not tested.
 
 **Second lesson, fixtures:** 60 "one tile" test points were one tile only because of the fault. A fixture that depends on a chooser needs a guard test that states what it relies on (`5b799ae1`).
 
