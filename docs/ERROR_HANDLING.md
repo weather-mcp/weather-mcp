@@ -47,7 +47,8 @@ when the series says it is in millimetres. A series in any other unit, or with
 no unit, leaves out its `**Snowfall Forecast:**` or `**Ice Accumulation:**`
 line and logs one warning (`Unrecognised gridpoint unit; line omitted`) with the
 field name and the unit. The forecast still answers, and a missing line is not a
-statement that no snow or ice is forecast.
+statement that no snow or ice is forecast. A period with no readable amount or time
+is skipped and the rest is still added, so a total can then be too low.
 
 The daily NOAA forecast leaves out a period's `**Precipitation:**` amount line
 when the forecast-grid read fails, or when the grid's liquid precipitation (QPF)
