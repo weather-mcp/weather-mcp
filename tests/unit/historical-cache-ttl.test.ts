@@ -62,12 +62,12 @@ describe('historical cache TTL follows the end of the range', () => {
       expect(setSpy.mock.calls[0][2]).toBe(Infinity);
     });
 
-    it('keeps the cache key unchanged', async () => {
+    it('names the hourly series in the cache key', async () => {
       const { service, setSpy } = setup();
       const p = IMPERIAL_PREFERENCES;
       await service.getHistoricalWeather(39.74, -104.99, '2026-10-26', '2026-11-25', true, p);
       const expected = Cache.generateKey(
-        'openmeteo-historical', 39.74, -104.99, '2026-10-26', '2026-11-25', true,
+        'openmeteo-historical', 39.74, -104.99, '2026-10-26', '2026-11-25', 'hourly-snow-depth',
         `${p.temperature}-${p.windSpeed}-${p.precipitation}`
       );
       expect(setSpy.mock.calls[0][0]).toBe(expected);

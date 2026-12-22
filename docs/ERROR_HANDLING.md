@@ -65,6 +65,10 @@ is not a statement that visibility is good. The snow depth and the freezing leve
 the same rule, each on its own: with no value or an unknown unit that part is left out, with no log line, and
 that is not a statement that there is no snow.
 
+Past weather says `no value for these dates` when the archive has no snow depth for the range, and counts the
+days or hours that have one when only some do. A depth in an unknown unit leaves the lines out, with no log
+line. Neither is a statement that there was no snow.
+
 All the requests of one tool call share one budget of `max(API_TIMEOUT_MS, 55 s)`,
 counted from the moment the tool is called. This is 55 seconds at the default,
 under the 60 seconds an MCP client usually waits. A request gets the smaller of

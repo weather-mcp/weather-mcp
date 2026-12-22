@@ -713,7 +713,10 @@ export class OpenMeteoService {
 
     // Check cache first (if enabled; unit signature keeps imperial/metric distinct)
     if (CacheConfig.enabled) {
-      const cacheKey = Cache.generateKey('openmeteo-historical', latitude, longitude, startDate, endDate, useHourly, unitSignature(prefs));
+      // The series name changes when the list in buildHistoricalParams changes, so an answer stored
+      // without the snow depth is never read as "no value".
+      const series = useHourly ? 'hourly-snow-depth' : 'daily-snow-depth';
+      const cacheKey = Cache.generateKey('openmeteo-historical', latitude, longitude, startDate, endDate, series, unitSignature(prefs));
       const cached = this.cache.get(cacheKey);
       if (cached) {
         return cached as OpenMeteoHistoricalResponse;
@@ -773,7 +776,8 @@ export class OpenMeteoService {
         'cloud_cover',
         'wind_speed_10m',
         'wind_direction_10m',
-        'wind_gusts_10m'
+        'wind_gusts_10m',
+        'snow_depth'
       ].join(',');
     } else {
       // Daily summaries for longer time periods
@@ -790,7 +794,8 @@ export class OpenMeteoService {
         'weather_code',
         'wind_speed_10m_max',
         'wind_gusts_10m_max',
-        'wind_direction_10m_dominant'
+        'wind_direction_10m_dominant',
+        'snow_depth_max'
       ].join(',');
     }
 
