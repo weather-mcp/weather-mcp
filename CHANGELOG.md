@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.2] - 2026-12-22
+
+Lightning answers no longer say SAFE for ground or time that was not watched.
+
+### Fixed
+
+- **Lightning is watched over the whole search circle.** `get_lightning_activity`, and the lightning section of `get_weather_summary`, could miss strikes in part of the area you asked about and still say SAFE. For Seattle at 50 km, a strike 2.4 km away could go unseen. Every part of the circle is now watched. A place needs more of the 50 feed subscriptions than before, so fewer saved places far apart are watched in advance.
+- **A full strike buffer no longer hides behind SAFE.** The server keeps at most 10,000 strikes for all the areas it watches. When it had to remove older ones, the answer still claimed the full time window. It now says that the data is limited, and why.
+
 ## [1.100.1] - 2026-12-22
 
 Warnings from Argentina's weather service now start and end at the right time.
@@ -4660,7 +4669,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.2...HEAD
+[1.100.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.1...v1.100.2
 [1.100.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.0...v1.100.1
 [1.100.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.99.0...v1.100.0
 [1.99.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.98.0...v1.99.0

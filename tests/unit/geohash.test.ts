@@ -250,13 +250,11 @@ describe('Geohash Utilities', () => {
       expect(geohashes.size).toBeLessThanOrEqual(9);
     });
 
-    it('should fallback to center point if algorithm fails', () => {
-      // Edge case: maxTiles = 0 should use fallback
+    it('should cover the whole circle at precision 1 when no set fits the budget', () => {
+      // Edge case: maxTiles = 0. Coverage wins over the budget
       const geohashes = calculateGeohashSubscriptions(40.7128, -74.006, 100, 0);
 
-      expect(geohashes.size).toBe(1);
-      const hash = Array.from(geohashes)[0];
-      expect(hash.length).toBe(4); // Fallback precision
+      expect(Array.from(geohashes)).toEqual(['d']);
     });
 
     it('should handle equator location', () => {

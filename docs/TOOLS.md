@@ -1583,7 +1583,7 @@ Get real-time lightning strike detection and safety assessment for outdoor activ
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
 - `radius` (optional): Search radius in kilometers (1-500, default: 100)
 - `timeWindow` (optional): Historical time window in minutes (5-120, default: 60)
-- `detail` (optional): `"summary"`, `"standard"` (default), or `"full"` — `full` lists up to 25 nearest strikes instead of 10; statistics always cover every detected strike regardless of level
+- `detail` (optional): `"summary"`, `"standard"` (default), or `"full"` — `full` lists up to 25 nearest strikes instead of 10; statistics always cover every strike still in the buffer for the area and window, regardless of level
 
 *Coordinates not required when `location_name` or `city_name` is provided.
 
@@ -1629,19 +1629,28 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
 - Safety recommendations based on proximity
 - Geographic region-optimized data retrieval
 
+**What is watched.** The server listens to the feed in map tiles (geohashes), and picks every tile that
+overlaps the search circle, so a strike anywhere inside the radius can be received.
+
 **Coverage states.** Strikes are collected into a live buffer that only fills while an area is
 subscribed, so a report can carry one of two coverage disclosures in place of a plain verdict:
 
 - **`🟢 SAFE (LIMITED DATA)`** — a first query for this area. The feed begins buffering strikes only
   once an area is queried, so coverage starts near zero
   and builds over the following minutes. The report says to re-check in a few minutes. Historical
-  strikes cannot be backfilled. The exception is saved locations while pre-warm is active
-  (`WEATHER_LIGHTNING_PREWARM`, with this tool enabled): they have coverage from startup and keep it
-  for as long as they stay saved. Every other area starts cold on its first query.
+  strikes cannot be backfilled. The exception is a saved location that pre-warm has subscribed
+  (`WEATHER_LIGHTNING_PREWARM`, with this tool enabled): it has coverage from startup and keeps it
+  for as long as it stays saved. A saved location that does not fit the 50-subscription limit is skipped
+  and starts cold, as does every other area on its first query.
   The same state follows a dropped connection. If the connection to the feed drops and is restored
   while the server runs, coverage of every area restarts at the reconnect, because strikes during
   the gap were not received. The report then names the reconnect and its time in place of the
   first-query explanation, and re-checking in a few minutes works as it does after a first query.
+  The same state also follows a full buffer. The server keeps at most 10,000 strikes for all the areas
+  it watches. When that limit is reached it removes the oldest ones, and coverage of every area then starts
+  after the newest strike removed. The report names the limit as the cause. If a distant strike is still
+  listed, it says that a closer one may have been removed, and gives no "no immediate threat" line. Coverage
+  is full again once the newest removed strike is older than the time window.
 - **`⚪ UNKNOWN (LIVE FEED UNAVAILABLE)`** — the server could not reach the Blitzortung feed for this
   query, either because the connection never succeeded or because it dropped partway through
   collection. **This is not an all-clear**: no live strike data could be collected, so nothing is

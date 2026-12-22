@@ -7050,7 +7050,7 @@ goes through axios, whose timeout is also an inactivity timer (the design's defe
 
 **Why:** a plan describes the count in words ("every tile whose centre lies in the clamped interval") and separately promises an invariant ("the same precision as before on every input"). The words drop an element the old code always counted, here the start tile, which the BFS adds whether or not its centre passes. At the default budget the dropped element never changes the comparison, so a whole-globe simulation reports `precisionChanged 0` and every fixture matches. Only a lock pinned at a degenerate budget sees it.
 
-**Verify:** for `src/utils/geohash.ts`, `computeGeohashTilesBudgeted(...).budgeted` equals `main`'s `computeGeohashTiles(...).size` wherever either is `<= 9`. They differ only in rows the 10,000-tile cap truncates.
+**Verify:** the function this entry was written for (`computeGeohashTilesBudgeted`) was removed on 2026-12-22 ([G308]). The rule stays general: for the change in hand, run the old and the new count over the whole parameter range, degenerate values included, and list every row that differs.
 
 **Evidence:** 2026-10-02, lightning-antimeridian-bbox T2 (`c017f79`). The plan's rule 3 counted the start tile only when its centre fell inside the clamped box. `tests/unit/geohash.test.ts:254` (`maxTiles = 0` → precision-4 fallback) went red: the budget read 0 at precision 1, so the selector returned the precision-1 start tile. The rev-2 simulation had passed all 19,040 sweep rows at `maxTiles = 9`. A parity run against `main`'s compiled tiler, 32,382 rows, found 0 disagreements at or below 9 after the fix. Mutation M6 in `70e350b` pins it.
 
@@ -11286,6 +11286,26 @@ show this.
 **Evidence:** 2026-12-22, argentina-warning-times diff review (codex-B1). Simulated states; SMN had sent neither.
 
 **Status:** active. Related: [G277], [G305].
+
+---
+
+## G308 — Tiles chosen by their centre do not cover the area they were chosen for
+
+**Trigger:** choosing cells, tiles, zones or index files for a search area (geohash subscriptions, a regional data file, a request box), above all when a claim about the whole area rests on the choice.
+
+**Rule:** admit a cell when the cell overlaps the area, never when its centre is inside it. Test the **purpose** with one property test: every point that the final filter would accept (here `calculateDistance` within the radius) falls in a chosen cell. Seed the points, put most on the edge, include both poles and ±180°, count the points checked, and add a point exactly on a cell edge. When a budget limits the number of cells, coarsen the cells; never cut the set.
+
+**Why:** a cell is often larger than the area, so its centre lies outside while the area is partly inside it. Tests of the method (counts, the start tile, parity with the earlier tiler) all pass over the hole. The bounding box has its own trap: a circle is widest poleward of its centre, so a half-width taken at the centre latitude is too narrow (G283). A random sample does not hit a cell edge, so the outward rounding needs its own row.
+
+**Verify:** `npx vitest run tests/unit/geohash-coverage.test.ts`; put a centre test back in `listCircleTiles` and the seeded row goes red.
+
+**Evidence:** 2026-12-22, lightning-coverage-claim. At 50 km Seattle was watched through one tile, and a strike 2.4 km away was never received under `🟢 SAFE`, `60.0 of 60 minutes`. Up to 73 % of the circle was not watched at Atlanta. T2 (`153414b4`): 148,796 points on the built tiler, none uncovered; removing the rounding survived the seeded test and was caught only by the edge row.
+
+**Second lesson, fixtures:** 60 "one tile" test points were one tile only because of the fault. A fixture that depends on a chooser needs a guard test that states what it relies on (`5b799ae1`).
+
+**Status:** active. Related: [G131], [G283], [G205], [G8] (a trimmed collection must not back a claim), [G65].
+
+---
 
 ---
 

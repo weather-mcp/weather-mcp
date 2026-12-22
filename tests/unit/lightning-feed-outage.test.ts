@@ -437,7 +437,7 @@ describe('lightning feed-outage — service contracts (blitzortung.ts)', () => {
 
   it('contract 11 (subscribe leg): a strike buffered before the failure survives it, still classified subscribe_failed', async () => {
     // First subscribe succeeds (buffers the strike); the second - the wider radius, which needs
-    // eight new geohashes - is rejected.
+    // six new geohashes - is rejected.
     const client = createFakeMqttClient({
       subscribeErrors: [null, new Error('subscribe rejected')]
     });

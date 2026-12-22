@@ -37,31 +37,25 @@ function topicOf(geohash: string): string {
   return `blitzortung/1.1/${geohash.split('').join('/')}/#`;
 }
 
-/** 60 one-geohash points at radius 100 km, mutually distinct and disjoint from NINE_C. */
-const SINGLES: Array<{ lat: number; lon: number }> = [
-  { lat: -80, lon: -174 }, { lat: -80, lon: -168 }, { lat: -80, lon: -156 }, { lat: -80, lon: -146 },
-  { lat: -80, lon: -134 }, { lat: -80, lon: -122 }, { lat: -80, lon: -112 }, { lat: -80, lon: -100 },
-  { lat: -80, lon: -88 }, { lat: -80, lon: -78 }, { lat: -80, lon: -66 }, { lat: -80, lon: -56 },
-  { lat: -80, lon: -44 }, { lat: -80, lon: -32 }, { lat: -80, lon: -22 }, { lat: -80, lon: -10 },
-  { lat: -80, lon: 2 }, { lat: -80, lon: 12 }, { lat: -80, lon: 24 }, { lat: -80, lon: 34 },
-  { lat: -80, lon: 46 }, { lat: -80, lon: 58 }, { lat: -80, lon: 68 }, { lat: -80, lon: 80 },
-  { lat: -80, lon: 92 }, { lat: -80, lon: 102 }, { lat: -80, lon: 114 }, { lat: -80, lon: 124 },
-  { lat: -80, lon: 136 }, { lat: -80, lon: 148 }, { lat: -80, lon: 158 }, { lat: -80, lon: 170 },
-  { lat: -76, lon: -176 }, { lat: -76, lon: -168 }, { lat: -76, lon: -156 }, { lat: -76, lon: -146 },
-  { lat: -76, lon: -134 }, { lat: -76, lon: -122 }, { lat: -76, lon: -112 }, { lat: -76, lon: -100 },
-  { lat: -76, lon: -88 }, { lat: -76, lon: -78 }, { lat: -76, lon: -66 }, { lat: -76, lon: -56 },
-  { lat: -76, lon: -44 }, { lat: -76, lon: -32 }, { lat: -76, lon: -22 }, { lat: -76, lon: -10 },
-  { lat: -76, lon: 2 }, { lat: -76, lon: 12 }, { lat: -76, lon: 24 }, { lat: -76, lon: 34 },
-  { lat: -76, lon: 46 }, { lat: -76, lon: 58 }, { lat: -76, lon: 68 }, { lat: -76, lon: 80 },
-  { lat: -76, lon: 92 }, { lat: -76, lon: 102 }, { lat: -76, lon: 114 }, { lat: -76, lon: 124 }
-];
+/**
+ * 60 points, each resolving to exactly ONE geohash at radius 50 km, all mutually distinct and
+ * disjoint from every nine-tile area below. Used to fill the subscription cap to an exact, known count
+ * one geohash at a time. Each is the centre of every fourth precision-3 tile along one row just
+ * north of the equator, so the 50 km circle stays well inside its own tile: a tiler that tests the
+ * circle and one that tests tile centres give the same set. The guard test below holds that.
+ */
+const SINGLE_RADIUS_KM = 50;
+const SINGLES: Array<{ lat: number; lon: number }> = Array.from({ length: 60 }, (_, i) => ({
+  lat: 0.703125,
+  lon: -180 + (4 * i + 0.5) * 1.40625
+}));
 
-/** Nine geohashes at radius 175 km, prefix 1p/1n; includes '1p5'. */
-const NINE_C = { lat: -50, lon: -130, radius: 175 };
-/** Exactly {'1p5'} at radius 40 km: the centre of NINE_C's '1p5' tile. */
-const SHARED_OLD = { lat: -49.921875, lon: -130.078125, radius: 40 };
-/** Nine geohashes at radius 175 km; shares six with NINE_C and adds '1pe', '1ps', '1pd'. */
-const NINE_C_NORTH = { lat: -48.5, lon: -130, radius: 175 };
+/** Nine geohashes at radius 175 km: 2dn 2dp 2dq 2dr 2dw 2dx 2f0 2f2 2f8. */
+const NINE_C = { lat: -31.5234375, lon: -147.1875, radius: 175 };
+/** Exactly {'2dq'} at radius 50 km, one of NINE_C's tiles. */
+const SHARED_OLD = { lat: -31.640625, lon: -148.359375, radius: 50 };
+/** Nine geohashes at radius 175 km; shares six with NINE_C and adds '2dj', '2dm', '2dt'. */
+const NINE_C_NORTH = { lat: -31.5234375, lon: -148.59375, radius: 175 };
 
 type Area = { lat: number; lon: number; radius: number };
 
@@ -83,7 +77,7 @@ async function runQuery(fresh: Fresh, a: Area) {
   return pending;
 }
 
-const single = (i: number): Area => ({ lat: SINGLES[i].lat, lon: SINGLES[i].lon, radius: 100 });
+const single = (i: number): Area => ({ lat: SINGLES[i].lat, lon: SINGLES[i].lon, radius: SINGLE_RADIUS_KM });
 
 async function fillWithQueries(fresh: Fresh, count: number, from = 0): Promise<void> {
   for (let i = from; i < from + count; i++) {
@@ -155,20 +149,32 @@ afterEach(() => {
 });
 
 describe('Query-path eviction', () => {
+  it('guard: the fixture points resolve to the tile counts the tests rely on', () => {
+    const singleTiles = SINGLES.map(p => Array.from(calculateGeohashSubscriptions(p.lat, p.lon, SINGLE_RADIUS_KM)));
+    expect(SINGLES).toHaveLength(60);
+    for (const tiles of singleTiles) {
+      expect(tiles).toHaveLength(1);
+    }
+    expect(new Set(singleTiles.flat()).size).toBe(60);
+    for (const area of [NINE_C, NINE_C_NORTH]) {
+      expect(geohashesFor(area.lat, area.lon, area.radius)).toHaveLength(9);
+    }
+  });
+
   it("never evicts the request's own geohashes, and keeps their coverage start", async () => {
     const { client, fresh } = await setup();
-    await runQuery(fresh, SHARED_OLD); // '1p5' is now the oldest subscription
+    await runQuery(fresh, SHARED_OLD); // '2dq' is now the oldest subscription
     const stamp = fresh.blitzortungService.getCoverageStart(SHARED_OLD.lat, SHARED_OLD.lon, SHARED_OLD.radius);
     expect(stamp).not.toBeNull();
     await fillWithQueries(fresh, 49);
     expect(liveTopicCount(client)).toBe(50);
 
-    await runQuery(fresh, NINE_C); // 8 new: '1p5' is already subscribed
+    await runQuery(fresh, NINE_C); // 8 new: '2dq' is already subscribed
 
     const evicted = unsubscribedTopics(client);
     expect(evicted).toHaveLength(8);
-    expect(evicted).not.toContain(topicOf('1p5'));
-    expect(evicted).toEqual(Array.from({ length: 8 }, (_, i) => topicOf(geohashesFor(SINGLES[i].lat, SINGLES[i].lon, 100)[0])));
+    expect(evicted).not.toContain(topicOf('2dq'));
+    expect(evicted).toEqual(Array.from({ length: 8 }, (_, i) => topicOf(geohashesFor(SINGLES[i].lat, SINGLES[i].lon, SINGLE_RADIUS_KM)[0])));
     expect(fresh.blitzortungService.getCoverageStart(SHARED_OLD.lat, SHARED_OLD.lon, SHARED_OLD.radius))
       .toEqual(stamp);
     expect(liveTopicCount(client)).toBe(50);
@@ -181,7 +187,7 @@ describe('Query-path eviction', () => {
     await runQuery(fresh, NINE_C); // 45 + 9 = 54: an excess of 4
 
     expect(unsubscribedTopics(client)).toEqual(
-      [0, 1, 2, 3].map(i => topicOf(geohashesFor(SINGLES[i].lat, SINGLES[i].lon, 100)[0]))
+      [0, 1, 2, 3].map(i => topicOf(geohashesFor(SINGLES[i].lat, SINGLES[i].lon, SINGLE_RADIUS_KM)[0]))
     );
     expect(liveTopicCount(client)).toBe(50);
   });
@@ -253,7 +259,7 @@ describe('Query-path eviction', () => {
 
     const tracked = subscribedGeohashes(fresh);
     for (let i = 0; i < 9; i++) {
-      expect(tracked.has(geohashesFor(SINGLES[i].lat, SINGLES[i].lon, 100)[0])).toBe(false);
+      expect(tracked.has(geohashesFor(SINGLES[i].lat, SINGLES[i].lon, SINGLE_RADIUS_KM)[0])).toBe(false);
     }
     expect(tracked.size).toBe(50);
   });

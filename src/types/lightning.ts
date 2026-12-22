@@ -75,6 +75,7 @@ export interface LightningMonitoringCoverage {
   isComplete: boolean;          // True when coverage spans the full requested window
   feedUnavailable: boolean;     // True when THIS query's transport to the live feed failed - never set by pre-warm
   reconnectBounded?: boolean;   // True when coverage restarts at a feed reconnect inside the window
+  bufferBounded?: boolean;      // True when coverage starts after a strike the full buffer removed
 }
 
 /**
