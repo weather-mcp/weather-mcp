@@ -12,8 +12,16 @@
  * document that proves nothing keeps its published times: at worst a warning is shown too long, and
  * it is never hidden.
  *
- * After a repair no proof holds. A true local stamp is not ahead of its own publication, SMN's
- * periods then end at 05, 11, 17 and 23 local time, and a stamp labelled `Z` does not carry the label.
+ * After a repair of the whole document no proof holds. A true local stamp is not ahead of its own
+ * publication, SMN's periods then end at 05, 11, 17 and 23 local time, and a stamp labelled `Z` does
+ * not carry the label.
+ *
+ * **A proof about `sent` says nothing about `expires`.** A repair could reach one field before the
+ * other, and an index can keep an old `pubDate`. So a document whose own times contradict the fault
+ * stays as published, whichever proof holds (`contradictsFault`). Two cases show no contradiction,
+ * and are corrected wrongly: a warning with no `onset` whose repaired end is still later than its
+ * mislabelled `sent`, and a repaired warning with no `onset` whose `pubDate` is too old. Neither has
+ * been seen.
  */
 
 import type { NationalCapWarning } from '../types/cap.js';
@@ -37,6 +45,9 @@ const CLOCK_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/;
  * 05, 11, 17 and 23, so an end at one of these hours cannot be a local time.
  */
 const UTC_PERIOD_END = /T(?:02|08|14|20):59:59$/;
+
+/** The last second of the same periods in Argentine time. An end at one of these is a true local end. */
+const LOCAL_PERIOD_END = /T(?:05|11|17|23):59:59$/;
 
 /** The offset of a label in milliseconds, or undefined when it is not `±HH:MM`. */
 function labelOffsetMs(label: string): number | undefined {
@@ -66,13 +77,29 @@ function clockAsUtcMs(stamp: string | undefined, label: string): number | undefi
   return clockText(ms) === clock ? ms : undefined;
 }
 
-/** True when the document ends with one of SMN's periods as the UTC clock gives it. */
-function endsWithUtcPeriod(warning: NationalCapWarning, label: string): boolean {
+/** True when the document ends with one of SMN's periods, at the hours that `periodEnd` names. */
+function endsWithPeriod(warning: NationalCapWarning, label: string, periodEnd: RegExp): boolean {
   // A notice and a heat warning have no `onset`, and they can end at any minute.
   if (typeof warning.onset !== 'string' || warning.onset === '') return false;
   const { expires } = warning;
   if (expires === undefined || clockAsUtcMs(expires, label) === undefined) return false;
-  return UTC_PERIOD_END.test(expires.slice(0, -label.length));
+  return periodEnd.test(expires.slice(0, -label.length));
+}
+
+/**
+ * True when the document's own times say that its `expires` is not on the UTC clock:
+ * - it ends with one of SMN's periods in Argentine time; or
+ * - it ends no later than it was sent, so the two are on different clocks. An end at one of the
+ *   periods in UTC is the exception: SMN sends a batch again after one of its periods has ended.
+ */
+function contradictsFault(warning: NationalCapWarning, label: string, sentClockMs: number): boolean {
+  if (endsWithPeriod(warning, label, LOCAL_PERIOD_END)) return true;
+  const expiresClockMs = clockAsUtcMs(warning.expires, label);
+  return (
+    expiresClockMs !== undefined &&
+    expiresClockMs <= sentClockMs &&
+    !endsWithPeriod(warning, label, UTC_PERIOD_END)
+  );
 }
 
 /**
@@ -83,6 +110,8 @@ function endsWithUtcPeriod(warning: NationalCapWarning, label: string): boolean 
  * - `sent`, read as labelled, is more than 30 minutes later than the index entry's `pubDate`;
  * - `sent`, read as labelled, is more than 30 minutes later than the time of the read;
  * - the warning has an `onset`, and its `expires` is the end of one of SMN's periods in UTC.
+ *
+ * A document whose own times contradict the fault is not corrected, whichever of these holds.
  *
  * `onset`, `effective` and `expires` are each read as UTC and written in local time with the same
  * label. One that is not a full stamp with the label stays as published. `sent` always stays as
@@ -110,7 +139,8 @@ export function correctMislabelledUtc(
   const aheadOfPublication =
     publishedMs !== undefined && sentAsLabelledMs - publishedMs > MISLABELLED_UTC_MIN_LEAD_MS;
   const aheadOfRead = sentAsLabelledMs - readAt.getTime() > MISLABELLED_UTC_MIN_LEAD_MS;
-  if (!aheadOfPublication && !aheadOfRead && !endsWithUtcPeriod(warning, label)) return warning;
+  if (!aheadOfPublication && !aheadOfRead && !endsWithPeriod(warning, label, UTC_PERIOD_END)) return warning;
+  if (contradictsFault(warning, label, sentClockMs)) return warning;
 
   const localStamp = (utcMs: number): string => `${clockText(utcMs + offsetMs)}${label}`;
   const corrected: NationalCapWarning = { ...warning, issued: localStamp(sentClockMs) };

@@ -313,6 +313,49 @@ describe('correctMislabelledUtc: the period ends', () => {
   });
 });
 
+describe('correctMislabelledUtc: times that contradict the fault', () => {
+  // Both other proofs hold in every row, so only the contradiction can stop the correction.
+  const OLD_PUBDATE = 'Fri, 20 Nov 2026 00:00:00 GMT';
+  const read = (input: NationalCapWarning): NationalCapWarning =>
+    correctMislabelledUtc(input, LABEL, OLD_PUBDATE, READ_EARLY);
+
+  it.each(['2026-12-22T12:01:00-03:00', '2026-12-22T13:01:00-03:00'])(
+    'a notice sent at 13:01:00 that ends at %s stays as published',
+    expires => {
+      const input = warning({ sent: '2026-12-22T13:01:00-03:00', expires });
+      expect(read(input)).toBe(input);
+    }
+  );
+
+  it('control: one second after its send time is no contradiction', () => {
+    const input = warning({ sent: '2026-12-22T13:01:00-03:00', expires: '2026-12-22T13:01:01-03:00' });
+    expect(read(input).expires).toBe('2026-12-22T10:01:01-03:00');
+  });
+
+  it.each(['05', '11', '17', '23'])('an area warning that ends at %s:59:59 stays as published', hour => {
+    const input = warning({
+      sent: '2026-12-22T09:12:48-03:00',
+      onset: '2026-12-22T09:12:48-03:00',
+      expires: `2026-12-23T${hour}:59:59-03:00`
+    });
+    expect(read(input)).toBe(input);
+  });
+
+  it('control: with no onset such an end is an ordinary minute', () => {
+    const input = warning({ sent: '2026-12-22T09:12:48-03:00', expires: '2026-12-23T11:59:59-03:00' });
+    expect(read(input).expires).toBe('2026-12-23T08:59:59-03:00');
+  });
+
+  it('control: an area period that ended before it was sent again is still corrected', () => {
+    const input = warning({
+      sent: '2026-12-22T15:12:48-03:00',
+      onset: '2026-12-22T09:00:00-03:00',
+      expires: '2026-12-22T14:59:59-03:00'
+    });
+    expect(read(input).expires).toBe('2026-12-22T11:59:59-03:00');
+  });
+});
+
 describe('correctMislabelledUtc: a value that is not a full stamp with the label', () => {
   const NOT_FULL_STAMPS: Array<[string, string | undefined]> = [
     ['a fraction', '2026-12-22T14:59:59.000-03:00'],

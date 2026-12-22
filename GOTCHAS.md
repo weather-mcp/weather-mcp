@@ -11271,6 +11271,24 @@ the list cached, so the test passes and never reaches the document cache.
 
 ---
 
+## G307 — A proof about one time in a message says nothing about its other times
+
+**Trigger:** code that moves several times of a warning because one of them was proven wrong by another clock.
+
+**Rule:** before a live period is made shorter, look for a time in the same document that contradicts the fault, and then leave the whole document
+as published. Test a repair of one field at a time, and a true document beside an index date that is too old. A test of a full repair does not
+show this.
+
+**Why:** a mislabelled `sent` with a repaired `expires` was corrected to an end one hour before the issue, so a live warning became a ✅.
+
+**Verify:** `tests/unit/national-cap-argentina-times.test.ts`, "a repair that reaches one field first hides no live warning".
+
+**Evidence:** 2026-12-22, argentina-warning-times diff review (codex-B1). Simulated states; SMN had sent neither.
+
+**Status:** active. Related: [G277], [G305].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

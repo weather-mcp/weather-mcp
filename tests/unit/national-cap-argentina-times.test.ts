@@ -260,6 +260,51 @@ describe("Argentina's warning times", () => {
     });
   });
 
+  describe('a repair that reaches one field first hides no live warning', () => {
+    it('a notice with a true end and a mislabelled send time stays until that end', async () => {
+      const mixed = notice({ sent: '2026-12-22T13:01:00-03:00', expires: '2026-12-22T12:01:00-03:00' });
+      const during = await answerAt('2026-12-22T13:22:33Z', [mixed]);
+      expect(during).toContain('**Expires:** 2026-12-22 12:01 (-03:00)');
+      expect(during).not.toContain(ALL_CLEAR);
+      expect(during).not.toContain(LINE);
+
+      expect(await answerAt('2026-12-22T15:01:00Z', [mixed])).toContain(ALL_CLEAR);
+    });
+
+    it('an area warning in true local time with an old pubDate stays until its end', async () => {
+      const repaired = {
+        ...area({
+          sent: '2026-12-22T09:12:48-03:00',
+          onset: '2026-12-22T09:12:48-03:00',
+          expires: '2026-12-22T11:59:59-03:00'
+        }),
+        pubDate: 'Tue, 22 Dec 2026 11:40:00 GMT'
+      };
+      const during = await answerAt('2026-12-22T13:22:33Z', [repaired]);
+      expect(during).toContain('**Expires:** 2026-12-22 11:59 (-03:00)');
+      expect(during).not.toContain(LINE);
+
+      expect(await answerAt('2026-12-22T14:59:59Z', [repaired])).toContain(ALL_CLEAR);
+    });
+  });
+
+  it('one proven document does not correct the others in the feed', async () => {
+    const proven = notice({ sent: '2026-12-22T13:01:00-03:00', expires: '2026-12-22T17:01:00-03:00' });
+    const unproven = notice({
+      sent: '2026-12-22T10:05:00-03:00',
+      expires: '2026-12-22T12:05:00-03:00',
+      identifier: 'urn:oid:other',
+      file: '2026_12_22_1005'
+    });
+    for (const listed of [[proven, unproven], [unproven, proven]]) {
+      const warnings = await readAt('2026-12-22T13:22:33Z', listed);
+      const ends = warnings.map(w => [w.issued, w.expires]);
+      expect(ends).toHaveLength(2);
+      expect(ends).toContainEqual(['2026-12-22T10:01:00-03:00', '2026-12-22T14:01:00-03:00']);
+      expect(ends).toContainEqual([undefined, '2026-12-22T12:05:00-03:00']);
+    }
+  });
+
   it('an area warning is corrected at any time, by the end of its period', async () => {
     const published = area({
       sent: '2026-12-22T12:12:48-03:00',
