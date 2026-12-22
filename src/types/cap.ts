@@ -152,8 +152,17 @@ export interface NationalCapWarning {
   effective?: string;
   /** Time alert expires. */
   expires?: string;
-  /** Timestamp when alert was sent. */
+  /**
+   * Timestamp when alert was sent, always as published. The references of other messages name this
+   * one by that text, so a corrected time goes in `issued` and never here.
+   */
   sent?: string;
+  /**
+   * The send time to show, for a warning whose times were corrected (`correctMislabelledUtc`,
+   * `src/utils/capMislabelledUtc.ts`). The key is present only on a corrected warning, so it also
+   * marks one. It is for display and is never used for identity.
+   */
+  issued?: string;
   /**
    * The CAP `sender`. With `identifier` and `sent` it is the message's CAP
    * identity, the triple `collapseEqualCapCopies` groups on. A publisher can
@@ -366,6 +375,16 @@ export interface NationalCapFeed {
    * expired.
    */
   discloseImpossibleExpiry?: boolean;
+  /**
+   * The offset label that the publisher puts on UTC times (`'-03:00'`). Set it where the publisher's
+   * clock times are UTC but carry a local label, so every time reads some hours off. The field alone
+   * corrects nothing: each document must still prove the fault (`correctMislabelledUtc`,
+   * `src/utils/capMislabelledUtc.ts`), and one that does not keeps its published times. Do not set
+   * it beside `discloseImpossibleExpiry`: that rule compares `expires` with `sent`, and on a
+   * corrected warning `sent` is still as published, so a good warning would count as unavailable.
+   * Default: off, so the times are read as published.
+   */
+  utcStampedAs?: string;
   /**
    * The ending that this edition's own identifiers carry and its `references` leave out (`'-en'`).
    * Set it where the publisher's edition names the message that it replaces by the identifier of

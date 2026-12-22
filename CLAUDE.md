@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.100.0 (Production Ready)
+- **Version:** 1.100.1 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -195,7 +195,7 @@ These are the cross-cutting rules that recur across releases. Each was learned t
 - **Env vars are permanent and per-feature** — a new Google-backed feature gets its own var (key restrictions make a shared var break silently).
 - **A general-purpose boolean env var reads through `parseEnvBoolean`** (`src/utils/envBoolean.ts`): `true`/`false`/`1`/`0`, trimmed, any case. The caller owns its warning channel and its default, so an unrecognized value warns and never silently means "on". Fail-closed privacy flags (`LOG_PII`, `ANALYTICS_ENABLED`) compare `=== 'true'` on purpose and do not move onto it without a separate decision.
 - **Standing key policy:** no tool ever *requires* a key; a keyed feature needs a usable free tier; say plainly when a "free tier" still needs a billing account.
-- **Attribution strings that a licence mandates are exact** (`Source: Includes weather data from Google`, `Source: Includes pollen data from Google`) — do not reword. Licensed alert text renders verbatim with issue times as published. Upstream raw text rendered in a code block (TAF, METAR, SIGMET, PIREP) goes through the one fence rule, `fenceRawText` (`src/utils/upstreamText.ts`): a fence of `max(3, longest backtick run + 1)` backticks, nothing escaped or trimmed inside (G116). **Upstream text never renders as Markdown block structure:** prose goes in `fenceRawText`, and a single-line field goes through `singleLineText` (same module).
+- **Attribution strings that a licence mandates are exact** (`Source: Includes weather data from Google`, `Source: Includes pollen data from Google`) — do not reword. Licensed alert text renders verbatim with issue times as published; the exception is a feed with `utcStampedAs` (Argentina), where each document proves the fault before its times are corrected and the answer says so. Upstream raw text rendered in a code block (TAF, METAR, SIGMET, PIREP) goes through the one fence rule, `fenceRawText` (`src/utils/upstreamText.ts`): a fence of `max(3, longest backtick run + 1)` backticks, nothing escaped or trimmed inside (G116). **Upstream text never renders as Markdown block structure:** prose goes in `fenceRawText`, and a single-line field goes through `singleLineText` (same module).
 - Persist nothing from Google APIs beyond the in-memory cache (ToS).
 - **Vendored third-party code lives in `src/vendor/`**, carries its upstream licence and provenance (package, version, upstream commit) in the file header, and is proven equivalent by a differential test against the upstream package, which stays a devDependency for that test alone (`ngeohash` → `tests/unit/vendor-ngeohash.test.ts`). The small zero-dependency leaf packages (`tz-lookup`, `astronomy-engine`) are pinned **exactly** in `package.json`: the lockfile does not ship, so a range is what a consumer resolves.
 
@@ -737,15 +737,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.100.0 — Production Ready ✅
-- **Test Coverage:** 23,430 tests, 100% pass rate
+- **Version:** 1.100.1 — Production Ready ✅
+- **Test Coverage:** 23,569 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.100.1:** Argentina's warnings start and end at the right time
 - **New in v1.100.0:** Past weather says how much snow was on the ground
 - **New in v1.99.0:** The hourly forecast gives the snow on the ground and the freezing level for each day
-- **New in v1.98.0:** The hourly forecast starts now, and says where the pressure goes and when visibility is poor
 
 ## Useful References
 
@@ -769,7 +769,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-22 (v1.100.0)
+**Last Updated:** 2026-12-22 (v1.100.1)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 

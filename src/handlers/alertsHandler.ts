@@ -1051,6 +1051,10 @@ function notFullAllClearSentence(
  * because equal times can mean two warnings at that publisher.
  * Every other feed skips all of this.
  *
+ * Times print as published, in the offset they were published with. The one exception is a warning
+ * whose times were corrected (`utcStampedAs`): its `issued` is printed in place of `sent`, one line
+ * above the warnings says that the times are corrected, and the footer says the same.
+ *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
  * wrapped in a try/catch. A ✅ produced by a failed fetch is a dangerous lie
  * on safety data.
@@ -1171,6 +1175,8 @@ async function handleNationalCapAlerts(
 
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
+  // Set where the line about corrected times is printed; the footer reads it.
+  let saysTimesCorrected = false;
 
   if (!active_only) {
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
@@ -1313,6 +1319,13 @@ async function handleNationalCapAlerts(
               translations: translationsOf.get(warning) ?? []
             }
           : undefined;
+      // Counted over the blocks printed below, never over the remainder, whose times are not shown.
+      const shown = [...shownMatched, ...shownCountryLevel];
+      const corrected = shown.filter(warning => warning.issued !== undefined).length;
+      if (corrected > 0) {
+        output += correctedTimesLine(corrected, shown.length);
+        saysTimesCorrected = true;
+      }
       for (const warning of shownMatched) {
         output += renderNationalCapWarning(warning, detail, showDescription, editionOf(warning));
       }
@@ -1360,7 +1373,7 @@ async function handleNationalCapAlerts(
       if (detail !== 'full') {
         // A feed whose descriptions are already printed above must not point to "full" for them. A
         // translation prints its headline only, so there "full" has more to give.
-        const hasTranslation = [...shownMatched, ...shownCountryLevel].some(
+        const hasTranslation = shown.some(
           warning => (translationsOf.get(warning)?.length ?? 0) > 0
         );
         output += showDescription
@@ -1374,7 +1387,11 @@ async function handleNationalCapAlerts(
   const accessed = feed?.appendAccessDate === true
     ? `, accessed ${new Date().toISOString().slice(0, 10)} (UTC)`
     : '';
-  output += `*Data source: ${feed?.attribution ?? publisher}${accessed}; alerts shown unmodified as issued, times as published.*\n`;
+  // The licence (CC BY 4.0) asks for a change to be stated.
+  const asShown = saysTimesCorrected
+    ? 'alert text shown unmodified as issued, times corrected as stated above'
+    : 'alerts shown unmodified as issued, times as published';
+  output += `*Data source: ${feed?.attribution ?? publisher}${accessed}; ${asShown}.*\n`;
 
   return prependLocationLine({
     content: [{ type: 'text', text: output }]
@@ -1774,6 +1791,17 @@ function renderUndrawnWarningList(warnings: readonly NationalCapWarning[], count
   return out;
 }
 
+/**
+ * The line above national-CAP warnings when `corrected` of the `shown` blocks have corrected times.
+ * The words name Argentina, the one feed with `utcStampedAs`; a second such feed needs its own.
+ */
+function correctedTimesLine(corrected: number, shown: number): string {
+  const times = corrected === shown
+    ? 'The times below are corrected to Argentine time.'
+    : `The times of ${corrected} of the ${shown} warnings below are corrected to Argentine time; the others are shown as published.`;
+  return `*SMN Argentina's feed labels UTC times as Argentine time. ${times}*\n\n`;
+}
+
 /** Severity counts for one national-CAP block at detail="summary". */
 function renderNationalCapCounts(label: string, warnings: NationalCapWarning[]): string {
   if (warnings.length === 0) {
@@ -1831,7 +1859,8 @@ function renderNationalCapWarning(
   if (areas.length > 0) {
     output += `**Area:** ${areas.join('; ')}\n`;
   }
-  output += `**Issued:** ${formatPublishedTime(warning.sent) ?? 'not stated'}\n`;
+  // `issued` is there only when the times were corrected; `sent` then still holds the published text.
+  output += `**Issued:** ${formatPublishedTime(warning.issued ?? warning.sent) ?? 'not stated'}\n`;
   const onset = formatPublishedTime(warning.onset);
   if (onset) {
     output += `**Onset:** ${onset}\n`;
