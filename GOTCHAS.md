@@ -11214,6 +11214,23 @@ host's zone looks right in every row.
 
 ---
 
+## G304 — One place in the archive can change from snow to ice in the middle of a range
+
+**Trigger:** code that reads a whole archive series and decides something from its highest or lowest value.
+
+**Rule:** apply a limit to each value, not to the maximum. Leave out and count the values past the limit, and keep the rest.
+
+**Why:** the archive changes models over time. At Zermatt (46.02, 7.75) `snow_depth_max` is 1.08 m on 8 January 2025 and 33.33 m from the next
+day. A rule on the maximum called the whole range permanent ice and hid 39 normal days out of 41.
+
+**Verify:** `tests/unit/past-snow-depth.test.ts`, the "one day of ice" rows.
+
+**Evidence:** 2026-12-22, archive-snow-on-ground: the plan and its review had the rule on "any value"; only the live run by day showed the fault.
+
+**Status:** active. Related: [G160].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
