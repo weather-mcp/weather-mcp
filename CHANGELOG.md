@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.4] - 2026-12-22
+
 Satellite fire searches no longer miss fires across a region's border, and the danger level uses the nearest detection.
 
 ### Fixed
@@ -4686,7 +4688,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.4...HEAD
+[1.100.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.3...v1.100.4
 [1.100.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.2...v1.100.3
 [1.100.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.1...v1.100.2
 [1.100.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.0...v1.100.1
