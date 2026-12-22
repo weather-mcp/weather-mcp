@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **One log line for a section that fails late.** Six automatic sections (the Canadian air-quality index and station readings, the German river gauges, the two Singapore sections and the Malaysian forecast) could write two log lines when their source failed just after the time allowed for it. They now write one. No answer changes.
+- **One log line for a section that fails late.** Six automatic sections (the Canadian air-quality index and station readings, the German river gauges, the two Singapore sections and the Malaysian forecast) could write two log lines of their own when their source failed just after the time allowed for it. Each now writes at most one, "wait expired"; the source's own failure line can still stand beside it. No answer changes.
 
 ## [1.97.1] - 2026-12-22
 
