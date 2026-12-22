@@ -188,9 +188,10 @@ function shownHeights(heightsM: number[], groundM: number, prefs: UnitPreference
   const ground = round(groundM);
   const low = Math.max(ground, round(Math.min(...heightsM)));
   const high = Math.max(ground, round(Math.max(...heightsM)));
-  const highText = `${high.toLocaleString('en-US')} ${metric ? 'm' : 'ft'}`;
+  const fmt = new Intl.NumberFormat('en-US');
+  const highText = `${fmt.format(high)} ${metric ? 'm' : 'ft'}`;
   return {
-    range: low === high ? highText : `${low.toLocaleString('en-US')} to ${highText}`,
+    range: low === high ? highText : `${fmt.format(low)} to ${highText}`,
     high: highText,
     lowAtGround: low === ground,
     highAtGround: high === ground,
