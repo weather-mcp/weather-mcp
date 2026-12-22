@@ -32,8 +32,8 @@
  * error message/object into a thrown message — every thrown error is a
  * fixed, pre-written string (the `nifc.ts` `queryFeatureServer` mapping
  * style), so the key can never leak through a log line or an error surfaced
- * to a caller. Coordinates in log metadata go through
- * `redactCoordinatesForLogging`.
+ * to a caller. The only coordinates in log metadata are the edges of the
+ * request box, at 2 decimal places.
  */
 
 import axios, { AxiosInstance } from 'axios';
@@ -41,9 +41,10 @@ import { Cache } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { FIRMS_MAP_KEY } from '../config/api.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
-import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
+import { logger } from '../utils/logger.js';
 import { classifyFIRMSCsvEnvelope, parseFIRMSCsv } from '../utils/firmsHotspots.js';
 import { parseDataAvailabilityCsv } from '../utils/firmsProducts.js';
+import { roundBoxOutward } from '../utils/tafForecast.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import type { FIRMSDetection, FIRMSProduct, FIRMSRegionFile } from '../types/firms.js';
 
@@ -75,6 +76,9 @@ export interface FIRMSServiceConfig {
  * multiple of 4 MiB.
  */
 const FIRMS_MAX_RESPONSE_BYTES = 60 * 1024 * 1024;
+
+/** Decimal places of an Area API box edge (about 1.1 km), so nearby searches can share an answer. */
+const AREA_BOX_DECIMALS = 2;
 
 const AREA_API_BASE = 'https://firms.modaps.eosdis.nasa.gov/api/area/csv';
 const FLAT_FILE_ROOT = 'https://firms.modaps.eosdis.nasa.gov/data/active_fire';
@@ -158,6 +162,11 @@ export class FIRMSService {
   /**
    * Keyed Area API — targeted bbox query, `dayRange` days of detections.
    *
+   * The box is rounded outward to 2 decimal places once, and the rounded box
+   * is both the cache key and the request. So the rows can lie a little
+   * outside the caller's box, and an answer shared by two callers holds the
+   * box of each. The caller filters by distance.
+   *
    * @throws {FIRMSKeyRejectedError} the configured key was rejected
    * @throws {Error} `FIRMS returned an unexpected response.` for an HTTP 200
    *   whose body is not a FIRMS CSV answer (never cached)
@@ -187,18 +196,20 @@ export class FIRMSService {
       throw new Error('FIRMS map key is not configured.');
     }
 
-    // Rounded to 2 decimal places (~1.1km) — plenty precise for a cache key
-    // while keeping nearby repeat queries as cache hits.
-    const bboxKey = `${west.toFixed(2)},${south.toFixed(2)},${east.toFixed(2)},${north.toFixed(2)}`;
-    const cacheKey = Cache.generateKey('firms-area-query', product.id, bboxKey, dayRange);
+    // One rounded box for the key, the request and the logs, so the key can
+    // never name a larger box than the one that was asked for.
+    const box = roundBoxOutward(
+      { minLat: south, minLon: west, maxLat: north, maxLon: east },
+      AREA_BOX_DECIMALS
+    );
+    const edges = [box.minLon, box.minLat, box.maxLon, box.maxLat].join(',');
+    const cacheKey = Cache.generateKey('firms-area-query', product.id, edges, dayRange);
 
     if (CacheConfig.enabled) {
       const cached = this.cache.get(cacheKey);
       if (cached) {
-        const sw = redactCoordinatesForLogging(south, west);
-        const ne = redactCoordinatesForLogging(north, east);
         logger.info('FIRMS area query cache hit', {
-          bbox: `${sw.lon},${sw.lat},${ne.lon},${ne.lat}`,
+          bbox: edges,
           dayRange,
           product: product.id
         });
@@ -206,7 +217,7 @@ export class FIRMSService {
       }
     }
 
-    const detections = await this.queryAreaApi(west, south, east, north, dayRange, product);
+    const detections = await this.queryAreaApi(edges, dayRange, product);
 
     if (CacheConfig.enabled) {
       this.cache.set(cacheKey, detections, CacheConfig.ttl.firmsAreaQuery);
@@ -215,23 +226,19 @@ export class FIRMSService {
     return detections;
   }
 
+  /** Ask for one box. `edges` is `west,south,east,north`, already rounded to 2 decimal places. */
   private async queryAreaApi(
-    west: number,
-    south: number,
-    east: number,
-    north: number,
+    edges: string,
     dayRange: number,
     product: FIRMSProduct
   ): Promise<FIRMSDetection[]> {
     // The map key is embedded in the URL path itself — never log or throw
     // this URL (see module doc comment).
     const key = this.mapKey as string; // isKeyAvailable() already checked by the caller
-    const url = `${AREA_API_BASE}/${key}/${product.id}/${west},${south},${east},${north}/${dayRange}`;
+    const url = `${AREA_API_BASE}/${key}/${product.id}/${edges}/${dayRange}`;
 
-    const sw = redactCoordinatesForLogging(south, west);
-    const ne = redactCoordinatesForLogging(north, east);
     logger.info('Querying FIRMS area API', {
-      bbox: `${sw.lon},${sw.lat},${ne.lon},${ne.lat}`,
+      bbox: edges,
       dayRange,
       product: product.id
     });

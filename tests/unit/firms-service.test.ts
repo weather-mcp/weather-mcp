@@ -446,6 +446,65 @@ describe('FIRMSService', () => {
     });
   });
 
+  describe('Area API box: one box, rounded outward, for the key and the request', () => {
+    const FIRST = [-10.2912, 37.8206, -7.9888, 39.6194] as const;
+    /** The same rounded box as FIRST. */
+    const SAME_BOX = [-10.2955, 37.826, -7.985, 39.615] as const;
+    /** FIRST with a north edge that rounds down to 39.62, but outward to 39.63. */
+    const FARTHER_NORTH = [-10.2912, 37.8206, -7.9888, 39.623] as const;
+
+    it('shares an answer only between callers whose boxes it holds', async () => {
+      const spies = (['debug', 'info', 'warn', 'error'] as const).map(level =>
+        vi.spyOn(logger, level).mockImplementation(() => undefined)
+      );
+      try {
+        mockGet.mockImplementation(() => textResponse(AREA_API_CSV));
+        const service = new FIRMSService({ mapKey: FAKE_KEY });
+
+        await service.getDetectionsByBbox(...FIRST, 2, N20);
+        await service.getDetectionsByBbox(...SAME_BOX, 2, N20);
+        expect(mockGet).toHaveBeenCalledTimes(1);
+        expect(mockGet.mock.calls[0][0]).toContain('/-10.3,37.82,-7.98,39.62/2');
+
+        await service.getDetectionsByBbox(...FARTHER_NORTH, 2, N20);
+        expect(mockGet).toHaveBeenCalledTimes(2);
+        expect(mockGet.mock.calls[1][0]).toContain('/-10.3,37.82,-7.98,39.63/2');
+
+        mockGet.mockImplementation(() =>
+          Promise.reject(axiosError({ status: 503, message: `GET ${String(mockGet.mock.calls[0][0])} failed` }))
+        );
+        const thrown = await service.getDetectionsByBbox(...FIRST, 3, N20).catch((error: unknown) => error);
+        expect(thrown).toBeInstanceOf(Error);
+        expect((thrown as Error).message).toBe('FIRMS service is temporarily unavailable. Please try again later.');
+        expect((thrown as Error).stack).not.toContain(FAKE_KEY);
+
+        // Three requests and one cache hit were logged, each with the rounded box and no address.
+        const logged = spies.flatMap(spy => spy.mock.calls);
+        const boxes = logged.flatMap(args => {
+          const meta = args[1] as { bbox?: string } | undefined;
+          return meta?.bbox === undefined ? [] : [meta.bbox];
+        });
+        expect(boxes).toEqual([
+          '-10.3,37.82,-7.98,39.62',
+          '-10.3,37.82,-7.98,39.62',
+          '-10.3,37.82,-7.98,39.63',
+          '-10.3,37.82,-7.98,39.62'
+        ]);
+        const text = JSON.stringify(logged);
+        expect(text).not.toContain(FAKE_KEY);
+        expect(text).not.toContain('/api/area/');
+      } finally {
+        spies.forEach(spy => spy.mockRestore());
+      }
+    });
+
+    it('checks the box the caller gave before it rounds', async () => {
+      const service = new FIRMSService({ mapKey: FAKE_KEY });
+      await expect(service.getDetectionsByBbox(10.001, 39, 10.001, 41, 1, N20)).rejects.toThrow('Invalid bounding box');
+      expect(mockGet).not.toHaveBeenCalled();
+    });
+  });
+
   describe('key hygiene — every method, every logger channel', () => {
     const failureModes = () => [
       axiosError({ status: 400, data: `Invalid MAP_KEY. ${FAKE_KEY}`, message: `GET /${FAKE_KEY}/x failed` }),

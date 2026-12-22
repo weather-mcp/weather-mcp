@@ -14,7 +14,8 @@ import {
   pickRegionFile,
   filterByRadius,
   clusterDetections,
-  MAX_RADIUS_DETECTIONS
+  MAX_RADIUS_DETECTIONS,
+  REGION_DEFINITIONS
 } from '../../src/utils/firmsHotspots.js';
 import type { FIRMSDetection } from '../../src/types/firms.js';
 
@@ -29,6 +30,30 @@ const FLAT_FILE_CSV =
   'latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight\n' +
   '40.1,-3.5,335.2,0.38,0.36,2026-08-13,0048,N,nominal,2.0NRT,297.6,15.3,N\n' +
   '40.2,-3.6,310.0,0.39,0.37,2026-08-13,0048,N,low,2.0NRT,290.1,8.4,N\n';
+
+/** Seeded random numbers in [0, 1), so a failing case repeats. */
+function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The point `km` from (lat, lon) along the great circle at `bearing` degrees, on the 6371 km sphere. */
+function destination(lat: number, lon: number, km: number, bearing: number): [number, number] {
+  const r = Math.PI / 180;
+  const delta = km / 6371;
+  const phi = lat * r;
+  const theta = bearing * r;
+  const lat2 = Math.asin(Math.sin(phi) * Math.cos(delta) + Math.cos(phi) * Math.sin(delta) * Math.cos(theta));
+  const lon2 =
+    lon * r +
+    Math.atan2(Math.sin(theta) * Math.sin(delta) * Math.cos(phi), Math.cos(delta) - Math.sin(phi) * Math.sin(lat2));
+  return [lat2 / r, ((((lon2 / r + 180) % 360) + 360) % 360) - 180];
+}
 
 describe('parseFIRMSCsv', () => {
   describe('Area API shape (14 columns, with instrument)', () => {
@@ -183,42 +208,96 @@ describe('parseFIRMSCsv', () => {
 describe('pickRegionFile', () => {
   it('should route a central-Europe point to Europe', () => {
     // Berlin
-    expect(pickRegionFile(52.5, 13.4)).toBe('Europe');
+    expect(pickRegionFile(52.5, 13.4, 0)).toBe('Europe');
   });
 
   it('should route a CONUS point to USA_contiguous_and_Hawaii', () => {
     // Denver
-    expect(pickRegionFile(39.7, -104.9)).toBe('USA_contiguous_and_Hawaii');
+    expect(pickRegionFile(39.7, -104.9, 0)).toBe('USA_contiguous_and_Hawaii');
   });
 
   it('should route a Hawaii point to USA_contiguous_and_Hawaii via its second box', () => {
     // Honolulu
-    expect(pickRegionFile(21.3, -157.8)).toBe('USA_contiguous_and_Hawaii');
+    expect(pickRegionFile(21.3, -157.8, 0)).toBe('USA_contiguous_and_Hawaii');
   });
 
   it('should route a Middle East gap point to Global by design', () => {
     // Riyadh — sits between the Europe, Africa, and Russia_Asia insets
-    expect(pickRegionFile(24.7, 46.7)).toBe('Global');
+    expect(pickRegionFile(24.7, 46.7, 0)).toBe('Global');
   });
 
   it('should route a mid-ocean point to Global', () => {
     // South Pacific, far from any coastline
-    expect(pickRegionFile(0, -140)).toBe('Global');
+    expect(pickRegionFile(0, -140, 0)).toBe('Global');
   });
 
   it('should route a clearly-Canadian point to Canada', () => {
     // Edmonton — well north of the 50°N conservative bound
-    expect(pickRegionFile(53.5, -113.5)).toBe('Canada');
+    expect(pickRegionFile(53.5, -113.5, 0)).toBe('Canada');
   });
 
   it('should route US–Canada border-band cities to Global, never a cross-border cut', () => {
     // The border band belongs to no inset: a wrong regional file would
     // silently miss detections (regional cuts stop at the border), so
     // ambiguous points pay the Global-file bandwidth cost instead.
-    expect(pickRegionFile(43.65, -79.38)).toBe('Global'); // Toronto
-    expect(pickRegionFile(49.28, -123.12)).toBe('Global'); // Vancouver
-    expect(pickRegionFile(47.61, -122.33)).toBe('Global'); // Seattle
-    expect(pickRegionFile(42.36, -71.06)).toBe('Global'); // Boston
+    expect(pickRegionFile(43.65, -79.38, 0)).toBe('Global'); // Toronto
+    expect(pickRegionFile(49.28, -123.12, 0)).toBe('Global'); // Vancouver
+    expect(pickRegionFile(47.61, -122.33, 0)).toBe('Global'); // Seattle
+    expect(pickRegionFile(42.36, -71.06, 0)).toBe('Global'); // Boston
+  });
+});
+
+describe('pickRegionFile: the file must cover the whole search circle', () => {
+  it.each([
+    ['Berlin, 100 km', 52.5, 13.4, 100, 'Europe'],
+    ['Berlin, 1350 km', 52.5, 13.4, 1350, 'Europe'],
+    ['Berlin, 1400 km: the circle passes 34°E', 52.5, 13.4, 1400, 'Global'],
+    ['Mersin, the point alone', 36.8, 34.63, 0, 'Global'],
+    ['Mersin, 30 km', 36.8, 34.63, 30, 'Global'],
+    ['Mersin, 100 km', 36.8, 34.63, 100, 'Global'],
+    ['Calgary, 100 km', 51.05, -114.07, 100, 'Canada'],
+    ['Calgary, 300 km: the circle passes the border', 51.05, -114.07, 300, 'Global'],
+    ['just inside the Europe edge', 45, 33.9, 0, 'Europe'],
+    ['on the Europe edge', 45, 34, 0, 'Europe'],
+    ['just past the Europe edge', 45, 34.1, 0, 'Global'],
+    ['on the corner of the Europe box', 36, 34, 0, 'Europe'],
+    ['on the corner of the Europe box, 1 km', 36, 34, 1, 'Global'],
+    ['centre in the Europe box, circle in it too', 37, 33.8, 10, 'Europe'],
+    ['centre in the Europe box, circle past it', 37, 33.8, 150, 'Global'],
+    ['latitude 65, the circle just fits Canada', 65, -65.7, 500, 'Canada'],
+    // The width at the centre latitude (10.6586°) would fit here; the circle's (10.6909°) does not.
+    ['latitude 65, the circle just passes Canada', 65, -65.67, 500, 'Global'],
+    ['the seam of the two CONUS boxes, the point alone', 35, -95, 0, 'USA_contiguous_and_Hawaii'],
+    ['the seam of the two CONUS boxes, 100 km', 35, -95, 100, 'Global'],
+    ['Fiji, a circle over the 180° line', -17.7, 178, 500, 'Global'],
+    ['the North Pole', 90, 0, 100, 'Global'],
+    ['the South Pole', -90, 0, 100, 'Global'],
+    ['east of the Alaska box', 60, -137, 50, 'Global'],
+    ['inside the Alaska box', 60, -147, 50, 'Alaska']
+  ])('%s', (_name, latitude, longitude, radiusKm, file) => {
+    expect(pickRegionFile(latitude, longitude, radiusKm)).toBe(file);
+  });
+
+  it('returns a regional file only when one region holds every point of the circle', () => {
+    const random = mulberry32(20261222);
+    let regional = 0;
+    for (let i = 0; i < 6000; i++) {
+      const latitude = random() * 180 - 90;
+      const longitude = random() * 360 - 180;
+      const radiusKm = random() * 500;
+      const file = pickRegionFile(latitude, longitude, radiusKm);
+      if (file === 'Global') continue;
+      regional += 1;
+      const boxes = REGION_DEFINITIONS.find(region => region.file === file)?.boxes ?? [];
+      for (let bearing = 0; bearing < 360; bearing += 10) {
+        const [lat, lon] = destination(latitude, longitude, radiusKm, bearing);
+        const held = boxes.some(b => lat >= b.south && lat <= b.north && lon >= b.west && lon <= b.east);
+        if (!held) {
+          expect.fail(`${file}: ${latitude}, ${longitude}, ${radiusKm} km, bearing ${bearing} is outside its boxes`);
+        }
+      }
+    }
+    expect(regional).toBeGreaterThan(500);
   });
 });
 
@@ -385,7 +464,7 @@ describe('clusterDetections', () => {
     expect(clusters[0].newestAcquiredAt).toBe('2026-08-14T03:00:00.000Z');
   });
 
-  it('should compute a 16-point bearing from the requested point to the cluster centroid', () => {
+  it('should compute a 16-point bearing from the requested point to the cluster', () => {
     const detections = [detectionAt(50, 10)]; // due north
     const clusters = clusterDetections(detections, ORIGIN_LAT, ORIGIN_LON);
 
@@ -398,6 +477,92 @@ describe('clusterDetections', () => {
 
     expect(clusters[0]).not.toHaveProperty('bright_ti4');
     expect(clusters[0]).not.toHaveProperty('bright_ti5');
+  });
+});
+
+describe('clusterDetections: distance, bearing and order use the nearest detection', () => {
+  const LISBON = [38.72, -9.14] as const;
+
+  function at(latitude: number, longitude: number, frp: number): FIRMSDetection {
+    return {
+      latitude,
+      longitude,
+      frp,
+      confidence: 'nominal',
+      acquiredAt: '2026-12-22T11:00:00.000Z',
+      daynight: 'D',
+      satellite: 'N20'
+    };
+  }
+
+  // The nearest is neither the first nor the last one processed.
+  const THREE = [at(38.71998, -9.07084, 30), at(38.71999, -9.08352, 20), at(38.71997, -9.05816, 10)];
+
+  it.each([
+    ['as listed', THREE],
+    ['reversed', [...THREE].reverse()]
+  ])('measures to the nearest member and keeps the mean as the center, %s', (_name, detections) => {
+    const clusters = clusterDetections(detections, ...LISBON);
+
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].count).toBe(3);
+    expect(clusters[0].distanceKm).toBeCloseTo(4.9, 2); // the mean is 6.00 km away
+    expect(clusters[0].centroid.latitude).toBeCloseTo(38.71998, 6);
+    expect(clusters[0].centroid.longitude).toBeCloseTo(-9.07084, 6);
+  });
+
+  it('sorts by the nearest member, not by the mean', () => {
+    const clusters = clusterDetections(
+      [
+        at(38.71993, -9.01205, 30),
+        at(38.71994, -9.02473, 20),
+        at(38.71992, -8.99938, 10),
+        at(38.71994, -9.26103, 15)
+      ],
+      ...LISBON
+    );
+
+    // The group's mean is 11.10 km away, past the single one.
+    expect(clusters.map(c => [c.count, c.distanceKm.toFixed(2), c.bearing])).toEqual([
+      [3, '10.00', 'E'],
+      [1, '10.50', 'W']
+    ]);
+  });
+
+  it('takes the bearing of the nearest member', () => {
+    const clusters = clusterDetections([at(38.72, -9.12847, 30), at(38.7285, -9.14, 20)], ...LISBON);
+
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].bearing).toBe('N'); // the mean is to the NE, the first one to the E
+    expect(clusters[0].distanceKm).toBeCloseTo(0.945, 3);
+  });
+
+  it('keeps the member processed first when two are equally near', () => {
+    expect(clusterDetections([at(0, 0.008, 30), at(0, -0.008, 20)], 0, 0).map(c => c.bearing)).toEqual(['E']);
+    expect(clusterDetections([at(0, 0.008, 20), at(0, -0.008, 30)], 0, 0).map(c => c.bearing)).toEqual(['W']);
+  });
+
+  // Equal intensities are processed in input order, so the reversed list starts on the other side.
+  it.each([
+    ['two members', [179.995, -179.995], '105.4'],
+    ['three members, two on the east side', [179.99, 179.992, -179.995], '104.9'],
+    ['three members, two on the west side', [179.995, -179.995, -179.994], '105.4']
+  ])('places a cluster over the 180° line on the line: %s', (_name, longitudes, distance) => {
+    for (const order of [longitudes, [...longitudes].reverse()]) {
+      const clusters = clusterDetections(order.map(lon => at(-17.7, lon, 10)), -17.7, 179);
+
+      expect(clusters).toHaveLength(1);
+      const fromLine = 180 - Math.abs(clusters[0].centroid.longitude);
+      expect(fromLine).toBeGreaterThanOrEqual(0);
+      expect(fromLine).toBeLessThanOrEqual(0.01);
+      expect(clusters[0].distanceKm.toFixed(1)).toBe(distance);
+      expect(clusters[0].bearing).toBe('E');
+    }
+  });
+
+  it('gives the true mean longitude over the 180° line', () => {
+    const clusters = clusterDetections([179.99, 179.992, -179.995].map(lon => at(-17.7, lon, 10)), -17.7, 179);
+    expect(clusters[0].centroid.longitude).toBeCloseTo(179.99567, 5);
   });
 });
 

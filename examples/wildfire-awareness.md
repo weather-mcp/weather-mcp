@@ -235,7 +235,7 @@ Winter season with minimal fire risk due to cold temperatures, snow cover, or hi
 **Claude Code answered** (using `get_wildfire_info`):
 
 <!-- answer-4 -->
-**9 satellite heat detections in the last 3 days within 200 km of Athens, in 5 clusters, and the server's safety tier is High Alert.** The nearest cluster is 19.9 km west-northwest: one night-time hotspot seen by NOAA-20 about 30.4 hours ago, peak intensity 1.1 MW. A second cluster sits 24.1 km northwest. Both are inside the 25 km distance that sets the tier.
+**16 satellite heat detections in the last 3 days within 200 km of Athens, in 10 clusters, and the server's safety tier is High Alert.** The nearest cluster is 24.1 km northwest: two night-time hotspots, the newest about 41.5 hours old, peak intensity 1.9 MW. That distance is to the cluster's nearest detection, and it is inside the 25 km that sets the tier. The next cluster is 58.0 km west.
 
 Read this differently from the Denver answer, because it *is* different data:
 
@@ -244,7 +244,7 @@ Read this differently from the Denver answer, because it *is* different data:
 - Two satellites contribute, so one fire seen on two overpasses counts every detection. Each cluster names the satellites that saw it.
 - An empty result would not have been an all-clear either. Cloud cover hides fires from satellites, and small or new fires can slip between overpasses.
 
-The report adds a separate **fire danger forecast from EFFIS**, the European Forest Fire Information System: Low for Saturday (FWI 2.2), Sunday (4.5) and Monday (2.9). That rates how readily a fire would start and spread in the forecast weather. It is not a sign that nothing is burning, and it does not cancel the detections above. Check the nearby clusters against local news and the Greek fire service.
+The report adds a separate **fire danger forecast from EFFIS**, the European Forest Fire Information System: Low for Tuesday (FWI 0.0), Wednesday (0.2) and Thursday (0.0). That rates how readily a fire would start and spread in the forecast weather. It is not a sign that nothing is burning, and it does not cancel the detections above. Check the nearby clusters against local news and the Greek fire service.
 <!-- /answer-4 -->
 
 <!-- capture:athens-hotspots -->
@@ -274,17 +274,16 @@ get_wildfire_info({
 
 ⚠️ Satellite heat detections — not managed incident data. No fire names, sizes, or containment are available; detections may include industrial heat sources, gas flares, or agricultural burns.
 
-*Multi-day detection history requires a free FIRMS_MAP_KEY; showing the last 24 hours.*
-
-🔥 **9 satellite fire detections in the last 24 h, grouped into 5 clusters within 200 km**
+🔥 **16 satellite fire detections in the last 3 days, grouped into 10 clusters within 200 km**
 
 ## Detection Cluster 1
 
-**Detections:** 2 hotspots (2 day / 0 night)
-**Distance:** 19.0 km (11.81 mi) WNW
-**Center:** 38.0667, 23.5376
-**Peak intensity:** 3.5 MW (fire radiative power)
-**Newest detection:** 16.4 hours ago
+**Detections:** 2 hotspots (0 day / 2 night)
+**Distance:** 24.1 km (14.98 mi) NW
+**Measured to:** nearest detection
+**Center:** 38.1300, 23.5238
+**Peak intensity:** 1.9 MW (fire radiative power)
+**Newest detection:** 41.5 hours ago
 **Confidence:** 2 nominal
 **Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
 
@@ -292,52 +291,55 @@ get_wildfire_info({
 
 ## Detection Cluster 2
 
-**Detections:** 1 hotspot (1 day / 0 night)
-**Distance:** 131.5 km (81.71 mi) NW
-**Center:** 38.8333, 22.6780
-**Peak intensity:** 4.5 MW (fire radiative power)
-**Newest detection:** 15.6 hours ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-21 (VIIRS)
-
----
-
-## Detection Cluster 3
-
-**Detections:** 1 hotspot (0 day / 1 night)
-**Distance:** 159.3 km (98.98 mi) WSW
-**Center:** 37.4165, 22.0654
-**Peak intensity:** 1.0 MW (fire radiative power)
-**Newest detection:** 4 hours ago
-**Confidence:** 1 nominal
-**Satellite:** NOAA-20 (VIIRS)
-
----
-
-## Detection Cluster 4
-
-**Detections:** 2 hotspots (2 day / 0 night)
-**Distance:** 165.0 km (102.53 mi) NNW
-**Center:** 39.2370, 22.7099
-**Peak intensity:** 2.3 MW (fire radiative power)
-**Newest detection:** 16.3 hours ago
-**Confidence:** 2 nominal
-**Satellite:** NOAA-20 (VIIRS)
-
----
-
-## Detection Cluster 5
-
-**Detections:** 3 hotspots (3 day / 0 night)
-**Distance:** 165.9 km (103.09 mi) WNW
-**Center:** 38.3898, 21.9004
-**Peak intensity:** 6.1 MW (fire radiative power)
-**Newest detection:** 15.6 hours ago
+**Detections:** 3 hotspots (0 day / 3 night)
+**Distance:** 58.0 km (36.04 mi) W
+**Measured to:** nearest detection
+**Center:** 37.9199, 23.0695
+**Peak intensity:** 1.5 MW (fire radiative power)
+**Newest detection:** 41.5 hours ago
 **Confidence:** 3 nominal
 **Satellite:** NOAA-20 (VIIRS), NOAA-21 (VIIRS)
 
 ---
 
+## Detection Cluster 3
+
+**Detections:** 1 hotspot (1 day / 0 night)
+**Distance:** 66.7 km (41.45 mi) NW
+**Center:** 38.3995, 23.1776
+**Peak intensity:** 6.0 MW (fire radiative power)
+**Newest detection:** 31.1 hours ago
+**Confidence:** 1 nominal
+**Satellite:** NOAA-21 (VIIRS)
+
+---
+
+## Detection Cluster 4
+
+**Detections:** 1 hotspot (1 day / 0 night)
+**Distance:** 90.7 km (56.36 mi) SE
+**Center:** 37.3976, 24.4442
+**Peak intensity:** 3.3 MW (fire radiative power)
+**Newest detection:** 31.1 hours ago
+**Confidence:** 1 nominal
+**Satellite:** NOAA-21 (VIIRS)
+
+---
+
+## Detection Cluster 5
+
+**Detections:** 1 hotspot (1 day / 0 night)
+**Distance:** 161.8 km (100.54 mi) NNW
+**Center:** 39.2315, 22.7684
+**Peak intensity:** 3.1 MW (fire radiative power)
+**Newest detection:** 31.1 hours ago
+**Confidence:** 1 nominal
+**Satellite:** NOAA-21 (VIIRS)
+
+---
+
+
+*Note: 5 additional clusters found within radius (showing nearest 5 only — use detail="full" for more)*
 
 ## Safety Assessment
 
@@ -356,9 +358,9 @@ get_wildfire_info({
 
 *Fire Weather Index from the ECMWF forecast for the grid cell (about 8 km), with EFFIS's danger classes. It rates how readily a fire would start and spread in the forecast weather. It does not say whether a fire is burning, and EFFIS's answer carries no issue time.*
 
-- **Fri Dec 18:** Low (FWI 4.2)
-- **Sat Dec 19:** Low (FWI 4.4)
-- **Sun Dec 20:** Low (FWI 2.8)
+- **Tue Dec 22:** Low (FWI 0.0)
+- **Wed Dec 23:** Low (FWI 0.2)
+- **Thu Dec 24:** Low (FWI 0.0)
 
 *Source: European Forest Fire Information System (EFFIS), Copernicus Emergency Management Service, © European Union, CC BY 4.0. FWI rounded to one decimal.*
 ````

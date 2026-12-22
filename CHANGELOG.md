@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.4] - 2026-12-22
+
+Satellite fire searches no longer miss fires across a region's border, and the danger level uses the nearest detection.
+
+### Fixed
+
+- **Satellite fires over a border.** Without a FIRMS key, `get_wildfire_info` chose NASA's regional file from the search point alone. A fire inside the search radius but outside that file was not read, and the answer could say there were none (for example near Mersin, Türkiye). The regional file is now used only when it covers the whole search circle, and otherwise the worldwide file is read.
+- **Distance and danger level.** A group of satellite detections was measured to its middle, so the danger level could be one step too low. The distance, the direction, the order and the level now use the nearest detection, and a group of two or more says so in a new `Measured to` line.
+- **Groups at the 180° line.** A group with detections on both sides (Fiji, eastern Russia) could be shown thousands of kilometres away. It is now placed correctly.
+- **Searches with a FIRMS key.** At high latitudes the request missed a few kilometres at each side of a large search. It now holds the whole circle.
+
 ## [1.100.3] - 2026-12-22
 
 US snow and ice totals now cover exactly the time you ask about.
@@ -4677,7 +4688,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.3...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.4...HEAD
+[1.100.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.3...v1.100.4
 [1.100.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.2...v1.100.3
 [1.100.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.1...v1.100.2
 [1.100.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.0...v1.100.1

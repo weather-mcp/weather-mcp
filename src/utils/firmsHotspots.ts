@@ -27,6 +27,8 @@
 
 import { calculateDistance, bearingDegrees } from './distance.js';
 import { windDirectionFromDegrees } from './units.js';
+import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from './tafForecast.js';
+import type { BoundingBox } from './geohash.js';
 import type {
   FIRMSDetection,
   FIRMSConfidence,
@@ -235,25 +237,28 @@ export function classifyFIRMSCsvEnvelope(csv: string, parsedRowCount: number): F
 // ---------------------------------------------------------------------------
 
 /**
- * Conservative (inset) bounding boxes for the 12 live-verified FIRMS
- * regional flat-file cuts. **Correctness never depends on this table** — it
- * exists purely to avoid fetching the ~10 MB Global file when a smaller
- * regional cut (9 KB-5.2 MB) obviously covers the point. Every box is
- * deliberately shrunk well inside the region's real geographic coverage:
- * a point near a region's true edge, or in a known gap between regions
- * (e.g. the Middle East, between Europe/Africa/Asia), simply falls through
- * to `Global`. That is by design, not a bug — see D3/D4.
+ * Bounding boxes for the 12 FIRMS regional flat files. A region's file is
+ * read in place of the larger `Global` file only when one of its boxes holds
+ * the whole search circle (`pickRegionFile`).
  *
- * Boxes are checked in array order and the first match wins, so the boxes
- * below are kept mutually disjoint (with a margin) rather than relying on
- * a particular scan order to break ties. The US–Canada border band
- * (roughly 47–50°N in the west, 41–50°N around the Great Lakes and east)
- * belongs to no inset at all: regional cuts stop at the border, and a
- * rectangle cannot separate southern Ontario from the US Northeast, so the
- * whole band takes Global.
+ * **An answer is correct only while each box lies inside its file.** A box
+ * that reaches past its file hides fires with no sign. NASA does not publish
+ * the edges of the files, so the boxes stay inside the area the files were
+ * seen to cover, and `tests/live/firms-region-coverage.test.ts` checks that
+ * every `Global` row inside a box is also in that region's file. Never widen
+ * a box without that check.
+ *
+ * Boxes are checked in array order and the first match wins; the boxes of
+ * two regions do not overlap. The US–Canada border band (roughly 47–50°N in
+ * the west, 41–50°N around the Great Lakes and east) belongs to no box, so it
+ * takes Global.
  */
-const REGION_DEFINITIONS: FIRMSRegionDefinition[] = [
-  { file: 'Alaska', boxes: [{ west: -165, south: 55, east: -135, north: 70 }] },
+export const REGION_DEFINITIONS: FIRMSRegionDefinition[] = [
+  {
+    file: 'Alaska',
+    // The file's eastern edge was measured at about 139°W (2026-12-22).
+    boxes: [{ west: -165, south: 55, east: -140, north: 70 }]
+  },
   {
     // South bound sits at 50°N so the whole US–Canada border band —
     // including southern Ontario/Quebec (Toronto, Montreal), where the
@@ -286,10 +291,9 @@ const REGION_DEFINITIONS: FIRMSRegionDefinition[] = [
   },
   {
     file: 'Europe',
-    // Eastern edge stops well short of the Middle East / western Russia —
-    // that gap is intentional (falls to Global). 35°E matches the live
-    // file's observed detection extent (spot-checked 2026-08-14).
-    boxes: [{ west: -12, south: 36, east: 35, north: 70 }]
+    // The easternmost row seen in the file was at 34.98°E, so 34°E leaves a
+    // margin. The Middle East and western Russia fall to Global.
+    boxes: [{ west: -12, south: 36, east: 34, north: 70 }]
   },
   {
     file: 'Northern_and_Central_Africa',
@@ -319,20 +323,30 @@ const REGION_DEFINITIONS: FIRMSRegionDefinition[] = [
   }
 ];
 
-/** True when `(lat, lon)` falls within a box, edges inclusive. */
-function inBox(lat: number, lon: number, box: FIRMSBoundingBox): boolean {
-  return lat >= box.south && lat <= box.north && lon >= box.west && lon <= box.east;
+/** True when `region` holds all of `area`, edges inclusive. */
+function holdsBox(region: FIRMSBoundingBox, area: BoundingBox): boolean {
+  return (
+    area.minLat >= region.south && area.maxLat <= region.north &&
+    area.minLon >= region.west && area.maxLon <= region.east
+  );
 }
 
 /**
- * Choose the regional flat-file cut for a point, or `Global` when the point
- * doesn't fall comfortably inside any region's conservative inset. This is
- * a bandwidth optimization only (see `REGION_DEFINITIONS` doc comment) —
- * never a correctness gate.
+ * Choose the flat file that covers the whole search circle: a regional file
+ * when one of its boxes holds all of the circle, else `Global`. A circle that
+ * crosses ±180° or reaches a pole, or that only fits in two boxes of a region
+ * together, takes `Global`. The centre alone never decides (G308): a fire
+ * inside the circle but outside the file would be missed. `sphericalCapBoxes`
+ * gives the circle's true width (G283).
  */
-export function pickRegionFile(lat: number, lon: number): FIRMSRegionFile {
+export function pickRegionFile(lat: number, lon: number, radiusKm: number): FIRMSRegionFile {
+  const areas = sphericalCapBoxes(lat, lon, radiusKm / KM_PER_ARC_DEGREE);
+  if (areas.length !== 1) {
+    return 'Global';
+  }
+  const [area] = areas;
   for (const region of REGION_DEFINITIONS) {
-    if (region.boxes.some(box => inBox(lat, lon, box))) {
+    if (region.boxes.some(box => holdsBox(box, area))) {
       return region.file;
     }
   }
@@ -396,6 +410,10 @@ interface MutableCluster {
   count: number;
   centroidLat: number;
   centroidLon: number;
+  /** The member nearest to the requested point: the first one processed on a tie. */
+  nearestKm: number;
+  nearestLat: number;
+  nearestLon: number;
   maxFrp: number;
   newestAcquiredAt: string;
   dayCount: number;
@@ -403,6 +421,21 @@ interface MutableCluster {
   confidenceCounts: Record<FIRMSConfidence, number>;
   /** Every non-empty satellite code seen in the cluster (founder and merged members). */
   satellites: Set<string>;
+}
+
+/**
+ * The running mean of longitude after one more member. When the member and the
+ * mean lie on two sides of ±180°, the member is first moved by 360° to the
+ * mean's side, and the result is brought back to −180…180 (G205).
+ */
+function nextMeanLongitude(mean: number, count: number, longitude: number): number {
+  let member = longitude;
+  if (member - mean > 180) member -= 360;
+  else if (member - mean < -180) member += 360;
+  const next = (mean * count + member) / (count + 1);
+  if (next > 180) return next - 360;
+  if (next < -180) return next + 360;
+  return next;
 }
 
 function emptyConfidenceCounts(): Record<FIRMSConfidence, number> {
@@ -420,16 +453,17 @@ function emptyConfidenceCounts(): Record<FIRMSConfidence, number> {
  *    project targets).
  * 2. Walk the sorted list. For each detection, find the nearest *existing*
  *    cluster centroid within `radiusKm`; if one qualifies, assign to it and
- *    recompute the centroid as the running mean. Otherwise start a new
- *    cluster with this detection as its founder. Ties in distance-to-
+ *    recompute the centroid as the running mean (`nextMeanLongitude` handles
+ *    ±180°). Otherwise start a new cluster with this detection as its founder. Ties in distance-to-
  *    centroid resolve to whichever cluster was created first.
  * 3. Because detections are processed FRP-descending, a cluster's founder
  *    always holds the cluster's `maxFrp`; every member adds its code to `satellites`.
- * 4. Once all detections are assigned, compute each cluster's `distanceKm`
- *    and `bearing` from `(lat, lon)` to its final centroid.
- * 5. Return clusters **sorted nearest-first** by `distanceKm` — that's the
- *    order the renderer wants (D5: nearest cluster drives the safety
- *    assessment), so sorting here keeps the caller simple.
+ * 4. Each cluster keeps its member nearest to `(lat, lon)`, and `distanceKm`
+ *    and `bearing` come from that member. The centroid would put a fire
+ *    farther away than its nearest detection. A tie keeps the member
+ *    processed first.
+ * 5. Return clusters **sorted nearest-first** by `distanceKm`, so the first
+ *    one holds the nearest detection of all and drives the safety assessment.
  *
  * `(lat, lon)` is the point the caller queried around; it is only used to
  * compute `distanceKm`/`bearing` on the output, not for clustering itself.
@@ -446,6 +480,7 @@ export function clusterDetections(
   const clusters: MutableCluster[] = [];
 
   for (const detection of sorted) {
+    const fromPointKm = calculateDistance(lat, lon, detection.latitude, detection.longitude);
     let nearestIndex = -1;
     let nearestDistance = Infinity;
 
@@ -473,6 +508,9 @@ export function clusterDetections(
         count: 1,
         centroidLat: detection.latitude,
         centroidLon: detection.longitude,
+        nearestKm: fromPointKm,
+        nearestLat: detection.latitude,
+        nearestLon: detection.longitude,
         maxFrp: detection.frp,
         newestAcquiredAt: detection.acquiredAt,
         dayCount: detection.daynight === 'D' ? 1 : 0,
@@ -486,8 +524,13 @@ export function clusterDetections(
     const cluster = clusters[nearestIndex];
     const newCount = cluster.count + 1;
     cluster.centroidLat = (cluster.centroidLat * cluster.count + detection.latitude) / newCount;
-    cluster.centroidLon = (cluster.centroidLon * cluster.count + detection.longitude) / newCount;
+    cluster.centroidLon = nextMeanLongitude(cluster.centroidLon, cluster.count, detection.longitude);
     cluster.count = newCount;
+    if (fromPointKm < cluster.nearestKm) {
+      cluster.nearestKm = fromPointKm;
+      cluster.nearestLat = detection.latitude;
+      cluster.nearestLon = detection.longitude;
+    }
     // ISO 8601 UTC strings of this fixed shape compare lexicographically
     // the same as chronologically.
     if (detection.acquiredAt > cluster.newestAcquiredAt) {
@@ -502,15 +545,14 @@ export function clusterDetections(
   }
 
   const results: FIRMSCluster[] = clusters.map(cluster => {
-    const distanceKm = calculateDistance(lat, lon, cluster.centroidLat, cluster.centroidLon);
     const bearing = windDirectionFromDegrees(
-      bearingDegrees(lat, lon, cluster.centroidLat, cluster.centroidLon)
+      bearingDegrees(lat, lon, cluster.nearestLat, cluster.nearestLon)
     );
 
     return {
       count: cluster.count,
       centroid: { latitude: cluster.centroidLat, longitude: cluster.centroidLon },
-      distanceKm,
+      distanceKm: cluster.nearestKm,
       bearing,
       maxFrp: cluster.maxFrp,
       newestAcquiredAt: cluster.newestAcquiredAt,

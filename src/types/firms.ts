@@ -72,8 +72,8 @@ export interface FIRMSBoundingBox {
 
 /**
  * One of the 12 live-verified FIRMS regional flat-file cuts, or `Global`
- * (the ~10 MB file covering everywhere, used whenever a point does not fall
- * comfortably inside a regional inset — see D3/D4 and `pickRegionFile`).
+ * (the larger file covering everywhere, used whenever no regional box holds the
+ * whole search circle — see `pickRegionFile`).
  */
 export type FIRMSRegionFile =
   | 'Alaska'
@@ -108,14 +108,14 @@ export interface FIRMSRegionDefinition {
 export interface FIRMSCluster {
   /** Number of detections folded into this cluster. */
   count: number;
-  /** Running-mean centroid of all detections in the cluster. */
+  /** Mean point of all detections in the cluster, longitude in −180…180. */
   centroid: {
     latitude: number;
     longitude: number;
   };
-  /** Great-circle distance from the requested point to the centroid, km. */
+  /** Great-circle distance from the requested point to the cluster's nearest detection, km. */
   distanceKm: number;
-  /** 16-point compass bearing from the requested point to the centroid. */
+  /** 16-point compass bearing from the requested point to that nearest detection. */
   bearing: string;
   /** Highest FRP (megawatts) among the cluster's detections — the intensity signal. */
   maxFrp: number;

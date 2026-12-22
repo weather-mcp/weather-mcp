@@ -105,34 +105,36 @@ export function pickNearestTaf(
 
 /** Decimal places kept on a search-box edge. The AWC answers HTTP 400 to a `bbox` value with more than 6. */
 export const BOX_EDGE_DECIMALS = 4;
-const BOX_EDGE_SCALE = 10 ** BOX_EDGE_DECIMALS;
 
-/** The largest 4-dp value not above `value` (never rounds a minimum inward). */
-function floorEdge(value: number): number {
-  const scaled = Math.floor(value * BOX_EDGE_SCALE);
-  const edge = scaled / BOX_EDGE_SCALE;
-  return edge > value ? (scaled - 1) / BOX_EDGE_SCALE : edge;
+/** The largest multiple of `1 / scale` not above `value` (never rounds a minimum inward). */
+function floorEdge(value: number, scale: number): number {
+  const scaled = Math.floor(value * scale);
+  const edge = scaled / scale;
+  return edge > value ? (scaled - 1) / scale : edge;
 }
 
-/** The smallest 4-dp value not below `value` (never rounds a maximum inward). */
-function ceilEdge(value: number): number {
-  const scaled = Math.ceil(value * BOX_EDGE_SCALE);
-  const edge = scaled / BOX_EDGE_SCALE;
-  return edge < value ? (scaled + 1) / BOX_EDGE_SCALE : edge;
+/** The smallest multiple of `1 / scale` not below `value` (never rounds a maximum inward). */
+function ceilEdge(value: number, scale: number): number {
+  const scaled = Math.ceil(value * scale);
+  const edge = scaled / scale;
+  return edge < value ? (scaled + 1) / scale : edge;
 }
 
 /**
- * Round a search box outward to `BOX_EDGE_DECIMALS` places: the minima down,
- * the maxima up, so the rounded box always contains the unrounded one. Edges
- * are clamped to +-90 latitude and +-180 longitude. Used by `tafSearchBox`,
- * `pirepSearchBox` and `AviationWeatherService.getMetarsInBoundingBox`.
+ * Round a search box outward to `decimals` places (`BOX_EDGE_DECIMALS` when
+ * not given): the minima down, the maxima up, so the rounded box always
+ * contains the unrounded one. Edges are clamped to +-90 latitude and +-180
+ * longitude. Used by `sphericalCapBoxes`,
+ * `AviationWeatherService.getMetarsInBoundingBox` and, at 2 places,
+ * `FIRMSService.getDetectionsByBbox`.
  */
-export function roundBoxOutward(box: BoundingBox): BoundingBox {
+export function roundBoxOutward(box: BoundingBox, decimals: number = BOX_EDGE_DECIMALS): BoundingBox {
+  const scale = 10 ** decimals;
   return {
-    minLat: Math.max(-90, floorEdge(box.minLat)),
-    minLon: Math.max(-180, floorEdge(box.minLon)),
-    maxLat: Math.min(90, ceilEdge(box.maxLat)),
-    maxLon: Math.min(180, ceilEdge(box.maxLon))
+    minLat: Math.max(-90, floorEdge(box.minLat, scale)),
+    minLon: Math.max(-180, floorEdge(box.minLon, scale)),
+    maxLat: Math.min(90, ceilEdge(box.maxLat, scale)),
+    maxLon: Math.min(180, ceilEdge(box.maxLon, scale))
   };
 }
 
@@ -145,11 +147,11 @@ export function roundBoxOutward(box: BoundingBox): BoundingBox {
  * pole. There is no cosine floor: a floor narrows the box near a pole.
  *
  * Returns one box, or two slices that meet at +-180 when the window crosses
- * the antimeridian, by the rule at `wildfireHandler.ts` (longitude slices),
- * so the service's clamp never cuts the box. Latitude is clamped to +-90.
- * Every edge is rounded outward to 4 decimal places (`roundBoxOutward`).
- * Shared by `tafSearchBox` and `pirepSearchBox` (G53: a rendered "none
- * within" claim rests on this box holding the whole circle).
+ * the antimeridian, so the service's clamp never cuts the box. Latitude is
+ * clamped to +-90. Every edge is rounded outward to 4 decimal places
+ * (`roundBoxOutward`). Shared by every search that asks for a box and then
+ * filters by distance: a rendered "none within" claim rests on this box
+ * holding the whole circle (G53).
  */
 export function sphericalCapBoxes(latitude: number, longitude: number, arcDegrees: number): BoundingBox[] {
   const minLat = Math.max(-90, latitude - arcDegrees);
