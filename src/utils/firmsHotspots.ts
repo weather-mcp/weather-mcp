@@ -411,6 +411,10 @@ interface MutableCluster {
   count: number;
   centroidLat: number;
   centroidLon: number;
+  /** The member nearest to the requested point: the first one processed on a tie. */
+  nearestKm: number;
+  nearestLat: number;
+  nearestLon: number;
   maxFrp: number;
   newestAcquiredAt: string;
   dayCount: number;
@@ -418,6 +422,21 @@ interface MutableCluster {
   confidenceCounts: Record<FIRMSConfidence, number>;
   /** Every non-empty satellite code seen in the cluster (founder and merged members). */
   satellites: Set<string>;
+}
+
+/**
+ * The running mean of longitude after one more member. When the member and the
+ * mean lie on two sides of ±180°, the member is first moved by 360° to the
+ * mean's side, and the result is brought back to −180…180 (G205).
+ */
+function nextMeanLongitude(mean: number, count: number, longitude: number): number {
+  let member = longitude;
+  if (member - mean > 180) member -= 360;
+  else if (member - mean < -180) member += 360;
+  const next = (mean * count + member) / (count + 1);
+  if (next > 180) return next - 360;
+  if (next < -180) return next + 360;
+  return next;
 }
 
 function emptyConfidenceCounts(): Record<FIRMSConfidence, number> {
@@ -435,16 +454,17 @@ function emptyConfidenceCounts(): Record<FIRMSConfidence, number> {
  *    project targets).
  * 2. Walk the sorted list. For each detection, find the nearest *existing*
  *    cluster centroid within `radiusKm`; if one qualifies, assign to it and
- *    recompute the centroid as the running mean. Otherwise start a new
- *    cluster with this detection as its founder. Ties in distance-to-
+ *    recompute the centroid as the running mean (`nextMeanLongitude` handles
+ *    ±180°). Otherwise start a new cluster with this detection as its founder. Ties in distance-to-
  *    centroid resolve to whichever cluster was created first.
  * 3. Because detections are processed FRP-descending, a cluster's founder
  *    always holds the cluster's `maxFrp`; every member adds its code to `satellites`.
- * 4. Once all detections are assigned, compute each cluster's `distanceKm`
- *    and `bearing` from `(lat, lon)` to its final centroid.
- * 5. Return clusters **sorted nearest-first** by `distanceKm` — that's the
- *    order the renderer wants (D5: nearest cluster drives the safety
- *    assessment), so sorting here keeps the caller simple.
+ * 4. Each cluster keeps its member nearest to `(lat, lon)`, and `distanceKm`
+ *    and `bearing` come from that member. The centroid would put a fire
+ *    farther away than its nearest detection. A tie keeps the member
+ *    processed first.
+ * 5. Return clusters **sorted nearest-first** by `distanceKm`, so the first
+ *    one holds the nearest detection of all and drives the safety assessment.
  *
  * `(lat, lon)` is the point the caller queried around; it is only used to
  * compute `distanceKm`/`bearing` on the output, not for clustering itself.
@@ -461,6 +481,7 @@ export function clusterDetections(
   const clusters: MutableCluster[] = [];
 
   for (const detection of sorted) {
+    const fromPointKm = calculateDistance(lat, lon, detection.latitude, detection.longitude);
     let nearestIndex = -1;
     let nearestDistance = Infinity;
 
@@ -488,6 +509,9 @@ export function clusterDetections(
         count: 1,
         centroidLat: detection.latitude,
         centroidLon: detection.longitude,
+        nearestKm: fromPointKm,
+        nearestLat: detection.latitude,
+        nearestLon: detection.longitude,
         maxFrp: detection.frp,
         newestAcquiredAt: detection.acquiredAt,
         dayCount: detection.daynight === 'D' ? 1 : 0,
@@ -501,8 +525,13 @@ export function clusterDetections(
     const cluster = clusters[nearestIndex];
     const newCount = cluster.count + 1;
     cluster.centroidLat = (cluster.centroidLat * cluster.count + detection.latitude) / newCount;
-    cluster.centroidLon = (cluster.centroidLon * cluster.count + detection.longitude) / newCount;
+    cluster.centroidLon = nextMeanLongitude(cluster.centroidLon, cluster.count, detection.longitude);
     cluster.count = newCount;
+    if (fromPointKm < cluster.nearestKm) {
+      cluster.nearestKm = fromPointKm;
+      cluster.nearestLat = detection.latitude;
+      cluster.nearestLon = detection.longitude;
+    }
     // ISO 8601 UTC strings of this fixed shape compare lexicographically
     // the same as chronologically.
     if (detection.acquiredAt > cluster.newestAcquiredAt) {
@@ -517,15 +546,14 @@ export function clusterDetections(
   }
 
   const results: FIRMSCluster[] = clusters.map(cluster => {
-    const distanceKm = calculateDistance(lat, lon, cluster.centroidLat, cluster.centroidLon);
     const bearing = windDirectionFromDegrees(
-      bearingDegrees(lat, lon, cluster.centroidLat, cluster.centroidLon)
+      bearingDegrees(lat, lon, cluster.nearestLat, cluster.nearestLon)
     );
 
     return {
       count: cluster.count,
       centroid: { latitude: cluster.centroidLat, longitude: cluster.centroidLon },
-      distanceKm,
+      distanceKm: cluster.nearestKm,
       bearing,
       maxFrp: cluster.maxFrp,
       newestAcquiredAt: cluster.newestAcquiredAt,

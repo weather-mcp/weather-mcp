@@ -132,3 +132,65 @@ describe('get_wildfire_info keyless: the file covers the whole search circle', (
     expect(filesRead()).toEqual(GLOBAL_ONCE_EACH);
   });
 });
+
+describe('get_wildfire_info keyless: a cluster is measured to its nearest detection', () => {
+  const LISBON = [38.72, -9.14] as const;
+  const THREE = [row(38.71998, -9.07084, 30), row(38.71999, -9.08352, 20), row(38.71997, -9.05816, 10)];
+
+  /** One cluster's own block, from its heading to its rule. */
+  function clusterBlock(text: string, ordinal: number): string {
+    const block = new RegExp(`## Detection Cluster ${ordinal}\\n\\n[\\s\\S]*?\\n---\\n`).exec(text)?.[0];
+    if (block === undefined) throw new Error(`no cluster ${ordinal} in the answer`);
+    return block;
+  }
+
+  it.each([
+    ['as listed', THREE],
+    ['reversed', [...THREE].reverse()]
+  ])('4.9 km to the nearest, 6.0 km to the mean → EXTREME DANGER, %s', async (_name, rows) => {
+    serve({ Europe: csv(...rows) });
+    const text = await render(...LISBON, 100);
+
+    expect(clusterBlock(text, 1)).toContain(
+      '**Detections:** 3 hotspots (3 day / 0 night)\n' +
+      '**Distance:** 4.9 km (3.04 mi) E\n' +
+      '**Measured to:** nearest detection\n' +
+      '**Center:** 38.7200, -9.0708\n'
+    );
+    expect(text).toContain('⚠️ **EXTREME DANGER** - Satellite fire detections within 5 km\n');
+    expect(text).not.toContain('HIGH ALERT');
+  });
+
+  it('lists the cluster with the nearest detection first', async () => {
+    serve({
+      Europe: csv(
+        row(38.71993, -9.01205, 30),
+        row(38.71994, -9.02473, 20),
+        row(38.71992, -8.99938, 10),
+        row(38.71994, -9.26103, 15)
+      )
+    });
+    const text = await render(...LISBON, 100);
+
+    expect(clusterBlock(text, 1)).toContain('**Distance:** 10.0 km (6.21 mi) E\n**Measured to:** nearest detection\n');
+    expect(clusterBlock(text, 2)).toContain('**Distance:** 10.5 km (6.52 mi) W\n**Center:** ');
+  });
+
+  it('prints a single detection as before, with no Measured to line', async () => {
+    serve({ Europe: csv(row(38.71998, -9.07084, 30)) });
+    const text = await render(...LISBON, 100);
+
+    expect(clusterBlock(text, 1)).toBe(
+      '## Detection Cluster 1\n\n' +
+      '**Detections:** 1 hotspot (1 day / 0 night)\n' +
+      '**Distance:** 6.0 km (3.73 mi) E\n' +
+      '**Center:** 38.7200, -9.0708\n' +
+      '**Peak intensity:** 30.0 MW (fire radiative power)\n' +
+      '**Newest detection:** 1 hour ago\n' +
+      '**Confidence:** 1 nominal\n' +
+      '**Satellite:** NOAA-20 (VIIRS)\n' +
+      '\n---\n'
+    );
+    expect(text).not.toContain('Measured to');
+  });
+});

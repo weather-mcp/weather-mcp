@@ -464,7 +464,7 @@ describe('clusterDetections', () => {
     expect(clusters[0].newestAcquiredAt).toBe('2026-08-14T03:00:00.000Z');
   });
 
-  it('should compute a 16-point bearing from the requested point to the cluster centroid', () => {
+  it('should compute a 16-point bearing from the requested point to the cluster', () => {
     const detections = [detectionAt(50, 10)]; // due north
     const clusters = clusterDetections(detections, ORIGIN_LAT, ORIGIN_LON);
 
@@ -477,6 +477,92 @@ describe('clusterDetections', () => {
 
     expect(clusters[0]).not.toHaveProperty('bright_ti4');
     expect(clusters[0]).not.toHaveProperty('bright_ti5');
+  });
+});
+
+describe('clusterDetections: distance, bearing and order use the nearest detection', () => {
+  const LISBON = [38.72, -9.14] as const;
+
+  function at(latitude: number, longitude: number, frp: number): FIRMSDetection {
+    return {
+      latitude,
+      longitude,
+      frp,
+      confidence: 'nominal',
+      acquiredAt: '2026-12-22T11:00:00.000Z',
+      daynight: 'D',
+      satellite: 'N20'
+    };
+  }
+
+  // The nearest is neither the first nor the last one processed.
+  const THREE = [at(38.71998, -9.07084, 30), at(38.71999, -9.08352, 20), at(38.71997, -9.05816, 10)];
+
+  it.each([
+    ['as listed', THREE],
+    ['reversed', [...THREE].reverse()]
+  ])('measures to the nearest member and keeps the mean as the center, %s', (_name, detections) => {
+    const clusters = clusterDetections(detections, ...LISBON);
+
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].count).toBe(3);
+    expect(clusters[0].distanceKm).toBeCloseTo(4.9, 2); // the mean is 6.00 km away
+    expect(clusters[0].centroid.latitude).toBeCloseTo(38.71998, 6);
+    expect(clusters[0].centroid.longitude).toBeCloseTo(-9.07084, 6);
+  });
+
+  it('sorts by the nearest member, not by the mean', () => {
+    const clusters = clusterDetections(
+      [
+        at(38.71993, -9.01205, 30),
+        at(38.71994, -9.02473, 20),
+        at(38.71992, -8.99938, 10),
+        at(38.71994, -9.26103, 15)
+      ],
+      ...LISBON
+    );
+
+    // The group's mean is 11.10 km away, past the single one.
+    expect(clusters.map(c => [c.count, c.distanceKm.toFixed(2), c.bearing])).toEqual([
+      [3, '10.00', 'E'],
+      [1, '10.50', 'W']
+    ]);
+  });
+
+  it('takes the bearing of the nearest member', () => {
+    const clusters = clusterDetections([at(38.72, -9.12847, 30), at(38.7285, -9.14, 20)], ...LISBON);
+
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].bearing).toBe('N'); // the mean is to the NE, the first one to the E
+    expect(clusters[0].distanceKm).toBeCloseTo(0.945, 3);
+  });
+
+  it('keeps the member processed first when two are equally near', () => {
+    expect(clusterDetections([at(0, 0.008, 30), at(0, -0.008, 20)], 0, 0).map(c => c.bearing)).toEqual(['E']);
+    expect(clusterDetections([at(0, 0.008, 20), at(0, -0.008, 30)], 0, 0).map(c => c.bearing)).toEqual(['W']);
+  });
+
+  // Equal intensities are processed in input order, so the reversed list starts on the other side.
+  it.each([
+    ['two members', [179.995, -179.995], '105.4'],
+    ['three members, two on the east side', [179.99, 179.992, -179.995], '104.9'],
+    ['three members, two on the west side', [179.995, -179.995, -179.994], '105.4']
+  ])('places a cluster over the 180° line on the line: %s', (_name, longitudes, distance) => {
+    for (const order of [longitudes, [...longitudes].reverse()]) {
+      const clusters = clusterDetections(order.map(lon => at(-17.7, lon, 10)), -17.7, 179);
+
+      expect(clusters).toHaveLength(1);
+      const fromLine = 180 - Math.abs(clusters[0].centroid.longitude);
+      expect(fromLine).toBeGreaterThanOrEqual(0);
+      expect(fromLine).toBeLessThanOrEqual(0.01);
+      expect(clusters[0].distanceKm.toFixed(1)).toBe(distance);
+      expect(clusters[0].bearing).toBe('E');
+    }
+  });
+
+  it('gives the true mean longitude over the 180° line', () => {
+    const clusters = clusterDetections([179.99, 179.992, -179.995].map(lon => at(-17.7, lon, 10)), -17.7, 179);
+    expect(clusters[0].centroid.longitude).toBeCloseTo(179.99567, 5);
   });
 });
 

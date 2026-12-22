@@ -108,14 +108,14 @@ export interface FIRMSRegionDefinition {
 export interface FIRMSCluster {
   /** Number of detections folded into this cluster. */
   count: number;
-  /** Running-mean centroid of all detections in the cluster. */
+  /** Mean point of all detections in the cluster, longitude in −180…180. */
   centroid: {
     latitude: number;
     longitude: number;
   };
-  /** Great-circle distance from the requested point to the centroid, km. */
+  /** Great-circle distance from the requested point to the cluster's nearest detection, km. */
   distanceKm: number;
-  /** 16-point compass bearing from the requested point to the centroid. */
+  /** 16-point compass bearing from the requested point to that nearest detection. */
   bearing: string;
   /** Highest FRP (megawatts) among the cluster's detections — the intensity signal. */
   maxFrp: number;

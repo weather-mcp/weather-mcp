@@ -1118,7 +1118,8 @@ async function formatFIRMSWildfire(
         }
       }
 
-      // Safety assessment keyed on the nearest cluster, same distance tiers
+      // Safety assessment keyed on the nearest detection: clusters are sorted
+      // by, and measured to, their nearest member. Same distance tiers
       // as the NIFC path, wording adjusted for detections. No containment
       // logic — FIRMS has none (D5).
       const nearest = clusters[0];
@@ -1398,7 +1399,8 @@ function formatConfidenceSummary(cluster: FIRMSCluster): string {
 }
 
 /**
- * Format one detection cluster (D5): count, distance + bearing, peak FRP as
+ * Format one detection cluster (D5): count, distance + bearing to its nearest
+ * detection (named as such when there are two or more), peak FRP as
  * the intensity signal, newest detection age, day/night mix, confidence
  * summary, satellite. Raw brightness Kelvin is deliberately absent.
  */
@@ -1413,6 +1415,10 @@ function formatClusterDetails(cluster: FIRMSCluster, ordinal: number): string {
   output += `\n`;
 
   output += `**Distance:** ${formatDistanceFigure(cluster.distanceKm)} ${cluster.bearing}\n`;
+  if (cluster.count > 1) {
+    // The distance is to one member, and the center below is the mean of all.
+    output += `**Measured to:** nearest detection\n`;
+  }
   output += `**Center:** ${cluster.centroid.latitude.toFixed(4)}, ${cluster.centroid.longitude.toFixed(4)}\n`;
   output += `**Peak intensity:** ${cluster.maxFrp.toFixed(1)} MW (fire radiative power)\n`;
 
