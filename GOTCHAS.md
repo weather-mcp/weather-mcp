@@ -11177,6 +11177,24 @@ finds none, and `.vitest/` is not ignored, so it stands in `git status` as an un
 
 ---
 
+## G302 — "24 rows later" is 24 hours later only when no hour is missing
+
+**Trigger:** code that reads an hourly series at an offset (`start + 24`) and prints the offset as a time.
+
+**Rule:** compare the two time strings of the answer, both read as UTC, and leave the line out when they are not that far apart. Do not add zone or
+clock-change handling: Open-Meteo's axis keeps one fixed offset for the whole answer.
+
+**Why:** the values stay index-aligned when an hour is missing, so the wrong hour gives a plausible number, and here the opposite word.
+
+**Verify:** the two "is missing" rows of `tests/unit/hourly-forecast-lines.test.ts`; without the check in `pressureTrendLines` both go red.
+
+**Evidence:** 2026-12-22, hourly-pressure-trend (diff review codex-F1): with one hour removed, `rising` became `falling`. Live, Rome on 2026-10-25
+and New York on 2026-11-01 had no repeated hour, and seven 16-day forecasts stepped by 3,600 s throughout.
+
+**Status:** active. Related: [G162], [G215].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
