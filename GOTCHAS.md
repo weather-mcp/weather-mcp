@@ -11195,6 +11195,25 @@ and New York on 2026-11-01 had no repeated hour, and seven 16-day forecasts step
 
 ---
 
+## G303 — A test that changes `TZ` can pass because Luxon still has the old zone
+
+**Trigger:** a test that sets `process.env.TZ` to prove that the host's zone cannot move a date, in code that uses Luxon.
+
+**Rule:** call Luxon's `Settings.resetCaches()` after each change of `TZ`, the restore included. Then assert one host-zone date that must differ, so
+the test proves its own switch.
+
+**Why:** Luxon keeps the first host zone it saw. Later rows run in that zone, and on a UTC host, which is the usual CI case, a date read in the
+host's zone looks right in every row.
+
+**Verify:** in `src/utils/snowAndFreezingLevel.ts` read the day label with `DateTime.fromJSDate(new Date(date))`; the Pago Pago row of
+`tests/unit/snow-and-freezing-level.test.ts` goes red with `TZ=UTC`, and stays green without the `resetCaches()` call.
+
+**Evidence:** 2026-12-22, hourly-snow-on-ground (diff review codex-F6): the guard was blind on a UTC host.
+
+**Status:** active. Related: [G162].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
