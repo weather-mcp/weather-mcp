@@ -248,3 +248,203 @@ describe('Lightning coverage claim: a full buffer shortens the watched time', ()
     expect(coverage()).toEqual({ start: reconnectedAt + 1, boundedBy: 'connection' });
   });
 });
+
+/** About 2.4 km from Seattle. */
+const NEAR = { lat: SEATTLE.lat, lon: -122.3641 };
+/** 80.0 km north of Seattle: inside a 100 km radius, outside the 50 km threshold of the SAFE level. */
+const FAR = { lat: 48.3257, lon: SEATTLE.lon };
+
+const BUFFER_WHY =
+  '*Why: the server keeps at most 10,000 strikes for all the areas it watches. That limit was reached, ' +
+  'and the oldest strikes were removed, so coverage of this area starts after the newest strike that was removed.*';
+const SAFE_LIMITED = '## 🟢 Safety Status: SAFE (LIMITED DATA)\n';
+
+/** The limited-coverage block (caveat, blank, Why line) of a report; throws when there is none. */
+function limitedBlock(text: string): { caveat: string; why: string } {
+  const match = /^(⚠️ \*\*Limited monitoring coverage:\*\*[^\n]*)\n\n(\*Why: [^\n]*\*)$/m.exec(text);
+  if (match === null) {
+    throw new Error('no limited-coverage block in the report');
+  }
+  return { caveat: match[1], why: match[2] };
+}
+
+/** The one-line verdict under the safety heading. */
+function verdictOf(text: string): string {
+  const match = /^## [^\n]*Safety Status: [^\n]*\n\n([^\n]*)\n/m.exec(text);
+  if (match === null) {
+    throw new Error('no safety heading in the report');
+  }
+  return match[1];
+}
+
+describe('Lightning coverage claim: the report names the full buffer', () => {
+  /**
+   * Watch Seattle at 100 km, the radius the summary uses. After 20 minutes a strike lands 2.4 km
+   * away, and one minute later a storm in New York fills the buffer and pushes it out.
+   */
+  async function watchThenOverflow() {
+    const client = createFakeMqttClient();
+    const { handleGetLightningActivity } = await importFresh(client);
+    // Same registry as the lightning handler (G21)
+    const { getLightningActivity } = await import('../../src/handlers/lightningHandler.js');
+    const { handleGetWeatherSummary } = await import('../../src/handlers/weatherSummaryHandler.js');
+    const tool = () => textOf(startReport(handleGetLightningActivity, SEATTLE, 100));
+    const summary = () => textOf(handleGetWeatherSummary(
+      { latitude: SEATTLE.lat, longitude: SEATTLE.lon, include: ['lightning'] },
+      {} as never, {} as never, {} as never, {} as never, {} as never
+    ));
+
+    const first = startReport(handleGetLightningActivity, SEATTLE, 100);
+    await untilSubscribed(client);
+    await textOf(first);
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    expect(deliver(client, { ...NEAR, time: Date.now() })).toBe(true);
+    // Control: the strike is in the buffer until the storm pushes it out
+    expect(await tool()).toContain('EXTREME DANGER: Lightning strike within 2.4 km.');
+
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    const droppedAt = Date.now();
+    overflow(client, droppedAt);
+    return { client, handleGetLightningActivity, getLightningActivity, tool, summary, droppedAt };
+  }
+
+  it.each(['tool', 'summary'] as const)('names the limit when a near strike was removed, through the %s', async path => {
+    const arranged = await watchThenOverflow();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+
+    const text = await arranged[path]();
+
+    expect(text).toContain(SAFE_LIMITED);
+    expect(text).toContain('**Total Strikes:** 0\n');
+    expect(verdictOf(text)).toBe(
+      'No lightning strikes observed during the limited monitoring period. ' +
+      'This does NOT confirm the absence of lightning activity.'
+    );
+    const block = limitedBlock(text);
+    expect(block.why).toBe(BUFFER_WHY);
+    expect(block.caveat).toContain(
+      `spans 5.2 of the requested 60 minutes (since ${new Date(arranged.droppedAt + 1).toISOString()}). ` +
+      'An absence of strikes in this report does not confirm an absence of lightning. '
+    );
+    expect(text.match(/\*Why: /g)).toHaveLength(1);
+    expect(text).not.toContain('first lookup');
+    expect(text).not.toContain('only begins buffering');
+  });
+
+  it.each(['tool', 'summary'] as const)('claims no more than the kept strike at 80 km, through the %s', async path => {
+    const arranged = await watchThenOverflow();
+    expect(deliver(arranged.client, { ...FAR, time: Date.now() })).toBe(true);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+
+    const text = await arranged[path]();
+
+    expect(text).toContain(SAFE_LIMITED);
+    expect(verdictOf(text)).toBe(
+      'The nearest strike still in the buffer is 80.0 km away. A closer strike may have been removed.'
+    );
+    expect(text).toContain('**Nearest Strike:** 80.0 km away\n');
+    expect(text).not.toContain('no immediate lightning threat');
+    const block = limitedBlock(text);
+    expect(block.why).toBe(BUFFER_WHY);
+    expect(block.caveat).toContain('The nearest-strike distance below is therefore a floor');
+  });
+
+  it('gives the plain answer when the removed strikes are older than the window', async () => {
+    const { client, tool, droppedAt } = await watchThenOverflow();
+    vi.setSystemTime(droppedAt + 61 * MINUTE);
+    expect(deliver(client, { ...FAR, time: Date.now() })).toBe(true);
+
+    const text = await tool();
+
+    expect(text).toContain('## 🟢 Safety Status: SAFE\n');
+    expect(verdictOf(text)).toBe(
+      'Nearest lightning 80.0 km away — no immediate lightning threat at this location.'
+    );
+    expect(text).toContain('**Monitoring Coverage:** 60.0 of 60 minutes\n');
+    expect(text).not.toContain('*Why: ');
+  });
+
+  it('keeps the reconnect line when a reconnect is later than the drop', async () => {
+    const { client, tool } = await watchThenOverflow();
+    expect(deliver(client, { ...FAR, time: Date.now() })).toBe(true);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    const reconnectedAt = new Date(Date.now()).toISOString();
+    client.emit('close');
+    client.emit('connect');
+    await vi.advanceTimersByTimeAsync(MINUTE);
+
+    const text = await tool();
+
+    expect(text).toContain(SAFE_LIMITED);
+    expect(limitedBlock(text).why).toContain(`re-established at ${reconnectedAt}.`);
+    expect(text).not.toContain('That limit was reached');
+    expect(verdictOf(text)).toContain('Nearest lightning 80.0 km away');
+  });
+
+  it('keeps the outage block when the buffer also shortened the time', async () => {
+    const { client, handleGetLightningActivity, getLightningActivity } = await watchThenOverflow();
+    /** The feed drops and returns inside the query, and the storm then fills the buffer again. */
+    async function duringOutage<T>(report: Promise<T>): Promise<T> {
+      await vi.advanceTimersByTimeAsync(1);
+      client.emit('close');
+      await vi.advanceTimersByTimeAsync(3_000);
+      client.emit('connect');
+      await vi.advanceTimersByTimeAsync(1_000);
+      overflow(client, Date.now());
+      expect(deliver(client, { ...FAR, time: Date.now() })).toBe(true);
+      await vi.advanceTimersByTimeAsync(11_000);
+      return report;
+    }
+
+    const result = await duringOutage(
+      getLightningActivity({ latitude: SEATTLE.lat, longitude: SEATTLE.lon, radius: 100, timeWindow: 60 })
+    );
+    expect(result.coverage).toMatchObject({ feedUnavailable: true, bufferBounded: true });
+
+    const text = (await duringOutage(startReport(handleGetLightningActivity, SEATTLE, 100))).content[0].text;
+    expect(text).toContain('## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)\n');
+    expect(verdictOf(text)).toContain('Buffered strikes from earlier monitoring are shown below');
+    expect(text.match(/^\*Why: .*$/gm)).toEqual([
+      '*Why: strikes come from a live Blitzortung.org feed, and the server could not reach it ' +
+      'for this query. It reconnects automatically in the background; a later query may ' +
+      'succeed. No strike data is fabricated while the feed is down.*'
+    ]);
+    expect(text).not.toContain('Limited monitoring coverage');
+    expect(text).not.toContain('still in the buffer');
+  });
+
+  it('keeps the EXTREME heading and message for a near strike still in the buffer', async () => {
+    const { client, tool } = await watchThenOverflow();
+    expect(deliver(client, { ...NEAR, time: Date.now() })).toBe(true);
+
+    const text = await tool();
+
+    expect(text).toContain('## 🔴 Safety Status: EXTREME\n');
+    expect(verdictOf(text)).toBe(
+      'EXTREME DANGER: Lightning strike within 2.4 km. You are in immediate danger.'
+    );
+    expect(limitedBlock(text).why).toBe(BUFFER_WHY);
+  });
+
+  it('keeps the first-lookup text, and sets no flag, when nothing was removed', async () => {
+    const client = createFakeMqttClient();
+    await importFresh(client);
+    const { getLightningActivity, formatLightningActivityResponse } =
+      await import('../../src/handlers/lightningHandler.js');
+    const report = getLightningActivity({
+      latitude: SEATTLE.lat, longitude: SEATTLE.lon, radius: 100, timeWindow: 60
+    });
+    await untilSubscribed(client);
+    expect(deliver(client, { ...FAR, time: Date.now() })).toBe(true);
+    await vi.advanceTimersByTimeAsync(11_000);
+    const result = await report;
+
+    expect(result.coverage.isComplete).toBe(false);
+    expect('bufferBounded' in result.coverage).toBe(false);
+    const text = formatLightningActivityResponse(result);
+    expect(limitedBlock(text).why).toContain('first lookup starts near zero coverage');
+    expect(verdictOf(text)).toBe(
+      'Nearest lightning 80.0 km away — no immediate lightning threat at this location.'
+    );
+  });
+});

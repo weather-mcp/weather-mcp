@@ -20,6 +20,7 @@ import { resolveLocationAsync, prependLocationLine } from '../utils/locationReso
 import { validateLatitude, validateLongitude, validateDetail, DetailLevel } from '../utils/validation.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { displayValue } from '../utils/displayBanding.js';
+import { STRIKE_BUFFER_MAX_STRIKES } from '../utils/strikeBuffer.js';
 import { ValidationError } from '../errors/ApiError.js';
 
 interface LightningActivityArgs {
@@ -285,8 +286,8 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
   // monitoring began after the start of the requested window (fresh server, or
   // first query for this area), a "no strikes" result is inconclusive — say so
   // instead of implying verified safety.
-  // Which bound decided the start: a reconnect inside the window shortens coverage for a reason
-  // that is neither a cold start nor an outage, and the render names it.
+  // Which bound decided the start: a reconnect inside the window, or a full strike buffer, shortens
+  // coverage for a reason that is neither a cold start nor an outage, and the render names it.
   const coverageBound: CoverageStartBound = {};
   const coverageStart = blitzortungService.getCoverageStart(latitude, longitude, radius, coverageBound);
   const coverageMinutes = coverageStart
@@ -307,7 +308,8 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
     isComplete: coverageMinutes >= timeWindow && !feedUnavailable,
     feedUnavailable,
     // Added only when true, so every existing state keeps its exact object shape.
-    ...(coverageBound.boundedBy === 'connection' ? { reconnectBounded: true } : {})
+    ...(coverageBound.boundedBy === 'connection' ? { reconnectBounded: true } : {}),
+    ...(coverageBound.boundedBy === 'buffer' ? { bufferBounded: true } : {})
   };
 
   if (!coverage.isComplete && safety.level === 'safe') {
@@ -335,6 +337,14 @@ export async function getLightningActivity(params: LightningActivityParams): Pro
       safety.message =
         'No lightning strikes observed during the limited monitoring period. ' +
         'This does NOT confirm the absence of lightning activity.';
+    } else if (coverage.bufferBounded === true) {
+      // The removed strikes were real ones, and any of them may have been closer, so the `safe`
+      // band's "no immediate lightning threat" would deny strikes this server has seen and dropped.
+      // Rounded as `assessSafety` rounds, so it matches the nearest-strike line below.
+      safety.message =
+        `The nearest strike still in the buffer is ` +
+        `${displayValue(safety.nearestStrikeDistance, 1).toFixed(1)} km away. ` +
+        'A closer strike may have been removed.';
     }
     safety.recommendations.unshift(
       coverage.feedUnavailable
@@ -397,6 +407,7 @@ export function formatLightningActivityResponse(
   // Strict `=== true` for the same reason: a fixture without the field reads as a cold start.
   const reconnectedAt = response.coverage.monitoringSince;
   const reconnected = response.coverage.reconnectBounded === true && reconnectedAt !== null;
+  const bufferLimited = response.coverage.bufferBounded === true;
   const statusSuffix = limitedData && response.safety.level === 'safe' ? ' (LIMITED DATA)' : '';
   if (feedDown && response.safety.level === 'safe') {
     lines.push('## ⚪ Safety Status: UNKNOWN (LIVE FEED UNAVAILABLE)');
@@ -453,12 +464,17 @@ export function formatLightningActivityResponse(
       // verified calm — this is expected on a first query, not an error. A window shortened by a
       // feed reconnect is neither a cold start nor an outage: telling someone "first lookup" about
       // an area watched for hours would be a false explanation, so that case names the reconnect.
+      // A window shortened by the full strike buffer names the limit for the same reason.
       lines.push(
         reconnected
           ? '*Why: the connection to the live Blitzortung.org lightning feed dropped and was ' +
             `re-established at ${reconnectedAt.toISOString()}. Strikes during the gap ` +
             'were not received and cannot be backfilled, so coverage of this area restarts at the reconnect ' +
             'and builds over the following minutes.*'
+          : bufferLimited
+          ? `*Why: the server keeps at most ${new Intl.NumberFormat('en-US').format(STRIKE_BUFFER_MAX_STRIKES)} strikes ` +
+            'for all the areas it watches. That limit was reached, and the oldest strikes were removed, ' +
+            'so coverage of this area starts after the newest strike that was removed.*'
           : '*Why: lightning is monitored via a live feed that only begins buffering strikes once ' +
             'an area is first queried, so a location’s first lookup starts near zero coverage and ' +
             'builds over the following minutes. Saved locations are pre-warmed at startup. Historical ' +
