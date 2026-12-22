@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import { formatNamedDate, formatNamedDateTime } from '../../src/utils/timezone.js';
+import { DateTime } from 'luxon';
 import { textOf } from '../helpers/toolResult.js';
 
 const plain = (text: string): string => text.replace(/[\u202F\u00A0]/g, ' ');
@@ -59,9 +60,12 @@ describe('past weather from the archive', () => {
 describe('past weather from a US station', () => {
   const at = (timestamp: string): unknown => ({ properties: { timestamp, temperature: { unitCode: 'wmoUnit:degC', value: 20 } } });
 
+  // The hour is built from the zone's own rules, which a time zone database can change (G259).
+  const local = DateTime.fromISO('2026-04-03T23:53:00Z', { zone: 'America/Los_Angeles' });
+
   it.each([
-    ['12h', 'Apr 3, 2026, 4:53 PM'],
-    ['24h', 'Apr 3, 2026, 16:53']
+    ['12h', `Apr 3, 2026, ${local.toFormat('h')}:53 ${local.toFormat('a')}`],
+    ['24h', `Apr 3, 2026, ${local.toFormat('HH')}:53`]
   ])('%s clock: the heading keeps its minutes, and the end note has the same form', async (clock, time) => {
     const noaa = { getHistoricalObservations: vi.fn().mockResolvedValue({ features: [at('2026-04-03T23:53:00+00:00')] }) };
     const text = await past({ ...SEATTLE, start_date: '2026-04-03', end_date: '2026-04-04', time_format: clock }, noaa, {});
@@ -91,6 +95,33 @@ describe('the air-quality observation time', () => {
       })
     };
     const text = textOf(await handleGetAirQuality({ ...LONDON }, service as never, {} as never, {} as never));
+    expect(linesWith(text, '**Observation Time:**')).toEqual([`**Observation Time:** ${expected}`]);
+  });
+});
+
+describe('the air-quality time inside a weather summary', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it.each([
+    ['24h', { time_format: '12h' }, 'Apr 3, 2026, 5:05 PM'],
+    ['12h', { time_format: '24h' }, 'Apr 3, 2026, 17:05'],
+    ['12h', { units: 'metric' }, 'Apr 3, 2026, 17:05'],
+    ['24h', {}, 'Apr 3, 2026, 17:05']
+  ])('server %s, call %j', async (server, args, expected) => {
+    vi.resetModules();
+    vi.stubEnv('WEATHER_TIME_FORMAT', server);
+    const { handleGetWeatherSummary } = await import('../../src/handlers/weatherSummaryHandler.js');
+    const service = {
+      getAirQuality: vi.fn().mockResolvedValue({
+        ...LONDON, elevation: 20, timezone: 'Europe/London', current: { time: '2026-04-03T17:05', interval: 3600, us_aqi: 55, european_aqi: 40 }
+      })
+    };
+    const text = textOf(await handleGetWeatherSummary(
+      { ...LONDON, include: ['air_quality'], ...args }, {} as never, service as never, {} as never, {} as never, {} as never
+    ));
     expect(linesWith(text, '**Observation Time:**')).toEqual([`**Observation Time:** ${expected}`]);
   });
 });

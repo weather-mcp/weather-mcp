@@ -261,7 +261,8 @@ export async function handleGetAirQuality(
   ecccAqhiService?: EcccAqhiService,
   nominatimService?: NominatimService,
   knownCountryCode?: string,
-  neaService?: SingaporeAirSource
+  neaService?: SingaporeAirSource,
+  timeFormat?: '12h' | '24h'
 ): Promise<{ content: Array<{ type: string; text: string }> }> {
   // Resolve location from coordinates, a saved location name, or a geocoded city name
   const resolved = await resolveLocationAsync(args as AirQualityArgs, locationStore, geocodingService);
@@ -370,7 +371,8 @@ export async function handleGetAirQuality(
     googlePollen,
     googleKeyRejected,
     aqhiSection,
-    singaporeSection
+    singaporeSection,
+    timeFormat
   );
 
   return prependLocationLine({
@@ -396,7 +398,8 @@ function formatAirQuality(
   googlePollen?: GooglePollenDailyInfo,
   googleKeyRejected?: boolean,
   aqhiSection?: string,
-  singaporeSection?: string
+  singaporeSection?: string,
+  timeFormat: '12h' | '24h' = resolveUnitPreferences(undefined).timeFormat
 ): string {
   let output = `# Air Quality Report\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
@@ -410,8 +413,8 @@ function formatAirQuality(
   }
 
   const current = data.current;
-  // The tool has no unit parameters, so the server's own clock format applies.
-  output += `**Observation Time:** ${formatWallClockDateTime(current.time, resolveUnitPreferences(undefined).timeFormat)}\n\n`;
+  // The tool has no unit parameters, so the server's own clock format applies; the summary has them and passes its own.
+  output += `**Observation Time:** ${formatWallClockDateTime(current.time, timeFormat)}\n\n`;
 
   // The scale actually shown: the point's own scale when it has a value,
   // else the other scale when that one does. With neither, no block renders.

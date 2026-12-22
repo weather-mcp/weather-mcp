@@ -27,7 +27,7 @@ import {
   DetailLevel,
   quoteCallerValueByKind
 } from '../utils/validation.js';
-import { UnitArgs } from '../utils/unitPreferences.js';
+import { resolveUnitPreferences, type UnitArgs } from '../utils/unitPreferences.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { ApiError, errorTextForCaller, CallerInputError } from '../errors/ApiError.js';
 import { handleGetCurrentConditions } from './currentConditionsHandler.js';
@@ -400,7 +400,10 @@ export async function handleGetWeatherSummary(
             // Google Pollen, AQHI and Nominatim slots stay empty (raw coordinates keep the box).
             undefined, undefined, undefined,
             // The location's own country (saved or geocoded); not `alertsKnownCountry`.
-            resolved.country_code
+            resolved.country_code,
+            // No NEA section in the summary; the clock is the one this call asked for.
+            undefined,
+            resolveUnitPreferences(typedArgs).timeFormat
           );
           break;
         case 'lightning':
