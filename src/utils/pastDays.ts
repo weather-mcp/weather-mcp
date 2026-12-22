@@ -8,7 +8,8 @@
  * (`dropPastDates`). Pure: no I/O, no logger, no clock read. Both instants are
  * arguments. The module also holds the text that says so: `pastMidnightLine`,
  * the line a forecast renders when the cut left it short. `hasReusableTimeAxes`
- * is the write-side check that a body's time axes can be cut at all.
+ * is the write-side check that a body's time axes can be cut at all, and
+ * `localHourOf` gives the running local hour, where a list of hours starts.
  *
  * Both instants come from this computer's clock, so a clock that is wrong by a
  * fixed amount moves the cut by that amount and never removes a run of good
@@ -16,7 +17,7 @@
  * one day ahead would remove a good day from every answer (D1).
  */
 
-import { DateTime } from 'luxon';
+import { DateTime, IANAZone } from 'luxon';
 
 /** A body with optional `daily` and `hourly` blocks; each holds a `time` array. */
 export interface PastDaysBody {
@@ -60,6 +61,18 @@ export function localDateOf(ms: number | undefined, timezone: unknown): string |
   if (typeof timezone !== 'string' || timezone === '') return undefined;
   const at = DateTime.fromMillis(ms, { zone: timezone });
   return at.isValid ? at.toISODate() ?? undefined : undefined;
+}
+
+/**
+ * The running local hour of an instant as `YYYY-MM-DDTHH`, which compares with the first 13 characters
+ * of an Open-Meteo time. `undefined` for an unreadable instant or zone. Luxon reads `local`, `system`
+ * and `default` as this computer's own zone, so only an IANA name counts.
+ */
+export function localHourOf(ms: number | undefined, timezone: unknown): string | undefined {
+  if (ms === undefined || !Number.isFinite(ms)) return undefined;
+  if (typeof timezone !== 'string' || !IANAZone.isValidZone(timezone)) return undefined;
+  const at = DateTime.fromMillis(ms, { zone: timezone });
+  return at.isValid ? at.toISO()?.slice(0, 13) : undefined;
 }
 
 /**
