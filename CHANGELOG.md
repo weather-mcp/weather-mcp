@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **One log line for a section that fails late.** Six automatic sections (the Canadian air-quality index and station readings, the German river gauges, the two Singapore sections and the Malaysian forecast) could write two log lines when their source failed just after the time allowed for it. They now write one. No answer changes.
+
 ## [1.97.1] - 2026-12-22
 
 A date such as `3/4/2026` could be read as 3 April or as March 4. Dates now name the month: `Mar 4, 2026`.
