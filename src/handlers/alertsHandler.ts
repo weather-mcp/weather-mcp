@@ -1041,10 +1041,12 @@ function notFullAllClearSentence(
  * A feed with `languageFeeds` (the Turks and Caicos Islands) is read in several
  * language editions, and a warning can be in force in one of them only. An
  * edition that could not be read is named under the header and takes the ✅ away,
- * because a warning sent only there is missing from this answer. Messages that
- * are safely the same warning become one block (`groupCapTranslations`), and
- * each translation still prints its own headline, so a wrong match could not
- * hide a hazard. The sort, the display cap and every count then work on blocks.
+ * because a warning sent only there is missing from this answer. Where the feed
+ * also sets `matchTranslations`, messages that are safely the same warning
+ * become one block (`groupCapTranslations`), and each translation still prints
+ * its own headline. The sort, the display cap and every count then work on
+ * blocks. Without it each message is an entry of its own with its language,
+ * because equal times can mean two warnings at that publisher.
  * Every other feed skips all of this.
  *
  * Failures propagate (contract, D9): `getWarnings` is deliberately not
@@ -1087,6 +1089,8 @@ async function handleNationalCapAlerts(
     ? [feed.languageName ?? feed.preferLanguage, ...feed.languageFeeds.map(edition => edition.languageName)]
     : [];
   const hasEditions = languages.length > 0;
+  // Translations are joined only for a publisher whose own history proved the match.
+  const joinsTranslations = hasEditions && feed?.matchTranslations === true;
   // What an answer with no warning was checked against: only the editions that were read.
   const readLanguages = languages.filter(language => !unreadLanguages.includes(language));
   const checkedAgainst = hasEditions
@@ -1098,10 +1102,10 @@ async function handleNationalCapAlerts(
     : `alerts beyond the first ${itemLimit} ${windowed ? 'entries within the index window' : 'in the feed'}`;
   const trimmedPart = indexTrimmed ? beyondCap : undefined;
 
-  // The translations of each original. It stays empty for a feed read in one language.
+  // The translations of each original. It stays empty for a feed whose translations are not joined.
   const translationsOf = new Map<NationalCapWarning, NationalCapWarning[]>();
   const toOriginals = (list: NationalCapWarning[]): NationalCapWarning[] => {
-    if (!hasEditions) {
+    if (!joinsTranslations) {
       return list;
     }
     return groupCapTranslations(list, languages).map(({ original, translations }) => {
@@ -1161,7 +1165,7 @@ async function handleNationalCapAlerts(
 
   // Printed only where nothing covers the point, so there it is the number of warnings elsewhere. It
   // is counted apart from the two lists, whose translations must not change.
-  const elsewhere = hasEditions ? groupCapTranslations(warnings, languages).length : warnings.length;
+  const elsewhere = joinsTranslations ? groupCapTranslations(warnings, languages).length : warnings.length;
 
   let output = `# Weather Alerts — ${countryName}\n\n`;
   output += `**Location:** ${resolved.latitude.toFixed(4)}, ${resolved.longitude.toFixed(4)}\n\n`;
@@ -1281,7 +1285,9 @@ async function handleNationalCapAlerts(
         output += `\n${renderNationalCapCounts('In force, not drawn over this point', undrawn)}`;
       }
       if (hasEditions) {
-        output += `\n*A warning and its translations count as one where their times and severity agree; otherwise each is counted.*\n`;
+        output += joinsTranslations
+          ? `\n*A warning and its translations count as one where their times and severity agree; otherwise each is counted.*\n`
+          : `\n*Each language's message is counted on its own, so one warning can be counted more than once.*\n`;
       }
       output += `\n*Counts only at detail="summary". Use detail="standard" or detail="full" for the warnings themselves.*\n\n`;
     } else {

@@ -248,6 +248,13 @@ export interface NationalCapFeed {
   /** The name of the main feed's language; set with `languageFeeds`, and absent for a feed without it. */
   languageName?: string;
   /**
+   * Show a warning and its translations as one entry (`groupCapTranslations`). Set it only after a
+   * replay of this publisher's own history showed that equal `onset`, `expires` and `severity` always
+   * mean the same warning. Without it every message is an entry of its own, so a new publisher is never
+   * matched by accident. It has no effect without `languageFeeds`.
+   */
+  matchTranslations?: boolean;
+  /**
    * Optional rate limit (requests per minute) for the feed. With `languageFeeds` it applies to each
    * edition on its own, so the publisher can get that many requests for every edition.
    */

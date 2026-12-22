@@ -10,8 +10,8 @@
  * `urgency` and `certainty` are not used: translators and the sending tool changed them between
  * editions of one warning. Send time and event name are not used either: the send time differs
  * by minutes between editions and the event name is translated ("high seas", "mare wo",
- * "marea alta"). The match is proven for that publisher only. Another feed needs its own replay
- * before it relies on this.
+ * "marea alta"). The match is a fact about one publisher: the renderer calls this only for a feed
+ * that sets `matchTranslations`, and another feed needs its own replay before it sets that.
  *
  * Safety: a wrong match must never hide a warning, so the rule is strict and every doubt leaves
  * the message alone. A message joins only when exactly one block of an earlier language fits it,

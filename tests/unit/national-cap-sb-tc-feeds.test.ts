@@ -477,6 +477,7 @@ describe('Solomon Islands and Turks and Caicos national CAP feeds (the shipped m
             allowedPathPrefixes: ['/tc-gov-es/']
           }
         ],
+        matchTranslations: true,
         strictIndexShape: true,
         checkQuietLinkPath: true,
         omitSenderName: true,
