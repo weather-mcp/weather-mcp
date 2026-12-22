@@ -2514,7 +2514,7 @@ anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily fore
 ```
 **Sea-Level Pressure:** 29.73 inHg at the start, 30.12 inHg after 24 hours (rising)
 
-*Falling or rising means a change of 3 hPa or more (0.09 inHg in that unit), a limit set by this server. On high ground, sea-level pressure is a calculated value.*
+*Falling or rising means a change of 3 hPa (0.09 inHg) or more, a limit set by this server. On high ground, sea-level pressure is a calculated value.*
 
 *Visibility is shown only below 5 km (3.1 mi), a limit set by this server. It can disagree with the Conditions line; both come from the forecast model.*
 

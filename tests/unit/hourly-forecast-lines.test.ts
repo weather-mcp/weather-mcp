@@ -38,7 +38,7 @@ describe('pressureTrendLines', () => {
   it('pins the whole text', () => {
     expect(trend(series(1006, 985), 5, metric)).toBe(
       '**Sea-Level Pressure:** 1006 hPa at the start, 985 hPa after 24 hours (falling)\n\n' +
-        '*Falling or rising means a change of 3 hPa or more (0.09 inHg in that unit), a limit set by this server. On high ground, sea-level pressure is a calculated value.*\n\n'
+        '*Falling or rising means a change of 3 hPa (0.09 inHg) or more, a limit set by this server. On high ground, sea-level pressure is a calculated value.*\n\n'
     );
   });
 

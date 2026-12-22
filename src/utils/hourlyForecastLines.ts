@@ -17,7 +17,7 @@ const TREND_HOURS = 24;
 const POOR_VISIBILITY_M = 5000;
 
 const PRESSURE_NOTE =
-  '*Falling or rising means a change of 3 hPa or more (0.09 inHg in that unit), a limit set by this server. ' +
+  '*Falling or rising means a change of 3 hPa (0.09 inHg) or more, a limit set by this server. ' +
   'On high ground, sea-level pressure is a calculated value.*';
 
 export const POOR_VISIBILITY_NOTE =

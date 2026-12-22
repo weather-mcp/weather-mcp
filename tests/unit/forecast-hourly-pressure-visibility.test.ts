@@ -11,7 +11,7 @@ const START = 14;
 const VISIBILITY_NOTE =
   '*Visibility is shown only below 5 km (3.1 mi), a limit set by this server. It can disagree with the Conditions line; both come from the forecast model.*';
 const PRESSURE_NOTE =
-  '*Falling or rising means a change of 3 hPa or more (0.09 inHg in that unit), a limit set by this server. On high ground, sea-level pressure is a calculated value.*';
+  '*Falling or rising means a change of 3 hPa (0.09 inHg) or more, a limit set by this server. On high ground, sea-level pressure is a calculated value.*';
 
 type Values = (number | null)[] | undefined;
 interface Spec {
