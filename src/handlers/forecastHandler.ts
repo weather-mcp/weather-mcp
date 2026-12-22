@@ -36,6 +36,7 @@ import {
   resolveNoaaForecastThermalStress,
 } from './forecastThermalStress.js';
 import { precipitationTypeLine } from '../utils/precipType.js';
+import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
@@ -2111,8 +2112,10 @@ async function formatOpenMeteoForecast(
       output += `\n`;
     }
 
-    // Hourly has no day headings, so every qualifying day's lines go in one block,
-    // covering the whole requested range, not only the hours the display cap shows.
+    // Hourly has no day headings, so both day blocks stand after the rows. Each covers the whole requested
+    // range, not only the hours the display cap shows. The snow block counts today from the first row; the
+    // heat and cold block counts all of today.
+    output += renderSnowAndFreezingLevelByDay(hourly, forecast.hourly_units, forecast.elevation, start, prefs);
     // The day names are calendar dates, so UTC reads them right when the zone name cannot be read.
     output += renderThermalStressByDay(thermalLines, clockHour === undefined ? 'UTC' : forecast.timezone);
   } else if (forecast.daily) {

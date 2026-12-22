@@ -53,6 +53,7 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 
 Also in this document:
 - [Hourly forecast: start hour, pressure and visibility](#hourly-forecast-start-hour-pressure-and-visibility)
+- [Hourly forecast: snow on the ground and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level)
 - [MET Malaysia district forecast section](#met-malaysia-district-forecast-section)
 - [Environment Canada city forecast section](#environment-canada-city-forecast-section)
 - [US Drought Monitor line](#us-drought-monitor-line)
@@ -381,6 +382,7 @@ reason it strips `compare_models`.
 - Per-day heat-stress and frostbite lines, automatically, on both the NOAA and Open-Meteo forecast paths, and an NWS HeatRisk line on NOAA forecast days rated level 1–4 in the contiguous US; the NOAA heat line uses NWS's own WBGT forecast where the grid publishes a usable one (see [Forecast heat stress and frostbite](#forecast-heat-stress-and-frostbite))
 - A precipitation-type line, automatically, on Open-Meteo forecast days with snow or a freezing-drizzle / freezing-rain weather code (see [Precipitation type line](#precipitation-type-line))
 - The sea-level pressure trend over 24 hours and a visibility line for each hour below 5 km (3.1 mi), automatically, on Open-Meteo hourly forecasts, which start at the current local hour (see [Hourly forecast: start hour, pressure and visibility](#hourly-forecast-start-hour-pressure-and-visibility))
+- Snow on the ground and the freezing level, one line for each day, automatically, on Open-Meteo hourly forecasts (see [Hourly forecast: snow on the ground and freezing level](#hourly-forecast-snow-on-the-ground-and-freezing-level))
 - A precipitation amount line, automatically, on each NOAA daily forecast period: `**Precipitation:** 0.16 in` (or `4.1 mm`), in the period's header lines, after the chance line when that is shown. It is NWS's forecast liquid precipitation (QPF) from the forecast grid, shared out over the period by how much of each grid interval falls inside it. For a period already under way, NWS starts the period at the current hour, so its amount covers only the rain still ahead and shrinks as the period goes on. It shows only when the amount rounds above zero in your precipitation unit, so a period of 0.12 mm or less has no line in inches. It does not depend on `include_precipitation_probability`. A period that the grid does not cover from start to end, a failed grid read, or a grid series in an unexpected unit has no line. No line does not mean no rain; the chance line tells you how likely rain is. The grid can be updated hours apart from the period text, so the amount and the text can disagree. Not on hourly NOAA output, not on the Open-Meteo path (which shows its own amounts), and not in `get_weather_summary`
 - An SPC convective outlook line, automatically, for each day in the requested range whose Storm Prediction Center categorical outlook puts the point in a Marginal-or-higher risk area (see [SPC convective outlook line](#spc-convective-outlook-line))
 - The NOAA Climate Prediction Center's 6-10 and 8-14 day outlooks, automatically, on daily and hourly forecasts with `days` of 6 or more (the default `days: 7` included) at points in the contiguous US, Alaska and Hawaii (see [CPC 6-10 and 8-14 day outlook section](#cpc-6-10-and-8-14-day-outlook-section))
@@ -2539,6 +2541,37 @@ anywhere with `source: "openmeteo"`. The NOAA hourly forecast and the daily fore
   without it is not a statement that visibility is good: the value can be missing.
 - **Gusts.** A row, and a day of the daily forecast, prints `**Wind Gusts:**` only when the gust is more than
   1.2 times the wind speed.
+
+## Hourly forecast: snow on the ground and freezing level
+
+This applies to `get_forecast` with `granularity: "hourly"` when Open-Meteo answers: outside the US, and
+anywhere with `source: "openmeteo"`. The block stands after the hourly rows.
+
+```
+**Snow and freezing level by day:**
+- **Tuesday, December 22:** snow on the ground 15 in · freezing level from the ground to 5,400 ft above sea level
+- **Wednesday, December 23:** snow on the ground 15 in · freezing level at or below the ground all day
+- **Friday, December 25:** snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level, any precipitation falls as snow above 7,400 to 8,100 ft
+```
+
+(Three of the seven lines for Zermatt, 22 December 2026.)
+
+- **Days.** One line for each requested day, whatever `detail` is, so a day can have a line when its hours are
+  not shown. Today counts from the first row.
+- **Snow on the ground** is the lowest and highest depth of the day, in inches or centimetres by your
+  precipitation unit. Ground with no snow gets no snow part. Neither does a depth of 10 m (33 ft) or more,
+  which is permanent ice.
+- **Freezing level** is the lowest and highest height of the day where the air is at 0 °C, above sea level, in
+  steps of 100 ft or 50 m by your distance unit. `from the ground` and `at or below the ground` mean that it
+  freezes at the ground for part of the day or for all of it. A day on which the level stays more than 3,000 m
+  (about 10,000 ft) above the ground gets no freezing level part, as in most of the tropics.
+- **Any precipitation falls as snow above** is the height where falling snow no longer melts. It does not say that any will fall. It is there only
+  when the model gives it for the whole day, usually for the first few days, and only when it differs from
+  the freezing level.
+- **Limits.** The 10 m and 3,000 m limits are this server's own. All values are for the model's grid cell and
+  its elevation, which the answer gives at the top, so a summit or a valley nearby can differ a lot.
+- **A missing line or part does not mean no snow.** The model can have no value for the place: Oslo and Tromso
+  had no freezing level on 22 December 2026.
 
 ## MET Malaysia district forecast section
 

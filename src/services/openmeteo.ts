@@ -952,7 +952,9 @@ export class OpenMeteoService {
 
     // Check cache first (unit signature keeps imperial/metric responses distinct)
     if (CacheConfig.enabled) {
-      const cacheKey = Cache.generateKey('openmeteo-forecast', latitude, longitude, days, hourly, unitSignature(prefs));
+      // The hourly name changes when the hourly list changes, so a body without a new series is not served.
+      const series = hourly ? 'hourly-snow-levels' : false;
+      const cacheKey = Cache.generateKey('openmeteo-forecast', latitude, longitude, days, series, unitSignature(prefs));
       const cached = this.readForecastEntry<OpenMeteoForecastResponse>(cacheKey);
       if (cached) {
         return cached;
@@ -1454,7 +1456,9 @@ export class OpenMeteoService {
         'wind_direction_10m',
         'wind_gusts_10m',
         'uv_index',
-        'is_day'
+        'is_day',
+        'freezing_level_height',
+        'snowfall_height'
       ].join(',');
     }
 

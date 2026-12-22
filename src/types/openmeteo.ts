@@ -149,6 +149,9 @@ export interface OpenMeteoForecastHourlyData {
   wind_gusts_10m?: (number | null)[];
   uv_index?: (number | null)[];
   is_day?: (number | null)[];
+  /** Metres or feet above sea level; `hourly_units` says which. */
+  freezing_level_height?: (number | null)[];
+  snowfall_height?: (number | null)[];
 }
 
 /**
@@ -206,6 +209,8 @@ export interface OpenMeteoForecastHourlyUnits {
   wind_gusts_10m?: string;
   uv_index?: string;
   is_day?: string;
+  freezing_level_height?: string;
+  snowfall_height?: string;
 }
 
 /**
