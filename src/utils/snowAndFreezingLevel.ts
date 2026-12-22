@@ -65,6 +65,7 @@ export function formatSnowDepthRange(lowM: number, highM: number, prefs: UnitPre
   const low = show(Math.max(0, lowM));
   const high = show(highM);
   const unit = prefs.precipitation === 'mm' ? 'cm' : 'in';
+  if (low === 'less than 1' && high === '1') return `up to 1 ${unit}`;
   // "less than 1" already covers an hour with no snow.
   return low === high || high === 'less than 1' ? `${high} ${unit}` : `${low} to ${high} ${unit}`;
 }
@@ -165,7 +166,7 @@ function freezingLevelText(
   if (snowLine.length < levels.length) return text;
   const snow = shownHeights(snowLine, groundM, prefs);
   if (snow.range === level.range) return text;
-  return `${text}, precipitation falls as snow ${snowLineText(snow)}`;
+  return `${text}, any precipitation falls as snow ${snowLineText(snow)}`;
 }
 
 function snowLineText(snow: ShownHeights): string {

@@ -69,7 +69,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const LAST_ROW = '## Jan 10, 2026, 23:00\n**Temperature:** 20°C\n\n';
-const BLOCK = `${HEADER}${SAT}snow on the ground 30 cm · freezing level 900 m above sea level, precipitation falls as snow above 700 m\n\n${NOTE}`;
+const BLOCK = `${HEADER}${SAT}snow on the ground 30 cm · freezing level 900 m above sea level, any precipitation falls as snow above 700 m\n\n${NOTE}`;
 
 it('stands between the last row and the footer', async () => {
   const text = await ask(body(1, { snow: [0.3], level: [900], snowLine: [700] }), { days: 1 });

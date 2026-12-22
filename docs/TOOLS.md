@@ -2551,7 +2551,7 @@ anywhere with `source: "openmeteo"`. The block stands after the hourly rows.
 **Snow and freezing level by day:**
 - **Tuesday, December 22:** snow on the ground 15 in · freezing level from the ground to 5,400 ft above sea level
 - **Wednesday, December 23:** snow on the ground 15 in · freezing level at or below the ground all day
-- **Friday, December 25:** snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level, precipitation falls as snow above 7,400 to 8,100 ft
+- **Friday, December 25:** snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level, any precipitation falls as snow above 7,400 to 8,100 ft
 ```
 
 (Three of the seven lines for Zermatt, 22 December 2026.)
@@ -2565,7 +2565,7 @@ anywhere with `source: "openmeteo"`. The block stands after the hourly rows.
   steps of 100 ft or 50 m by your distance unit. `from the ground` and `at or below the ground` mean that it
   freezes at the ground for part of the day or for all of it. A day on which the level stays more than 3,000 m
   (about 10,000 ft) above the ground gets no freezing level part, as in most of the tropics.
-- **Precipitation falls as snow above** is the height where falling snow no longer melts. It is there only
+- **Any precipitation falls as snow above** is the height where falling snow no longer melts. It does not say that any will fall. It is there only
   when the model gives it for the whole day, usually for the first few days, and only when it differs from
   the freezing level.
 - **Limits.** The 10 m and 3,000 m limits are this server's own. All values are for the model's grid cell and

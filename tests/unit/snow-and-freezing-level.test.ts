@@ -94,6 +94,8 @@ describe('formatSnowDepthRange', () => {
     [0.01, 0.08, 'less than 1 to 3 in', '1 to 8 cm'],
     [0.02, 0.02, 'less than 1 in', '2 cm'],
     [0.02, 0.08, 'less than 1 to 3 in', '2 to 8 cm'],
+    [0.02, 0.03, 'up to 1 in', '2 to 3 cm'],
+    [0.004, 0.01, 'less than 1 in', 'up to 1 cm'],
     [0, 0.08, '0 to 3 in', '0 to 8 cm'],
     [0, 0.004, 'less than 1 in', 'less than 1 cm'],
     [0.002, 0.004, 'less than 1 in', 'less than 1 cm'],
@@ -137,13 +139,13 @@ describe('renderSnowAndFreezingLevelByDay: the nine places', () => {
     [
       'Zermatt', zermatt, 1608,
       [
-        `${THU}snow on the ground 16 to 45 in · freezing level from the ground to 7,700 ft above sea level, precipitation falls as snow above 7,400 ft, at times down to the ground`,
-        `${FRI}snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level, precipitation falls as snow above 7,100 to 10,800 ft`,
+        `${THU}snow on the ground 16 to 45 in · freezing level from the ground to 7,700 ft above sea level, any precipitation falls as snow above 7,400 ft, at times down to the ground`,
+        `${FRI}snow on the ground 43 to 44 in · freezing level 7,400 to 11,100 ft above sea level, any precipitation falls as snow above 7,100 to 10,800 ft`,
         '- **Saturday, December 26:** snow on the ground 39 to 43 in · freezing level 8,200 to 12,400 ft above sea level',
       ],
       [
-        `${THU}snow on the ground 40 to 114 cm · freezing level from the ground to 2,350 m above sea level, precipitation falls as snow above 2,250 m, at times down to the ground`,
-        `${FRI}snow on the ground 109 to 112 cm · freezing level 2,250 to 3,400 m above sea level, precipitation falls as snow above 2,150 to 3,300 m`,
+        `${THU}snow on the ground 40 to 114 cm · freezing level from the ground to 2,350 m above sea level, any precipitation falls as snow above 2,250 m, at times down to the ground`,
+        `${FRI}snow on the ground 109 to 112 cm · freezing level 2,250 to 3,400 m above sea level, any precipitation falls as snow above 2,150 to 3,300 m`,
         '- **Saturday, December 26:** snow on the ground 100 to 108 cm · freezing level 2,500 to 3,800 m above sea level',
       ],
     ],
@@ -166,12 +168,12 @@ describe('renderSnowAndFreezingLevelByDay: the nine places', () => {
       ],
       0,
       [
-        `${THU}snow on the ground less than 1 to 3 in · freezing level from the ground to 3,100 ft above sea level, precipitation falls as snow above 2,400 ft, at times down to the ground`,
-        `${FRI}snow on the ground less than 1 in · freezing level 1,000 to 2,000 ft above sea level, precipitation falls as snow down to the ground`,
+        `${THU}snow on the ground less than 1 to 3 in · freezing level from the ground to 3,100 ft above sea level, any precipitation falls as snow above 2,400 ft, at times down to the ground`,
+        `${FRI}snow on the ground less than 1 in · freezing level 1,000 to 2,000 ft above sea level, any precipitation falls as snow down to the ground`,
       ],
       [
-        `${THU}snow on the ground 1 to 8 cm · freezing level from the ground to 950 m above sea level, precipitation falls as snow above 750 m, at times down to the ground`,
-        `${FRI}snow on the ground 1 cm · freezing level 300 to 600 m above sea level, precipitation falls as snow down to the ground`,
+        `${THU}snow on the ground 1 to 8 cm · freezing level from the ground to 950 m above sea level, any precipitation falls as snow above 750 m, at times down to the ground`,
+        `${FRI}snow on the ground 1 cm · freezing level 300 to 600 m above sea level, any precipitation falls as snow down to the ground`,
       ],
     ],
     [
@@ -311,7 +313,7 @@ describe('renderSnowAndFreezingLevelByDay: rules', () => {
     data.freezing_level_height[23] = null;
     data.snowfall_height[23] = 100;
     expect(linesOf(renderSnowAndFreezingLevelByDay(data, unitsOf('m'), 0, 0, SI))).toEqual([
-      `${THU}freezing level 1,000 m above sea level, precipitation falls as snow above 700 m`,
+      `${THU}freezing level 1,000 m above sea level, any precipitation falls as snow above 700 m`,
     ]);
   });
 
@@ -325,7 +327,7 @@ describe('renderSnowAndFreezingLevelByDay: rules', () => {
     const data = hours([{ snow: [0.3, 0.3], level: [1000, 1500], snowLine: [700, 1200] }]);
     const lines = (units: object) => linesOf(renderSnowAndFreezingLevelByDay(data, units, 0, 0, SI));
     expect(lines({ ...unitsOf('m'), snow_depth: 'cm' })).toEqual([
-      `${THU}freezing level 1,000 to 1,500 m above sea level, precipitation falls as snow above 700 to 1,200 m`,
+      `${THU}freezing level 1,000 to 1,500 m above sea level, any precipitation falls as snow above 700 to 1,200 m`,
     ]);
     expect(lines({ ...unitsOf('m'), freezing_level_height: 'km' })).toEqual([`${THU}snow on the ground 30 cm`]);
     expect(lines({ ...unitsOf('m'), snowfall_height: undefined })).toEqual([
