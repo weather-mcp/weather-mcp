@@ -202,7 +202,7 @@ describe('a search circle that crosses 180 degrees', () => {
     expect(distanceLines(text)).toEqual(['**Distance:** 78.4 km (48.72 mi)']);
     expect(text).toContain('**Measured to:** nearest edge of the mapped fire perimeter\n');
     expect(reportLines(text).filter(l => l.includes('Faraway'))).toEqual([
-      '- **Faraway** — 500 acres (202 hectares), 86.3 km (53.62 mi), containment not reported, discovered 12/3/2026'
+      '- **Faraway** — 500 acres (202 hectares), 86.3 km (53.62 mi), containment not reported, discovered Dec 3, 2026'
     ]);
     expectNoAllClear(text);
   });

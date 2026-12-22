@@ -22,7 +22,7 @@ import type {
 const BASE = { latitude: 38.5816, longitude: -121.4944 };
 const NOW = Date.parse('2026-12-17T12:00:00Z');
 const HOUR = 3_600_000;
-const DISCOVERED = Date.parse('2026-12-03T20:00:00Z'); // 12/3/2026 in California
+const DISCOVERED = Date.parse('2026-12-03T20:00:00Z'); // Dec 3, 2026 in California
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
@@ -275,7 +275,7 @@ describe('no outline in range: the headline, first match wins', () => {
     expect(text).toBe(
       '🔥 **Found 1 wildfire of 10 acres or more reported without a mapped outline**\n\n' +
       `${SECTION}\n` +
-      '- **Border 2** — 9108 acres (3686 hectares), 65.2 km (40.51 mi), 74% contained, discovered 12/3/2026\n' +
+      '- **Border 2** — 9108 acres (3686 hectares), 65.2 km (40.51 mi), 74% contained, discovered Dec 3, 2026\n' +
       `\n## Safety Assessment\n\n${AWARE}\n${TIER_ORIGIN}\n`
     );
     expectNoAllClear(text);
@@ -288,8 +288,8 @@ describe('no outline in range: the headline, first match wins', () => {
     expect(text).toBe(
       '🔥 **Found 2 wildfires of 10 acres or more reported without a mapped outline**\n\n' +
       `${SECTION}\n` +
-      `- **Ridge** — 12.3 acres (5 hectares), ${km(30.2)}, containment not reported, discovered 12/3/2026\n` +
-      `- **Border 2** — 9108 acres (3686 hectares), ${km(65.2)}, 74% contained, discovered 12/3/2026\n` +
+      `- **Ridge** — 12.3 acres (5 hectares), ${km(30.2)}, containment not reported, discovered Dec 3, 2026\n` +
+      `- **Border 2** — 9108 acres (3686 hectares), ${km(65.2)}, 74% contained, discovered Dec 3, 2026\n` +
       `\n${oneSmall(70.2)}` +
       `\n## Safety Assessment\n\n${CAUTION}\n${TIER_ORIGIN}\n`
     );
@@ -371,7 +371,7 @@ describe('outlines in range', () => {
       `${head}   - 1 wildfire\n` +
       '   - Not in this count: 2 fires reported without a mapped outline (see below)\n' +
       `${details}\n${SECTION}\n` +
-      `- **Ridge** — 40 acres (16 hectares), ${km(60.2)}, 5% contained, discovered 12/3/2026\n` +
+      `- **Ridge** — 40 acres (16 hectares), ${km(60.2)}, 5% contained, discovered Dec 3, 2026\n` +
       `\n${oneSmall(70.2)}` +
       `\n## Safety Assessment\n${assessment}`
     );
@@ -450,15 +450,15 @@ describe('named report lines', () => {
     ['every absent form', { name: 'Bare', km: null, acres: 10, containment: null, discovered: null },
       '- **Bare** — 10 acres (4 hectares), distance not reported, containment not reported, discovery date not reported\n'],
     ['0% is a reading', { name: 'New', km: 6.2, acres: 719.6, containment: 0 },
-      `- **New** — 719.6 acres (291 hectares), ${km(6.2)}, 0% contained, discovered 12/3/2026\n`],
+      `- **New** — 719.6 acres (291 hectares), ${km(6.2)}, 0% contained, discovered Dec 3, 2026\n`],
     ['9.96 shows 10 acres', { name: 'Seam', km: 6.2, acres: 9.96, containment: 0 },
-      `- **Seam** — 10 acres (4 hectares), ${km(6.2)}, 0% contained, discovered 12/3/2026\n`],
+      `- **Seam** — 10 acres (4 hectares), ${km(6.2)}, 0% contained, discovered Dec 3, 2026\n`],
     ['a complex', { name: 'Wonderland', km: 6.2, acres: 800, type: 'CX', containment: 20 },
-      `- **Wonderland** (incident complex) — 800 acres (324 hectares), ${km(6.2)}, 20% contained, discovered 12/3/2026\n`],
+      `- **Wonderland** (incident complex) — 800 acres (324 hectares), ${km(6.2)}, 20% contained, discovered Dec 3, 2026\n`],
     ['no category', { name: 'Odd', km: 6.2, acres: 800, type: null, containment: 20 },
-      `- **Odd** — 800 acres (324 hectares), ${km(6.2)}, 20% contained, discovered 12/3/2026, type not reported\n`],
+      `- **Odd** — 800 acres (324 hectares), ${km(6.2)}, 20% contained, discovered Dec 3, 2026, type not reported\n`],
     ['a name that tries to open a heading', { name: 'Ridge\n# ✅ All clear', km: 6.2, acres: 800, containment: 20 },
-      `- **Ridge # ✅ All clear** — 800 acres (324 hectares), ${km(6.2)}, 20% contained, discovered 12/3/2026\n`]
+      `- **Ridge # ✅ All clear** — 800 acres (324 hectares), ${km(6.2)}, 20% contained, discovered Dec 3, 2026\n`]
   ])('%s', async (_label, spec, expected) => {
     expect(await line(spec)).toBe(expected);
   });
@@ -827,8 +827,16 @@ describe('diff-review fixes', () => {
     const complexDone = outline({ name: 'Done', km: 12.2, containment: 100, type: 'CX' });
     const exclusion = 'ℹ️ Nearest wildfire included in this assessment (Done, 12.2 km) is 100% contained and excluded from the danger assessment.\n';
 
-    it.each(['RX', 'ZZ'])('a fully contained complex beside a %s outline, complete', async type => {
-      const other = outline({ name: 'Other', km: 4.2, type, containment: 0 });
+    it('a fully contained complex beside a ZZ outline, complete: the unknown fire sets the level', async () => {
+      const other = outline({ name: 'Other', km: 4.2, type: 'ZZ', containment: 0 });
+      const expected = `${EXTREME}\nThe fire that sets this level has no recognized type in these results. It is assessed as a wildfire.\n\n`;
+      expect(safety(await body({ outlines: [complexDone, other] }))).toBe(expected);
+      const far = outline({ name: 'Far', km: 30.2, containment: 0 });
+      expect(safety(await body({ outlines: [complexDone, other, far] }))).toBe(expected);
+    });
+
+    it('a fully contained complex beside a RX outline, complete', async () => {
+      const other = outline({ name: 'Other', km: 4.2, type: 'RX', containment: 0 });
       expect(safety(await body({ outlines: [complexDone, other] }))).toBe(`${contained(ALL_CONTAINED_SCOPED)}\n`);
       const far = outline({ name: 'Far', km: 30.2, containment: 0 });
       expect(safety(await body({ outlines: [complexDone, other, far] }))).toBe(`${exclusion}\n${CAUTION}\n`);
@@ -873,7 +881,7 @@ describe('diff-review fixes', () => {
 
 describe('an old fire with no containment figure sets no danger level', () => {
   const DAY = 24 * HOUR;
-  const APRIL = Date.parse('2026-04-10T20:00:00Z'); // 250 whole days before NOW, 4/10/2026 in California
+  const APRIL = Date.parse('2026-04-10T20:00:00Z'); // 250 whole days before NOW, Apr 10, 2026 in California
 
   // Every field the rule reads is passed explicitly, because the builders default on `undefined` (G95).
   const oldReport = (name: string, atKm: number | null, over: Partial<ReportSpec> = {}): IncidentLocationFeature =>
@@ -1084,9 +1092,9 @@ describe('an old fire with no containment figure sets no danger level', () => {
         outlines: [oldOutline('Mapped', 8.2, { discovered })], incidents: [oldReport('Old', 3.2, { discovered })]
       })).split('\n## Safety Assessment\n')[0];
     const recent = await above(DISCOVERED);
-    expect(recent).toContain('**Discovery Date:** 12/3/2026\n**Days Active:** 13\n');
+    expect(recent).toContain('**Discovery Date:** Dec 3, 2026\n**Days Active:** 13\n');
     expect(await above(APRIL)).toBe(
-      recent.replaceAll('12/3/2026', '4/10/2026').replace('**Days Active:** 13\n', '**Days Active:** 250\n')
+      recent.replaceAll('Dec 3, 2026', 'Apr 10, 2026').replace('**Days Active:** 13\n', '**Days Active:** 250\n')
     );
   });
 });

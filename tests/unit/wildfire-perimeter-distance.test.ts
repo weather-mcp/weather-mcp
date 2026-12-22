@@ -497,7 +497,7 @@ describe('contract 8: absent size and discovery date read "not reported"', () =>
     expect(undated).toContain('**Discovery Date:** not reported\n');
     expect(undated).not.toContain('**Days Active:**');
     const dated = statusBlock(text, 'Dated Fire');
-    expect(dated).toContain('**Discovery Date:** 7/10/2026\n');
+    expect(dated).toContain('**Discovery Date:** Jul 10, 2026\n');
     expect(dated).toMatch(/\*\*Days Active:\*\* \d+\n/);
   });
 
@@ -527,7 +527,7 @@ describe('contract 8: absent size and discovery date read "not reported"', () =>
         '### Status\n' +
         '**Size:** 2471 acres (1000 hectares)\n' +
         '**Containment:** 35% ███░░░░░░░\n' +
-        '**Discovery Date:** 7/10/2026\n' +
+        '**Discovery Date:** Jul 10, 2026\n' +
         '**Days Active:** 21\n'
       );
     } finally {

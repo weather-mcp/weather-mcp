@@ -16,7 +16,7 @@ There are **2 fires within 300 km of Denver, and the server rates the situation 
 Each distance is measured to the nearest edge of the fire's mapped perimeter, not to the spot where it started, and the report says so under every distance:
 
 - **Willow** is the nearest, 82 miles away near Leadville: 7,259 acres, 100% contained. The server leaves a fully contained fire out of its danger assessment and says so.
-- **Aspen Acres** is the big one, 106 miles away near Beulah: 102,003 acres, 96% contained after 165 days.
+- **Aspen Acres** is the big one, 106 miles away near Beulah: 102,003 acres, 96% contained after 171 days.
 
 For Denver itself the practical question is smoke, not flame, so the air quality check comes next.
 <!-- /answer -->
@@ -57,7 +57,7 @@ get_wildfire_info({
 ### Status
 **Size:** 7259 acres (2937 hectares)
 **Containment:** 100% ██████████
-**Discovery Date:** 6/28/2026
+**Discovery Date:** Jun 28, 2026
 **Days Active:** 172
 
 ---
@@ -73,7 +73,7 @@ get_wildfire_info({
 ### Status
 **Size:** 102003 acres (41279 hectares)
 **Containment:** 96% █████████░
-**Discovery Date:** 6/29/2026
+**Discovery Date:** Jun 29, 2026
 **Days Active:** 171
 
 ---

@@ -13,7 +13,9 @@ import {
   largestAcres,
   isLongUnreported,
   joinOutlinePages,
-  joinIncidentPages
+  joinIncidentPages,
+  incidentCategoriesById,
+  outlineFireType
 } from '../../src/utils/nifcIncidents.js';
 import type { FirePerimeterFeature, IncidentLocationFeature } from '../../src/types/wildfire.js';
 
@@ -451,5 +453,79 @@ describe('the joined page is cut when any page is', () => {
     const pages = [first, second].map(exceededTransferLimit => ({ features: [], exceededTransferLimit }));
     expect(joinOutlinePages(pages).exceededTransferLimit).toBe(cut);
     expect(joinIncidentPages(pages).exceededTransferLimit).toBe(cut);
+  });
+});
+
+describe('incidentCategoriesById', () => {
+  it('joins the rows of one id, whatever its braces and case, in row order', () => {
+    const byId = incidentCategoriesById([
+      incident({ IrwinID: '{ABC-1}', IncidentTypeCategory: ' wf ' }),
+      incident({ IrwinID: 'def-2', IncidentTypeCategory: 'RX' }),
+      incident({ IrwinID: 'abc-1', IncidentTypeCategory: 'CX' })
+    ]);
+    expect([...byId]).toEqual([['abc-1', ['WF', 'CX']], ['def-2', ['RX']]]);
+  });
+
+  it('skips a row with no usable id, no usable category or no readable attributes, and never throws', () => {
+    const byId = incidentCategoriesById([
+      incident({ IncidentTypeCategory: 'WF' }),
+      incident({ IrwinID: '{}', IncidentTypeCategory: 'WF' }),
+      incident({ IrwinID: 'abc-1', IncidentTypeCategory: null }),
+      incident({ IrwinID: 'abc-1' }),
+      incident(undefined),
+      null as unknown as IncidentLocationFeature
+    ]);
+    expect(byId.size).toBe(0);
+  });
+});
+
+describe('outlineFireType', () => {
+  const WILDFIRE = { type: 'Wildfire', isComplex: false, overridesBurn: false };
+  const COMPLEX = { type: 'Wildfire', isComplex: true, overridesBurn: false };
+  const BURN = { type: 'Prescribed Fire', isComplex: false, overridesBurn: false };
+  const UNKNOWN = { type: 'Unknown', isComplex: false, overridesBurn: false };
+
+  it.each([[[]], [['WF']], [['CX']], [['RX']], [['ZZ']]])('believes WF and CX whatever the rows say: %j', rows => {
+    expect(outlineFireType('WF', rows)).toEqual(WILDFIRE);
+    expect(outlineFireType(' wf ', rows)).toEqual(WILDFIRE);
+    expect(outlineFireType('CX', rows)).toEqual(COMPLEX);
+  });
+
+  it.each<[string[], boolean]>([
+    [['WF'], false],
+    [['WF', 'ZZ'], false],
+    [['ZZ', 'WF'], false],
+    [['RX', 'WF'], false],
+    [['CX'], true],
+    [['WF', 'CX'], true],
+    [['CX', 'WF'], true]
+  ])('a burn is overridden by a wildfire or complex in any row: %j', (rows, isComplex) => {
+    expect(outlineFireType('RX', rows)).toEqual({ type: 'Wildfire', isComplex, overridesBurn: true });
+  });
+
+  it.each([[[]], [['RX']], [['ZZ']]])('a burn stays a burn with no known wildfire row: %j', rows => {
+    expect(outlineFireType('RX', rows)).toEqual(BURN);
+  });
+
+  describe.each<[string, unknown]>([
+    ['a missing key', ({} as { category?: string }).category],
+    ['null', null],
+    ['an empty string', ''],
+    ['an unknown code', 'ZZ'],
+    ['a number', 5]
+  ])('%s', (_label, category) => {
+    it('takes the type from a wildfire or complex in any row', () => {
+      expect(outlineFireType(category, ['WF'])).toEqual(WILDFIRE);
+      expect(outlineFireType(category, ['WF', 'ZZ'])).toEqual(WILDFIRE);
+      expect(outlineFireType(category, ['ZZ', 'WF'])).toEqual(WILDFIRE);
+      expect(outlineFireType(category, ['CX'])).toEqual(COMPLEX);
+      expect(outlineFireType(category, ['WF', 'CX'])).toEqual(COMPLEX);
+    });
+
+    it('is unknown otherwise, and never a burn', () => {
+      expect(outlineFireType(category, [])).toEqual(UNKNOWN);
+      expect(outlineFireType(category, ['ZZ'])).toEqual(UNKNOWN);
+      expect(outlineFireType(category, ['RX'])).toEqual(UNKNOWN);
+    });
   });
 });
