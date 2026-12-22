@@ -583,6 +583,14 @@ describe('refusals', () => {
     refused(foreign);
   });
 
+  it('a repeated id refuses when another row stands between the two, and 0 is an id', () => {
+    for (const ids of [['A', 'B', 'A', 'C'], [0, 0, 1, 2]]) {
+      const page = load('saguenay');
+      page.features.forEach((feature, i) => (feature.id = ids[i]));
+      refused(page);
+    }
+  });
+
   it('two reports of one station with their own ids parse, and so do rows with no id', () => {
     const twice = load('banff');
     const earlier = structuredClone(twice.features[0]);
