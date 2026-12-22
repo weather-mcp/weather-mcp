@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The air-quality forecast starts at the current hour.** With `forecast`, `get_air_quality` could begin with an hour or two that had already ended, so the day's peak could be one that was over. The periods, the peak and the hours of strong sun now count from the current local hour.
+
 ## [1.96.3] - 2026-12-21
 
 Environment and Climate Change Canada moved its documentation, and the licence link under the measured values in `get_current_conditions` led to a missing page. It works again. An incomplete answer from the stations is now refused as well.
