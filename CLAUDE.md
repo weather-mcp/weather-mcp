@@ -7,7 +7,7 @@ This document provides context and guidelines for AI assistants (Claude, etc.) w
 **Weather MCP Server** is a Model Context Protocol (MCP) server providing weather data from NOAA, Open-Meteo, and a set of other keyless public APIs. It enables AI assistants to fetch real-time weather forecasts, current conditions, historical data, air quality, marine conditions, severe weather alerts, river levels, wildfire activity, lightning, radar imagery, and aviation weather (TAF, METAR, SIGMETs, G-AIRMETs, pilot reports) — worldwide, with the best available authority per country.
 
 - **Language:** TypeScript (Node.js)
-- **Version:** 1.100.5 (Production Ready)
+- **Version:** 1.100.6 (Production Ready)
 - **License:** MIT
 - **MCP SDK:** `@modelcontextprotocol/sdk` (see `package.json` for the pinned range)
 - **Data model:** zero-cost, zero-key by default — every tool works without any API key; a few optional keys extend coverage (see [Configuration](#configuration))
@@ -737,15 +737,15 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 
 ## Project Status
 
-- **Version:** 1.100.5 — Production Ready ✅
+- **Version:** 1.100.6 — Production Ready ✅
 - **Test Coverage:** 23,880 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):
 
+- **New in v1.100.6:** England river gauges no longer read a maintenance page as no stations found
 - **New in v1.100.5:** A mapped US fire with no type gets a danger level, and wildfire dates name the month
 - **New in v1.100.4:** Satellite fire searches read a file that covers the whole circle
-- **New in v1.100.3:** US snow and ice totals count the storm in progress
 
 ## Useful References
 
@@ -769,7 +769,7 @@ Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends th
 
 ---
 
-**Last Updated:** 2026-12-22 (v1.100.5)
+**Last Updated:** 2026-12-22 (v1.100.6)
 
 This document should be updated whenever major architectural changes are made or new patterns are introduced — not for every release.
 
