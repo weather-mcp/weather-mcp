@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.0] - 2026-12-22
+
+Past weather now says how much snow was on the ground, from 1950, wherever Open-Meteo answers.
+
 ### Added
 
 - **Snow on the ground in past weather.** Where Open-Meteo answers, `get_historical_weather` now gives the lowest and highest snow depth over the dates you ask for, and the depth of each day in ranges longer than 31 days. It says "none" when there was no snow and "no value" when the archive does not know, as before 1950. The depth is a model value, not a measurement.
@@ -4648,7 +4652,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.99.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.0...HEAD
+[1.100.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.99.0...v1.100.0
 [1.99.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.98.0...v1.99.0
 [1.98.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.1...v1.98.0
 [1.97.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.0...v1.97.1
