@@ -12,8 +12,10 @@
  * - A body with no usable envelope throws one fixed error and is never cached: a non-object, a
  *   `type` other than `FeatureCollection`, `features` not an array, more than `SWOB_MAX_ROWS`
  *   features (checked before any row is read), a `numberMatched` that is not a non-negative integer
- *   or is above the features returned, any `next` link (even on an empty page, never followed), and
- *   a non-empty list with no readable row. A zero-row page with `numberMatched: 0` is the honest
+ *   or is above the features returned, a `numberReturned` above the features returned (a cut page),
+ *   two features with one `id` (a repeat stands where a missing row should be; two reports of one
+ *   station have two ids), any `next` link (even on an empty page, never followed), and a non-empty
+ *   list with no readable row. A zero-row page with `numberMatched: 0` is the honest
  *   empty answer.
  * - GeoMet sends a `next` link whenever the rows returned equal `limit`, even on a complete answer.
  *   A real answer of exactly `SWOB_MAX_ROWS` rows is therefore refused too. That is the safe
@@ -262,6 +264,12 @@ function instantMs(value: unknown): number | undefined {
   return Number.isFinite(ms) ? ms : undefined;
 }
 
+/** A feature's GeoJSON `id` (the report's file name), or `undefined` when it has none to compare. */
+function idOf(feature: unknown): string | number | undefined {
+  const id = isRecord(feature) ? feature.id : undefined;
+  return typeof id === 'string' && id !== '' ? id : finiteNumber(id);
+}
+
 function unusable(): Error {
   return new Error(SWOB_UNUSABLE_MESSAGE);
 }
@@ -376,6 +384,12 @@ export function parseSwobRows(body: unknown): SwobRow[] {
   if (typeof matched !== 'number' || !Number.isInteger(matched) || matched < 0 || matched > features.length) {
     throw unusable();
   }
+  // The page's own row count above its rows: a cut page. A missing or malformed count is no signal (G238).
+  const returned = body.numberReturned;
+  if (typeof returned === 'number' && Number.isInteger(returned) && returned > features.length) throw unusable();
+  // A repeated feature keeps every count right while a row is missing. One with no `id` is not compared.
+  const ids = features.map(idOf).filter((id) => id !== undefined);
+  if (new Set(ids).size < ids.length) throw unusable();
   // A `next` link says more follows. Never followed, and refused on an empty page too (G238).
   if (Array.isArray(body.links) && body.links.some((link) => isRecord(link) && link.rel === 'next')) {
     throw unusable();

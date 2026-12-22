@@ -136,12 +136,15 @@ describe('EcccSwobService', () => {
       });
     }
 
+    const page = BANFF as { features: unknown[] };
     const unusable: Array<[string, unknown]> = [
       ['wrong type', { type: 'Error', features: [] }],
       ['numberMatched missing', { type: 'FeatureCollection', features: [] }],
       ['empty string', ''],
       ['400 body object', { status: 400, message: 'bad' }],
-      ['array of junk', [1, 'x', null]]
+      ['array of junk', [1, 'x', null]],
+      ['a cut page', { ...page, numberReturned: 2 }],
+      ['a repeated row', { ...page, features: [page.features[0], page.features[0]], numberMatched: 2 }]
     ];
     for (const [name, data] of unusable) {
       it(`an unusable 200 (${name}) throws the fixed text, logs UNUSABLE_BODY once and is not cached`, async () => {
