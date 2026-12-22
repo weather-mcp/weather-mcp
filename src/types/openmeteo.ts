@@ -41,6 +41,8 @@ export interface OpenMeteoDailyData {
   precipitation_sum?: (number | null)[];
   rain_sum?: (number | null)[];
   snowfall_sum?: (number | null)[];
+  /** Archive only: the deepest snow on the ground of the day, in m or ft. */
+  snow_depth_max?: (number | null)[];
   precipitation_hours?: (number | null)[];
   weather_code?: (number | null)[];
   sunrise?: string[];
@@ -86,6 +88,7 @@ export interface OpenMeteoDailyUnits {
   precipitation_sum?: string;
   rain_sum?: string;
   snowfall_sum?: string;
+  snow_depth_max?: string;
   precipitation_hours?: string;
   weather_code?: string;
   sunrise?: string;
