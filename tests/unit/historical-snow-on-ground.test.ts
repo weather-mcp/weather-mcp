@@ -176,6 +176,19 @@ it('by day: the row has the depth between the snowfall and the wind, and only fo
   ]);
 });
 
+it.each([
+  ['imperial', US, '16.1 in', '11.8 in'],
+  ['metric', SI, '41.0 cm', '30.0 cm'],
+  ['millimetres only', { ...US, precipitation_unit: 'mm' }, '41.0 cm', '30.0 cm']
+])('by day: each row has its own depth, from feet to the reader\'s unit: %s', async (_name, units, first, third) => {
+  const text = await ask({ ...DAILY, ...units }, daily([1.345, null, 0.984], 'ft', 3, undefined));
+  expect(sections(text).slice(0, 3).map(lines => lines.filter(l => l.includes('Snow on Ground')))).toEqual([
+    [`- **Snow on Ground:** ${first}`],
+    [],
+    [`- **Snow on Ground:** ${third}`]
+  ]);
+});
+
 describe('recent US dates', () => {
   const day = (back: number): string => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
   const args = { latitude: 41.88, longitude: -87.63, start_date: day(2), end_date: day(1), ...US };
