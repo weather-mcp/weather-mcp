@@ -4,8 +4,9 @@
  * Mexico, IDEAM / Colombia, NCM / Saudi Arabia, MetService / New Zealand, INMET / Brazil, SMN / Argentina, TMD / Thailand, Solomon Islands
  * Meteorological Service, TCI Emergency Alerts / Turks and Caicos Islands (three language feeds: English, Haitian Creole, Spanish), Botswana Department of
  * Meteorological Services, National Meteorological Service of Belize, Météo Madagascar and
- * NiMet / Nigeria, IMN / Costa Rica, INAMHI / Ecuador, IMHPA / Panama, DMH-DINAC / Paraguay and the
- * Libyan National Meteorological Center — see
+ * NiMet / Nigeria, IMN / Costa Rica, INAMHI / Ecuador, IMHPA / Panama, DMH-DINAC / Paraguay, the
+ * Libyan National Meteorological Center, and the Qatar Civil Aviation Authority, the Bahrain
+ * Meteorological Directorate and the Tanzania Meteorological Authority (two language feeds each) — see
  * `src/services/nationalCap.ts` and `src/utils/capParse.ts`).
  *
  * This file joins the project's live-network integration set: it makes real
@@ -46,11 +47,12 @@
  * **TMD (Thailand).** Its item `pubDate` runs about 7 hours earlier than the CAP `sent`, so the logged
  * age of the newest entry reads high.
  *
- * **TCI (Turks and Caicos).** The publisher sends English, Haitian Creole (`ht`) and Spanish (`es`) through
- * one feed each. The document loop reads each edition alone, from a copy of the shipped entry with that
- * edition's index, path prefix and language, so a shape fault in one fails by its own name. One more test
- * reads the joined `getWarnings('tc')`; it skips when the result names an unread edition, because the
- * three cases already read each edition's index and documents.
+ * **Publishers with several language feeds.** Turks and Caicos (English, Haitian Creole `ht`, Spanish
+ * `es`), Qatar and Bahrain (English, Arabic `ar`) and Tanzania (English, Swahili `sw`) send each language
+ * through a feed of its own. The document loop reads each edition alone, from a copy of the shipped entry
+ * with that edition's index, path prefix and language, so a shape fault in one fails by its own name. One
+ * more test per country reads the joined `getWarnings`; it skips when the result names an unread edition,
+ * because the edition cases already read each edition's index and documents.
  *
  * **Freshness (G72).** The Atom index's top-level stamp is generated per
  * request and proves nothing. The Mexico test reads the newest entry
@@ -88,11 +90,17 @@ import type { NationalCapResult } from '../../src/types/cap.js';
 import { capDocumentSmokeVerdict } from '../helpers/liveCapDocumentOutcome.js';
 import { skipUnverified } from '../helpers/liveSkip.js';
 
-/** The twenty-one national CAP feeds this file smoke-tests. */
+/** The twenty-four national CAP feeds this file smoke-tests. */
 const FEED_CODES = [
   'in', 'ph', 'id', 'mx', 'co', 'sa', 'nz', 'br', 'ar', 'th', 'sb', 'tc', 'bw', 'bz', 'mg', 'ng',
-  'cr', 'ec', 'pa', 'py', 'ly'
+  'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz'
 ] as const;
+
+/** The feeds read in several language editions. */
+const EDITION_CODES = ['tc', 'qa', 'bh', 'tz'] as const;
+
+/** The feeds that leave `senderName` out, because the publisher puts a person or an account there. */
+const OMITS_SENDER_NAME: ReadonlySet<string> = new Set(['tc', 'bh']);
 
 /**
  * The feeds in one shared bucket, all read with `polygonSource: 'none'`. They do not share a language:
@@ -100,12 +108,12 @@ const FEED_CODES = [
  * from the parsed documents (see `SHARED_BUCKET_LANGUAGE`).
  */
 const SHARED_BUCKET_CODES: ReadonlySet<string> = new Set([
-  'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'
+  'sb', 'tc', 'bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly', 'qa', 'bh', 'tz'
 ]);
 
 /**
- * The language prefix each shared-bucket feed's documents carry. `tc` is not here: it is read in three
- * language editions, and each edition case below states its own language.
+ * The language prefix each shared-bucket feed's documents carry. The feeds of `EDITION_CODES` are not
+ * here: each edition case below states its own language.
  */
 const SHARED_BUCKET_LANGUAGE: Readonly<Record<string, string>> = {
   sb: 'en', bw: 'en', bz: 'en', mg: 'en', ng: 'en',
@@ -141,7 +149,7 @@ const MX_SMOKE_MAX_ENTRIES = 40;
  */
 const CAP_SMOKE_MAX_ENTRIES = {
   co: 20, sa: 60, nz: 20, br: 60, ar: 40, th: 20, sb: 40, tc: 20, bw: 20, bz: 40, mg: 40, ng: 30,
-  cr: 20, ec: 60, pa: 40, py: 40, ly: 40
+  cr: 20, ec: 60, pa: 40, py: 40, ly: 40, qa: 20, bh: 30, tz: 40
 } as const;
 // br is windowed (7 days): its gate counts windowed entries. About 60 documents at fan-out 6,
 // about 10 s by the probe's 7.0 s for 45.
@@ -150,6 +158,7 @@ const CAP_SMOKE_MAX_ENTRIES = {
 // sb and tc: 5 and 3 entries on 2026-12-12; their indexes keep about 10 days.
 // bw, bz, mg and ng: 5, 13, 10 and 6 entries on 2026-12-16.
 // cr, ec, pa, py and ly: 4, 16, 8, 7 and 10 items on 2026-12-16.
+// qa, bh and tz, for each edition: 4 + 4, 5 + 6 and 1 + 10 items on 2026-12-21.
 
 /**
  * The host of a published link, for a log line only. Total: a link the publisher wrote that does not
@@ -559,8 +568,8 @@ describe('National CAP alerts — SMN-CONAGUA freshness and document path (fan-o
 /**
  * One case of the document path below. `cc` is the key the service is asked for and the country code a
  * record must carry. `label` names the test. `service` is built per test. `language` is the language
- * prefix of this case's documents; it is set for the Turks and Caicos editions only, and the other
- * feeds look theirs up in `SHARED_BUCKET_LANGUAGE`.
+ * prefix of this case's documents; it is set for the editions of `EDITION_CODES` only, and the
+ * other feeds look theirs up in `SHARED_BUCKET_LANGUAGE`.
  */
 interface DocumentCase {
   label: string;
@@ -570,22 +579,22 @@ interface DocumentCase {
 }
 
 /**
- * Turks and Caicos is read from three language feeds (one index each). Each edition gets its own case:
- * a copy of the shipped `tc` entry with that edition's index, path prefix and language, and without
- * `languageFeeds`, so the service reads that one edition and a shape fault in it fails here by name.
- * The joined read has its own test further down.
+ * One case for each language edition of a feed that has several (one index each): a copy of the shipped
+ * entry with that edition's index, path prefix and language, and without `languageFeeds`, so the service
+ * reads that one edition and a shape fault in it fails here by name. The joined read has its own test
+ * further down.
  */
-function turksAndCaicosEditionCases(): DocumentCase[] {
-  const tc = NATIONAL_CAP_FEEDS.tc;
+function editionCases(cc: (typeof EDITION_CODES)[number]): DocumentCase[] {
+  const feed = NATIONAL_CAP_FEEDS[cc];
   const editions = [
     {
-      label: 'tc',
-      language: tc.preferLanguage,
-      indexUrl: tc.indexUrl,
-      allowedPathPrefixes: tc.allowedPathPrefixes
+      label: cc as string,
+      language: feed.preferLanguage,
+      indexUrl: feed.indexUrl,
+      allowedPathPrefixes: feed.allowedPathPrefixes
     },
-    ...(tc.languageFeeds ?? []).map(edition => ({
-      label: `tc/${edition.language}`,
+    ...(feed.languageFeeds ?? []).map(edition => ({
+      label: `${cc}/${edition.language}`,
       language: edition.language,
       indexUrl: edition.indexUrl,
       allowedPathPrefixes: edition.allowedPathPrefixes
@@ -593,14 +602,14 @@ function turksAndCaicosEditionCases(): DocumentCase[] {
   ];
   return editions.map(edition => ({
     label: edition.label,
-    cc: 'tc' as const,
+    cc,
     language: edition.language,
     service: () =>
       new NationalCapService({
         feeds: {
           ...NATIONAL_CAP_FEEDS,
-          tc: {
-            ...tc,
+          [cc]: {
+            ...feed,
             indexUrl: edition.indexUrl,
             allowedPathPrefixes: edition.allowedPathPrefixes,
             preferLanguage: edition.language,
@@ -618,15 +627,18 @@ const DOCUMENT_CASES: DocumentCase[] = [
     cc,
     service: () => new NationalCapService()
   })),
-  ...turksAndCaicosEditionCases(),
+  ...editionCases('tc'),
   ...(['bw', 'bz', 'mg', 'ng', 'cr', 'ec', 'pa', 'py', 'ly'] as const).map(cc => ({
     label: cc,
     cc,
     service: () => new NationalCapService()
-  }))
+  })),
+  ...editionCases('qa'),
+  ...editionCases('bh'),
+  ...editionCases('tz')
 ];
 
-describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos (three editions), Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay and Libya freshness and document path (fan-out guarded, tolerant of network flake)', () => {
+describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, TMD, Solomon Islands, Turks and Caicos (three editions), Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain and Tanzania (two editions each) freshness and document path (fan-out guarded, tolerant of network flake)', () => {
   for (const { label, cc, service: makeService, language } of DOCUMENT_CASES) {
     const gate = CAP_SMOKE_MAX_ENTRIES[cc];
     it(`${label}: logs the newest entry stamp (G72) and getWarnings has the expected shape, only when the index is small enough`, async (ctx) => {
@@ -761,7 +773,7 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
           }
           if (SHARED_BUCKET_CODES.has(cc) && warning.language !== undefined) {
             // Read from the document: every index channel says `en`, the Spanish and Arabic ones too.
-            // A Turks and Caicos edition states its own language, so a document in another edition's
+            // An edition case states its own language, so a document in another edition's
             // language fails here.
             const expected = language ?? SHARED_BUCKET_LANGUAGE[cc];
             expect(expected, `${label}: no expected language`).toBeDefined();
@@ -784,9 +796,9 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
             expect(warning.polygons.length).toBe(0);
             expect(warning.polygonUnavailable).toBeUndefined();
           }
-          if (cc === 'tc') {
-            // The comparison is a boolean so a failure never prints the person's name.
-            expect(warning.senderName === undefined, 'tc must omit senderName').toBe(true);
+          if (OMITS_SENDER_NAME.has(cc)) {
+            // The comparison is a boolean so a failure never prints the value.
+            expect(warning.senderName === undefined, `${label} must omit senderName`).toBe(true);
           }
 
           for (const ring of warning.polygons) {
@@ -820,19 +832,19 @@ describe('National CAP alerts — IDEAM, NCM, MetService, INMET, SMN Argentina, 
   }
 });
 
-describe('National CAP alerts — Turks and Caicos, the three editions joined (tolerant of network flake)', () => {
-  it('tc: getWarnings joins the editions and each warning names its own', async (ctx) => {
+describe('National CAP alerts — the language editions joined (tolerant of network flake)', () => {
+  it.for(EDITION_CODES)('%s: getWarnings joins the editions and each warning names its own', async (cc, ctx) => {
     const service = new NationalCapService();
 
     let result: NationalCapResult;
     const start = Date.now();
     try {
-      result = await service.getWarnings('tc');
+      result = await service.getWarnings(cc);
     } catch (err) {
       if (isTransportFailure(err)) {
         skipUnverified(
           ctx,
-          `National CAP (tc) joined read: transport failure (${err instanceof Error ? err.message : String(err)})`
+          `National CAP (${cc}) joined read: transport failure (${err instanceof Error ? err.message : String(err)})`
         );
       } else {
         throw err;
@@ -840,35 +852,41 @@ describe('National CAP alerts — Turks and Caicos, the three editions joined (t
     }
 
     console.log(
-      `National CAP warnings (tc, joined): ${result.warnings.length} warning(s), ` +
+      `National CAP warnings (${cc}, joined): ${result.warnings.length} warning(s), ` +
         `unreadLanguages=${JSON.stringify(result.unreadLanguages ?? [])}, ` +
         `unavailableCount=${result.unavailableCount}, indexTrimmed=${result.indexTrimmed}, ` +
         `${Date.now() - start}ms`
     );
 
     if (result.unreadLanguages !== undefined) {
-      // The three edition cases above read each index and its documents, and fail on a shape fault.
+      // The edition cases above read each index and its documents, and fail on a shape fault.
       // An edition unread here is a read failure the service named, so this run did not verify the join.
       skipUnverified(
         ctx,
-        `National CAP (tc) joined read: edition(s) not read (${result.unreadLanguages.join(', ')})`
+        `National CAP (${cc}) joined read: edition(s) not read (${result.unreadLanguages.join(', ')})`
       );
     }
 
-    const editionLanguages: Readonly<Record<string, string>> = { en: 'English', ht: 'Haitian Creole', es: 'Spanish' };
+    const feed = NATIONAL_CAP_FEEDS[cc];
+    const editionLanguages: Readonly<Record<string, string | undefined>> = Object.fromEntries([
+      [feed.preferLanguage, feed.languageName],
+      ...(feed.languageFeeds ?? []).map(edition => [edition.language, edition.languageName])
+    ]);
     for (const warning of result.warnings) {
-      expect(warning.countryCode).toBe('tc');
-      expect(warning.editionLanguage, 'tc: editionLanguage is not set').toBeDefined();
-      // The comparison is a boolean so a failure never prints the person's name.
-      expect(warning.senderName === undefined, 'tc must omit senderName').toBe(true);
+      expect(warning.countryCode).toBe(cc);
+      expect(warning.editionLanguage, `${cc}: editionLanguage is not set`).toBeDefined();
+      if (OMITS_SENDER_NAME.has(cc)) {
+        // The comparison is a boolean so a failure never prints the value.
+        expect(warning.senderName === undefined, `${cc} must omit senderName`).toBe(true);
+      }
       if (warning.language !== undefined) {
         const code = warning.language.toLowerCase().slice(0, 2);
-        expect(editionLanguages[code], `tc: unknown document language "${code}"`).toBeDefined();
+        expect(editionLanguages[code], `${cc}: unknown document language "${code}"`).toBeDefined();
         expect(warning.editionLanguage).toBe(editionLanguages[code]);
       }
     }
     if (result.warnings.length === 0) {
-      console.log('National CAP warnings (tc, joined) list is empty right now.');
+      console.log(`National CAP warnings (${cc}, joined) list is empty right now.`);
     }
   });
 });
