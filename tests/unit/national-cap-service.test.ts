@@ -291,8 +291,8 @@ describe('NationalCapService', () => {
   // Feed map
   // ------------------------------------------------------------------
   describe('feed map', () => {
-    it('has exactly twenty-one entries, routed by isNationalCapCountry', () => {
-      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'br', 'bw', 'bz', 'co', 'cr', 'ec', 'id', 'in', 'ly', 'mg', 'mx', 'ng', 'nz', 'pa', 'ph', 'py', 'sa', 'sb', 'tc', 'th']);
+    it('has exactly twenty-four entries, routed by isNationalCapCountry', () => {
+      expect(Object.keys(NATIONAL_CAP_FEEDS).sort()).toEqual(['ar', 'bh', 'br', 'bw', 'bz', 'co', 'cr', 'ec', 'id', 'in', 'ly', 'mg', 'mx', 'ng', 'nz', 'pa', 'ph', 'py', 'qa', 'sa', 'sb', 'tc', 'th', 'tz']);
       expect(isNationalCapCountry('in')).toBe(true);
       expect(isNationalCapCountry('ph')).toBe(true);
       expect(isNationalCapCountry('id')).toBe(true);
@@ -314,10 +314,16 @@ describe('NationalCapService', () => {
       expect(isNationalCapCountry('pa')).toBe(true);
       expect(isNationalCapCountry('py')).toBe(true);
       expect(isNationalCapCountry('ly')).toBe(true);
+      expect(isNationalCapCountry('qa')).toBe(true);
+      expect(isNationalCapCountry('bh')).toBe(true);
+      expect(isNationalCapCountry('tz')).toBe(true);
       expect(isNationalCapCountry('au')).toBe(false);
     });
 
     it('carries the exact attribution strings', () => {
+      expect(NATIONAL_CAP_FEEDS.qa.attribution).toBe('Qatar Civil Aviation Authority, via its public CAP feed (public domain)');
+      expect(NATIONAL_CAP_FEEDS.bh.attribution).toBe('Bahrain Meteorological Directorate, via its public CAP feed (public domain)');
+      expect(NATIONAL_CAP_FEEDS.tz.attribution).toBe('Tanzania Meteorological Authority, via its public CAP feed (public domain)');
       expect(NATIONAL_CAP_FEEDS.in.attribution).toBe(
         'NDMA SACHET (National Disaster Management Authority, Government of India) — public domain'
       );

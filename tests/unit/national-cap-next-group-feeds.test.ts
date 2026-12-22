@@ -38,7 +38,7 @@ vi.mock('axios', () => ({
   }
 }));
 
-import { NationalCapService, NATIONAL_CAP_FEEDS, isNationalCapCountry } from '../../src/services/nationalCap.js';
+import { NationalCapService, NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { flattenCapAlert, parseCapDocument } from '../../src/utils/capParse.js';
@@ -602,11 +602,6 @@ describe('Costa Rica, Ecuador, Panama, Paraguay and Libya national CAP feeds (th
         checkQuietLinkPath: true,
         descriptionAtStandard: true
       });
-    });
-
-    // Each has two language feeds and neither is complete: the one read can be empty while the other has a warning in force.
-    it.each(['qa', 'bh', 'tz'])('%s is not a national CAP country', code => {
-      expect(isNationalCapCountry(code)).toBe(false);
     });
 
     it('every feed has its own publisher name', () => {

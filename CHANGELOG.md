@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.97.0] - 2026-12-21
+
+`get_alerts` now shows the national weather services' own warnings for Qatar, Bahrain and Tanzania, with no API key. Each service publishes in two languages, and a warning can be in force in only one of them, so both are read before the answer says that nothing is in force.
+
+### Added
+
+- **Official warnings for Qatar, Bahrain and Tanzania.** `get_alerts` and the alerts section of `get_weather_summary` now show the national weather services' own warnings for these three countries, with no API key. Every warning in force is listed for the whole country. Each publisher sends English and one other language (Arabic, or Swahili in Tanzania) through separate feeds, and a warning can be in force in only one of them, so both are read: a ✅ needs both, and a feed that could not be read is named. In Bahrain a warning and its translation are one entry. In Qatar and Tanzania each message is listed on its own, so one warning can appear once in each language. A Tanzanian warning whose expiry is not after its issue time is reported as not loaded for 24 hours, never as an all-clear.
+
 ## [1.96.4] - 2026-12-21
 
 With `forecast`, `get_air_quality` could begin with an hour or two that had already ended, and the day's peak could be one that was over. It now counts from the current local hour.
@@ -4604,7 +4612,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.4...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.97.0...HEAD
+[1.97.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.4...v1.97.0
 [1.96.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.3...v1.96.4
 [1.96.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.2...v1.96.3
 [1.96.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.96.1...v1.96.2

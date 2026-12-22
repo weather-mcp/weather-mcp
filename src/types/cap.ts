@@ -196,8 +196,9 @@ export interface NationalCapWarning {
   countryCode: string;
   /**
    * The name of the language edition this warning was read from (e.g. "Haitian Creole"), in the
-   * server's own words and not the document's `language`. `NationalCapService` sets it on the
-   * returned copy. Absent for a feed without `languageFeeds`.
+   * server's own words. A document that states another language takes that edition's name, or its own
+   * tag as published when the feed has no such edition, so it is upstream text at the render.
+   * `NationalCapService` sets it on the returned copy. Absent for a feed without `languageFeeds`.
    */
   editionLanguage?: string;
 }
@@ -247,6 +248,13 @@ export interface NationalCapFeed {
   }[];
   /** The name of the main feed's language; set with `languageFeeds`, and absent for a feed without it. */
   languageName?: string;
+  /**
+   * Show a warning and its translations as one entry (`groupCapTranslations`). Set it only after a
+   * replay of this publisher's own history showed that equal `onset`, `expires` and `severity` always
+   * mean the same warning. Without it every message is an entry of its own, so a new publisher is never
+   * matched by accident. It has no effect without `languageFeeds`.
+   */
+  matchTranslations?: boolean;
   /**
    * Optional rate limit (requests per minute) for the feed. With `languageFeeds` it applies to each
    * edition on its own, so the publisher can get that many requests for every edition.
@@ -336,7 +344,7 @@ export interface NationalCapFeed {
   linkHostAliases?: Readonly<Record<string, string>>;
   /**
    * When `true`, `senderName` is left out of every warning of this feed. Set it where the publisher
-   * puts an individual's name there and not an office, because the render prints the field. `sender`
+   * puts an individual's name or a user account there and not an office, because the render prints the field. `sender`
    * is kept, because cancellations and updates match on it; it is never rendered or logged.
    * Default: off.
    */

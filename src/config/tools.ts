@@ -443,6 +443,10 @@ export const PRESETS = TOOL_PRESETS;
  * Paraguay and Libya in a shorter sentence (plan-cap-shared-bucket-next-group): basic 14,916, standard
  * 23,951, full 41,959 (`all` the same), each 7 bytes longer. Budgets unchanged: `basic` keeps 84 bytes of
  * headroom and `full` keeps 41.
+ * Re-measured 2026-12-21 on the built dist with get_alerts' description naming Qatar, Bahrain and Tanzania
+ * (plan-qatar-bahrain-tanzania-alerts): basic 14,942, standard 23,977, full 41,985 (`all` the same), each 26
+ * bytes longer. Budgets unchanged: `basic` keeps 58 bytes of headroom and `full` keeps 15, so the next
+ * country name needs a decision first: a shorter text or, on purpose, a new budget.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,
