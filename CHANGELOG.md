@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Official warnings for Qatar, Bahrain and Tanzania.** `get_alerts` and the alerts section of `get_weather_summary` now show the national weather services' own warnings for these three countries, with no API key. Every warning in force is listed for the whole country. Each publisher sends English and one other language (Arabic, or Swahili in Tanzania) through separate feeds, and a warning can be in force in only one of them, so both are read: a ✅ needs both, and a feed that could not be read is named. In Bahrain a warning and its translation are one entry. In Qatar and Tanzania each message is listed on its own, so one warning can appear once in each language. A Tanzanian warning whose expiry is not after its issue time is reported as not loaded for 24 hours, never as an all-clear.
+
 ## [1.96.4] - 2026-12-21
 
 With `forecast`, `get_air_quality` could begin with an hour or two that had already ended, and the day's peak could be one that was over. It now counts from the current local hour.
