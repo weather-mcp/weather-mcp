@@ -37,7 +37,8 @@ import {
 } from './forecastThermalStress.js';
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
-import { pastMidnightLine } from '../utils/pastDays.js';
+import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
+import { firstHourIndex } from '../utils/hourlyForecastLines.js';
 import type { SpcService } from '../services/spc.js';
 import type { CpcService } from '../services/cpc.js';
 import type { CpcOutlookService } from '../services/cpcOutlook.js';
@@ -64,7 +65,7 @@ import {
   formatSnowData,
   hasWinterWeather
 } from '../utils/snow.js';
-import { formatInTimezone, guessTimezoneFromCoords } from '../utils/timezone.js';
+import { formatInTimezone, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { renderNormalsSection, composeClimateSection, getDateComponents } from '../utils/normals.js';
 import { getRecordsLine } from '../utils/records.js';
 import {
@@ -2033,13 +2034,21 @@ async function formatOpenMeteoForecast(
   if (granularity === 'hourly' && forecast.hourly) {
     // Format hourly data (capped by verbosity unless detail="full")
     const hourly = forecast.hourly;
-    const numHours = Math.min(hourly.time.length, hourlyEntryCap(detail, days));
-    if (detail !== 'full' && hourly.time.length > numHours) {
+    // The list starts at the running local hour, and the cap counts from there.
+    const clockHour = localHourOf(Date.now(), forecast.timezone);
+    const start = firstHourIndex(hourly.time, clockHour);
+    const remaining = hourly.time.length - start;
+    const numHours = Math.min(remaining, hourlyEntryCap(detail, days));
+    if (detail !== 'full' && remaining > numHours) {
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
     }
 
-    for (let i = 0; i < numHours; i++) {
-      output += `## ${formatInTimezone(hourly.time[i], forecast.timezone, 'medium', prefs.timeFormat)}\n`;
+    for (let i = start; i < start + numHours; i++) {
+      // A zone name nobody can read makes `formatInTimezone` throw; the time is already the place's own.
+      const heading = clockHour === undefined
+        ? formatWallClockDateTime(hourly.time[i], prefs.timeFormat)
+        : formatInTimezone(hourly.time[i], forecast.timezone, 'medium', prefs.timeFormat);
+      output += `## ${heading}\n`;
 
       const temperature = hourly.temperature_2m?.[i];
       if (temperature != null) {
@@ -2070,7 +2079,8 @@ async function formatOpenMeteoForecast(
         output += `**Wind:** ${Math.round(windSpeed)} ${windU}${windDir}\n`;
 
         const windGusts = hourly.wind_gusts_10m?.[i];
-        if (windGusts != null && windGusts > windSpeed * 1.2) {
+        // gust > 1.2 x wind, in whole numbers: 12 * 1.2 is 14.399..., so 14.4 would pass.
+        if (windGusts != null && windGusts * 5 > windSpeed * 6) {
           output += `**Wind Gusts:** ${Math.round(windGusts)} ${windU}\n`;
         }
       }
@@ -2172,7 +2182,8 @@ async function formatOpenMeteoForecast(
         output += `**Wind:** ${Math.round(maxWindSpeed)} ${windU}${windDir}\n`;
 
         const maxWindGusts = daily.wind_gusts_10m_max?.[i];
-        if (maxWindGusts != null && maxWindGusts > maxWindSpeed * 1.2) {
+        // As in the hourly rows: more than 1.2 times the wind, in whole numbers.
+        if (maxWindGusts != null && maxWindGusts * 5 > maxWindSpeed * 6) {
           output += `**Wind Gusts:** ${Math.round(maxWindGusts)} ${windU}\n`;
         }
       }

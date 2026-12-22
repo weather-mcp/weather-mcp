@@ -9,7 +9,8 @@
  * arguments. The module also holds the text that says so: `pastMidnightLine`,
  * the line a forecast renders when the cut left it short. `hasReusableTimeAxes`
  * is the write-side check that a body's time axes can be cut at all, and
- * `localHourOf` gives the running local hour, where a list of hours starts.
+ * `localHourOf` gives the running local hour, where the air-quality forecast and
+ * the hourly forecast start.
  *
  * Both instants come from this computer's clock, so a clock that is wrong by a
  * fixed amount moves the cut by that amount and never removes a run of good
