@@ -23,19 +23,16 @@
  *    itself (G244).
  * 6. `formatSingaporeSection`.
  *
- * **The wait.** Steps 3-6 race one ref'd timer of `NEA_SECTION_WAIT_MS` armed
- * after step 2 (G114), cleared in a `finally`, its callback bound to the
- * scheduling context (G201). On expiry: one `info` and `''`. The work is not
- * cancelled (a late file is cached for the next call); its rejection handler is
- * attached before the race and its omission log is skipped once the wait has
- * expired, so a call writes one section line at most.
+ * **The wait.** Steps 3-6 run under `runBoundedSection` with `NEA_SECTION_WAIT_MS`, started after the steps before
+ * them. The helper holds the timer, the clock test (G293) and the rule that one line at most explains a
+ * missing section; its header states them. A late answer is still cached for the next call.
+ * Each file's own warn is not that line: a file can fail inside the wait and the rest then pass it.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`);
  * this module warns only for a failure nobody logged, with class and code only.
  * No coordinate, station or URL in any log line.
  */
 
-import { AsyncResource } from 'node:async_hooks';
 import type { UnitPreferences } from '../config/units.js';
 import type { NeaSingaporeService } from '../services/neaSingapore.js';
 import type { NominatimService } from '../services/nominatim.js';
@@ -48,6 +45,7 @@ import {
   type NeaProduct,
   type NeaReadings,
 } from '../utils/singaporeReadings.js';
+import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
 import { resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { wasLogged } from '../utils/loggedFailure.js';
@@ -58,11 +56,6 @@ export type SingaporeReadingsSource = Pick<
   'getWbgt' | 'getRainfall' | 'getTemperature' | 'getHumidity'
 >;
 
-/** Shared between the race and the work: once true, the work writes no omission log. */
-interface WaitState {
-  expired: boolean;
-}
-
 const PRODUCTS: readonly { product: NeaProduct; read: (service: SingaporeReadingsSource) => Promise<NeaFeed> }[] = [
   { product: 'wbgt', read: (service) => service.getWbgt() },
   { product: 'rainfall', read: (service) => service.getRainfall() },
@@ -70,8 +63,7 @@ const PRODUCTS: readonly { product: NeaProduct; read: (service: SingaporeReading
   { product: 'humidity', read: (service) => service.getHumidity() },
 ];
 
-function warnOmitted(state: WaitState, error: unknown): void {
-  if (state.expired) return;
+function warnOmitted(error: unknown): void {
   const described = describeErrorForLogging(error);
   logger.warn('Singapore readings section omitted', {
     service: 'NEA',
@@ -91,7 +83,8 @@ async function readFeed(
     // `read` may throw synchronously; the async frame turns that into a rejection.
     return await read(service);
   } catch (error) {
-    if (!wasLogged(error)) warnOmitted(state, error);
+    // Not `omit`: another file may still run past the wait, and that is a second fault.
+    if (!state.isOver() && !wasLogged(error)) warnOmitted(error);
     return null;
   }
 }
@@ -154,31 +147,12 @@ export async function buildSingaporeSection(
     return '';
   }
 
-  const state: WaitState = { expired: false };
-  const EXPIRED = Symbol('expired');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Ref'd on purpose (G114): it is the bound on this section, and it is cleared below.
-  const expiry = new Promise<typeof EXPIRED>((resolve) => {
-    timer = setTimeout(AsyncResource.bind(() => resolve(EXPIRED)), NEA_SECTION_WAIT_MS);
-  });
-
-  // The rejection handler is attached before the race, so a late failure is never unhandled.
-  const work = singaporeWork(service, nominatimService, latitude, longitude, resolvedCountryCode, prefs, state).catch(
-    (error: unknown) => {
-      if (!wasLogged(error)) warnOmitted(state, error);
-      return '';
-    }
+  return runBoundedSection(
+    NEA_SECTION_WAIT_MS,
+    (state) => singaporeWork(service, nominatimService, latitude, longitude, resolvedCountryCode, prefs, state),
+    (error) => {
+      if (!wasLogged(error)) warnOmitted(error);
+    },
+    () => logger.info('Singapore readings section omitted: wait expired', { service: 'NEA' })
   );
-
-  try {
-    const result = await Promise.race([work, expiry]);
-    if (result === EXPIRED) {
-      state.expired = true;
-      logger.info('Singapore readings section omitted: wait expired', { service: 'NEA' });
-      return '';
-    }
-    return result;
-  } finally {
-    clearTimeout(timer);
-  }
 }

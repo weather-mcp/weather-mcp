@@ -20,19 +20,15 @@
  * 4. The observation and the forecast for that community, concurrently, each
  *    classified at read time against `Date.now()`; a rejected part is `failed`.
  *
- * **The wait (S10).** Steps 1-4 race one ref'd timer of `AQHI_SECTION_WAIT_MS`
- * started before any of them (G114), cleared in a `finally`, its callback bound
- * to the scheduling context (G201). On expiry: one `info` and `''`. The work is
- * not cancelled (its results are cached for the next call); its rejection
- * handler is attached before the race, and its own omission logs are skipped
- * once the wait has expired, so a call writes one section line at most.
+ * **The wait.** Steps 2-5 run under `runBoundedSection` with `AQHI_SECTION_WAIT_MS`, started after the steps before
+ * them. The helper holds the timer, the clock test (G293) and the rule that one line at most explains a
+ * missing section; its header states them. A late answer is still cached for the next call.
  *
  * **Logs.** The service logs and marks each request failure (`loggedFailure.ts`);
  * this module warns only for a failure nobody logged, with class and code only.
  * No coordinate, community name, `location_id` or URL in any log line.
  */
 
-import { AsyncResource } from 'node:async_hooks';
 import type { EcccAqhiService } from '../services/ecccAqhi.js';
 import type { NominatimService } from '../services/nominatim.js';
 import {
@@ -46,6 +42,7 @@ import {
   type AqhiForecastPart,
   type AqhiObservationPart,
 } from '../utils/ecccAqhi.js';
+import { runBoundedSection, type WaitState } from '../utils/boundedSection.js';
 import { isInCanadaGaugeBox } from '../utils/geography.js';
 import { resolveCountryCode } from '../utils/locationResolver.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
@@ -55,11 +52,6 @@ import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 
 type OmitReason = 'list' | 'parts' | 'section';
 
-/** Shared between the race and the work: once true, the work writes no omission log. */
-interface WaitState {
-  expired: boolean;
-}
-
 /**
  * A failed part's cause: the rejection, or `undefined` when the body arrived
  * and the classifier refused it (nobody logged that).
@@ -68,8 +60,7 @@ interface PartFailure {
   error: unknown;
 }
 
-function warnOmitted(state: WaitState, reason: OmitReason, error: unknown): void {
-  if (state.expired) return;
+function warnOmitted(reason: OmitReason, error: unknown): void {
   const described = describeErrorForLogging(error);
   logger.warn('AQHI section omitted', {
     service: 'EcccAqhi',
@@ -117,16 +108,14 @@ async function aqhiSectionWork(
   resolvedCountryCode: string | undefined,
   state: WaitState
 ): Promise<string> {
-  // 1. Box pre-gate: routing only, never a rendered claim (G53).
-  if (!isInCanadaGaugeBox(latitude, longitude)) return '';
-
   // 2. The nearest community within 25 km. None: no country lookup.
   let stations: AqhiCommunity[];
   try {
     ({ stations } = await service.getStations());
   } catch (error) {
-    if (!wasLogged(error)) warnOmitted(state, 'list', error);
-    return '';
+    return state.omit(() => {
+      if (!wasLogged(error)) warnOmitted('list', error);
+    });
   }
   const nearest = nearestAqhiCommunity(stations, latitude, longitude);
   if (nearest === null) return '';
@@ -147,17 +136,18 @@ async function aqhiSectionWork(
   const forecast = classifyForecast(forecastResult, id, now, failures);
 
   if (!aqhiSectionHasContent({ observation, forecast })) {
-    const unlogged = failures.find(failure => !wasLogged(failure.error));
-    if (unlogged !== undefined) {
-      warnOmitted(state, 'parts', unlogged.error);
-    } else if (!state.expired) {
-      logger.info('AQHI section omitted: no current content', {
-        service: 'EcccAqhi',
-        observation: observation.state,
-        forecast: forecast.state,
-      });
-    }
-    return '';
+    return state.omit(() => {
+      const unlogged = failures.find(failure => !wasLogged(failure.error));
+      if (unlogged !== undefined) {
+        warnOmitted('parts', unlogged.error);
+      } else {
+        logger.info('AQHI section omitted: no current content', {
+          service: 'EcccAqhi',
+          observation: observation.state,
+          forecast: forecast.state,
+        });
+      }
+    });
   }
 
   // 5. Render: the point's zone (S7) and the env-default units (S8; the tool has no unit parameters).
@@ -182,31 +172,15 @@ export async function buildAqhiSection(
   longitude: number,
   resolvedCountryCode: string | undefined
 ): Promise<string> {
-  const state: WaitState = { expired: false };
-  const EXPIRED = Symbol('expired');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Ref'd on purpose (G114): it is the bound on this section, and it is cleared below.
-  const expiry = new Promise<typeof EXPIRED>(resolve => {
-    timer = setTimeout(AsyncResource.bind(() => resolve(EXPIRED)), AQHI_SECTION_WAIT_MS);
-  });
+  // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
+  if (!isInCanadaGaugeBox(latitude, longitude)) return '';
 
-  // The rejection handler is attached before the race, so a late failure is never unhandled.
-  const work = aqhiSectionWork(service, nominatimService, latitude, longitude, resolvedCountryCode, state).catch(
-    (error: unknown) => {
-      if (!wasLogged(error)) warnOmitted(state, 'section', error);
-      return '';
-    }
+  return runBoundedSection(
+    AQHI_SECTION_WAIT_MS,
+    (state) => aqhiSectionWork(service, nominatimService, latitude, longitude, resolvedCountryCode, state),
+    (error) => {
+      if (!wasLogged(error)) warnOmitted('section', error);
+    },
+    () => logger.info('AQHI section omitted: wait expired', { service: 'EcccAqhi' })
   );
-
-  try {
-    const result = await Promise.race([work, expiry]);
-    if (result === EXPIRED) {
-      state.expired = true;
-      logger.info('AQHI section omitted: wait expired', { service: 'EcccAqhi' });
-      return '';
-    }
-    return result;
-  } finally {
-    clearTimeout(timer);
-  }
 }
