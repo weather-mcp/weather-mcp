@@ -6,6 +6,7 @@ import { IMPERIAL_PREFERENCES as US, METRIC_PREFERENCES as SI } from '../../src/
 const MODEL = ' (model value for the grid cell, not a measured depth)';
 const NONE = ' (model value for the grid cell)';
 const ICE = '10 m (33 ft) or more in the model, as on permanent ice; not shown as a depth';
+const LEFT_OUT = '; left out: 1 of 3 days with 10 m (33 ft) or more in the model, as on permanent ice';
 const NO_VALUE = 'no value for these dates';
 type Values = (number | null)[];
 
@@ -28,7 +29,9 @@ describe('pastSnowDepthHeader', () => {
     ['one value', [null, 0.41, NaN, Infinity], `16 in; 1 of 4 days has a value${MODEL}`, `41 cm; 1 of 4 days has a value${MODEL}`],
     ['none, some missing', [0, null, 0], `none; 2 of 3 days have a value${NONE}`, `none; 2 of 3 days have a value${NONE}`],
     ['ice, some missing', [12, null], `${ICE}; 1 of 2 days has a value`, `${ICE}; 1 of 2 days has a value`],
-    ['one day of ice', [0.4, 10], ICE, ICE],
+    ['one day of ice', [0.36, 0.4, 10], `14 to 16 in${MODEL}${LEFT_OUT}`, `36 to 40 cm${MODEL}${LEFT_OUT}`],
+    ['one day of ice, no snow', [0, 10, 0], `none${NONE}${LEFT_OUT}`, `none${NONE}${LEFT_OUT}`],
+    ['one day of ice, one missing', [0.4, 10, null], `16 in; 2 of 3 days have a value${MODEL}${LEFT_OUT}`, `40 cm; 2 of 3 days have a value${MODEL}${LEFT_OUT}`],
     ['just under the limit', [9.99], `393 in${MODEL}`, `999 cm${MODEL}`]
   ])('%s', (_name, metres, inches, centimetres) => {
     const feet = metres.map(m => (m === null ? null : Number((m / 0.3048).toFixed(3))));

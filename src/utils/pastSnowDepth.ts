@@ -42,19 +42,23 @@ export function pastSnowDepthHeader(
 
   const factor = metresPerUnit(unit);
   if (factor === undefined) return '';
-  const depths = values.map((value) => value * factor);
-  const low = Math.min(...depths);
-  const high = Math.max(...depths);
+  // The archive can turn from snow to ice within a range: Zermatt goes from 1.08 m to 33.33 m on 9 January 2025.
+  const depths = values.map((value) => value * factor).filter((depth) => !isPermanentIce(depth));
+  const iced = values.length - depths.length;
   const gaps =
     values.length < count ? `; ${values.length} of ${count} ${noun} ${values.length === 1 ? 'has' : 'have'} a value` : '';
 
-  if (isPermanentIce(high)) {
+  if (depths.length === 0) {
     return line(`10 m (33 ft) or more in the model, as on permanent ice; not shown as a depth${gaps}`);
   }
+  const leftOut =
+    iced > 0 ? `; left out: ${iced} of ${count} ${noun} with 10 m (33 ft) or more in the model, as on permanent ice` : '';
+  const low = Math.min(...depths);
+  const high = Math.max(...depths);
   const range = shownDepth(high, prefs) > 0 ? formatSnowDepthRange(low, high, prefs) : undefined;
   return range === undefined
-    ? line(`none${gaps} (model value for the grid cell)`)
-    : line(`${range}${gaps} (model value for the grid cell, not a measured depth)`);
+    ? line(`none${gaps} (model value for the grid cell)${leftOut}`)
+    : line(`${range}${gaps} (model value for the grid cell, not a measured depth)${leftOut}`);
 }
 
 /** The line of one day, or `''` for no value, no snow, permanent ice or an unknown unit. */
