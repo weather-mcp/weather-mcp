@@ -31,6 +31,7 @@ import { buildSmhiSection } from './smhiSection.js';
 import type { MeteoSwissService } from '../services/meteoSwiss.js';
 import { startMeteoSwissSection } from './meteoSwissSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
+import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
 import { formatNamedDateTime, formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
@@ -283,6 +284,14 @@ export async function handleGetHistoricalWeather(
             time => formatWallClockDateTime(time, prefs.timeFormat),
             windU
           );
+          // The whole series, not only the hours that `limit` shows.
+          output += pastSnowDepthHeader(
+            weatherData.hourly.snow_depth,
+            weatherData.hourly_units?.snow_depth,
+            weatherData.hourly.time.length,
+            'hours',
+            prefs
+          );
           output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
           for (let i = 0; i < maxObservations; i++) {
@@ -374,6 +383,13 @@ export async function handleGetHistoricalWeather(
             formatWallClockDate,
             windU
           );
+          output += pastSnowDepthHeader(
+            weatherData.daily.snow_depth_max,
+            weatherData.daily_units?.snow_depth_max,
+            weatherData.daily.time.length,
+            'days',
+            prefs
+          );
           output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
           for (let i = 0; i < weatherData.daily.time.length; i++) {
@@ -408,6 +424,11 @@ export async function handleGetHistoricalWeather(
             if (snowfallSum != null && snowfallSum > 0) {
               output += `- **Snowfall:** ${snowfallToPrecipUnit(snowfallSum, prefs).toFixed(1)} ${precipU}\n`;
             }
+            output += pastSnowDepthRow(
+              finiteSampleAt(weatherData.daily.snow_depth_max, i),
+              weatherData.daily_units?.snow_depth_max,
+              prefs
+            );
 
             const maxWindSpeed = weatherData.daily.wind_speed_10m_max?.[i];
             if (maxWindSpeed != null) {
