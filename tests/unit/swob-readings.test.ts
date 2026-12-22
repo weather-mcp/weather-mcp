@@ -115,7 +115,7 @@ const BANFF_METRIC = [
   '',
   "*One station's automatic reading, separate from the main report above. It can differ from conditions at your point, most of all where the elevation differs.*",
   '',
-  '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/licence/readme_en/*'
+  '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/*'
 ].join('\n');
 
 describe('constants', () => {
@@ -136,7 +136,7 @@ describe('constants', () => {
       direction: { min: 0, max: 360 },
       precipitation: { min: 0, max: 150 }
     });
-    expect(SWOB_LICENCE_URL).toBe('https://eccc-msc.github.io/open-data/licence/readme_en/');
+    expect(SWOB_LICENCE_URL).toBe('https://eccc-msc.github.io/open-data/en/licence/');
     expect(SWOB_UNUSABLE_MESSAGE).toBe('ECCC station readings returned an unusable response');
     expect(CacheConfig.ttl.swobReadings).toBe(600_000);
   });
@@ -768,7 +768,7 @@ describe('section copy', () => {
         '',
         "*One station's automatic reading, separate from the main report above. It can differ from conditions at your point, most of all where the elevation differs.*",
         '',
-        '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/licence/readme_en/*'
+        '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/*'
       ].join('\n')
     );
   });

@@ -218,7 +218,7 @@ product answers within.
   "coverage": { "area": ["CA"], "radiusKm": 25 },
   "rights": {
     "basis": "licence",
-    "evidenceUrl": "https://eccc-msc.github.io/open-data/licence/readme_en/",
+    "evidenceUrl": "https://eccc-msc.github.io/open-data/en/licence/",
     "attribution": "Data Source: Environment and Climate Change Canada.",
     "reviewedOn": "2026-12-15"
   }

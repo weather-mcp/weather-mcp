@@ -81,7 +81,7 @@ export const SWOB_RANGES = {
 /** The elevation the section prints, in metres, inclusive. Outside it the elevation is left out. */
 export const SWOB_ELEVATION_RANGE_M = { min: -100, max: 6000 } as const;
 /** The licence the notice links to. Only this module holds it (G218). */
-export const SWOB_LICENCE_URL = 'https://eccc-msc.github.io/open-data/licence/readme_en/';
+export const SWOB_LICENCE_URL = 'https://eccc-msc.github.io/open-data/en/licence/';
 
 /** Fixed message: the answer was not a usable list of rows. */
 export const SWOB_UNUSABLE_MESSAGE = 'ECCC station readings returned an unusable response';

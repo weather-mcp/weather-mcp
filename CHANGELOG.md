@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The licence link under the Canadian station readings works again.** Environment and Climate Change Canada moved its documentation, so the link that `get_current_conditions` printed under the measured values led to a missing page.
+- **An incomplete answer no longer passes off a farther Canadian station as the nearest.** If the answer from Environment Canada holds fewer reports than it says, or repeats one, the measured section is left out.
+
 ## [1.96.2] - 2026-12-21
 
 On a stormy day the Argentine weather service publishes more warnings than it lets one reader fetch at once, and this server made that worse by asking again. Some warnings then never loaded, however often you asked. Now a second question about 15 minutes later reads the rest, and the answer tells you so.
