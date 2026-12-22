@@ -11315,6 +11315,22 @@ show this.
 
 ---
 
+## G309 — Adding a kind of item to an assessed set changes every sentence that says "all" or "nearest"
+
+**Trigger:** letting one more kind of item (a fire type, a warning class, a station kind) take part in an assessment that already has summary sentences.
+
+**Rule:** list the sentences that speak for the whole set ("All fires within radius…", "Nearest fire…", "none of them…") and check each one with the new kind present, with every read complete and with nothing else in the answer. Keep the old sentence only where the old kinds are alone. In the scope test, use the smallest answer: an extra item can take the already scoped branch and hide the fault.
+
+**Why:** the level was right and the copy was wrong. The plan's own scope test held a named report, and a report alone already selects the scoped sentence.
+
+**Verify:** `npx vitest run tests/unit/wildfire-fire-type.test.ts -t "scopes the sentences"`; put the condition back to complexes only and three rows go red.
+
+**Evidence:** 2026-12-22, untyped-fire-safety, plan review `codex-R1`. An unknown outline, 100% contained at 12 km, beside a prescribed burn at 0% and 4 km, would have read "All fires within radius are 100% contained". The same fault came with incident complexes in v1.88.0 (`codex-B2`).
+
+**Status:** active. Related: [G68], [G208], [G95].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
