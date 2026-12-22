@@ -3,7 +3,7 @@
 [![npm version](https://badge.fury.io/js/@dangahagan%2Fweather-mcp.svg)](https://www.npmjs.com/package/@dangahagan/weather-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.dgahagan/weather-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-22%2C818%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
+[![Tests](https://img.shields.io/badge/tests-22%2C824%20passing-brightgreen)](./docs/testing/TEST_SUITE_README.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.7-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 **Give your AI assistant real weather data — 21 tools, zero API keys, zero signup, zero cost.**
@@ -64,7 +64,7 @@ Choose this one if you want:
 
 - **Genuinely free** — every data source is a free public API. No trial that expires, no credit card, no rate-limited "free tier" bait.
 - **No API keys** — install to first forecast in under a minute. Nothing to configure, nothing to leak into a repo. ([Four optional keys](#optional-api-keys) add extras if you want them; the default configuration needs none.)
-- **Fully open source** — MIT licensed, readable TypeScript, 22,818 tests. Audit it, fork it, fix it.
+- **Fully open source** — MIT licensed, readable TypeScript, 22,824 tests. Audit it, fork it, fix it.
 - **Privacy-respecting** — your queries go directly from your machine to public weather APIs. No middleman server, and no telemetry unless you opt in.
 - **Breadth** — 21 tools covering weather, safety hazards (lightning, floods, wildfires), marine conditions, air quality, and historical data back to 1940. Most weather MCPs stop at forecasts.
 
@@ -166,7 +166,7 @@ All free, all public, no authentication required:
 | [EUMETNET MeteoAlarm](https://meteoalarm.org/) | Official national weather warnings (38 European countries) | Europe |
 | [MSC GeoMet](https://api.weather.gc.ca/) | Environment and Climate Change Canada weather alerts and marine warnings | Canada and nearby waters |
 | [ECCC Air Quality Health Index](https://api.weather.gc.ca/collections/aqhi-stations) | Observed AQHI and the public period forecast for the nearest AQHI community (the `get_air_quality` AQHI section) — ECCC Data Server End-use Licence | Canada |
-| [ECCC surface weather observations](https://api.weather.gc.ca/collections/swob-realtime) | Hourly measured temperature, humidity, wind and precipitation at the nearest ECCC station (the `get_current_conditions` Canadian station section) — [ECCC Data Server End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/) | Canada |
+| [ECCC surface weather observations](https://api.weather.gc.ca/collections/swob-realtime) | Hourly measured temperature, humidity, wind and precipitation at the nearest ECCC station (the `get_current_conditions` Canadian station section) — [ECCC Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/) | Canada |
 | [ECCC city page weather](https://api.weather.gc.ca/collections/citypageweather-realtime) | Environment Canada's own worded forecast for the nearest city or named place, for up to 7 days (the `get_forecast` Environment Canada section; ECCC marks this collection experimental) — [ECCC Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/) | Canada |
 | [SMHI](https://www.smhi.se/) open data | Measured daily high, low and precipitation at the nearest SMHI stations (the `get_historical_weather` Swedish station section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Sweden |
 | [MeteoSwiss](https://opendatadocs.meteoswiss.ch/) open data | Measured daily high, low and precipitation at nearby MeteoSwiss automatic stations (the `get_historical_weather` Swiss station section) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Switzerland |
@@ -514,7 +514,7 @@ npm run typecheck      # Typecheck src/ and every test file
 npm run dev            # Run in development mode
 npm test               # Offline tests: unit + integration (what CI runs)
 npm run test:live      # Live-network tests against the real upstreams, by hand
-npm test && npm run test:live   # Run all 22,818 tests
+npm test && npm run test:live   # Run all 22,824 tests
 npm run test:coverage  # Coverage report
 npm run audit          # Dependency vulnerability scan
 ```

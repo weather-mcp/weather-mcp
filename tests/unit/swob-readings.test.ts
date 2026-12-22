@@ -64,7 +64,7 @@ const IMPERIAL: UnitPreferences = {
 };
 
 type Json = Record<string, unknown>;
-type Feature = { properties: Json; geometry: Json };
+type Feature = { id?: unknown; properties: Json; geometry: Json };
 type Body = { type: unknown; features: Feature[]; numberMatched: unknown; links?: unknown[] } & Json;
 
 function load(name: string): Body {
@@ -115,7 +115,7 @@ const BANFF_METRIC = [
   '',
   "*One station's automatic reading, separate from the main report above. It can differ from conditions at your point, most of all where the elevation differs.*",
   '',
-  '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/licence/readme_en/*'
+  '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/*'
 ].join('\n');
 
 describe('constants', () => {
@@ -136,7 +136,7 @@ describe('constants', () => {
       direction: { min: 0, max: 360 },
       precipitation: { min: 0, max: 150 }
     });
-    expect(SWOB_LICENCE_URL).toBe('https://eccc-msc.github.io/open-data/licence/readme_en/');
+    expect(SWOB_LICENCE_URL).toBe('https://eccc-msc.github.io/open-data/en/licence/');
     expect(SWOB_UNUSABLE_MESSAGE).toBe('ECCC station readings returned an unusable response');
     expect(CacheConfig.ttl.swobReadings).toBe(600_000);
   });
@@ -516,7 +516,10 @@ describe('refusals', () => {
   /** The Banff feature repeated `count` times with `numberMatched` set to match. */
   const repeated = (count: number): Body => {
     const body = load('banff');
-    body.features = Array.from({ length: count }, () => structuredClone(body.features[0]));
+    body.features = Array.from({ length: count }, (_, index) => ({
+      ...structuredClone(body.features[0]),
+      id: `clone-${index}`
+    }));
     body.numberMatched = count;
     return body;
   };
@@ -554,6 +557,52 @@ describe('refusals', () => {
     delete missing.numberMatched;
     refused(missing);
     refused({ ...load('detroit'), numberMatched: 3 });
+  });
+
+  it('a numberReturned above the rows is a cut page; any other value is no signal', () => {
+    const page = load('port-colborne');
+    expect(page.features).toHaveLength(2);
+    expect(page.numberMatched).toBe(2);
+    refused({ ...page, numberReturned: 3 });
+    for (const numberReturned of [2, 1, 0, undefined, null, '3', -1, 2.5, NaN]) {
+      expect(parseSwobRows({ ...page, numberReturned })).toHaveLength(2);
+    }
+    refused({ ...load('detroit'), numberReturned: 1 });
+  });
+
+  it('two features with one id refuse, though every count agrees', () => {
+    for (const id of ['2026-12-13-2200-CWPC-AUTO-swob.xml', 7]) {
+      const page = load('port-colborne');
+      for (const feature of page.features) feature.id = id;
+      refused({ ...page, numberMatched: 2, numberReturned: 2 });
+    }
+    // A repeat counts on a row that the parser would leave out too.
+    const foreign = load('saguenay');
+    foreign.features[3].id = foreign.features[2].id;
+    foreign.features[3].properties['data_pvdr-value'] = 'OTHER';
+    refused(foreign);
+  });
+
+  it('a repeated id refuses when another row stands between the two, and 0 is an id', () => {
+    for (const ids of [['A', 'B', 'A', 'C'], [0, 0, 1, 2]]) {
+      const page = load('saguenay');
+      page.features.forEach((feature, i) => (feature.id = ids[i]));
+      refused(page);
+    }
+  });
+
+  it('two reports of one station with their own ids parse, and so do rows with no id', () => {
+    const twice = load('banff');
+    const earlier = structuredClone(twice.features[0]);
+    earlier.id = '2026-12-13-2100-CWZG-AUTO-swob.xml';
+    earlier.properties['date_tm-value'] = '2026-12-13T21:00:00.000Z';
+    twice.features.push(earlier);
+    expect(parseSwobRows({ ...twice, numberMatched: 2, numberReturned: 2 })).toHaveLength(2);
+    for (const id of [undefined, '', null]) {
+      const page = load('port-colborne');
+      for (const feature of page.features) feature.id = id;
+      expect(parseSwobRows(page)).toHaveLength(2);
+    }
   });
 
   it('a next link refuses, on a page and on an empty page, and is never followed', () => {
@@ -727,7 +776,7 @@ describe('section copy', () => {
         '',
         "*One station's automatic reading, separate from the main report above. It can differ from conditions at your point, most of all where the elevation differs.*",
         '',
-        '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/licence/readme_en/*'
+        '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/*'
       ].join('\n')
     );
   });
@@ -873,6 +922,7 @@ describe('an impossible calendar date in the stamp (G272)', () => {
   /** A copy of the Banff feature as another station, one row, with its own stamp. */
   function featureAt(id: string, name: string, stamp: string, latitude: number): Feature {
     const feature = load('banff').features[0];
+    feature.id = `${id}-${stamp}`;
     feature.properties['msc_id-value'] = id;
     feature.properties['stn_nam-value'] = name;
     feature.properties['date_tm-value'] = stamp;

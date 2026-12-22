@@ -87,7 +87,7 @@ const HEADING = '## Measured nearby (Environment Canada)';
 const NOTES = [
   "*One station's automatic reading, separate from the main report above. It can differ from conditions at your point, most of all where the elevation differs.*",
   '',
-  '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/licence/readme_en/*',
+  '*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/*',
 ];
 
 /**

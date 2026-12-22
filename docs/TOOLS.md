@@ -2852,7 +2852,7 @@ no-station answer. For example:
 
 *One station's automatic reading, separate from the main report above. It can differ from conditions at your point, most of all where the elevation differs.*
 
-*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/licence/readme_en/*
+*Data Source: Environment and Climate Change Canada. Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada. Licence: https://eccc-msc.github.io/open-data/en/licence/*
 ```
 
 - **One station for every line.** The section uses the nearest station within a
@@ -2906,7 +2906,7 @@ no-station answer. For example:
   not include it.
 - **Licence.** The last line of the section is the licence notice. The data is
   published under ECCC's
-  [Data Server End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/).
+  [Data Server End-use Licence](https://eccc-msc.github.io/open-data/en/licence/).
 
 ## Life-threatening alert banner
 
