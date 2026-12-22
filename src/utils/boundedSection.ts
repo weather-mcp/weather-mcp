@@ -1,0 +1,75 @@
+/**
+ * The bounded wait of an automatic section: `runBoundedSection` races a section's work against a limit,
+ * never rejects, and writes at most one line that explains a missing section.
+ *
+ * **The clock decides as well as the timer (G293).** A timer callback cannot run during synchronous work, so
+ * a failure can land past the limit before the callback has set any flag. `isOver()` therefore tests the
+ * end instant too. A failure or an empty end past the limit counts as an expired wait. A section with text
+ * that arrives late, before the callback ran, is still returned.
+ *
+ * **One line.** Inside the wait, the line is the section's own, written through `omit` or `onFailure`. After
+ * it, the line is `onExpired`. Whoever wrote first is the last. The helper writes no text itself and does
+ * not read `wasLogged`: each section's `onFailure` does.
+ *
+ * The timer is ref'd (G114), its callback is bound to the scheduling context (G201), and it is cleared on
+ * every path. The work is not cancelled: a late answer is still cached for the next call.
+ */
+
+import { AsyncResource } from 'node:async_hooks';
+
+/** What the work sees of its wait. */
+export interface WaitState {
+  /** True once the limit has passed, by the clock or by the timer. Writes nothing. */
+  isOver(): boolean;
+  /** Ends the section with no text: calls `log` when the wait is not over, and returns `''`. */
+  omit(log: () => void): '';
+}
+
+/**
+ * @param limitMs The section's own wait.
+ * @param work The section's text, or `''` for no section. Starts at once; a synchronous throw is a failure.
+ * @param onFailure Called for a failure inside the wait.
+ * @param onExpired Called when the wait ends with no text and no line was written.
+ */
+export async function runBoundedSection(
+  limitMs: number,
+  work: (state: WaitState) => Promise<string>,
+  onFailure: (error: unknown) => void,
+  onExpired: () => void
+): Promise<string> {
+  const endsAtMs = performance.now() + limitMs;
+  let expired = false;
+  let explained = false;
+  const state: WaitState = {
+    isOver() {
+      if (!expired && performance.now() >= endsAtMs) expired = true;
+      return expired;
+    },
+    omit(log) {
+      if (!state.isOver()) {
+        explained = true;
+        log();
+      }
+      return '';
+    }
+  };
+
+  const EXPIRED = Symbol('expired');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<typeof EXPIRED>((resolve) => {
+    timer = setTimeout(AsyncResource.bind(() => resolve(EXPIRED)), limitMs);
+  });
+
+  // The rejection handler is attached before the race, so a late failure is never unhandled.
+  const guarded = (async () => work(state))().catch((error: unknown) => state.omit(() => onFailure(error)));
+
+  try {
+    const result = await Promise.race([guarded, expiry]);
+    if (result !== EXPIRED && (result !== '' || !state.isOver())) return result;
+    expired = true;
+    if (!explained) onExpired();
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
