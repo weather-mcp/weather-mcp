@@ -250,9 +250,8 @@ export function classifyFIRMSCsvEnvelope(csv: string, parsedRowCount: number): F
  *
  * Boxes are checked in array order and the first match wins; the boxes of
  * two regions do not overlap. The US–Canada border band (roughly 47–50°N in
- * the west, 41–50°N around the Great Lakes and east) belongs to no box:
- * regional files stop at the border, and a rectangle cannot separate southern
- * Ontario from the US Northeast, so the whole band takes Global.
+ * the west, 41–50°N around the Great Lakes and east) belongs to no box, so it
+ * takes Global.
  */
 export const REGION_DEFINITIONS: FIRMSRegionDefinition[] = [
   {
