@@ -11231,6 +11231,46 @@ day. A rule on the maximum called the whole range permanent ice and hid 39 norma
 
 ---
 
+## G305 — A publisher can put a local time label on UTC times, and a correction must not outlive the fault
+
+**Trigger:** a feed's stamps carry a local offset, and a warning seems to start or end some whole hours late; or any code that corrects a
+publisher's times.
+
+**Rule:** look for a second clock (the index's `pubDate`, HTTP `Last-Modified`, the time of the read) and for period ends that make no sense in
+local time. Then make each document prove its own fault before its times are moved. Never correct a whole feed, by date or by a sample. Test
+each product after a repair, in true local time and labelled `Z`: nothing may change. Keep `sent` as published, because references name a
+message by it (G239).
+
+**Why:** SMN Argentina labels UTC times `-03:00`, so a one-hour notice stayed for four hours. A correction moves the end of a warning three hours
+earlier. On the day the publisher repairs the feed, a feed-wide correction hides warnings that are in force.
+
+**Verify:** `tests/unit/cap-mislabelled-utc.test.ts`, the rows "after a repair".
+
+**Evidence:** 2026-12-22, argentina-warning-times (`7d2eef66`): 451 of 451 area warnings end at SMN's six-hour period ends only in UTC. The same
+documents rewritten to true local time gave 0 corrections.
+
+**Status:** active. Related: [G239], [G246], [G277], [G295].
+
+---
+
+## G306 — A service's injected clock and the cache's clock move apart in a test
+
+**Trigger:** a test moves an injected `now` to cross a list TTL while a longer-lived cached document stays.
+
+**Rule:** build the service with its default clock and use fake system time, so both clocks move. Count the index reads and the document reads
+separately.
+
+**Why:** the national CAP service filters by `this.now()`, but `src/utils/cache.ts` expires by `Date.now()`. Moving only the injected clock leaves
+the list cached, so the test passes and never reaches the document cache.
+
+**Verify:** the 13:22Z and 16:22Z row of `tests/unit/national-cap-argentina-times.test.ts` goes red when the correction runs after the cache write.
+
+**Evidence:** 2026-12-22, argentina-warning-times plan review (codex-R5).
+
+**Status:** active. Related: [G166], [G271].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
