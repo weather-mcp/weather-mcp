@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+River levels in Great Britain no longer read "no stations found" while the Environment Agency serves a maintenance page.
+
+### Fixed
+
+- **England river gauges.** When the Environment Agency answered with a page that was not data, `get_river_conditions` could say that no monitoring stations were found, for up to 24 hours. It now returns an error, and the next call asks again. This was found by code review, not seen live.
+- **Typical range.** When a gauge's typical range comes back in a form that cannot be read, that gauge now says that the range was not checked.
+
 ## [1.100.5] - 2026-12-22
 
 A mapped US fire with no type is now assessed as a wildfire, and wildfire dates name the month.
