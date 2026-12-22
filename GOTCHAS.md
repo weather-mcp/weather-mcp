@@ -7859,10 +7859,11 @@ metres and speeds in km/h. A comment that asserted "already in feet" was wrong f
 the printed mixing height was 3.3 times too low.
 
 **Verify:** `grep -rnE "for \(const entry of series\.values\)|= entry\.validTime\.split\('/'\)" src/`
-names the readers that still select by position or by start. Since 2026-11-24 it prints only
-`src/utils/snow.ts:157`, `:214` (accumulation over a window, a different question); the marine reader at
-`src/utils/marine.ts:30` that it named on 2026-11-14 now reads through `valueAt`. Since 2026-12-02
-(snow-units-metric) those two readers check the series' `uom` and omit their line on anything but `wmoUnit:mm`.
+names the readers that still select by position or by start. Since 2026-12-22 it prints nothing. **The exemption for
+`src/utils/snow.ts` ("accumulation over a window, a different question") is withdrawn: it was the same question.** A
+start-only filter left out the snow period in progress and counted the last one whole. A sum over a window goes
+through `accumulationInWindowMm`, which weights each period by its overlap and skips a gap; use
+`allocatePeriodPrecipitationMm` when a gap must give no value at all.
 
 **Evidence:** 2026-11-14, fire-weather-units-interval: T1 `633276d` (the module), T2 `aad79ca` (fire weather),
 T4 `967a82b` (severe-weather window). Live: nine offices on 2026-11-14 and the T6 read
@@ -7870,6 +7871,9 @@ T4 `967a82b` (severe-weather window). Live: nine offices on 2026-11-14 and the T
 2026-11-24, marine-current-interval: T2 `2cabeb2` (the NOAA marine reader). Lake Huron printed 2.1 m of waves
 where the current interval said 0.9 m.
 
+
+2026-12-22, snow-ice-current-period: live, Jackson printed 0.4 in for one day where the overlap sum was 0.52 in, and
+Stevens Pass 8.9 in for two days against 7.90 in. A review saw Vail at 4.1 in against 5.9 in during a storm.
 
 **An office with no forecast fills the series with `0`; it does not leave it empty, 2026-11-25**
 (marine-placeholder-zero, `5adc9c5`). A marine series the office does not forecast arrives as zeros over the
@@ -7900,7 +7904,7 @@ never a substring. A test fixture for the fallback must use a code with no `m` i
 branch.
 
 **Status:** active, **extended 2026-12-02** (`uom` guard on the two snow readers, `4f48cd7`; the substring note
-above). Verify line re-run 2026-12-02: `snow.ts:157`, `:214`. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
+above). Verify line re-run 2026-12-22: no match. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
 [G162], [G69], [G56].
 
 ---
