@@ -14,6 +14,10 @@
  * It also joins the pages of a search that needs two boxes at the 180 degree line, and holds the
  * rule for a long-unreported fire (old, small, no containment figure), which sets no danger level;
  * the caller must still name that fire.
+ *
+ * And it holds the one rule for an outline's type (`outlineFireType`), read from the outline's own
+ * category and the incident rows with the same id. Only a prescribed burn may be left out of a
+ * danger level: a fire of unknown type is assessed as a wildfire.
  */
 
 import type {
@@ -190,6 +194,49 @@ export function incidentFactsById(incidents: readonly IncidentLocationFeature[])
 }
 
 /**
+ * The usable categories of each IRWIN id's incident rows, in row order. A row with no usable id or
+ * no usable category adds nothing.
+ */
+export function incidentCategoriesById(incidents: readonly IncidentLocationFeature[]): Map<string, string[]> {
+  const byId = new Map<string, string[]>();
+  for (const incident of incidents) {
+    const attrs: Record<string, unknown> = isPlainObject(incident?.attributes) ? incident.attributes : {};
+    const id = normalizeIrwinId(attrs.IrwinID);
+    const category = categoryOf(attrs.IncidentTypeCategory);
+    if (id === null || category === null) continue;
+    byId.set(id, [...(byId.get(id) ?? []), category]);
+  }
+  return byId;
+}
+
+/** What a mapped fire is, and whether the incident list overrode a prescribed-burn label. */
+export interface OutlineFireType {
+  type: 'Wildfire' | 'Prescribed Fire' | 'Unknown';
+  isComplex: boolean;
+  overridesBurn: boolean;
+}
+
+/**
+ * The type of a mapped fire, from its own category and the categories of the incident rows with
+ * the same id (empty when there is none, or when the list was not read).
+ *
+ * An outline that says `WF` or `CX` is believed. Otherwise a `WF` or `CX` in any row decides, `CX`
+ * first. No row may turn an outline into a prescribed burn, because that would remove its level.
+ */
+export function outlineFireType(category: unknown, incidentCategories: readonly string[]): OutlineFireType {
+  const own = categoryOf(category);
+  if (own === 'WF' || own === 'CX') {
+    return { type: 'Wildfire', isComplex: own === 'CX', overridesBurn: false };
+  }
+  const isBurn = own === 'RX';
+  const isComplex = incidentCategories.includes('CX');
+  if (isComplex || incidentCategories.includes('WF')) {
+    return { type: 'Wildfire', isComplex, overridesBurn: isBurn };
+  }
+  return { type: isBurn ? 'Prescribed Fire' : 'Unknown', isComplex: false, overridesBurn: false };
+}
+
+/**
  * True when one usable value contradicts "old, small and with no containment figure": any
  * containment figure, 1,000 acres or more, or a discovery 30 days ago or newer (a future date
  * included). A missing value contradicts nothing.
@@ -233,7 +280,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function categoryOf(raw: unknown): string | null {
+/** An incident category as a comparison key: trimmed, upper case, `null` when there is none. */
+export function categoryOf(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const category = raw.trim().toUpperCase();
   return category.length > 0 ? category : null;

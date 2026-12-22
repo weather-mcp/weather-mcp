@@ -122,9 +122,15 @@ export interface WildfireInfo {
   state?: string;
   county?: string;
   city?: string;
+  /**
+   * From the outline's category and the incident list (`outlineFireType`). `Unknown` means neither
+   * gave a known type; the Safety Assessment treats it as a wildfire.
+   */
   type: 'Wildfire' | 'Prescribed Fire' | 'Unknown';
   /** Set only on an incident complex (`CX`): several fires managed as one, counted as a wildfire. */
   isComplex?: true;
+  /** Set only when the outline says prescribed burn and the incident list says wildfire or complex. */
+  overridesBurn?: true;
   status: string;
 }
 

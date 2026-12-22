@@ -295,12 +295,13 @@ describe('Wildfire Information (v1.6.0)', () => {
       if (headline === undefined) {
         // A fire list: outlined fires, or wildfires of 10 acres or more without an outline.
         expect(text).toMatch(/🔥 \*\*Found \d+ /);
-        // The assessment covers wildfires only: an outlined one (the count line under the
-        // headline) or a named report. A list of planned burns or unknown types, with small
-        // reports at most, has none, by design (codex-F3).
+        // The assessment covers an outlined wildfire or a fire of unknown type (the count lines
+        // under the headline), or a named report. A list of planned burns, with small reports at
+        // most, has none, by design (codex-F3).
         const reportedSection = text.split('## Fires reported without a mapped outline\n')[1] ?? '';
         const assessable =
           /^ {3}- \d+ wildfires?$/m.test(text) ||
+          /^ {3}- \d+ fires? of unknown type$/m.test(text) ||
           /🔥 \*\*Found \d+ wildfires? of 10 acres or more /.test(text) ||
           /^- \*\*/m.test(reportedSection);
         if (assessable) {

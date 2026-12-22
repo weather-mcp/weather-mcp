@@ -827,8 +827,16 @@ describe('diff-review fixes', () => {
     const complexDone = outline({ name: 'Done', km: 12.2, containment: 100, type: 'CX' });
     const exclusion = 'ℹ️ Nearest wildfire included in this assessment (Done, 12.2 km) is 100% contained and excluded from the danger assessment.\n';
 
-    it.each(['RX', 'ZZ'])('a fully contained complex beside a %s outline, complete', async type => {
-      const other = outline({ name: 'Other', km: 4.2, type, containment: 0 });
+    it('a fully contained complex beside a ZZ outline, complete: the unknown fire sets the level', async () => {
+      const other = outline({ name: 'Other', km: 4.2, type: 'ZZ', containment: 0 });
+      const expected = `${EXTREME}\nThe fire that sets this level has no recognized type in these results. It is assessed as a wildfire.\n\n`;
+      expect(safety(await body({ outlines: [complexDone, other] }))).toBe(expected);
+      const far = outline({ name: 'Far', km: 30.2, containment: 0 });
+      expect(safety(await body({ outlines: [complexDone, other, far] }))).toBe(expected);
+    });
+
+    it('a fully contained complex beside a RX outline, complete', async () => {
+      const other = outline({ name: 'Other', km: 4.2, type: 'RX', containment: 0 });
       expect(safety(await body({ outlines: [complexDone, other] }))).toBe(`${contained(ALL_CONTAINED_SCOPED)}\n`);
       const far = outline({ name: 'Far', km: 30.2, containment: 0 });
       expect(safety(await body({ outlines: [complexDone, other, far] }))).toBe(`${exclusion}\n${CAUTION}\n`);

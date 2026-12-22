@@ -292,8 +292,17 @@ describe('handleGetWildfireInfo incident complexes', () => {
   });
 
   it.each([
-    ['a category the server does not know', 'ZZ', '**Type:** ⚪ Unknown', []],
-    ['a missing category', undefined, '**Type:** ⚪ Unknown', []],
+    ['a category the server does not know', 'ZZ'],
+    ['a missing category', undefined]
+  ])('assesses %s as a wildfire', async (_label, category) => {
+    const text = await render([buildCategoryFire(category, 20)]);
+
+    expect(typeLines(text)).toEqual(['**Type:** ⚪ Unknown']);
+    expect(countLines(text)).toEqual(['🔥 **Found 1 active fire**', '   - 1 fire of unknown type']);
+    expect(text).toContain('⚠️ **EXTREME DANGER** - Wildfire within 5 km');
+  });
+
+  it.each([
     ['a prescribed burn', 'RX', '**Type:** 🟦 Prescribed Fire', ['   - 1 prescribed burn']]
   ])('leaves %s as it was, with no tier', async (_label, category, typeLine, counts) => {
     const text = await render([buildCategoryFire(category, 20)]);
