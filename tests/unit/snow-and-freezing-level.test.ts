@@ -1,3 +1,4 @@
+import { DateTime, Settings } from 'luxon';
 import { afterEach, describe, expect, it } from 'vitest';
 import { IMPERIAL_PREFERENCES as US, METRIC_PREFERENCES as SI } from '../../src/config/units.js';
 import type { UnitPreferences } from '../../src/config/units.js';
@@ -91,6 +92,8 @@ describe('formatSnowDepthRange', () => {
     [0.96, 0.96, '38 in', '96 cm'],
     [1.081, 1.084, '43 in', '108 cm'],
     [0.01, 0.08, 'less than 1 to 3 in', '1 to 8 cm'],
+    [0.02, 0.02, 'less than 1 in', '2 cm'],
+    [0.02, 0.08, 'less than 1 to 3 in', '2 to 8 cm'],
     [0, 0.08, '0 to 3 in', '0 to 8 cm'],
     [0, 0.004, 'less than 1 in', 'less than 1 cm'],
     [0.002, 0.004, 'less than 1 in', 'less than 1 cm'],
@@ -198,6 +201,7 @@ describe('renderSnowAndFreezingLevelByDay: rules', () => {
   afterEach(() => {
     if (originalZone === undefined) delete process.env.TZ;
     else process.env.TZ = originalZone;
+    Settings.resetCaches();
   });
 
   it('prints the whole block, with the note as its own paragraph', () => {
@@ -212,8 +216,15 @@ describe('renderSnowAndFreezingLevelByDay: rules', () => {
     );
   });
 
-  it.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'UTC'])('keeps the date with the process in %s', (zone) => {
+  it.each([
+    ['Pacific/Kiritimati', 24],
+    ['Pacific/Pago_Pago', 23],
+    ['UTC', 24],
+  ])('keeps the date with the process in %s', (zone, hostDay) => {
     process.env.TZ = zone;
+    // Luxon keeps the first host zone it saw. The next line proves that the switch took effect.
+    Settings.resetCaches();
+    expect(DateTime.fromJSDate(new Date('2026-12-24T00:00:00Z')).day).toBe(hostDay);
     expect(render([{ snow: [0.3, 0.3] }], 26, SI)).toEqual([`${THU}snow on the ground 30 cm`]);
   });
 

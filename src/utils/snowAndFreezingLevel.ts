@@ -59,8 +59,8 @@ export function snowDepthInUnit(depthM: number, prefs: UnitPreferences): number 
 export function formatSnowDepthRange(lowM: number, highM: number, prefs: UnitPreferences): string | undefined {
   if (highM <= 0 || isPermanentIce(highM)) return undefined;
   const show = (depthM: number): string => {
-    const shown = displayValue(snowDepthInUnit(depthM, prefs), 0);
-    return shown === 0 && depthM > 0 ? 'less than 1' : String(shown);
+    const depth = snowDepthInUnit(depthM, prefs);
+    return depth > 0 && depth < 1 ? 'less than 1' : String(displayValue(depth, 0));
   };
   const low = show(Math.max(0, lowM));
   const high = show(highM);
