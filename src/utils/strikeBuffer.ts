@@ -27,6 +27,8 @@ export type ParsedStrike =
 /** Observed 82-83 bytes; about 50x margin. */
 export const STRIKE_PAYLOAD_MAX_BYTES = 4096;
 export const STRIKE_FUTURE_SKEW_MS = 5 * 60 * 1000;
+/** Most strikes the service buffers. */
+export const STRIKE_BUFFER_MAX_STRIKES = 10_000;
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
@@ -93,6 +95,7 @@ export class StrikeBuffer {
   private readonly strikes = new Map<string, LightningStrike>();
   private readonly maxSize: number;
   private readonly retentionMs: number;
+  private newestDropped: number | null = null;
 
   constructor(options: { maxSize: number; retentionMs: number }) {
     this.maxSize = options.maxSize;
@@ -101,6 +104,14 @@ export class StrikeBuffer {
 
   get size(): number {
     return this.strikes.size;
+  }
+
+  /**
+   * The newest strike time among all strikes the size limit has removed, or null when it has
+   * removed none. It only rises. `prune` does not set it: an expired strike is outside any query.
+   */
+  get newestDroppedAt(): number | null {
+    return this.newestDropped;
   }
 
   has(key: string): boolean {
@@ -115,11 +126,16 @@ export class StrikeBuffer {
     let trimmed = 0;
     if (this.strikes.size >= this.maxSize) {
       const entriesToRemove = Math.max(1, Math.floor(this.maxSize * 0.1));
-      const iterator = this.strikes.keys();
+      const iterator = this.strikes.entries();
       for (let i = 0; i < entriesToRemove; i++) {
         const result = iterator.next();
         if (!result.done) {
-          this.strikes.delete(result.value);
+          const [oldKey, oldStrike] = result.value;
+          const droppedAt = oldStrike.timestamp.getTime();
+          if (this.newestDropped === null || droppedAt > this.newestDropped) {
+            this.newestDropped = droppedAt;
+          }
+          this.strikes.delete(oldKey);
           trimmed++;
         }
       }

@@ -14,6 +14,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { calculateDistance } from '../../src/utils/distance.js';
 import { encode } from '../../src/vendor/ngeohash.js';
 import { createFakeMqttClient, type FakeMqttClient } from '../helpers/fakeMqttClient.js';
+import type { CoverageStartBound } from '../../src/services/blitzortung.js';
 
 const SEATTLE = { lat: 47.6062, lon: -122.3321 };
 /** The only tile the old tiler watched for Seattle at 50 km. */
@@ -23,11 +24,12 @@ async function importFresh(client: FakeMqttClient) {
   vi.resetModules();
   vi.doMock('mqtt', () => ({ default: { connect: vi.fn(() => client) } }));
   const { handleGetLightningActivity } = await import('../../src/handlers/lightningHandler.js');
+  const { blitzortungService } = await import('../../src/services/blitzortung.js');
   const { logger } = await import('../../src/utils/logger.js');
   for (const level of ['debug', 'info', 'warn', 'error'] as const) {
     vi.spyOn(logger, level).mockImplementation(() => undefined);
   }
-  return { handleGetLightningActivity };
+  return { handleGetLightningActivity, service: blitzortungService };
 }
 
 type Handler = Awaited<ReturnType<typeof importFresh>>['handleGetLightningActivity'];
@@ -123,5 +125,126 @@ describe('Lightning coverage claim: the whole search circle is watched', () => {
     expect(text).toContain('**Nearest Strike:** 2.4 km away');
     expect(text).toContain('EXTREME DANGER: Lightning strike within 2.4 km.');
     expect(text).not.toContain('SAFE');
+  });
+});
+
+const NEW_YORK = { lat: 40.7128, lon: -74.006 };
+const MINUTE = 60_000;
+
+/**
+ * Fill the buffer past its limit of 10000: the oldest 1000 are removed. The strikes are in New York,
+ * so a Seattle report stays SAFE. They go straight to the client, past the subscription filter.
+ */
+function overflow(client: FakeMqttClient, time: number): void {
+  for (let i = 0; i <= 10000; i++) {
+    const strike = { lat: NEW_YORK.lat, lon: NEW_YORK.lon + i * 1e-6, time };
+    client.emit('message', 'topic', Buffer.from(JSON.stringify(strike)));
+  }
+}
+
+describe('Lightning coverage claim: a full buffer shortens the watched time', () => {
+  /** Connect and subscribe Seattle at the start time, and let that first report finish. */
+  async function watchSeattle() {
+    const client = createFakeMqttClient();
+    const { handleGetLightningActivity, service } = await importFresh(client);
+    const subscribedAt = Date.now();
+    const first = startReport(handleGetLightningActivity, SEATTLE, 50);
+    await untilSubscribed(client);
+    await textOf(first);
+    const coverage = (area = SEATTLE) => {
+      const bound: CoverageStartBound = {};
+      const start = service.getCoverageStart(area.lat, area.lon, 50, bound);
+      return { start: start?.getTime(), boundedBy: bound.boundedBy };
+    };
+    return { client, handleGetLightningActivity, service, subscribedAt, coverage };
+  }
+
+  it('starts one millisecond after the newest dropped strike', async () => {
+    const { client, subscribedAt, coverage } = await watchSeattle();
+    expect(coverage()).toEqual({ start: subscribedAt, boundedBy: 'subscription' });
+
+    vi.setSystemTime(subscribedAt + 20 * MINUTE);
+    const droppedAt = Date.now() - MINUTE;
+    overflow(client, droppedAt);
+
+    expect(coverage()).toEqual({ start: droppedAt + 1, boundedBy: 'buffer' });
+  });
+
+  it.each([
+    { after: 60 * MINUTE, limited: true },
+    { after: 60 * MINUTE + 1, limited: false }
+  ])('reports limited data = $limited at $after ms after the dropped strike', async ({ after, limited }) => {
+    const { client, handleGetLightningActivity, subscribedAt } = await watchSeattle();
+    vi.setSystemTime(subscribedAt + 20 * MINUTE);
+    const droppedAt = Date.now();
+    overflow(client, droppedAt);
+
+    // The handler reads the clock after the 10 s collection wait
+    vi.setSystemTime(droppedAt + after - 10_000);
+    const report = startReport(handleGetLightningActivity, SEATTLE, 50);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const text = (await report).content.map(c => c.text).join('\n');
+
+    expect(Date.now()).toBe(droppedAt + after);
+    expect(text).toContain('SAFE');
+    expect(text.includes('(LIMITED DATA)')).toBe(limited);
+  });
+
+  it('limits a drop dated 4 minutes ahead to now', async () => {
+    const { client, subscribedAt, coverage } = await watchSeattle();
+    vi.setSystemTime(subscribedAt + 20 * MINUTE);
+    overflow(client, Date.now() + 4 * MINUTE);
+
+    expect(coverage()).toEqual({ start: Date.now(), boundedBy: 'buffer' });
+  });
+
+  it('gives the connection when a reconnect is later than the drop', async () => {
+    const { client, subscribedAt, coverage } = await watchSeattle();
+    vi.setSystemTime(subscribedAt + 20 * MINUTE);
+    overflow(client, Date.now());
+
+    vi.setSystemTime(subscribedAt + 30 * MINUTE);
+    client.emit('close');
+    client.emit('connect');
+
+    expect(coverage()).toEqual({ start: subscribedAt + 30 * MINUTE, boundedBy: 'connection' });
+  });
+
+  it('gives the subscription when an area was subscribed after the drop', async () => {
+    const { client, handleGetLightningActivity, subscribedAt, coverage } = await watchSeattle();
+    vi.setSystemTime(subscribedAt + 20 * MINUTE);
+    overflow(client, Date.now());
+
+    vi.setSystemTime(subscribedAt + 30 * MINUTE);
+    await textOf(startReport(handleGetLightningActivity, { lat: -31.5234375, lon: -150 }, 50));
+
+    expect(coverage({ lat: -31.5234375, lon: -150 })).toEqual({
+      start: subscribedAt + 30 * MINUTE, boundedBy: 'subscription'
+    });
+  });
+
+  it('does not name the buffer when the drop ties with the subscription', async () => {
+    const { client, handleGetLightningActivity, subscribedAt, coverage } = await watchSeattle();
+    // Subscribed later than the connect, so only the stamp ties with the drop
+    const area = { lat: -31.5234375, lon: -150 };
+    const laterStamp = subscribedAt + 20 * MINUTE;
+    vi.setSystemTime(laterStamp);
+    const report = startReport(handleGetLightningActivity, area, 50);
+    await textOf(report);
+    overflow(client, laterStamp);
+
+    expect(coverage(area)).toEqual({ start: laterStamp + 1, boundedBy: 'subscription' });
+  });
+
+  it('does not name the buffer when the drop ties with the connect', async () => {
+    const { client, subscribedAt, coverage } = await watchSeattle();
+    const reconnectedAt = subscribedAt + 20 * MINUTE;
+    vi.setSystemTime(reconnectedAt);
+    client.emit('close');
+    client.emit('connect');
+    overflow(client, reconnectedAt);
+    vi.setSystemTime(reconnectedAt + MINUTE);
+
+    expect(coverage()).toEqual({ start: reconnectedAt + 1, boundedBy: 'connection' });
   });
 });

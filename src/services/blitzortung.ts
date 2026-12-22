@@ -13,7 +13,7 @@ import { LightningStrike, LightningFeedFailure, LightningFeedFailureReason } fro
 import { calculateGeohashSubscriptions } from '../utils/geohash.js';
 import { MqttLoadFailedError, MqttUnavailableError } from '../errors/ApiError.js';
 import { remainingToolBudgetMs } from '../utils/toolBudget.js';
-import { parseStrike, StrikeBuffer } from '../utils/strikeBuffer.js';
+import { parseStrike, StrikeBuffer, STRIKE_BUFFER_MAX_STRIKES } from '../utils/strikeBuffer.js';
 import type { StrikeRejectReason } from '../utils/strikeBuffer.js';
 
 /**
@@ -60,12 +60,13 @@ export interface PrewarmOutcome {
 }
 
 /**
- * Which bound decided a coverage start: the newest subscription stamp, or the newest connect.
+ * Which bound decided a coverage start: the newest subscription stamp, the newest connect, or the
+ * newest strike the full buffer dropped.
  * An out-parameter of `getCoverageStart`, for the same reason as `PrewarmOutcome`: the service
  * is a shared singleton, so a "last bound" field would be read by the wrong caller.
  */
 export interface CoverageStartBound {
-  boundedBy?: 'subscription' | 'connection';
+  boundedBy?: 'subscription' | 'connection' | 'buffer';
 }
 
 /**
@@ -218,8 +219,7 @@ export class BlitzortungService {
   // Rolling buffer of recent strikes (last 2 hours). Only `parseStrike` output enters it
   // (src/utils/strikeBuffer.ts states the invariant).
   private readonly bufferDuration = 120 * 60 * 1000; // 2 hours in milliseconds
-  private readonly maxBufferSize = 10000; // Maximum strikes to buffer (safety limit)
-  private strikeBuffer = new StrikeBuffer({ maxSize: this.maxBufferSize, retentionMs: this.bufferDuration });
+  private strikeBuffer = new StrikeBuffer({ maxSize: STRIKE_BUFFER_MAX_STRIKES, retentionMs: this.bufferDuration });
 
   // Rejected feed messages, counted per reason since the last bounded warn.
   private rejectCounts: Partial<Record<StrikeRejectReason, number>> = {};
@@ -432,7 +432,7 @@ export class BlitzortungService {
       // Safety bounds: the oldest 10% by insertion order made room for this strike.
       logger.warn('Lightning strike buffer at capacity, removing oldest entries', {
         currentSize: before,
-        maxSize: this.maxBufferSize,
+        maxSize: STRIKE_BUFFER_MAX_STRIKES,
         securityEvent: true
       });
     }
@@ -1011,11 +1011,13 @@ export class BlitzortungService {
    * broker is disconnected). Callers use this to detect that a "0 strikes"
    * result covers less than the requested time window.
    *
-   * The start is the later of the newest first-subscription stamp for the area and the newest
-   * `connect` on the client. A subscription stamp survives an outage that mqtt.js heals by
+   * The start is the latest of the newest first-subscription stamp for the area, the newest
+   * `connect` on the client, and the moment after the newest strike the full buffer dropped
+   * (never later than now). A subscription stamp survives an outage that mqtt.js heals by
    * reconnecting and re-subscribing, but no strike was received during that gap, so the watched
-   * time restarts at the reconnect. `bound`, when given, receives which of the two decided the
-   * start; it is written only when the result is non-null.
+   * time restarts at the reconnect. A dropped strike is gone, so the buffer cannot back a claim
+   * for its time or earlier. `bound`, when given, receives which of the three decided the start;
+   * it is written only when the result is non-null.
    */
   getCoverageStart(
     latitude: number,
@@ -1047,9 +1049,18 @@ export class BlitzortungService {
     // Strictly greater decides 'connection': on a first query the connect precedes the stamp, so
     // the subscription wins and a cold start keeps its cold-start explanation. A tie reads as one.
     const connectedAt = this.lastConnectAt ?? 0;
-    const start = Math.max(coverageStart, connectedAt);
+    const droppedAt = this.strikeBuffer.newestDroppedAt;
+    // +1: a query includes a strike exactly at the window start, so the first covered instant is
+    // one millisecond after the dropped strike. A feed time ahead of the clock is limited to now.
+    const bufferStart = droppedAt === null ? 0 : Math.min(droppedAt + 1, Date.now());
+    const start = Math.max(coverageStart, connectedAt, bufferStart);
     if (bound) {
-      bound.boundedBy = connectedAt > coverageStart ? 'connection' : 'subscription';
+      // 'buffer' compares the raw drop time: a tie stays with the subscription or the connect.
+      if (droppedAt !== null && droppedAt > coverageStart && droppedAt > connectedAt) {
+        bound.boundedBy = 'buffer';
+      } else {
+        bound.boundedBy = connectedAt > coverageStart ? 'connection' : 'subscription';
+      }
     }
     return new Date(start);
   }

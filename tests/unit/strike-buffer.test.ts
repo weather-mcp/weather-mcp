@@ -10,7 +10,8 @@ import {
   parseStrike,
   StrikeBuffer,
   STRIKE_PAYLOAD_MAX_BYTES,
-  STRIKE_FUTURE_SKEW_MS
+  STRIKE_FUTURE_SKEW_MS,
+  STRIKE_BUFFER_MAX_STRIKES
 } from '../../src/utils/strikeBuffer.js';
 import type { LightningStrike } from '../../src/types/lightning.js';
 
@@ -257,6 +258,59 @@ describe('StrikeBuffer', () => {
     expect(buf.size).toBe(1);
     expect(buf.has('k0')).toBe(false);
     expect(buf.has('k1')).toBe(true);
+  });
+
+  describe('newestDroppedAt', () => {
+    it('has a service limit of 10000 strikes', () => {
+      expect(STRIKE_BUFFER_MAX_STRIKES).toBe(10000);
+    });
+
+    it('is null until the size limit removes a strike', () => {
+      const buf = new StrikeBuffer({ maxSize: 2, retentionMs });
+      expect(buf.newestDroppedAt).toBeNull();
+      buf.add('a', strikeAt(now - 2000, 40, -100));
+      buf.add('b', strikeAt(now - 1000, 40, -100));
+      expect(buf.newestDroppedAt).toBeNull();
+      buf.add('c', strikeAt(now, 40, -100));
+      expect(buf.newestDroppedAt).toBe(now - 2000);
+    });
+
+    it('is the newest time removed, not the time of the last one removed', () => {
+      const buf = new StrikeBuffer({ maxSize: 20, retentionMs });
+      // Each trim removes two, by insertion order: here the newer one first.
+      buf.add('newer', strikeAt(now - 1000, 40, -100));
+      buf.add('older', strikeAt(now - 9000, 40, -100));
+      for (let i = 0; i < 19; i++) {
+        buf.add(`k${i}`, strikeAt(now - 5000, 40, -100));
+      }
+      expect(buf.has('newer')).toBe(false);
+      expect(buf.has('older')).toBe(false);
+      expect(buf.newestDroppedAt).toBe(now - 1000);
+    });
+
+    it('never falls when a later trim removes an older strike', () => {
+      const buf = new StrikeBuffer({ maxSize: 1, retentionMs });
+      buf.add('a', strikeAt(now - 1000, 40, -100));
+      buf.add('b', strikeAt(now - 9000, 40, -100));
+      expect(buf.newestDroppedAt).toBe(now - 1000);
+      buf.add('c', strikeAt(now, 40, -100));
+      expect(buf.has('b')).toBe(false);
+      expect(buf.newestDroppedAt).toBe(now - 1000);
+    });
+
+    it('is not changed by prune', () => {
+      const buf = new StrikeBuffer({ maxSize: 2, retentionMs });
+      buf.add('a', strikeAt(now - retentionMs - 3, 40, -100));
+      buf.add('b', strikeAt(now - retentionMs - 2, 40, -100));
+      expect(buf.prune(now)).toBe(2);
+      expect(buf.newestDroppedAt).toBeNull();
+      buf.add('c', strikeAt(now - retentionMs - 4, 40, -100));
+      buf.add('d', strikeAt(now - retentionMs - 1, 40, -100));
+      buf.add('e', strikeAt(now - retentionMs - 1, 40, -100));
+      expect(buf.newestDroppedAt).toBe(now - retentionMs - 4);
+      expect(buf.prune(now)).toBe(2);
+      expect(buf.newestDroppedAt).toBe(now - retentionMs - 4);
+    });
   });
 
   describe('query', () => {
