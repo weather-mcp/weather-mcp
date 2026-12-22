@@ -73,7 +73,7 @@ describe('formatWallClockDateTime', () => {
 
   it('prints the literal wall-clock hour, on both clocks', () => {
     const out = inZone('Pacific/Auckland', () => formatWallClockDateTime('2024-03-10T02:00'));
-    expect(out.replace(/[  ]/g, ' ')).toBe('Mar 10, 2024, 2:00 AM');
+    expect(out.replace(/[\u202F\u00A0]/g, ' ')).toBe('Mar 10, 2024, 2:00 AM');
     expect(inZone('Pacific/Auckland', () => formatWallClockDateTime('2024-03-10T02:00', '24h'))).toBe('Mar 10, 2024, 02:00');
   });
 });

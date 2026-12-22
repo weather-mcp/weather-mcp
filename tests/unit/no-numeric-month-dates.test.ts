@@ -57,7 +57,7 @@ function noaa(): never {
 }
 
 const today = (): string => new Date().toISOString().slice(0, 10);
-const entry = { name: 'Seattle, WA', latitude: 47.6, longitude: -122.3, saved_at: '2026-04-03T11:00:00Z', updated_at: '2026-03-04T11:00:00Z' };
+const entry = { name: 'Seattle, WA', latitude: 47.6, longitude: -122.3, saved_at: new Date(2026, 3, 3, 12).toISOString(), updated_at: new Date(2026, 2, 4, 12).toISOString() };
 const store = { getAll: () => ({ home: entry }), get: () => entry, has: () => true, getStorePath: () => '/x/locations.json' } as never;
 const hourlyBlock = { hourly: { time: ['2024-04-03T05:00'], temperature_2m: [9] } };
 const dailyBlock = { daily: { time: ['2024-04-03'], temperature_2m_max: [9], temperature_2m_min: [1] } };
@@ -105,7 +105,7 @@ const ALLOWED: Record<string, { calls: number; reason: string }> = {
 
 /**
  * Calls that would print a numeric month if the value is a date: no argument, an `undefined` locale,
- * or a locale with no `month` among its options. Reads the raw text, so a call inside `${…}` counts.
+ * or a locale without `month: 'short'` or `'long'` among its options. Reads the raw text, so a call inside `${…}` counts.
  * A Luxon call has an object first and is not flagged; its short styles are matched by name.
  */
 function flaggedCalls(source: string): string[] {
@@ -121,7 +121,7 @@ function flaggedCalls(source: string): string[] {
       to++;
     }
     const args = code.slice(from, to - 1).trim();
-    if (args === '' || args.startsWith('undefined') || (/^['"]/.test(args) && !/\bmonth\b/.test(args))) found.push(call[0] + args);
+    if (args === '' || args.startsWith('undefined') || (/^['"]/.test(args) && !/\bmonth: '(short|long)'/.test(args))) found.push(call[0] + args);
   }
   return found;
 }
@@ -131,6 +131,8 @@ describe('the source', () => {
     expect(flaggedCalls('`a ${d.toLocaleString()} b`')).toHaveLength(1);
     expect(flaggedCalls('x = d.toLocaleDateString(undefined, { timeZone });')).toHaveLength(1);
     expect(flaggedCalls("`${d.toLocaleString('en-US', { timeZone: zoneOf(p) })}`")).toHaveLength(1);
+    expect(flaggedCalls("d.toLocaleString('en-US', { month: 'numeric' })")).toHaveLength(1);
+    expect(flaggedCalls("d.toLocaleString('en-US', { month: '2-digit' })")).toHaveLength(1);
     expect(flaggedCalls('dt.toLocaleString(DateTime.DATETIME_SHORT)')).toHaveLength(1);
     expect(flaggedCalls("d.toLocaleString('en-US', {\r\n  month: 'short' })")).toEqual([]);
     expect(flaggedCalls('dt.toLocaleString({ ...DateTime.TIME_SIMPLE })')).toEqual([]);

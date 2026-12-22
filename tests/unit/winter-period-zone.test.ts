@@ -43,7 +43,7 @@ const NO_ZONE_START_FOR: Record<string, string> = {
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const norm = (s: string): string => s.replace(/[  ]/g, ' ');
+const norm = (s: string): string => s.replace(/[\u202F\u00A0]/g, ' ');
 
 const DATE = { month: 'short', day: 'numeric', year: 'numeric' } as const;
 

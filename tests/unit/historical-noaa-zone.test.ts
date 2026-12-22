@@ -25,7 +25,7 @@ const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 const HONOLULU = { latitude: 21.3069, longitude: -157.8583 };
 const GAMBELL = { latitude: 63.78, longitude: -171.74 };
 
-const norm = (s: string): string => s.replace(/[  ]/g, ' ');
+const norm = (s: string): string => s.replace(/[\u202F\u00A0]/g, ' ');
 
 /** The expected text, evaluated with the process zone set to `zone`. */
 function expectedTime(zone: string, ts: string): string {
