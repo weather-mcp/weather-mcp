@@ -1225,6 +1225,23 @@ the server is using. It never carries the username, password or query string of
 No action is usually needed. If every lightning query reports an outage, check outbound access to
 the broker on port 1883, or set `BLITZORTUNG_MQTT_URL` to a reachable one.
 
+#### Lightning strike buffer full
+
+The server keeps at most 10,000 strikes, for all the areas it watches together. When the limit is
+reached, it removes the oldest tenth and logs:
+
+```
+Lightning strike buffer at capacity, removing oldest entries { currentSize: 10000, maxSize: 10000, securityEvent: true }
+```
+
+A removed strike cannot be counted any more, so coverage of **every** watched area starts after the
+newest strike removed. When that falls inside the requested window, a safe-band report reads
+`🟢 Safety Status: SAFE (LIMITED DATA)` and gives the limit as the reason. **This is not an
+all-clear.** An ELEVATED, HIGH or EXTREME verdict keeps its heading.
+
+The report returns to full coverage when the newest removed strike is older than the window. If the
+warning repeats, watch fewer places or use a smaller radius: every watched area shares the one buffer.
+
 #### Lightning feed message rejected
 
 **Nothing appears in the report.** A message from the broker that is malformed, larger than 4 KB,

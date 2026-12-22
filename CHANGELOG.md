@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Lightning is watched over the whole search circle.** `get_lightning_activity`, and the lightning section of `get_weather_summary`, could miss strikes in part of the area you asked about and still say SAFE. For Seattle at 50 km, a strike 2.4 km away could go unseen. Every part of the circle is now watched. A place needs more of the 50 feed subscriptions than before, so fewer saved places far apart are watched in advance.
+- **A full strike buffer no longer hides behind SAFE.** The server keeps at most 10,000 strikes for all the areas it watches. When it had to remove older ones, the answer still claimed the full time window. It now says that the data is limited, and why.
+
 ## [1.100.1] - 2026-12-22
 
 Warnings from Argentina's weather service now start and end at the right time.
