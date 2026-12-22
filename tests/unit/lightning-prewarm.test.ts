@@ -412,10 +412,9 @@ function topicsFor(latitude: number, longitude: number, radiusKm: number): strin
   return Array.from(geohashes).map((g) => `blitzortung/1.1/${g.split('').join('/')}/#`);
 }
 
-/** Two points empirically verified (tests/unit/lightning-prewarm-service.test.ts header) to
- *  each resolve to exactly one geohash at radius 100km, mutually disjoint. LOC_A was moved off
- *  the antimeridian (was -178): its 100km box crossed +/-180, and once subscriptions cross the
- *  seam it resolves to two tiles (`01 pc`). The one-tile property was an artefact of the old clamp. */
+/** Two points whose geohash sets at radius 100km share no name: LOC_A gives 16 tiles of three
+ *  characters, LOC_B gives `01 03`. So pruning one location never unsubscribes a topic of the
+ *  other. Both circles stay clear of the antimeridian. */
 const LOC_A = { latitude: -80, longitude: -174 };
 const LOC_B = { latitude: -80, longitude: -168 };
 

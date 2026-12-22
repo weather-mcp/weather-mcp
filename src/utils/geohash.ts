@@ -1,9 +1,10 @@
 /**
  * Geohash utilities for lightning strike location filtering
- * Based on the homeassistant-blitzortung implementation
  */
 
 import * as geohash from '../vendor/ngeohash.js';
+import { EARTH_RADIUS_KM } from './distance.js';
+import { logger } from './logger.js';
 
 /**
  * Bounding box for geographic area
@@ -81,109 +82,109 @@ export function getGeohashNeighbors(hash: string): string[] {
   return neighbors;
 }
 
+const RADIANS_PER_DEGREE = Math.PI / 180;
+const FINEST_PRECISION = 12;
+/** The most tiles `computeGeohashTiles` returns; it bounds memory for a wide radius at a fine precision. */
+const MAX_COMPUTED_TILES = 10000;
+
 /**
- * Geohash tiles for a search area, with the count the precision budget is charged
+ * The widest longitude half-width, in degrees, of a circle inside one latitude band, or null
+ * when the circle does not reach the band. The angular radius and the result are rounded
+ * outwards, so that a point on the circle's edge is never lost.
  */
-export interface GeohashTileSet {
-  /** Every tile admitted, on both sides of the antimeridian when the box crosses it */
-  tiles: Set<string>;
-  /** How many of `tiles` the budget counts: the start tile, plus every tile whose centre lies
-   *  inside the box with its longitude interval clamped to [-180, 180] */
-  budgeted: number;
+function halfWidthInBand(
+  lat: number,
+  radiusKm: number,
+  bandMinLat: number,
+  bandMaxLat: number
+): number | null {
+  const radius = (radiusKm / EARTH_RADIUS_KM) * (1 + 1e-9) + 1e-9;
+  const centre = lat * RADIANS_PER_DEGREE;
+  const lowest = Math.max(bandMinLat * RADIANS_PER_DEGREE, centre - radius);
+  const highest = Math.min(bandMaxLat * RADIANS_PER_DEGREE, centre + radius);
+  if (lowest > highest) {
+    return null;
+  }
+
+  // A circle is widest poleward of its centre, at asin(sin(centre) / cos(radius)). When it
+  // holds a pole there is no such latitude, and it widens all the way to that pole.
+  const sinWidest = Math.sin(centre) / Math.cos(radius);
+  let widest: number;
+  if (Math.abs(sinWidest) >= 1) {
+    widest = sinWidest > 0 ? highest : lowest;
+  } else {
+    widest = Math.min(highest, Math.max(lowest, Math.asin(sinWidest)));
+  }
+
+  const cosProduct = Math.cos(widest) * Math.cos(centre);
+  if (cosProduct < 1e-12) {
+    return 180; // At a pole every longitude is in reach
+  }
+  const cosHalfWidth = (Math.cos(radius) - Math.sin(widest) * Math.sin(centre)) / cosProduct;
+  if (cosHalfWidth <= -1) {
+    return 180;
+  }
+  if (cosHalfWidth >= 1) {
+    return 0;
+  }
+  return Math.acos(cosHalfWidth) / RADIANS_PER_DEGREE + 1e-9;
 }
 
 /**
- * Compute geohash tiles that overlap a search area, and the budgeted count
- * Uses breadth-first search to find all geohashes whose centre lies within the bounding box
- *
- * The budgeted count is the start tile plus every tile whose centre lies inside the box
- * with its longitude interval clamped to [-180, 180]: exactly the tiles this function
- * returned before subscriptions crossed the antimeridian. Tiles that enter only through the
- * wrap or the far-side seed are subscribed but not counted.
- * @param lat Center latitude
- * @param lon Center longitude
- * @param radiusKm Search radius in kilometers
- * @param precision Geohash precision (1-12)
- * @returns The tile set and its budgeted count
+ * List every geohash tile that overlaps a circle, or stop at `limit` tiles and say so.
+ * `complete: false` means the set does not cover the circle.
  */
-export function computeGeohashTilesBudgeted(
+function listCircleTiles(
   lat: number,
   lon: number,
   radiusKm: number,
-  precision: number
-): GeohashTileSet {
-  const bbox = calculateBoundingBox(lat, lon, radiusKm);
-  const crosses = bbox.minLon < -180 || bbox.maxLon > 180;
-  const clampedMinLon = Math.max(-180, bbox.minLon);
-  const clampedMaxLon = Math.min(180, bbox.maxLon);
+  precision: number,
+  limit: number
+): { tiles: Set<string>; complete: boolean } {
+  // A geohash interleaves its bits, longitude first, so an odd total gives longitude one more
+  const columns = 2 ** Math.ceil((5 * precision) / 2);
+  const rows = 2 ** Math.floor((5 * precision) / 2);
+  const tileWidth = 360 / columns;
+  const tileHeight = 180 / rows;
+
+  // A latitude outside the globe would give no tile, and so a query that listens to nothing
+  const centreLat = Math.min(90, Math.max(-90, lat));
+  const latReach = radiusKm / EARTH_RADIUS_KM / RADIANS_PER_DEGREE + 1e-6;
+  const firstRow = Math.max(0, Math.floor((centreLat - latReach + 90) / tileHeight));
+  const lastRow = Math.min(rows - 1, Math.floor((centreLat + latReach + 90) / tileHeight));
+
   const tiles = new Set<string>();
-  const queue: string[] = [];
-  const MAX_TILES = 10000; // Safety limit to prevent memory exhaustion
-  let budgeted = 0;
-
-  const inClampedBox = (centre: { latitude: number; longitude: number }): boolean =>
-    centre.latitude >= bbox.minLat &&
-    centre.latitude <= bbox.maxLat &&
-    centre.longitude >= clampedMinLon &&
-    centre.longitude <= clampedMaxLon;
-
-  const admit = (hash: string, counted: boolean): void => {
-    tiles.add(hash);
-    queue.push(hash);
-    if (counted) {
-      budgeted++;
+  for (let row = firstRow; row <= lastRow; row++) {
+    const rowMinLat = -90 + row * tileHeight;
+    const halfWidth = halfWidthInBand(centreLat, radiusKm, rowMinLat, rowMinLat + tileHeight);
+    if (halfWidth === null) {
+      continue;
     }
-  };
+    const firstColumn = Math.floor((lon - halfWidth + 180) / tileWidth);
+    const lastColumn = Math.floor((lon + halfWidth + 180) / tileWidth);
+    const columnCount = Math.min(columns, lastColumn - firstColumn + 1);
 
-  // Start with the center point's geohash. It is always counted, as it always was
-  const centerHash = geohash.encode(lat, lon, precision);
-  admit(centerHash, true);
-
-  // A box that crosses the antimeridian also starts from the far side's edge cell at the
-  // point's latitude. Like the start cell, that cell always overlaps the box, and the
-  // centre test below can reject both for the same reason. encode places 180 in the
-  // easternmost cell and -180 in the westernmost, so this is the far edge by construction.
-  if (crosses) {
-    const farHash = geohash.encode(lat, lon >= 0 ? -180 : 180, precision);
-    if (!tiles.has(farHash)) {
-      admit(farHash, inClampedBox(geohash.decode(farHash)));
+    for (let i = 0; i < columnCount; i++) {
+      if (tiles.size >= limit) {
+        return { tiles, complete: false };
+      }
+      // Modulo the column count, so a circle that crosses ±180° continues on the far side
+      const column = (((firstColumn + i) % columns) + columns) % columns;
+      tiles.add(geohash.encode(
+        rowMinLat + tileHeight / 2,
+        -180 + (column + 0.5) * tileWidth,
+        precision
+      ));
     }
   }
 
-  // Breadth-first search to find all tiles within bounding box
-  while (queue.length > 0) {
-    const currentHash = queue.shift()!;
-    const neighbors = getGeohashNeighbors(currentHash);
-
-    for (const neighbor of neighbors) {
-      if (tiles.has(neighbor)) {
-        continue; // Already visited
-      }
-
-      // Safety check: prevent unbounded growth
-      if (tiles.size >= MAX_TILES) {
-        return { tiles, budgeted };
-      }
-
-      // Decode neighbor to check if it's within bounding box
-      const decoded = geohash.decode(neighbor);
-
-      if (
-        decoded.latitude >= bbox.minLat &&
-        decoded.latitude <= bbox.maxLat &&
-        lonInBox(decoded.longitude, bbox)
-      ) {
-        admit(neighbor, inClampedBox(decoded));
-      }
-    }
-  }
-
-  return { tiles, budgeted };
+  return { tiles, complete: true };
 }
 
 /**
- * Compute geohash tiles that overlap a circular search area
- * Uses breadth-first search to find all geohashes within the bounding box
+ * Compute every geohash tile that overlaps a circular search area, on both sides of the
+ * antimeridian when the circle crosses it. The set is cut at 10,000 tiles, with a warning; a
+ * cut set does not cover the circle.
  * @param lat Center latitude
  * @param lon Center longitude
  * @param radiusKm Search radius in kilometers
@@ -196,49 +197,45 @@ export function computeGeohashTiles(
   radiusKm: number,
   precision: number
 ): Set<string> {
-  return computeGeohashTilesBudgeted(lat, lon, radiusKm, precision).tiles;
+  const { tiles, complete } = listCircleTiles(lat, lon, radiusKm, precision, MAX_COMPUTED_TILES);
+  if (!complete) {
+    logger.warn('Geohash tile set cut at the safety limit', {
+      precision,
+      maxTiles: MAX_COMPUTED_TILES,
+      securityEvent: true
+    });
+  }
+  return tiles;
 }
 
 /**
- * Calculate optimal geohash tiles for MQTT subscription
- * Selects the finest (highest) precision whose budgeted tile count is at or below maxTiles:
- * precisions run from 1 to 12 and the last one that fits is kept. The budgeted count is the
- * tile set as it was before subscriptions crossed the antimeridian (see
- * computeGeohashTilesBudgeted), so the precision chosen is the same as before, on every input. A box that crosses the
- * antimeridian may return more than maxTiles tiles (observed maximum 2 × maxTiles), because
- * tiles that enter only through the wrap or the far-side seed do not count against the budget.
- * This balances spatial granularity against subscription overhead
+ * Calculate the geohash tiles to subscribe to for a circular search area
+ *
+ * Returns the finest precision whose tiles cover the whole circle within `maxTiles`. Coverage
+ * wins over the budget: when even precision 1 needs more (at most 8 tiles for any radius up to
+ * 500 km), its whole set is returned. A set that does not cover the circle is never returned,
+ * because a strike in a tile that is not subscribed never arrives.
  *
  * @param lat Center latitude
  * @param lon Center longitude
  * @param radiusKm Search radius in kilometers
- * @param maxTiles Maximum budgeted tiles (default 9, as used by homeassistant-blitzortung)
+ * @param maxTiles Tile budget (default 16, which keeps a 200 km circle at precision 3 in most places)
  * @returns Set of geohash strings to subscribe to
  */
 export function calculateGeohashSubscriptions(
   lat: number,
   lon: number,
   radiusKm: number,
-  maxTiles: number = 9
+  maxTiles: number = 16
 ): Set<string> {
-  let result = new Set<string>();
+  let result = listCircleTiles(lat, lon, radiusKm, 1, Infinity).tiles;
 
-  // Iterate through precision levels 1-12
-  // Start with coarse precision and increase until we exceed maxTiles
-  for (let precision = 1; precision <= 12; precision++) {
-    const { tiles, budgeted } = computeGeohashTilesBudgeted(lat, lon, radiusKm, precision);
-
-    if (budgeted <= maxTiles) {
-      result = tiles;
-    } else {
-      // Exceeded maxTiles, use previous precision
+  for (let precision = 2; precision <= FINEST_PRECISION; precision++) {
+    const { tiles, complete } = listCircleTiles(lat, lon, radiusKm, precision, maxTiles);
+    if (!complete) {
       break;
     }
-  }
-
-  // If result is empty (shouldn't happen), fall back to center point at precision 4
-  if (result.size === 0) {
-    result.add(geohash.encode(lat, lon, 4));
+    result = tiles;
   }
 
   return result;

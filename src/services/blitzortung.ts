@@ -205,7 +205,8 @@ export class BlitzortungService {
   //   2. Run a local MQTT proxy with TLS termination
   //   3. Deploy in a trusted network environment
   //
-  // Location privacy: Geohash subscriptions have ~4-40km precision (limited tracking risk)
+  // Location privacy: the subscribed geohash tiles show the broker roughly which circle is searched.
+  // A smaller radius gives finer tiles: as fine as about 1 km at a 1 km radius, 150 km or more at 100 km
   private readonly brokerUrl = process.env.BLITZORTUNG_MQTT_URL || 'mqtt://blitzortung.ha.sed.pl:1883';
   // The broker as it may appear in a log line: scheme, host and port. The URL itself can carry
   // credentials in userinfo or the query, and mqtt forwards both to the broker.

@@ -1,29 +1,29 @@
 /**
  * Unit tests for lightning geohash subscriptions across the antimeridian
- * Six contracts: both sides covered, ±180 equivalence, never less than before,
- * the tile budget, the width cap, and lonInBox itself.
+ * Six contracts: both sides covered, ±180 equivalence, the exact sets near the seam (with
+ * the tiles the first implementation had, where the precision is the same), the tile budget,
+ * the width cap, and lonInBox itself. That a set covers its whole circle is proved in
+ * geohash-coverage.test.ts.
  */
 
 import { describe, it, expect } from 'vitest';
 import {
   calculateBoundingBox,
   computeGeohashTiles,
-  computeGeohashTilesBudgeted,
   calculateGeohashSubscriptions,
   lonInBox
 } from '../../src/utils/geohash.js';
-import { decode, encode } from '../../src/vendor/ngeohash.js';
+import { decode } from '../../src/vendor/ngeohash.js';
 
 const sorted = (s: Set<string>): string[] => [...s].sort();
 
 // Hash lists the pre-antimeridian implementation (main) returned, as measured
 const BASE: Record<string, string[]> = {
-  'nz-45-180-250': ['pzw', 'pzx', 'pzy', 'pzz', 'rbn', 'rbp', 'rbq', 'rbr'],
   'fiji-250': ['ruw', 'rux', 'ruy', 'ruz', 'rvn', 'rvp', 'rvq', 'rvr'],
   'south-80-100': ['01']
 };
 
-// Every crossing point used by contracts 1-3
+// Points whose circle crosses the antimeridian
 const SEAM_POINTS: Array<[number, number, number]> = [
   [-16.8, 179.9, 100],
   [64.7, -179.9, 100],
@@ -52,7 +52,7 @@ describe('Geohash antimeridian: the seam is covered on both sides', () => {
 
   it('Chukotka (64.7, -179.9) subscribes to cells on both sides', () => {
     const subs = calculateGeohashSubscriptions(64.7, -179.9, 100);
-    expect(sorted(subs)).toEqual(['b52', 'b53', 'b58', 'b59', 'zgr', 'zgx']);
+    expect(sorted(subs)).toEqual(['b52', 'b53', 'b58', 'b59', 'zgq', 'zgr', 'zgw', 'zgx']);
     const lons = [...subs].map(h => decode(h).longitude);
     expect(lons.some(l => l > 0)).toBe(true);
     expect(lons.some(l => l < 0)).toBe(true);
@@ -71,9 +71,9 @@ describe('Geohash antimeridian: lon 180 and lon -180 are the same query', () => 
     }
   }
 
-  it('(0, +-180, 67 km) is exactly 2pb rzz, where the cell is wider than the box', () => {
-    expect(sorted(calculateGeohashSubscriptions(0, 180, 67))).toEqual(['2pb', 'rzz']);
-    expect(sorted(calculateGeohashSubscriptions(0, -180, 67))).toEqual(['2pb', 'rzz']);
+  it('(0, +-180, 67 km) is exactly 2pb 800 rzz xbp, where the cell is wider than the circle', () => {
+    expect(sorted(calculateGeohashSubscriptions(0, 180, 67))).toEqual(['2pb', '800', 'rzz', 'xbp']);
+    expect(sorted(calculateGeohashSubscriptions(0, -180, 67))).toEqual(['2pb', '800', 'rzz', 'xbp']);
   });
 
   it('(0, +-180, 100 km) is exactly 2pb 800 rzz xbp', () => {
@@ -82,13 +82,10 @@ describe('Geohash antimeridian: lon 180 and lon -180 are the same query', () => 
   });
 });
 
-describe('Geohash antimeridian: never less than before', () => {
-  it('(-45, 180, 250) is the base 8 plus 8 far-side cells, 16 whole', () => {
+describe('Geohash antimeridian: exact sets near the seam', () => {
+  it('(-45, 180, 250) is exactly 0p 20 pz rb', () => {
     const subs = calculateGeohashSubscriptions(-45, 180, 250);
-    expect(sorted(subs)).toEqual([
-      '0p8', '0p9', '0pb', '0pc', '200', '201', '202', '203',
-      'pzw', 'pzx', 'pzy', 'pzz', 'rbn', 'rbp', 'rbq', 'rbr'
-    ]);
+    expect(sorted(subs)).toEqual(['0p', '20', 'pz', 'rb']);
   });
 
   it('(-16.8, 179.9, 250) is the base 8 plus 8 far-side cells, 16 whole', () => {
@@ -104,7 +101,6 @@ describe('Geohash antimeridian: never less than before', () => {
   });
 
   const cases: Array<[string, number, number, number]> = [
-    ['nz-45-180-250', -45, 180, 250],
     ['fiji-250', -16.8, 179.9, 250],
     ['south-80-100', -80, -178, 100]
   ];
@@ -120,41 +116,22 @@ describe('Geohash antimeridian: never less than before', () => {
     });
   }
 
-  it('Tonga (-21.1, -175.2) does not cross and stays 2h5 2h7', () => {
-    expect(sorted(calculateGeohashSubscriptions(-21.1, -175.2, 100))).toEqual(['2h5', '2h7']);
+  it('Tonga (-21.1, -175.2) does not cross and stays on its own side', () => {
+    expect(sorted(calculateGeohashSubscriptions(-21.1, -175.2, 100))).toEqual(['2h4', '2h5', '2h6', '2h7', '2hh', '2hk']);
   });
 
-  it('NYC (40.7128, -74.006) stays dr5 dr7', () => {
-    expect(sorted(calculateGeohashSubscriptions(40.7128, -74.006, 100))).toEqual(['dr5', 'dr7']);
+  it('NYC (40.7128, -74.006), far from the seam, is dr4 dr5 dr6 dr7 drh drk', () => {
+    expect(sorted(calculateGeohashSubscriptions(40.7128, -74.006, 100))).toEqual(['dr4', 'dr5', 'dr6', 'dr7', 'drh', 'drk']);
   });
 });
 
 describe('Geohash antimeridian: the budget', () => {
   for (const [lat, lon, r] of SEAM_POINTS) {
-    it(`(${lat}, ${lon}, ${r} km): tiles are the subscription set, budgeted <= 9, recount matches`, () => {
+    it(`(${lat}, ${lon}, ${r} km): at most 16 tiles, all of one precision`, () => {
       const subs = calculateGeohashSubscriptions(lat, lon, r);
-      const p = [...subs][0].length;
-      const { tiles, budgeted } = computeGeohashTilesBudgeted(lat, lon, r, p);
-
-      expect(sorted(tiles)).toEqual(sorted(subs));
-      expect(budgeted).toBeLessThanOrEqual(9);
-      expect(tiles.size).toBeLessThanOrEqual(18);
-
-      // Independent recount
-      const box = calculateBoundingBox(lat, lon, r);
-      const lo = Math.max(-180, box.minLon);
-      const hi = Math.min(180, box.maxLon);
-      const start = encode(lat, lon, p);
-      let recount = 0;
-      for (const h of tiles) {
-        const c = decode(h);
-        const inside = c.latitude >= box.minLat && c.latitude <= box.maxLat &&
-          c.longitude >= lo && c.longitude <= hi;
-        if (h === start || inside) {
-          recount++;
-        }
-      }
-      expect(recount).toBe(budgeted);
+      expect(subs.size).toBeGreaterThan(0);
+      expect(subs.size).toBeLessThanOrEqual(16);
+      expect(new Set([...subs].map(h => h.length)).size).toBe(1);
     });
   }
 
