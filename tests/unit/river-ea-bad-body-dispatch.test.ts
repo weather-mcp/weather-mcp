@@ -1,0 +1,224 @@
+/**
+ * What `get_river_conditions` tells a caller when the Environment Agency answers 200 with a body
+ * that has no usable list: an error result, never "no stations here".
+ *
+ * Drives the real MCP dispatch and a real `EnvironmentAgencyService`. No socket: `axios.create` is
+ * wrapped so the service's instance gets `adapter: withRequestDeadline(inner)`. Every body is handed
+ * over as a string, so axios's own parsing runs. Each row checks which requests reached `inner`.
+ */
+
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+
+// Pinned before the static imports evaluate. The factory's services are module singletons, so the
+// cache is off to keep one row's answer out of the next.
+vi.hoisted(() => {
+  process.env.CACHE_ENABLED = 'false';
+  process.env.ENABLED_TOOLS = 'all';
+  process.env.ANALYTICS_ENABLED = 'false';
+  process.env.ANALYTICS_SALT = 'river-ea-bad-body-dispatch-test';
+  process.env.WEATHER_DEFAULT_LOCATION = '';
+});
+
+// The adapter the wrapped client's seam delegates to; set per test.
+const { innerRef } = vi.hoisted(() => ({
+  innerRef: { current: undefined as undefined | ((config: unknown) => Promise<unknown>) }
+}));
+
+vi.mock('axios', async importOriginal => {
+  const actual = await importOriginal<typeof import('axios')>();
+  const { withRequestDeadline } = await import('../../src/utils/httpDeadline.js');
+  const create = (config?: Record<string, unknown>) =>
+    actual.default.create({
+      ...config,
+      adapter: withRequestDeadline(((c: InternalAxiosRequestConfig) =>
+        innerRef.current!(c) as Promise<AxiosResponse>) as AxiosAdapter)
+    });
+  return { ...actual, default: Object.assign(Object.create(null), actual.default, { create }) };
+});
+
+import { createWeatherServer, clearServiceCaches } from '../../src/server/weatherServer.js';
+import { LocationStore } from '../../src/services/locationStore.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+
+const YORK = { latitude: 53.96, longitude: -1.08 };
+const MEASURE = 'https://environment.data.gov.uk/flood-monitoring/id/measures/DET1-level-stage-m';
+const MESSAGE = 'Environment Agency flood-monitoring response is not usable';
+const HTML = '<!DOCTYPE html><html><body>Down for maintenance</body></html>';
+const NOT_RETRIEVED_LINE =
+  "- **Against typical range:** not checked — the Environment Agency's typical range for this gauge could not be retrieved";
+
+const L2412 = (
+  JSON.parse(readFileSync(new URL('../fixtures/ea-stations-york.json', import.meta.url), 'utf8')) as {
+    items: Array<{ notation?: string }>;
+  }
+).items.find(station => station.notation === 'L2412');
+
+const GOOD_STATIONS = JSON.stringify({
+  items: [
+    {
+      notation: 'DET1',
+      stationReference: 'DET1',
+      riverName: 'River Detail',
+      label: 'River Detail',
+      lat: YORK.latitude + 0.01,
+      long: YORK.longitude,
+      measures: [{ '@id': MEASURE, qualifier: 'Stage', unitName: 'm', parameter: 'level', period: 900 }]
+    }
+  ]
+});
+
+// Read at call time, so the reading is never older than the staleness cutoff.
+const goodReadings = () =>
+  JSON.stringify({
+    items: [{ measure: MEASURE, dateTime: new Date(Date.now() - 10 * 60_000).toISOString(), value: 1.5 }]
+  });
+
+const GOOD_DETAIL = JSON.stringify({
+  items: { stageScale: { typicalRangeLow: 0.4, typicalRangeHigh: 2.0, datum: 0, scaleMax: 3 } }
+});
+
+interface Bodies {
+  stations?: string;
+  readings?: string;
+  detail?: string;
+}
+
+/** Answer the three requests with status 200; returns the names of the requests seen, in order. */
+function installInner(bodies: Bodies = {}): string[] {
+  const seen: string[] = [];
+  innerRef.current = (c: unknown) => {
+    const config = c as InternalAxiosRequestConfig;
+    const url = config.url ?? '';
+    let name: string;
+    let data: string;
+    if (url.endsWith('/id/stations')) {
+      name = 'stations';
+      data = bodies.stations ?? GOOD_STATIONS;
+    } else if (url.endsWith('/data/readings')) {
+      name = 'readings';
+      data = bodies.readings ?? goodReadings();
+    } else if (url.endsWith('/id/stations/DET1')) {
+      name = 'detail';
+      data = bodies.detail ?? GOOD_DETAIL;
+    } else {
+      seen.push(url);
+      return Promise.reject(new Error('unexpected request'));
+    }
+    seen.push(name);
+    return Promise.resolve({ data, status: 200, statusText: 'OK', headers: {}, config } as AxiosResponse);
+  };
+  return seen;
+}
+
+describe('get_river_conditions with an unusable Environment Agency body', () => {
+  let tempDir: string;
+  let client: Client;
+
+  beforeEach(async () => {
+    clearServiceCaches();
+    tempDir = mkdtempSync(join(tmpdir(), 'weather-mcp-ea-bad-body-'));
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = createWeatherServer({
+      locationStore: new LocationStore(join(tempDir, 'locations.json'))
+    });
+    await server.connect(serverTransport);
+    client = new Client({ name: 'river-ea-bad-body-dispatch-test', version: '0.0.0' });
+    await client.connect(clientTransport);
+  });
+
+  afterEach(async () => {
+    await client.close();
+    vi.restoreAllMocks();
+    innerRef.current = undefined;
+    clearServiceCaches();
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  async function call() {
+    const result = await client.callTool({
+      name: 'get_river_conditions',
+      arguments: { ...YORK, source: 'ea', units: 'metric' }
+    });
+    const content = result.content as Array<{ type: string; text: string }>;
+    return { isError: result.isError, text: content[0].text };
+  }
+
+  it('bad station list: an error result, with no claim about stations or gauges', async () => {
+    const seen = installInner({ stations: HTML });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings']);
+    expect(isError).toBe(true);
+    expect(text).toContain(MESSAGE);
+    expect(text).not.toContain('were found');
+    expect(text).not.toContain('not currently reported');
+  });
+
+  it('station list [null, a station with no river name]: an error result, not an absence of gauging', async () => {
+    expect(L2412).toBeDefined();
+    const seen = installInner({ stations: JSON.stringify({ items: [null, L2412] }) });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings']);
+    expect(isError).toBe(true);
+    expect(text).toContain(MESSAGE);
+    expect(text).not.toContain('were found');
+    expect(text).not.toContain('absence of');
+  });
+
+  it('control: that station alone still gives the tidal or coastal answer', async () => {
+    const seen = installInner({ stations: JSON.stringify({ items: [L2412] }) });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings']);
+    expect(isError).toBeUndefined();
+    expect(text).toContain('they are tidal or coastal gauges');
+  });
+
+  it('bad readings: an error result, with no claim about stations or gauges', async () => {
+    const seen = installInner({ readings: HTML });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings']);
+    expect(isError).toBe(true);
+    expect(text).toContain(MESSAGE);
+    expect(text).not.toContain('were found');
+    expect(text).not.toContain('not currently reported');
+  });
+
+  it('bad detail: the level renders and the typical range is stated as not checked', async () => {
+    const seen = installInner({ detail: HTML });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings', 'detail']);
+    expect(isError).toBeUndefined();
+    expect(text).toContain('- **Level:** 1.50 m');
+    expect(text).toContain(NOT_RETRIEVED_LINE + '\n');
+    expect(text).not.toContain('**Typical range:**');
+  });
+
+  it('control: all good gives the level and the published range', async () => {
+    const seen = installInner();
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings', 'detail']);
+    expect(isError).toBeUndefined();
+    expect(text).toContain('- **Level:** 1.50 m');
+    expect(text).toContain('- **Typical range:** 0.40 m to 2.00 m\n');
+    expect(text).not.toContain('not checked');
+  });
+
+  it('control: an empty station list is a real empty answer', async () => {
+    const seen = installInner({ stations: '{"items": []}' });
+    const { isError, text } = await call();
+
+    expect(seen).toEqual(['stations', 'readings']);
+    expect(isError).toBeUndefined();
+    expect(text).toContain('No Environment Agency monitoring stations were found');
+  });
+});
