@@ -860,6 +860,19 @@ describe('handleGetWildfireInfo — FIRMS renderer', () => {
 // Keyed FIRMS bbox antimeridian splitting (T5/F6/D6)
 // ---------------------------------------------------------------------------
 
+/** The point `km` from (lat, lon) along the great circle at `bearing` degrees, on the 6371 km sphere. */
+function destination(lat: number, lon: number, km: number, bearing: number): [number, number] {
+  const r = Math.PI / 180;
+  const delta = km / 6371;
+  const phi = lat * r;
+  const theta = bearing * r;
+  const lat2 = Math.asin(Math.sin(phi) * Math.cos(delta) + Math.cos(phi) * Math.sin(delta) * Math.cos(theta));
+  const lon2 =
+    lon * r +
+    Math.atan2(Math.sin(theta) * Math.sin(delta) * Math.cos(phi), Math.cos(delta) - Math.sin(phi) * Math.sin(lat2));
+  return [lat2 / r, lon2 / r];
+}
+
 describe('handleGetWildfireInfo — keyed FIRMS antimeridian bbox splitting (F6/D6)', () => {
   /** Fiji, near 178°E — a 500 km query's raw window crosses the antimeridian. */
   const FIJI = { latitude: -17.7, longitude: 178 };
@@ -958,12 +971,52 @@ describe('handleGetWildfireInfo — keyed FIRMS antimeridian bbox splitting (F6/
       number
     ];
 
+    for (let bearing = 0; bearing < 360; bearing += 10) {
+      const [lat, lon] = destination(LISBON.latitude, LISBON.longitude, 500, bearing);
+      expect(lat >= south && lat <= north && lon >= west && lon <= east, `bearing ${bearing}`).toBe(true);
+    }
+
+    // No wider than needed: each edge is within 0.02° of the plain estimate.
     const latOffset = 500 / 111;
     const lonOffset = 500 / (111 * Math.cos((LISBON.latitude * Math.PI) / 180));
-    expect(west).toBeCloseTo(LISBON.longitude - lonOffset, 6);
-    expect(east).toBeCloseTo(LISBON.longitude + lonOffset, 6);
-    expect(south).toBeCloseTo(LISBON.latitude - latOffset, 6);
-    expect(north).toBeCloseTo(LISBON.latitude + latOffset, 6);
+    expect(Math.abs(west - (LISBON.longitude - lonOffset))).toBeLessThan(0.02);
+    expect(Math.abs(east - (LISBON.longitude + lonOffset))).toBeLessThan(0.02);
+    expect(Math.abs(south - (LISBON.latitude - latOffset))).toBeLessThan(0.02);
+    expect(Math.abs(north - (LISBON.latitude + latOffset))).toBeLessThan(0.02);
+  });
+
+  /** The boxes asked for NOAA-20 for a 500 km keyed search, as `[west, south, east, north]`. */
+  async function requestedBoxes(latitude: number, longitude: number): Promise<number[][]> {
+    const firms = makeFirmsFake({ keyAvailable: true, bboxImpl: async () => [] });
+    await handleGetWildfireInfo(
+      { latitude, longitude, radius: 500, source: 'firms' },
+      makeNifcFake({ features: [] }).service,
+      emptyStore,
+      emptyGeocoding,
+      firms.service
+    );
+    return firms.getDetectionsByBbox.mock.calls
+      .filter(call => (call[5] as { id: string }).id === 'VIIRS_NOAA20_NRT')
+      .map(call => call.slice(0, 4) as number[]);
+  }
+
+  // At 60° and 75° a width taken at the centre latitude leaves out a strip at each side.
+  it.each([0, 60, 75])('asks for a box that holds the whole 500 km circle at latitude %i', async latitude => {
+    const boxes = await requestedBoxes(latitude, 20);
+    expect(boxes).toHaveLength(1);
+    const [[west, south, east, north]] = boxes;
+    for (let bearing = 0; bearing < 360; bearing += 10) {
+      const [lat, lon] = destination(latitude, 20, 500, bearing);
+      expect(lat >= south && lat <= north && lon >= west && lon <= east, `bearing ${bearing}`).toBe(true);
+    }
+  });
+
+  it('splits the box west of the 180° line, too', async () => {
+    const boxes = await requestedBoxes(65, -179.5);
+    expect(boxes).toEqual([
+      [169.8091, 60.5033, 180, 69.4967],
+      [-180, 60.5033, -168.8091, 69.4967]
+    ]);
   });
 
   it('issues a single full-range [-180, 180] longitude span for a pole-adjacent keyed query', async () => {

@@ -1199,7 +1199,7 @@ interface FirmsCollection {
  *
  * Keyed: `data_availability` first (garnish, fails open); a product whose
  * `max_date` is stale is not fetched. The rest run concurrently, each walking
- * its longitude slices in sequence. A `FIRMSKeyRejectedError` from any product
+ * its request boxes in sequence. A `FIRMSKeyRejectedError` from any product
  * discards the keyed results and runs the keyless branch (D3).
  *
  * Keyless: every product's regional file concurrently; a fulfilled product is
@@ -1220,18 +1220,9 @@ async function collectFirmsDetections(
   const nowMs = Date.now();
 
   if (firmsService.isKeyAvailable()) {
-    // An estimate from the centre latitude, not the NIFC path's
-    // `sphericalCapBoxes`: at high latitude with a large radius it can leave
-    // out a thin strip of the circle (G283). Latitude is clamped to valid
-    // coordinate range (the pole genuinely ends at ±90). Longitude is
-    // *sliced*, not clamped (F6): clamping truncated the query near the
-    // antimeridian instead of wrapping it, silently dropping detections
-    // across the dateline that the keyless path (whole-region haversine
-    // filter) found fine. See docs/release-review-hardening-plan.md D6.
-    const latOffset = radius / 111;
-    const lonOffset = radius / (111 * Math.cos(latitude * Math.PI / 180));
-    const south = Math.max(-90, latitude - latOffset);
-    const north = Math.min(90, latitude + latOffset);
+    // One box that holds the whole circle, or two that meet at ±180° (G283),
+    // as on the NIFC path. The caller then filters by distance.
+    const boxes = sphericalCapBoxes(latitude, longitude, radius / KM_PER_ARC_DEGREE);
 
     // Upstream semantics (live-verified 2026-08-14): the Area API's day
     // range counts calendar UTC days *including today*, while the keyless
@@ -1243,24 +1234,6 @@ async function collectFirmsDetections(
     // 5 the request can't widen further, so the tail of the window may fall
     // up to a day short — acceptable for multi-day history.
     const fetchDays = Math.min(dayRange + 1, 5);
-
-    // Longitude slices: near the poles cos(latitude) blows up and
-    // lonOffset can reach or exceed 180 (including Infinity) — one query
-    // spanning the full longitude range. Otherwise, if the raw ±lonOffset
-    // window crosses the antimeridian, two disjoint slices that meet at
-    // ±180. Otherwise, a single-query window.
-    const rawWest = longitude - lonOffset;
-    const rawEast = longitude + lonOffset;
-    let lonSlices: Array<[west: number, east: number]>;
-    if (lonOffset >= 180) {
-      lonSlices = [[-180, 180]];
-    } else if (rawWest < -180) {
-      lonSlices = [[rawWest + 360, 180], [-180, rawEast]];
-    } else if (rawEast > 180) {
-      lonSlices = [[rawWest, 180], [-180, rawEast - 360]];
-    } else {
-      lonSlices = [[rawWest, rawEast]];
-    }
 
     const availability = await firmsService.getProductAvailability();
     const stale: FirmsCollection['stale'] = [];
@@ -1275,14 +1248,16 @@ async function collectFirmsDetections(
       }
     }
 
-    // Slices are disjoint, so a product's slices are concatenated without
-    // dedup, awaited in sequence.
+    // Two boxes only share the ±180° line, so a product's rows are
+    // concatenated without dedup, and its boxes are asked in sequence.
     const settled = await Promise.allSettled(
       toFetch.map(async product => {
         let rows: FIRMSDetection[] = [];
-        for (const [west, east] of lonSlices) {
-          const slice = await firmsService.getDetectionsByBbox(west, south, east, north, fetchDays, product);
-          rows = rows.concat(slice);
+        for (const box of boxes) {
+          const found = await firmsService.getDetectionsByBbox(
+            box.minLon, box.minLat, box.maxLon, box.maxLat, fetchDays, product
+          );
+          rows = rows.concat(found);
         }
         return rows;
       })

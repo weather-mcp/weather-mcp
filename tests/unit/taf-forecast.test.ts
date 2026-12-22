@@ -8,6 +8,7 @@ import {
   pickNearestTaf,
   tafSearchBox,
   sphericalCapBoxes,
+  roundBoxOutward,
   decodeTafGroups,
   MAX_TAF_GROUPS,
   KM_PER_ARC_DEGREE
@@ -328,6 +329,43 @@ function group(overrides: Partial<TafForecastGroup> = {}): TafForecastGroup {
 function decode(...groups: TafForecastGroup[]) {
   return decodeTafGroups(taf('KTST', 0, 0, { fcsts: groups }));
 }
+
+describe('roundBoxOutward', () => {
+  const BOX = { minLat: 37.82061, minLon: -10.29123, maxLat: 39.61944, maxLon: -7.98881 };
+
+  it('gives four decimals with no second argument, and the number asked for with one', () => {
+    expect(roundBoxOutward(BOX)).toEqual({ minLat: 37.8206, minLon: -10.2913, maxLat: 39.6195, maxLon: -7.9888 });
+    expect(roundBoxOutward(BOX, 2)).toEqual({ minLat: 37.82, minLon: -10.3, maxLat: 39.62, maxLon: -7.98 });
+  });
+
+  it('never shrinks a box at 2 decimals, and grows no edge by more than 0.01 degrees', () => {
+    for (let i = 0; i < 2000; i++) {
+      // Both plain two-decimal values and longer ones.
+      const step = i % 2 === 0 ? i / 100 : i * 0.0071713;
+      const box = { minLat: -60 + step, minLon: -170 + step, maxLat: 60 + step, maxLon: 150 + step };
+      const rounded = roundBoxOutward(box, 2);
+      for (const [edge, wanted] of [
+        [rounded.minLat, box.minLat],
+        [rounded.minLon, box.minLon],
+        [-rounded.maxLat, -box.maxLat],
+        [-rounded.maxLon, -box.maxLon]
+      ]) {
+        expect(edge).toBeLessThanOrEqual(wanted);
+        expect(wanted - edge).toBeLessThan(0.0101);
+        expect(String(edge)).toMatch(/^-?\d+(\.\d{1,2})?$/);
+      }
+    }
+  });
+
+  it('clamps at 90 and 180 at 2 decimals', () => {
+    expect(roundBoxOutward({ minLat: -89.999, minLon: -179.999, maxLat: 89.999, maxLon: 179.999 }, 2)).toEqual({
+      minLat: -90, minLon: -180, maxLat: 90, maxLon: 180
+    });
+    expect(roundBoxOutward({ minLat: -91, minLon: -181, maxLat: 91, maxLon: 181 }, 2)).toEqual({
+      minLat: -90, minLon: -180, maxLat: 90, maxLon: 180
+    });
+  });
+});
 
 describe('decodeTafGroups', () => {
   it('maps a null change to the initial group and keeps other changes', () => {
