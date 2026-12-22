@@ -8,7 +8,7 @@ import { formatInTimezone, formatInTimezoneWithZone } from '../../src/utils/time
 const CHICAGO = 'America/Chicago';
 
 // Every valid row: [iso, zone, expected label, format, timeFormat]
-const VALID_ROWS: Array<[string, string, string, ('medium' | 'short')?, ('12h' | '24h')?]> = [
+const VALID_ROWS: Array<[string, string, string, 'medium'?, ('12h' | '24h')?]> = [
   ['2026-01-15T18:00:00Z', CHICAGO, 'CST'],
   ['2026-07-15T17:00:00Z', CHICAGO, 'CDT'],
   ['2026-07-15T12:00', CHICAGO, 'CDT'],
@@ -17,7 +17,7 @@ const VALID_ROWS: Array<[string, string, string, ('medium' | 'short')?, ('12h' |
   ['2026-01-15T12:00:00Z', 'Pacific/Guam', 'GMT+10'],
   ['2026-01-15T12:00:00Z', 'UTC', 'UTC'],
   ['2026-11-11T00:00:00Z', 'America/Los_Angeles', 'PST'],
-  ['2026-07-15T17:00:00Z', CHICAGO, 'CDT', 'short'],
+  ['2026-07-15T17:00:00Z', CHICAGO, 'CDT', 'medium'],
   ['2026-07-15T17:00:00Z', CHICAGO, 'CDT', 'medium', '24h']
 ];
 

@@ -84,7 +84,7 @@ get_air_quality({
 **Timezone:** Europe/Paris
 **Elevation:** 36m
 
-**Observation Time:** 12/18/2026, 4:00:00 AM
+**Observation Time:** Dec 18, 2026, 4:00 AM
 
 ## 🟢 European Air Quality Index: 24
 

@@ -124,7 +124,7 @@ function filled(hours: number, fill: number | null, set: Record<number, number |
   return Array.from({ length: hours }, (_, h) => (h in set ? set[h] : fill));
 }
 
-const H = (hourIndex: number): string => formatWallClockDateTime(hourTimes(72)[hourIndex]);
+const H = (hourIndex: number, clock: '12h' | '24h' = '12h'): string => formatWallClockDateTime(hourTimes(72)[hourIndex], clock);
 
 describe('get_historical_weather strongest-gust header, hourly', () => {
   it('names the highest gust over the whole series, also when limit cuts its hour out of the rows', async () => {
@@ -206,8 +206,8 @@ describe('get_historical_weather strongest-gust header, hourly', () => {
     const gust = filled(72, 20, { 30: 70 });
     const f = fakes(hourlyResponse(filled(72, 10, {}), gust, 72));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'metric' }, f);
-    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 70 km/h, ${H(30)} ${DISCLOSURE}`);
-    expect(row(text, H(30))).toContain('- **Wind Gusts:** 70 km/h\n');
+    expect(gustHeaderLine(text)).toBe(`${HEADER_LABEL} 70 km/h, ${H(30, '24h')} ${DISCLOSURE}`);
+    expect(row(text, H(30, '24h'))).toContain('- **Wind Gusts:** 70 km/h\n');
   });
 });
 

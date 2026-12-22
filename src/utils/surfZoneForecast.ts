@@ -573,7 +573,7 @@ const CAVEAT =
 
 /** ICU prints a narrow no-break space before AM/PM; the line carries a plain one (G75). */
 function issuedText(risk: RipCurrentRisk): string {
-  return formatInTimezoneWithZone(risk.issuedAt, risk.timeZone, 'short').replace(/[\u202F\u00A0\u2009]/g, ' ');
+  return formatInTimezoneWithZone(risk.issuedAt, risk.timeZone, 'medium').replace(/[\u202F\u00A0\u2009]/g, ' ');
 }
 
 /**

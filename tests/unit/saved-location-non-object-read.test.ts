@@ -191,10 +191,10 @@ describe('get_saved_location on a non-object alias', () => {
 
 describe('list_saved_locations with a non-object alias', () => {
   // Golden captured from the BASE build under TZ=UTC; all six values rendered the same text.
-  // `<STORE>` is the storage path; `${saved}` is the handler's own date expression.
+  // `<STORE>` is the storage path; the dates name the month.
   const goldenFor = (storePath: string): string => {
-    const home = new Date('2025-01-15T10:30:00.000Z').toLocaleDateString();
-    const zurich = new Date('2025-01-15T11:00:00.000Z').toLocaleDateString();
+    const home = new Date('2025-01-15T10:30:00.000Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const zurich = new Date('2025-01-15T11:00:00.000Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     return [
       '# Saved Locations',
       '',
@@ -239,7 +239,7 @@ describe('list_saved_locations with a non-object alias', () => {
     ].join('\n');
   };
 
-  it.each(BAD_VALUES)('renders $label exactly as the base build did', async ({ raw }) => {
+  it.each(BAD_VALUES)('renders $label as the golden text', async ({ raw }) => {
     const store = standardFixture(raw);
     const rendered = text(await handleListSavedLocations(store));
     expect(rendered).toBe(goldenFor(store.getStorePath()));

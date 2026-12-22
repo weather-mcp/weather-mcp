@@ -829,7 +829,7 @@ under its header, for example
 
 **Wind gusts.** Every Open-Meteo historical response with a gust value names the strongest one under
 its header, for example (London, 16–20 February 2022)
-`**Strongest gust:** 70 mph, 2/18/2022, 1:00:00 PM (model value for the grid cell, not a measured peak)`.
+`**Strongest gust:** 70 mph, Feb 18, 2022, 1:00 PM (model value for the grid cell, not a measured peak)`.
 The line covers the whole requested range, whatever the hourly `limit` shows, and names the first of
 equal values. Daily output gives the day and no hour. Daily rows print `**Max Wind Gust:**` for every
 day with a value. Hourly rows print `**Wind Gusts:**` only when the gust is more than 1.2 times the
@@ -1355,7 +1355,7 @@ At a US beach, the report can show the rip current risk that the National Weathe
 
 **Rip current risk (NWS Miami, FLZ173):** Monday: High. Tuesday: High.
 
-*Issued 12/21/2026, 3:11 AM EST for beaches of the zone, not for one beach. Words such as today or this evening in the headline count from that time. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. A day not listed does not mean low risk. Check the flags and ask the lifeguards. For statements in force use get_alerts.*
+*Issued Dec 21, 2026, 3:11 AM EST for beaches of the zone, not for one beach. Words such as today or this evening in the headline count from that time. Low does not mean safe: rip currents can still occur, above all near jetties, piers and reefs. A day not listed does not mean low risk. Check the flags and ask the lifeguards. For statements in force use get_alerts.*
 ```
 
 **No line is not a low risk.** The tool repeats what the NWS wrote when it can find and read it. When it cannot, it prints nothing and gives no reason.
@@ -2610,7 +2610,7 @@ model forecast, which does not change, and before any solar section. For Ottawa 
 ```
 ## Environment Canada forecast: Ottawa (1.5 mi away)
 
-*For the region Ottawa North - Kanata - Orléans, issued 12/21/2026, 11:00 AM EST. The text is Environment Canada's own, in metric units.*
+*For the region Ottawa North - Kanata - Orléans, issued Dec 21, 2026, 11:00 AM EST. The text is Environment Canada's own, in metric units.*
 
 - **Monday:** Mainly cloudy with 40 percent chance of flurries. Wind west 30 km/h gusting to 50 becoming light late this afternoon. High plus 2. UV index 1 or low.
 - **Monday night:** Mainly cloudy. 30 percent chance of flurries this evening. Clearing overnight. Wind up to 15 km/h. Low minus 10. Wind chill minus 5 this evening and minus 14 overnight.
@@ -3097,7 +3097,9 @@ Weather output defaults to **imperial** units and can be switched to **metric** 
 | `precipitation_unit` | `inch`, `mm` | Precipitation, snowfall |
 | `pressure_unit` | `inHg`, `hPa` | Barometric pressure |
 | `distance_unit` | `mi`, `km` | Visibility, elevation |
-| `time_format` | `12h`, `24h` | Clock times (headers, sunrise/sunset) |
+| `time_format` | `12h`, `24h` | Clock times (headers, past-weather headings, sunrise/sunset) |
+
+Dates name the month (`Dec 21, 2026`) in every unit setting. On a computer set to another language, forecast headings and issue times are written in that language. The discovery date of a wildfire still reads month/day/year.
 
 **Environment defaults:** `WEATHER_UNITS` (`imperial`\|`metric`), plus `WEATHER_TEMPERATURE_UNIT`, `WEATHER_WIND_SPEED_UNIT`, `WEATHER_PRECIPITATION_UNIT`, `WEATHER_PRESSURE_UNIT`, `WEATHER_DISTANCE_UNIT`, `WEATHER_TIME_FORMAT`.
 

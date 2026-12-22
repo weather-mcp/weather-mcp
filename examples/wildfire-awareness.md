@@ -127,7 +127,7 @@ get_air_quality({
 **Timezone:** America/Denver
 **Elevation:** 1599m
 
-**Observation Time:** 12/17/2026, 8:00:00 PM
+**Observation Time:** Dec 17, 2026, 8:00 PM
 
 ## 🟡 US Air Quality Index: 67
 

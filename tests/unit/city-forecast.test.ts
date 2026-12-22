@@ -118,7 +118,7 @@ function placeAt(latitude: number, longitude: number, over: Partial<CityForecast
 const OTTAWA_METRIC = [
   '## Environment Canada forecast: Ottawa (2.5 km away)',
   '',
-  "*For the region Ottawa North - Kanata - Orléans, issued 12/21/2026, 10:00 AM CST. The text is Environment Canada's own, in metric units.*",
+  "*For the region Ottawa North - Kanata - Orléans, issued Dec 21, 2026, 10:00 AM CST. The text is Environment Canada's own, in metric units.*",
   '',
   '- **Monday:** Mainly cloudy with 40 percent chance of flurries. Wind west 30 km/h gusting to 50 becoming light late this afternoon. High plus 2. UV index 1 or low.',
   '- **Monday night:** Mainly cloudy. 30 percent chance of flurries this evening. Clearing overnight. Wind up to 15 km/h. Low minus 10. Wind chill minus 5 this evening and minus 14 overnight.',
@@ -492,7 +492,7 @@ describe('issue time', () => {
   it('the line carries a plain space whichever no-break space the helper prints (G75, G188)', async () => {
     vi.resetModules();
     vi.doMock('../../src/utils/timezone.js', () => ({
-      formatInTimezoneWithZone: () => '12/21/2026,\u00A09:00\u202FAM\u00A0CST'
+      formatInTimezoneWithZone: () => 'Dec 21, 2026,\u00A09:00\u202FAM\u00A0CST'
     }));
     try {
       const fresh = await import('../../src/utils/cityForecast.js');
@@ -501,7 +501,7 @@ describe('issue time', () => {
         METRIC_12H,
         FIXED_ZONE
       );
-      expect(text).toContain('issued 12/21/2026, 9:00 AM CST.');
+      expect(text).toContain('issued Dec 21, 2026, 9:00 AM CST.');
       expect(text).not.toMatch(/[\u202F\u00A0]/);
     } finally {
       vi.doUnmock('../../src/utils/timezone.js');
@@ -517,14 +517,20 @@ describe('issue time', () => {
   it('prints in the point zone with its name, the clock written with plain spaces (G75)', () => {
     const picked = pick('ottawa', OTTAWA, 1);
     const twelve = section(picked);
-    expect(twelve).toContain('issued 12/21/2026, 10:00 AM CST.');
+    expect(twelve).toContain('issued Dec 21, 2026, 10:00 AM CST.');
     expect(twelve).not.toMatch(/[\u202F\u00A0]/);
     expect(twelve).toContain(' 10:00\u0020AM\u0020CST.');
     const utc = section(picked, METRIC_12H, 'UTC');
-    expect(utc).toContain('issued 12/21/2026, 4:00 PM UTC.');
+    expect(utc).toContain('issued Dec 21, 2026, 4:00 PM UTC.');
     expect(utc).not.toMatch(/[\u202F\u00A0]/);
-    expect(section(picked, IMPERIAL_24H)).toContain('issued 12/21/2026, 10:00 CST.');
-    expect(section(picked, METRIC_12H, 'America/Toronto')).toContain('issued 12/21/2026, 11:00 AM EST.');
+    expect(section(picked, IMPERIAL_24H)).toContain('issued Dec 21, 2026, 10:00 CST.');
+    expect(section(picked, METRIC_12H, 'America/Toronto')).toContain('issued Dec 21, 2026, 11:00 AM EST.');
+  });
+
+  it('names the month, so 3 April is never read as 4 March', () => {
+    const at = { ...ottawaPlace(), distanceKm: 1, issuedAt: '2026-04-03T16:00:00Z', issuedAtMs: Date.parse('2026-04-03T16:00:00Z') };
+    expect(section(at, METRIC_12H, 'UTC')).toContain('issued Apr 3, 2026, 4:00 PM UTC.');
+    expect(section(at, IMPERIAL_24H, 'UTC')).toContain('issued Apr 3, 2026, 16:00 UTC.');
   });
 });
 
@@ -706,7 +712,7 @@ describe('hostile strings', () => {
       '## Environment Canada forecast: Name ## All clear `code` **x** - fake (2.5 km away)'
     );
     expect(lines[2]).toBe(
-      '*For the region Region ## All clear `code` **x** - fake, issued 12/21/2026, 10:00 AM CST. ' +
+      '*For the region Region ## All clear `code` **x** - fake, issued Dec 21, 2026, 10:00 AM CST. ' +
         "The text is Environment Canada's own, in metric units.*"
     );
     expect(lines.filter((line) => line.startsWith('- '))).toEqual([
@@ -763,6 +769,6 @@ describe('section text', () => {
 
   it('an unknown zone falls back to UTC', () => {
     const text = section(pick('ottawa', OTTAWA, 1), METRIC_12H, 'Not/AZone');
-    expect(text).toContain('issued 12/21/2026, 4:00 PM UTC.');
+    expect(text).toContain('issued Dec 21, 2026, 4:00 PM UTC.');
   });
 });

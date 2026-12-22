@@ -25,11 +25,11 @@ describe('Timezone Utilities', () => {
       expect(result).toMatch(/\d{1,2}:\d{2}/); // Contains time
     });
 
-    it('should format datetime in short format', () => {
+    it('should format datetime in medium format', () => {
       const isoString = '2025-11-07T14:30:00+00:00';
-      const result = formatInTimezone(isoString, 'America/New_York', 'short');
+      const result = formatInTimezone(isoString, 'America/New_York', 'medium');
 
-      expect(result).toContain('11/7/2025'); // Short date format
+      expect(result).toContain('Nov 7, 2025'); // The month as a word
       expect(result).toMatch(/\d{1,2}:\d{2}/);
     });
 
@@ -81,14 +81,14 @@ describe('Timezone Utilities', () => {
     // requested location. They must render verbatim in that timezone — not be
     // parsed in the server's zone and shifted (the v1.8.2 sunrise/sunset bug).
     it('should treat timezone-naive strings as location-local (no double shift)', () => {
-      const tokyoSunrise = formatInTimezone('2026-07-07T04:32', 'Asia/Tokyo', 'short');
+      const tokyoSunrise = formatInTimezone('2026-07-07T04:32', 'Asia/Tokyo', 'medium');
       expect(tokyoSunrise).toMatch(/4:32\s*AM/);
-      expect(tokyoSunrise).toContain('7/7/2026');
+      expect(tokyoSunrise).toContain('Jul 7, 2026');
 
-      const fijiSunrise = formatInTimezone('2026-07-07T06:29', 'Pacific/Fiji', 'short');
+      const fijiSunrise = formatInTimezone('2026-07-07T06:29', 'Pacific/Fiji', 'medium');
       expect(fijiSunrise).toMatch(/6:29\s*AM/);
 
-      const utcNoon = formatInTimezone('2026-07-07T12:00', 'Etc/GMT', 'short');
+      const utcNoon = formatInTimezone('2026-07-07T12:00', 'Etc/GMT', 'medium');
       expect(utcNoon).toMatch(/12:00\s*PM/);
     });
 

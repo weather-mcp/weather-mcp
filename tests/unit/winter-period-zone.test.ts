@@ -1,10 +1,10 @@
 /**
  * The snowfall / ice accumulation period prints its two dates in the
  * location's zone (the NWS point's timeZone), not the server's. Rows:
- * (a) the pure extractors, (b) no zone => the old expression in the process
+ * (a) the pure extractors, (b) no zone => the expected text in the process
  * zone, (c) through handleGetForecast on the NOAA path, (d) through
  * handleGetWeatherSummary (G19). References are computed under the
- * location's own zone with the old expression, never pasted (G75), with
+ * location's own zone with the expected text, never pasted (G75), with
  * U+202F / U+00A0 normalised on both sides. Only Date is faked (G133).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -43,12 +43,14 @@ const NO_ZONE_START_FOR: Record<string, string> = {
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const norm = (s: string): string => s.replace(/[  ]/g, ' ');
+const norm = (s: string): string => s.replace(/[\u202F\u00A0]/g, ' ');
 
-/** The old expression, evaluated with the process zone set to `zone`. */
-function oldPeriod(zone: string, start: Date, end: Date): string {
+const DATE = { month: 'short', day: 'numeric', year: 'numeric' } as const;
+
+/** The expected text, evaluated with the process zone set to `zone`. */
+function expectedPeriod(zone: string, start: Date, end: Date): string {
   process.env.TZ = zone;
-  return norm(`${start.toLocaleDateString()} - ${end.toLocaleDateString()}`);
+  return norm(`${start.toLocaleDateString('en-US', DATE)} - ${end.toLocaleDateString('en-US', DATE)}`);
 }
 
 function sentinel(zone: string): void {
@@ -72,9 +74,9 @@ describe('winter period: fixture non-vacuity', () => {
   it('the zones disagree on the period', () => {
     const s = new Date(START);
     const e = new Date(s.getTime() + 7 * DAY_MS);
-    const la = oldPeriod(LOCATION_ZONE, s, e);
-    expect(oldPeriod('UTC', s, e)).not.toBe(la);
-    expect(oldPeriod('Pacific/Auckland', s, e)).not.toBe(la);
+    const la = expectedPeriod(LOCATION_ZONE, s, e);
+    expect(expectedPeriod('UTC', s, e)).not.toBe(la);
+    expect(expectedPeriod('Pacific/Auckland', s, e)).not.toBe(la);
   });
 });
 
@@ -82,8 +84,8 @@ describe.each(ZONES)('(a) extractors, process zone %s', zone => {
   it('print the period in the given zone', () => {
     const s = new Date(START_FOR[zone]);
     const e = new Date(s.getTime() + 7 * DAY_MS);
-    const ref = oldPeriod(LOCATION_ZONE, s, e);
-    expect(oldPeriod(zone, s, e)).not.toBe(ref); // this row discriminates
+    const ref = expectedPeriod(LOCATION_ZONE, s, e);
+    expect(expectedPeriod(zone, s, e)).not.toBe(ref); // this row discriminates
     sentinel(zone);
     const gp = gridpoint(START_FOR[zone]).properties as never;
     const snow = extractSnowfallForecast(gp, s, e, LOCATION_ZONE);
@@ -94,11 +96,11 @@ describe.each(ZONES)('(a) extractors, process zone %s', zone => {
 });
 
 describe.each(['America/New_York', 'Pacific/Auckland'])('(b) no zone, process zone %s', zone => {
-  it('keeps the old expression in the process zone', () => {
+  it('keeps the expected text in the process zone', () => {
     const s = new Date(NO_ZONE_START_FOR[zone]);
     const e = new Date(s.getTime() + 7 * DAY_MS);
-    const ref = oldPeriod(zone, s, e);
-    expect(oldPeriod('UTC', s, e)).not.toBe(ref); // a UTC default would be visible
+    const ref = expectedPeriod(zone, s, e);
+    expect(expectedPeriod('UTC', s, e)).not.toBe(ref); // a UTC default would be visible
     sentinel(zone);
     const gp = gridpoint(NO_ZONE_START_FOR[zone]).properties as never;
     for (const fn of [extractSnowfallForecast, extractIceAccumulation]) {
@@ -160,14 +162,14 @@ function expectedLine(label: string, value: string, period: string): string {
 function periodsFor(start: string): string {
   const now = new Date(start);
   const end = new Date(now.getTime() + DAYS * DAY_MS);
-  return oldPeriod(LOCATION_ZONE, now, end);
+  return expectedPeriod(LOCATION_ZONE, now, end);
 }
 
 describe.each(ZONES)('(c) get_forecast on the NOAA path, process zone %s', zone => {
   it('prints snowfall and ice periods in the NWS point zone', async () => {
     const start = START_FOR[zone];
     const ref = periodsFor(start);
-    expect(oldPeriod(zone, new Date(start), new Date(new Date(start).getTime() + DAYS * DAY_MS))).not.toBe(ref);
+    expect(expectedPeriod(zone, new Date(start), new Date(new Date(start).getTime() + DAYS * DAY_MS))).not.toBe(ref);
     sentinel(zone);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(start));
@@ -188,7 +190,7 @@ describe.each(ZONES)('(d) get_weather_summary, process zone %s', zone => {
   it('carries the same period through the summary forecast section', async () => {
     const start = START_FOR[zone];
     const ref = periodsFor(start);
-    expect(oldPeriod(zone, new Date(start), new Date(new Date(start).getTime() + DAYS * DAY_MS))).not.toBe(ref);
+    expect(expectedPeriod(zone, new Date(start), new Date(new Date(start).getTime() + DAYS * DAY_MS))).not.toBe(ref);
     sentinel(zone);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(start));

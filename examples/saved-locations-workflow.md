@@ -153,7 +153,7 @@ list_saved_locations({})
 **Country:** US
 **Region:** California
 **Activities:** boating, fishing, hiking
-**Saved:** 12/17/2026
+**Saved:** Dec 17, 2026
 
 ---
 
@@ -267,7 +267,7 @@ get_saved_location({
 **Region:** California
 **County:** Placer County
 **Activities:** boating, fishing, hiking
-**Saved:** 12/17/2026, 10:54:59 PM
+**Saved:** Dec 17, 2026, 10:54 PM
 
 ---
 

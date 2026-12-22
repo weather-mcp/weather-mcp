@@ -9,16 +9,37 @@ import { logger } from './logger.js';
 import { timezoneOverrideFor } from './timezoneOverrides.js';
 
 /**
+ * Print a date with the month as a word (`Dec 21, 2026`), so no reader can swap day and month.
+ * Always en-US text. No `timeZone` means this computer's own zone. An unreadable date gives `Invalid Date`.
+ */
+export function formatNamedDate(date: Date, timeZone?: string): string {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone });
+}
+
+/** `formatNamedDate` with the time to the minute: `Dec 21, 2026, 11:00 AM`, or `Dec 21, 2026, 11:00` for `24h`. */
+export function formatNamedDateTime(date: Date, timeFormat: '12h' | '24h' = '12h', timeZone?: string): string {
+  return date.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(timeFormat === '24h' ? { hour12: false } : {}),
+    timeZone
+  });
+}
+
+/**
  * Format an ISO 8601 datetime string in the specified timezone
  * @param isoString - ISO 8601 datetime string (e.g., "2025-11-07T14:30:00+00:00")
  * @param timezone - IANA timezone identifier (e.g., "America/New_York", "Asia/Tokyo")
- * @param format - Optional format style ('full', 'long', 'medium', 'short')
+ * @param format - Optional format style ('full', 'long', 'medium'); each one names the month
  * @returns Formatted datetime string in local timezone
  */
 export function formatInTimezone(
   isoString: string,
   timezone: string,
-  format: 'full' | 'long' | 'medium' | 'short' = 'medium',
+  format: 'full' | 'long' | 'medium' = 'medium',
   timeFormat: '12h' | '24h' = '12h'
 ): string {
   try {
@@ -30,7 +51,7 @@ export function formatInTimezone(
 
     if (!zonedDt.isValid) {
       // Fallback to JavaScript Date if Luxon can't parse
-      return new Date(isoString).toLocaleString('en-US', { timeZone: timezone });
+      return formatNamedDateTime(new Date(isoString), timeFormat, timezone);
     }
 
     // hour12 override lets callers honor a 24-hour preference; undefined keeps
@@ -43,15 +64,13 @@ export function formatInTimezone(
         return zonedDt.toLocaleString({ ...DateTime.DATETIME_FULL, ...hourOpt });
       case 'long':
         return zonedDt.toLocaleString({ ...DateTime.DATETIME_MED_WITH_SECONDS, ...hourOpt });
-      case 'short':
-        return zonedDt.toLocaleString({ ...DateTime.DATETIME_SHORT, ...hourOpt });
       case 'medium':
       default:
         return zonedDt.toLocaleString({ ...DateTime.DATETIME_MED, ...hourOpt });
     }
   } catch {
     // Fallback to standard Date formatting if anything goes wrong
-    return new Date(isoString).toLocaleString('en-US', { timeZone: timezone });
+    return formatNamedDateTime(new Date(isoString), timeFormat, timezone);
   }
 }
 
@@ -69,14 +88,14 @@ export function formatInTimezone(
  * If the parse is invalid or the label is empty, the clock comes back unlabelled.
  * @param isoString - ISO 8601 datetime string
  * @param timezone - IANA timezone identifier
- * @param format - 'medium' or 'short'
+ * @param format - 'medium', the only style that carries no zone and no seconds
  * @param timeFormat - '12h' or '24h'
  * @returns Formatted datetime followed by the zone abbreviation, or the bare clock
  */
 export function formatInTimezoneWithZone(
   isoString: string,
   timezone: string,
-  format: 'medium' | 'short' = 'medium',
+  format: 'medium' = 'medium',
   timeFormat: '12h' | '24h' = '12h'
 ): string {
   const clock = formatInTimezone(isoString, timezone, format, timeFormat);
@@ -107,12 +126,12 @@ export function formatDateInTimezone(isoString: string, timezone: string): strin
     const zonedDt = DateTime.fromISO(isoString, { zone: timezone });
 
     if (!zonedDt.isValid) {
-      return new Date(isoString).toLocaleDateString('en-US', { timeZone: timezone });
+      return formatNamedDate(new Date(isoString), timezone);
     }
 
     return zonedDt.toLocaleString(DateTime.DATE_MED);
   } catch {
-    return new Date(isoString).toLocaleDateString('en-US', { timeZone: timezone });
+    return formatNamedDate(new Date(isoString), timezone);
   }
 }
 
@@ -218,7 +237,7 @@ export function formatTimeRangeInTimezone(
     const end = DateTime.fromISO(endTime, { zone: timezone });
 
     if (!start.isValid || !end.isValid) {
-      return `${formatInTimezone(startTime, timezone, 'short')} - ${formatInTimezone(endTime, timezone, 'short')}`;
+      return `${formatInTimezone(startTime, timezone)} - ${formatInTimezone(endTime, timezone)}`;
     }
 
     // If same day, show: "Nov 7, 2:00 PM - 5:00 PM EST"
@@ -229,7 +248,7 @@ export function formatTimeRangeInTimezone(
     // Different days: "Nov 7, 2:00 PM - Nov 8, 5:00 PM EST"
     return `${start.toLocaleString(DateTime.DATETIME_MED)} - ${end.toLocaleString(DateTime.DATETIME_MED)}`;
   } catch {
-    return `${formatInTimezone(startTime, timezone, 'short')} - ${formatInTimezone(endTime, timezone, 'short')}`;
+    return `${formatInTimezone(startTime, timezone)} - ${formatInTimezone(endTime, timezone)}`;
   }
 }
 
@@ -277,15 +296,14 @@ export function isValidTimezone(timezone: string): boolean {
   }
 }
 
-/** Format an Open-Meteo `YYYY-MM-DD` as a calendar date. The string names a wall-clock day,
- *  not an instant, so it is read and printed in UTC and the process zone cannot move it.
- *  Output equals `new Date(date).toLocaleDateString()` on a UTC server. */
+/** Format an Open-Meteo `YYYY-MM-DD` as a calendar date (`Jan 5, 2025`). The string names a wall-clock
+ *  day, not an instant, so it is read and printed in UTC and the process zone cannot move it. */
 export function formatWallClockDate(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC' });
+  return formatNamedDate(new Date(`${date}T00:00:00Z`), 'UTC');
 }
 
-/** Format an Open-Meteo naive `YYYY-MM-DDTHH:MM` (no offset) the same way. Precondition: no offset
- *  or `Z` in the input. Output equals `new Date(dateTime).toLocaleString()` on a UTC server. */
-export function formatWallClockDateTime(dateTime: string): string {
-  return new Date(`${dateTime}Z`).toLocaleString(undefined, { timeZone: 'UTC' });
+/** Format an Open-Meteo naive `YYYY-MM-DDTHH:MM` the same way, with its time (`Jan 5, 2025, 5:00 AM`).
+ *  Precondition: no offset or `Z` in the input. */
+export function formatWallClockDateTime(dateTime: string, timeFormat: '12h' | '24h' = '12h'): string {
+  return formatNamedDateTime(new Date(`${dateTime}Z`), timeFormat, 'UTC');
 }

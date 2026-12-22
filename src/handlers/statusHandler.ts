@@ -7,6 +7,8 @@ import { OpenMeteoService } from '../services/openmeteo.js';
 import { CacheConfig } from '../config/cache.js';
 import { formatNotCheckedLine } from '../utils/serviceStatusCoverage.js';
 import type { ServiceProbeResult } from '../utils/serviceStatusProbe.js';
+import { formatNamedDateTime } from '../utils/timezone.js';
+import { resolveUnitPreferences } from '../utils/unitPreferences.js';
 import { UPGRADE_INSTRUCTIONS_URL, NPX_LATEST_COMMAND, DOCKER_PULL_COMMAND } from '../utils/version.js';
 
 type ProbedService = 'NOAA' | 'Open-Meteo';
@@ -102,7 +104,7 @@ export async function handleCheckServiceStatus(
 
   // Format the status report
   let output = `# Weather API Service Status\n\n`;
-  output += `**Check Time:** ${new Date().toLocaleString()}\n\n`;
+  output += `**Check Time:** ${formatNamedDateTime(new Date(), resolveUnitPreferences(undefined).timeFormat)}\n\n`;
 
   // Server Version Information
   if (serverVersion) {

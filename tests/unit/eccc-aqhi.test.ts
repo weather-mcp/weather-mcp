@@ -503,7 +503,7 @@ describe('formatAqhiSection', () => {
       TZ
     );
 
-  const time = (iso: string, prefs = imperial): string => formatInTimezoneWithZone(iso, TZ, 'short', prefs.timeFormat);
+  const time = (iso: string, prefs = imperial): string => formatInTimezoneWithZone(iso, TZ, 'medium', prefs.timeFormat);
 
   it('renders the full section in order with per-period local dates (R2, R3)', () => {
     const text = render();
@@ -520,6 +520,27 @@ describe('formatAqhiSection', () => {
       '*Source: Environment and Climate Change Canada, Air Quality Health Index.*',
       'Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada.',
     ]);
+  });
+
+  it.each([
+    ['2026-04-03', imperial, 'Apr 3, 2026, 4:00 PM', 'Apr 3, 2026, 12:00 PM'],
+    ['2026-04-03', { ...imperial, timeFormat: '24h' as const }, 'Apr 3, 2026, 16:00', 'Apr 3, 2026, 12:00'],
+    ['2026-03-04', imperial, 'Mar 4, 2026, 4:00 PM', 'Mar 4, 2026, 12:00 PM'],
+    ['2026-03-04', { ...imperial, timeFormat: '24h' as const }, 'Mar 4, 2026, 16:00', 'Mar 4, 2026, 12:00']
+  ])('names the month in the observed and issued times: %s', (day, prefs, observed, issued) => {
+    const now = Date.parse(`${day}T16:30:00Z`);
+    const text = formatAqhiSection(
+      {
+        community: toronto,
+        distanceKm: 2.7,
+        observation: parseAqhiObservation(obsBody([obsRow({ observation_datetime: `${day}T16:00:00Z` })]), 'FAFFD', now),
+        forecast: parseAqhiPeriodForecast(obsBody([fcRow({ publication_datetime: `${day}T12:00:00Z` })]), 'FAFFD', now)
+      },
+      prefs,
+      'UTC'
+    ).replace(/[\u202F\u00A0]/g, ' ');
+    expect(text).toContain(`(${observed} UTC)`);
+    expect(text).toContain(`(issued ${issued} UTC)`);
   });
 
   it('uses the river arm literal for the licence line', () => {

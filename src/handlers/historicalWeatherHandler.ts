@@ -31,7 +31,7 @@ import { buildSmhiSection } from './smhiSection.js';
 import type { MeteoSwissService } from '../services/meteoSwiss.js';
 import { startMeteoSwissSection } from './meteoSwissSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
-import { formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
+import { formatNamedDateTime, formatWallClockDate, formatWallClockDateTime, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { ApiError, DataNotFoundError, InvalidLocationError, errorTextForCaller } from '../errors/ApiError.js';
 import { logger, redactCoordinatesForLogging } from '../utils/logger.js';
 import { isUsableObservationMember, readableObservation } from '../utils/observationCore.js';
@@ -280,13 +280,13 @@ export async function handleGetHistoricalWeather(
           output += strongestGustHeader(
             weatherData.hourly.time,
             weatherData.hourly.wind_gusts_10m,
-            formatWallClockDateTime,
+            time => formatWallClockDateTime(time, prefs.timeFormat),
             windU
           );
           output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
           for (let i = 0; i < maxObservations; i++) {
-            output += `## ${formatWallClockDateTime(weatherData.hourly.time[i])}\n`;
+            output += `## ${formatWallClockDateTime(weatherData.hourly.time[i], prefs.timeFormat)}\n`;
 
             const temperature = weatherData.hourly.temperature_2m?.[i];
             if (temperature != null) {
@@ -491,8 +491,8 @@ export async function handleGetHistoricalWeather(
         return noObservationsResult();
       }
 
-      // NOAA timestamps are instants: print them in the location's zone, in today's
-      // format. formatInTimezone was rejected here because it would change the format.
+      // NOAA timestamps are instants: print them in the location's zone. `new Date` is the
+      // parse that isUsableObservationMember checked, so formatInTimezone is not used here.
       const timeZone = guessTimezoneFromCoords(latitude, longitude);
 
       // Format the observations
@@ -509,7 +509,7 @@ export async function handleGetHistoricalWeather(
 
       for (const obs of usable) {
         const props = obs.properties;
-        output += `## ${new Date(props.timestamp).toLocaleString(undefined, { timeZone })}\n`;
+        output += `## ${formatNamedDateTime(new Date(props.timestamp), prefs.timeFormat, timeZone)}\n`;
 
         if (props.temperature?.value != null) {
           output += `- **Temperature:** ${formatTemperatureQV(props.temperature, prefs)}\n`;
@@ -539,7 +539,7 @@ export async function handleGetHistoricalWeather(
       }
       const gapMinutes = (noaaEndTime.getTime() - newestTimestamp.getTime()) / (60 * 1000);
       if (gapMinutes > DisplayThresholds.currentConditions.staleWarningMinutes) {
-        output += `*Observations end ${newestTimestamp.toLocaleString(undefined, { timeZone })}; the reporting station may have gone offline.*\n\n`;
+        output += `*Observations end ${formatNamedDateTime(newestTimestamp, prefs.timeFormat, timeZone)}; the reporting station may have gone offline.*\n\n`;
       }
 
       return prependLocationLine({

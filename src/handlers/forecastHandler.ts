@@ -1260,7 +1260,7 @@ async function formatNOAAForecast(
   for (const [periodIndex, period] of periods.entries()) {
     // For hourly forecasts, use the start time as the header since period names are empty
     const periodHeader = granularity === 'hourly' && !period.name
-      ? formatInTimezone(period.startTime, timezone, 'short', prefs.timeFormat)
+      ? formatInTimezone(period.startTime, timezone, 'medium', prefs.timeFormat)
       : period.name;
     output += `## ${periodHeader}\n`;
     output += `**Temperature:** ${period.temperature}°${period.temperatureUnit}`;
@@ -2039,7 +2039,7 @@ async function formatOpenMeteoForecast(
     }
 
     for (let i = 0; i < numHours; i++) {
-      output += `## ${formatInTimezone(hourly.time[i], forecast.timezone, 'short', prefs.timeFormat)}\n`;
+      output += `## ${formatInTimezone(hourly.time[i], forecast.timezone, 'medium', prefs.timeFormat)}\n`;
 
       const temperature = hourly.temperature_2m?.[i];
       if (temperature != null) {

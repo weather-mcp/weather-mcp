@@ -446,7 +446,7 @@ export function aqhiSectionHasContent(input: Pick<AqhiSectionInput, 'observation
 }
 
 function observationLines(part: AqhiObservationPart, prefs: UnitPreferences, timezone: string): string[] {
-  const time = (iso: string): string => formatInTimezoneWithZone(iso, timezone, 'short', prefs.timeFormat);
+  const time = (iso: string): string => formatInTimezoneWithZone(iso, timezone, 'medium', prefs.timeFormat);
   switch (part.state) {
     case 'value':
       return [`**Observed:** ${valueAndBand(part.observation.aqhi)} (${time(part.observation.observedAt)})`];
@@ -462,7 +462,7 @@ function observationLines(part: AqhiObservationPart, prefs: UnitPreferences, tim
 }
 
 function forecastLines(part: AqhiForecastPart, prefs: UnitPreferences, timezone: string): string[] {
-  const time = (iso: string): string => formatInTimezoneWithZone(iso, timezone, 'short', prefs.timeFormat);
+  const time = (iso: string): string => formatInTimezoneWithZone(iso, timezone, 'medium', prefs.timeFormat);
   switch (part.state) {
     case 'value': {
       const { forecast } = part;

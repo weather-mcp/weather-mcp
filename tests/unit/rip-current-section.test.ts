@@ -132,7 +132,7 @@ describe('buildRipCurrentBlock: routing', () => {
   it('prints the Miami block (the control for every silent row)', async () => {
     const source = miami();
     const block = await build(source, MIAMI, 'us');
-    expect(block).toContain(`${MIAMI_LINE}\n\n*Issued 12/21/2026, 3:11 AM EST`);
+    expect(block).toContain(`${MIAMI_LINE}\n\n*Issued Dec 21, 2026, 3:11 AM EST`);
     expect(block.endsWith('\n')).toBe(false);
     // The retry argument is 0, and the product is the office's SRF.
     expect(source.getPointData).toHaveBeenCalledTimes(1);
@@ -272,7 +272,7 @@ describe('buildRipCurrentBlock: the point zone, not the server zone (codex-R1)',
   ])('%s: Monday, Monday night and Tuesday', async (_name, extra) => {
     const block = await build(answering(guamProperties(extra), 'gum-early'), GUAM, 'gu', 'Pacific/Guam');
     expect(block).toContain(GUAM_LINE);
-    expect(block).toContain('*Issued 12/21/2026, 5:17 AM GMT+10');
+    expect(block).toContain('*Issued Dec 21, 2026, 5:17 AM GMT+10');
   });
 
   it('no valid zone anywhere gives ""', async () => {

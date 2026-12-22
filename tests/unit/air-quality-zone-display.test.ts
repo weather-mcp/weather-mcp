@@ -3,7 +3,7 @@
  * wall-clock `current.time`. It must not move with the process zone (a DST
  * gap hour in the server's zone used to shift it). Driven through both
  * handleGetAirQuality and handleGetWeatherSummary (G19, G45). Expectations
- * are computed under TZ=UTC with the old expression (G75).
+ * are computed under TZ=UTC with the options written out (G75).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
@@ -67,7 +67,7 @@ async function viaSummary(): Promise<string> {
 }
 
 process.env.TZ = 'UTC';
-const REFERENCE = `**Observation Time:** ${new Date(CURRENT_TIME).toLocaleString()}`;
+const REFERENCE = `**Observation Time:** ${new Date(CURRENT_TIME).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
 if (ORIGINAL_TZ === undefined) delete process.env.TZ; else process.env.TZ = ORIGINAL_TZ;
 
 describe.each([

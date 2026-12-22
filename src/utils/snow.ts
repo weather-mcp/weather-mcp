@@ -13,6 +13,7 @@ import { GridpointDataSeries, GridpointProperties, GridpointValue, ObservationPr
 import type { UnitPreferences } from '../config/units.js';
 import { finiteOrNull } from './finiteSample.js';
 import { logger } from './logger.js';
+import { formatNamedDate } from './timezone.js';
 
 /**
  * The unit the two gridpoint accumulation series (snowfallAmount,
@@ -117,13 +118,11 @@ function isUsableSample(entry: unknown): entry is GridpointValue & { value: numb
 }
 
 /**
- * Print an accumulation window's two ends as calendar dates. With `timeZone`,
- * the dates are the location's; without it, the server's (the pre-existing
- * output, kept for callers that pass none).
+ * Print an accumulation window's two ends as calendar dates (`Nov 7, 2025 - Nov 14, 2025`). With `timeZone`,
+ * the dates are the location's; without it, the server's.
  */
 function formatPeriod(startTime: Date, endTime: Date, timeZone?: string): string {
-  const options: Intl.DateTimeFormatOptions | undefined = timeZone ? { timeZone } : undefined;
-  return `${startTime.toLocaleDateString(undefined, options)} - ${endTime.toLocaleDateString(undefined, options)}`;
+  return `${formatNamedDate(startTime, timeZone)} - ${formatNamedDate(endTime, timeZone)}`;
 }
 
 /**
