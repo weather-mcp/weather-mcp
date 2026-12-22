@@ -3,7 +3,8 @@ import {
   GRIDPOINT_MAX_ENTRIES,
   parseValidTime,
   valueAt,
-  maxOverlapping
+  maxOverlapping,
+  accumulationInWindowMm
 } from '../../src/utils/gridpointSeries.js';
 import { isAllZero } from '../../src/utils/gridpointSeries.js';
 import { logger } from '../../src/utils/logger.js';
@@ -220,5 +221,84 @@ describe('isAllZero', () => {
       maxEntries: 500,
       securityEvent: true
     });
+  });
+});
+
+describe('accumulationInWindowMm', () => {
+  // A 5 h window, unlike any period length used here.
+  const from = START_MS;
+  const to = START_MS + 5 * H;
+  const sum = (...values: unknown[]) => accumulationInWindowMm({ values: values as never }, from, to);
+
+  it('counts the remaining share of a period in progress', () => {
+    expect(sum(entry(from - 4 * H, 'PT6H', 12))).toBe(4);
+  });
+
+  it('counts the share inside of a period that crosses the end', () => {
+    expect(sum(entry(to - H, 'PT4H', 12))).toBe(3);
+  });
+
+  it('counts a period wholly inside exactly', () => {
+    expect(sum(entry(from + H, 'PT3H', 6.8580000000000005))).toBe(6.8580000000000005);
+  });
+
+  it('counts nothing for a period that only touches the window', () => {
+    expect(sum(entry(from - 3 * H, 'PT3H', 12), entry(to, 'PT3H', 12))).toBe(0);
+  });
+
+  it('counts window over period for a period longer than the window', () => {
+    expect(sum(entry(from - 2 * H, 'PT12H', 24))).toBe(10);
+  });
+
+  it('adds two adjacent windows to the joined window', () => {
+    const series = { values: [entry(from, 'PT3H', 7), entry(from + 3 * H, 'PT3H', 5)] };
+    const split = from + 2 * H;
+    const parts = accumulationInWindowMm(series, from, split)! + accumulationInWindowMm(series, split, to)!;
+    expect(parts).toBeCloseTo(accumulationInWindowMm(series, from, to)!, 10);
+    expect(parts).toBeCloseTo(7 + (5 * 2) / 3, 10);
+  });
+
+  it.each([
+    ['a null value', entry(from + 2 * H, 'PT1H', null)],
+    ['a string value', entry(from + 2 * H, 'PT1H', '40')],
+    ['a NaN value', entry(from + 2 * H, 'PT1H', Number.NaN)],
+    ['an infinite value', entry(from + 2 * H, 'PT1H', Number.POSITIVE_INFINITY)],
+    ['a missing time', { value: 40 }],
+    ['an unreadable time', { validTime: 'soon', value: 40 }],
+    ['a zone-less time', { validTime: '2026-11-14T13:00:00/PT1H', value: 40 }],
+    ['a null entry', null],
+    ['a scalar entry', 40]
+  ])('skips %s and still counts its neighbour after a gap', (_label, bad) => {
+    expect(sum(bad, entry(from + 4 * H, 'PT1H', 3))).toBe(3);
+  });
+
+  it.each([
+    ['an undefined series', undefined],
+    ['null values', { values: null }],
+    ['object values', { values: {} }],
+    ['string values', { values: 'PT1H' }],
+    ['empty values', { values: [] }]
+  ])('returns 0 for %s', (_label, series) => {
+    expect(accumulationInWindowMm(series as never, from, to)).toBe(0);
+  });
+
+  it('returns null for a total that overflows', () => {
+    expect(sum(entry(from, 'PT1H', Number.MAX_VALUE), entry(from + H, 'PT1H', Number.MAX_VALUE))).toBeNull();
+  });
+
+  it('sums 500 of 501 entries and warns once', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    try {
+      const values = Array.from({ length: 501 }, (_v, i) => entry(START_MS + i * H, 'PT1H', 1));
+      expect(accumulationInWindowMm({ values }, START_MS, START_MS + 600 * H)).toBe(500);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith('Gridpoint series exceeds max entries', {
+        length: 501,
+        maxEntries: 500,
+        securityEvent: true
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

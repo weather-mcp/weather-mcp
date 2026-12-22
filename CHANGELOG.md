@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.3] - 2026-12-22
+
+US snow and ice totals now cover exactly the time you ask about.
+
+### Fixed
+
+- **US snow and ice totals.** `get_forecast` left out the NWS period already in progress, so up to six hours of a storm were missing, and counted a period at the end of the forecast whole when only part of it was inside. Each period now counts by the part that lies between now and the end of the requested days. Totals can be higher or lower than before, and a storm that is ending keeps its line.
+
 ## [1.100.2] - 2026-12-22
 
 Lightning answers no longer say SAFE for ground or time that was not watched.
@@ -4669,7 +4677,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.2...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.3...HEAD
+[1.100.3]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.2...v1.100.3
 [1.100.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.1...v1.100.2
 [1.100.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.0...v1.100.1
 [1.100.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.99.0...v1.100.0

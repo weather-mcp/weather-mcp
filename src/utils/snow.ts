@@ -12,6 +12,7 @@
 import { GridpointDataSeries, GridpointProperties, GridpointValue, ObservationProperties } from '../types/noaa.js';
 import type { UnitPreferences } from '../config/units.js';
 import { finiteOrNull } from './finiteSample.js';
+import { accumulationInWindowMm } from './gridpointSeries.js';
 import { logger } from './logger.js';
 import { formatNamedDate } from './timezone.js';
 
@@ -118,6 +119,19 @@ function isUsableSample(entry: unknown): entry is GridpointValue & { value: numb
 }
 
 /**
+ * The series total in mm. With a window, each period counts by the share of it
+ * that lies in the window (an open side is unbounded); null when that total is
+ * not finite. With no window (no production caller), every usable entry is
+ * summed, whether or not its time can be read.
+ */
+function accumulationTotalMm(series: GridpointDataSeries, startTime?: Date, endTime?: Date): number | null {
+  if (startTime || endTime) {
+    return accumulationInWindowMm(series, startTime?.getTime() ?? -Infinity, endTime?.getTime() ?? Infinity);
+  }
+  return series.values.filter(isUsableSample).reduce((total, entry) => total + entry.value, 0);
+}
+
+/**
  * Print an accumulation window's two ends as calendar dates (`Nov 7, 2025 - Nov 14, 2025`). With `timeZone`,
  * the dates are the location's; without it, the server's.
  */
@@ -126,7 +140,8 @@ function formatPeriod(startTime: Date, endTime: Date, timeZone?: string): string
 }
 
 /**
- * Extract snowfall forecast from gridpoint data for a specific time period
+ * Extract snowfall forecast from gridpoint data for a specific time period. A
+ * forecast period counts by the share of it that lies in that time.
  *
  * @param timeZone - IANA zone the period's two dates print in (the location's). Absent: the server's zone.
  */
@@ -140,31 +155,15 @@ export function extractSnowfallForecast(
     return undefined;
   }
 
-  let totalSnowfall = 0;
   const snowfallSeries = gridpoint.snowfallAmount;
   if (snowfallSeries.uom !== GRIDPOINT_ACCUMULATION_UOM) {
     logger.warn('Unrecognised gridpoint unit; line omitted', { field: 'snowfallAmount', uom: snowfallSeries.uom ?? null });
     return undefined;
   }
 
-  for (const entry of snowfallSeries.values) {
-    if (!isUsableSample(entry)) {
-      continue;
-    }
-
-    // Parse the time interval (e.g., "2025-11-07T12:00:00+00:00/PT6H")
-    const [validTimeStr] = entry.validTime.split('/');
-    const validTime = new Date(validTimeStr);
-
-    // If we have a time range filter, check if this entry is within it
-    if (startTime && validTime < startTime) {
-      continue;
-    }
-    if (endTime && validTime > endTime) {
-      continue;
-    }
-
-    totalSnowfall += entry.value;
+  const totalSnowfall = accumulationTotalMm(snowfallSeries, startTime, endTime);
+  if (totalSnowfall === null) {
+    return undefined;
   }
 
   // NOAA returns snowfall in millimeters
@@ -184,7 +183,8 @@ export function extractSnowfallForecast(
 }
 
 /**
- * Extract ice accumulation forecast from gridpoint data
+ * Extract ice accumulation forecast from gridpoint data. A forecast period
+ * counts by the share of it that lies between startTime and endTime.
  *
  * @param timeZone - IANA zone the period's two dates print in (the location's). Absent: the server's zone.
  */
@@ -198,29 +198,15 @@ export function extractIceAccumulation(
     return undefined;
   }
 
-  let totalIce = 0;
   const iceSeries = gridpoint.iceAccumulation;
   if (iceSeries.uom !== GRIDPOINT_ACCUMULATION_UOM) {
     logger.warn('Unrecognised gridpoint unit; line omitted', { field: 'iceAccumulation', uom: iceSeries.uom ?? null });
     return undefined;
   }
 
-  for (const entry of iceSeries.values) {
-    if (!isUsableSample(entry)) {
-      continue;
-    }
-
-    const [validTimeStr] = entry.validTime.split('/');
-    const validTime = new Date(validTimeStr);
-
-    if (startTime && validTime < startTime) {
-      continue;
-    }
-    if (endTime && validTime > endTime) {
-      continue;
-    }
-
-    totalIce += entry.value;
+  const totalIce = accumulationTotalMm(iceSeries, startTime, endTime);
+  if (totalIce === null) {
+    return undefined;
   }
 
   // NOAA returns ice accumulation in millimeters
