@@ -79,7 +79,7 @@ All 21 tools, documented in detail in **[docs/TOOLS.md](./docs/TOOLS.md)**:
 | `get_forecast` | Daily and hourly forecasts up to 16 days, a 15-minute rain nowcast (North America, Central Europe) and seasonal outlooks; optional climate normals, moon and twilight, solar, NWS discussion and model comparison | 🌍 Global |
 | `get_current_conditions` | Temperature, wind, humidity and pressure now: NOAA stations in the US, model data elsewhere, or any airport's METAR worldwide; adds heat, cold, drought, snowpack and local station readings where they apply | 🌍 Global |
 | `get_alerts` | Official warnings from the national service: US, Canada (marine warnings too), 38 European countries, Japan and 12 more countries and territories, plus flood warnings in England | 🇺🇸 🇨🇦 🇪🇺 🇮🇳 🇵🇭 🇮🇩 🇲🇽 🇧🇷 🇦🇷 🇹🇭 🇨🇴 🇸🇦 🇳🇿 🇸🇧 🇹🇨 🇯🇵 |
-| `get_historical_weather` | Hourly and daily weather from 1940 to now; in the US, also official station records and storm reports; in Sweden and Switzerland, also measured station values | 🌍 Global |
+| `get_historical_weather` | Hourly and daily weather from 1940 to now, with the snow on the ground from 1950; in the US, also official station records and storm reports; in Sweden and Switzerland, also measured station values | 🌍 Global |
 | `get_weather_summary` | Current conditions, forecast and alerts in one call (optionally air quality and lightning) | 🌍 Global |
 | `search_location` | Geocode place names to coordinates ("Paris" → 48.85, 2.35) | 🌍 Global |
 | `get_air_quality` | AQI, pollutants, UV and health guidance, with a forecast up to 7 days; pollen in Europe (worldwide with an optional key); Canada's official AQHI; Singapore's official PSI and measured PM2.5 | 🌍 Global |

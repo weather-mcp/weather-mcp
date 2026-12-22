@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Snow on the ground in past weather.** Where Open-Meteo answers, `get_historical_weather` now gives the lowest and highest snow depth over the dates you ask for, and the depth of each day in ranges longer than 31 days. It says "none" when there was no snow and "no value" when the archive does not know, as before 1950. The depth is a model value, not a measurement.
+
 ## [1.99.0] - 2026-12-22
 
 Outside the US, an hourly forecast now ends with one line for each day that says how much snow is on the ground, how high up it freezes, and above what height any precipitation falls as snow.

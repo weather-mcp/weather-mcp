@@ -840,6 +840,27 @@ day with a value. Hourly rows print `**Wind Gusts:**` only when the gust is more
 wind speed, as in the forecast. All of these are model values for the grid cell, not measured peaks.
 Recent US dates served by NOAA observations show none of these lines, and that absence asserts nothing.
 
+**Snow on the ground.** Every Open-Meteo historical response says how deep the snow was, for example
+(Helsinki, 1 December 2010 to 10 January 2011)
+`**Snow on the ground:** 6 to 23 in (model value for the grid cell, not a measured depth)`. The depth is in
+inches or centimetres by your precipitation unit.
+
+- **Range.** The line covers the whole requested range, whatever the hourly `limit` shows. For a range of up
+  to 31 days it is the lowest and highest hourly depth. For a longer one it is the lowest and highest of the
+  days' deepest values.
+- **Rows.** Daily rows print `**Snow on Ground:**`, the deepest value of that day, when there is any. Hourly
+  rows have no line for it.
+- **`none` and `no value for these dates` are different.** The values start in 1950, and some points at sea
+  have none. When only some are missing the line counts the others, as in
+  `5 to 9 in; 20 of 42 days have a value`. The rest are not known.
+- **Permanent ice.** A depth of 10 m (33 ft) or more is not shown as a depth. This limit is the server's own.
+  When only a part of the range is over it, the line gives the depth of the other days and counts the days
+  left out. That happens near glaciers: at Zermatt the archive changes from 1.08 m to 33.33 m on 9 January 2025.
+- **Station records.** A US answer can show a measured depth in the official daily station record below. It is
+  the one to quote, and it can differ from the model.
+- **Where.** Recent US dates served by NOAA observations have none of these lines, and that absence asserts
+  nothing.
+
 **Examples:**
 
 Recent data (US locations, detailed observations):

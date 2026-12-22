@@ -42,6 +42,7 @@ get_historical_weather({
 **Number of days:** 33
 **Degree days (base 18°C, from daily high and low):** 23 heating · 37 cooling over 33 days
 **Strongest gust:** 63 km/h, Jul 29, 1945 (model value for the grid cell, not a measured peak)
+**Snow on the ground:** no value for these dates
 **Data source:** Open-Meteo Historical Weather API (Reanalysis)
 
 ## Jul 16, 1945
@@ -455,6 +456,7 @@ get_historical_weather({
 **Number of observations:** 24 (of 168 available)
 **Degree days (base 65°F, from daily high and low):** 277 heating · 0 cooling over 7 days
 **Strongest gust:** 36 mph, Jan 9, 2025, 10:00 AM (model value for the grid cell, not a measured peak)
+**Snow on the ground:** 0 to 6 in (model value for the grid cell, not a measured depth)
 **Data source:** Open-Meteo Historical Weather API (Reanalysis)
 
 ## Jan 5, 2025, 12:00 AM
