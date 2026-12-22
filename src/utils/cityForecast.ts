@@ -359,7 +359,7 @@ const LICENCE =
 /** ICU prints a narrow no-break space before AM/PM; the line carries a plain one (G75). */
 function issuedText(issuedAt: string, prefs: UnitPreferences, timezone: string): string {
   const zone = DateTime.fromMillis(0, { zone: timezone }).isValid ? timezone : 'UTC';
-  return formatInTimezoneWithZone(issuedAt, zone, 'short', prefs.timeFormat).replace(/[\u202F\u00A0]/g, ' ');
+  return formatInTimezoneWithZone(issuedAt, zone, 'medium', prefs.timeFormat).replace(/[\u202F\u00A0]/g, ' ');
 }
 
 /**

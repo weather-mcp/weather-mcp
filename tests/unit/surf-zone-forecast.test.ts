@@ -1015,7 +1015,7 @@ describe('surf zone forecast: the block', () => {
   /** Only the time stamp is built, because its form follows the host's locale; the rest is literal. */
   function stamp(iso: string, timeZone: string): string {
     const at = DateTime.fromISO(iso, { zone: timeZone });
-    return `${at.toLocaleString(DateTime.DATETIME_SHORT)} ${at.offsetNameShort}`.replace(/[\u202F\u00A0\u2009]/g, ' ');
+    return `${at.toLocaleString(DateTime.DATETIME_MED)} ${at.offsetNameShort}`.replace(/[\u202F\u00A0\u2009]/g, ' ');
   }
 
   function block(name: string, zone: string, timeZone: string, office: string): string {
@@ -1078,10 +1078,17 @@ describe('surf zone forecast: the block', () => {
     expect(rest).toEqual([]);
   });
 
+  it('names the month of the issue time', () => {
+    const source = product(MONDAY_LOW);
+    const risk = selectRipCurrentRisk(source, 'FLZ173', NEW_YORK, Date.parse('2026-12-21T08:20:00Z'));
+    const april = { ...risk!, issuedAt: '2026-04-03T20:00:00Z', timeZone: 'UTC' };
+    expect(formatRipCurrentBlock(april, 'MFL')).toContain('*Issued Apr 3, 2026, 8:00 PM UTC');
+  });
+
   it.each(['\u202F', '\u00A0', '\u2009'])('prints an ordinary space for %j in the time', (space) => {
-    const format = vi.spyOn(DateTime.prototype, 'toLocaleString').mockReturnValue(`12/21/2026, 3:11${space}AM`);
+    const format = vi.spyOn(DateTime.prototype, 'toLocaleString').mockReturnValue(`Dec 21, 2026, 3:11${space}AM`);
     try {
-      expect(block('mfl', 'FLZ173', NEW_YORK, 'MFL')).toContain('*Issued 12/21/2026, 3:11 AM ');
+      expect(block('mfl', 'FLZ173', NEW_YORK, 'MFL')).toContain('*Issued Dec 21, 2026, 3:11 AM ');
     } finally {
       format.mockRestore();
     }

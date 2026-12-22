@@ -429,7 +429,7 @@ describe("get_forecast with Environment Canada's city forecast", () => {
       const at = lines.indexOf('## Environment Canada forecast: Ottawa (2.5 km away)');
       expect(at).toBeGreaterThan(0);
       expect(lines[at + 2]).toBe(
-        '*For the region Ottawa North - Kanata - Orléans, issued 12/21/2026, 11:00 AM EST. ' +
+        '*For the region Ottawa North - Kanata - Orléans, issued Dec 21, 2026, 11:00 AM EST. ' +
           "The text is Environment Canada's own, in metric units.*"
       );
     });
