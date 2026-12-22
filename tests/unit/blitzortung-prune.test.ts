@@ -51,38 +51,22 @@ function topicsFor(latitude: number, longitude: number, radiusKm: number): strin
   return Array.from(geohashes).map((g) => `blitzortung/1.1/${g.split('').join('/')}/#`);
 }
 
-/** One-geohash points at radius 100 km (lightning-prewarm.test.ts:438-439). */
-const LOC_A = { latitude: -80, longitude: -174 };
-const LOC_B = { latitude: -80, longitude: -168 };
-
 /**
- * 60 points, each resolving to exactly ONE geohash at radius 100km, all mutually distinct
- * and disjoint from NINE_A/NINE_B/NINE_C's tiles. Used to fill the subscription cap to an
- * exact, known count one geohash at a time. The first point was moved off the antimeridian
- * (was lon -178): its 100km box crossed +/-180, so once subscriptions cross the seam it resolves to two
- * tiles (`01 pc`), and `pc` would have collided with the (-80, 170) fixture. The one-tile property was
- * an artefact of the old clamp.
- *
- * (Copied verbatim from lightning-prewarm-service.test.ts, where NINE_A/B/C are defined; importing
- * a test file would run its suites.)
+ * 60 points, each resolving to exactly ONE geohash at radius 50 km, all mutually distinct.
+ * Used to fill the subscription cap to an exact, known count one geohash at a time. Each is the
+ * centre of every fourth precision-3 tile along one row just north of the equator, so the 50 km
+ * circle stays well inside its own tile: a tiler that tests the circle and one that tests tile
+ * centres give the same set. The guard test below holds that.
  */
-const SINGLES: Array<{ lat: number; lon: number }> = [
-  { lat: -80, lon: -174 }, { lat: -80, lon: -168 }, { lat: -80, lon: -156 }, { lat: -80, lon: -146 },
-  { lat: -80, lon: -134 }, { lat: -80, lon: -122 }, { lat: -80, lon: -112 }, { lat: -80, lon: -100 },
-  { lat: -80, lon: -88 }, { lat: -80, lon: -78 }, { lat: -80, lon: -66 }, { lat: -80, lon: -56 },
-  { lat: -80, lon: -44 }, { lat: -80, lon: -32 }, { lat: -80, lon: -22 }, { lat: -80, lon: -10 },
-  { lat: -80, lon: 2 }, { lat: -80, lon: 12 }, { lat: -80, lon: 24 }, { lat: -80, lon: 34 },
-  { lat: -80, lon: 46 }, { lat: -80, lon: 58 }, { lat: -80, lon: 68 }, { lat: -80, lon: 80 },
-  { lat: -80, lon: 92 }, { lat: -80, lon: 102 }, { lat: -80, lon: 114 }, { lat: -80, lon: 124 },
-  { lat: -80, lon: 136 }, { lat: -80, lon: 148 }, { lat: -80, lon: 158 }, { lat: -80, lon: 170 },
-  { lat: -76, lon: -176 }, { lat: -76, lon: -168 }, { lat: -76, lon: -156 }, { lat: -76, lon: -146 },
-  { lat: -76, lon: -134 }, { lat: -76, lon: -122 }, { lat: -76, lon: -112 }, { lat: -76, lon: -100 },
-  { lat: -76, lon: -88 }, { lat: -76, lon: -78 }, { lat: -76, lon: -66 }, { lat: -76, lon: -56 },
-  { lat: -76, lon: -44 }, { lat: -76, lon: -32 }, { lat: -76, lon: -22 }, { lat: -76, lon: -10 },
-  { lat: -76, lon: 2 }, { lat: -76, lon: 12 }, { lat: -76, lon: 24 }, { lat: -76, lon: 34 },
-  { lat: -76, lon: 46 }, { lat: -76, lon: 58 }, { lat: -76, lon: 68 }, { lat: -76, lon: 80 },
-  { lat: -76, lon: 92 }, { lat: -76, lon: 102 }, { lat: -76, lon: 114 }, { lat: -76, lon: 124 }
-];
+const SINGLE_RADIUS_KM = 50;
+const SINGLES: Array<{ lat: number; lon: number }> = Array.from({ length: 60 }, (_, i) => ({
+  lat: 0.703125,
+  lon: -180 + (4 * i + 0.5) * 1.40625
+}));
+
+/** The first two one-geohash points, as query coordinates. */
+const LOC_A = { latitude: SINGLES[0].lat, longitude: SINGLES[0].lon };
+const LOC_B = { latitude: SINGLES[1].lat, longitude: SINGLES[1].lon };
 
 const SENTINEL = 'SENTINEL-BROKER mqtt://sentinel.invalid:1883';
 
@@ -99,7 +83,7 @@ function at(point: { lat: number; lon: number }): Query {
 }
 
 function startQuery(fresh: Fresh, p: Query) {
-  return fresh.blitzortungService.getLightningStrikes(p.latitude, p.longitude, 100, 60);
+  return fresh.blitzortungService.getLightningStrikes(p.latitude, p.longitude, SINGLE_RADIUS_KM, 60);
 }
 
 /** A query, run to completion: start, cross the 10 s collection window, await. */
@@ -180,6 +164,15 @@ function firstStaleTick(fresh: Fresh): number {
 }
 
 describe('subscription prune and eviction (blitzortung.ts)', () => {
+  it('guard: each fixture point resolves to its own single tile', () => {
+    const singleTiles = SINGLES.map(p => Array.from(calculateGeohashSubscriptions(p.lat, p.lon, SINGLE_RADIUS_KM)));
+    expect(SINGLES).toHaveLength(60);
+    for (const tiles of singleTiles) {
+      expect(tiles).toHaveLength(1);
+    }
+    expect(new Set(singleTiles.flat()).size).toBe(60);
+  });
+
   it('contract 1: a throwing prune pass does not escape, warns once with name and code only, and the service keeps answering', async () => {
     const { client, fresh, spies } = await setup();
     const onUnhandled = vi.fn();
@@ -216,7 +209,7 @@ describe('subscription prune and eviction (blitzortung.ts)', () => {
   it('contract 2: a query during the prune UNSUBACK re-subscribes and its coverage starts at its own stamp', async () => {
     const { client, fresh } = await setup();
     const held = holdUnsubscribes(client);
-    const topicA = topicsFor(LOC_A.latitude, LOC_A.longitude, 100);
+    const topicA = topicsFor(LOC_A.latitude, LOC_A.longitude, SINGLE_RADIUS_KM);
 
     await runQuery(fresh, LOC_A);
     expect(client.subscribe).toHaveBeenCalledTimes(1);
@@ -241,7 +234,7 @@ describe('subscription prune and eviction (blitzortung.ts)', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await pending;
 
-    const coverage = fresh.blitzortungService.getCoverageStart(LOC_A.latitude, LOC_A.longitude, 100);
+    const coverage = fresh.blitzortungService.getCoverageStart(LOC_A.latitude, LOC_A.longitude, SINGLE_RADIUS_KM);
     expect(coverage).not.toBeNull();
     expect(coverage!.getTime()).toBe(queryStamp);
   });
@@ -253,7 +246,7 @@ describe('subscription prune and eviction (blitzortung.ts)', () => {
     expect(client.unsubscribe).not.toHaveBeenCalled();
 
     const held = holdUnsubscribes(client);
-    const topicOldest = topicsFor(SINGLES[0].lat, SINGLES[0].lon, 100);
+    const topicOldest = topicsFor(SINGLES[0].lat, SINGLES[0].lon, SINGLE_RADIUS_KM);
 
     // Query A: a new geohash at a full cap evicts SINGLES[0] and parks on the held UNSUBACK.
     const pendingA = startQuery(fresh, at(SINGLES[50]));
@@ -282,7 +275,7 @@ describe('subscription prune and eviction (blitzortung.ts)', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await Promise.all([pendingA, pendingB]);
 
-    const coverage = fresh.blitzortungService.getCoverageStart(SINGLES[0].lat, SINGLES[0].lon, 100);
+    const coverage = fresh.blitzortungService.getCoverageStart(SINGLES[0].lat, SINGLES[0].lon, SINGLE_RADIUS_KM);
     expect(coverage).not.toBeNull();
     expect(coverage!.getTime()).toBe(queryStamp);
   });
@@ -299,8 +292,8 @@ describe('subscription prune and eviction (blitzortung.ts)', () => {
 
     const unsubscribed = client.unsubscribe.mock.calls.flatMap((c) => c[0] as string[]);
     for (const topic of [
-      ...topicsFor(LOC_A.latitude, LOC_A.longitude, 100),
-      ...topicsFor(LOC_B.latitude, LOC_B.longitude, 100)
+      ...topicsFor(LOC_A.latitude, LOC_A.longitude, SINGLE_RADIUS_KM),
+      ...topicsFor(LOC_B.latitude, LOC_B.longitude, SINGLE_RADIUS_KM)
     ]) {
       expect(unsubscribed.filter((t) => t === topic)).toHaveLength(1);
     }

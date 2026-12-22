@@ -14,20 +14,21 @@
  * subscription maps, the mqtt module memo, and the constructor's two setIntervals all
  * start fresh. Nothing here reaches a real broker or the real `mqtt` package.
  *
- * Geometry: `calculateGeohashSubscriptions` (src/utils/geohash.ts) was probed empirically
- * (never assumed) to find:
- *   - 60 points (`SINGLES` below) that each resolve to exactly ONE geohash at radius
- *     100 km, all mutually distinct and none colliding with the reserved areas below —
- *     used to fill the subscription cap to an exact, known count one geohash at a time.
- *   - Two 9-geohash areas at radius 175 km, `NINE_A` and `NINE_B`, whose geohash sets are
- *     disjoint from each other and from every SINGLES tile — used for the "whole location"
- *     pre-warm contracts and the concurrent-overflow contract.
- *   - A third 9-geohash area, `NINE_C`, one of whose nine tiles ('1p5') is *also* produced,
- *     alone, by `SHARED_OLD` at a much smaller radius (40 km, same geohash string, exact
- *     precision match) — used for contract 3's overlap case.
+ * Geometry: the fixtures are points whose tile sets do not depend on how the tiler chooses tiles
+ * (a circle test or a tile-centre test give the same sets), so the contracts stay about capacity:
+ *   - 60 points (`SINGLES` below) that each resolve to exactly ONE geohash at radius 50 km, all
+ *     mutually distinct and none colliding with the reserved areas below — used to fill the
+ *     subscription cap to an exact, known count one geohash at a time.
+ *   - Two 9-geohash areas at radius 175 km, `NINE_A` and `NINE_B`, each centred on a tile centre,
+ *     whose geohash sets are disjoint from each other and from every SINGLES tile — used for the
+ *     "whole location" pre-warm contracts and the concurrent-overflow contract.
+ *   - A third 9-geohash area, `NINE_C`, one of whose nine tiles ('2dq') is *also* produced, alone,
+ *     by `SHARED_OLD` at a much smaller radius (50 km, same geohash string, exact precision match)
+ *     — used for contract 3's overlap case.
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { calculateGeohashSubscriptions } from '../../src/utils/geohash.js';
 import { createFakeMqttClient } from '../helpers/fakeMqttClient.js';
 
 /** A present `mqtt` module stub whose `connect()` returns the given fake client. */
@@ -61,44 +62,30 @@ async function importFreshBlitzortung() {
 }
 
 // ---------------------------------------------------------------------------
-// Geometry fixtures — see file header. Verified empirically with a standalone script
-// against the real calculateGeohashSubscriptions, not assumed.
+// Geometry fixtures — see file header. The guard test below checks their tile counts.
 // ---------------------------------------------------------------------------
 
-/** Nine disjoint geohashes at radius 175km, prefix 0x/0w. */
-const NINE_A = { lat: -50, lon: -150, radius: 175 };
-/** Nine disjoint geohashes at radius 175km, prefix 0z/0y — disjoint from NINE_A. */
-const NINE_B = { lat: -50, lon: -140, radius: 175 };
-/** Nine geohashes at radius 175km, prefix 1p/1n — includes '1p5', shared with SHARED_OLD. */
-const NINE_C = { lat: -50, lon: -130, radius: 175 };
-/** Resolves to exactly {'1p5'} at radius 40km — the center of NINE_C's '1p5' tile. */
-const SHARED_OLD = { lat: -49.921875, lon: -130.078125, radius: 40 };
+/** Nine geohashes at radius 175km: 2dh 2dj 2dk 2dm 2dn 2dq 2ds 2dt 2dw. */
+const NINE_A = { lat: -31.5234375, lon: -150, radius: 175 };
+/** Nine geohashes at radius 175km: 2f0 2f1 2f2 2f3 2f4 2f6 2f8 2f9 2fd — disjoint from NINE_A. */
+const NINE_B = { lat: -31.5234375, lon: -144.375, radius: 175 };
+/** Nine geohashes at radius 175km: 2dn 2dp 2dq 2dr 2dw 2dx 2f0 2f2 2f8 — includes '2dq', shared with SHARED_OLD. */
+const NINE_C = { lat: -31.5234375, lon: -147.1875, radius: 175 };
+/** Resolves to exactly {'2dq'} at radius 50km, one of NINE_C's tiles. */
+const SHARED_OLD = { lat: -31.640625, lon: -148.359375, radius: 50 };
 
 /**
- * 60 points, each resolving to exactly ONE geohash at radius 100km, all mutually distinct
- * and disjoint from NINE_A/NINE_B/NINE_C's tiles. Used to fill the subscription cap to an
- * exact, known count one geohash at a time. The first point was moved off the antimeridian
- * (was lon -178): its 100km box crossed +/-180, so once subscriptions cross the seam it resolves to two
- * tiles (`01 pc`), and `pc` would have collided with the (-80, 170) fixture. The one-tile property was
- * an artefact of the old clamp.
+ * 60 points, each resolving to exactly ONE geohash at radius 50 km, all mutually distinct and
+ * disjoint from every nine-tile area. Used to fill the subscription cap to an exact, known count
+ * one geohash at a time. Each is the centre of every fourth precision-3 tile along one row just
+ * north of the equator, so the 50 km circle stays well inside its own tile: a tiler that tests the
+ * circle and one that tests tile centres give the same set. The guard test below holds that.
  */
-const SINGLES: Array<{ lat: number; lon: number }> = [
-  { lat: -80, lon: -174 }, { lat: -80, lon: -168 }, { lat: -80, lon: -156 }, { lat: -80, lon: -146 },
-  { lat: -80, lon: -134 }, { lat: -80, lon: -122 }, { lat: -80, lon: -112 }, { lat: -80, lon: -100 },
-  { lat: -80, lon: -88 }, { lat: -80, lon: -78 }, { lat: -80, lon: -66 }, { lat: -80, lon: -56 },
-  { lat: -80, lon: -44 }, { lat: -80, lon: -32 }, { lat: -80, lon: -22 }, { lat: -80, lon: -10 },
-  { lat: -80, lon: 2 }, { lat: -80, lon: 12 }, { lat: -80, lon: 24 }, { lat: -80, lon: 34 },
-  { lat: -80, lon: 46 }, { lat: -80, lon: 58 }, { lat: -80, lon: 68 }, { lat: -80, lon: 80 },
-  { lat: -80, lon: 92 }, { lat: -80, lon: 102 }, { lat: -80, lon: 114 }, { lat: -80, lon: 124 },
-  { lat: -80, lon: 136 }, { lat: -80, lon: 148 }, { lat: -80, lon: 158 }, { lat: -80, lon: 170 },
-  { lat: -76, lon: -176 }, { lat: -76, lon: -168 }, { lat: -76, lon: -156 }, { lat: -76, lon: -146 },
-  { lat: -76, lon: -134 }, { lat: -76, lon: -122 }, { lat: -76, lon: -112 }, { lat: -76, lon: -100 },
-  { lat: -76, lon: -88 }, { lat: -76, lon: -78 }, { lat: -76, lon: -66 }, { lat: -76, lon: -56 },
-  { lat: -76, lon: -44 }, { lat: -76, lon: -32 }, { lat: -76, lon: -22 }, { lat: -76, lon: -10 },
-  { lat: -76, lon: 2 }, { lat: -76, lon: 12 }, { lat: -76, lon: 24 }, { lat: -76, lon: 34 },
-  { lat: -76, lon: 46 }, { lat: -76, lon: 58 }, { lat: -76, lon: 68 }, { lat: -76, lon: 80 },
-  { lat: -76, lon: 92 }, { lat: -76, lon: 102 }, { lat: -76, lon: 114 }, { lat: -76, lon: 124 }
-];
+const SINGLE_RADIUS_KM = 50;
+const SINGLES: Array<{ lat: number; lon: number }> = Array.from({ length: 60 }, (_, i) => ({
+  lat: 0.703125,
+  lon: -180 + (4 * i + 0.5) * 1.40625
+}));
 
 type Outcome = { status?: 'subscribed' | 'refreshed' | 'skipped-capacity' | 'skipped-reconnecting' };
 
@@ -114,7 +101,7 @@ async function fillWithQueries(
 ): Promise<void> {
   for (let i = 0; i < count; i++) {
     const { lat, lon } = points[i];
-    const pending = service.getLightningStrikes(lat, lon, 100, 60);
+    const pending = service.getLightningStrikes(lat, lon, SINGLE_RADIUS_KM, 60);
     await vi.advanceTimersByTimeAsync(10000);
     await pending;
   }
@@ -128,7 +115,7 @@ async function fillWithPrewarm(
 ): Promise<void> {
   for (let i = 0; i < count; i++) {
     const { lat, lon } = points[i];
-    await service.prewarmLocation(lat, lon, 100);
+    await service.prewarmLocation(lat, lon, SINGLE_RADIUS_KM);
     await vi.advanceTimersByTimeAsync(1000); // strictly increasing timestamps between fills
   }
 }
@@ -139,6 +126,18 @@ afterEach(() => {
 });
 
 describe('lightning pre-warm capacity & coverage contracts (blitzortung.ts)', () => {
+  it('guard: the fixture points resolve to the tile counts the contracts rely on', () => {
+    const singleTiles = SINGLES.map(p => Array.from(calculateGeohashSubscriptions(p.lat, p.lon, SINGLE_RADIUS_KM)));
+    expect(SINGLES).toHaveLength(60);
+    for (const tiles of singleTiles) {
+      expect(tiles).toHaveLength(1);
+    }
+    expect(new Set(singleTiles.flat()).size).toBe(60);
+    for (const area of [NINE_A, NINE_B, NINE_C]) {
+      expect(calculateGeohashSubscriptions(area.lat, area.lon, area.radius).size).toBe(9);
+    }
+  });
+
   it('contract 1: prewarm never evicts to make room — it skips the whole location and leaves earlier coverage untouched', async () => {
     const client = createFakeMqttClient();
     vi.doMock('mqtt', () => createPresentMqttModule(client).esModule);
@@ -150,7 +149,7 @@ describe('lightning pre-warm capacity & coverage contracts (blitzortung.ts)', ()
       expect(client.subscribe).toHaveBeenCalledTimes(50);
       expect(client.unsubscribe).not.toHaveBeenCalled();
 
-      const coverageBefore = blitzortungService.getCoverageStart(SINGLES[0].lat, SINGLES[0].lon, 100);
+      const coverageBefore = blitzortungService.getCoverageStart(SINGLES[0].lat, SINGLES[0].lon, SINGLE_RADIUS_KM);
       expect(coverageBefore).not.toBeNull();
 
       const outcome: Outcome = {};
@@ -163,7 +162,7 @@ describe('lightning pre-warm capacity & coverage contracts (blitzortung.ts)', ()
       // Nothing of NINE_A got stamped.
       expect(blitzortungService.getCoverageStart(NINE_A.lat, NINE_A.lon, NINE_A.radius)).toBeNull();
 
-      const coverageAfter = blitzortungService.getCoverageStart(SINGLES[0].lat, SINGLES[0].lon, 100);
+      const coverageAfter = blitzortungService.getCoverageStart(SINGLES[0].lat, SINGLES[0].lon, SINGLE_RADIUS_KM);
       expect(coverageAfter).not.toBeNull();
       expect(coverageAfter!.getTime()).toBe(coverageBefore!.getTime());
     } finally {
@@ -182,7 +181,7 @@ describe('lightning pre-warm capacity & coverage contracts (blitzortung.ts)', ()
       expect(client.unsubscribe).not.toHaveBeenCalled();
 
       const newPoint = SINGLES[50]; // distinct from the 50 fillers above
-      const pending = blitzortungService.getLightningStrikes(newPoint.lat, newPoint.lon, 100, 60);
+      const pending = blitzortungService.getLightningStrikes(newPoint.lat, newPoint.lon, SINGLE_RADIUS_KM, 60);
       await vi.advanceTimersByTimeAsync(10000);
       await pending;
 
@@ -199,36 +198,36 @@ describe('lightning pre-warm capacity & coverage contracts (blitzortung.ts)', ()
 
     vi.useFakeTimers();
     try {
-      // The OLD subscription: resolves to exactly geohash '1p5', one of NINE_C's nine tiles,
+      // The OLD subscription: resolves to exactly geohash '2dq', one of NINE_C's nine tiles,
       // and is the very first thing subscribed — so it is the oldest by construction.
       const oldPending = blitzortungService.getLightningStrikes(SHARED_OLD.lat, SHARED_OLD.lon, SHARED_OLD.radius, 60);
       await vi.advanceTimersByTimeAsync(10000);
       await oldPending;
 
-      // 49 fillers, each strictly newer than '1p5' and than each other (fillWithQueries
+      // 49 fillers, each strictly newer than '2dq' and than each other (fillWithQueries
       // serializes with a 10s gap per call).
       await fillWithQueries(blitzortungService, SINGLES, 49);
 
       expect(client.subscribe).toHaveBeenCalledTimes(50); // 1 old + 49 fillers
       expect(client.unsubscribe).not.toHaveBeenCalled();
 
-      // NINE_C needs 8 NEW geohashes ('1p5' is already subscribed): 50 + 8 = 58 > 50 cap.
+      // NINE_C needs 8 NEW geohashes ('2dq' is already subscribed): 50 + 8 = 58 > 50 cap.
       const outcome: Outcome = {};
       await blitzortungService.prewarmLocation(NINE_C.lat, NINE_C.lon, NINE_C.radius, outcome);
       expect(outcome.status).toBe('skipped-capacity');
       expect(client.subscribe).toHaveBeenCalledTimes(50); // no new subscribe call at all
 
-      // A subsequent query-driven eviction must still pick '1p5' first. If the skipped
-      // prewarm had restamped '1p5' (even though it changed nothing else), '1p5' would no
+      // A subsequent query-driven eviction must still pick '2dq' first. If the skipped
+      // prewarm had restamped '2dq' (even though it changed nothing else), '2dq' would no
       // longer be the oldest and this would evict a filler instead.
       const newPoint = SINGLES[49]; // unused by the 49-filler fill above
-      const evictPending = blitzortungService.getLightningStrikes(newPoint.lat, newPoint.lon, 100, 60);
+      const evictPending = blitzortungService.getLightningStrikes(newPoint.lat, newPoint.lon, SINGLE_RADIUS_KM, 60);
       await vi.advanceTimersByTimeAsync(10000);
       await evictPending;
 
       expect(client.unsubscribe).toHaveBeenCalledTimes(1);
       const evictedTopics = client.unsubscribe.mock.calls[0][0] as string[];
-      expect(evictedTopics).toEqual(['blitzortung/1.1/1/p/5/#']);
+      expect(evictedTopics).toEqual(['blitzortung/1.1/2/d/q/#']);
     } finally {
       vi.useRealTimers();
     }
@@ -276,21 +275,21 @@ describe('lightning pre-warm capacity & coverage contracts (blitzortung.ts)', ()
     vi.useFakeTimers();
     try {
       // Establish a connection.
-      await blitzortungService.prewarmLocation(SINGLES[0].lat, SINGLES[0].lon, 100);
+      await blitzortungService.prewarmLocation(SINGLES[0].lat, SINGLES[0].lon, SINGLE_RADIUS_KM);
       expect(connect).toHaveBeenCalledTimes(1);
 
       // The broker drops: isConnected -> false, but `client` remains (mqtt.js reconnects it).
       client.emit('close');
 
       const outcome: Outcome = {};
-      await blitzortungService.prewarmLocation(SINGLES[1].lat, SINGLES[1].lon, 100, outcome);
+      await blitzortungService.prewarmLocation(SINGLES[1].lat, SINGLES[1].lon, SINGLE_RADIUS_KM, outcome);
       expect(outcome.status).toBe('skipped-reconnecting');
       expect(connect).toHaveBeenCalledTimes(1); // no second client opened
 
       // A query in the same state waits on the SAME client for its next connect (RF-24); it
       // never opens a second one. This fake never reconnects, so the wait runs out at the
       // connect timeout (30 s) and the query degrades as `connect_timeout`.
-      const pending = blitzortungService.getLightningStrikes(SINGLES[2].lat, SINGLES[2].lon, 100, 60);
+      const pending = blitzortungService.getLightningStrikes(SINGLES[2].lat, SINGLES[2].lon, SINGLE_RADIUS_KM, 60);
       await vi.advanceTimersByTimeAsync(30000);
       const result = await pending;
       expect(connect).toHaveBeenCalledTimes(1);
