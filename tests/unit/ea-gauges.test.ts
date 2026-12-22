@@ -208,6 +208,35 @@ describe('selectStageMeasure', () => {
     expect(selected!.value).toBe(1.5);
     expect(selected!.ageMinutes).toBe(300);
   });
+
+  describe('array members that are not objects', () => {
+    const now = new Date('2026-09-02T19:00:00Z');
+    const validStage: EAMeasure = {
+      '@id': 'http://environment.data.gov.uk/flood-monitoring/id/measures/TEST1-level-stage-i-15_min-m',
+      qualifier: 'Stage',
+      unitName: 'm',
+      latestReading: { dateTime: '2026-09-02T18:45:00Z', value: 1.5 }
+    };
+    const withMeasures = (measures: unknown[]): EAStation => ({
+      notation: 'TEST1',
+      riverName: 'Test River',
+      measures: measures as EAMeasure[]
+    });
+
+    it.each([
+      ['null', null],
+      ['a string', 'x'],
+      ['a number', 7]
+    ])('drops %s and still selects the valid Stage measure', (_name, bad) => {
+      const selected = selectStageMeasure(withMeasures([bad, validStage]), EMPTY_READINGS, now);
+      expect(selected?.qualifier).toBe('Stage');
+      expect(selected?.value).toBe(1.5);
+    });
+
+    it('selects nothing when no member is an object', () => {
+      expect(selectStageMeasure(withMeasures([null]), EMPTY_READINGS, now)).toBeNull();
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

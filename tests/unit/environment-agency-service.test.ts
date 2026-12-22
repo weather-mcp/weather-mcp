@@ -11,6 +11,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { inspect } from 'node:util';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const { mockGet } = vi.hoisted(() => ({
@@ -534,6 +535,233 @@ describe('EnvironmentAgencyService', () => {
       await service.getFloodWarnings(51.638, -2.159);
       expect(unreadableWarns()).toHaveLength(1);
     });
+  });
+
+  // ------------------------------------------------------------------
+  // A 200 body with no usable `items`
+  // ------------------------------------------------------------------
+  describe('wrong-shaped 200 body', () => {
+    const REFUSAL = 'Environment Agency flood-monitoring response is not usable';
+    const HTML = '<!DOCTYPE html><html><body>Down for maintenance</body></html>';
+    const MEASURE_ID = 'http://environment.data.gov.uk/flood-monitoring/id/measures/L2402-level-stage-i-15_min-m';
+    const RIVER_STATION = { notation: 'L2402', riverName: 'River Ouse' };
+    const GOOD_READING = { measure: MEASURE_ID, dateTime: '2026-09-02T19:15:00Z', value: 0.562 };
+    const L2412 = (YORK_STATIONS.items as EAStation[]).find(s => s.notation === 'L2412') as EAStation;
+
+    interface RequestCase {
+      operation: string;
+      key: string;
+      call: (service: EnvironmentAgencyService) => Promise<unknown>;
+      /** An entry that the request can use. */
+      good: unknown;
+      /** Asserts that an answer was built from `good`. */
+      expectGood: (result: unknown) => void;
+    }
+
+    const STATIONS: RequestCase = {
+      operation: 'getStationsNear',
+      key: 'ea:stations:53.96:-1.08:25',
+      call: service => service.getStationsNear(53.96, -1.08, 25),
+      good: RIVER_STATION,
+      expectGood: result => expect(result).toEqual({ stations: [RIVER_STATION], truncated: false })
+    };
+    const READINGS: RequestCase = {
+      operation: 'getLatestLevelReadings',
+      key: 'ea:readings-latest',
+      call: service => service.getLatestLevelReadings(),
+      good: GOOD_READING,
+      expectGood: result =>
+        expect(result).toEqual({
+          readings: new Map([[MEASURE_ID, { dateTime: '2026-09-02T19:15:00Z', value: 0.562 }]]),
+          truncated: false
+        })
+    };
+    const DETAIL: RequestCase = {
+      operation: 'getStationDetail',
+      key: 'ea:station:L2402',
+      call: service => service.getStationDetail('L2402'),
+      good: L2402_DETAIL.items,
+      expectGood: result =>
+        expect(result).toEqual({
+          datum: 4.621,
+          typicalRangeHigh: 2.247,
+          typicalRangeLow: 0.417,
+          scaleMax: 4.5
+        })
+    };
+    const REQUESTS = [STATIONS, READINGS, DETAIL];
+
+    const BAD_BODIES: Array<[string, unknown]> = [
+      ['an HTML string', HTML],
+      ['an empty string', ''],
+      ['null', null],
+      ['[]', []],
+      ['{}', {}],
+      ['{items: null}', { items: null }],
+      ["{items: 'x'}", { items: 'x' }],
+      ['{items: [null]}', { items: [null] }]
+    ];
+
+    const refusalRows: Array<[string, string, RequestCase, unknown]> = [
+      ...REQUESTS.flatMap(request =>
+        BAD_BODIES.map(([name, body]): [string, string, RequestCase, unknown] => [
+          request.operation,
+          name,
+          request,
+          body
+        ])
+      ),
+      ['getStationsNear', '{items: {}}', STATIONS, { items: {} }],
+      ['getLatestLevelReadings', '{items: {}}', READINGS, { items: {} }],
+      // The one readable station is not a river gauge, so the unreadable entry may be one.
+      ['getStationsNear', 'an unreadable entry beside a station with no river name', STATIONS, { items: [null, L2412] }]
+    ];
+
+    async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
+      try {
+        await promise;
+      } catch (error) {
+        return error as Error;
+      }
+      throw new Error('expected a rejection');
+    }
+
+    function expectOneRefusalWarning(operation: string): void {
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'Environment Agency response not usable',
+          { service: 'EnvironmentAgency', operation, securityEvent: true }
+        ]
+      ]);
+    }
+
+    beforeEach(() => {
+      warnSpy.mockClear();
+      errorSpy.mockClear();
+    });
+
+    it.each(refusalRows)('%s refuses %s, caches nothing and asks again', async (operation, _name, request, body) => {
+      mockGet.mockImplementationOnce(() => jsonResponse(body));
+      const service = makeService();
+
+      const error = await rejectionOf(request.call(service));
+      expect(error.message).toBe(REFUSAL);
+      expectOneRefusalWarning(operation);
+      expect(cacheOf(service).get(request.key)).toBeUndefined();
+
+      mockGet.mockImplementationOnce(() => jsonResponse({ items: [request.good] }));
+      request.expectGood(await request.call(service));
+      expect(mockGet).toHaveBeenCalledTimes(2);
+      // The same literal key holds the good answer, so its absence above was a real miss.
+      expect(cacheOf(service).get(request.key)).toBeDefined();
+    });
+
+    it.each([
+      ['getStationsNear', STATIONS, { stations: [], truncated: false }],
+      ['getLatestLevelReadings', READINGS, { readings: new Map(), truncated: false }]
+    ])('%s reads an empty array as a real empty answer and caches it', async (_operation, request, empty) => {
+      mockGet.mockImplementation(() => jsonResponse({ items: [] }));
+      const service = makeService();
+
+      expect(await request.call(service)).toEqual(empty);
+      expect(await request.call(service)).toEqual(empty);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['{items: []}', { items: [] }],
+      ['{items: {}}', { items: {} }]
+    ])('getStationDetail reads %s as no range published', async (_name, body) => {
+      mockGet.mockImplementation(() => jsonResponse(body));
+      await expect(makeService().getStationDetail('L2402')).resolves.toBeNull();
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it.each(REQUESTS.map((r): [string, RequestCase] => [r.operation, r]))(
+      '%s drops unreadable entries, uses the good one and warns once with the count',
+      async (operation, request) => {
+        mockGet.mockImplementation(() => jsonResponse({ items: [null, 'x', [], request.good] }));
+        const service = makeService();
+
+        request.expectGood(await request.call(service));
+        request.expectGood(await request.call(service));
+
+        expect(mockGet).toHaveBeenCalledTimes(1);
+        expect(warnSpy.mock.calls).toEqual([
+          [
+            'Environment Agency response contained unreadable entries',
+            { service: 'EnvironmentAgency', operation, unreadable: 3 }
+          ]
+        ]);
+      }
+    );
+
+    it('keeps and caches a fully readable list with no river gauge in it', async () => {
+      expect(L2412.riverName).toBeUndefined();
+      mockGet.mockImplementation(() => jsonResponse({ items: [L2412] }));
+      const service = makeService();
+
+      const expected = { stations: [L2412], truncated: false };
+      expect(await STATIONS.call(service)).toEqual(expected);
+      expect(await STATIONS.call(service)).toEqual(expected);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('keeps a station with no river name beside a river gauge when an entry was dropped', async () => {
+      mockGet.mockImplementation(() => jsonResponse({ items: [null, L2412, RIVER_STATION] }));
+      expect(await STATIONS.call(makeService())).toEqual({
+        stations: [L2412, RIVER_STATION],
+        truncated: false
+      });
+    });
+
+    it.each(REQUESTS.map((r): [string, RequestCase] => [r.operation, r]))(
+      '%s shares one request, one refusal and one warning between concurrent callers',
+      async (operation, request) => {
+        mockGet.mockImplementation(() => jsonResponse(HTML));
+        const service = makeService();
+
+        const errors = await Promise.all([
+          rejectionOf(request.call(service)),
+          rejectionOf(request.call(service))
+        ]);
+
+        expect(errors.map(e => e.message)).toEqual([REFUSAL, REFUSAL]);
+        expect(mockGet).toHaveBeenCalledTimes(1);
+        expectOneRefusalWarning(operation);
+      }
+    );
+
+    it.each(REQUESTS.map((r): [string, RequestCase] => [r.operation, r]))(
+      '%s puts no body text in the message or in any log',
+      async (_operation, request) => {
+        const marker = 'SECRET-BODY-TEXT';
+        const spies = [
+          warnSpy,
+          errorSpy,
+          vi.spyOn(logger, 'info').mockImplementation(() => undefined),
+          vi.spyOn(logger, 'debug').mockImplementation(() => undefined)
+        ];
+
+        mockGet.mockImplementationOnce(() => jsonResponse(`<html>${marker}</html>`));
+        const service = makeService();
+        const error = await rejectionOf(request.call(service));
+        expect(error.message).not.toContain(marker);
+
+        mockGet.mockImplementationOnce(() => jsonResponse({ items: [marker, request.good] }));
+        request.expectGood(await request.call(service));
+
+        // Both warnings were written, so the check below reads real arguments.
+        expect(warnSpy).toHaveBeenCalledTimes(2);
+        for (const spy of spies) {
+          for (const arg of spy.mock.calls.flat()) {
+            expect(inspect(arg, { depth: null })).not.toContain(marker);
+          }
+        }
+      }
+    );
   });
 
   // ------------------------------------------------------------------

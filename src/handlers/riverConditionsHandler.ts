@@ -762,7 +762,8 @@ const EA_DETAIL_FAN_OUT = 5;
 
 /**
  * The band slot's text for a fan-out gauge whose typical-range lookup
- * **rejected** (timeout, transport, error status). Says the range was not
+ * **rejected** (timeout, transport, error status, or a 200 body with no usable
+ * `items`). Says the range was not
  * retrieved; never reads as "within" or "normal".
  */
 const EA_TYPICAL_RANGE_NOT_RETRIEVED =
@@ -875,8 +876,9 @@ async function formatEARiverConditions(
     // difference.
     //
     // G47 — a zero here is a real zero, not a throttled one: this service
-    // treats any non-2xx as a thrown error that propagates, so a rate-limited
-    // upstream can never arrive at this branch looking like an empty result.
+    // throws on any non-2xx and on a 200 body with no usable list, and both
+    // propagate, so neither a rate limit nor a maintenance page can arrive at
+    // this branch looking like an empty result.
     if (stationsResult.stations.length === 0) {
       output += `**No Environment Agency monitoring stations were found within ${radius} km.**\n\n`;
       output += `That is an absence of coverage, not an all-clear. Rivers here may be in `;
@@ -922,7 +924,7 @@ async function formatEARiverConditions(
   const thresholdsByRef = new Map<string, EAStationThresholds>();
   // Refs whose detail fetch rejected on this call. Per call, filled inside the
   // Promise.all callbacks; read only after it settles (G20). No log here: the
-  // service already logged the failed request (operation, status, code).
+  // service already logged the failed or refused answer.
   const detailFailedRefs = new Set<string>();
   await Promise.all(
     enrichTargets.map(async ({ station }) => {
