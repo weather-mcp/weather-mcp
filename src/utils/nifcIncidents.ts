@@ -281,7 +281,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** An incident category as a comparison key: trimmed, upper case, `null` when there is none. */
-export function categoryOf(raw: unknown): string | null {
+function categoryOf(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const category = raw.trim().toUpperCase();
   return category.length > 0 ? category : null;

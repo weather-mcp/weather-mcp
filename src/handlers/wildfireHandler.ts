@@ -58,7 +58,6 @@ import {
   selectReportedFires,
   joinOutlinePages,
   joinIncidentPages,
-  categoryOf,
   incidentCategoriesById,
   incidentFactsById,
   outlineFireType,
@@ -218,7 +217,7 @@ type OutlinedFire = {
   fire: WildfireInfo;
   distance: number | null;
   irwinIds: string[];
-  /** The outline's own category is `WF`, whatever the incident list says. */
+  /** The outline says exactly `WF`. Exact on purpose: only such outlines keep the unscoped sentences. */
   mappedAsWildfire: boolean;
 };
 
@@ -976,7 +975,7 @@ async function formatNIFCWildfire(
           fire: fireInfo,
           distance: fireDistance,
           irwinIds,
-          mappedAsWildfire: categoryOf(attrs.attr_IncidentTypeCategory) === 'WF'
+          mappedAsWildfire: attrs.attr_IncidentTypeCategory === 'WF'
         });
       }
     }

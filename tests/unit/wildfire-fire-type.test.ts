@@ -77,7 +77,8 @@ const rowsFor = (id: string, ...categories: unknown[]): IncidentLocationFeature[
 
 async function render(
   outlines: FirePerimeterFeature[],
-  incidents: IncidentLocationFeature[] | Error = []
+  incidents: IncidentLocationFeature[] | Error = [],
+  incidentsCut = false
 ): Promise<string> {
   const result = await handleGetWildfireInfo(
     BASE,
@@ -85,7 +86,7 @@ async function render(
       queryFirePerimeters: async () => ({ features: outlines }),
       queryIncidentLocations: async () => {
         if (incidents instanceof Error) throw incidents;
-        return { features: incidents };
+        return { features: incidents, ...(incidentsCut ? { exceededTransferLimit: true } : {}) };
       }
     } as never,
     {} as never,
@@ -173,6 +174,8 @@ describe('the type table, rendered', () => {
     ['RX, a WF row', 'RX', ['WF'], T_BURN_IS_WILDFIRE, C_WILDFIRE, EXTREME],
     ['RX, a CX row', 'RX', ['CX'], T_BURN_IS_COMPLEX, C_WILDFIRE, EXTREME],
     ['RX, an untyped row then a WF row', 'RX', [null, 'WF'], T_BURN_IS_WILDFIRE, C_WILDFIRE, EXTREME],
+    ['RX, an unknown row then a WF row', 'RX', ['ZZ', 'WF'], T_BURN_IS_WILDFIRE, C_WILDFIRE, EXTREME],
+    ['RX, a WF row then a CX row', 'RX', ['WF', 'CX'], T_BURN_IS_COMPLEX, C_WILDFIRE, EXTREME],
     ['RX, no row', 'RX', [], T_BURN, C_BURN, null],
     ['RX, a row of no known type', 'RX', ['ZZ'], T_BURN, C_BURN, null],
     ['no key, a WF row', NO_KEY, ['WF'], T_WILDFIRE, C_WILDFIRE, EXTREME],
@@ -202,6 +205,33 @@ describe('the type table, rendered', () => {
       if (section === null) expectNoSafetySection(text);
       else expect(safety(text)).toBe(section);
     });
+  });
+
+  it('a row that matches only the second of two different ids decides the type', async () => {
+    const text = await render(
+      [outline({ name: 'Burn', km: 4.2, category: 'RX', containment: 20 }, { attr_IrwinID: 'abc-1', poly_IRWINID: 'xyz-2' })],
+      rowsFor('xyz-2', 'WF')
+    );
+    expect(typeLines(text)).toEqual([T_BURN_IS_WILDFIRE]);
+    expect(safety(text)).toBe(EXTREME);
+  });
+
+  it('a row on a page that was cut short still decides the type', async () => {
+    const text = await render(
+      [outline({ name: 'Burn', km: 4.2, category: 'RX', containment: 20 }, { attr_IrwinID: 'abc-1' })],
+      rowsFor('abc-1', 'WF'),
+      true
+    );
+    expect(typeLines(text)).toEqual([T_BURN_IS_WILDFIRE]);
+    expect(text).toContain('*Results may be incomplete — the fire data service truncated the response.*');
+    expect(safety(text)).toBe(EXTREME);
+  });
+
+  it('the feature category of the outline is not a second source', async () => {
+    const text = await render([outline(unknownAt(4.2), { poly_FeatureCategory: 'RX' })]);
+    expect(typeLines(text)).toEqual([T_UNKNOWN]);
+    expect(countLines(text)).toEqual([C_UNKNOWN]);
+    expect(safety(text)).toBe(`${EXTREME}\n${UNTYPED}`);
   });
 
   it('a row of another fire does not decide the type', async () => {
@@ -283,6 +313,7 @@ describe('a prescribed burn', () => {
   it.each<[string, unknown, unknown[]]>([
     ['unknown', NO_KEY, []],
     ['untyped, with a WF row', NO_KEY, ['WF']],
+    ['typed " wf "', ' wf ', []],
     ['a burn overridden by a WF row', 'RX', ['WF']]
   ])('scopes the sentences about a contained outline that is %s', async (_label, category, rows) => {
     const done = outline({ name: 'Done', km: 12.2, category, containment: 100 }, { attr_IrwinID: 'abc-1' });
