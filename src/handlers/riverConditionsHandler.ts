@@ -1703,10 +1703,10 @@ function formatGaugeDetails(
       if (crestRows.length >= crestCap) break;
       if (!isRealValue(crest.stage)) continue;
       if (!crest.occurredTime) continue;
-      // Two parses: Luxon alone reads a time with no date as today. The year is
-      // the one at the search point, never the server's (a time with no offset is
-      // that zone's wall clock).
-      if (Number.isNaN(new Date(crest.occurredTime).getTime())) continue;
+      // Luxon fills a missing date from today's, so "12" or "12:30:00" would print the
+      // current year: the text must start with a year. The year is the one at the search
+      // point, never the server's (a time with no offset is that zone's wall clock).
+      if (!/^\d{4}(?:-|$)/.test(crest.occurredTime)) continue;
       const crestDate = DateTime.fromISO(crest.occurredTime, { zone: timezone });
       if (!crestDate.isValid) continue;
 

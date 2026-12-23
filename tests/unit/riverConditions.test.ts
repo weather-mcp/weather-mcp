@@ -1155,12 +1155,19 @@ describe('flood crest year and action stage', () => {
 
   afterEach(() => setTz(originalTz));
 
-  async function render(flood: NWPSGauge['flood'], stage = 4.4): Promise<string> {
+  interface Place { latitude: number; longitude: number }
+  const ST_LOUIS: Place = { latitude: LAT, longitude: LON };
+
+  async function render(
+    flood: NWPSGauge['flood'],
+    stage = 4.4,
+    { point = ST_LOUIS, at = ST_LOUIS, radius = 50 } = {}
+  ): Promise<string> {
     const gauge: NWPSGauge = {
       lid: 'EADM7',
       name: 'Mississippi River at St. Louis',
-      latitude: LAT,
-      longitude: LON,
+      latitude: at.latitude,
+      longitude: at.longitude,
       state: { abbreviation: 'MO', name: 'Missouri' },
       status: {
         observed: { primary: stage, secondary: 0.05, floodCategory: null, validTime: '2026-07-17T14:00:00Z' }
@@ -1169,7 +1176,7 @@ describe('flood crest year and action stage', () => {
     };
     const bbox = vi.fn().mockResolvedValue([gauge]);
     const result = await handleGetRiverConditions(
-      { latitude: LAT, longitude: LON },
+      { ...point, radius },
       { getNWPSGaugesInBoundingBox: bbox, getNWPSGauge: detailFromBbox(bbox) } as never,
       {} as never,
       {} as never,
@@ -1198,11 +1205,29 @@ describe('flood crest year and action stage', () => {
     expect(text).toContain('- **1993:** 49.58 ft');
   });
 
-  it('skips a crest time with no date and keeps the row cap for the dated ones', async () => {
+  it("takes the zone of the search point, not the gauge's", async () => {
+    // 05:30 UTC is 23:30 on 31 December in Chicago and 00:30 on 1 January in Indianapolis.
+    const text = await render({ crests: { recent: [{ stage: 30.1, occurredTime: '1985-01-01T05:30:00Z' }] } }, 4.4, {
+      point: { latitude: 41.8781, longitude: -87.6298 },
+      at: { latitude: 39.7684, longitude: -86.1581 },
+      radius: 300
+    });
+
+    expect(text).toContain('- **1984:** 30.10 ft');
+    expect(text).not.toContain('**1985:**');
+  });
+
+  it('prints a crest time that is only a year', async () => {
+    const text = await render({ crests: { recent: [{ stage: 30.1, occurredTime: '1985' }] } });
+
+    expect(text).toContain('- **1985:** 30.10 ft');
+  });
+
+  it.each(['12:30:00', '12', '00', '12Z', '2020-02-30T00:00:00Z', 'not-a-date'])('skips the crest time %s and keeps the row cap for the dated ones', async (undated) => {
     const text = await render({
       crests: {
         recent: [
-          { stage: 11.11, occurredTime: '12:30:00' },
+          { stage: 11.11, occurredTime: undated },
           { stage: 30.1, occurredTime: '2020-03-15T00:00:00Z' },
           { stage: 31.2, occurredTime: '2019-03-15T00:00:00Z' },
           { stage: 32.3, occurredTime: '2018-03-15T00:00:00Z' }
