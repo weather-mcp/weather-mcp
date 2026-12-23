@@ -4,6 +4,7 @@ import {
   parseValidTime,
   valueAt,
   maxOverlapping,
+  accumulationInWindow,
   accumulationInWindowMm
 } from '../../src/utils/gridpointSeries.js';
 import { isAllZero } from '../../src/utils/gridpointSeries.js';
@@ -299,6 +300,75 @@ describe('accumulationInWindowMm', () => {
       });
     } finally {
       warn.mockRestore();
+    }
+  });
+});
+
+describe('accumulationInWindow', () => {
+  const from = START_MS;
+  const to = START_MS + 5 * H;
+  const read = (...values: unknown[]) => accumulationInWindow({ values: values as never }, from, to);
+
+  it('gives the latest end, in order and out of order', () => {
+    const a = entry(from, 'PT1H', 1);
+    const b = entry(from + H, 'PT2H', 2);
+    expect(read(a, b)).toEqual({ totalMm: 3, reachMs: from + 3 * H });
+    expect(read(b, a)).toEqual({ totalMm: 3, reachMs: from + 3 * H });
+  });
+
+  it('is extended by an entry after the window, which adds nothing', () => {
+    expect(read(entry(from, 'PT1H', 1), entry(to + D, 'PT6H', 9))).toEqual({ totalMm: 1, reachMs: to + D + 6 * H });
+  });
+
+  it('is the own end of an entry before the window', () => {
+    expect(read(entry(from - D, 'PT6H', 9))).toEqual({ totalMm: 0, reachMs: from - D + 6 * H });
+  });
+
+  it('counts a last entry of 0', () => {
+    expect(read(entry(from, 'PT1H', 1), entry(from + H, 'PT6H', 0))).toEqual({ totalMm: 1, reachMs: from + 7 * H });
+  });
+
+  it.each([
+    ['a null value', entry(from + H, 'PT6H', null)],
+    ['a string value', entry(from + H, 'PT6H', '40')],
+    ['a NaN value', entry(from + H, 'PT6H', Number.NaN)],
+    ['an infinite value', entry(from + H, 'PT6H', Number.POSITIVE_INFINITY)],
+    ['a missing time', { value: 40 }],
+    ['an unreadable time', { validTime: 'soon', value: 40 }],
+    ['a zone-less time', { validTime: '2026-11-14T13:00:00/PT6H', value: 40 }],
+    ['a null entry', null]
+  ])('is not extended by %s', (_label, bad) => {
+    expect(read(entry(from, 'PT1H', 1), bad)).toEqual({ totalMm: 1, reachMs: from + H });
+  });
+
+  it.each([[undefined], [{ values: null }], [{ values: [] }]])('has no end for %j', series => {
+    expect(accumulationInWindow(series as never, from, to)).toEqual({ totalMm: 0, reachMs: null });
+  });
+
+  it('does not reach the entry past the limit, and warns once', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    try {
+      const values = Array.from({ length: 501 }, (_v, i) => entry(START_MS + i * H, 'PT1H', 1));
+      expect(accumulationInWindow({ values }, START_MS, START_MS + 600 * H)).toEqual({ totalMm: 500, reachMs: START_MS + 500 * H });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('keeps the end when the total overflows', () => {
+    expect(read(entry(from, 'PT1H', Number.MAX_VALUE), entry(from + H, 'PT1H', Number.MAX_VALUE)))
+      .toEqual({ totalMm: null, reachMs: from + 2 * H });
+  });
+
+  it('gives the total of accumulationInWindowMm', () => {
+    for (const values of [
+      [entry(from - 4 * H, 'PT6H', 12), entry(to - H, 'PT4H', 12)],
+      [entry(from + H, 'PT3H', 6.8580000000000005), null, entry(to + D, 'PT1H', 3)],
+      []
+    ]) {
+      expect(accumulationInWindow({ values: values as never }, from, to).totalMm)
+        .toBe(accumulationInWindowMm({ values: values as never }, from, to));
     }
   });
 });

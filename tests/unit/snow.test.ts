@@ -237,7 +237,7 @@ describe('Snow/Ice Utilities', () => {
       // With no zone the days are this computer's, so only the form is checked
       expect(result?.period).toMatch(/^[A-Z][a-z]{2} \d+, \d{4} - [A-Z][a-z]{2} \d+, \d{4}$/);
       const spring = extractSnowfallForecast(
-        { snowfallAmount: { uom: 'wmoUnit:mm', values: [{ validTime: '2026-04-03T12:00:00+00:00/PT6H', value: 25.4 }] } } as unknown as GridpointProperties,
+        { snowfallAmount: { uom: 'wmoUnit:mm', values: [{ validTime: '2026-04-03T12:00:00+00:00/PT6H', value: 25.4 }, { validTime: '2026-04-03T18:00:00+00:00/P3D', value: 0 }] } } as unknown as GridpointProperties,
         new Date('2026-04-03T06:00:00Z'),
         new Date('2026-04-05T06:00:00Z'),
         'UTC'
