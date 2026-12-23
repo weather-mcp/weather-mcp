@@ -135,6 +135,25 @@ describe('the shapes of a run', () => {
       `**Totals:** precipitation 0.50 in over 39 of 40 days · snowfall 0.0 in${EXTREMES} — may include an amount accumulated over days before this range`
     );
   });
+
+  it('over 31 days, a run that is open at the end', () => {
+    const zeros = (n: number): string => Array<string>(n).fill('0').join(' ');
+    const text = section(days(`${zeros(31)} S M`, zeros(33)), LATER);
+    expect(column(text, RAIN)).toEqual([]);
+    expect(totals(text)).toBe(
+      `**Totals:** precipitation 0.00 in · snowfall 0.0 in${EXTREMES} — the last 2 days are reported in a later total`
+    );
+  });
+
+  it('snow alone gives both endings', () => {
+    const text = section(days('0 0 0 0 0', 'M 5A 0 S M'), LATER);
+    expect(column(text, SNOW)).toEqual([
+      'missing', '5.0 in (accumulated, may include days before this range)', '0.0 in', 'in a later total', 'in a later total'
+    ]);
+    expect(totals(text)).toBe(
+      `**Totals:** precipitation 0.00 in · snowfall 5.0 in over 4 of 5 days${EXTREMES} — may include an amount accumulated over days before this range — the last 2 days are reported in a later total`
+    );
+  });
 });
 
 describe('the last days of a recent range', () => {
