@@ -307,9 +307,10 @@ type RenderOutcome = { text: string; failed: boolean };
  * **The German gauge section is a supplement, not a route.** On `auto` only, when
  * the model answers, `buildGermanGaugeSection` runs beside the model request and
  * its text goes below the complete model answer; a forced `openmeteo` asked for
- * the model alone. It tests the Germany box before it asks for gauges, so a point
- * elsewhere costs nothing, and the gauges before the country, so a German point
- * with no federal waterway near costs no lookup. It never rejects: a failed model
+ * the model alone. It tests the Germany box and any known country before it asks
+ * for gauges, so a point outside the box or known to be in another country costs
+ * nothing. With no known country it asks for the gauges before the lookup, so a
+ * point with no federal waterway near costs no lookup. It never rejects: a failed model
  * still fails the call, and a failed section leaves the model answer unchanged.
  */
 export async function handleGetRiverConditions(

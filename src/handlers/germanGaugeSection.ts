@@ -10,17 +10,20 @@
  * **Routing, in this order** (Pattern 8; each step ends with `''` when it fails):
  * 1. `isInPegelDomain`: a request filter only, never rendered (G53). Outside it:
  *    no timer, no request, no country lookup, no log.
- * 2. The cached station list for the point. A failure is `''`.
- * 3. `selectPegelGauges` against `Date.now()` read after the answer (a cached
+ * 2. A supplied country code that is not empty and not `de`: the same. The place
+ *    is known to be elsewhere, so it is not sent to the German service. No code
+ *    (`null`, `''`, `undefined`) is unknown and goes on.
+ * 3. The cached station list for the point. A failure is `''`.
+ * 4. `selectPegelGauges` against `Date.now()` read after the answer (a cached
  *    list never carries a clock). Nothing to show: no country lookup.
- * 4. The country is `de`: a positive test, never `!== 'fr'`. A supplied code
+ * 5. The country is `de`: a positive test, never `!== 'fr'`. A supplied code
  *    short-circuits the lookup and step 1 already passed, so the code always
  *    carries the geography (G99). No Nominatim service and no code, a failed
- *    lookup or any other code: no section. The resolver logs a failed lookup
+ *    lookup or any other answer: no section. The resolver logs a failed lookup
  *    itself.
- * 5. `formatPegelSection`.
+ * 6. `formatPegelSection`.
  *
- * **The wait.** Steps 2-5 run under `runBoundedSection` with `PEGEL_SECTION_WAIT_MS`, started after the steps before
+ * **The wait.** Steps 3-6 run under `runBoundedSection` with `PEGEL_SECTION_WAIT_MS`, started after the steps before
  * them. The helper holds the timer, the clock test (G293) and the rule that one line at most explains a
  * missing section; its header states them. A late answer is still cached for the next call.
  *
@@ -65,7 +68,7 @@ async function germanGaugeWork(
   detail: string,
   state: WaitState
 ): Promise<string> {
-  // 2. The station list; a failure nobody logged earns one warn.
+  // 3. The station list; a failure nobody logged earns one warn.
   let stations;
   try {
     stations = await service.getStationsNear(latitude, longitude);
@@ -75,16 +78,16 @@ async function germanGaugeWork(
     });
   }
 
-  // 3. Selection against the clock as it is now, after the answer. None: no country lookup.
+  // 4. Selection against the clock as it is now, after the answer. None: no country lookup.
   const max = detail === 'full' ? PEGEL_WATERWAYS_SHOWN_FULL : PEGEL_WATERWAYS_SHOWN;
   const gauges = selectPegelGauges(stations, latitude, longitude, max, Date.now());
   if (gauges.length === 0) return '';
 
-  // 4. Country is `de`, a positive test. The resolver warns on a failed lookup itself.
+  // 5. Country is `de`, a positive test. The resolver warns on a failed lookup itself.
   const { countryCode } = await resolveCountryCode(resolvedCountryCode, latitude, longitude, nominatimService);
   if (countryCode?.toLowerCase() !== 'de') return '';
 
-  // 5. Render.
+  // 6. Render.
   return formatPegelSection(gauges, prefs, detail) ?? '';
 }
 
@@ -106,6 +109,11 @@ export async function buildGermanGaugeSection(
 ): Promise<string> {
   // 1. Box pre-gate: routing only, never a rendered claim (G53). Before the timer.
   if (!isInPegelDomain(latitude, longitude)) return '';
+  // 2. A known country that is not Germany sends nothing. An empty code is no code, and so is
+  // anything that is not a string: this step is outside the catch below, so it must not throw.
+  if (typeof resolvedCountryCode === 'string' && resolvedCountryCode !== '' && resolvedCountryCode.toLowerCase() !== 'de') {
+    return '';
+  }
 
   return runBoundedSection(
     PEGEL_SECTION_WAIT_MS,

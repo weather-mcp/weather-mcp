@@ -248,6 +248,48 @@ describe('buildGermanGaugeSection: routing', () => {
   });
 });
 
+describe('buildGermanGaugeSection: a known country', () => {
+  it.each(['ch', 'CH', 'FR'])(
+    'a supplied %s inside the box makes zero calls, no timer and no log',
+    async code => {
+      vi.useFakeTimers({ now: NOW });
+      const service = fakeService();
+      const nominatim = fakeNominatim(async () => 'de');
+      const pending = build(service, nominatim, DUISBURG, code);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(await pending).toBe('');
+      expect(service.getStationsNear).not.toHaveBeenCalled();
+      expect(nominatim.reverseCountry).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(infoSpy).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['de', 'DE'])('a supplied %s makes one request and renders the section', async code => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    const service = fakeService();
+    const section = await build(service, undefined, DUISBURG, code);
+    expect(section).toBe(expected(DUISBURG_STATIONS, DUISBURG, METRIC, 'standard'));
+    expect(service.getStationsNear).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['an empty string', ''],
+    ['undefined', undefined],
+    ['null', null as unknown as string],
+  ])('%s is an unknown country: one request, one lookup, and the section only for de', async (_name, code) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    for (const answer of ['de', 'ch']) {
+      const service = fakeService();
+      const nominatim = fakeNominatim(async () => answer);
+      const section = await build(service, nominatim, DUISBURG, code);
+      expect(section).toBe(answer === 'de' ? expected(DUISBURG_STATIONS, DUISBURG, METRIC, 'standard') : '');
+      expect(service.getStationsNear).toHaveBeenCalledTimes(1);
+      expect(nominatim.reverseCountry).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
 describe('buildGermanGaugeSection: failure posture', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
