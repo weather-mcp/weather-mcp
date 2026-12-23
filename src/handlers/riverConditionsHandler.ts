@@ -1092,6 +1092,10 @@ const ECCC_UNBANDED_SENTENCE =
  * a different answer, whatever the radius: it names no station and gives no
  * count, because a partial list cannot say which stations are nearest, how
  * many there are, or that there is none (G8).
+ *
+ * **Rows that could not be read are always stated.** When the list held any, one
+ * line above the answer says how many, with or without a station in range, and
+ * the empty text claims only the rows that could be read.
  */
 async function formatECCCRiverConditions(
   ecccService: EcccHydrometricService | undefined,
@@ -1132,6 +1136,12 @@ async function formatECCCRiverConditions(
     return output;
   }
 
+  const unreadableRows = stationList.unreadableRows ?? 0;
+  if (unreadableRows > 0) {
+    output += `⚠️ *${unreadableRows} row${unreadableRows > 1 ? 's' : ''} of ECCC's station list could not be read, `;
+    output += `so a station near this point may be missing — this is not an all-clear.*\n\n`;
+  }
+
   const maxGaugesToShow = detail === 'full' ? 25 : 5;
   // G6 — the national list is cached unfiltered; the radius filter and the
   // nearest selection run here over every station. G8 — the count comes from
@@ -1145,8 +1155,11 @@ async function formatECCCRiverConditions(
   );
 
   if (inRadiusCount === 0) {
-    output += `**No ECCC real-time hydrometric station was found within ${radius} km.**\n\n`;
-    output += `${ECCC_NETWORK_SENTENCE} Finding no station is an absence of gauging, not an `;
+    output += `**No ECCC real-time hydrometric station was found within ${radius} km`;
+    output += unreadableRows > 0 ? ` among the rows that could be read.**\n\n` : `.**\n\n`;
+    output += `${ECCC_NETWORK_SENTENCE} `;
+    // With unreadable rows, a station may be here and only its row is lost.
+    output += unreadableRows > 0 ? `That is not an ` : `Finding no station is an absence of gauging, not an `;
     // At the clamp a larger radius cannot be asked for, so the advice is left out.
     output += radius < ECCC_MAX_RADIUS_KM
       ? `all-clear: rivers here may be in flood. Try a larger \`radius\`, or use `

@@ -750,6 +750,74 @@ describe('formatECCCRiverConditions — caps and partial lists', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Rows of the station list that could not be read
+// ---------------------------------------------------------------------------
+
+describe('formatECCCRiverConditions — unreadable rows of the station list', () => {
+  const SOURCE = '**Source:** Environment and Climate Change Canada real-time hydrometric data (observed, 5-minute)';
+  const LINES: Array<[number, string]> = [
+    [1, "⚠️ *1 row of ECCC's station list could not be read, so a station near this point may be missing — this is not an all-clear.*"],
+    [3, "⚠️ *3 rows of ECCC's station list could not be read, so a station near this point may be missing — this is not an all-clear.*"]
+  ];
+  const FAR = { latitude: WESTON.latitude + 5, longitude: WESTON.longitude };
+
+  /** One good row at `good`, and `bad` rows on the point that have no station number. */
+  function listWith(good: { latitude: number; longitude: number }, bad: number) {
+    const row = (number: string | null, at: { latitude: number; longitude: number }) => ({
+      geometry: { type: 'Point', coordinates: [at.longitude, at.latitude] },
+      properties: { STATION_NUMBER: number, STATION_NAME: 'TEST RIVER', PROV_TERR_STATE_LOC: 'ON', REAL_TIME: 1 }
+    });
+    return parseEcccStations({ features: [row('99ZZ001', good), ...Array.from({ length: bad }, () => row(null, WESTON))] });
+  }
+
+  async function render(list: ReturnType<typeof parseEcccStations>, args: Record<string, unknown> = {}): Promise<string> {
+    const fakes = buildFakes();
+    fakes.eccc = buildEcccFake();
+    fakes.eccc.getStations.mockResolvedValue(list);
+    return textOf(await callRiverConditions({ ...WESTON, source: 'eccc', ...args }, fakes));
+  }
+
+  it.each(LINES)('%i unreadable, a station in range: the line stands alone between the source and the count', async (bad, line) => {
+    const text = await render(listWith(WESTON, bad));
+    expect(text).toContain(`${SOURCE}\n\n${line}\n\n📊 **Found 1 ECCC hydrometric station**\n\n### TEST RIVER (99ZZ001)`);
+    expect(text.split('could not be read')).toHaveLength(2);
+  });
+
+  it.each(LINES)('%i unreadable, none in range: the empty text claims only the rows that could be read', async (bad, line) => {
+    const text = await render(listWith(FAR, bad));
+    expect(text).toContain(
+      `${SOURCE}\n\n${line}\n\n` +
+      '**No ECCC real-time hydrometric station was found within 25 km among the rows that could be read.**\n\n' +
+      'This search uses the ECCC hydrometric network: river, lake and coastal stations in Canada, plus a few near its border. ' +
+      'That is not an all-clear: rivers here may be in flood. ' +
+      'Try a larger `radius`, or use `source: "openmeteo"` for Open-Meteo Flood (GloFAS) modeled river discharge, which is global.\n' +
+      `\n---\n*${ATTRIBUTION}*\n`
+    );
+    expect(text).not.toContain('absence of gauging');
+  });
+
+  it('drops the larger-radius advice at the maximum radius here too', async () => {
+    const text = await render(listWith(FAR, 1), { radius: 500, latitude: 0, longitude: 0 });
+    expect(text).toContain('That is not an all-clear: rivers here may be in flood. Use `source: "openmeteo"`');
+  });
+
+  it('says nothing about unreadable rows for a clean list', async () => {
+    for (const good of [WESTON, FAR]) {
+      const text = await render(listWith(good, 0));
+      expect(text).toContain(`${SOURCE}\n\n${good === WESTON ? '📊 **Found 1 ' : `${EMPTY_HEADLINE} 25 km.**`}`);
+      expect(text).not.toContain('could not be read');
+      expect(text).not.toContain('could be read');
+    }
+  });
+
+  it('leaves the answer for an incomplete list as it is', async () => {
+    const text = await render({ stations: [], truncated: true });
+    expect(text).toContain(`${SOURCE}\n\n${PARTIAL_HEADLINE}`);
+    expect(text).not.toContain('could not be read');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 4. Failures (design Verification 4)
 // ---------------------------------------------------------------------------
 

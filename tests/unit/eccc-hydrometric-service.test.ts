@@ -148,6 +148,46 @@ describe('EcccHydrometricService', () => {
       expect(meta).toEqual({ service: 'EcccHydrometric', limit: ECCC_STATION_LIST_LIMIT, securityEvent: true });
     });
 
+    it.each([1, 3])('warns once with the count of %i unreadable row(s), and the cached list keeps it', async (bad) => {
+      const page = stationPage(['02AA001', '02AA002']);
+      const rows: unknown[] = Array.from({ length: bad }, () => ({
+        geometry: { type: 'Point', coordinates: [-79.5, 95] },
+        properties: { STATION_NUMBER: 'SECRET-ROW-TEXT', STATION_NAME: 'SECRET-ROW-TEXT', REAL_TIME: 1 }
+      }));
+      const infoSpy = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const debugSpy = vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
+      mockGet.mockImplementation(() => ok({ features: [...rows, ...page.features] }));
+      const service = new EcccHydrometricService();
+
+      const first = await service.getStations();
+      expect(first.unreadableRows).toBe(bad);
+      expect(first.stations).toHaveLength(2);
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'ECCC hydrometric station list contained unreadable rows',
+          { service: 'EcccHydrometric', operation: 'getStations', unreadable: bad, securityEvent: true }
+        ]
+      ]);
+
+      const second = await service.getStations();
+      expect(second.unreadableRows).toBe(bad);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+
+      const logged = [warnSpy, errorSpy, infoSpy, debugSpy].map((spy) => JSON.stringify(spy.mock.calls)).join();
+      expect(logged).not.toContain('SECRET-ROW-TEXT');
+      infoSpy.mockRestore();
+      debugSpy.mockRestore();
+    });
+
+    it('logs nothing for a clean list', async () => {
+      mockGet.mockImplementation(() => ok(stationPage(['02AA001'])));
+      const list = await new EcccHydrometricService().getStations();
+      expect(list).not.toHaveProperty('unreadableRows');
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
     it('writes the station page on the ecccStations TTL and a reading on the ecccReading TTL', async () => {
       const setSpy = vi.spyOn(Cache.prototype, 'set');
       mockGet.mockImplementation((url: string) => ok(url.includes('stations') ? TORONTO : READING_02HC003));

@@ -12,11 +12,16 @@
  * - A body that is not the expected envelope throws a fixed error. It is never
  *   an empty list.
  * - A non-empty page with zero usable rows throws too, and so does a reading
- *   whose `DATETIME` does not parse. Both throw before the service caches
+ *   page with no usable `DATETIME`. Both throw before the service caches
  *   anything, so a broken page is never cached as a quiet answer.
  * - The parsed national station list is cached whole; the radius filter, the
  *   nearest selection and the count run at read time over every station
  *   (`selectNearestStations`).
+ * - A complete list with some unreadable rows keeps the good ones and says how
+ *   many it could not read (`unreadableRows`), so "no station" is never stated
+ *   as certain when a nearby row was lost.
+ * - A reading time needs `Z` or an offset and must be a real date and time. A
+ *   time without an offset would be read in the server's own zone (G162).
  * - An incomplete station list is reported through `truncated` and carries no
  *   stations (G8): a partial list can name neither the nearest stations nor
  *   their count. The service logs it, because a pure module cannot.
@@ -25,6 +30,7 @@
  *   become null, and 0 is kept because 0 is a real stage or flow reading.
  */
 
+import { DateTime } from 'luxon';
 import type {
   EcccRealtimeCollection,
   EcccStationCollection
@@ -84,6 +90,8 @@ export interface EcccStationList {
   stations: EcccStation[];
   /** True when the upstream matched more stations than the body holds, or the body exceeded the limit. */
   truncated: boolean;
+  /** Rows that could not be read. Absent when there are none, and when `truncated`. */
+  unreadableRows?: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -105,6 +113,10 @@ function nonEmptyText(value: unknown): string | undefined {
  * non-empty page with zero well-formed rows (a malformed page). A well-formed
  * row with `REAL_TIME` 0 or '0' is valid and filtered out, so a page of
  * only those returns an empty list without throwing.
+ *
+ * Every row that is not well-formed is counted in `unreadableRows`, wherever it
+ * is: a row with no readable position has no distance. A well-formed row that is
+ * not real-time is not counted.
  *
  * An incomplete list (more matched than returned, or more rows than
  * `ECCC_STATION_LIST_LIMIT`) is flagged and returns no stations, after the
@@ -162,7 +174,9 @@ export function parseEcccStations(body: unknown): EcccStationList {
   }
 
   const truncated = overLimit || matchedMore;
-  return { stations: truncated ? [] : stations, truncated };
+  if (truncated) return { stations: [], truncated };
+  const unreadableRows = window.length - wellFormed;
+  return unreadableRows > 0 ? { stations, truncated, unreadableRows } : { stations, truncated };
 }
 
 export interface EcccStationWithDistance extends EcccStation {
@@ -236,11 +250,21 @@ function isEmptyButContradicted(body: Record<string, unknown>, featureCount: num
   return featureCount === 0 && typeof matched === 'number' && Number.isFinite(matched) && matched > 0;
 }
 
-/** An ISO-8601 stamp with a date part and a time (`2026-12-03T15:55:00Z`). Bare numbers such as "0" parse in V8 and are not stamps. */
-const ISO_STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+/**
+ * An ISO-8601 date and time with `Z` or an offset (`2026-12-03T15:55:00Z`).
+ * Seconds and a fraction are optional. Hour 24 is left out, because it moves
+ * the reading to the next day.
+ */
+const ISO_STAMP = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
 
+/**
+ * The instant of a stamp, or `undefined` when it names none: no offset (the
+ * server's zone would decide it), or a date or time that does not exist.
+ */
 function isoStampMs(value: unknown): number | undefined {
   if (typeof value !== 'string' || !ISO_STAMP.test(value)) return undefined;
+  // Date.parse rolls 2026-02-30 into March; Luxon refuses it (G272).
+  if (!DateTime.fromISO(value, { setZone: true }).isValid) return undefined;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : undefined;
 }
@@ -249,9 +273,9 @@ function isoStampMs(value: unknown): number | undefined {
  * Parse one latest-reading page for `stationNumber`. Returns `null` only for a
  * valid envelope with zero features. A row whose `STATION_NUMBER` is not the
  * requested one is skipped (a request filter does not establish a returned
- * row's identity). Picks the newest matching row with an ISO `DATETIME`.
- * Throws a fixed error on an unusable envelope and on a non-empty page with no
- * matching row whose `DATETIME` parses.
+ * row's identity). Picks the newest matching row with a usable
+ * `DATETIME` (`isoStampMs`). Throws a fixed error on an unusable envelope and on
+ * a non-empty page with no matching row whose `DATETIME` is usable.
  */
 export function parseEcccLatestReading(body: unknown, stationNumber: string): EcccReading | null {
   if (!isRecord(body) || !Array.isArray(body.features)) {
@@ -292,7 +316,7 @@ export function parseEcccLatestReading(body: unknown, stationNumber: string): Ec
 /**
  * Whole minutes from `observedAt` to `now`. A stamp up to `ECCC_FUTURE_SKEW_MS`
  * ahead of the clock reads as 0; one further ahead throws, as does an
- * unparseable or non-ISO stamp: no caller may print "NaN minutes ago" or
+ * stamp that `isoStampMs` refuses: no caller may print "NaN minutes ago" or
  * present a future reading as current.
  */
 export function readingAgeMinutes(observedAt: string, now: Date): number {
