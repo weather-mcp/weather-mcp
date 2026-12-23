@@ -11381,6 +11381,27 @@ the second question gives all 304 and the third sends no document request
 
 ---
 
+## G312 — An outer cache hit hides what the inner cache does
+
+**Trigger:** You test how long an item stays in a cache that is read only after
+another cache (a feed's list) has missed.
+
+**Rule:** Check the lifetime at the write: spy on `Cache.prototype.set` and
+expect the literal number. For a read test, step past the outer cache's lifetime
+before every question. When one request serves several records, keep its answer
+for the shortest lifetime among them.
+
+**Why:** Inside the outer lifetime no question reaches the inner cache, so "not
+read again" passes whatever the inner lifetime is.
+
+**Verify:** Change the inner lifetime to 1 ms. A test must fail.
+
+**Evidence:** 2026-12-22, diff review of `alert-list-faults` (`codex-MA1`,
+`codex-B1`): the 1 ms mutant passed all ten tests, and a dated copy of a warning
+kept an old polygon for its undated copy. Related: [G6].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
