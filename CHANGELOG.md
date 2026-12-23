@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.9] - 2026-12-23
+
 ### Fixed
 
 - **Saved places.** Asking `save_location` to move a saved place with quoted coordinates, or with only one coordinate, answered "Updated Location" but kept the old place, so later forecasts and alerts were for the wrong one. The call is now an error and changes nothing. The same rule holds beside a `location_query`. An empty string sent as a coordinate is now an error in every `save_location` call, a change of notes only included; leave it out or send `null`.
@@ -4735,7 +4737,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.8...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.9...HEAD
+[1.100.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.8...v1.100.9
 [1.100.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.7...v1.100.8
 [1.100.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.6...v1.100.7
 [1.100.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.5...v1.100.6
