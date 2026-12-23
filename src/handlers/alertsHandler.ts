@@ -101,7 +101,7 @@ import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
-import { compareBySeverityThenExpiry } from '../utils/alertOrder.js';
+import { capSeverityRank, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
 import {
@@ -685,7 +685,10 @@ function capitalize(value: string): string {
 }
 
 /**
- * "…and N more warnings, mostly Minor" remainder line for capped lists.
+ * "…and N more warnings, mostly Minor" remainder line for capped lists. When a
+ * severity more severe than the most common one is left out, the line names it too.
+ * `severityRank` ranks the caller's severity words, lower being more severe; it is
+ * required for the same reason as `detail`.
  * Typed on the only field it reads so every CAP-shaped renderer can share it.
  * `detail` is required rather than defaulted so a renderer that forgets it is a
  * compile error: at detail="full" the cap cannot be raised any further, so the
@@ -694,7 +697,8 @@ function capitalize(value: string): string {
 function remainderNote(
   remainder: Array<{ severity?: string }>,
   noun: string,
-  detail: Detail
+  detail: Detail,
+  severityRank: (severity: string) => number
 ): string {
   const counts = new Map<string, number>();
   for (const warning of remainder) {
@@ -709,9 +713,16 @@ function remainderNote(
       topCount = count;
     }
   }
+  let highest = top;
+  for (const severity of counts.keys()) {
+    if (severityRank(severity) < severityRank(highest)) {
+      highest = severity;
+    }
+  }
+  const including = highest !== top ? `, including ${counts.get(highest)} ${highest}` : '';
   const plural = remainder.length > 1 ? 's' : '';
   const hint = detail !== 'full' ? ` Use detail="full" to see more.` : '';
-  return `*…and ${remainder.length} more ${noun}${plural}, mostly ${top}.${hint}*\n\n`;
+  return `*…and ${remainder.length} more ${noun}${plural}, mostly ${top}${including}.${hint}*\n\n`;
 }
 
 /** One settled outcome; `settle` never rejects. */
@@ -924,7 +935,7 @@ async function handleMeteoAlarmAlerts(
       }
 
       if (remainder.length > 0) {
-        output += remainderNote(remainder, 'warning', detail);
+        output += remainderNote(remainder, 'warning', detail, capSeverityRank);
       }
       if (detail !== 'full') {
         output += `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
@@ -1335,7 +1346,7 @@ async function handleNationalCapAlerts(
       }
 
       if (remainder.length > 0) {
-        output += remainderNote(remainder, 'warning', detail);
+        output += remainderNote(remainder, 'warning', detail, capSeverityRank);
       }
       if (showUndrawn) {
         // Outside the display cap above: the matched and country-level blocks render as without the flag.
@@ -1432,6 +1443,13 @@ const JMA_TIER_LABEL: Record<string, string> = {
   warning: 'Warning',
   advisory: 'Advisory'
 };
+
+/** Rank of a `JMA_TIER_LABEL` word for the remainder line; lower is more severe. Read by own key. */
+const JMA_LABEL_RANK: Record<string, number> = { 'Emergency Warning': 0, 'Warning': 1, 'Advisory': 2 };
+
+function jmaSeverityRank(severity: string): number {
+  return Object.prototype.hasOwnProperty.call(JMA_LABEL_RANK, severity) ? JMA_LABEL_RANK[severity] : 3;
+}
 
 function toRenderable(kind: JmaWarningKind): JmaRenderableKind {
   const tier = kind.name ? classifyJmaTier(kind.name) : undefined;
@@ -1702,7 +1720,7 @@ async function handleJmaAlerts(
         output += renderJmaKind(renderable.kind, detail);
       }
       if (remainder.length > 0) {
-        output += remainderNote(remainder, 'warning', detail);
+        output += remainderNote(remainder, 'warning', detail, jmaSeverityRank);
       }
       if (elsewhere > 0) {
         output += unreadElsewhere
@@ -2457,7 +2475,8 @@ async function handleGoogleAlerts(
         output += remainderNote(
           remainder.map(alert => ({ severity: capEnumValue(alert.severity) })),
           'alert',
-          detail
+          detail,
+          capSeverityRank
         );
       }
       if (detail !== 'full') {
