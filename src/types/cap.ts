@@ -300,6 +300,14 @@ export interface NationalCapFeed {
    * number means the default.
    */
   documentRefusalPauseMinutes?: number;
+  /**
+   * Read one document of each series in turn (`seriesReadingOrder`), not in the order of the index. A
+   * series is the entries whose document links differ only in their numbers. Set it where the
+   * publisher's request limit can cut a long list, so that no kind of warning is left out as a whole.
+   * Only the reading order changes: the shown order and every count follow the index. Default: off, so
+   * the documents are read in index order.
+   */
+  interleaveSeries?: boolean;
   /** Maximum coordinate pairs kept for one polygon ring. Default: `MAX_POINTS_PER_RING`. */
   maxPointsPerRing?: number;
   /**

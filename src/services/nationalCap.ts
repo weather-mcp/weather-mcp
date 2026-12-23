@@ -114,6 +114,11 @@
  * in `unavailableCount`, so it always takes the all-clear away, and in `limitedCount`, which says
  * that asking again later can read it.
  *
+ * **Reading order.** A feed may set `interleaveSeries`. Its documents are then read one of each series in
+ * turn (`seriesReadingOrder`), so that a request limit cannot leave out one kind of warning as a whole.
+ * The order is of positions in the index, and `RefreshProgress` is keyed by position, so the shown
+ * order, the merge of copies and the counts are the same as in index order.
+ *
  * **Impossible expiry.** A feed may set `discloseImpossibleExpiry`. Its publisher
  * has sent new warnings whose `expires` is at or before their own `sent`, and the
  * expiry rule drops them, which would leave an all-clear over a place that has
@@ -192,6 +197,7 @@ import { logger } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { sharedPull } from '../utils/sharedPull.js';
+import { seriesReadingOrder } from '../utils/capReadingOrder.js';
 import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudget.js';
 
 /**
@@ -206,7 +212,8 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * `indexMaxAgeDays` (drop index entries provably older than the
  * window, before the item cap; a missing stamp is kept), `maxIndexItems` (the item cap itself,
  * default `MAX_INDEX_ITEMS`, 200; set on `ar` only), `documentRefusalPauseMinutes` (request no
- * document for this long after the last HTTP 429 on one; set on `ar` only), `maxPointsPerRing`
+ * document for this long after the last HTTP 429 on one; set on `ar` only), `interleaveSeries` (read one
+ * document of each series in turn, not in index order; set on `ar` only), `maxPointsPerRing`
  * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
  * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
  * index and to every document). Each is set at a measured multiple of the
@@ -403,6 +410,9 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     // request it was over (measured 2026-12-21). The index answered all the time. A busy day has more than 180
     // documents, so a slower rate (requestsPerMinute) could not read them in one answer either.
     documentRefusalPauseMinutes: 11,
+    // So a busy day cannot be read whole at once, and SMN lists its heat warnings last: with 288 entries
+    // on 2026-12-21, none of the 22 was read. One document of each series in turn reads some of every kind.
+    interleaveSeries: true,
     // The live channel title and link (`https:` on ssl.smn.gob.ar) make a quiet envelope valid; an HTML
     // body or an error envelope is refused with the shape error, never read as an all-clear.
     strictIndexShape: true,
@@ -1869,9 +1879,18 @@ export class NationalCapService {
       const fanOut = fetchConcurrency(feed);
       let pausedCount = 0;
 
+      // Computed on the normalised entries: a position is the key of `settled` and `assembled`. The
+      // worker takes the position itself; the second argument of `runBounded`'s worker is only the rank
+      // in the reading order.
+      const readingOrder =
+        feed.interleaveSeries === true
+          ? seriesReadingOrder(entries.map(entry => entry.documentUrl))
+          : entries.map((_entry, position) => position);
+
       await this.runBounded(
-        entries,
-        async (entry, index) => {
+        readingOrder,
+        async position => {
+          const entry = entries[position];
           const outcome = await this.loadDocument(entry, countryCode, feed, controller.signal);
           // A result that arrives after the deadline is discarded for this
           // refresh's assembled set; the document cache entry it may have
@@ -1881,10 +1900,10 @@ export class NationalCapService {
           }
           // The settle and its counter are one synchronous run (G20): `capBudgetSpent` reads
           // `progress` at any instant and must never see a settled index with no counter.
-          settled.add(index);
+          settled.add(position);
           switch (outcome.kind) {
             case 'loaded':
-              assembled.set(index, outcome.warning);
+              assembled.set(position, outcome.warning);
               versionByWarning.set(outcome.warning, {
                 token: this.versionToken(entry),
                 ttl: this.documentTtl(entry, feed)

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Heat warnings in Argentina.** On a stormy day SMN's list is longer than the 180 warnings it lets one address read in 10 minutes. The heat warnings are last in that list, so the first answer left out all or most of them. The server now reads some of every kind of warning first. The answer still says how many warnings are missing.
+
 ## [1.100.12] - 2026-12-23
 
 ### Fixed
