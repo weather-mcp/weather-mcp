@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.14] - 2026-12-23
+
+### Fixed
+
+- **Recent US past weather.** A busy NOAA station sends about 90 to 130 rows a day, so an answer for a few days could lose the start of the range and not say so. The answer now says which period its rows cover, and how to see the rest. The description of `limit` gives the real maximum for recent US dates, which is 500.
+
 ## [1.100.13] - 2026-12-23
 
 ### Fixed
@@ -4765,7 +4771,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.13...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.14...HEAD
+[1.100.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.13...v1.100.14
 [1.100.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.12...v1.100.13
 [1.100.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.11...v1.100.12
 [1.100.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.10...v1.100.11

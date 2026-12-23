@@ -447,6 +447,9 @@ export const PRESETS = TOOL_PRESETS;
  * (plan-qatar-bahrain-tanzania-alerts): basic 14,942, standard 23,977, full 41,985 (`all` the same), each 26
  * bytes longer. Budgets unchanged: `basic` keeps 58 bytes of headroom and `full` keeps 15, so the next
  * country name needs a decision first: a shorter text or, on purpose, a new budget.
+ * Re-measured 2026-12-23 on the built dist with a shorter `limit` text on get_historical_weather
+ * (plan-us-past-weather-cut): basic 14,942 unchanged (the tool is not in it), standard 23,930, full 41,938
+ * (`all` the same), the last two 47 bytes shorter. Budgets unchanged: `full` keeps 62 bytes of headroom.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

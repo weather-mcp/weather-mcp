@@ -787,7 +787,7 @@ Get historical weather observations for a location.
 - `city_name` (optional): Free-text place name to geocode — use instead of coordinates
 - `start_date` (required): Start date, `YYYY-MM-DD` only, and a real calendar date. A datetime (`2024-07-04T00:00:00Z`), any other form, and an impossible date such as `2024-02-30` are refused. 1940-01-01 or later; an earlier date is refused with the reason
 - `end_date` (required): End date, `YYYY-MM-DD` only, and a real calendar date, with the same refusals as `start_date`. The range is at most 366 days, both dates included; split a longer period into calls of a year or less
-- `limit` (optional): Max hourly observations to return (1-744, default: 168; 744 = the full 31-day hourly window). Applies to hourly output only — daily-granularity output for ranges over 31 days always shows the full range. The measured station sections at the end of an answer ignore it too.
+- `limit` (optional): Maximum number of rows to return (1-744, default: 168). For hourly Open-Meteo rows, 744 is 31 days. For recent US dates the maximum is 500, because NOAA gives no more in one answer. A busy station sends about 90 to 130 rows a day, so 168 rows can be less than two days. Daily summaries ignore this limit. The measured station sections at the end of an answer ignore it too.
 - `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
 
 *Coordinates not required when `location_name` or `city_name` is provided.
@@ -796,10 +796,11 @@ Get historical weather observations for a location.
 The server automatically chooses the best data source based on your date range:
 
 - **Last 7 days**: Uses NOAA real-time API
-  - ✓ Detailed hourly observations from weather stations
+  - ✓ Station observations, often several an hour
   - ✓ Includes: temperature, conditions, wind speed, humidity, pressure
   - ✓ High reliability and availability
   - ⚠️ US locations only
+  - ⚠️ When the answer has as many rows as `limit` allows, it says which period they cover (`**Rows cover:** Dec 21, 2026, 6:15 AM to Dec 22, 2026, 4:55 PM`) and that the limit was reached. The newest rows are kept, so earlier ones may be missing. To see them, ask for fewer days at a time. A range with exactly that many rows gets the same note
   - Falls back to the Open-Meteo archive (below) when NOAA answers with a 404 or other 4xx, with a
     note above the data. When NOAA does not cover the point (for example Toronto, inside the US
     routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`

@@ -22,6 +22,7 @@ import type {
 import { Cache } from '../utils/cache.js';
 import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
+import { FormatConstants } from '../config/displayThresholds.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
@@ -736,8 +737,8 @@ export class NOAAService {
       params.append('end', endTime.toISOString());
     }
     if (limit) {
-      // Ensure limit is between 1 and 500
-      const validLimit = Math.max(1, Math.min(limit, 500));
+      // NOAA refuses a higher limit than its own maximum
+      const validLimit = Math.max(1, Math.min(limit, FormatConstants.maxNoaaObservations));
       params.append('limit', validLimit.toString());
     }
 

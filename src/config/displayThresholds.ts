@@ -196,9 +196,10 @@ export const FormatConstants = {
   maxForecastDays: 16,
 
   /**
-   * Default observation limit for historical data
+   * Default row limit for historical data. 168 is one week of hourly rows from Open-Meteo,
+   * and about a day and a half from a busy US station (92 to 131 rows a day).
    */
-  defaultHistoricalLimit: 168, // One week of hourly data
+  defaultHistoricalLimit: 168,
 
   /**
    * Maximum observations to return.
@@ -207,4 +208,10 @@ export const FormatConstants = {
    * range can display without silent tail loss.
    */
   maxHistoricalLimit: 744,
+
+  /**
+   * Most rows in one NOAA observations answer: api.weather.gov refuses a higher
+   * `limit` with HTTP 400 (measured 2026-12-23).
+   */
+  maxNoaaObservations: 500,
 } as const;

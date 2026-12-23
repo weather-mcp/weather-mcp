@@ -528,6 +528,22 @@ export async function handleGetHistoricalWeather(
           : `*${dropped} observations in NOAA's answer could not be read and are not shown.*\n\n`;
       }
 
+      // NOAA sends the newest rows first, so a full answer can have lost the start of the
+      // range. The count is NOAA's own, before unreadable members are dropped.
+      const rowLimit = Math.min(limit, FormatConstants.maxNoaaObservations);
+      if (observations.features.length >= rowLimit) {
+        const times = usable.map(obs => new Date(obs.properties.timestamp).getTime());
+        const at = (ms: number): string => formatNamedDateTime(new Date(ms), prefs.timeFormat, timeZone);
+        output += `**Rows cover:** ${at(Math.min(...times))} to ${at(Math.max(...times))}\n\n`;
+        output += rowLimit === 1
+          ? `*The limit of 1 observation was reached. The newest is shown, so `
+          : `*The limit of ${rowLimit} observations was reached. The newest are shown, so `;
+        output += `earlier ones in the range may be missing. To see them, ask for fewer days at a time`;
+        output += rowLimit < FormatConstants.maxNoaaObservations
+          ? ` or raise \`limit\` (at most ${FormatConstants.maxNoaaObservations} for recent US dates).*\n\n`
+          : `.*\n\n`;
+      }
+
       for (const obs of usable) {
         const props = obs.properties;
         output += `## ${formatNamedDateTime(new Date(props.timestamp), prefs.timeFormat, timeZone)}\n`;

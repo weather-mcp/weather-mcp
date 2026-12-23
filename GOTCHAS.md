@@ -11428,6 +11428,38 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G316 — A new request order can change an answer that depends on when a document arrived
+
+**Trigger:** you change the order, the number at once or the pace of document requests in a refresh.
+
+**Rule:** look for every rule that compares a published time with the time of arrival, and state what a later arrival does to it. "All documents load, so the answer is the same" is not a proof.
+
+**Why:** Argentina's short notices have no time in the index. Their three-hour label fault is corrected only when the document arrives soon after its issue (`correctMislabelledUtc`). A notice that is read a few seconds later can miss that proof, and then it shows its published times.
+
+**Verify:** `git grep -n "this.now()" src/services/nationalCap.ts`, and read each use inside the document stage.
+
+**Evidence:** 2026-12-23, argentina-first-read, diff review `codex-B1`. The window is one instant about 2.5 hours after the issue, inside one refresh of 40 s at most. The warning is then shown too long, never hidden. Deferred.
+
+**Status:** active. Related: [G6], [G310].
+
+---
+
+## G317 — NOAA observation rows are not hourly, come newest first, and stop at 500
+
+**Trigger:** you read `/stations/<id>/observations` for a range, or you turn a number of rows into a number of days.
+
+**Rule:** count on 92 to 131 rows a day at a busy station, and about 24 at others. A full answer has lost the start of the range, not the end. `limit` above 500 is refused with HTTP 400. `pagination.next` does not show a cut: complete answers have it too, and it drops `start`.
+
+**Why:** "168 = one week" was true for hourly rows only. A 3-day range at Denver airport lost its first 37 hours, and the answer did not say so.
+
+**Verify:** `gunzip -c` a saved answer, or read one live, and compare the oldest `timestamp` with the `start` of the request. Pick an airport: the nearest station to a city centre can be an hourly one, and then nothing is cut.
+
+**Evidence:** 2026-12-23, us-past-weather-cut: KDEN 320 rows in 3 days and 703 in a week, KSEA 380 and 812.
+
+**Status:** active. Related: [G7], [G47].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
@@ -12060,19 +12092,3 @@ no longer fails on a successful publish. Related: [G28] (a probe that fails
 reports as a clean negative), [G4] (never trust the status alone — here the
 status is red and the outcome is success), [G47] (a control that proves the
 measurement happened at all).
-
----
-
-## G316 — A new request order can change an answer that depends on when a document arrived
-
-**Trigger:** you change the order, the number at once or the pace of document requests in a refresh.
-
-**Rule:** look for every rule that compares a published time with the time of arrival, and state what a later arrival does to it. "All documents load, so the answer is the same" is not a proof.
-
-**Why:** Argentina's short notices have no time in the index. Their three-hour label fault is corrected only when the document arrives soon after its issue (`correctMislabelledUtc`). A notice that is read a few seconds later can miss that proof, and then it shows its published times.
-
-**Verify:** `git grep -n "this.now()" src/services/nationalCap.ts`, and read each use inside the document stage.
-
-**Evidence:** 2026-12-23, argentina-first-read, diff review `codex-B1`. The window is one instant about 2.5 hours after the issue, inside one refresh of 40 s at most. The warning is then shown too long, never hidden. Deferred.
-
-**Status:** active. Related: [G6], [G310].
