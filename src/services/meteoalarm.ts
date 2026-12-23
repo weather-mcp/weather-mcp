@@ -584,7 +584,7 @@ function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | unde
 /**
  * Parse a country feed into flat single-language warnings. The envelope has
  * already passed `isMeteoAlarmFeed`, so a missing list is not tolerated here.
- * An entry without an identifier never becomes a record, because the cancel and
+ * An entry whose identifier is absent, empty or only white space never becomes a record, because the cancel and
  * update rules need the identifier; it is counted in `unreadableCount` when it
  * holds a warning (`holdsWarning`). Entries are skipped, uncounted, when they
  * have no `alert`, or no `info` content (nothing to render or track)
@@ -603,7 +603,8 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
     if (!alert) {
       continue;
     }
-    if (!alert.identifier) {
+    // Only spaces is no identifier: no reference can name it, and two such warnings would merge as one.
+    if (!alert.identifier?.trim()) {
       if (holdsWarning(alert)) {
         unreadableCount++;
       }

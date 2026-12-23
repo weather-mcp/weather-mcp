@@ -83,6 +83,8 @@ describe('MeteoAlarm entries with a warning and no identifier', () => {
   it.each<[string, MeteoAlarmCapAlert[], number]>([
     ['no identifier', [unnamed()], 1],
     ['an empty identifier', [unnamed({ identifier: '' })], 1],
+    ['an identifier of spaces', [unnamed({ identifier: '   ' })], 1],
+    ['an identifier of a tab', [unnamed({ identifier: '\t' })], 1],
     ['no status', [without('status')], 1],
     ['no msgType', [without('msgType')], 1],
     ['an Update', [unnamed({ msgType: 'Update' })], 1],
@@ -163,6 +165,25 @@ describe('the count on the cached path', () => {
     expect(second).toHaveLength(0);
     expect(second.unreadableCount).toBe(1);
     expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('two different warnings with the same blank identifier are both counted, and neither is listed', async () => {
+    const blank = (event: string): MeteoAlarmCapAlert => unnamed({ identifier: '  ', info: [info({ event })] });
+    serve(blank('Wind'), blank('Flood'));
+    const service = new MeteoAlarmService();
+    for (let i = 0; i < 2; i++) {
+      const result = await service.getWarnings('de');
+      expect(result).toHaveLength(0);
+      expect(result.unreadableCount).toBe(2);
+    }
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('an identifier with spaces around it is used as published', async () => {
+    serve(named(' A '));
+    const result = await new MeteoAlarmService().getWarnings('de');
+    expect(result.map(w => w.identifier)).toEqual([' A ']);
+    expect(result).not.toHaveProperty('unreadableCount');
   });
 
   it('the count of one country is not given for another', async () => {
