@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Canadian river stations.** When rows of Environment Canada's station list could not be read, `get_river_conditions` left them out without a word and could say that no station was found. It now says how many rows could not be read. All 2,627 rows were readable when this was checked on 2026-12-22.
+- **Canadian reading times.** A reading time with no time zone was read in the server's own zone, and an impossible date such as 30 February was accepted. Such a reading is no longer used.
+- **Places outside Germany.** A place known to be in another country, for example Zurich, is no longer sent to the German gauge service.
+- **US gauges near the edge of a search.** Two searches close together share one answer, and the second could miss gauges in a strip up to about 1 km wide. A very wide search in Alaska could miss gauges at its east and west edges. Both now cover the whole circle.
+- **Year of a past flood crest.** The year came from the server's time zone, so a crest at the turn of the year could show the wrong one. It is now the year at the place you asked for.
+- **Action stage of 0.** A gauge with an action stage of 0 no longer shows `Infinity%`.
+
 ## [1.100.7] - 2026-12-22
 
 ### Fixed
