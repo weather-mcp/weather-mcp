@@ -216,6 +216,25 @@ describe('the fire that sets the level, past the display limit', () => {
   });
 });
 
+describe('a planned burn past the display limit', () => {
+  const burn = open('Burn', 10.2, { type: 'RX', containment: 0 });
+
+  it('still limits the all-contained sentence', async () => {
+    const text = await render({ outlines: outlines(...contained(5), burn) });
+    expect(text).toContain('   - 1 prescribed burn\n');
+    expect(text).not.toContain('## Burn\n');
+    expect(safetyOf(text)).toBe(
+      'ℹ️ **AWARENESS**\nℹ️ All wildfires included in this assessment are 100% contained.\n' +
+      '- Stay informed about fire progression\n- Air quality may be affected by smoke\n'
+    );
+  });
+
+  it('still limits the sentence about the nearest wildfire', async () => {
+    expect(await safety({ outlines: outlines(...contained(5), burn, open('Ridge', 20.2)) }))
+      .toBe(`${NEAREST_INCLUDED}\n${HIGH}\n${unlisted('Ridge', '20.2')}`);
+  });
+});
+
 describe('an unlisted fire measured to its reported origin', () => {
   const nearer = contained(5);
 

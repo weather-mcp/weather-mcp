@@ -435,3 +435,12 @@ it('counts every type over all fires in range, not only the five shown', async (
   expect(typeLines(text)).toHaveLength(5);
   expect(text).toContain('*Note: 4 additional fires found within radius (showing nearest 5 only');
 });
+
+it('counts a type that only fires past the display limit have', async () => {
+  const text = await render(
+    ['WF', 'WF', 'WF', 'WF', 'WF', 'WF', 'RX', NO_KEY]
+      .map((category, i) => outline({ name: `Fire ${i}`, km: 10.2 + i, category, containment: 20 }))
+  );
+  expect(countLines(text)).toEqual(['   - 6 wildfires', C_BURN, C_UNKNOWN]);
+  expect(typeLines(text)).toEqual(Array.from({ length: 5 }, () => T_WILDFIRE));
+});
