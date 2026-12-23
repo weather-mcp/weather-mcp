@@ -941,7 +941,7 @@ both the Open-Meteo archive path and the recent NOAA path, for any range the too
   unit is millimetres. A value the station did not report reads `missing` and a trace reads `trace`;
   neither is shown as 0. A station can report several days of rain or snow as one amount. The days
   before the last one read `in a later total`, and the last one has the amount and says
-  `(accumulated over <k> days)`. When the start of those days is not in the range, it says one of these:
+  `(accumulated over <k> days)`. When the range does not show where those days start, it says one of these:
   `(accumulated, including days before this range)`, when the amount is on the first day of the range;
   `(accumulated, may include days before this range)`, when the station reported nothing before it in
   the range; `(accumulated over more than one day)`, when the record does not show where the amount starts.
