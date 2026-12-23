@@ -757,7 +757,9 @@ of that budget a retry can be skipped (see the budget paragraph under
 whose body is not the warnings feed (a maintenance page, a gateway's error object, an empty body,
 or a warning entry whose `alert`, `identifier` or `info` has the wrong type) is an error, never an empty answer, and it is not
 retried. Every message is fixed text written by this server. Text from the feed, or from a gateway
-in front of it, is never shown.
+in front of it, is never shown. An entry that holds a warning but has no `identifier` does not fail the
+feed: the other warnings are listed, one line says how many entries could not be read, and an answer that
+lists nothing gives no ✅.
 
 ```
 MeteoAlarm API rate limit exceeded
