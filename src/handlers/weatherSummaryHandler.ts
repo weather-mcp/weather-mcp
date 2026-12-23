@@ -221,6 +221,9 @@ export async function handleGetWeatherSummary(
   // stays absent: both sub-handlers apply their own default. `metar` is
   // deliberately not allowed (the forecast has no METAR arm).
   const source = validateSource(typedArgs.source, SUMMARY_SOURCES, 'get_weather_summary');
+  // A refused unit must cost none either, and it is one error for the whole summary: a
+  // section that met it first would only read "unavailable".
+  const { timeFormat } = resolveUnitPreferences(typedArgs);
 
   // Resolve location once; sub-handlers receive the resolved coordinates so they
   // never re-geocode (coordinates take precedence in resolveLocationAsync).
@@ -403,7 +406,7 @@ export async function handleGetWeatherSummary(
             resolved.country_code,
             // No NEA section in the summary; the clock is the one this call asked for.
             undefined,
-            resolveUnitPreferences(typedArgs).timeFormat
+            timeFormat
           );
           break;
         case 'lightning':

@@ -2309,7 +2309,10 @@ that could not be reached — reads the same over both entries, except the error
 `WEATHER_DEFAULT_LOCATION` that cannot be resolved, which names the variable but not its value over
 the HTTP entry (see [Location Lookup Errors](#location-lookup-errors)). The local (stdio) server shows the
 original text, because its caller is the machine's owner. The operator finds the error's class and
-code in the stderr log, under `Tool execution error`.
+code in the stderr log, under `Tool execution error`. That record also has the tool's name (`unknown`
+when the server has no such tool), `argKeys`, the names of the arguments that the tool declares, and
+`extraArgCount`, the number of the other arguments. The names of those others are the caller's own
+words, so they are not logged unless `LOG_PII=true`.
 
 ### Errors Nothing Caught
 
