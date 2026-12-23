@@ -1068,6 +1068,18 @@ export interface WeatherServerOptions {
 }
 
 /**
+ * The arguments of a failed call as the LOG_PII record holds them. A saved
+ * location's `name` is a full address and is never logged, so save_location's
+ * is left out; `argKeys` beside it still says that one was sent.
+ */
+function argsForPiiLog(tool: string, args: Record<string, unknown>): string {
+  if (tool !== 'save_location') return JSON.stringify(args);
+  const loggable = { ...args };
+  delete loggable.name;
+  return JSON.stringify(loggable);
+}
+
+/**
  * Build an MCP Server with the enabled tools registered.
  *
  * The returned Server is **unconnected** — the caller attaches the transport it
@@ -1294,7 +1306,7 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
         tool: name,
         ...describeErrorForLogging(error),
         argKeys: args ? Object.keys(args) : [],
-        ...(isPiiLoggingEnabled() && args ? { args: JSON.stringify(args) } : {}),
+        ...(isPiiLoggingEnabled() && args ? { args: argsForPiiLog(name, args) } : {}),
       });
       // Format error for user display (sanitized). The catch is outside the scope the try
       // opened, so the audience is set again here: a remote caller must not read a host path.

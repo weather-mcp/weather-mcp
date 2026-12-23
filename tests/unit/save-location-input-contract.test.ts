@@ -19,6 +19,19 @@ import type { GeocodingResult, GeocodingService } from '../../src/services/geoco
 import { handleSaveLocation } from '../../src/handlers/savedLocationsHandler.js';
 import { resolveLocationAsync, type LocationInput } from '../../src/utils/locationResolver.js';
 
+// Used only by the failure-log tests at the end of this file. Pinned before the
+// server module is evaluated, which reads these values at import time.
+vi.hoisted(() => {
+  process.env.ENABLED_TOOLS = 'all';
+  process.env.CACHE_ENABLED = 'false';
+  process.env.ANALYTICS_ENABLED = 'false';
+  process.env.ANALYTICS_SALT = 'save-location-input-contract-test';
+  process.env.WEATHER_DEFAULT_LOCATION = '';
+});
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createWeatherServer } from '../../src/server/weatherServer.js';
+import { logger, LogLevel } from '../../src/utils/logger.js';
 
 const PARIS: GeocodingResult = {
   name: 'Paris',
@@ -261,3 +274,109 @@ describe('save_location refuses an unusable location detail', () => {
   });
 });
 
+/**
+ * A saved location's name is a full address and is never logged, also when
+ * LOG_PII=true adds the arguments of a failed call to its record.
+ */
+describe('the failure log of a refused save_location', () => {
+  const DISPLAY_NAME = 'Zqname Lane 7731, Zqtown';
+  const REFUSAL =
+    'Invalid coordinates: latitude and longitude must both be numbers ' +
+    '(received latitude: string, longitude: string).';
+  const RESEND = {
+    alias: 'cabin',
+    name: DISPLAY_NAME,
+    latitude: '39.1',
+    longitude: '-120.03',
+    notes: 'zqnotes7731'
+  };
+
+  interface LogRecord {
+    message: string;
+    metadata?: Record<string, unknown>;
+  }
+
+  let dir: string;
+  let client: Client;
+  let savedLevel: LogLevel;
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(async () => {
+    errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    savedLevel = logger.getLevel();
+    logger.setLevel(LogLevel.DEBUG);
+    dir = mkdtempSync(join(tmpdir(), 'weather-mcp-save-log-'));
+    const store = new LocationStore(join(dir, 'locations.json'));
+    store.set('cabin', { name: DISPLAY_NAME, latitude: 39.0968, longitude: -120.0324 });
+
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await createWeatherServer({ locationStore: store }).connect(serverTransport);
+    client = new Client({ name: 'save-location-input-contract-test', version: '0.0.0' });
+    await client.connect(clientTransport);
+  });
+
+  afterEach(async () => {
+    await client.close();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    logger.setLevel(savedLevel);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Call a tool that must fail; give its text, its one failure record and every log line. */
+  async function fail(tool: string, args: Record<string, unknown>) {
+    const result = (await client.callTool({ name: tool, arguments: args })) as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+    };
+    expect(result.isError).toBe(true);
+    const lines = errorSpy.mock.calls.map((call: unknown[]) => call.map(String).join(' '));
+    const records = lines
+      .map((line: string) => JSON.parse(line) as LogRecord)
+      .filter((record: LogRecord) => record.message === 'Tool execution error');
+    expect(records).toHaveLength(1);
+    return {
+      text: result.content.map((block) => block.text).join('\n'),
+      metadata: records[0].metadata ?? {},
+      log: lines.join('\n')
+    };
+  }
+
+  it.each([
+    ['an existing alias', 'cabin'],
+    ['a new alias', 'zqnew7731']
+  ])('leaves the name out of the arguments under LOG_PII, for %s', async (_label, alias) => {
+    vi.stubEnv('LOG_PII', 'true');
+    const { text, metadata, log } = await fail('save_location', { ...RESEND, alias });
+
+    expect(text).toBe(`Error: ${REFUSAL}`);
+    expect(metadata.tool).toBe('save_location');
+    expect(metadata.argKeys).toEqual(['alias', 'name', 'latitude', 'longitude', 'notes']);
+    expect(JSON.parse(String(metadata.args))).toEqual({
+      alias,
+      latitude: '39.1',
+      longitude: '-120.03',
+      notes: 'zqnotes7731'
+    });
+    expect(log).not.toContain('Zqname');
+  });
+
+  it('logs no arguments when LOG_PII is off', async () => {
+    vi.stubEnv('LOG_PII', '');
+    const { text, metadata, log } = await fail('save_location', RESEND);
+
+    expect(text).toBe(`Error: ${REFUSAL}`);
+    expect(metadata.argKeys).toEqual(['alias', 'name', 'latitude', 'longitude', 'notes']);
+    expect(metadata).not.toHaveProperty('args');
+    expect(log).not.toContain('Zqname');
+    expect(log).not.toContain('zqnotes7731');
+  });
+
+  it('keeps every argument of another tool under LOG_PII', async () => {
+    vi.stubEnv('LOG_PII', 'true');
+    const args = { latitude: '39.1', longitude: '-120.03', name: 'zqother7731' };
+    const { metadata } = await fail('get_forecast', args);
+
+    expect(metadata.args).toBe(JSON.stringify(args));
+  });
+});
