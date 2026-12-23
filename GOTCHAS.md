@@ -7871,7 +7871,7 @@ the printed mixing height was 3.3 times too low.
 names the readers that still select by position or by start. Since 2026-12-22 it prints nothing. **The exemption for
 `src/utils/snow.ts` ("accumulation over a window, a different question") is withdrawn: it was the same question.** A
 start-only filter left out the snow period in progress and counted the last one whole. A sum over a window goes
-through `accumulationInWindowMm`, which weights each period by its overlap and skips a gap; use
+through `accumulationInWindowMm` (`accumulationInWindow` when the sum is printed with dates), which weights each period by its overlap and skips a gap; use
 `allocatePeriodPrecipitationMm` when a gap must give no value at all.
 
 **Evidence:** 2026-11-14, fire-weather-units-interval: T1 `633276d` (the module), T2 `aad79ca` (fire weather),
@@ -7911,6 +7911,11 @@ and is multiplied by 1,000. Every code NWS sends today (`wmoUnit:cm`, `m`, `mm`)
 live output is wrong. Compare the whole code (`=== 'wmoUnit:mm'`), as the two gridpoint readers now do, and
 never a substring. A test fixture for the fallback must use a code with no `m` in it, or it tests the metre
 branch.
+
+**A series can also end before the forecast does.** 2026-12-23, snow-ice-grid-end: 28 places at 26 offices. Ten offices
+publish snow and ice for 61 to 91 hours, three in Alaska for 151, the rest for 175, while Boston's rain series went on for
+176 hours. So one series does not stand in for another, and a sum printed with dates must take its last date from the
+series (`accumulationInWindow`), not from the requested days.
 
 **Status:** active, **extended 2026-12-02** (`uom` guard on the two snow readers, `4f48cd7`; the substring note
 above). Verify line re-run 2026-12-22: no match. Lint candidate: `no-restricted-syntax` on `.values[0]` of a `GridpointDataSeries`. Related:
