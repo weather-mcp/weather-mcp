@@ -22,6 +22,8 @@ export interface EcccFeatureCollection<T> {
   features?: T[];
   numberMatched?: number;
   numberReturned?: number;
+  /** OGC page links; an entry with `rel` `next` says that more rows follow. Read by `rel` only. */
+  links?: unknown;
 }
 
 export interface EcccStationProperties {

@@ -148,6 +148,16 @@ describe('EcccHydrometricService', () => {
       expect(meta).toEqual({ service: 'EcccHydrometric', limit: ECCC_STATION_LIST_LIMIT, securityEvent: true });
     });
 
+    it.each([
+      ['a next link', { links: [{ rel: 'next', href: 'https://example.test/' }] }],
+      ['numberReturned above the rows', { numberReturned: 2 }]
+    ])('warns once and returns no stations for %s', async (_label, extra) => {
+      mockGet.mockImplementation(() => ok(stationPage(['02AA001'], { numberMatched: 1, ...extra })));
+      expect(await new EcccHydrometricService().getStations()).toEqual({ stations: [], truncated: true });
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls.map((c: unknown[]) => c[0])).toEqual(['ECCC hydrometric station list is incomplete']);
+    });
+
     it.each([1, 3])('warns once with the count of %i unreadable row(s), and the cached list keeps it', async (bad) => {
       const page = stationPage(['02AA001', '02AA002']);
       const rows: unknown[] = Array.from({ length: bad }, () => ({
