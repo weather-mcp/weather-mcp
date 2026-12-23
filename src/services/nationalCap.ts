@@ -186,7 +186,7 @@ import {
 import { correctMislabelledUtc } from '../utils/capMislabelledUtc.js';
 import { isRefusedTunnel } from '../utils/circuitBreaker.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
-import { Cache } from '../utils/cache.js';
+import { Cache, type CacheStats } from '../utils/cache.js';
 import { CacheConfig } from '../config/cache.js';
 import { logger } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
@@ -1038,9 +1038,19 @@ type DocumentOutcome =
   | { kind: 'unreachable'; limited: boolean; paused: boolean }
   | { kind: 'unusable' };
 
+/**
+ * The least room the document cache has, whatever `CACHE_MAX_SIZE` says. A cache smaller than a
+ * feed's list loses documents before the list is complete, so a feed that limits its requests
+ * (Argentina, up to 600 entries) would never be read in full.
+ */
+export const NATIONAL_CAP_DOCUMENT_CACHE_MIN_ENTRIES = 1000;
+
 export class NationalCapService {
   private client: AxiosInstance;
+  /** The assembled list of each country or language edition. */
   private cache: Cache<unknown>;
+  /** Documents and linked polygons, apart from the lists so that a small `CACHE_MAX_SIZE` cannot evict them. */
+  private documentCache: Cache<unknown>;
   private feeds: Record<string, NationalCapFeed>;
   private limiters = new Map<string, FeedLimiter>();
   /**
@@ -1073,6 +1083,9 @@ export class NationalCapService {
     this.backoffJitter = backoffJitter;
     this.documentTimeout = Math.min(timeout, DOCUMENT_TIMEOUT_CEILING_MS);
     this.cache = new Cache(CacheConfig.maxSize);
+    this.documentCache = new Cache(
+      Math.max(CacheConfig.maxSize, NATIONAL_CAP_DOCUMENT_CACHE_MIN_ENTRIES)
+    );
 
     this.client = axios.create({
       timeout,
@@ -2059,7 +2072,7 @@ export class NationalCapService {
     const documentUrl = upgradeFeedLink(entry.documentUrl, feed);
 
     if (CacheConfig.enabled) {
-      const cached = this.cache.get(key) as FetchedFrom<NationalCapWarning> | undefined;
+      const cached = this.documentCache.get(key) as FetchedFrom<NationalCapWarning> | undefined;
       if (cached && cached.url === documentUrl) {
         this.noteInlineGeometryTrim(cached.body, countryCode);
         return { kind: 'loaded', warning: freshCopy(cached.body) };
@@ -2133,7 +2146,7 @@ export class NationalCapService {
 
     if (CacheConfig.enabled) {
       const fetched: FetchedFrom<NationalCapWarning> = { url: documentUrl, body: record };
-      this.cache.set(key, fetched, this.documentTtl(entry, feed));
+      this.documentCache.set(key, fetched, this.documentTtl(entry, feed));
     }
     this.noteInlineGeometryTrim(record, countryCode);
     return { kind: 'loaded', warning: freshCopy(record) };
@@ -2181,7 +2194,7 @@ export class NationalCapService {
     const polygonUrl = upgradeFeedLink(url, feed);
 
     if (CacheConfig.enabled) {
-      const cached = this.cache.get(key) as FetchedFrom<PolygonCacheEntry> | undefined;
+      const cached = this.documentCache.get(key) as FetchedFrom<PolygonCacheEntry> | undefined;
       if (cached && cached.url === polygonUrl) {
         this.applyRings(warning, cached.body, countryCode);
         return;
@@ -2212,7 +2225,7 @@ export class NationalCapService {
 
     if (CacheConfig.enabled) {
       const fetched: FetchedFrom<PolygonCacheEntry> = { url: polygonUrl, body: parsed };
-      this.cache.set(key, fetched, version.ttl);
+      this.documentCache.set(key, fetched, version.ttl);
     }
     if (isDeadlinePassed()) {
       return;
@@ -2261,14 +2274,23 @@ export class NationalCapService {
     }
   }
 
-  /** Get cache statistics. */
-  getCacheStats() {
-    return this.cache.getStats();
+  /** Get cache statistics: the lists and the documents together. */
+  getCacheStats(): CacheStats {
+    const lists = this.cache.getStats();
+    const documents = this.documentCache.getStats();
+    return {
+      hits: lists.hits + documents.hits,
+      misses: lists.misses + documents.misses,
+      evictions: lists.evictions + documents.evictions,
+      size: lists.size + documents.size,
+      maxSize: lists.maxSize + documents.maxSize
+    };
   }
 
-  /** Clear the cache. */
+  /** Clear the lists and the documents. */
   clearCache(): void {
     this.cache.clear();
+    this.documentCache.clear();
   }
 }
 
