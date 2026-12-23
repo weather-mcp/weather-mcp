@@ -7954,6 +7954,8 @@ not the test.
 
 **Extension (2026-12-15, row 329):** moving a scanned construct out of the scanned directory is the quiet form of the same trap. `tests/unit/shared-pull-wiring.test.ts` scans `src/services/` only, so the single-flight map that moved into `src/utils/garnishJsonReader.ts` is not seen by it, and the test stays green. Give the moved construct its own test (here `tests/unit/garnish-json-reader.test.ts`), and say in `CLAUDE.md` that the scan does not cover it. Evidence: `03016ee4`, `0f03734a`, `d895b594`.
 
+**Extension (2026-12-23, storm-reports-unread-rows):** an exact count per file is stricter than a floor. `tests/unit/no-numeric-month-dates.test.ts` lists how many `.toLocaleString('en-US')` calls each allowed file has, so moving one into a helper or adding a second copy turns it red.
+
 **Verify:** `git grep -n -B2 'toBeGreaterThanOrEqual(' -- tests/unit | grep -i -A2 'non-vacuity'` lists the floors. Delete one `axios.create` call in a scratch copy of a service and run `npx vitest run tests/unit/http-deadline-wiring.test.ts`: it fails `expected N-1 to be greater than or equal to N`.
 
 **Evidence:** 2026-11-23, dead-code-ungated-files. T1 (`608fddd`) removed the USGS client: `expected 28 to be greater than or equal to 29`, so the floor became 28. T5 (`1af3447`) removed Open-Meteo's `geocodingClient`, so the floor became 27. The plan's F12 ledger did not list either edit.
@@ -11403,6 +11405,22 @@ read again" passes whatever the inner lifetime is.
 **Evidence:** 2026-12-22, diff review of `alert-list-faults` (`codex-MA1`,
 `codex-B1`): the 1 ms mutant passed all ten tests, and a dated copy of a warning
 kept an old polygon for its undated copy. Related: [G6].
+
+---
+
+## G313 — An archive's advertised start date is a claim about its oldest files, so read one
+
+**Trigger:** a source with one file per day, month or year, and a first date in the code, a message or the docs from which "the archive is available".
+
+**Rule:** before you state that date, parse a real file from the start of the range, one from the middle and one from the end with the real parser. When one is refused, find the day on which the shape changed and accept each exact old shape by name. Do not loosen the match.
+
+**Why:** a per-day failure line is honest for one bad day, but it hides a whole refused period: each answer looks like an outage of the source. Tests use a recent fixture, and a live check uses recent days, so neither meets the old shape.
+
+**Verify:** `for d in 111001 120805 120806 120807; do curl -s "https://www.spc.noaa.gov/climo/reports/${d}_rpts_filtered.csv" | head -1; done` prints three spellings of the tornado column.
+
+**Evidence:** 2026-12-22, storm-reports-unread-rows. The code and the docs gave 2011-10-01 as the first day; all 35 sampled files from then to 2012-08-02 were refused, because SPC wrote `F-Scale` before `F_Scale`. Fixed in `34b4846b`.
+
+**Status:** active. Related: [G4] (never trust the 200 alone), [G28] (a probe that fails reports as a clean negative).
 
 ---
 
