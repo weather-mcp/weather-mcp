@@ -101,6 +101,7 @@ import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
+import { compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
 import {
@@ -660,19 +661,6 @@ function regionDisplayName(countryCode: string): string {
   }
 }
 
-/** Shared severity rank/emoji conventions (the NOAA ordering, reused where a source supplies CAP severity). */
-const CAP_SEVERITY_ORDER: Record<string, number> = {
-  'Extreme': 0,
-  'Severe': 1,
-  'Moderate': 2,
-  'Minor': 3,
-  'Unknown': 4
-};
-
-function capSeverityRank(severity: string | undefined): number {
-  return CAP_SEVERITY_ORDER[severity ?? 'Unknown'] ?? 4;
-}
-
 function capSeverityEmoji(severity: string | undefined): string {
   return severity === 'Extreme' ? '🔴' :
          severity === 'Severe' ? '🟠' :
@@ -863,15 +851,7 @@ async function handleMeteoAlarmAlerts(
     output += nonWarningLine;
 
     // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
-    const sorted = [...listed].sort((a, b) => {
-      const bySeverity = capSeverityRank(a.severity) - capSeverityRank(b.severity);
-      if (bySeverity !== 0) {
-        return bySeverity;
-      }
-      const aExpires = a.expires ? new Date(a.expires).getTime() : Infinity;
-      const bExpires = b.expires ? new Date(b.expires).getTime() : Infinity;
-      return aExpires - bExpires;
-    });
+    const sorted = [...listed].sort(compareBySeverityThenExpiry);
 
     if (detail === 'summary') {
       // Counts by severity and colour only.
@@ -1151,18 +1131,9 @@ async function handleNationalCapAlerts(
   const countryLevel = toOriginals(countryLevelMessages);
   const undrawn = toOriginals(undrawnMessages);
 
-  const bySeverityThenExpiry = (a: NationalCapWarning, b: NationalCapWarning): number => {
-    const bySeverity = capSeverityRank(a.severity) - capSeverityRank(b.severity);
-    if (bySeverity !== 0) {
-      return bySeverity;
-    }
-    const aExpires = a.expires ? new Date(a.expires).getTime() : Infinity;
-    const bExpires = b.expires ? new Date(b.expires).getTime() : Infinity;
-    return aExpires - bExpires;
-  };
-  matched.sort(bySeverityThenExpiry);
-  countryLevel.sort(bySeverityThenExpiry);
-  undrawn.sort(bySeverityThenExpiry);
+  matched.sort(compareBySeverityThenExpiry);
+  countryLevel.sort(compareBySeverityThenExpiry);
+  undrawn.sort(compareBySeverityThenExpiry);
   // Read only when the feed sets `listUndrawnWarnings`; otherwise every branch takes its old text.
   const showUndrawn = listUndrawn && undrawn.length > 0;
   const undrawnBlock = (heading: string): string =>
@@ -2179,7 +2150,7 @@ function googleAlertTitle(alert: GoogleWeatherAlert): string {
  * `"EXPECTED"`, `"POSSIBLE"`) — **live-verified 2026-08-18**, and contrary to
  * the design's assumption that "Google's severity enum is exactly NOAA's".
  * It is the same vocabulary in different casing, so it is normalized to the
- * project's title-case form once, here, before it reaches `capSeverityRank`
+ * project's title-case form once, here, before it reaches the sort rank
  * or `capSeverityEmoji` — which would otherwise rank every alert `Unknown`
  * and mark every one ⚪.
  */
@@ -2358,15 +2329,11 @@ async function handleGoogleAlerts(
     }
 
     // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
-    const sorted = [...alerts].sort((a, b) => {
-      const bySeverity = capSeverityRank(capEnumValue(a.severity)) - capSeverityRank(capEnumValue(b.severity));
-      if (bySeverity !== 0) {
-        return bySeverity;
-      }
-      const aExpires = a.expirationTime ? new Date(a.expirationTime).getTime() : Infinity;
-      const bExpires = b.expirationTime ? new Date(b.expirationTime).getTime() : Infinity;
-      return aExpires - bExpires;
+    const sortKey = (alert: GoogleWeatherAlert) => ({
+      severity: capEnumValue(alert.severity),
+      expires: alert.expirationTime ?? undefined
     });
+    const sorted = [...alerts].sort((a, b) => compareBySeverityThenExpiry(sortKey(a), sortKey(b)));
 
     if (detail === 'summary') {
       const bySeverity = new Map<string, number>();

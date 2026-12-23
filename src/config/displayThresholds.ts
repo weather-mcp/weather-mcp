@@ -139,7 +139,7 @@ export const DisplayThresholds = {
      *
      * These are membership lists rather than a rank because CAP's severity,
      * urgency and certainty are unordered enums as far as this repo is
-     * concerned: `CAP_SEVERITY_ORDER` in `alertsHandler.ts` is a sort rank for
+     * concerned: `CAP_SEVERITY_ORDER` in `alertOrder.ts` is a sort rank for
      * display, and reusing it here would tie a safety gate to a presentation
      * decision.
      *
