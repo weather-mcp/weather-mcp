@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.8] - 2026-12-22
+
 ### Fixed
 
 - **Canadian river stations.** When rows of Environment Canada's station list could not be read, `get_river_conditions` left them out without a word and could say that no station was found. It now says how many rows could not be read. All 2,627 rows were readable when this was checked on 2026-12-22.
@@ -4727,7 +4729,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.7...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.8...HEAD
+[1.100.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.7...v1.100.8
 [1.100.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.6...v1.100.7
 [1.100.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.5...v1.100.6
 [1.100.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.4...v1.100.5
