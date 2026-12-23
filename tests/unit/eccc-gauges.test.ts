@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { DateTime, Settings } from 'luxon';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ECCC_DEFAULT_RADIUS_KM,
@@ -131,6 +132,43 @@ describe('parseEcccStations', () => {
   it('returns an empty list, no throw, for a mix of REAL_TIME 0 and malformed rows', () => {
     const body = { features: [stationFeature('A', -114, 51, { REAL_TIME: '0' }), null, stationFeature('  ', -114, 51)] };
     expect(parseEcccStations(body).stations).toEqual([]);
+  });
+});
+
+describe('parseEcccStations: unreadable rows', () => {
+  const good = [stationFeature('A', -114, 51), stationFeature('C', -114, 52, { REAL_TIME: 1 })];
+  const notRealTime = [stationFeature('B', -114, 51, { REAL_TIME: '0' }), stationFeature('G', -114, 51, { REAL_TIME: 0 })];
+
+  it.each([
+    ['null', null],
+    ['no station number', stationFeature('  ', -114, 51)],
+    ['latitude 95', stationFeature('E', -114, 95)],
+    ['REAL_TIME true', stationFeature('D', -114, 51, { REAL_TIME: true })],
+    ['no geometry', { properties: { STATION_NUMBER: 'F', REAL_TIME: 1 } }]
+  ])('counts one unreadable row and keeps the good ones: %s', (_label, bad) => {
+    const list = parseEcccStations({ features: [good[0], bad, good[1]] });
+    expect(list.unreadableRows).toBe(1);
+    expect(list.stations.map((s) => s.stationNumber)).toEqual(['A', 'C']);
+    expect(list.truncated).toBe(false);
+  });
+  it('counts three mixed unreadable rows, and no row that is only not real-time', () => {
+    const features = [
+      null,
+      ...good,
+      stationFeature('E', -114, 95),
+      ...notRealTime,
+      stationFeature('D', -114, 51, { REAL_TIME: true })
+    ];
+    expect(parseEcccStations({ numberMatched: features.length, features }).unreadableRows).toBe(3);
+  });
+  it('has no count on a clean list, not-real-time rows included', () => {
+    expect(parseEcccStations({ features: [...good, ...notRealTime] })).not.toHaveProperty('unreadableRows');
+    expect(parseEcccStations({ features: [] })).not.toHaveProperty('unreadableRows');
+  });
+  it('has no count on an incomplete list', () => {
+    const list = parseEcccStations({ numberMatched: 130, features: [...good, null] });
+    expect(list.truncated).toBe(true);
+    expect(list).not.toHaveProperty('unreadableRows');
   });
 });
 
@@ -296,5 +334,61 @@ describe('reading age', () => {
   it('throws on an unparsable stamp rather than returning NaN', () => {
     expect(() => readingAgeMinutes('nope', new Date())).toThrow('unexpected format');
     expect(() => readingAgeMinutes('2026-12-03T03:05:00Z', new Date(Number.NaN))).toThrow('unexpected format');
+  });
+});
+
+describe('reading times: an offset and a real date are required', () => {
+  const page = (...stamps: string[]): unknown => ({
+    features: stamps.map((stamp, i) => ({ properties: { STATION_NUMBER: 'X', DATETIME: stamp, LEVEL: i + 1 } }))
+  });
+  const originalZone = process.env.TZ;
+  afterEach(() => {
+    if (originalZone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalZone;
+    Settings.resetCaches();
+  });
+
+  it.each([
+    ['no offset', '2026-12-03T15:55:00'],
+    ['no offset and no seconds', '2026-12-03T15:55'],
+    ['30 February', '2026-02-30T10:00:00Z'],
+    ['31 November', '2026-11-31T10:00:00Z'],
+    ['hour 24', '2026-12-03T24:00:00Z'],
+    ['hour 25', '2026-12-03T25:00:00Z'],
+    ['text after the offset', '2026-12-03T15:55:00Z x']
+  ])('refuses %s', (_label, stamp) => {
+    expect(() => parseEcccLatestReading(page(stamp), 'X')).toThrow('unexpected format');
+    // A clock near the date, so that only the stamp itself can be the reason.
+    const clock = new Date(Date.parse(`${stamp.slice(0, 7)}-28T00:00:00Z`) + 10 * 86_400_000);
+    expect(() => readingAgeMinutes(stamp, clock)).toThrow('unexpected format');
+    expect(() => isStaleReading(stamp, clock)).toThrow('unexpected format');
+  });
+
+  it.each([
+    ['an offset', '2026-12-03T16:55:00+01:00'],
+    ['an offset with no colon', '2026-12-03T16:55:00+0100'],
+    ['an offset, no colon and no seconds', '2026-12-03T10:55-0500'],
+    ['Z with no seconds', '2026-12-03T15:55Z'],
+    ['a fraction', '2026-12-03T15:55:00.250Z']
+  ])('accepts %s', (_label, stamp) => {
+    expect(parseEcccLatestReading(page(stamp), 'X')?.observedAt).toBe(stamp);
+    expect(readingAgeMinutes(stamp, new Date('2026-12-03T16:00:30Z'))).toBe(5);
+  });
+
+  it.each([
+    ['America/New_York', 2],
+    ['Asia/Tokyo', 3]
+  ])('picks the good older row over a row with no offset, with the process in %s', (zone, hostDay) => {
+    process.env.TZ = zone;
+    Settings.resetCaches();
+    // Proves that the switch of zone took effect.
+    expect(DateTime.fromJSDate(new Date('2026-12-03T02:00:00Z')).day).toBe(hostDay);
+    expect(new Date('2026-12-03T00:00').getTime()).not.toBe(Date.parse('2026-12-03T00:00Z'));
+
+    const reading = parseEcccLatestReading(page('2026-12-03T23:00:00', '2026-12-03T03:00:00Z', '2026-02-30T10:00:00Z'), 'X');
+    expect(reading?.observedAt).toBe('2026-12-03T03:00:00Z');
+    expect(reading?.level).toBe(2);
+    expect(readingAgeMinutes('2026-12-03T03:00:00Z', new Date('2026-12-03T04:00:00Z'))).toBe(60);
+    expect(() => parseEcccLatestReading(page('2026-12-03T23:00:00'), 'X')).toThrow('unexpected format');
   });
 });

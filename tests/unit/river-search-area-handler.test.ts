@@ -260,8 +260,9 @@ describe('handleGetRiverConditions bounding box arguments (NWPS path)', () => {
     const box = await boxFor({ latitude: 89, longitude: 179, radius: 500, source: 'noaa' });
     // latDelta = 4.504505; north = 89 + 4.5045 = 93.5045 -> 90
     // lonDelta = 500/(111*cos 89 deg = 111*0.0174524) = 258.102200; east = 179 + 258.1 = 437.1 -> 180
-    // west = 179 - 258.102200 = -79.102200 (no clamp); south = 89 - 4.504505 = 84.495495
-    expectBox(box, [-79.1022, 84.495495, 180, 90]);
+    // west: the circle covers the pole, so it reaches every longitude -> -180
+    // south = 89 - 4.504505 = 84.495495
+    expectBox(box, [-180, 84.495495, 180, 90]);
   });
 
   it('forced source: a point near the south pole clamps south to -90', async () => {
@@ -269,6 +270,37 @@ describe('handleGetRiverConditions bounding box arguments (NWPS path)', () => {
     // latDelta = 4.504505; south = -89 - 4.5045 = -93.5045 -> -90; north = -89 + 4.504505 = -84.495495
     // lonDelta = 258.102200 -> west = -258.1 -> -180, east = 258.1 -> 180
     expectBox(box, [-180, -90, 180, -84.495495]);
+  });
+
+  it('a wide search in Alaska asks for a box that holds the whole circle', async () => {
+    const centre = { latitude: 65, longitude: -150 };
+    // Inside the circle, but west of the centre-latitude estimate (-150 - 10.6586 = -160.6586).
+    const edge = { latitude: 65.38, longitude: -160.68 };
+    expect(calculateDistance(centre.latitude, centre.longitude, edge.latitude, edge.longitude)).toBeLessThan(500);
+
+    const [west, south, east, north] = await boxFor({ ...centre, radius: 500 });
+    expect(west).toBeLessThanOrEqual(edge.longitude);
+    expect(east).toBeGreaterThanOrEqual(-139.32); // the mirror point, east of the centre
+    expect(south).toBeLessThanOrEqual(edge.latitude);
+    expect(north).toBeGreaterThanOrEqual(edge.latitude);
+    // Half-width of the circle: asin(sin(500 / 111.195 deg) / cos 65 deg) = 10.6909
+    expect(west).toBeCloseTo(-160.6909, 3);
+    expect(east).toBeCloseTo(-139.3091, 3);
+    // The latitude estimate is the wider one: 500 / 111 = 4.504505
+    expect(south).toBeCloseTo(60.495495, 6);
+    expect(north).toBeCloseTo(69.504505, 6);
+  });
+
+  it('a gauge in the strip that the estimate missed is listed', async () => {
+    const nwps = buildNwpsFake();
+    const gauge = buildGaugeAt('EDGA2', 'Edge Gauge', 65.38, -160.68);
+    // Answers as NWPS does: only gauges inside the box that was asked for.
+    nwps.getNWPSGaugesInBoundingBox.mockImplementation(
+      async (west: number, south: number, east: number, north: number) =>
+        [gauge].filter(g => g.longitude >= west && g.longitude <= east && g.latitude >= south && g.latitude <= north)
+    );
+    const result = await callNwps(nwps, { latitude: 65, longitude: -150, radius: 500 });
+    expect(result.content[0].text).toContain('## Edge Gauge\n');
   });
 });
 

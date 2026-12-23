@@ -1934,6 +1934,11 @@ path (elsewhere) also return an error response on failure. On the Environment Ag
 failed station-list or readings request; a failed typical-range request does not, as above. A failed ECCC station or reading request
 is never rendered as "no station found".
 
+When only some rows of ECCC's station list cannot be read, the result is a normal report with this line above
+the answer: `⚠️ *1 row of ECCC's station list could not be read, so a station near this point may be missing — this
+is not an all-clear.*` A list with no usable row is an error. A reading counts as unreadable when its time has no
+`Z` or offset, or is not a real date and time; when a station's answer holds no other reading, that request has failed.
+
 The Environment Agency can also answer with status 200 and no usable list, for example a maintenance
 page. For the station list and the readings, that is an error response:
 `Environment Agency flood-monitoring response is not usable`. It covers an empty body, an answer with no list, a list in
@@ -1953,6 +1958,8 @@ PEGELONLINE request is retried. **The section is omitted silently** when:
   carries its country already;
 - the section is not ready within 6 seconds. It runs beside the model request, so this is a limit on
   the section, not time added to every call.
+
+For a place already known to be in another country, no request is made and there is no section.
 
 The modeled answer is unaffected, and nothing in the result says that the section is missing. Its
 absence says nothing about the river. It is also absent, with no failure, where no gauge within 25 km

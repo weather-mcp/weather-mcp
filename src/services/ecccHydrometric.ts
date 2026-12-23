@@ -167,7 +167,9 @@ export class EcccHydrometricService {
    * Every active real-time station in the network, in one request, parsed,
    * **unfiltered by distance** and cached whole (G6). The radius filter, the
    * nearest selection and the count run at read time (`selectNearestStations`).
-   * An incomplete list is flagged, carries no stations (G8) and is logged.
+   * An incomplete list is flagged, carries no stations (G8) and is logged. Rows
+   * that could not be read are logged once per fetch, as a count with no row
+   * content; the count is cached with the list, so every later answer has it.
    */
   getStations(): Promise<EcccStationList> {
     const cacheKey = Cache.generateKey('eccc', 'stations');
@@ -206,6 +208,14 @@ export class EcccHydrometricService {
         logger.warn('ECCC hydrometric station list is incomplete', {
           service: 'EcccHydrometric',
           limit: ECCC_STATION_LIST_LIMIT,
+          securityEvent: true
+        });
+      }
+      if (list.unreadableRows !== undefined) {
+        logger.warn('ECCC hydrometric station list contained unreadable rows', {
+          service: 'EcccHydrometric',
+          operation: 'getStations',
+          unreadable: list.unreadableRows,
           securityEvent: true
         });
       }

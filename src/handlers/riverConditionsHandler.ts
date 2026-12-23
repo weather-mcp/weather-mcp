@@ -2,6 +2,7 @@
  * Handler for get_river_conditions tool
  */
 
+import { DateTime } from 'luxon';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
@@ -11,6 +12,7 @@ import { NominatimService, type QueueWaitObserver } from '../services/nominatim.
 import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES } from '../utils/validation.js';
 import { formatInTimezone, formatObservationAge, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { calculateDistance } from '../utils/distance.js';
+import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import { displayValue } from '../utils/displayBanding.js';
 import { EA_ATTRIBUTION } from '../utils/eaFloodWarnings.js';
 import { isInUS, isInGreatBritain, isInCanadaGaugeBox } from '../utils/geography.js';
@@ -307,9 +309,10 @@ type RenderOutcome = { text: string; failed: boolean };
  * **The German gauge section is a supplement, not a route.** On `auto` only, when
  * the model answers, `buildGermanGaugeSection` runs beside the model request and
  * its text goes below the complete model answer; a forced `openmeteo` asked for
- * the model alone. It tests the Germany box before it asks for gauges, so a point
- * elsewhere costs nothing, and the gauges before the country, so a German point
- * with no federal waterway near costs no lookup. It never rejects: a failed model
+ * the model alone. It tests the Germany box and any known country before it asks
+ * for gauges, so a point outside the box or known to be in another country costs
+ * nothing. With no known country it asks for the gauges before the lookup, so a
+ * point with no federal waterway near costs no lookup. It never rejects: a failed model
  * still fails the call, and a failed section leaves the model answer unchanged.
  */
 export async function handleGetRiverConditions(
@@ -547,10 +550,23 @@ async function formatNOAARiverConditions(
     const latDelta = radius / 111; // Convert radius from km to degrees latitude
     const lonDelta = radius / (111 * Math.cos(latitude * Math.PI / 180)); // Adjust for latitude
 
-    const west = Math.max(-180, longitude - lonDelta);
-    const east = Math.min(180, longitude + lonDelta);
-    const south = Math.max(-90, latitude - latDelta);
-    const north = Math.min(90, latitude + latDelta);
+    let west = Math.max(-180, longitude - lonDelta);
+    let east = Math.min(180, longitude + lonDelta);
+    let south = Math.max(-90, latitude - latDelta);
+    let north = Math.min(90, latitude + latDelta);
+
+    // A circle is widest away from its centre latitude, so at high latitudes the
+    // estimate cuts off its sides. Take the wider edge of the estimate and the box
+    // that holds the whole circle. Two boxes mean that the circle crosses 180°,
+    // which one request cannot cover: the clamped estimate stays.
+    const capBoxes = sphericalCapBoxes(latitude, longitude, radius / KM_PER_ARC_DEGREE);
+    if (capBoxes.length === 1) {
+      const [cap] = capBoxes;
+      west = Math.min(west, cap.minLon);
+      east = Math.max(east, cap.maxLon);
+      south = Math.min(south, cap.minLat);
+      north = Math.max(north, cap.maxLat);
+    }
 
     // Get gauges within bounding box (much more efficient than downloading all gauges)
     const gaugesInBox = await noaaService.getNWPSGaugesInBoundingBox(west, south, east, north);
@@ -1092,6 +1108,10 @@ const ECCC_UNBANDED_SENTENCE =
  * a different answer, whatever the radius: it names no station and gives no
  * count, because a partial list cannot say which stations are nearest, how
  * many there are, or that there is none (G8).
+ *
+ * **Rows that could not be read are always stated.** When the list held any, one
+ * line above the answer says how many, with or without a station in range, and
+ * the empty text claims only the rows that could be read.
  */
 async function formatECCCRiverConditions(
   ecccService: EcccHydrometricService | undefined,
@@ -1132,6 +1152,12 @@ async function formatECCCRiverConditions(
     return output;
   }
 
+  const unreadableRows = stationList.unreadableRows ?? 0;
+  if (unreadableRows > 0) {
+    output += `⚠️ *${unreadableRows} row${unreadableRows > 1 ? 's' : ''} of ECCC's station list could not be read, `;
+    output += `so a station near this point may be missing — this is not an all-clear.*\n\n`;
+  }
+
   const maxGaugesToShow = detail === 'full' ? 25 : 5;
   // G6 — the national list is cached unfiltered; the radius filter and the
   // nearest selection run here over every station. G8 — the count comes from
@@ -1145,8 +1171,11 @@ async function formatECCCRiverConditions(
   );
 
   if (inRadiusCount === 0) {
-    output += `**No ECCC real-time hydrometric station was found within ${radius} km.**\n\n`;
-    output += `${ECCC_NETWORK_SENTENCE} Finding no station is an absence of gauging, not an `;
+    output += `**No ECCC real-time hydrometric station was found within ${radius} km`;
+    output += unreadableRows > 0 ? ` among the rows that could be read.**\n\n` : `.**\n\n`;
+    output += `${ECCC_NETWORK_SENTENCE} `;
+    // With unreadable rows, a station may be here and only its row is lost.
+    output += unreadableRows > 0 ? `That is not an ` : `Finding no station is an absence of gauging, not an `;
     // At the clamp a larger radius cannot be asked for, so the advice is left out.
     output += radius < ECCC_MAX_RADIUS_KM
       ? `all-clear: rivers here may be in flood. Try a larger \`radius\`, or use `
@@ -1598,9 +1627,10 @@ function formatGaugeDetails(
 
       // Show stage relative to flood levels if we have both a current stage and a
       // real action stage to measure it against. A sentinel action stage yields no
-      // line rather than `NaN%`.
+      // line rather than `NaN%`, and neither does one at or below 0, which no
+      // percentage can be taken of.
       const actionStage = cat?.action?.stage;
-      if (isRealValue(gauge.status.observed?.primary) && isRealValue(actionStage)) {
+      if (isRealValue(gauge.status.observed?.primary) && isRealValue(actionStage) && actionStage > 0) {
         const currentStage = gauge.status.observed.primary;
         const pctToAction = ((currentStage / actionStage) * 100).toFixed(0);
         output += `**Current stage is ${pctToAction}% of action stage**\n\n`;
@@ -1673,10 +1703,14 @@ function formatGaugeDetails(
       if (crestRows.length >= crestCap) break;
       if (!isRealValue(crest.stage)) continue;
       if (!crest.occurredTime) continue;
-      const crestDate = new Date(crest.occurredTime);
-      if (Number.isNaN(crestDate.getTime())) continue;
+      // Luxon fills a missing date from today's, so "12" or "12:30:00" would print the
+      // current year: the text must start with a year. The year is the one at the search
+      // point, never the server's (a time with no offset is that zone's wall clock).
+      if (!/^\d{4}(?:-|$)/.test(crest.occurredTime)) continue;
+      const crestDate = DateTime.fromISO(crest.occurredTime, { zone: timezone });
+      if (!crestDate.isValid) continue;
 
-      let row = `- **${crestDate.getFullYear()}:** ${crest.stage.toFixed(2)} ${stageUnits}`;
+      let row = `- **${crestDate.year}:** ${crest.stage.toFixed(2)} ${stageUnits}`;
       // NWPS encodes an unrecorded crest flow as BOTH -9999 and 0 — 20 of PRTO3's 26
       // recent crests carry `flow: 0`, including the 1996 flood at 28.55 ft. A river
       // crest is a peak, so a zero flow is never a real measurement, only a missing

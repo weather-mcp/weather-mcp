@@ -126,7 +126,7 @@ function ceilEdge(value: number, scale: number): number {
  * contains the unrounded one. Edges are clamped to +-90 latitude and +-180
  * longitude. Used by `sphericalCapBoxes`,
  * `AviationWeatherService.getMetarsInBoundingBox` and, at 2 places,
- * `FIRMSService.getDetectionsByBbox`.
+ * `FIRMSService.getDetectionsByBbox` and `NOAAService.getNWPSGaugesInBoundingBox`.
  */
 export function roundBoxOutward(box: BoundingBox, decimals: number = BOX_EDGE_DECIMALS): BoundingBox {
   const scale = 10 ** decimals;
