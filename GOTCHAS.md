@@ -2690,6 +2690,9 @@ failure). Not lintable.
 only **during** one query's collection window. A loss **between** queries, healed by mqtt.js before
 the next one, is covered by a different mechanism: `getCoverageStart` clamps to the newest
 `connect` (`lastConnectAt`). Lock: `tests/unit/lightning-reconnect-coverage.test.ts` C1.
+**Corrected 2026-12-23** (`1fc44c69`, lightning-refused-tile): `lastConnectAt` is gone. A connect does
+not prove that the broker took the subscriptions back, so `getCoverageStart` now starts at the
+broker's latest acceptance on the current connection ([G314]). The lock is the same.
 
 ---
 
@@ -11423,6 +11426,32 @@ kept an old polygon for its undated copy. Related: [G6].
 **Evidence:** 2026-12-22, storm-reports-unread-rows. The code and the docs gave 2011-10-01 as the first day; all 35 sampled files from then to 2012-08-02 were refused, because SPC wrote `F-Scale` before `F_Scale`. Fixed in `34b4846b`.
 
 **Status:** active. Related: [G4] (never trust the 200 alone), [G28] (a probe that fails reports as a clean negative).
+
+---
+
+## G314 — A client that subscribes again by itself hides a refusal, and a half-refused subscribe leaves live filters
+
+**Trigger:** code that claims "this topic is watched" over a client library that restores
+subscriptions after a reconnect, or that rolls back a multi-topic subscribe when it fails.
+
+**Rule:** own the resubscribe. Turn the client's own one off (`resubscribe: false` in mqtt.js), send the
+tracked topics from your `connect` handler, and read the answer topic by topic. Count a topic as
+watched from its acceptance on the current connection, never from the request or the connect. Give each
+request a number, so a late answer cannot vouch for a topic that was dropped and asked for again. When
+one refusal makes you roll back a whole request, unsubscribe the topics the broker did accept.
+
+**Why:** mqtt.js 5.17.0 drops a topic that is refused in its automatic resubscribe, stays connected and
+emits nothing. One code of 128 makes the whole call an error although the broker installed the other
+filters. The two owners also cannot be mixed: with the client's own resubscribe on, it records the
+topics first, so your repeat subscribe sends nothing and reports success with no codes.
+
+**Verify:** `npx vitest run tests/integration/lightning-refused-tile.test.ts`, then remove
+`resubscribe: false` alone: it must go red.
+
+**Evidence:** 2026-12-23, lightning-refused-tile (`1fc44c69`, `11070109`; plan review codex R3). An area
+with a refused tile read plain SAFE an hour after the reconnect.
+
+**Status:** active. Related: [G20], [G44].
 
 ---
 
