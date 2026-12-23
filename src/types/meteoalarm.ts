@@ -121,6 +121,14 @@ export interface MeteoAlarmWarning {
   sent?: string;
 }
 
+/**
+ * What `MeteoAlarmService.getWarnings` returns: the active warnings, with the
+ * number of feed entries that hold a warning but no identifier. Those entries
+ * are not in the array. The property is absent when there are none. Array
+ * methods that return a new array (`filter`, `slice`) drop it.
+ */
+export type MeteoAlarmWarningList = MeteoAlarmWarning[] & { unreadableCount?: number };
+
 /** An entry in the MeteoAlarm membership map (country → feed). */
 export interface MeteoAlarmCountryFeed {
   /** Feed slug: hyphenated lowercase English country name (`united-kingdom`). */

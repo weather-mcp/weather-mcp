@@ -42,11 +42,13 @@
 
 import axios, { AxiosInstance } from 'axios';
 import type {
+  MeteoAlarmCapAlert,
   MeteoAlarmCapInfo,
   MeteoAlarmCountryFeed,
   MeteoAlarmFeedResponse,
   MeteoAlarmFeedWarning,
-  MeteoAlarmWarning
+  MeteoAlarmWarning,
+  MeteoAlarmWarningList
 } from '../types/meteoalarm.js';
 import { logger } from '../utils/logger.js';
 import { getUserAgent } from '../utils/version.js';
@@ -350,11 +352,15 @@ export class MeteoAlarmService {
    * unioned, before caching, only when their lifecycle fields agree; a record
    * missing any part of the triple is never merged. The collapse reads no clock and drops no message.
    *
+   * An entry that holds a warning but no identifier is not in the list. The
+   * returned array carries their number as `unreadableCount`, fresh or cached,
+   * so the caller does not read an empty list as an all-clear.
+   *
    * @param countryCode Lowercase ISO 3166-1 alpha-2 code of a member country
    * @throws {Error} If the country is not in the verified membership map, or
    *   the feed request fails.
    */
-  async getWarnings(countryCode: string): Promise<MeteoAlarmWarning[]> {
+  async getWarnings(countryCode: string): Promise<MeteoAlarmWarningList> {
     const feed = COUNTRY_FEEDS[countryCode];
     if (!feed) {
       throw new Error(`No MeteoAlarm feed for country code "${countryCode}"`);
@@ -362,10 +368,10 @@ export class MeteoAlarmService {
 
     const cacheKey = Cache.generateKey('meteoalarm', countryCode);
     if (CacheConfig.enabled) {
-      const cached = this.cache.get(cacheKey) as MeteoAlarmWarning[] | undefined;
+      const cached = this.cache.get(cacheKey) as MeteoAlarmWarningList | undefined;
       if (cached) {
         logger.info('MeteoAlarm cache hit', { country: countryCode });
-        return filterActiveWarnings(cached, new Date());
+        return withUnreadableCount(filterActiveWarnings(cached, new Date()), cached.unreadableCount);
       }
     }
 
@@ -380,13 +386,21 @@ export class MeteoAlarmService {
       });
       throw new MeteoAlarmRequestError('MeteoAlarm feed returned an unexpected shape', false);
     }
-    const warnings = collapseAgreeingCopies(parseFeed(data));
+    const parsed = parseFeed(data);
+    if (parsed.unreadableCount > 0) {
+      logger.warn('MeteoAlarm feed has warnings without an identifier', {
+        country: countryCode,
+        count: parsed.unreadableCount,
+        securityEvent: true
+      });
+    }
+    const warnings = withUnreadableCount(collapseAgreeingCopies(parsed.warnings), parsed.unreadableCount);
 
     if (CacheConfig.enabled) {
       this.cache.set(cacheKey, warnings, CacheConfig.ttl.alerts);
     }
 
-    return filterActiveWarnings(warnings, new Date());
+    return withUnreadableCount(filterActiveWarnings(warnings, new Date()), warnings.unreadableCount);
   }
 
   /**
@@ -506,12 +520,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 type MeteoAlarmFeedEnvelope = MeteoAlarmFeedResponse & { warnings: MeteoAlarmFeedWarning[] };
 
 /**
- * True for one `warnings[]` entry in the verified shape. `parseFeed` skips an
- * entry with no `alert` or no `identifier`, and one with no `info` unless it
- * is a cancellation (see `parseFeed`), so each of those may be **absent**. When present it must be the verified type: `alert` an object,
- * `identifier` a string, `info` an array of objects. Otherwise a malformed entry
- * would be skipped like an empty one, and a feed of them would render the
- * all-clear (G4, one level down). All 3,612 entries of the 38 live feeds had the
+ * True for one `warnings[]` entry in the verified shape. `alert`, `identifier`
+ * and `info` may each be **absent**: `parseFeed` skips an entry with no `alert`,
+ * and one with no `info` unless it is a cancellation, and it counts an entry
+ * that holds a warning but no `identifier`. When present each must be the
+ * verified type: `alert` an object, `identifier` a string, `info` an array of
+ * objects. Otherwise a malformed entry would be skipped like an empty one, and
+ * a feed of them would render the all-clear (G4, one level down). All 3,612 entries of the 38 live feeds had the
  * full shape on 2026-11-10.
  */
 function isMeteoAlarmEntry(entry: unknown): boolean {
@@ -542,22 +557,56 @@ function isMeteoAlarmFeed(data: unknown): data is MeteoAlarmFeedEnvelope {
 }
 
 /**
+ * Whether an alert with no identifier still holds a warning: `Actual` or no
+ * status (the rule of `filterCapLifecycle`), not a `Cancel`, and at least one
+ * `info` block. Expiry and colour are not read.
+ */
+function holdsWarning(alert: MeteoAlarmCapAlert): boolean {
+  return (
+    (alert.status === undefined || alert.status === 'Actual') &&
+    alert.msgType !== 'Cancel' &&
+    (alert.info?.length ?? 0) > 0
+  );
+}
+
+/**
+ * A copy of the list that carries the count of unreadable entries. The
+ * property is set only above 0, so a normal answer stays a plain array.
+ */
+function withUnreadableCount(warnings: MeteoAlarmWarning[], count: number | undefined): MeteoAlarmWarningList {
+  const list: MeteoAlarmWarningList = [...warnings];
+  if (count !== undefined && count > 0) {
+    list.unreadableCount = count;
+  }
+  return list;
+}
+
+/**
  * Parse a country feed into flat single-language warnings. The envelope has
  * already passed `isMeteoAlarmFeed`, so a missing list is not tolerated here.
- * Object entries without an identifier are skipped, and so are entries
- * without any English-selectable `info` content (nothing to render or track)
+ * An entry without an identifier never becomes a record, because the cancel and
+ * update rules need the identifier; it is counted in `unreadableCount` when it
+ * holds a warning (`holdsWarning`). Entries are skipped, uncounted, when they
+ * have no `alert`, or no `info` content (nothing to render or track)
  * — except an info-less `Cancel` with references. CAP 1.2 lets a
  * cancellation stand alone, and its `references` are what
  * `filterActiveWarnings` retires, so it becomes a lifecycle-only record with
- * no area. It never renders: the filter drops every `Cancel`. No status test
- * here; the filter owns `Actual`/`Test`/`Exercise`.
+ * no area. It never renders: the filter drops every `Cancel`. A record gets no
+ * status test here; the filter owns `Actual`/`Test`/`Exercise`.
  */
-function parseFeed(data: MeteoAlarmFeedEnvelope): MeteoAlarmWarning[] {
+function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[]; unreadableCount: number } {
   const warnings: MeteoAlarmWarning[] = [];
+  let unreadableCount = 0;
 
   for (const entry of data.warnings) {
     const alert = entry.alert;
-    if (!alert?.identifier) {
+    if (!alert) {
+      continue;
+    }
+    if (!alert.identifier) {
+      if (holdsWarning(alert)) {
+        unreadableCount++;
+      }
       continue;
     }
 
@@ -621,5 +670,5 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): MeteoAlarmWarning[] {
     });
   }
 
-  return warnings;
+  return { warnings, unreadableCount };
 }
