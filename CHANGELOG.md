@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Station rain over several days.** A US station can report several days of rain or snow as one amount. The station record in past weather gave a wrong number of days for such an amount, and counted the days between as missing. It now gives the right number, and says when the amount may include days before your range or comes after its end.
+
 ## [1.100.14] - 2026-12-23
 
 ### Fixed

@@ -42,9 +42,12 @@ export type AcisObservedValue =
   | { kind: 'value'; n: number }
   | { kind: 'trace' }
   | { kind: 'missing' }
-  /** "S": this day's amount is reported in a later accumulated total. */
+  /**
+   * This day's amount is reported in a later accumulated total. ACIS writes "S" on the first day
+   * of such a run only; `summarizeObservedDays` gives the "M" days after it this kind too.
+   */
   | { kind: 'subsequent' }
-  /** "<n>A": an amount accumulated over this day and the run of "S" days before it. */
+  /** "<n>A": an amount accumulated over this day and the days of its run before it. */
   | { kind: 'accumulated'; n: number };
 
 export interface AcisObservedDay {
@@ -323,10 +326,17 @@ const MM_PER_INCH = 25.4;
 
 type AmountElem = 'pcpn' | 'snow';
 
+/**
+ * The days an accumulated amount covers. With no "S" in the range, what is known of its start:
+ * `'before'` when the range starts on the amount, `'maybe-before'` when the station reported
+ * nothing before it in the range (an old record can lack the "S"), `'unstated'` otherwise.
+ */
+type AccumulatedNote = number | 'before' | 'maybe-before' | 'unstated';
+
 /** How one amount element accumulates across the shown rows. */
 interface AccumulationInfo {
-  /** Date of an accumulated day -> the days it covers, or `'before'` when the range starts on it. */
-  accumulated: Map<string, number | 'before'>;
+  /** Date of an accumulated day -> its note. */
+  accumulated: Map<string, AccumulatedNote>;
   /** Length of the run of subsequent days that ends the shown rows (0 when none). */
   trailingSubsequent: number;
 }
@@ -362,19 +372,43 @@ function isAllMissing(day: AcisObservedDay): boolean {
   return ACIS_OBSERVED_ELEMS.every(elem => day[elem].kind === 'missing');
 }
 
+/**
+ * ACIS marks only the first day of a run "S"; the days between it and the "<n>A" are "M". Such a
+ * day, up to the next reading or the end of the rows, is part of the run and becomes `subsequent`.
+ */
+function markRunDays(days: readonly AcisObservedDay[]): AcisObservedDay[] {
+  const open = { pcpn: false, snow: false };
+  return days.map(day => {
+    const out = { ...day };
+    for (const elem of ['pcpn', 'snow'] as const) {
+      const kind = day[elem].kind;
+      if (kind === 'missing' && open[elem]) {
+        out[elem] = { kind: 'subsequent' };
+      } else {
+        open[elem] = kind === 'subsequent';
+      }
+    }
+    return out;
+  });
+}
+
 function accumulationFor(shown: readonly AcisObservedDay[], elem: AmountElem): AccumulationInfo {
-  const accumulated = new Map<string, number | 'before'>();
+  const accumulated = new Map<string, AccumulatedNote>();
   let run = 0;
+  let missing = 0;
   shown.forEach((day, index) => {
     const kind = day[elem].kind;
     if (kind === 'subsequent') {
       run += 1;
+      missing = 0;
       return;
     }
     if (kind === 'accumulated') {
-      accumulated.set(day.date, index === 0 ? 'before' : run + 1);
+      const noStart = index === 0 ? 'before' : missing === index ? 'maybe-before' : 'unstated';
+      accumulated.set(day.date, run > 0 ? run + 1 : noStart);
     }
     run = 0;
+    missing = kind === 'missing' ? missing + 1 : 0;
   });
   return { accumulated, trailingSubsequent: run };
 }
@@ -399,12 +433,14 @@ function totalFor(shown: readonly AcisObservedDay[], elem: AmountElem): Observed
 }
 
 /**
- * Drops the trailing all-`missing` run dated inside the correction window (7 days
+ * Marks the days inside a run first (`markRunDays`; the rows can be cached, so on copies). Then
+ * drops the trailing all-`missing` run dated inside the correction window (7 days
  * before `todayUtc`): that is feed lag, not a dead station. An all-`missing` run that
- * ends an older range stays. Then totals over what is shown, in raw inches and
+ * ends an older range stays. Last, totals over what is shown, in raw inches and
  * degrees F; nothing is rounded here.
  */
-export function summarizeObservedDays(days: readonly AcisObservedDay[], todayUtc: string): ObservedSummary {
+export function summarizeObservedDays(rows: readonly AcisObservedDay[], todayUtc: string): ObservedSummary {
+  const days = markRunDays(rows);
   const windowStartMs = dateMs(todayUtc) - CacheConfig.historicalCorrectionWindow;
   let end = days.length;
   while (end > 0 && isAllMissing(days[end - 1]!) && dateMs(days[end - 1]!.date) >= windowStartMs) {
@@ -482,7 +518,7 @@ function amountCell(
   decimals: number,
   prefs: UnitPreferences,
   measure: AmountMeasure,
-  accumulatedNote: number | 'before' | undefined
+  accumulatedNote: AccumulatedNote | undefined
 ): string {
   switch (cell.kind) {
     case 'value':
@@ -495,7 +531,11 @@ function amountCell(
       const note =
         accumulatedNote === 'before' || accumulatedNote === undefined
           ? 'accumulated, including days before this range'
-          : `accumulated over ${dayWord(accumulatedNote)}`;
+          : accumulatedNote === 'maybe-before'
+            ? 'accumulated, may include days before this range'
+            : accumulatedNote === 'unstated'
+              ? 'accumulated over more than one day'
+              : `accumulated over ${dayWord(accumulatedNote)}`;
       return `${amountText(cell.n, decimals, prefs, measure)} (${note})`;
     }
     default:
@@ -575,8 +615,11 @@ function totalsLine(summary: ObservedSummary, precipOnly: boolean, prefs: UnitPr
   }
   let line = `**Totals:** ${parts.join(' · ')}`;
   const { pcpn, snow } = summary.accumulation;
-  if ([...pcpn.accumulated.values(), ...snow.accumulated.values()].includes('before')) {
+  const notes = [...pcpn.accumulated.values(), ...snow.accumulated.values()];
+  if (notes.includes('before')) {
     line += ' — includes an amount accumulated over days before this range';
+  } else if (notes.includes('maybe-before')) {
+    line += ' — may include an amount accumulated over days before this range';
   }
   const trailing = Math.max(pcpn.trailingSubsequent, snow.trailingSubsequent);
   if (trailing > 0) {

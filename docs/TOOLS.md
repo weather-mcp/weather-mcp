@@ -939,17 +939,24 @@ both the Open-Meteo archive path and the recent NOAA path, for any range the too
   `Daily rows are shown for ranges up to 31 days.` and the totals only. Precipitation follows your
   precipitation unit; snowfall and snow depth read in inches, or centimetres when the precipitation
   unit is millimetres. A value the station did not report reads `missing` and a trace reads `trace`;
-  neither is shown as 0. A day whose precipitation or snowfall the station reported in a later
-  total reads `in a later total`, and the day carrying that total says
-  `(accumulated over <k> days)`.
+  neither is shown as 0. A station can report several days of rain or snow as one amount. The days
+  before the last one read `in a later total`, and the last one has the amount and says
+  `(accumulated over <k> days)`. When the start of those days is not in the range, it says one of these:
+  `(accumulated, including days before this range)`, when the amount is on the first day of the range;
+  `(accumulated, may include days before this range)`, when the station reported nothing before it in
+  the range; `(accumulated over more than one day)`, when the record does not show where the amount starts.
 - **Totals.** Always shown, for example
   `**Totals:** precipitation 2.08 in (plus trace) · snowfall 0.0 in over 6 of 7 days · warmest high 71°F (Nov 23) · coldest low 36°F (Nov 25)`.
   An amount or extreme with days missing says `over N of M days`; an element the station did not
   report on any day reads `not reported`. An amount whose only reported days are in a later total
-  reads `pending (reported in a later total)`, never a number.
+  reads `pending (reported in a later total)`, never a number. A day in a later total counts as
+  reported. The line can end with `includes an amount accumulated over days before this range` or
+  `may include an amount accumulated over days before this range`, and with
+  `the last <k> days are reported in a later total` when the total comes after the range.
 - **Recent days.** Days at the end of the range that fall within the past week and have nothing
   reported yet are left out of the rows and totals, and the section ends with
-  `The station's record runs to <date>.` That date is the last shown day with a reading. An
+  `The station's record runs to <date>.` That date is the last shown day with a reading. Days whose
+  rain or snow is in a later total stay. An
   unreported run that ends an older range stays as `missing` rows.
 - **No section** outside the US states and Puerto Rico, for a saved or geocoded place whose known
   country is not one NWS serves, for a range that is only today or later, when no station within

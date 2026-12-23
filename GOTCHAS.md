@@ -11460,6 +11460,22 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G318 — ACIS marks only the first day of a multi-day amount with `S`; the days inside it are `M`
+
+**Trigger:** you read, count or skip `S`, `<n>A` or `M` cells of an RCC ACIS answer.
+
+**Rule:** after an `S`, an `M` is part of the run until the next reading. An `M` with no `S` before it is a missing day. An `<n>A` with only `M` before it in the range may have started before the range.
+
+**Why:** the code counted `S` cells to get the number of days. Every run of three days or more read "accumulated over 1 day", and its middle days counted as missing.
+
+**Verify:** the fixture `tests/fixtures/acis-stndata-piedmont-runs.json` has runs `S M A`, `S M A` and `S M M M A`.
+
+**Evidence:** 2026-12-23, station-rain-run-start: seven stations, 1,216 of 1,216 runs, 729 of them with an `M` inside. 132 amounts have no `S`, 131 of them from 2005 to 2010.
+
+**Status:** active. Related: [G56], [G221].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
