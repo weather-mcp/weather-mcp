@@ -217,6 +217,70 @@ export function assertCoordinateInput(
   return { latitude, longitude };
 }
 
+/** The arguments that name a place for a tool, each only where the tool declares it. */
+const PLACE_INPUTS = ['latitude', 'longitude', 'location_name', 'city_name', 'location_query', 'station'];
+
+/** Words that name a place, as `placeWordOf` spells them: lower case, with no `_`, `-` or space. */
+const PLACE_WORDS: ReadonlySet<string> = new Set([
+  'location', 'locationname', 'locationquery', 'place', 'placename', 'city', 'cityname', 'town', 'address',
+  'alias', 'name', 'query',
+  'lat', 'latitude', 'lon', 'lng', 'long', 'longitude', 'coordinates', 'coords', 'latlon', 'latlng',
+  'zip', 'zipcode', 'postalcode', 'postcode', 'country', 'countrycode', 'state', 'province', 'region', 'county',
+  'station', 'icao', 'airport'
+]);
+
+function placeWordOf(argName: string): string {
+  return argName.toLowerCase().replace(/[_\-\s]/g, '');
+}
+
+/** Given means neither `undefined`, `null` nor `''`: a client's ways to leave an argument unset. */
+function isGiven(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== '';
+}
+
+/**
+ * A place sent only under a name that the tool does not declare is refused. The
+ * server checks no arguments against a schema, so `get_alerts({city: "Paris"})`
+ * would lose the name and answer for the server default, for the same reason as a
+ * malformed coordinate: the caller asked about a place, so another one must not
+ * answer. `save_location` would take such a call as a change of details.
+ *
+ * Beside a declared place the unknown name is let through: the declared place
+ * answers, and models often add a `country` to a `city_name`. A name that is not
+ * a place word is never refused. A tool with no `latitude` is not checked.
+ *
+ * The message names the argument and never its value, which can be an object.
+ *
+ * @param declared the argument names in the tool's schema
+ */
+export function assertPlaceArgumentsDeclared(
+  tool: string,
+  args: Record<string, unknown> | undefined,
+  declared: readonly string[]
+): void {
+  if (args === undefined || !declared.includes('latitude')) {
+    return;
+  }
+  const given = Object.entries(args).filter(([, value]) => isGiven(value));
+  const namesPlace = given.some(([name, value]) =>
+    PLACE_INPUTS.includes(name) && declared.includes(name) &&
+    // validateStationId reads a blank station as omitted, so it names no place.
+    !(name === 'station' && typeof value === 'string' && value.trim() === '')
+  );
+  if (namesPlace) {
+    return;
+  }
+  const unknown = given.find(([name]) => !declared.includes(name) && PLACE_WORDS.has(placeWordOf(name)));
+  if (unknown === undefined) {
+    return;
+  }
+  const remedy = declared.includes('location_query')
+    ? 'Send the place as location_query, or as latitude, longitude and name. Nothing was saved.'
+    : 'Send the place as city_name (a place name), location_name (a saved alias), or latitude and longitude' +
+      (declared.includes('station') ? ', or send station (an ICAO code).' : '.');
+  throw new CallerInputError(`${tool} has no parameter "${quoteCallerValue(unknown[0])}". ${remedy}`);
+}
+
 /**
  * A present place name must be a string. "Present" means neither `undefined`,
  * `null` nor `''` (a client's "unset"), so `0` and `false` are present. A present

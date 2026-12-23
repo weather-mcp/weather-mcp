@@ -112,6 +112,7 @@ import {
   RIVER_SOURCES,
   WILDFIRE_SOURCES
 } from '../utils/validation.js';
+import { assertPlaceArgumentsDeclared } from '../utils/locationResolver.js';
 
 /**
  * Server information
@@ -1079,6 +1080,14 @@ function argsForPiiLog(tool: string, args: Record<string, unknown>): string {
   return JSON.stringify(loggable);
 }
 
+/** The argument names in a tool's schema; none for a name that is not a tool, `constructor` included. */
+function declaredArgNames(tool: string): string[] {
+  const definition: Tool | undefined = Object.hasOwn(TOOL_DEFINITIONS, tool)
+    ? TOOL_DEFINITIONS[tool as ToolName]
+    : undefined;
+  return Object.keys(definition?.inputSchema.properties ?? {});
+}
+
 /**
  * Build an MCP Server with the enabled tools registered.
  *
@@ -1177,6 +1186,8 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
       if (!toolConfig.isEnabled(name as ToolName)) {
         throw new Error(`Tool '${name}' is not enabled. Please check your ENABLED_TOOLS configuration.`);
       }
+      // Before any handler: a place under an unknown name must not be answered for another place.
+      assertPlaceArgumentsDeclared(name, args, declaredArgNames(name));
 
       return await runWithCallerAudience(remoteCallers, () => runWithToolBudget(toolBudget, async () => {
         switch (name) {

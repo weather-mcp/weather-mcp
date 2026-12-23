@@ -264,7 +264,7 @@ If tool description mentions check_service_status:
 
 1. **User asks:** "What's the weather in New York?"
 
-2. **AI calls:** `get_current_conditions(lat: 40.7128, lon: -74.0060)`
+2. **AI calls:** `get_current_conditions(latitude: 40.7128, longitude: -74.0060)`
 
 3. **MCP Server returns:**
 ```json
