@@ -43,7 +43,7 @@ vi.mock('axios', () => ({
 import { NationalCapService, NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
 import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
-import { flattenCapAlert, parseCapDocument } from '../../src/utils/capParse.js';
+import { flattenCapAlert, isAllowedFeedUrl, parseCapDocument } from '../../src/utils/capParse.js';
 import { pointInAnyRingAcrossAntimeridian } from '../../src/utils/pointInPolygon.js';
 import { logger } from '../../src/utils/logger.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
@@ -64,6 +64,8 @@ const OUTPUT = 'https://publicalert.pagasa.dost.gov.ph/output/gfa';
 const DOCUMENT_ID = 'acc16906-6927-4c80-b675-2f036f45350d';
 const MISSING_ID = '00000000-0000-4000-8000-000000000404';
 const docUrl = (id: string): string => `${OUTPUT}/${id}.cap`;
+/** Where the index has linked every document since 2026-12. */
+const movedDocUrl = (id: string): string => `https://src.panahon.gov.ph/cap-tool/output/gfa/${id}.cap`;
 
 /** One hour after the document's `sent`. */
 const IN_FORCE = new Date('2025-11-10T10:05:21Z');
@@ -91,11 +93,11 @@ const INLINE_FEEDS: Record<string, NationalCapFeed> = {
 };
 
 /** Serve an Atom index that lists these ids. Only the fixture's own document exists; the rest are 404. */
-function serveIndex(ids: string[]): void {
+function serveIndex(ids: string[], urlOf: (id: string) => string = docUrl): void {
   const entries = ids.map(id =>
     `<entry><id>urn:uuid:${id}</id><title>General Flood Advisory</title>` +
     '<updated>2025-11-10T17:05:21+08:00</updated>' +
-    `<link rel="alternate" type="application/cap+xml" href="${docUrl(id)}"/></entry>`
+    `<link rel="alternate" type="application/cap+xml" href="${urlOf(id)}"/></entry>`
   );
   const bodies = new Map([
     [
@@ -104,7 +106,7 @@ function serveIndex(ids: string[]): void {
         `<id>${INDEX_URL}</id><title>PAGASA</title><updated>2025-11-10T17:05:21+08:00</updated>` +
         `${entries.join('')}</feed>`
     ],
-    [docUrl(DOCUMENT_ID), DOCUMENT]
+    [urlOf(DOCUMENT_ID), DOCUMENT]
   ]);
   mockGet.mockImplementation((url: string) =>
     bodies.has(url)
@@ -210,9 +212,29 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
         preferLanguage: 'en',
         publisher: 'PAGASA-DOST',
         attribution: 'PAGASA-DOST, via its public CAP feed (CC BY 4.0)',
-        allowedHosts: ['publicalert.pagasa.dost.gov.ph'],
-        allowedPathPrefixes: ['/output/', '/feeds/']
+        allowedHosts: ['publicalert.pagasa.dost.gov.ph', 'src.panahon.gov.ph'],
+        allowedPathPrefixes: ['/output/', '/feeds/'],
+        hostPathPrefixes: { 'src.panahon.gov.ph': ['/cap-tool/output/'] }
       });
+    });
+
+    it.each([
+      ['the document folder of the new host', 'https://src.panahon.gov.ph/cap-tool/output/gfa/x.cap', true],
+      ['the document folder of the old host', 'https://publicalert.pagasa.dost.gov.ph/output/gfa/x.cap', true],
+      ['the index', 'https://publicalert.pagasa.dost.gov.ph/feeds/', true],
+      ['another folder of the new host', 'https://src.panahon.gov.ph/cap-tool/x.cap', false],
+      ['a path of the old host on the new one', 'https://src.panahon.gov.ph/output/gfa/x.cap', false],
+      ['the index path on the new host', 'https://src.panahon.gov.ph/feeds/', false],
+      ['a path of the new host on the old one', 'https://publicalert.pagasa.dost.gov.ph/cap-tool/output/gfa/x.cap', false],
+      ['a path that climbs out of the folder', 'https://src.panahon.gov.ph/cap-tool/output/../x.cap', false],
+      ['an escaped slash', 'https://src.panahon.gov.ph/cap-tool/output/..%2fx.cap', false],
+      ['http', 'http://src.panahon.gov.ph/cap-tool/output/gfa/x.cap', false],
+      ['a port', 'https://src.panahon.gov.ph:8443/cap-tool/output/gfa/x.cap', false],
+      ['the parent domain', 'https://panahon.gov.ph/cap-tool/output/gfa/x.cap', false],
+      ['another subdomain', 'https://www.panahon.gov.ph/cap-tool/output/gfa/x.cap', false],
+      ['a host that only ends the same way', 'https://src.panahon.gov.ph.example.test/cap-tool/output/gfa/x.cap', false]
+    ])('%s: %s is allowed: %s', (_label, url, allowed) => {
+      expect(isAllowedFeedUrl(url, NATIONAL_CAP_FEEDS.ph)).toBe(allowed);
     });
 
     it('ph, sb, tc, bw, bz, mg, ng, cr, ec, pa, py, ly, qa, bh and tz read no geometry, in reads the linked one, and the other eight read the inline one', () => {
@@ -254,6 +276,16 @@ describe('Philippines national CAP feed (the shipped map entry)', () => {
       const standard = (await call(VIGAN, { detail: 'standard' })).split('\n');
       expect(standard).toContain(COUNTRY_LEVEL_LINE);
       expect(standard).toContain('**Area:** Ilocos Norte; Pangasinan; La Union; Ilocos Sur');
+    });
+
+    it('lists the advisory when the index links it to the PANaHON host', async () => {
+      serveIndex([DOCUMENT_ID], movedDocUrl);
+      const text = await call(VIGAN);
+
+      expect(text.split('\n')).toContain('**Headline:** General Flood Advisory');
+      expect(text).not.toContain('could not be loaded');
+      expect(text).not.toContain('✅');
+      expect(requested()).toEqual([INDEX_URL, movedDocUrl(DOCUMENT_ID)]);
     });
 
     it('counts the advisory at Vigan when only counts are asked for', async () => {
