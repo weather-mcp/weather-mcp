@@ -161,7 +161,7 @@ describe('lightning reconnect coverage — service contracts (blitzortung.ts)', 
     expect(Date.now() - (got?.getTime() ?? Date.now())).toBeGreaterThanOrEqual(60 * MINUTE);
   });
 
-  it('C5: a stamp written while disconnected is clamped to the next connect', async () => {
+  it('C5: a subscribe sent while disconnected stamps nothing, and coverage starts at the next connect', async () => {
     const { service, client, mqttConnect } = await setup({ connect: 'never' });
     type Internals = { geohashFirstSubscribed: Map<string, number> };
     const stamps = (service as unknown as Internals).geohashFirstSubscribed;
@@ -170,30 +170,27 @@ describe('lightning reconnect coverage — service contracts (blitzortung.ts)', 
     const queryA = query(service, AREA_A);
     await vi.advanceTimersByTimeAsync(1);
     const queryB = query(service, AREA_B);
-    await vi.advanceTimersByTimeAsync(30_200); // A times out; B's poll wakes and stamps B
+    await vi.advanceTimersByTimeAsync(30_200); // A times out; B's poll wakes and B subscribes with no connection
     expect(service.getFeedFailure(await queryA)?.reason).toBe('connect_timeout');
     await vi.advanceTimersByTimeAsync(10_000); // B's collection window
     const resultB = await queryB;
     expect(service.getFeedFailure(resultB)?.reason).toBe('connection_error');
     expect(mqttConnect).toHaveBeenCalledTimes(1);
 
-    const stampedBefore = stamps.size;
-    expect(stampedBefore).toBeGreaterThan(0);
-    const stampB = Math.min(...stamps.values());
-    expect(stampB).toBeGreaterThan(T0);
+    expect(stamps.size).toBe(0);
 
     // A caller arriving after the failed attempt takes the new wait and stamps nothing yet.
     const queryD = query(service, AREA_D);
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(stamps.size).toBe(stampedBefore);
+    expect(stamps.size).toBe(0);
 
     const connectAt = Date.now();
-    expect(connectAt).toBeGreaterThan(stampB);
     client.emit('connect');
 
     const boundB: BoundOut = {};
     expect(start(service, AREA_B, boundB)?.getTime()).toBe(connectAt);
-    expect(boundB.boundedBy).toBe('connection');
+    // The broker's first acceptance of B, so not a repeated one.
+    expect(boundB.boundedBy).toBe('subscription');
 
     await vi.advanceTimersByTimeAsync(10_000);
     await queryD;

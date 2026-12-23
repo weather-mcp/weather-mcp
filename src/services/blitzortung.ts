@@ -60,8 +60,9 @@ export interface PrewarmOutcome {
 }
 
 /**
- * Which bound decided a coverage start: the newest subscription stamp, the newest connect, or the
- * newest strike the full buffer dropped.
+ * Which bound decided a coverage start: a first acceptance of a tile by the broker
+ * (`subscription`), an acceptance repeated after a reconnect (`connection`), or the newest strike
+ * the full buffer dropped.
  * An out-parameter of `getCoverageStart`, for the same reason as `PrewarmOutcome`: the service
  * is a shared singleton, so a "last bound" field would be read by the wrong caller.
  */
@@ -227,10 +228,16 @@ export class BlitzortungService {
 
   // Subscription management with LRU tracking
   private subscribedGeohashes: Map<string, number> = new Map(); // geohash -> last access timestamp
-  // Strikes only accumulate for a geohash while it is subscribed, so a query's real
-  // monitoring coverage starts at the newest first-subscription among its geohashes —
-  // not at the requested time window. Tracked so results can disclose limited coverage.
-  private geohashFirstSubscribed: Map<string, number> = new Map(); // geohash -> first subscribed timestamp
+  // When the broker first accepted a tracked geohash. Survives a reconnect, so a later acceptance
+  // of the same geohash is known to be a repeated one.
+  private geohashFirstSubscribed: Map<string, number> = new Map();
+  // The newest subscribe attempt that asked for each geohash on the current connection. A result
+  // counts only for the geohashes whose newest attempt it answers.
+  private geohashAttempts: Map<string, number> = new Map();
+  private lastAttempt = 0;
+  // Acceptances on the current connection. Strikes arrive for a geohash only from here on, so this
+  // is what a query's monitoring coverage starts from.
+  private geohashAccepted: Map<string, { at: number; repeated: boolean }> = new Map();
   private readonly maxSubscriptions = 50; // Limit concurrent subscriptions to prevent unbounded growth
   private isConnecting = false;
   private isConnected = false;
@@ -248,11 +255,6 @@ export class BlitzortungService {
   // check would miss the gap entirely. Comparing the counter across the collection window is
   // what makes a mid-query outage distinguishable from a first-query cold start.
   private connectionLossGeneration = 0;
-
-  // Wall-clock time of the newest `connect` on the current client, first connect or mqtt.js
-  // reconnect. Strikes arrive only while connected, so no coverage start can be earlier than it.
-  // Connection state, not per-request state: every query reads the same connection.
-  private lastConnectAt: number | null = null;
 
   // Callers waiting for the current client's next `connect` while mqtt.js reconnects it. Held on
   // the service, not as listeners on the client: the existing `connect` handler drains it, so a
@@ -288,8 +290,8 @@ export class BlitzortungService {
 
     if (this.client) {
       // A client that exists but is neither connected nor connecting is one mqtt.js is reconnecting
-      // by itself (reconnectPeriod), and it re-sends every subscription when it gets back. Wait for
-      // THAT client's next connect. Never open a second one: the first would keep its handlers,
+      // by itself (reconnectPeriod), and the `connect` handler below subscribes every tracked tile
+      // again. Wait for THAT client's next connect. Never open a second one: the first would keep its handlers,
       // mark this service connected for a client it no longer holds, and bump the shared loss
       // generation on its own close (RF-24). Decided in the same synchronous run as the two guards
       // above (G20).
@@ -334,6 +336,9 @@ export class BlitzortungService {
       this.client = mqtt.connect(this.brokerUrl, {
         reconnectPeriod: this.reconnectPeriod,
         connectTimeout: this.connectTimeout,
+        // The client's own resubscribe reports no result, so a refused topic would go unnoticed.
+        // The `connect` handler subscribes again instead.
+        resubscribe: false,
         clientId: `weather-mcp-${Math.random().toString(16).slice(2, 10)}`
       });
 
@@ -346,10 +351,11 @@ export class BlitzortungService {
         // the `clearTimeout` and `resolve` below are no-ops on a spent timer and a settled promise.
         this.client!.on('connect', () => {
           clearTimeout(timeoutId);
-          this.lastConnectAt = Date.now();
           this.isConnected = true;
           this.isConnecting = false;
           logger.info('Connected to Blitzortung MQTT broker');
+          // Before the waiters are released, so a waiting query finds its tiles already asked for.
+          this.resubscribeTracked();
           for (const waiter of [...this.reconnectWaiters]) {
             waiter.resolve();
           }
@@ -376,6 +382,9 @@ export class BlitzortungService {
         this.client!.on('close', () => {
           this.isConnected = false;
           this.connectionLossGeneration++;
+          // A new connection starts with no subscription, and a late result belongs to the old one.
+          this.geohashAccepted.clear();
+          this.geohashAttempts.clear();
           logger.warn('MQTT connection closed');
         });
 
@@ -469,6 +478,147 @@ export class BlitzortungService {
     }
   }
 
+  /** Geohash characters are separated by slashes in the topic: "dhv" is "blitzortung/1.1/d/h/v/#". */
+  private topicFor(geohash: string): string {
+    return `${this.topicPrefix}/${geohash.split('').join('/')}/#`;
+  }
+
+  /** Give each geohash one new attempt number. Its earlier acceptance and results stop counting. */
+  private startAttempt(geohashes: Iterable<string>): number {
+    const attempt = ++this.lastAttempt;
+    for (const geohash of geohashes) {
+      this.geohashAttempts.set(geohash, attempt);
+      this.geohashAccepted.delete(geohash);
+    }
+    return attempt;
+  }
+
+  /** Record the broker's acceptance, unless the attempt is no longer the newest or the link is down. */
+  private acceptGeohash(geohash: string, attempt: number): void {
+    if (!this.isConnected || this.geohashAttempts.get(geohash) !== attempt) {
+      return;
+    }
+    const at = Date.now();
+    const repeated = this.geohashFirstSubscribed.has(geohash);
+    this.geohashAccepted.set(geohash, { at, repeated });
+    if (!repeated) {
+      this.geohashFirstSubscribed.set(geohash, at);
+    }
+  }
+
+  /** Drop a geohash from all tracking, so the next request for it subscribes again. */
+  private forgetGeohash(geohash: string): void {
+    this.subscribedGeohashes.delete(geohash);
+    this.geohashFirstSubscribed.delete(geohash);
+    this.geohashAttempts.delete(geohash);
+    this.geohashAccepted.delete(geohash);
+  }
+
+  /**
+   * The broker's return codes, one per topic in the order sent (128 or more is a refusal), or null
+   * when the answer has no usable list. mqtt reports any refusal as an error that carries the packet.
+   */
+  private readGrantCodes(
+    error: Error | null,
+    packet: { granted?: unknown } | undefined,
+    expected: number
+  ): number[] | null {
+    const errorPacket = (error as { packet?: { granted?: unknown } } | null)?.packet;
+    const granted: unknown = errorPacket?.granted ?? packet?.granted;
+    if (!Array.isArray(granted) || granted.length !== expected) {
+      return null;
+    }
+    const codes: unknown[] = granted;
+    return codes.every((code): code is number => typeof code === 'number') ? codes : null;
+  }
+
+  /**
+   * Subscribe every tracked geohash again on a new connection. Never throws: it runs inside the
+   * client's `connect` event.
+   */
+  private resubscribeTracked(): void {
+    const geohashes = Array.from(this.subscribedGeohashes.keys());
+    if (!this.client || geohashes.length === 0) {
+      return;
+    }
+    const attempt = this.startAttempt(geohashes);
+
+    // Count, name and code only: mqtt's errors carry the broker host and port.
+    const logUnanswered = (error: unknown): void => {
+      const failure = error as NodeJS.ErrnoException | null;
+      logger.warn('Lightning tiles not confirmed by the broker after a reconnect', {
+        count: geohashes.length,
+        name: failure?.name,
+        code: failure?.code
+      });
+    };
+
+    try {
+      this.client.subscribe(geohashes.map(g => this.topicFor(g)), (error, _subscriptions, packet) => {
+        const codes = this.readGrantCodes(error, packet, geohashes.length);
+        if (codes === null) {
+          // The tiles stay tracked with no acceptance; the next connect asks again.
+          logUnanswered(error);
+          return;
+        }
+        let refused = 0;
+        geohashes.forEach((geohash, i) => {
+          if (codes[i] < 128) {
+            this.acceptGeohash(geohash, attempt);
+          } else if (this.geohashAttempts.get(geohash) === attempt) {
+            this.forgetGeohash(geohash);
+            refused++;
+          }
+        });
+        if (refused > 0) {
+          logger.warn('Lightning tiles refused by the broker after a reconnect', { count: refused });
+        }
+      });
+    } catch (error) {
+      logUnanswered(error);
+    }
+  }
+
+  /**
+   * Undo a failed first subscribe: forget what the call staged, and unsubscribe the part that the
+   * broker accepted. A geohash that a later attempt asked for is left alone; one with no attempt
+   * (the connection closed first) is forgotten too. The forgetting and the `unsubscribe` call are
+   * one synchronous run (G20), and the UNSUBACK is not awaited.
+   */
+  private undoStaged(staged: readonly string[], attempt: number, codes: number[] | null): void {
+    const acceptedTopics: string[] = [];
+    staged.forEach((geohash, i) => {
+      const newest = this.geohashAttempts.get(geohash);
+      if (newest !== undefined && newest !== attempt) {
+        return;
+      }
+      if (newest === attempt && codes !== null && codes[i] < 128) {
+        acceptedTopics.push(this.topicFor(geohash));
+      }
+      this.forgetGeohash(geohash);
+    });
+    if (!this.client || acceptedTopics.length === 0) {
+      return;
+    }
+
+    const logFailure = (error: unknown): void => {
+      const failure = error as NodeJS.ErrnoException;
+      logger.warn('Failed to unsubscribe from the accepted part of a failed subscribe', {
+        name: failure.name,
+        code: failure.code
+      });
+    };
+    try {
+      this.client.unsubscribe(acceptedTopics, (error) => {
+        if (error) {
+          logFailure(error);
+        }
+      });
+    } catch (error) {
+      logFailure(error);
+    }
+  }
+
   /**
    * Subscribe to geohash topics for a location
    */
@@ -547,23 +697,15 @@ export class BlitzortungService {
 
     // Subscribe to each geohash and track access time
     const subscriptions: string[] = [];
-    // The geohashes THIS call is the first to stamp. Both maps are written before the broker has
-    // accepted anything, so a failed subscribe must undo them: a geohash left behind is treated
-    // as subscribed forever after, which makes the next query for the same area compute an empty
-    // `potentialNewSubs`, skip `subscribe` entirely, and read a coverage start for a topic no one
-    // is listening to - a green LIMITED DATA verdict and "re-check shortly" while the feed is
-    // down, which is exactly the cold-start story this feature exists to stop telling. Only what
-    // this call staged is rolled back, so a geohash another call subscribed successfully is
-    // never dropped.
+    // The geohashes THIS call is the first to track, in the order of `subscriptions`. They are
+    // tracked before the broker has answered, so that a concurrent caller sees them, but they count
+    // as watched only once it accepts them. A failed subscribe must undo them: a geohash left behind
+    // makes the next query for the area skip `subscribe`, and nothing asks for it before the next
+    // connect. Only what this call staged is undone.
     const staged: string[] = [];
     for (const geohash of geohashes) {
       if (!this.subscribedGeohashes.has(geohash)) {
-        // IMPORTANT: Geohash characters must be separated by slashes in the topic
-        // Example: "dhv" becomes "blitzortung/1.1/d/h/v/#"
-        const geohashPath = geohash.split('').join('/');
-        const topic = `${this.topicPrefix}/${geohashPath}/#`;
-        subscriptions.push(topic);
-        this.geohashFirstSubscribed.set(geohash, now);
+        subscriptions.push(this.topicFor(geohash));
         staged.push(geohash);
       }
       // Update access time for all geohashes in this request (LRU tracking)
@@ -574,25 +716,32 @@ export class BlitzortungService {
       if (phase) {
         phase.current = 'subscribe';
       }
+      const attempt = this.startAttempt(staged);
       await new Promise<void>((resolve, reject) => {
-        this.client!.subscribe(subscriptions, (error) => {
-          if (error) {
-            for (const geohash of staged) {
-              this.subscribedGeohashes.delete(geohash);
-              this.geohashFirstSubscribed.delete(geohash);
+        const fail = (failure: NodeJS.ErrnoException, codes: number[] | null): void => {
+          this.undoStaged(staged, attempt, codes);
+          // The `Error` slot is deliberately left empty, as in the loader above: the logger
+          // serialises message and stack, and mqtt's own errors carry the broker host and port
+          // in both (`connect ECONNREFUSED <host>:<port>`). Only the name and code are kept —
+          // enough to say which leg failed, without naming where it connected.
+          logger.error('Failed to subscribe to topics', undefined, {
+            topics: subscriptions,
+            name: failure.name,
+            code: failure.code
+          });
+          reject(failure);
+        };
+
+        try {
+          this.client!.subscribe(subscriptions, (error, _subscriptions, packet) => {
+            const codes = this.readGrantCodes(error, packet, staged.length);
+            if (error || codes === null || codes.some(code => code >= 128)) {
+              fail(error ?? new Error('Lightning subscription not confirmed by the broker'), codes);
+              return;
             }
-            // The `Error` slot is deliberately left empty, as in the loader above: the logger
-            // serialises message and stack, and mqtt's own errors carry the broker host and port
-            // in both (`connect ECONNREFUSED <host>:<port>`). Only the name and code are kept —
-            // enough to say which leg failed, without naming where it connected.
-            const failure = error as NodeJS.ErrnoException;
-            logger.error('Failed to subscribe to topics', undefined, {
-              topics: subscriptions,
-              name: failure.name,
-              code: failure.code
-            });
-            reject(error);
-          } else {
+            for (const geohash of staged) {
+              this.acceptGeohash(geohash, attempt);
+            }
             logger.info('Subscribed to geohash topics', {
               count: subscriptions.length,
               totalSubscriptions: this.subscribedGeohashes.size
@@ -601,8 +750,10 @@ export class BlitzortungService {
               prewarm.outcome.status = 'subscribed';
             }
             resolve();
-          }
-        });
+          });
+        } catch (error) {
+          fail(error as NodeJS.ErrnoException, null);
+        }
       });
     } else {
       logger.debug('All required geohashes already subscribed', {
@@ -637,10 +788,7 @@ export class BlitzortungService {
 
     // Evict oldest entries
     const toEvict = sorted.slice(0, Math.min(excess, sorted.length));
-    const topics = toEvict.map(([geohash]) => {
-      const geohashPath = geohash.split('').join('/');
-      return `${this.topicPrefix}/${geohashPath}/#`;
-    });
+    const topics = toEvict.map(([geohash]) => this.topicFor(geohash));
 
     logger.info('Evicting old geohash subscriptions (LRU)', {
       count: toEvict.length,
@@ -654,8 +802,7 @@ export class BlitzortungService {
     // see `pruneStaleSubscriptions` for why. A concurrent query must see an evicted geohash as
     // absent and re-subscribe it, never re-stamp a topic the broker is about to drop.
     for (const [geohash] of toEvict) {
-      this.subscribedGeohashes.delete(geohash);
-      this.geohashFirstSubscribed.delete(geohash);
+      this.forgetGeohash(geohash);
     }
 
     // Name and code only, as on the subscribe path: mqtt's errors carry the broker host and port
@@ -710,22 +857,18 @@ export class BlitzortungService {
         totalBefore: this.subscribedGeohashes.size
       });
 
-      const topics = staleGeohashes.map(geohash => {
-        const geohashPath = geohash.split('').join('/');
-        return `${this.topicPrefix}/${geohashPath}/#`;
-      });
+      const topics = staleGeohashes.map(geohash => this.topicFor(geohash));
 
       // Remove from tracking BEFORE unsubscribing, and keep this loop in the same synchronous run
       // as the `unsubscribe` call below - no `await` between them (G20). A query that runs during
       // the UNSUBACK round trip must see these geohashes as absent: it then stages and subscribes
       // them, mqtt sends that SUBSCRIBE after this UNSUBSCRIBE, and its coverage starts from its
-      // own stamp. With the delete below the `await`, the query re-stamps a geohash the broker is
+      // own acceptance. With the delete below the `await`, the query re-stamps a geohash the broker is
       // dropping, and its coverage start vanishes when the delete lands. It also means a second
       // pass, while this one's UNSUBACK is still outstanding, never unsubscribes them again. A
       // failed unsubscribe leaves the broker over-subscribed, never under-subscribed.
       for (const geohash of staleGeohashes) {
-        this.subscribedGeohashes.delete(geohash);
-        this.geohashFirstSubscribed.delete(geohash);
+        this.forgetGeohash(geohash);
       }
 
       // Unsubscribe from stale topics
@@ -1007,17 +1150,16 @@ export class BlitzortungService {
 
   /**
    * Get the moment from which the entire queried area has been continuously
-   * monitored, or null if any part of it is not currently subscribed (or the
-   * broker is disconnected). Callers use this to detect that a "0 strikes"
+   * monitored, or null if the broker is disconnected or has not accepted every part of the area on
+   * the current connection. Callers use this to detect that a "0 strikes"
    * result covers less than the requested time window.
    *
-   * The start is the latest of the newest first-subscription stamp for the area, the newest
-   * `connect` on the client, and the moment after the newest strike the full buffer dropped
-   * (never later than now). A subscription stamp survives an outage that mqtt.js heals by
-   * reconnecting and re-subscribing, but no strike was received during that gap, so the watched
-   * time restarts at the reconnect. A dropped strike is gone, so the buffer cannot back a claim
-   * for its time or earlier. `bound`, when given, receives which of the three decided the start;
-   * it is written only when the result is non-null.
+   * The start is the later of the latest acceptance for the area and the moment after the newest
+   * strike the full buffer dropped (never later than now). No strike was received while the link
+   * was down, so after a reconnect the watched time restarts when the broker accepts the tiles
+   * again. A dropped strike is gone, so the buffer cannot back a claim for its time or earlier.
+   * `bound`, when given, receives what decided the start; it is written only when the result is
+   * non-null.
    */
   getCoverageStart(
     latitude: number,
@@ -1030,36 +1172,38 @@ export class BlitzortungService {
     }
 
     const geohashes = calculateGeohashSubscriptions(latitude, longitude, radiusKm);
-    let coverageStart = 0;
+    let acceptedAt = 0;
+    let everyLatestRepeated = false;
 
     for (const geohash of geohashes) {
-      const firstSubscribed = this.geohashFirstSubscribed.get(geohash);
-      if (firstSubscribed === undefined) {
+      const acceptance = this.geohashAccepted.get(geohash);
+      if (acceptance === undefined) {
         return null;
       }
-      if (firstSubscribed > coverageStart) {
-        coverageStart = firstSubscribed;
+      if (acceptance.at > acceptedAt) {
+        acceptedAt = acceptance.at;
+        everyLatestRepeated = acceptance.repeated;
+      } else if (acceptance.at === acceptedAt) {
+        everyLatestRepeated = everyLatestRepeated && acceptance.repeated;
       }
     }
 
-    if (coverageStart <= 0) {
+    if (acceptedAt <= 0) {
       return null;
     }
 
-    // Strictly greater decides 'connection': on a first query the connect precedes the stamp, so
-    // the subscription wins and a cold start keeps its cold-start explanation. A tie reads as one.
-    const connectedAt = this.lastConnectAt ?? 0;
     const droppedAt = this.strikeBuffer.newestDroppedAt;
     // +1: a query includes a strike exactly at the window start, so the first covered instant is
     // one millisecond after the dropped strike. A feed time ahead of the clock is limited to now.
     const bufferStart = droppedAt === null ? 0 : Math.min(droppedAt + 1, Date.now());
-    const start = Math.max(coverageStart, connectedAt, bufferStart);
+    const start = Math.max(acceptedAt, bufferStart);
     if (bound) {
-      // 'buffer' compares the raw drop time: a tie stays with the subscription or the connect.
-      if (droppedAt !== null && droppedAt > coverageStart && droppedAt > connectedAt) {
+      // 'buffer' compares the raw drop time: a tie stays with the acceptance.
+      if (droppedAt !== null && droppedAt > acceptedAt) {
         bound.boundedBy = 'buffer';
       } else {
-        bound.boundedBy = connectedAt > coverageStart ? 'connection' : 'subscription';
+        // A tie between a first and a repeated acceptance reads as a first one.
+        bound.boundedBy = everyLatestRepeated ? 'connection' : 'subscription';
       }
     }
     return new Date(start);
@@ -1125,7 +1269,8 @@ export class BlitzortungService {
             this.isConnected = false;
             this.subscribedGeohashes.clear();
             this.geohashFirstSubscribed.clear();
-            this.lastConnectAt = null;
+            this.geohashAttempts.clear();
+            this.geohashAccepted.clear();
             if (error) {
               // No log here: mqtt's errors can carry the broker host. The caller (the shutdown
               // coordinator) logs the failure by name and code only.

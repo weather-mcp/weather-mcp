@@ -12,6 +12,13 @@
 
 import { vi } from 'vitest';
 
+/** The callback of `subscribe`: the error, the subscriptions, and the broker's answer. */
+export type FakeSubscribeCallback = (
+  error: Error | null,
+  subscriptions?: unknown[],
+  packet?: { granted: number[] }
+) => void;
+
 /**
  * A configurable fake `MqttClient`.
  *   - `connect`: 'immediate' fires the 'connect' handler on a microtask
@@ -20,7 +27,9 @@ import { vi } from 'vitest';
  *     'error' handler instead of 'connect'.
  *   - `subscribeErrors`: a queue consumed one entry per `subscribe()` call,
  *     in call order; the last entry repeats once exhausted (default: every
- *     call succeeds).
+ *     call succeeds). An error entry carries no packet, and wins over `grantFor`.
+ *   - `grantFor`: the broker's return code for one topic (default: 0 for each). When any code is
+ *     128 or more, the call ends with an error that carries every code, as mqtt.js does.
  * `emit(event, ...)` lets a test fire a handler manually after construction —
  * used for the mid-window `close` (and reconnect) contracts.
  */
@@ -28,9 +37,10 @@ export function createFakeMqttClient(
   opts: {
     connect?: 'immediate' | 'never' | 'error';
     subscribeErrors?: Array<Error | null>;
+    grantFor?: (topic: string) => number;
   } = {}
 ) {
-  const { connect = 'immediate', subscribeErrors = [] } = opts;
+  const { connect = 'immediate', subscribeErrors = [], grantFor = () => 0 } = opts;
   const handlers: Record<string, Array<(...args: unknown[]) => void>> = {};
   let subscribeCallIndex = 0;
 
@@ -45,13 +55,22 @@ export function createFakeMqttClient(
       }
       return client;
     }),
-    subscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => {
+    subscribe: vi.fn((topics: string[], cb: FakeSubscribeCallback) => {
       const behavior =
         subscribeCallIndex < subscribeErrors.length
           ? subscribeErrors[subscribeCallIndex]
           : subscribeErrors[subscribeErrors.length - 1] ?? null;
       subscribeCallIndex += 1;
-      cb(behavior);
+      if (behavior) {
+        cb(behavior);
+        return;
+      }
+      const packet = { granted: topics.map(topic => grantFor(topic)) };
+      if (packet.granted.some(code => code >= 128)) {
+        cb(Object.assign(new Error('Unspecified error'), { packet }), [], packet);
+      } else {
+        cb(null, [], packet);
+      }
     }),
     unsubscribe: vi.fn((_topics: string[], cb: (error: Error | null) => void) => cb(null)),
     end: vi.fn((_force: boolean, _opts: unknown, cb: () => void) => cb()),
