@@ -30,6 +30,8 @@ describe('seriesReadingOrder', () => {
     const storm = (n: number): string => `${CAP}/xml_generados/CAP_1_Tormenta_Patagonia_${n}.xml`;
     const heat = (n: number): string => `http://www3.smn.gob.ar/feeds/CAP/oladecalor/${n}_cap_es.xml`;
     expect(seriesReadingOrder([storm(1), storm(2), storm(3), heat(1), heat(2), heat(3)])).toEqual([0, 3, 1, 4, 2, 5]);
+    const notice = (n: number): string => `${CAP}/avisocortoplazo/2026_12_21_${n}_cap_es.xml`;
+    expect(seriesReadingOrder([storm(1), storm(2), notice(1), notice(2), heat(1), heat(2)])).toEqual([0, 2, 4, 1, 3, 5]);
   });
 
   it.each<[string, string, string, boolean]>([

@@ -12060,3 +12060,19 @@ no longer fails on a successful publish. Related: [G28] (a probe that fails
 reports as a clean negative), [G4] (never trust the status alone — here the
 status is red and the outcome is success), [G47] (a control that proves the
 measurement happened at all).
+
+---
+
+## G316 — A new request order can change an answer that depends on when a document arrived
+
+**Trigger:** you change the order, the number at once or the pace of document requests in a refresh.
+
+**Rule:** look for every rule that compares a published time with the time of arrival, and state what a later arrival does to it. "All documents load, so the answer is the same" is not a proof.
+
+**Why:** Argentina's short notices have no time in the index. Their three-hour label fault is corrected only when the document arrives soon after its issue (`correctMislabelledUtc`). A notice that is read a few seconds later can miss that proof, and then it shows its published times.
+
+**Verify:** `git grep -n "this.now()" src/services/nationalCap.ts`, and read each use inside the document stage.
+
+**Evidence:** 2026-12-23, argentina-first-read, diff review `codex-B1`. The window is one instant about 2.5 hours after the issue, inside one refresh of 40 s at most. The warning is then shown too long, never hidden. Deferred.
+
+**Status:** active. Related: [G6], [G310].

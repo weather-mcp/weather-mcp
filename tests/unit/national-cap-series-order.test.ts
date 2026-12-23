@@ -184,6 +184,14 @@ describe('a list that is read whole', () => {
     expect(asked).toEqual([0, 5, 9, 1, 6, 10, 2, 7, 11, 3, 8, 4].map(i => MIXED[i]));
   });
 
+  it('the short notices do not go first either', async () => {
+    const notice = (n: number): string => `https://ssl.smn.gob.ar/feeds/CAP/avisocortoplazo/2026_12_21_${n}_cap_es.xml`;
+    const links = [storm('Patagonia', 1), storm('Patagonia', 2), notice(1), notice(2), heat(1), heat(2)];
+    index = indexOf(links);
+    await serviceFor().getWarnings('ar');
+    expect(asked).toEqual([0, 2, 4, 1, 3, 5].map(i => links[i]));
+  });
+
   it('a feed without the setting asks in index order', async () => {
     index = indexOf(MIXED);
     await serviceFor(IN_INDEX_ORDER).getWarnings('ar');
