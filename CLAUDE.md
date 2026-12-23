@@ -145,7 +145,7 @@ a query, a saved name, an alias, notes, alternate names, a description. Coordina
 error caught on a user-driven path is logged through `describeErrorForLogging` (class and code;
 message and stack only under `LOG_PII`), never by passing the `Error` to `logger.error`, because its
 message is the user-facing text and embeds what they typed. The dispatch catch in
-`src/server/weatherServer.ts` logs `argKeys`, never `args`. The saved `name` is the geocoder's full
+`src/server/weatherServer.ts` logs `argKeys` (declared names only) and `extraArgCount`, never `args`; an unknown tool is `unknown`. The saved `name` is the geocoder's full
 address and is not logged even under `LOG_PII`. `tests/unit/log-privacy.test.ts` holds the sentinel
 contract. The `Error` argument of `logger.error` is an allowlisted channel, locked by
 `tests/unit/logger-error-channel.test.ts`: a new `logger.error(…, error)` site needs an allowlist entry
@@ -738,7 +738,7 @@ to 7. Collapse the pair to one entry when typescript-eslint supports TS 7
 ## Project Status
 
 - **Version:** 1.100.16 — Production Ready ✅
-- **Test Coverage:** 24,615 tests, 100% pass rate
+- **Test Coverage:** 24,688 tests, 100% pass rate
 - **Security Rating:** A- (Excellent, 93/100) · **Code Quality:** A+ (Excellent, 97.5/100)
 
 Recent releases (one line each; `scripts/update-docs-for-release.sh` prepends the new line and prunes the list to the newest three — detail lives in `CHANGELOG.md` and the plan docs under `.devdocs/archive/completed/`):

@@ -1148,7 +1148,7 @@ Get a combined weather overview for a location in a single call.
 - `days` (optional): Forecast days when the forecast section is included (1-16, default: 7). The forecast section renders through `get_forecast`, so it inherits the same NOAA horizon disclosure: at a US point, a `days` above 7 shows NOAA's 7 days plus a line saying so, and `source: "openmeteo"` reaches the full range
 - `source` (optional): `auto` (default: NOAA in the US, Open-Meteo elsewhere), `noaa` or `openmeteo`. It applies to the current and forecast sections only. `metar` and any other value are refused before any request is made; use `get_current_conditions` for METAR. A forced `noaa` outside NOAA's coverage renders those two sections as unavailable, and the rest of the summary still renders
 - `detail` (optional): `summary` (default here), `standard`, or `full`
-- `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization)
+- `units` (optional): "imperial" (default) or "metric", plus per-unit overrides — see [Units & Localization](#units--localization). A value that is not in the list is an error for the whole summary, before any request is made, whatever `include` holds
 
 *Coordinates not required when `location_name` or `city_name` is provided. Precedence: coordinates > `location_name` > `city_name`.
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The error log no longer holds a caller's own words.** The record of a failed tool call had the tool name and every argument name as sent, and a made-up one can hold a place. It now names only tools and arguments that the server has. If you read the log by program: another tool name is `unknown`, and the new field `extraArgCount` counts the other arguments.
+- **A call with no `arguments`.** In 11 tools it failed with "Cannot read properties of undefined". It now works like an empty object: the default location answers, or the error says what to send.
+- **`get_weather_summary` with an unknown unit.** A value such as `units: "kelvin"` gave a summary whose sections read "unavailable", and with `include: ["alerts"]` it was ignored. It is now one error that lists the accepted values, before any request.
+
 ## [1.100.16] - 2026-12-23
 
 ### Fixed
