@@ -175,6 +175,9 @@ async function loadMqtt(): Promise<MqttModule> {
  */
 const REJECT_WARN_INTERVAL_MS = 60_000;
 
+/** Failed tiles remembered on one connection, so many refused places cannot grow the set without end. */
+const MAX_FAILED_GEOHASHES = 1_000;
+
 /**
  * Broker schemes that are not plaintext. mqtt 5.16.1's Node branch maps ssl, tls
  * and mqtts to TLS and wss to a secure WebSocket; wxs and alis are its
@@ -238,6 +241,11 @@ export class BlitzortungService {
   // Acceptances on the current connection. Strikes arrive for a geohash only from here on, so this
   // is what a query's monitoring coverage starts from.
   private geohashAccepted: Map<string, { at: number; repeated: boolean }> = new Map();
+  // Geohashes whose newest attempt failed on the current connection. They are no longer tracked, so
+  // this is what tells a query already waiting on one that it was refused, not evicted.
+  private failedGeohashes: Set<string> = new Set();
+  // The limit removed an entry on this connection: an unknown geohash may be a failed one.
+  private failedGeohashesTrimmed = false;
   private readonly maxSubscriptions = 50; // Limit concurrent subscriptions to prevent unbounded growth
   private isConnecting = false;
   private isConnected = false;
@@ -385,6 +393,7 @@ export class BlitzortungService {
           // A new connection starts with no subscription, and a late result belongs to the old one.
           this.geohashAccepted.clear();
           this.geohashAttempts.clear();
+          this.clearFailedGeohashes();
           logger.warn('MQTT connection closed');
         });
 
@@ -489,6 +498,7 @@ export class BlitzortungService {
     for (const geohash of geohashes) {
       this.geohashAttempts.set(geohash, attempt);
       this.geohashAccepted.delete(geohash);
+      this.failedGeohashes.delete(geohash);
     }
     return attempt;
   }
@@ -512,6 +522,44 @@ export class BlitzortungService {
     this.geohashFirstSubscribed.delete(geohash);
     this.geohashAttempts.delete(geohash);
     this.geohashAccepted.delete(geohash);
+  }
+
+  /** Remember that the newest attempt for a geohash failed. The oldest entry makes room at the limit. */
+  private markFailed(geohash: string): void {
+    this.failedGeohashes.add(geohash);
+    if (this.failedGeohashes.size > MAX_FAILED_GEOHASHES) {
+      for (const oldest of this.failedGeohashes) {
+        this.failedGeohashes.delete(oldest);
+        break;
+      }
+      this.failedGeohashesTrimmed = true;
+    }
+  }
+
+  private clearFailedGeohashes(): void {
+    this.failedGeohashes.clear();
+    this.failedGeohashesTrimmed = false;
+  }
+
+  /**
+   * True when the broker refused, or has not answered for, a part of the area on this connection. A
+   * geohash that is neither tracked nor failed was evicted or pruned, which is not a feed failure,
+   * unless the failed set lost entries to its limit: then it may be a failed one, and counts as such.
+   */
+  private hasFailedGeohash(latitude: number, longitude: number, radiusKm: number): boolean {
+    for (const geohash of calculateGeohashSubscriptions(latitude, longitude, radiusKm)) {
+      if (this.failedGeohashes.has(geohash)) {
+        return true;
+      }
+      if (this.subscribedGeohashes.has(geohash)) {
+        if (!this.geohashAccepted.has(geohash)) {
+          return true;
+        }
+      } else if (this.failedGeohashesTrimmed) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -567,6 +615,7 @@ export class BlitzortungService {
             this.acceptGeohash(geohash, attempt);
           } else if (this.geohashAttempts.get(geohash) === attempt) {
             this.forgetGeohash(geohash);
+            this.markFailed(geohash);
             refused++;
           }
         });
@@ -596,6 +645,9 @@ export class BlitzortungService {
         acceptedTopics.push(this.topicFor(geohash));
       }
       this.forgetGeohash(geohash);
+      if (newest === attempt) {
+        this.markFailed(geohash);
+      }
     });
     if (!this.client || acceptedTopics.length === 0) {
       return;
@@ -995,6 +1047,13 @@ export class BlitzortungService {
         logger.warn('Lightning feed connection lost during collection', {
           reason: 'connection_error'
         });
+      } else if (this.hasFailedGeohash(latitude, longitude, radiusKm)) {
+        // This query's own subscribe can succeed, or be skipped for a tracked tile, while another
+        // request's answer for the same tile is a refusal or never comes.
+        this.feedFailures.set(strikes, { at: new Date(), reason: 'subscribe_failed' });
+        logger.warn('Lightning area not accepted by the broker during collection', {
+          reason: 'subscribe_failed'
+        });
       }
 
       logger.info('Lightning data retrieved successfully', {
@@ -1270,6 +1329,7 @@ export class BlitzortungService {
             this.subscribedGeohashes.clear();
             this.geohashFirstSubscribed.clear();
             this.geohashAttempts.clear();
+            this.clearFailedGeohashes();
             this.geohashAccepted.clear();
             if (error) {
               // No log here: mqtt's errors can carry the broker host. The caller (the shutdown

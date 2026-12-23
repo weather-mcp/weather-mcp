@@ -1,7 +1,8 @@
 /**
  * Unit tests for the rule that a lightning tile counts as watched only while the broker accepts it:
  * the service subscribes again itself after a reconnect, reads one result per tile, and matches
- * each result to the newest request for that tile.
+ * each result to the newest request for that tile. A query whose area holds a refused or
+ * unanswered tile reports a feed failure.
  *
  * Drives the REAL BlitzortungService with `mqtt` replaced by the shared fake client. The service and
  * the logger are imported in one `vi.resetModules()` epoch (G21), under fake timers that stay on, so
@@ -123,6 +124,67 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const AREA_FAILED_LINE = 'Lightning area not accepted by the broker during collection';
+
+/** The two renders of a lightning answer, from the same module epoch as the service. No time moves here. */
+async function importRenders() {
+  const { handleGetLightningActivity } = await import('../../src/handlers/lightningHandler.js');
+  const { handleGetWeatherSummary } = await import('../../src/handlers/weatherSummaryHandler.js');
+  const textOf = async (pending: Promise<{ content: Array<{ text: string }> }>): Promise<string> =>
+    (await pending).content[0].text;
+  return {
+    tool: (area: Area) =>
+      textOf(
+        handleGetLightningActivity(
+          { latitude: area.lat, longitude: area.lon, radius: area.radiusKm, timeWindow: 60 },
+          {} as never,
+          {} as never
+        )
+      ),
+    summary: (area: Area) =>
+      textOf(
+        handleGetWeatherSummary(
+          { latitude: area.lat, longitude: area.lon, include: ['lightning'] },
+          {} as never,
+          {} as never,
+          {} as never,
+          {} as never,
+          {} as never
+        )
+      )
+  };
+}
+
+/** Let a 10 s collection window finish. */
+async function settle<T>(pending: Promise<T>): Promise<T> {
+  await vi.advanceTimersByTimeAsync(10_000);
+  return pending;
+}
+
+/** Start a query and leave it running. Wrapped, or the caller's `await` would wait for the query. */
+async function startQuery(service: Service, area: Area) {
+  const pending = service.getLightningStrikes(area.lat, area.lon, area.radiusKm, 60);
+  await vi.advanceTimersByTimeAsync(1);
+  return { promise: pending };
+}
+
+/** `count` one-tile areas in rows south of the equator, none of them a tile of `single()`. */
+function manySingles(count: number): Area[] {
+  return Array.from({ length: count }, (_, i) => ({
+    lat: -(Math.floor(i / 256) + 0.5) * 1.40625,
+    lon: -180 + ((i % 256) + 0.5) * 1.40625,
+    radiusKm: 50
+  }));
+}
+
+/** Refuse the first subscribe of each area, with no time passing. */
+async function refuseAll(service: Service, refused: Set<string>, areas: Area[]): Promise<void> {
+  areas.flatMap(topicsOf).forEach(t => refused.add(t));
+  for (const area of areas) {
+    await prewarm(service, area);
+  }
+}
+
 describe('lightning tiles count as watched only while the broker accepts them', () => {
   it('guard: the fixture areas have the tiles the tests rely on', () => {
     expect(tilesOf(AREA_A)).toEqual(['dr57', 'dr5k']);
@@ -176,7 +238,8 @@ describe('lightning tiles count as watched only while the broker accepts them', 
       refused.clear();
       await vi.advanceTimersByTimeAsync(7 * MINUTE);
       const acceptedAt = Date.now();
-      await query(service, AREA_A);
+      const accepted = await query(service, AREA_A);
+      expect(service.getFeedFailure(accepted)).toBeNull();
       const bound: Bound = {};
       expect(start(service, AREA_A, bound)).toBe(acceptedAt);
       expect(bound.boundedBy).toBe('subscription');
@@ -507,6 +570,187 @@ describe('lightning tiles count as watched only while the broker accepts them', 
       expect(client.unsubscribe).not.toHaveBeenCalled();
       client.emit('connect');
       expect(client.subscribe).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a query whose area holds a refused or unanswered tile', () => {
+    it.each([
+      { label: 'refused', granted: [0, 128] },
+      { label: 'accepted', granted: [0, 0] }
+    ])('a second query during a waiting first subscribe: $label', async ({ label, granted }) => {
+      const { service, client, warn } = await setup();
+      const held = holdSubscribes(client);
+      const first = prewarm(service, AREA_A);
+      await vi.advanceTimersByTimeAsync(1);
+      const second = await startQuery(service, AREA_A);
+      expect(client.subscribe).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(2_000);
+      const answeredAt = Date.now();
+      held[0].cb(label === 'refused' ? refusal(granted) : null, [], { granted });
+      await first;
+      await vi.advanceTimersByTimeAsync(10_000);
+      const result = await second.promise;
+
+      if (label === 'refused') {
+        expect(service.getFeedFailure(result)?.reason).toBe('subscribe_failed');
+        expect(warn.mock.calls.filter(call => call[0] === AREA_FAILED_LINE)).toEqual([
+          [AREA_FAILED_LINE, { reason: 'subscribe_failed' }]
+        ]);
+      } else {
+        expect(service.getFeedFailure(result)).toBeNull();
+        expect(start(service, AREA_A)).toBe(answeredAt);
+      }
+    });
+
+    it('a query that waits through the reconnect fails when the repeat subscribe is never answered', async () => {
+      const { service, client } = await setup();
+      await prewarm(service, AREA_A);
+      client.emit('close');
+      holdSubscribes(client);
+      const waiting = await startQuery(service, AREA_A);
+      await vi.advanceTimersByTimeAsync(3_000);
+      client.emit('connect');
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(service.getFeedFailure(await waiting.promise)?.reason).toBe('subscribe_failed');
+    });
+
+    it('a query that waits through the reconnect fails when the repeat subscribe refuses its tile', async () => {
+      const { service, client } = await setup();
+      await prewarm(service, AREA_A);
+      client.emit('close');
+      const held = holdSubscribes(client);
+      const waiting = await startQuery(service, AREA_A);
+      client.emit('connect');
+      await vi.advanceTimersByTimeAsync(3_000);
+      held[0].cb(refusal([0, 128]));
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(client.subscribe).toHaveBeenCalledTimes(2); // the query sent none of its own
+      expect(service.getFeedFailure(await waiting.promise)?.reason).toBe('subscribe_failed');
+    });
+
+    it('a loss inside the collection window still reads connection_error', async () => {
+      const { service, client } = await setup();
+      const running = await startQuery(service, AREA_A);
+      holdSubscribes(client);
+      client.emit('close');
+      client.emit('connect'); // connected again, and the repeat subscribe is not answered
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(service.getFeedFailure(await running.promise)?.reason).toBe('connection_error');
+    });
+
+    it('a refusal elsewhere does not affect it', async () => {
+      const { service, client, refused } = await setup();
+      await prewarm(service, AREA_A);
+      await prewarm(service, AREA_B);
+      refused.add(topic('9qh1')).add(topic('u092'));
+      client.emit('close');
+      client.emit('connect'); // refuses a tile of AREA_B
+      const running = await startQuery(service, AREA_A);
+      await prewarm(service, { lat: 48.0, lon: 2.0, radiusKm: 10 }); // refused as a first subscribe
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(service.getFeedFailure(await running.promise)).toBeNull();
+    });
+
+    describe('rendered', () => {
+      const AREA: Area = { lat: 40.7128, lon: -74.006, radiusKm: 100 };
+
+      it('refused by the repeat subscribe and again by the query: UNKNOWN, in both tools', async () => {
+        const { service, client, refused } = await setup();
+        const { tool, summary } = await importRenders();
+        await prewarm(service, AREA);
+        refused.add(topicsOf(AREA)[0]);
+        client.emit('close');
+        client.emit('connect');
+
+        const result = await query(service, AREA);
+        expect(service.getFeedFailure(result)?.reason).toBe('subscribe_failed');
+        expect(await settle(tool(AREA))).toContain('UNKNOWN (LIVE FEED UNAVAILABLE)');
+        expect(await settle(summary(AREA))).toContain('UNKNOWN (LIVE FEED UNAVAILABLE)');
+      });
+
+      it('never answered: UNKNOWN, in both tools', async () => {
+        const { service, client } = await setup();
+        const { tool, summary } = await importRenders();
+        await prewarm(service, AREA);
+        holdSubscribes(client);
+        client.emit('close');
+        client.emit('connect');
+
+        expect(await settle(tool(AREA))).toContain('UNKNOWN (LIVE FEED UNAVAILABLE)');
+        expect(await settle(summary(AREA))).toContain('UNKNOWN (LIVE FEED UNAVAILABLE)');
+      });
+    });
+
+    it.each([
+      { label: 'on a fresh connection', trimmedBefore: false },
+      { label: 'after a reconnect that followed more than 1,000 refusals', trimmedBefore: true }
+    ])('a tile that another query evicts is not a feed failure, $label', async ({ trimmedBefore }) => {
+      const { service, client, refused } = await setup();
+      const { tool } = await importRenders();
+      if (trimmedBefore) {
+        await refuseAll(service, refused, manySingles(1_001));
+        client.emit('close');
+        client.emit('connect');
+      }
+      await prewarm(service, single(0)); // connects, so neither call below parks in the connect poll
+      const text = tool(single(0));
+      const running = service.getLightningStrikes(single(0).lat, single(0).lon, single(0).radiusKm, 60);
+      await vi.advanceTimersByTimeAsync(0);
+      // Fill the limit behind single(0), then one more query evicts it, all inside the window.
+      for (let i = 1; i < 50; i++) {
+        vi.setSystemTime(Date.now() + 1);
+        await prewarm(service, single(i));
+      }
+      const evicting = service.getLightningStrikes(single(50).lat, single(50).lon, single(50).radiusKm, 60);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(unsubscribeTopics(client)).toEqual([topicsOf(single(0))]);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(service.getFeedFailure(await running)).toBeNull();
+      expect(service.getFeedFailure(await evicting)).toBeNull();
+      expect(await text).toContain('SAFE (LIMITED DATA)');
+      expect(await text).toContain('only begins buffering');
+    });
+
+    it('remembers at most 1,000 failed tiles, the newest ones', async () => {
+      const { service, refused } = await setup();
+      const areas = manySingles(1_001);
+      expect(new Set(areas.flatMap(tilesOf)).size).toBe(1_001);
+      const { failedGeohashes: failed } = service as unknown as { failedGeohashes: Set<string> };
+
+      await refuseAll(service, refused, areas.slice(0, 1_000));
+      expect(failed.size).toBe(1_000);
+      expect(failed.has(tilesOf(areas[0])[0])).toBe(true);
+
+      await refuseAll(service, refused, areas.slice(1_000));
+      expect(failed.size).toBe(1_000);
+      expect(failed.has(tilesOf(areas[0])[0])).toBe(false);
+      expect(failed.has(tilesOf(areas[1_000])[0])).toBe(true);
+    });
+
+    it('still reads subscribe_failed when more than 1,000 later refusals push its tile out', async () => {
+      const { service, client, refused } = await setup();
+      const held = holdSubscribes(client, topics => topics.includes(topic('dr57')));
+      const first = prewarm(service, AREA_A);
+      await vi.advanceTimersByTimeAsync(1);
+      const second = await startQuery(service, AREA_A);
+      held[0].cb(refusal([128, 128]));
+      await first;
+
+      client.subscribe.mockImplementation((topics: string[], cb: FakeSubscribeCallback) =>
+        cb(refusal(topics.map(() => 128)))
+      );
+      await refuseAll(service, refused, manySingles(1_001));
+      const { failedGeohashes: failed } = service as unknown as { failedGeohashes: Set<string> };
+      expect(failed.has('dr57') || failed.has('dr5k')).toBe(false);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(service.getFeedFailure(await second.promise)?.reason).toBe('subscribe_failed');
     });
   });
 });

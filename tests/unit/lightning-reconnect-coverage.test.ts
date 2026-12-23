@@ -1,13 +1,13 @@
 /**
  * Unit tests for the reconnect-bounded lightning coverage contract
- * (plan-lightning-reconnect-coverage, T2): a coverage start is the later of the newest
- * subscription stamp and the newest broker `connect`, and a client that mqtt.js is
- * reconnecting is waited on, never replaced by a second one.
+ * (plan-lightning-reconnect-coverage, T2): a coverage start is the latest
+ * acceptance of the area's tiles by the broker on the current connection, and a client that
+ * mqtt.js is reconnecting is waited on, never replaced by a second one.
  *
  * Drives the REAL BlitzortungService through a fresh module re-import per test (G21), with
  * `mqtt` replaced by the shared fake client (tests/helpers/fakeMqttClient.ts). The service is built under fake timers by
  * `importFreshBlitzortung` and abandoned there, then each test body turns fake timers on
- * again and pins the system clock, so subscription and connect times differ by known amounts.
+ * again and pins the system clock, so acceptance and connect times differ by known amounts.
  *
  * Time arithmetic (G107): a query after a `close` parks until `connect` is emitted or the
  * 30 s connect timeout passes, and every query then waits a 10 s collection window.
