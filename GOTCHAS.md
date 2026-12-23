@@ -10852,7 +10852,7 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 **Verify:** a search at 65°, −150° with radius 500 km must ask for a box that holds 65.38°, −160.68° (499.50 km away).
 
-**Evidence:** 2026-12-17, plan review codex R3 of us-fires-without-outline; the NIFC incident request fixed in `ecbbe3ac`. 2026-12-19, nifc-outline-box-and-cache: the NIFC outline request fixed in `03ede44f` (an outline only in the strip gave a false ✅). 2026-12-22, satellite-fire-search: the FIRMS request uses `sphericalCapBoxes` too, so no box in `src/` uses the estimate.
+**Evidence:** 2026-12-17, plan review codex R3 of us-fires-without-outline; the NIFC incident request fixed in `ecbbe3ac`. 2026-12-19, nifc-outline-box-and-cache: the NIFC outline request fixed in `03ede44f` (an outline only in the strip gave a false ✅). 2026-12-22, satellite-fire-search: the FIRMS request uses `sphericalCapBoxes` too, and 2026-12-22, small-river-faults: the NWPS gauge request, which still used the estimate, takes the wider of the two.
 
 **Status:** active; lint candidate (a box built from `radius / (111 * cos(lat))`). Related: [G53], [G269].
 
@@ -10868,7 +10868,7 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 **Verify:** two points in one cell, a row 10.5 km from the second and outside a box around the first; after the first warms the cache, the second still matches.
 
-**Evidence:** 2026-12-17, plan review codex R2 of canadian-marine-warnings; fixed in `f63cfaf6`.
+**Evidence:** 2026-12-17, plan review codex R2 of canadian-marine-warnings; fixed in `f63cfaf6`. 2026-12-22, small-river-faults: the NWPS gauge box had a rounded key and an exact request; it is now rounded outward once and both use it.
 
 **Status:** active. Related: [G6], [G283].
 
