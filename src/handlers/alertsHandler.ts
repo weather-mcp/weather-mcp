@@ -791,6 +791,11 @@ function appendedMarineSection(marine: MarineReadResult): string {
  * Non-warning entries (green, MeteoAlarm's own "no warning" level, or a
  * `responseType` of `AllClear`; `isMeteoAlarmNonWarning`) are never listed or
  * counted; one line under the verdict states how many there were.
+ *
+ * Entries that hold a warning but could not be read (`unreadableCount`) are in
+ * neither count. One line above the verdict states how many there were, at
+ * every detail level, and an answer that lists nothing then has ℹ️ and never
+ * ✅. It is a disclosure on an answer, so there is no `isError`.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -811,6 +816,7 @@ async function handleMeteoAlarmAlerts(
       : undefined;
 
   const warnings = await meteoAlarmService.getWarnings(countryCode);
+  const unreadableCount = warnings.unreadableCount ?? 0;
 
   // Partition once, before any cap: only warnings are listed or counted. The
   // service keeps every active entry (its cache stays unfiltered, G6), so the
@@ -846,12 +852,20 @@ async function handleMeteoAlarmAlerts(
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
 
+  if (unreadableCount > 0) {
+    output += `⚠️ *${unreadableCount} ${unreadableCount === 1 ? 'entry' : 'entries'} in the MeteoAlarm feed could not be read and ${unreadableCount === 1 ? 'is' : 'are'} not shown — this is not an all-clear.*\n\n`;
+  }
+
   if (listed.length === 0) {
     if (floods !== undefined) {
-      output += `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
+      output += unreadableCount > 0
+        ? `ℹ️ **No active MeteoAlarm weather warning for ${countryName} among the entries that could be read.**\n`
+        : `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
       output += `*Flood warnings are reported separately, in the Environment Agency section below.*\n\n`;
     } else {
-      output += `✅ **No active weather alerts for ${countryName}.**\n\n`;
+      output += unreadableCount > 0
+        ? `ℹ️ **No active weather alert for ${countryName} among the entries that could be read.**\n\n`
+        : `✅ **No active weather alerts for ${countryName}.**\n\n`;
     }
     output += nonWarningLine;
   } else {
