@@ -7,8 +7,10 @@
  * it makes no request and returns `''`. Each day is said: its reports within the
  * radius, an honest-empty line under a fixed not-exhaustive caveat, a not-published
  * line for a 404, or a could-not-be-retrieved line for a failure — never the empty
- * line for a day that was not read (G8). One warn per failed day, class only, and
- * none when the SPC client already logged it (`loggedFailure.ts`).
+ * line for a day that was not read (G8). The plain empty line is for a file read in
+ * full: with unreadable rows it speaks only for the others, and a line gives their
+ * count. A file over the row limit lists nothing and says so. One warn per failed
+ * day, class only, and none when the SPC client already logged it (`loggedFailure.ts`).
  */
 
 import { DateTime } from 'luxon';
@@ -138,15 +140,22 @@ export async function resolveStormReportsSection(
         return;
       }
       const file = outcome.value.file;
-      const trimNote = `*The SPC file for ${day} held more than ${STORM_REPORT_MAX_ROWS.toLocaleString('en-US')} reports; only the first ${STORM_REPORT_MAX_ROWS.toLocaleString('en-US')} were read, so this list may be incomplete.*\n`;
-      const { listed, remainder } = selectNearbyReports(file, latitude, longitude, prefs);
-      if (listed.length === 0) {
-        out += file.trimmed ? trimNote : `No storm reports within ${radius}.\n`;
+      if (file.trimmed) {
+        // No report of such a file is kept, so nothing below may speak for it (G8).
+        out += `*The SPC file for ${day} held more than ${STORM_REPORT_MAX_ROWS.toLocaleString('en-US')} reports, so none of them is listed. This does not mean that there were no reports.*\n`;
         return;
+      }
+      const { listed, remainder } = selectNearbyReports(file, latitude, longitude, prefs);
+      const unread = file.skippedRows;
+      if (listed.length === 0) {
+        out += `No storm reports within ${radius}${unread > 0 ? ' among the rows that could be read' : ''}.\n`;
       }
       for (const report of listed) out += `${reportLine(report, day, zone, prefs)}\n`;
       if (remainder > 0) out += `- …and ${remainder} more within ${radius}.\n`;
-      if (file.trimmed) out += trimNote;
+      if (unread > 0) {
+        // The blank line keeps this out of the last list item.
+        out += `\n*${unread.toLocaleString('en-US')} ${unread === 1 ? 'row' : 'rows'} of the SPC file for ${day} could not be read, so a report near this point may be missing.*\n`;
+      }
     });
     return out;
   } catch (error) {

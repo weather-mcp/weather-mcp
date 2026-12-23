@@ -21,7 +21,7 @@ export interface StormReport {
   kind: StormReportKind;
   /** `HHMM` UTC, validated 0000-2359. */
   hhmm: string;
-  /** Raw F_Scale / Speed / Size field, trimmed. */
+  /** Raw tornado scale (three column spellings, below) / Speed / Size field, trimmed. */
   magnitude: string;
   location: string;
   county: string;
@@ -36,6 +36,7 @@ export interface StormReportFile {
   reports: StormReport[];
   /** True when the file held more than `STORM_REPORT_MAX_ROWS` data rows. `reports` is then empty (G8). */
   trimmed: boolean;
+  /** Data rows that could not be read. The section states the count: any of them may be near the point. */
   skippedRows: number;
 }
 
@@ -60,7 +61,13 @@ export const STORM_REPORT_MAX_DAYS = 7;
 export const STORM_REPORT_ARCHIVE_START = '2011-10-01';
 
 const KIND_ORDER: Record<StormReportKind, number> = { tornado: 0, wind: 1, hail: 2 };
+/**
+ * SPC has spelled the tornado column three ways: `F-Scale` to 2012-08-05, `F Scale`
+ * on 2012-08-06, `F_Scale` since. Exact names only: another one is a changed file.
+ */
 const MAGNITUDE_COLUMN_KIND: Record<string, StormReportKind> = {
+  'F-Scale': 'tornado',
+  'F Scale': 'tornado',
   F_Scale: 'tornado',
   Speed: 'wind',
   Size: 'hail',

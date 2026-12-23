@@ -1312,7 +1312,14 @@ day, and never lets a day it could not read look like a quiet day:
 - `SPC published no storm report file for <date>.` — the SPC answered that no file exists.
 - `The SPC report day for <date> has not started yet; …` — no request is made.
 
-`No storm reports within 25 miles.` is shown only for a day whose file was read in full.
+- `*1 row of the SPC file for <date> could not be read, so a report near this point may be missing.*`:
+  the other rows were read, and their reports are listed above this line. It is shown wherever the
+  point is, because the position is part of what could not be read.
+- `*The SPC file for <date> held more than 5,000 reports, so none of them is listed. This does not mean
+  that there were no reports.*`: the file is over this server's limit.
+
+`No storm reports within 25 miles.` is shown only for a day whose file was read in full. When rows could
+not be read, the sentence is `No storm reports within 25 miles among the rows that could be read.`
 
 ### Historical Observed-Station Section Failures
 
