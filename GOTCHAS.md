@@ -11476,6 +11476,22 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G319 — The MCP SDK checks no tool arguments; an undeclared name reaches the handler and is dropped
+
+**Trigger:** you add, rename or remove a tool parameter, or you decide what a call with no usable input means.
+
+**Rule:** `inputSchema` is only a description. A name that it does not have arrives in `args`, and no error follows. A tool with a fallback (the default location, an update of details) then answers for something else. `assertPlaceArgumentsDeclared` refuses the place words; every other unknown name is still ignored. A `station` of spaces counts as not given there, because `validateStationId` reads it as omitted: keep the two in step.
+
+**Why:** `get_alerts({city: "Paris"})` answered for the default place, and `save_location({alias, city_name})` answered "Updated Location" at the old place.
+
+**Verify:** `tests/unit/unknown-place-parameter-dispatch.test.ts`. Its list of tools is written out, so a new location tool fails it until it is added.
+
+**Evidence:** 2026-12-23, unknown-place-parameter: both builds live, one after the other. The blank `station` was found by the plan review.
+
+**Status:** active. Related: [G59], [G117].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the
