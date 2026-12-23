@@ -115,21 +115,25 @@ const EA_BASE_URL = 'https://environment.data.gov.uk/flood-monitoring';
 export const EA_STATION_DETAIL_TIMEOUT_MS = 30_000;
 
 /**
- * Transport-level body bound. Set **deliberately above** the measured
- * 1,305,560-byte bulk readings payload (2026-09-02) rather than left at a
- * default that would truncate it — a silently truncated bulk pull is a map
- * missing river levels, which renders as gauges with no reading.
+ * Transport-level body bound, shared by every request of this service. At least 8 times the largest
+ * answer measured on 2026-12-23: 3,505,490 bytes, the station list at the 500 km maximum radius. (The
+ * bulk readings were 1,323,443 bytes.) A larger body is refused, never cut.
  */
-const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
 
 /**
- * Defence-in-depth caps on the parsed arrays. Both are set well above the
- * measured live sizes (80 stations at a 25 km radius; 4,106 bulk readings), so
- * a trim means the upstream shape changed, not that a normal query is large.
- * A trim is disclosed to the caller rather than swallowed — see G8: a cap that
- * trims a set must never quietly change what the user is told.
+ * Defence-in-depth caps on the parsed arrays. A cap that trims a set must never quietly change what
+ * the user is told (G8).
+ *
+ * `MAX_STATIONS`: the whole list is needed, because the Agency does not sort it by distance. Measured
+ * 2026-12-23: 972 stations at 100 km, 3,062 at 200 km, 3,622 at 500 km, and 4,253 level stations in
+ * all. A list over the cap keeps **no** station: a part of it can name neither the nearest gauges nor
+ * their count.
+ *
+ * `MAX_READINGS`: 4,161 live. Over the cap the first ones are kept, so a listed gauge can miss its
+ * level, and the report says so.
  */
-const MAX_STATIONS = 1000;
+const MAX_STATIONS = 10_000;
 const MAX_READINGS = 25000;
 
 /** One latest reading, reduced to the two fields the render path uses. */
@@ -157,17 +161,21 @@ export interface EAStationThresholds {
   scaleMax?: number;
 }
 
-/** Station list plus whether the defensive cap trimmed it. */
+/** Every station the Agency sent, or none when it sent more than this server reads. */
 export interface EAStationsResult {
+  /** Empty when `truncated`. */
   stations: EAStation[];
-  /** True when `MAX_STATIONS` trimmed the parsed list; the caller must disclose it. */
+  /**
+   * True when the list was over `MAX_STATIONS`. The caller must say that it can name no gauge; it
+   * must never read the empty list as "no station here".
+   */
   truncated: boolean;
 }
 
 /** Latest-readings map (keyed by measure URL) plus whether the cap trimmed it. */
 export interface EALatestReadingsResult {
   readings: Map<string, EALatestReading>;
-  /** True when `MAX_READINGS` trimmed the parsed list; the caller must disclose it. */
+  /** True when `MAX_READINGS` trimmed the parsed list: a listed gauge may miss its level, and the caller must say so. */
   truncated: boolean;
 }
 
@@ -399,10 +407,7 @@ export class EnvironmentAgencyService {
         });
       }
 
-      return {
-        stations: truncated ? parsed.slice(0, MAX_STATIONS) : parsed,
-        truncated
-      };
+      return { stations: truncated ? [] : parsed, truncated };
     }, 'getStationsNear');
   }
 

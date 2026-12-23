@@ -373,22 +373,36 @@ describe('EnvironmentAgencyService', () => {
   // Bounds
   // ------------------------------------------------------------------
   describe('bounds', () => {
-    it('a station list over MAX_STATIONS sets truncated: true and emits a securityEvent warn', async () => {
-      const items: EAStation[] = Array.from({ length: 1001 }, (_unused, i) => ({
-        notation: `S${i}`,
-        riverName: 'Test River'
-      }));
-      mockGet.mockImplementation(() => jsonResponse({ items }));
-      const service = makeService();
+    const rows = (n: number): EAStation[] =>
+      Array.from({ length: n }, (_unused, i) => ({ notation: `S${i}`, riverName: 'Test River' }));
 
-      const result = await service.getStationsNear(1, 1, 1);
-      expect(result.truncated).toBe(true);
-      expect(result.stations).toHaveLength(1000);
+    it.each([1001, 3622, 10_000])('keeps all of a list of %i stations, with no warning', async n => {
+      mockGet.mockImplementation(() => jsonResponse({ items: rows(n) }));
 
-      const securityWarnings = (warnSpy.mock.calls as Array<[string, Record<string, unknown>?]>).filter(
-        c => c[1]?.securityEvent === true
+      const result = await makeService().getStationsNear(1, 1, 1);
+      expect(result.truncated).toBe(false);
+      expect(result.stations).toHaveLength(n);
+      expect(result.stations.at(-1)?.notation).toBe(`S${n - 1}`);
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('keeps no station of a list of 10,001, and warns once', async () => {
+      mockGet.mockImplementation(() => jsonResponse({ items: rows(10_001) }));
+
+      expect(await makeService().getStationsNear(1, 1, 1)).toEqual({ stations: [], truncated: true });
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledWith(
+        'Environment Agency station list exceeds max entries',
+        expect.objectContaining({ length: 10_001, maxEntries: 10_000, securityEvent: true })
       );
-      expect(securityWarnings.length).toBeGreaterThan(0);
+    });
+
+    it('allows a body of 32 MiB', () => {
+      vi.mocked(axios.create).mockClear();
+      makeService();
+      expect(axios.create).toHaveBeenCalledWith(
+        expect.objectContaining({ maxContentLength: 33_554_432, maxBodyLength: 33_554_432 })
+      );
     });
   });
 

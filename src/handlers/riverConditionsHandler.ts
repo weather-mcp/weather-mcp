@@ -869,6 +869,18 @@ async function formatEARiverConditions(
     eaService.getLatestLevelReadings()
   ]);
 
+  if (stationsResult.truncated) {
+    // G8 — an incomplete list names no gauge and gives no count, and it is never "none".
+    output += `**The Environment Agency returned more stations than this server reads, so this report `;
+    output += `cannot name the nearest river gauges or count them.**\n\n`;
+    output += `River gauges may be present within ${radius} km. That is not an all-clear: rivers here may `;
+    output += `be in flood. Try a smaller \`radius\`, or use \`source: "openmeteo"\` for Open-Meteo `;
+    output += `Flood (GloFAS) modeled river discharge, which is global.\n`;
+    output += `\n---\n`;
+    output += `*${EA_ATTRIBUTION}*\n`;
+    return output;
+  }
+
   // G6 — the list is cached unfiltered; the filter that establishes the
   // coverage claim runs here, at read time, on every return.
   const riverStations = filterStationsWithRiverName(stationsResult.stations);
@@ -1043,9 +1055,10 @@ async function formatEARiverConditions(
     }
   }
 
-  if (stationsResult.truncated || readingsResult.truncated) {
-    output += `\n*Note: the upstream response exceeded this server's processing limit and was `;
-    output += `trimmed, so this list may be incomplete.*\n`;
+  if (readingsResult.truncated) {
+    // The station list is complete here; only a level can be missing.
+    output += `\n*Note: the Environment Agency sent more readings than this server reads, so a gauge `;
+    output += `listed without a level may have one.*\n`;
   }
 
   output += `\n---\n`;
