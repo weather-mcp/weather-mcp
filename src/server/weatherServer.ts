@@ -75,10 +75,10 @@ import { RequestSpacer } from '../utils/requestSpacer.js';
 import { runWithToolBudget, toolBudgetMs } from '../utils/toolBudget.js';
 import { runWithCallerAudience } from '../utils/callerAudience.js';
 import { CacheConfig } from '../config/cache.js';
-import { toolConfig, TOOL_METADATA, type ToolName } from '../config/tools.js';
+import { toolConfig, TOOL_METADATA, TOOL_NAMES, type ToolName } from '../config/tools.js';
 import { getDefaultLocation } from '../config/defaultLocation.js';
 import { logger, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
-import { formatErrorForUser } from '../errors/ApiError.js';
+import { CallerInputError, formatErrorForUser } from '../errors/ApiError.js';
 import { criticalAlertBannerFromError } from '../handlers/criticalAlertBanner.js';
 import { handleGetForecast } from '../handlers/forecastHandler.js';
 import { handleGetCurrentConditions } from '../handlers/currentConditionsHandler.js';
@@ -110,7 +110,8 @@ import {
   CURRENT_CONDITIONS_SOURCES,
   SUMMARY_SOURCES,
   RIVER_SOURCES,
-  WILDFIRE_SOURCES
+  WILDFIRE_SOURCES,
+  quoteCallerValue
 } from '../utils/validation.js';
 import { assertPlaceArgumentsDeclared } from '../utils/locationResolver.js';
 
@@ -1179,12 +1180,14 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
    * Validates that tools are enabled before execution
    */
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args } = request.params;
+    const { name } = request.params;
+    // The protocol lets a client leave `arguments` out; every handler then sees an empty object.
+    const args: Record<string, unknown> = request.params.arguments ?? {};
 
     try {
       // Check if tool is enabled
       if (!toolConfig.isEnabled(name as ToolName)) {
-        throw new Error(`Tool '${name}' is not enabled. Please check your ENABLED_TOOLS configuration.`);
+        throw new CallerInputError(`Tool '${quoteCallerValue(name)}' is not enabled. Please check your ENABLED_TOOLS configuration.`);
       }
       // Before any handler: a place under an unknown name must not be answered for another place.
       assertPlaceArgumentsDeclared(name, args, declaredArgNames(name));
@@ -1313,11 +1316,17 @@ export function createWeatherServer(options: WeatherServerOptions): Server {
       // message reaching this catch can embed a place name, query or coordinate,
       // and a denylist of sensitive argument names is wrong the day a tool gains
       // a parameter. The user still gets the full message via formatErrorForUser.
+      // A tool or argument name that the server does not have is the caller's own
+      // text and can be a place too, so it is counted or called `unknown`.
+      const declared = declaredArgNames(name);
+      const present = Object.keys(args);
+      const argKeys = present.filter(key => declared.includes(key));
       logger.error('Tool execution error', undefined, {
-        tool: name,
+        tool: (TOOL_NAMES as readonly string[]).includes(name) ? name : 'unknown',
         ...describeErrorForLogging(error),
-        argKeys: args ? Object.keys(args) : [],
-        ...(isPiiLoggingEnabled() && args ? { args: argsForPiiLog(name, args) } : {}),
+        argKeys,
+        extraArgCount: present.length - argKeys.length,
+        ...(isPiiLoggingEnabled() ? { args: argsForPiiLog(name, args) } : {}),
       });
       // Format error for user display (sanitized). The catch is outside the scope the try
       // opened, so the audience is set again here: a remote caller must not read a host path.
