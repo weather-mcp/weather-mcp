@@ -24,11 +24,14 @@ const rows = (count: number): Row[] => Array.from({ length: count }, (_, i) => r
 
 const plain = (text: string): string => text.replace(/[\u202F\u00A0]/g, ' ');
 
-async function ask(features: unknown[], args: Record<string, unknown> = {}): Promise<string> {
-  const noaa = { getHistoricalObservations: vi.fn().mockResolvedValue({ features }) };
-  return plain(textOf(await handleGetHistoricalWeather(
-    { ...RANGE, time_format: '12h', ...args }, noaa as never, {} as never, {} as never, {} as never
+/** Every answer comes from one NOAA request with the limit as asked: a full answer asks for no more rows. */
+async function ask(features: unknown[], args: { limit?: number; time_format?: string } = {}): Promise<string> {
+  const observations = vi.fn().mockResolvedValue({ features });
+  const text = plain(textOf(await handleGetHistoricalWeather(
+    { ...RANGE, time_format: '12h', ...args }, { getHistoricalObservations: observations } as never, {} as never, {} as never, {} as never
   )));
+  expect(observations.mock.calls.map(c => c[4])).toEqual([args.limit ?? 168]);
+  return text;
 }
 
 /** What stands between the time zone line and the first row. */

@@ -231,7 +231,10 @@ describe('tools/list guidance lock (full payload)', () => {
   });
 
   it('get_historical_weather limit gives the maximum for recent US dates, and calls 168 no week', () => {
-    const description = DEFS.get_historical_weather.inputSchema.properties?.limit?.description ?? '';
+    const limit = DEFS.get_historical_weather.inputSchema.properties?.limit;
+    // 744 stays valid: the hourly Open-Meteo rows use it.
+    expect(limit).toMatchObject({ minimum: 1, maximum: 744, default: 168 });
+    const description = limit?.description ?? '';
     expect(description).toContain('at most 500 for recent US dates');
     expect(description).not.toContain('one week');
   });

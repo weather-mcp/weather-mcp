@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FormatConstants } from '../../src/config/displayThresholds.js';
 import { NOAAService } from '../../src/services/noaa.js';
+import { Cache } from '../../src/utils/cache.js';
 
 interface NoaaPrivate {
   makeRequest: (url: string) => Promise<unknown>;
@@ -37,6 +38,8 @@ describe('the row limit of a NOAA observations request', () => {
     expect(request.mock.calls.map(c => c[0])).toEqual([
       `/stations/KDEN/observations?start=2026-12-20T00%3A00%3A00.000Z&end=2026-12-22T23%3A59%3A59.999Z&limit=${sent}`
     ]);
-    expect(String(set.mock.calls[0]?.[0])).toContain(`${asked}`);
+    expect(set.mock.calls.map(c => c[0])).toEqual([
+      Cache.generateKey('observations', 'KDEN', START.toISOString(), END.toISOString(), asked)
+    ]);
   });
 });
