@@ -101,7 +101,7 @@ function noaaFake(end: string): NOAAService {
       }]
     }
   };
-  const gridpoint = { properties: grid(wetThenDry(end)) };
+  const gridpoint = { properties: grid(wetThenDry(end), wetThenDry('2026-12-28T12:00:00Z')) };
   return {
     getPointData: vi.fn().mockResolvedValue({ properties: { gridId: 'TEST', gridX: 1, gridY: 1, timeZone: DETROIT } }),
     getForecast: vi.fn().mockResolvedValue(forecast),
@@ -131,7 +131,7 @@ describe('the line in the answer', () => {
       { ...PLACE, days, granularity, units, source: 'noaa' }, noaaFake('2026-12-26T12:00:00Z'), openMeteo, store, geocoding
     );
     expect(winterLines(result)).toEqual([
-      `**Snowfall Forecast:** ${snow} (Dec 23, 2026 - Dec 26, 2026)`, `**Ice Accumulation:** ${ice} (Dec 23, 2026 - Dec 26, 2026)`
+      `**Snowfall Forecast:** ${snow} (Dec 23, 2026 - Dec 26, 2026)`, `**Ice Accumulation:** ${ice} (Dec 23, 2026 - Dec 28, 2026)`
     ]);
   });
 
@@ -149,6 +149,8 @@ describe('the line in the answer', () => {
       { ...PLACE, include: ['forecast'] }, noaaFake('2026-12-26T12:00:00Z'), openMeteo,
       { isAvailable: vi.fn().mockReturnValue(false) } as unknown as NCEIService, store, geocoding
     );
-    expect(winterLines(result)[0]).toBe('**Snowfall Forecast:** 1in (Dec 23, 2026 - Dec 26, 2026)');
+    expect(winterLines(result)).toEqual([
+      '**Snowfall Forecast:** 1in (Dec 23, 2026 - Dec 26, 2026)', '**Ice Accumulation:** 1in (Dec 23, 2026 - Dec 28, 2026)'
+    ]);
   });
 });
