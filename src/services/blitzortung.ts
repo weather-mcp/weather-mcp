@@ -286,7 +286,7 @@ export class BlitzortungService {
 
     if (this.isConnecting) {
       // Wait for existing connection attempt
-      return new Promise((resolve) => {
+      await new Promise<void>((resolve) => {
         const checkInterval = setInterval(() => {
           if (this.isConnected || !this.isConnecting) {
             clearInterval(checkInterval);
@@ -294,6 +294,13 @@ export class BlitzortungService {
           }
         }, 100);
       });
+      if (this.isConnected || !this.client) {
+        return;
+      }
+      // The attempt failed and mqtt.js tries again by itself. Go on only once it has connected: a
+      // subscribe sent now is queued by the client, and it still reaches the broker after a second
+      // failure has ended its callback, so the broker would feed tiles that nothing here tracks.
+      return this.waitForReconnect();
     }
 
     if (this.client) {

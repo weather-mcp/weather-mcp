@@ -167,7 +167,7 @@ src/
 │   ├── aviationWeather.ts   # aviationweather.gov data API — METAR by box (worldwide station obs) and by station, TAF by
 │   │                        #   station and box, stationinfo, PIREP by box, SIGMET and G-AIRMET (fore 0/3/6) world feeds;
 │   │                        #   garnish calls (station METAR, PIREP) never retried
-│   ├── blitzortung.ts       # Blitzortung MQTT lightning: one connection, at most 50 geohash subscriptions. The service subscribes every tracked tile again itself on a reconnect (`resubscribe: false`), because mqtt.js reports no refusal from its own resubscribe;
+│   ├── blitzortung.ts       # Blitzortung MQTT lightning: one connection, at most 50 geohash subscriptions. The service subscribes every tracked tile again itself on a reconnect (`resubscribe: false`), because mqtt.js reports no refusal from its own resubscribe; a caller that shared a failed first connect waits for the next one before it subscribes, because mqtt.js keeps an offline packet after it has ended its callback;
 │   │                        #   a tile counts as watched only from its acceptance by the broker on the current connection, and a result counts only for the newest attempt; a refused tile is dropped from tracking, an unanswered one stays tracked until the next connect;
 │   │                        #   a query whose area holds either ends as a feed failure (`subscribe_failed`); `getCoverageStart` is the later of the latest acceptance and the newest strike the full buffer dropped, null when a tile has no acceptance, and names which one decided (`CoverageStartBound`)
 │   ├── rainviewer.ts        # RainViewer radar tiles

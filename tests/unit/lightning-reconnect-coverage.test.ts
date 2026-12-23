@@ -161,7 +161,7 @@ describe('lightning reconnect coverage — service contracts (blitzortung.ts)', 
     expect(Date.now() - (got?.getTime() ?? Date.now())).toBeGreaterThanOrEqual(60 * MINUTE);
   });
 
-  it('C5: a subscribe sent while disconnected stamps nothing, and coverage starts at the next connect', async () => {
+  it('C5: a caller whose shared first connect fails sends nothing before the next connect, and coverage starts there', async () => {
     const { service, client, mqttConnect } = await setup({ connect: 'never' });
     type Internals = { geohashFirstSubscribed: Map<string, number> };
     const stamps = (service as unknown as Internals).geohashFirstSubscribed;
@@ -170,11 +170,10 @@ describe('lightning reconnect coverage — service contracts (blitzortung.ts)', 
     const queryA = query(service, AREA_A);
     await vi.advanceTimersByTimeAsync(1);
     const queryB = query(service, AREA_B);
-    await vi.advanceTimersByTimeAsync(30_200); // A times out; B's poll wakes and B subscribes with no connection
+    await vi.advanceTimersByTimeAsync(30_200); // A times out; B's poll wakes and B waits for the next connect
     expect(service.getFeedFailure(await queryA)?.reason).toBe('connect_timeout');
-    await vi.advanceTimersByTimeAsync(10_000); // B's collection window
-    const resultB = await queryB;
-    expect(service.getFeedFailure(resultB)?.reason).toBe('connection_error');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.subscribe).not.toHaveBeenCalled();
     expect(mqttConnect).toHaveBeenCalledTimes(1);
 
     expect(stamps.size).toBe(0);
@@ -186,6 +185,7 @@ describe('lightning reconnect coverage — service contracts (blitzortung.ts)', 
 
     const connectAt = Date.now();
     client.emit('connect');
+    await vi.advanceTimersByTimeAsync(0);
 
     const boundB: BoundOut = {};
     expect(start(service, AREA_B, boundB)?.getTime()).toBe(connectAt);
@@ -193,7 +193,10 @@ describe('lightning reconnect coverage — service contracts (blitzortung.ts)', 
     expect(boundB.boundedBy).toBe('subscription');
 
     await vi.advanceTimersByTimeAsync(10_000);
+    expect(service.getFeedFailure(await queryB)).toBeNull();
     await queryD;
+    // One request per area, both after the connect.
+    expect(client.subscribe).toHaveBeenCalledTimes(2);
     const boundD: BoundOut = {};
     // D stamped at the connect itself: a tie reads as a subscription.
     expect(start(service, AREA_D, boundD)?.getTime()).toBe(connectAt);

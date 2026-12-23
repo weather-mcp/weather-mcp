@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Lightning after a lost connection.** When the lightning feed came back but refused a part of your area, `get_lightning_activity` still counted that part as watched, and an hour later could answer SAFE. An area now counts as watched only once the feed has accepted all of it again. If the feed refuses a part, or does not answer for it, the answer is `UNKNOWN (LIVE FEED UNAVAILABLE)`. The lightning section of `get_weather_summary` does the same.
 - **Lightning wording when coverage is limited.** With only part of the time window watched, a distant strike could still bring the words "no immediate lightning threat", and its distance was called "a floor". The answer now says that a closer strike may have been missed, and calls the distance an upper limit. When a storm fills the strike buffer, it sends you to official weather services and no longer says to look again in a few minutes. After a lost connection, it gives the time when the feed accepted the area again.
+- **Lightning when the feed is down at the start.** If the first two connections failed while two or more areas waited, the feed could later send strikes for an area that the server had stopped counting, and that area stayed unwatched. A waiting area now asks for its strikes only once the feed is connected.
 
 ## [1.100.11] - 2026-12-23
 

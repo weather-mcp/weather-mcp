@@ -11451,7 +11451,33 @@ topics first, so your repeat subscribe sends nothing and reports success with no
 **Evidence:** 2026-12-23, lightning-refused-tile (`1fc44c69`, `11070109`; plan review codex R3). An area
 with a refused tile read plain SAFE an hour after the reconnect.
 
-**Status:** active. Related: [G20], [G44].
+**Status:** active. Related: [G20], [G44], [G315].
+
+---
+
+## G315 — An offline subscribe outlives its callback, and a refusing CONNACK ends the reconnects
+
+**Trigger:** any `subscribe`, `unsubscribe` or `publish` on an mqtt.js client that may not be connected,
+or a test that fails a connection on purpose.
+
+**Rule:** send packets only on a live connection: wait for `connect`, then subscribe. To fail a
+connection in a test, reset the socket. Do not answer with a refusing CONNACK, unless that is the case
+under test.
+
+**Why:** mqtt.js 5.17.0 queues a packet that is sent offline. The next failed attempt ends its callback
+with `Connection closed`, but the packet stays in the queue and goes out on the next connect. The caller
+has rolled back by then, so the broker feeds a filter that nothing tracks. `resubscribe: false` does not
+change this. Separately, a CONNACK with a refusal code raises `error` and `close`, and then the client
+never tries again (`reconnectOnConnackError` is off by default).
+
+**Verify:** `npx vitest run tests/integration/lightning-failed-first-connects.test.ts`. Remove the wait
+after the 100 ms poll in `ensureConnected`: it must go red.
+
+**Evidence:** 2026-12-23, lightning-refused-tile (diff review codex B1, widened at triage). Two areas
+waiting while two connects failed: none tracked, both filters installed. The older test C5 pinned the
+offline subscribe as harmless, because its fake client has no queue.
+
+**Status:** active. Related: [G314], [G44].
 
 ---
 
