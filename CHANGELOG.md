@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.10] - 2026-12-23
+
 ### Fixed
 
 - **Storm reports with unreadable rows.** The storm reports in `get_historical_weather` left out rows that could not be read, and could then say that there were no reports. The day now says how many rows could not be read. An example is 2019-08-10, where one hail report has commas in its place name.
@@ -4743,7 +4745,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.9...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.10...HEAD
+[1.100.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.9...v1.100.10
 [1.100.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.8...v1.100.9
 [1.100.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.7...v1.100.8
 [1.100.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.6...v1.100.7
