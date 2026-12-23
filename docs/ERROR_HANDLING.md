@@ -2400,6 +2400,21 @@ Error: city_name must be a string (received: object).
 
 Send the name as text (`"Paris, France"`). `null` and an empty string count as not given.
 
+**A place under a parameter that the tool does not have.** A call that names its place only with a word such
+as `city`, `location`, `lat` or `alias` is refused, and no other place answers in its stead:
+
+```
+Error: get_alerts has no parameter "city". Send the place as city_name (a place name), location_name (a saved alias), or latitude and longitude.
+```
+
+`save_location` takes a place name as `location_query`:
+
+```
+Error: save_location has no parameter "city_name". Send the place as location_query, or as latitude, longitude and name. Nothing was saved.
+```
+
+Send the place again under one of the parameters in the message.
+
 ### Location Lookup Errors
 
 A place name has to be looked up before any weather service is called. This applies to

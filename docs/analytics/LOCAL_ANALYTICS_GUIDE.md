@@ -72,7 +72,7 @@ unset, nothing is sent and the server logs `Analytics disabled by user preferenc
    ```
 
 3. **Make requests through your MCP client** (Claude Desktop, etc.)
-   - Every tool call will automatically send analytics to the configured `ANALYTICS_ENDPOINT`
+   - Each tool call that reaches its tool sends analytics to the configured `ANALYTICS_ENDPOINT`. A call that the server refuses first (a tool that is not enabled, or a place under an unknown parameter) sends none
    - Analytics are tracked in the background and never interfere with tool execution
 
 ## Verifying Analytics Data
