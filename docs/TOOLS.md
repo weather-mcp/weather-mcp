@@ -911,6 +911,10 @@ local storm reports (tornado, damaging wind, hail) near the point:
 - A day with nothing nearby says `No storm reports within 25 miles.` under a fixed caveat: the
   reports are preliminary and not exhaustive, so their absence does not mean no severe weather
   occurred.
+- When rows of a day's file could not be read, a line after that day's reports says how many. With
+  nothing listed, the day says `No storm reports within 25 miles among the rows that could be read.`
+- A file with more than 5,000 reports lists none, and the day says so. The largest of 60 files
+  checked in December 2026 held 849.
 - A day that has not started yet (its 12:00 UTC start is still ahead) says so, and a day with no
   published file says that. A day that could not be read says so. None of these is ever shown as
   "no reports".

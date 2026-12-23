@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Storm reports with unreadable rows.** The storm reports in `get_historical_weather` left out rows that could not be read, and could then say that there were no reports. The day now says how many rows could not be read. An example is 2019-08-10, where one hail report has commas in its place name.
+- **Storm reports before August 2012.** Every report day from 2011-10-01 to 2012-08-06 said that the reports could not be retrieved, because the file then used another name for the tornado column. These days are now read.
+- **Storm report files over 5,000 rows.** The text said that the first 5,000 reports had been read, but none is listed for such a file. It now says so. No file seen comes near this limit.
+
 ## [1.100.9] - 2026-12-23
 
 ### Fixed
