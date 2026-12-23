@@ -217,8 +217,6 @@ type OutlinedFire = {
   fire: WildfireInfo;
   distance: number | null;
   irwinIds: string[];
-  /** The outline says exactly `WF`. Exact on purpose: only such outlines keep the unscoped sentences. */
-  mappedAsWildfire: boolean;
 };
 
 /** Everything the NIFC renderers read, decided before any text is written. */
@@ -495,14 +493,21 @@ interface AssessedFire {
   untypedOutline: boolean;
   /** Old, small and with no containment figure (`isLongUnreported`): named, but selects no tier. */
   longUnreported: boolean;
+  /** Its entry is printed above: it is within the display limit of its own list. */
+  shown: boolean;
+  /** True for an outline measured to its reported point of origin, which only its entry says. */
+  originFallback: boolean;
 }
 
 type LocatedFire = AssessedFire & { distance: number };
 
 /** Every outline but a prescribed burn, and the named reports: nearest first, the outline first on a tie, unlocated last. */
 function assessedFires(answer: NIFCAnswer): AssessedFire[] {
+  const limit = maxFiresToShow(answer.detail);
   const fires: AssessedFire[] = [
     ...answer.outlined
+      // Before the filter: the entries shown are the first of all outlines, planned burns included.
+      .map((f, i) => ({ ...f, shown: i < limit }))
       .filter(f => f.fire.type !== 'Prescribed Fire')
       .map(f => ({
         name: f.fire.name,
@@ -514,16 +519,20 @@ function assessedFires(answer: NIFCAnswer): AssessedFire[] {
         // can disagree, and a mix-up must not hide a large fire.
         // The incident list's own row for the fire can hold a figure the outline row lacks.
         longUnreported: isLongUnreported({ ...f.fire, acres: f.fire.largestAcres }, answer.nowMs)
-          && !f.irwinIds.some(id => answer.incidentFacts.get(id)?.some(facts => keepsLevel(facts, answer.nowMs)))
+          && !f.irwinIds.some(id => answer.incidentFacts.get(id)?.some(facts => keepsLevel(facts, answer.nowMs))),
+        shown: f.shown,
+        originFallback: f.fire.distanceBasis === 'origin'
       })),
     ...answer.reports.named
-      .map(f => ({
+      .map((f, i) => ({
         name: f.name,
         distance: f.distance,
         containment: f.containment,
         reported: true,
         untypedOutline: false,
-        longUnreported: isLongUnreported(f, answer.nowMs)
+        longUnreported: isLongUnreported(f, answer.nowMs),
+        shown: i < limit,
+        originFallback: false
       }))
   ];
   // Stable, so concatenation order decides a tie and the order of unlocated fires.
@@ -592,23 +601,21 @@ function formatAllContainedLine(scoped: boolean, partial: boolean): string {
  * small or unsized report never drives it: most are dispatch records near zero acres, so the
  * section says that they are outside the level. An outline of unknown type is assessed as a
  * wildfire, and a line says so when it sets the level: leaving out a fire that may be burning is
- * the worse mistake. A prescribed burn is not assessed.
+ * the worse mistake. A prescribed burn is not assessed. The fire that sets the level is named
+ * here when its entry is past the display limit, with the basis of its distance when that is
+ * the reported origin, because the entry that says so is not printed.
  * Empty when there is no fire to assess.
  */
 function formatSafetyAssessment(answer: NIFCAnswer): string {
   const fires = assessedFires(answer);
   if (fires.length === 0) return '';
 
-  const { radius, reports: { named, small } } = answer;
+  const { radius, reports: { small } } = answer;
   const partial = answer.incidentsFailed || answer.truncated;
-  // Something in range that this section does not assess: a prescribed burn or a small report.
-  // "All fires" and "nearest fire" would then claim too much, so the sentences are scoped to this
-  // assessment. The one exception is a complete answer with no reports, whose assessed outlines
-  // all say `WF` themselves: it keeps its long-standing sentences. A complex, an unknown type and
-  // a type taken from the incident list are not in that exception.
-  const unassessedInRange = small.length > 0 || answer.outlined.some(f => f.fire.type === 'Prescribed Fire');
-  const otherOutlineAssessed = answer.outlined.some(f => f.fire.type !== 'Prescribed Fire' && !f.mappedAsWildfire);
-  const scoped = unassessedInRange && (partial || named.length + small.length > 0 || otherOutlineAssessed);
+  // A planned burn or a small report is in range, at any distance, and this section does not
+  // assess it. "All fires" and "nearest fire" would then claim too much, so the sentences are
+  // limited to the fires assessed.
+  const scoped = small.length > 0 || answer.outlined.some(f => f.fire.type === 'Prescribed Fire');
 
   // Only a located fire can select a tier: a tier is a claim about a
   // distance, and an unlocated fire has none (GOTCHAS G68). A long-unreported fire
@@ -633,9 +640,16 @@ function formatSafetyAssessment(answer: NIFCAnswer): string {
     // cannot show the same `5.0 km` under different tiers. `<=` because the sentence
     // printed says "within 5 km", which includes 5.0. The raw windows that display at a
     // threshold are asymmetric (`toFixed` on exact halves, G36): derive them.
-    blocks.push(formatDangerTier(displayValue(tierFire.distance, 1), radius));
+    const shownKm = displayValue(tierFire.distance, 1);
+    blocks.push(formatDangerTier(shownKm, radius));
+    if (!tierFire.shown) {
+      blocks.push(`The fire that sets this level is ${tierFire.name}, ${shownKm.toFixed(1)} km away. Its entry is not among those listed above.\n`);
+    }
     if (tierFire.untypedOutline) {
       blocks.push(`The fire that sets this level has no recognized type in these results. It is assessed as a wildfire.\n`);
+    }
+    if (tierFire.originFallback && !tierFire.shown) {
+      blocks.push(`NIFC published no usable perimeter for this fire. Its distance is to the reported point of origin, and its edge can be nearer.\n`);
     }
     if (tierFire.reported) {
       blocks.push(`The fire that sets this level has no mapped outline. Its distance is to the reported point of origin, and its edge can be nearer.\n`);
@@ -962,9 +976,9 @@ async function formatNIFCWildfire(
           discoveryDate: parseDiscoveryDate(attrs.attr_FireDiscoveryDateTime),
           latitude: origin?.latitude,
           longitude: origin?.longitude,
-          state: attrs.attr_POOState,
-          county: attrs.attr_POOCounty,
-          city: attrs.attr_POOCity,
+          state: singleLineText(attrs.attr_POOState),
+          county: singleLineText(attrs.attr_POOCounty),
+          city: singleLineText(attrs.attr_POOCity),
           type,
           ...(isComplex ? { isComplex } : {}),
           ...(overridesBurn ? { overridesBurn } : {}),
@@ -974,8 +988,7 @@ async function formatNIFCWildfire(
         firesWithDistance.push({
           fire: fireInfo,
           distance: fireDistance,
-          irwinIds,
-          mappedAsWildfire: attrs.attr_IncidentTypeCategory === 'WF'
+          irwinIds
         });
       }
     }

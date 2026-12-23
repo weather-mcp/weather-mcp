@@ -590,7 +590,9 @@ describe('Safety Assessment over both layers', () => {
 
     it.each<[string, Feeds, string]>([
       ['outlines only, complete', { outlines: [done] }, ALL_CONTAINED],
-      ['outlines only with a planned burn, complete (as before)', { outlines: [done, burn] }, ALL_CONTAINED],
+      ['outlines only with a planned burn, complete', { outlines: [done, burn] }, ALL_CONTAINED_SCOPED],
+      ['a planned burn that is farther away', { outlines: [done, outline({ name: 'Burn', km: 30.2, type: 'RX' })] }, ALL_CONTAINED_SCOPED],
+      ['a planned burn with no location', { outlines: [done, outline({ name: 'Burn', km: null, type: 'RX' })] }, ALL_CONTAINED_SCOPED],
       ['outline and named report', { outlines: [done], incidents: [doneReport] }, ALL_CONTAINED],
       ['second read failed', { outlines: [done], incidentsFail: true }, ALL_CONTAINED_PARTIAL],
       ['incident page cut', { outlines: [done], incidents: [doneReport], incidentsCut: true }, ALL_CONTAINED_PARTIAL],
@@ -619,6 +621,19 @@ describe('Safety Assessment over both layers', () => {
     expect(safety(await body({ outlines: [done], incidents: [small(2.2), named(30.2)] })))
       .toBe(`${note('Nearest wildfire included in this assessment')}\n${CAUTION}\n${TIER_ORIGIN}\n${TIER_SMALL}\n`);
   });
+
+  it.each<[string, number | null]>([['nearer', 4.2], ['farther', 30.2], ['with no location', null]])(
+    'the exclusion note is limited beside a planned burn, %s, in a complete answer', async (_label, burnKm) => {
+      const outlines = [
+        outline({ name: 'Done', km: 12.2, containment: 100 }),
+        outline({ name: 'Burn', km: burnKm, type: 'RX', containment: 0 }),
+        outline({ name: 'Far', km: 40.2, containment: 0 })
+      ];
+      expect(safety(await body({ outlines }))).toBe(
+        'ℹ️ Nearest wildfire included in this assessment (Done, 12.2 km) is 100% contained and excluded from the danger assessment.\n' +
+        `\n${CAUTION}\n`
+      );
+    });
 
   it.each<[string, Feeds]>([
     ['second read failed', { incidentsFail: true }],
@@ -998,11 +1013,16 @@ describe('an old fire with no containment figure sets no danger level', () => {
     expect(text).toContain(`**Size:** ${printed}`);
   });
 
-  it.each<[number, Args]>([[5, {}], [5, { detail: 'full' }], [25, { detail: 'full' }]])(
-    'the one fire that can set the level is found behind %i old ones (%j)', async (n, args) => {
+  const UNLISTED = 'The fire that sets this level is New, 20.2 km away. Its entry is not among those listed above.\n';
+  it.each<[number, Args, string]>([
+    [5, {}, `${HIGH}\n${UNLISTED}\n${TIER_ORIGIN}`],
+    [5, { detail: 'full' }, `${HIGH}\n${TIER_ORIGIN}`],
+    [25, { detail: 'full' }, `${HIGH}\n${UNLISTED}\n${TIER_ORIGIN}`]
+  ])(
+    'the one fire that can set the level is found behind %i old ones (%j)', async (n, args, level) => {
       const old = Array.from({ length: n }, (_, i) => oldReport(`F${i}`, 3.2 + i / 2));
       const text = safety(await body({ incidents: [...old, newReport(20.2)] }, args));
-      expect(text.startsWith(`${HIGH}\n${TIER_ORIGIN}\n⚠️ ${n} wildfires in this search area (F0, 3.2 km;`)).toBe(true);
+      expect(text.startsWith(`${level}\n⚠️ ${n} wildfires in this search area (F0, 3.2 km;`)).toBe(true);
     });
 
   describe('the incident list can contradict the outline of the same fire', () => {

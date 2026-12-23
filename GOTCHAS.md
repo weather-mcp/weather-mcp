@@ -11338,9 +11338,11 @@ show this.
 
 **Why:** the level was right and the copy was wrong. The plan's own scope test held a named report, and a report alone already selects the scoped sentence.
 
-**Verify:** `npx vitest run tests/unit/wildfire-fire-type.test.ts -t "scopes the sentences"`; put the condition back to complexes only and three rows go red.
+**Verify:** `npx vitest run tests/unit/wildfire-fire-type.test.ts tests/unit/wildfire-unshown-tier-fire.test.ts`; search for the burn only in the first five outlines (`const scoped` in `formatSafetyAssessment`) and two tests go red.
 
 **Evidence:** 2026-12-22, untyped-fire-safety, plan review `codex-R1`. An unknown outline, 100% contained at 12 km, beside a prescribed burn at 0% and 4 km, would have read "All fires within radius are 100% contained". The same fault came with incident complexes in v1.88.0 (`codex-B2`).
+
+**Extended 2026-12-23** (`3780be78`, wildfire-contained-sentence): the exception for plain wildfires is gone, because "All fires" beside a burn was false for them too. In the tests, also put the one excluded item just past the display limit: a check that reads only the entries shown passes every test whose burn is in the list (diff review `codex-F1`).
 
 **Status:** active. Related: [G68], [G208], [G95].
 
