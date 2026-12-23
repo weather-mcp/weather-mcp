@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Philippine warnings.** `get_alerts` could not show any warning for the Philippines. PAGASA, the national weather service, moved its warning files to another of its web addresses, which the server refused, so each answer said that the warnings could not be loaded and that this was not an all-clear. The new address is now accepted, for the folder that holds the warnings only.
+
 ## [1.100.10] - 2026-12-23
 
 ### Fixed
