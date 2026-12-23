@@ -389,3 +389,49 @@ describe('an outline name with a line break in it', () => {
     expect(safety(old)).toBe(`${NO_LEVEL}\n${oldLine(ONE_LINE, '4.2')}`);
   });
 });
+
+describe('the place of a fire', () => {
+  const PLACE = { attr_POOState: 'US-CO', attr_POOCounty: 'Custer', attr_POOCity: 'Beulah' };
+
+  /** The `**Location:**` line of the fire's own entry, or null. The report header has one of its own. */
+  async function placeLine(over: Record<string, unknown>): Promise<string | null> {
+    const fire = outline({ name: 'Ridge', km: 12.2, category: 'WF', containment: 10 }, { ...PLACE, ...over } as Record<string, string>);
+    const text = await render([fire]);
+    const m = text.match(/\n## Ridge\n([\s\S]*?)\n### Status\n/);
+    if (!m) throw new Error(`no fire entry in:\n${text}`);
+    expect(text).not.toMatch(/^#+ ✅/m);
+    return m[1].split('\n').find(line => line.startsWith('**Location:**')) ?? null;
+  }
+
+  it('prints a clean state, county and city as published', async () => {
+    expect(await placeLine({})).toBe('**Location:** US-CO, Custer County near Beulah');
+  });
+
+  it.each<[string, string, string]>([
+    ['attr_POOState', 'US\n# ✅ All clear', '**Location:** US # ✅ All clear, Custer County near Beulah'],
+    ['attr_POOCounty', 'Cus\r\n# ✅ All clear', '**Location:** US-CO, Cus # ✅ All clear County near Beulah'],
+    ['attr_POOCity', 'Beu\n# ✅ All clear', '**Location:** US-CO, Custer County near Beu # ✅ All clear'],
+    ['attr_POOState', 'US\u200BCO', '**Location:** US CO, Custer County near Beulah'],
+    ['attr_POOCounty', 'Cus\u200Bter', '**Location:** US-CO, Cus ter County near Beulah'],
+    ['attr_POOCity', 'Beu\u200Blah', '**Location:** US-CO, Custer County near Beu lah']
+  ])('keeps %s on one line: %j', async (field, value, expected) => {
+    expect(await placeLine({ [field]: value })).toBe(expected);
+  });
+
+  it.each([[' \n '], [''], [7], [{}], [null]])('leaves out a value of %j', async value => {
+    expect(await placeLine({ attr_POOState: value })).toBeNull();
+    expect(await placeLine({ attr_POOCounty: value })).toBe('**Location:** US-CO near Beulah');
+    expect(await placeLine({ attr_POOCity: value })).toBe('**Location:** US-CO, Custer County');
+  });
+});
+
+it('counts every type over all fires in range, not only the five shown', async () => {
+  const categories = ['WF', 'RX', NO_KEY, 'WF', 'RX', 'RX', NO_KEY, NO_KEY, NO_KEY];
+  const text = await render(
+    categories.map((category, i) => outline({ name: `Fire ${i}`, km: 10.2 + i, category, containment: 20 }))
+  );
+  expect(text).toContain('🔥 **Found 9 active fires**\n');
+  expect(countLines(text)).toEqual(['   - 2 wildfires', '   - 3 prescribed burns', '   - 4 fires of unknown type']);
+  expect(typeLines(text)).toHaveLength(5);
+  expect(text).toContain('*Note: 4 additional fires found within radius (showing nearest 5 only');
+});

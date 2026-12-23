@@ -251,6 +251,22 @@ describe('the two halves are joined', () => {
       .toEqual(['- **Ridge** — 50', '- **Ridge** — 900']);
   });
 
+  it('names the unlisted row that sets the level when another version of the incident is listed', async () => {
+    const done = { PercentContained: 100 };
+    const text = await body({
+      incidents: [
+        ...[1, 2, 3, 4].map(i => report(`Done ${i}`, 179.27 + i / 50, 51.4, { IrwinID: `{D-${i}}`, ...done })),
+        report('Ridge', 179.6, 51.4, { IrwinID: '{AB-1}', ...done }),
+        report('Ridge', -179.9, 51.4, { IrwinID: '{AB-1}', PercentContained: 10 })
+      ]
+    }, AMCHITKA);
+    expect(reportLines(text).filter(l => l.startsWith('- **Ridge** — '))).toHaveLength(1);
+    expect(reportLines(text).find(l => l.startsWith('- **Ridge** — '))).toContain('100% contained');
+    expect(text).toContain(
+      '\nThe fire that sets this level is Ridge, 57.6 km away. Its entry is not among those listed above.\n'
+    );
+  });
+
   it.each<[string, number]>([['far', 179.8], ['near', -179.8]])(
     'shows a fire once, with its outline, when its incident row is in the other half (outline %s)',
     async (side, originLon) => {

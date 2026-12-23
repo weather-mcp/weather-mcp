@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **US wildfires beside a planned burn.** With every wildfire contained, `get_wildfire_info` could say "All fires within radius are 100% contained" while a planned burn was still burning nearby. It could also call a contained wildfire the nearest fire when a burn was nearer. These sentences now speak only for the wildfires in the safety assessment whenever a planned burn is in range.
+- **The fire that sets the danger level.** The level can come from a fire that is too far down the list to be shown, and the answer did not say which one. It now gives the name and distance of that fire, and says when the distance is only to the reported starting point.
+- **Place of a US fire.** The state, county and city of a fire are now kept on one line, so a line break in the source cannot disturb the layout of the answer. No such case was seen in the live data.
+
 ## [1.100.11] - 2026-12-23
 
 ### Fixed
