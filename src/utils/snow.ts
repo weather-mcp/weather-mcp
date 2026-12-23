@@ -12,7 +12,7 @@
 import { GridpointDataSeries, GridpointProperties, GridpointValue, ObservationProperties } from '../types/noaa.js';
 import type { UnitPreferences } from '../config/units.js';
 import { finiteOrNull } from './finiteSample.js';
-import { accumulationInWindowMm } from './gridpointSeries.js';
+import { accumulationInWindow } from './gridpointSeries.js';
 import { logger } from './logger.js';
 import { formatNamedDate } from './timezone.js';
 
@@ -119,30 +119,43 @@ function isUsableSample(entry: unknown): entry is GridpointValue & { value: numb
 }
 
 /**
- * The series total in mm. With a window, each period counts by the share of it
- * that lies in the window (an open side is unbounded); null when that total is
- * not finite. With no window (no production caller), every usable entry is
- * summed, whether or not its time can be read.
+ * The series total in mm and the instant that the series reaches. With a window,
+ * each period counts by the share of it that lies in the window (an open side is
+ * unbounded); a null total is not finite. With no window (no production caller),
+ * every usable entry is summed, whether or not its time can be read, and no reach
+ * is given, because no dates are printed.
  */
-function accumulationTotalMm(series: GridpointDataSeries, startTime?: Date, endTime?: Date): number | null {
+function accumulationTotal(
+  series: GridpointDataSeries,
+  startTime?: Date,
+  endTime?: Date
+): { totalMm: number | null; reachMs: number | null } {
   if (startTime || endTime) {
-    return accumulationInWindowMm(series, startTime?.getTime() ?? -Infinity, endTime?.getTime() ?? Infinity);
+    return accumulationInWindow(series, startTime?.getTime() ?? -Infinity, endTime?.getTime() ?? Infinity);
   }
-  return series.values.filter(isUsableSample).reduce((total, entry) => total + entry.value, 0);
+  return {
+    totalMm: series.values.filter(isUsableSample).reduce((total, entry) => total + entry.value, 0),
+    reachMs: null
+  };
 }
 
 /**
- * Print an accumulation window's two ends as calendar dates (`Nov 7, 2025 - Nov 14, 2025`). With `timeZone`,
- * the dates are the location's; without it, the server's.
+ * Print the days that an accumulation total covers as two calendar dates (`Nov 7, 2025 - Nov 14, 2025`). The
+ * second is the last day that the series reaches (`reachMs`), at most the end of the window: a later day has no
+ * NWS amount, so the total says nothing about it. With `timeZone`, the dates are the location's; without it, the
+ * server's.
  */
-function formatPeriod(startTime: Date, endTime: Date, timeZone?: string): string {
-  return `${formatNamedDate(startTime, timeZone)} - ${formatNamedDate(endTime, timeZone)}`;
+function formatPeriod(startTime: Date, endTime: Date, reachMs: number | null, timeZone?: string): string {
+  // A series that ends at local midnight covers the day before, hence the 1 ms.
+  const lastDay = reachMs !== null && reachMs < endTime.getTime() ? new Date(reachMs - 1) : endTime;
+  return `${formatNamedDate(startTime, timeZone)} - ${formatNamedDate(lastDay, timeZone)}`;
 }
 
 /**
  * Extract snowfall forecast from gridpoint data for a specific time period. A
  * forecast period counts by the share of it that lies in that time.
  *
+ * The `period` ends at the last day that the series reaches, at most at `endTime`.
  * @param timeZone - IANA zone the period's two dates print in (the location's). Absent: the server's zone.
  */
 export function extractSnowfallForecast(
@@ -161,7 +174,7 @@ export function extractSnowfallForecast(
     return undefined;
   }
 
-  const totalSnowfall = accumulationTotalMm(snowfallSeries, startTime, endTime);
+  const { totalMm: totalSnowfall, reachMs } = accumulationTotal(snowfallSeries, startTime, endTime);
   if (totalSnowfall === null) {
     return undefined;
   }
@@ -177,7 +190,7 @@ export function extractSnowfallForecast(
   return {
     value: Math.round(inches * 10) / 10, // Round to 1 decimal
     unit: 'in',
-    period: startTime && endTime ? formatPeriod(startTime, endTime, timeZone) : undefined,
+    period: startTime && endTime ? formatPeriod(startTime, endTime, reachMs, timeZone) : undefined,
     mm: totalSnowfall
   };
 }
@@ -186,6 +199,7 @@ export function extractSnowfallForecast(
  * Extract ice accumulation forecast from gridpoint data. A forecast period
  * counts by the share of it that lies between startTime and endTime.
  *
+ * The `period` ends at the last day that the series reaches, at most at `endTime`.
  * @param timeZone - IANA zone the period's two dates print in (the location's). Absent: the server's zone.
  */
 export function extractIceAccumulation(
@@ -204,7 +218,7 @@ export function extractIceAccumulation(
     return undefined;
   }
 
-  const totalIce = accumulationTotalMm(iceSeries, startTime, endTime);
+  const { totalMm: totalIce, reachMs } = accumulationTotal(iceSeries, startTime, endTime);
   if (totalIce === null) {
     return undefined;
   }
@@ -220,7 +234,7 @@ export function extractIceAccumulation(
   return {
     value: Math.round(inches * 100) / 100, // Round to 2 decimals (ice is often small amounts)
     unit: 'in',
-    period: startTime && endTime ? formatPeriod(startTime, endTime, timeZone) : undefined,
+    period: startTime && endTime ? formatPeriod(startTime, endTime, reachMs, timeZone) : undefined,
     mm: totalIce
   };
 }

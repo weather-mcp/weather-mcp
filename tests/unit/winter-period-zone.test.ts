@@ -62,10 +62,12 @@ function sentinel(zone: string): void {
 
 function gridpoint(startIso: string) {
   const validTime = `${new Date(new Date(startIso).getTime() + 60 * 60 * 1000).toISOString()}/PT6H`;
+  // The office's dry days after it: a series that reaches past the 7-day window.
+  const dry = { validTime: `${new Date(new Date(startIso).getTime() + 7 * 60 * 60 * 1000).toISOString()}/P8D`, value: 0 };
   return {
     properties: {
-      snowfallAmount: { uom: 'wmoUnit:mm', values: [{ validTime, value: 25.4 }] },
-      iceAccumulation: { uom: 'wmoUnit:mm', values: [{ validTime, value: 5.08 }] },
+      snowfallAmount: { uom: 'wmoUnit:mm', values: [{ validTime, value: 25.4 }, dry] },
+      iceAccumulation: { uom: 'wmoUnit:mm', values: [{ validTime, value: 5.08 }, dry] },
     },
   };
 }
