@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { NOAAService } from '../../src/services/noaa.js';
+import { Cache } from '../../src/utils/cache.js';
 import { logger } from '../../src/utils/logger.js';
 import {
   InvalidLocationError,
@@ -122,6 +123,74 @@ describe('NWPS gauge list — cached on the 30-minute status clock', () => {
     await list(service);
     expect(calls).toHaveLength(2);
     assertEveryCallParameterised(calls);
+  });
+});
+
+describe('NWPS gauge list — one outward box for the cache key and the request', () => {
+  type Box = [west: number, south: number, east: number, north: number];
+
+  /** The four edges sent, in (west, south, east, north) order. */
+  function requestedEdges(call: Call): number[] {
+    return ['bbox.xmin', 'bbox.ymin', 'bbox.xmax', 'bbox.ymax'].map(name => Number(call.params?.[name]));
+  }
+
+  it('two callers 0.004° apart share one request that holds both boxes', async () => {
+    const service = new NOAAService();
+    const { calls } = scriptAdapter(service, [{ status: 200, data: LIST_BODY }]);
+
+    await service.getNWPSGaugesInBoundingBox(-90.5705, 38.176, -89.6205, 39.077);
+    await service.getNWPSGaugesInBoundingBox(-90.5745, 38.176, -89.6245, 39.077);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].params).toEqual({
+      'bbox.xmin': '-90.58',
+      'bbox.ymin': '38.17',
+      'bbox.xmax': '-89.62',
+      'bbox.ymax': '39.08',
+      srid: 'EPSG_4326'
+    });
+  });
+
+  // [label, box asked for, box sent]
+  const ROWS: Array<[string, Box, Box]> = [
+    ['western longitudes', [-90.5705, 38.176, -89.6205, 39.077], [-90.58, 38.17, -89.62, 39.08]],
+    ['eastern longitudes (Guam)', [144.3312, 12.9937, 145.2574, 13.8943], [144.33, 12.99, 145.26, 13.9]],
+    ['southern latitudes', [-171.1734, -14.7212, -170.2316, -13.8189], [-171.18, -14.73, -170.23, -13.81]],
+    ['edges on the limits', [-180, -90, 180, 90], [-180, -90, 180, 90]],
+    ['edges just inside the limits', [-179.999, -89.999, 179.999, 89.999], [-180, -90, 180, 90]]
+  ];
+
+  it.each(ROWS)('%s: the key names the box that was sent, rounded outward', async (_label, asked, sent) => {
+    const set = vi.spyOn(Cache.prototype, 'set');
+    const service = new NOAAService();
+    const { calls } = scriptAdapter(service, [{ status: 200, data: LIST_BODY }]);
+
+    await service.getNWPSGaugesInBoundingBox(...asked);
+
+    expect(calls).toHaveLength(1);
+    const edges = requestedEdges(calls[0]);
+    expect(edges).toEqual(sent);
+    expect(edges[0]).toBeLessThanOrEqual(asked[0]);
+    expect(edges[1]).toBeLessThanOrEqual(asked[1]);
+    expect(edges[2]).toBeGreaterThanOrEqual(asked[2]);
+    expect(edges[3]).toBeGreaterThanOrEqual(asked[3]);
+
+    const keys = set.mock.calls.map(([key]) => key).filter(key => key.startsWith('nwps-gauges-bbox:'));
+    expect(keys).toEqual([`nwps-gauges-bbox:${sent.map(edge => edge.toFixed(2)).join(',')}`]);
+    expect(keys[0].slice('nwps-gauges-bbox:'.length).split(',').map(Number)).toEqual(edges);
+  });
+
+  it('an inverted box is refused on the raw edges, before any request', async () => {
+    const service = new NOAAService();
+    const { calls } = scriptAdapter(service, [{ status: 200, data: LIST_BODY }]);
+    // Both boxes would be in order after the outward rounding.
+    await expect(service.getNWPSGaugesInBoundingBox(-90.571, 38, -90.579, 39)).rejects.toThrow(
+      'Invalid bounding box: west longitude must be less than east longitude'
+    );
+    await expect(service.getNWPSGaugesInBoundingBox(-91, 38.179, -90, 38.171)).rejects.toThrow(
+      'Invalid bounding box: south latitude must be less than north latitude'
+    );
+    expect(calls).toHaveLength(0);
   });
 });
 

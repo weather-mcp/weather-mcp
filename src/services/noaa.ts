@@ -32,6 +32,7 @@ import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceSt
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isUsableObservationMember } from '../utils/observationCore.js';
 import { backoffFitsToolBudget, markSkippedBackoff } from '../utils/toolBudget.js';
+import { roundBoxOutward } from '../utils/tafForecast.js';
 import {
   RateLimitError,
   ServiceUnavailableError,
@@ -975,11 +976,17 @@ export class NOAAService {
    * The list carries each gauge's live observed and forecast status, so it is
    * cached on the status clock. A failure propagates with the error handleError
    * mapped; there is no fallback (the whole-catalogue pull was removed, RF-27).
+   *
+   * The box is rounded outward to 2 decimal places once, and the cache key and the
+   * request both use the rounded edges. They must match: callers whose boxes round
+   * to the same key share one answer, so that answer has to cover all of their
+   * boxes. The list can therefore hold gauges just outside the caller's box; the
+   * caller filters by distance.
    * @param west Western longitude boundary
    * @param south Southern latitude boundary
    * @param east Eastern longitude boundary
    * @param north Northern latitude boundary
-   * @returns Array of gauges within the bounding box
+   * @returns Array of gauges within the rounded bounding box
    */
   async getNWPSGaugesInBoundingBox(
     west: number,
@@ -1000,8 +1007,12 @@ export class NOAAService {
       throw new Error('Invalid bounding box: south latitude must be less than north latitude');
     }
 
+    // One rounded box for the key and the request, so the key never names a
+    // box other than the one that was asked for.
+    const box = roundBoxOutward({ minLat: south, minLon: west, maxLat: north, maxLon: east }, 2);
+
     // Check cache first (if enabled)
-    const bboxKey = `${west.toFixed(2)},${south.toFixed(2)},${east.toFixed(2)},${north.toFixed(2)}`;
+    const bboxKey = `${box.minLon.toFixed(2)},${box.minLat.toFixed(2)},${box.maxLon.toFixed(2)},${box.maxLat.toFixed(2)}`;
     if (CacheConfig.enabled) {
       const cacheKey = Cache.generateKey('nwps-gauges-bbox', bboxKey);
       const cached = this.cache.get(cacheKey);
@@ -1014,10 +1025,10 @@ export class NOAAService {
     // The endpoint requires bbox.{xmin,ymin,xmax,ymax} plus an srid; without
     // them it ignores the filter and returns the entire ~13MB gauge catalog.
     const params = {
-      'bbox.xmin': west.toString(),
-      'bbox.ymin': south.toString(),
-      'bbox.xmax': east.toString(),
-      'bbox.ymax': north.toString(),
+      'bbox.xmin': box.minLon.toString(),
+      'bbox.ymin': box.minLat.toString(),
+      'bbox.xmax': box.maxLon.toString(),
+      'bbox.ymax': box.maxLat.toString(),
       srid: 'EPSG_4326'
     };
 

@@ -11,6 +11,7 @@ import { NominatimService, type QueueWaitObserver } from '../services/nominatim.
 import { validateDetail, validatePositiveInteger, validateSource, RIVER_SOURCES } from '../utils/validation.js';
 import { formatInTimezone, formatObservationAge, guessTimezoneFromCoords } from '../utils/timezone.js';
 import { calculateDistance } from '../utils/distance.js';
+import { KM_PER_ARC_DEGREE, sphericalCapBoxes } from '../utils/tafForecast.js';
 import { displayValue } from '../utils/displayBanding.js';
 import { EA_ATTRIBUTION } from '../utils/eaFloodWarnings.js';
 import { isInUS, isInGreatBritain, isInCanadaGaugeBox } from '../utils/geography.js';
@@ -548,10 +549,23 @@ async function formatNOAARiverConditions(
     const latDelta = radius / 111; // Convert radius from km to degrees latitude
     const lonDelta = radius / (111 * Math.cos(latitude * Math.PI / 180)); // Adjust for latitude
 
-    const west = Math.max(-180, longitude - lonDelta);
-    const east = Math.min(180, longitude + lonDelta);
-    const south = Math.max(-90, latitude - latDelta);
-    const north = Math.min(90, latitude + latDelta);
+    let west = Math.max(-180, longitude - lonDelta);
+    let east = Math.min(180, longitude + lonDelta);
+    let south = Math.max(-90, latitude - latDelta);
+    let north = Math.min(90, latitude + latDelta);
+
+    // A circle is widest away from its centre latitude, so at high latitudes the
+    // estimate cuts off its sides. Take the wider edge of the estimate and the box
+    // that holds the whole circle. Two boxes mean that the circle crosses 180°,
+    // which one request cannot cover: the clamped estimate stays.
+    const capBoxes = sphericalCapBoxes(latitude, longitude, radius / KM_PER_ARC_DEGREE);
+    if (capBoxes.length === 1) {
+      const [cap] = capBoxes;
+      west = Math.min(west, cap.minLon);
+      east = Math.max(east, cap.maxLon);
+      south = Math.min(south, cap.minLat);
+      north = Math.max(north, cap.maxLat);
+    }
 
     // Get gauges within bounding box (much more efficient than downloading all gauges)
     const gaugesInBox = await noaaService.getNWPSGaugesInBoundingBox(west, south, east, north);
