@@ -38,9 +38,10 @@ const FAR_ROW = '2200,100,Wichita,Sedgwick,KS,37.69,-97.33,(ICT)';
 
 const RADIUS: Record<Units, string> = { imperial: '25 miles', metric: '40.2 km' };
 
-function dayFile(hailRows: string[], windRows: string[] = []): string {
+function dayFile(hailRows: string[], windRows: string[] = [], tornadoRows: string[] = []): string {
   return [
     'Time,F_Scale,Location,County,State,Lat,Lon,Comments',
+    ...tornadoRows,
     'Time,Speed,Location,County,State,Lat,Lon,Comments',
     ...windRows,
     'Time,Size,Location,County,State,Lat,Lon,Comments',
@@ -144,7 +145,7 @@ describe('storm-report section: rows that could not be read', () => {
   });
 
   it('counts the unreadable rows of every section of the file', async () => {
-    const text = await sectionFor({ [DAY]: published(dayFile([BUTTE_BAD_ROW, SHORT_ROW], [BAD_TIME_ROW])) });
+    const text = await sectionFor({ [DAY]: published(dayFile([BUTTE_BAD_ROW], [BAD_TIME_ROW], [SHORT_ROW])) });
     expect(text).toBe(
       section('imperial', `\n### ${DAY}\nNo storm reports within 25 miles among the rows that could be read.\n${THREE_UNREAD}`)
     );
