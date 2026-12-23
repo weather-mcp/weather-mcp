@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.18] - 2026-12-23
+
 ### Fixed
 
 - **The dates beside a US snow or ice total.** They always ran to the last day you asked for, but many NWS offices publish snow and ice for about three days only, and none for more than about seven. Buffalo's total read "Dec 23 - Dec 30" when the amounts ended on Dec 27. The last date is now the last day that the NWS amounts cover. The amounts are unchanged.
@@ -4796,7 +4798,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.17...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.18...HEAD
+[1.100.18]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.17...v1.100.18
 [1.100.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.16...v1.100.17
 [1.100.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.15...v1.100.16
 [1.100.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.14...v1.100.15
