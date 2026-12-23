@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.17] - 2026-12-23
+
 ### Fixed
 
 - **The error log no longer holds a caller's own words.** The record of a failed tool call had the tool name and every argument name as sent, and a made-up one can hold a place. It now names only tools and arguments that the server has. If you read the log by program: another tool name is `unknown`, and the new field `extraArgCount` counts the other arguments.
@@ -4790,7 +4792,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.16...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.17...HEAD
+[1.100.17]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.16...v1.100.17
 [1.100.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.15...v1.100.16
 [1.100.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.14...v1.100.15
 [1.100.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.13...v1.100.14
