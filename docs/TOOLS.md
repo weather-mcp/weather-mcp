@@ -10,7 +10,7 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 >
 > **Names are text.** A `location_name` or `city_name` that is not text, such as an object, a list or a number, is an error too. It does not fall back to the next input or to the server default. `null` and an empty string count as not given.
 >
-> **The place must use a parameter that the tool has.** A place sent only under another name, such as `city`, `location`, `lat` or `alias`, is an error that says which parameters to use. The server default does not answer in its place. When the call also has a place that the tool can read, the unknown name is ignored, and so is an unknown name that is not a word for a place.
+> **The place must use a parameter that the tool has.** A place sent only under a common wrong name, such as `city`, `location`, `lat`, `alias` or `icao`, is an error that says which parameters to use. The server default does not answer in its place. When the call also has a place that the tool can read, the unknown name is ignored, and so is any other unknown name, such as `station_id`.
 
 ## Contents
 

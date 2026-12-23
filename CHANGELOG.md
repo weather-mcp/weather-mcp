@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A place under the wrong parameter name.** With a default location set, `get_alerts` with `city: "Paris"` answered for the default place, and could say that no alerts were active. A weather tool now refuses a call that names its place only under a parameter it does not have, and says which parameters to use.
+- **A place under the wrong parameter name.** With a default location set, `get_alerts` with `city: "Paris"` answered for the default place, and could say that no alerts were active. A weather tool now refuses a call that names its place only under a common wrong name, such as `city`, `location`, `lat`, `alias` or `icao`, and says which parameters to use. A less common wrong name, such as `station_id`, is still ignored.
 - **`save_location` with `city_name`, `location` or `lat` and `lon`.** On a saved alias, such a call answered "Updated Location" and kept the old place. It is now refused and nothing is saved. A place detail such as `state` beside new `notes` is refused too; before, it was dropped and the notes were saved.
 
 ## [1.100.15] - 2026-12-23
