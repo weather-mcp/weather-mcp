@@ -1934,7 +1934,11 @@ export class NationalCapService {
       // keeps its own version token; `polygonFetchList` fetches a polygon URL once per CAP identity,
       // and `applyRepresentativeGeometry` hands the outcome to that identity's other copies.
       const view = filterActiveCapWarnings(all, this.now());
-      const { fetch: needsPolygon, siblings } = polygonFetchList(assembled, view);
+      const { fetch: needsPolygon, siblings } = polygonFetchList(
+        assembled,
+        view,
+        warning => versionByWarning.get(warning)?.ttl ?? 0
+      );
 
       if (needsPolygon.length > 0) {
         await this.runBounded(
@@ -2478,14 +2482,16 @@ function assembledWarnings(assembled: Map<number, NationalCapWarning>): National
 interface PolygonFetchPlan {
   /** One representative per CAP identity and polygon URL, plus every copy with no full identity. */
   fetch: NationalCapWarning[];
-  /** Representative → the later copies (index order) of its identity that link the same URL. */
+  /** Representative → the other copies (index order) of its identity that link the same URL. */
   siblings: Map<NationalCapWarning, NationalCapWarning[]>;
 }
 
 /**
  * The view's linked warnings still without geometry, one fetch per CAP identity and polygon URL: the
- * first copy in index order is the representative, and every later copy of that identity linking
- * the same URL is its sibling. This holds for every group, whether `assembledWarnings` merges it into
+ * copy with the shortest document lifetime (`documentTtl`) is the representative, the first in index
+ * order among equals, and every other copy of that identity linking the same URL is its sibling. A
+ * longer-lived representative would answer for an undated copy from a polygon up to 24 hours old,
+ * and a moved area would stay hidden. This holds for every group, whether `assembledWarnings` merges it into
  * one record or keeps one record per copy (different text, times or lifecycle fields):
  * either way the copies cite one resource, so one GET serves them all: N GETs of one slow polygon
  * would spend the refresh deadline that a distinct warning's polygon needs. After the stage,
@@ -2494,30 +2500,36 @@ interface PolygonFetchPlan {
  */
 function polygonFetchList(
   assembled: Map<number, NationalCapWarning>,
-  view: NationalCapWarning[]
+  view: NationalCapWarning[],
+  lifetimeOf: (warning: NationalCapWarning) => number
 ): PolygonFetchPlan {
   const candidates = new Set(
     view.filter(warning => warning.linkedPolygonUrl !== undefined && warning.polygons.length === 0)
   );
-  const representativeByKey = new Map<string, NationalCapWarning>();
-  const siblings = new Map<NationalCapWarning, NationalCapWarning[]>();
+  const copiesByKey = new Map<string, NationalCapWarning[]>();
   const chosen = new Set<NationalCapWarning>();
   for (const warning of inIndexOrder(assembled)) {
     if (!candidates.has(warning)) {
       continue;
     }
     const identity = capIdentityKey(warning);
-    if (identity !== undefined) {
-      const key = JSON.stringify([identity, warning.linkedPolygonUrl]);
-      const representative = representativeByKey.get(key);
-      if (representative !== undefined) {
-        siblings.get(representative)?.push(warning);
-        continue;
-      }
-      representativeByKey.set(key, warning);
-      siblings.set(warning, []);
+    if (identity === undefined) {
+      chosen.add(warning);
+      continue;
     }
-    chosen.add(warning);
+    const key = JSON.stringify([identity, warning.linkedPolygonUrl]);
+    const copies = copiesByKey.get(key);
+    if (copies === undefined) {
+      copiesByKey.set(key, [warning]);
+    } else {
+      copies.push(warning);
+    }
+  }
+  const siblings = new Map<NationalCapWarning, NationalCapWarning[]>();
+  for (const copies of copiesByKey.values()) {
+    const representative = copies.reduce((best, copy) => (lifetimeOf(copy) < lifetimeOf(best) ? copy : best));
+    siblings.set(representative, copies.filter(copy => copy !== representative));
+    chosen.add(representative);
   }
   return { fetch: view.filter(warning => chosen.has(warning)), siblings };
 }

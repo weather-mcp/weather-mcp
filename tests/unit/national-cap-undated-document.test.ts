@@ -55,6 +55,7 @@ vi.mock('axios', () => ({
 import { CacheConfig } from '../../src/config/cache.js';
 import { NationalCapService, NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
 import type { NationalCapFeed } from '../../src/types/cap.js';
+import { Cache } from '../../src/utils/cache.js';
 import { logger } from '../../src/utils/logger.js';
 
 const START = Date.parse('2026-12-11T00:00:00Z');
@@ -186,7 +187,22 @@ describe('national CAP: how long a document is kept', () => {
       expect(second.unavailableCount).toBe(0);
     });
 
-    it('is not read again inside the 5 minutes', async () => {
+    it('has its document and its polygon stored for exactly 5 minutes', async () => {
+      const service = openService();
+      const set = vi.spyOn(Cache.prototype, 'set');
+      bodies.set(FEED.indexUrl, indexOf(FEED, DOC, undefined));
+      bodies.set(DOC, capDoc({ severity: 'Severe', polygonUrl: POLY }));
+      bodies.set(POLY, polygonDoc(RING_1));
+      await service.getWarnings('in');
+
+      const lifetimeOf = (url: string): number[] =>
+        set.mock.calls.filter(call => (call[1] as { url?: string }).url === url).map(call => call[2]);
+      expect(lifetimeOf(DOC)).toEqual([300_000]);
+      expect(lifetimeOf(POLY)).toEqual([300_000]);
+    });
+
+    // The list cache answers here; the row above is the check of the document's own lifetime.
+    it('is not read again inside the 5 minutes, because the list is still kept', async () => {
       const service = openService();
       bodies.set(FEED.indexUrl, indexOf(FEED, DOC, undefined));
       bodies.set(DOC, capDoc({ severity: 'Minor' }));
@@ -229,6 +245,55 @@ describe('national CAP: how long a document is kept', () => {
       expect(second.warnings).toEqual([]);
       expect(second.unavailableCount).toBe(1);
       expect(second.documentOutcomes?.refused).toBe(1);
+    });
+  });
+
+  describe('a dated and an undated copy of one warning that link one polygon', () => {
+    const DOC_A = `${SACHET}/doc-a`;
+    const DOC_B = `${SACHET}/doc-b`;
+    const dated = `<item><title>A</title><guid>A</guid><link>${DOC_A}</link><pubDate>${DATED}</pubDate></item>`;
+    const undated = `<item><title>B</title><guid>B</guid><link>${DOC_B}</link></item>`;
+    const index = (items: string[]): string =>
+      `<rss version="2.0"><channel><title>Test</title><link>${FEED.indexUrl}</link>${items.join('')}</channel></rss>`;
+
+    beforeEach(() => {
+      const doc = capDoc({ severity: 'Extreme', polygonUrl: POLY });
+      bodies.set(DOC_A, doc);
+      bodies.set(DOC_B, doc);
+      bodies.set(POLY, polygonDoc(RING_1));
+    });
+
+    it.each([
+      ['the dated copy first', [dated, undated]],
+      ['the undated copy first', [undated, dated]],
+      ['the dated copy alone at first', [dated]]
+    ])('has the moved area after 6 minutes, with one polygon request each time (%s)', async (_name, items) => {
+      const service = openService();
+      bodies.set(FEED.indexUrl, index(items));
+      const first = await service.getWarnings('in');
+      expect(first.warnings.map(w => w.polygons)).toEqual([[RING_1_PARSED]]);
+      expect(reads(POLY)).toBe(1);
+
+      bodies.set(FEED.indexUrl, index([dated, undated]));
+      bodies.set(POLY, polygonDoc(RING_2));
+      at(6 * MINUTE);
+      const second = await service.getWarnings('in');
+
+      expect(reads(POLY)).toBe(2);
+      expect(second.warnings.map(w => w.polygons)).toEqual([[RING_2_PARSED]]);
+    });
+
+    it('is listed without an area when the polygon cannot be read again', async () => {
+      const service = openService();
+      bodies.set(FEED.indexUrl, index([dated, undated]));
+      await service.getWarnings('in');
+
+      bodies.delete(POLY);
+      at(6 * MINUTE);
+      const second = await service.getWarnings('in');
+
+      expect(second.warnings.map(w => w.polygons)).toEqual([[]]);
+      expect(second.polygonUnavailableCount).toBe(1);
     });
   });
 
