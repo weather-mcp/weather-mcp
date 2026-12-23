@@ -101,6 +101,7 @@ import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
+import { capSeverityRank, compareBySeverityThenExpiry } from '../utils/alertOrder.js';
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
 import {
@@ -660,19 +661,6 @@ function regionDisplayName(countryCode: string): string {
   }
 }
 
-/** Shared severity rank/emoji conventions (the NOAA ordering, reused where a source supplies CAP severity). */
-const CAP_SEVERITY_ORDER: Record<string, number> = {
-  'Extreme': 0,
-  'Severe': 1,
-  'Moderate': 2,
-  'Minor': 3,
-  'Unknown': 4
-};
-
-function capSeverityRank(severity: string | undefined): number {
-  return CAP_SEVERITY_ORDER[severity ?? 'Unknown'] ?? 4;
-}
-
 function capSeverityEmoji(severity: string | undefined): string {
   return severity === 'Extreme' ? '🔴' :
          severity === 'Severe' ? '🟠' :
@@ -697,7 +685,10 @@ function capitalize(value: string): string {
 }
 
 /**
- * "…and N more warnings, mostly Minor" remainder line for capped lists.
+ * "…and N more warnings, mostly Minor" remainder line for capped lists. When a
+ * severity more severe than the most common one is left out, the line names it too.
+ * `severityRank` ranks the caller's severity words, lower being more severe; it is
+ * required for the same reason as `detail`.
  * Typed on the only field it reads so every CAP-shaped renderer can share it.
  * `detail` is required rather than defaulted so a renderer that forgets it is a
  * compile error: at detail="full" the cap cannot be raised any further, so the
@@ -706,7 +697,8 @@ function capitalize(value: string): string {
 function remainderNote(
   remainder: Array<{ severity?: string }>,
   noun: string,
-  detail: Detail
+  detail: Detail,
+  severityRank: (severity: string) => number
 ): string {
   const counts = new Map<string, number>();
   for (const warning of remainder) {
@@ -721,9 +713,16 @@ function remainderNote(
       topCount = count;
     }
   }
+  let highest = top;
+  for (const severity of counts.keys()) {
+    if (severityRank(severity) < severityRank(highest)) {
+      highest = severity;
+    }
+  }
+  const including = highest !== top ? `, including ${counts.get(highest)} ${highest}` : '';
   const plural = remainder.length > 1 ? 's' : '';
   const hint = detail !== 'full' ? ` Use detail="full" to see more.` : '';
-  return `*…and ${remainder.length} more ${noun}${plural}, mostly ${top}.${hint}*\n\n`;
+  return `*…and ${remainder.length} more ${noun}${plural}, mostly ${top}${including}.${hint}*\n\n`;
 }
 
 /** One settled outcome; `settle` never rejects. */
@@ -792,6 +791,11 @@ function appendedMarineSection(marine: MarineReadResult): string {
  * Non-warning entries (green, MeteoAlarm's own "no warning" level, or a
  * `responseType` of `AllClear`; `isMeteoAlarmNonWarning`) are never listed or
  * counted; one line under the verdict states how many there were.
+ *
+ * Entries that hold a warning but could not be read (`unreadableCount`) are in
+ * neither count. One line above the verdict states how many there were, at
+ * every detail level, and an answer that lists nothing then has ℹ️ and never
+ * ✅. It is a disclosure on an answer, so there is no `isError`.
  */
 async function handleMeteoAlarmAlerts(
   resolved: ResolvedLocation,
@@ -812,6 +816,7 @@ async function handleMeteoAlarmAlerts(
       : undefined;
 
   const warnings = await meteoAlarmService.getWarnings(countryCode);
+  const unreadableCount = warnings.unreadableCount ?? 0;
 
   // Partition once, before any cap: only warnings are listed or counted. The
   // service keeps every active entry (its cache stays unfiltered, G6), so the
@@ -847,12 +852,20 @@ async function handleMeteoAlarmAlerts(
     output += `*Note: historical alerts are not available for this region — showing current warnings only.*\n\n`;
   }
 
+  if (unreadableCount > 0) {
+    output += `⚠️ *${unreadableCount} ${unreadableCount === 1 ? 'entry' : 'entries'} in the MeteoAlarm feed could not be read and ${unreadableCount === 1 ? 'is' : 'are'} not shown — this is not an all-clear.*\n\n`;
+  }
+
   if (listed.length === 0) {
     if (floods !== undefined) {
-      output += `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
+      output += unreadableCount > 0
+        ? `ℹ️ **No active MeteoAlarm weather warning for ${countryName} among the entries that could be read.**\n`
+        : `✅ **No active MeteoAlarm weather warnings for ${countryName}.**\n`;
       output += `*Flood warnings are reported separately, in the Environment Agency section below.*\n\n`;
     } else {
-      output += `✅ **No active weather alerts for ${countryName}.**\n\n`;
+      output += unreadableCount > 0
+        ? `ℹ️ **No active weather alert for ${countryName} among the entries that could be read.**\n\n`
+        : `✅ **No active weather alerts for ${countryName}.**\n\n`;
     }
     output += nonWarningLine;
   } else {
@@ -863,15 +876,7 @@ async function handleMeteoAlarmAlerts(
     output += nonWarningLine;
 
     // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
-    const sorted = [...listed].sort((a, b) => {
-      const bySeverity = capSeverityRank(a.severity) - capSeverityRank(b.severity);
-      if (bySeverity !== 0) {
-        return bySeverity;
-      }
-      const aExpires = a.expires ? new Date(a.expires).getTime() : Infinity;
-      const bExpires = b.expires ? new Date(b.expires).getTime() : Infinity;
-      return aExpires - bExpires;
-    });
+    const sorted = [...listed].sort(compareBySeverityThenExpiry);
 
     if (detail === 'summary') {
       // Counts by severity and colour only.
@@ -944,7 +949,7 @@ async function handleMeteoAlarmAlerts(
       }
 
       if (remainder.length > 0) {
-        output += remainderNote(remainder, 'warning', detail);
+        output += remainderNote(remainder, 'warning', detail, capSeverityRank);
       }
       if (detail !== 'full') {
         output += `*Showing standard detail. Use detail="full" for complete warning descriptions.*\n\n`;
@@ -1151,18 +1156,9 @@ async function handleNationalCapAlerts(
   const countryLevel = toOriginals(countryLevelMessages);
   const undrawn = toOriginals(undrawnMessages);
 
-  const bySeverityThenExpiry = (a: NationalCapWarning, b: NationalCapWarning): number => {
-    const bySeverity = capSeverityRank(a.severity) - capSeverityRank(b.severity);
-    if (bySeverity !== 0) {
-      return bySeverity;
-    }
-    const aExpires = a.expires ? new Date(a.expires).getTime() : Infinity;
-    const bExpires = b.expires ? new Date(b.expires).getTime() : Infinity;
-    return aExpires - bExpires;
-  };
-  matched.sort(bySeverityThenExpiry);
-  countryLevel.sort(bySeverityThenExpiry);
-  undrawn.sort(bySeverityThenExpiry);
+  matched.sort(compareBySeverityThenExpiry);
+  countryLevel.sort(compareBySeverityThenExpiry);
+  undrawn.sort(compareBySeverityThenExpiry);
   // Read only when the feed sets `listUndrawnWarnings`; otherwise every branch takes its old text.
   const showUndrawn = listUndrawn && undrawn.length > 0;
   const undrawnBlock = (heading: string): string =>
@@ -1364,7 +1360,7 @@ async function handleNationalCapAlerts(
       }
 
       if (remainder.length > 0) {
-        output += remainderNote(remainder, 'warning', detail);
+        output += remainderNote(remainder, 'warning', detail, capSeverityRank);
       }
       if (showUndrawn) {
         // Outside the display cap above: the matched and country-level blocks render as without the flag.
@@ -1461,6 +1457,13 @@ const JMA_TIER_LABEL: Record<string, string> = {
   warning: 'Warning',
   advisory: 'Advisory'
 };
+
+/** Rank of a `JMA_TIER_LABEL` word for the remainder line; lower is more severe. Read by own key. */
+const JMA_LABEL_RANK: Record<string, number> = { 'Emergency Warning': 0, 'Warning': 1, 'Advisory': 2 };
+
+function jmaSeverityRank(severity: string): number {
+  return Object.prototype.hasOwnProperty.call(JMA_LABEL_RANK, severity) ? JMA_LABEL_RANK[severity] : 3;
+}
 
 function toRenderable(kind: JmaWarningKind): JmaRenderableKind {
   const tier = kind.name ? classifyJmaTier(kind.name) : undefined;
@@ -1731,7 +1734,7 @@ async function handleJmaAlerts(
         output += renderJmaKind(renderable.kind, detail);
       }
       if (remainder.length > 0) {
-        output += remainderNote(remainder, 'warning', detail);
+        output += remainderNote(remainder, 'warning', detail, jmaSeverityRank);
       }
       if (elsewhere > 0) {
         output += unreadElsewhere
@@ -2179,7 +2182,7 @@ function googleAlertTitle(alert: GoogleWeatherAlert): string {
  * `"EXPECTED"`, `"POSSIBLE"`) — **live-verified 2026-08-18**, and contrary to
  * the design's assumption that "Google's severity enum is exactly NOAA's".
  * It is the same vocabulary in different casing, so it is normalized to the
- * project's title-case form once, here, before it reaches `capSeverityRank`
+ * project's title-case form once, here, before it reaches the sort rank
  * or `capSeverityEmoji` — which would otherwise rank every alert `Unknown`
  * and mark every one ⚪.
  */
@@ -2358,15 +2361,11 @@ async function handleGoogleAlerts(
     }
 
     // Sort by CAP severity (the NOAA Extreme→Unknown order), then by expiry.
-    const sorted = [...alerts].sort((a, b) => {
-      const bySeverity = capSeverityRank(capEnumValue(a.severity)) - capSeverityRank(capEnumValue(b.severity));
-      if (bySeverity !== 0) {
-        return bySeverity;
-      }
-      const aExpires = a.expirationTime ? new Date(a.expirationTime).getTime() : Infinity;
-      const bExpires = b.expirationTime ? new Date(b.expirationTime).getTime() : Infinity;
-      return aExpires - bExpires;
+    const sortKey = (alert: GoogleWeatherAlert) => ({
+      severity: capEnumValue(alert.severity),
+      expires: alert.expirationTime ?? undefined
     });
+    const sorted = [...alerts].sort((a, b) => compareBySeverityThenExpiry(sortKey(a), sortKey(b)));
 
     if (detail === 'summary') {
       const bySeverity = new Map<string, number>();
@@ -2490,7 +2489,8 @@ async function handleGoogleAlerts(
         output += remainderNote(
           remainder.map(alert => ({ severity: capEnumValue(alert.severity) })),
           'alert',
-          detail
+          detail,
+          capSeverityRank
         );
       }
       if (detail !== 'full') {

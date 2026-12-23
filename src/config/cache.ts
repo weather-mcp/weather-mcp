@@ -266,7 +266,10 @@ export const CacheConfig = {
     // one GUID, so the stamp is part of the key. The key names the index entry;
     // each entry also records the URL its body came from, and a read for another
     // URL is a miss. A named 24h entry rather than Infinity so a long-running
-    // server's LRU is not pinned with dead alerts.
+    // server's LRU is not pinned with dead alerts. An entry with no stamp takes
+    // `alerts` instead, because a changed document cannot be told from the old
+    // one; a feed with `utcStampedAs` keeps this TTL (`documentTtl` in
+    // nationalCap.ts says why).
     capDocument: 24 * HOUR,
 
     // JMA Atom index (feed/extra_l.xml) — **retention**, not freshness.

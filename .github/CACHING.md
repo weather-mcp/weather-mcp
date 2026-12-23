@@ -308,7 +308,7 @@ If hit rate is low despite repeated queries:
 
 If worried about memory usage:
 
-1. Reduce `CACHE_MAX_SIZE` in environment variables
+1. Reduce `CACHE_MAX_SIZE` in environment variables. The cache of national warning documents keeps room for at least 1000 entries whatever this is, because a smaller one could never hold a long list
 2. Monitor Node.js heap usage: `node --max-old-space-size=512`
 3. Consider disabling cache for low-memory environments
 

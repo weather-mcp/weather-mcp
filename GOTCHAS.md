@@ -11338,6 +11338,70 @@ show this.
 
 ---
 
+## G310 — Two builds on one address share the publisher's quota
+
+**Trigger:** You compare live answers from two builds, and the feed limits
+requests per address (SMN Argentina: 180 documents in 10 minutes).
+
+**Rule:** Do not run both builds live. Run the new build alone on the live feed,
+in one process that stays alive across the questions. Compare the two builds
+offline, on one set of recorded or generated answers and one clock.
+
+**Why:** The second build starts with an empty cache and no pause of its own,
+while the publisher still counts the first build's requests. It then shows fewer
+warnings, even when the two builds are the same.
+
+**Verify:** Before you compare text, compare the `could not be loaded` counts of
+the two answers.
+
+**Evidence:** 2026-12-22, plan review of `alert-list-faults` (`codex-R3`). Each
+`NationalCapService` holds its own pause in memory; the allowance is per address.
+
+---
+
+## G311 — A cache that stores progress must hold the whole job
+
+**Trigger:** A long list is read in parts over several calls, and what was read
+is remembered only in an LRU cache whose size an operator can set.
+
+**Rule:** Give that cache a minimum size above the largest list, in a named
+constant, and keep it apart from caches that other keys fill. Test it at the
+smallest size the setting allows.
+
+**Why:** Below the list length, each part evicts the one before. No call fails
+and each answer honestly says that some are missing, but the list is never
+complete, however often the caller asks.
+
+**Verify:** With `CACHE_MAX_SIZE=100` and 304 documents behind a limit of 180,
+the second question gives all 304 and the third sends no document request
+(`tests/unit/national-cap-document-cache.test.ts`).
+
+**Evidence:** 2026-12-22, `alert-list-faults`. The default of 1,000 hid it;
+`docs/TOOLS.md` described it as a limit of the setting. Related: [G6], [G7].
+
+---
+
+## G312 — An outer cache hit hides what the inner cache does
+
+**Trigger:** You test how long an item stays in a cache that is read only after
+another cache (a feed's list) has missed.
+
+**Rule:** Check the lifetime at the write: spy on `Cache.prototype.set` and
+expect the literal number. For a read test, step past the outer cache's lifetime
+before every question. When one request serves several records, keep its answer
+for the shortest lifetime among them.
+
+**Why:** Inside the outer lifetime no question reaches the inner cache, so "not
+read again" passes whatever the inner lifetime is.
+
+**Verify:** Change the inner lifetime to 1 ms. A test must fail.
+
+**Evidence:** 2026-12-22, diff review of `alert-list-faults` (`codex-MA1`,
+`codex-B1`): the 1 ms mutant passed all ten tests, and a dated copy of a warning
+kept an old polygon for its undated copy. Related: [G6].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

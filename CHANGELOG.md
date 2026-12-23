@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.7] - 2026-12-22
+
+### Fixed
+
+- **European warnings that cannot be read.** When a MeteoAlarm entry held a warning but no identifier, `get_alerts` and `get_weather_summary` left it out without a word and could answer "✅ No active weather alerts". They now say how many entries could not be read, and give no ✅. No live entry lacked an identifier when this was checked in December 2026.
+- **Order of warnings.** One warning with an unreadable expiry time could put the whole list out of order, so a warning about to expire could fall below the ten shown. Such a warning now sorts last. This applies to the MeteoAlarm, national and Google lists.
+- **Warnings not shown.** The line that counts them gave only the most common severity. It now also names the highest: `…and 5 more warnings, mostly Minor, including 1 Extreme`.
+- **Argentina with a small cache.** With `CACHE_MAX_SIZE` below the number of warnings, a long list was never read in full. Warning documents of the national feeds now have a cache of their own, with room for at least 1,000.
+- **National warnings with no date in the index.** If such a warning was changed at the same address, the old text stayed for up to 24 hours. It is now read again after 5 minutes. Argentina is the exception: a later read could not correct its mislabelled times.
+
 ## [1.100.6] - 2026-12-22
 
 River levels in Great Britain no longer read "no stations found" while the Environment Agency serves a maintenance page.
@@ -4708,7 +4718,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.7...HEAD
+[1.100.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.6...v1.100.7
 [1.100.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.5...v1.100.6
 [1.100.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.4...v1.100.5
 [1.100.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.3...v1.100.4
