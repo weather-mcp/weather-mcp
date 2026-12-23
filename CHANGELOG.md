@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lightning after a lost connection.** When the lightning feed came back but refused a part of your area, `get_lightning_activity` still counted that part as watched, and an hour later could answer SAFE. An area now counts as watched only once the feed has accepted all of it again. If the feed refuses a part, or does not answer for it, the answer is `UNKNOWN (LIVE FEED UNAVAILABLE)`. The lightning section of `get_weather_summary` does the same.
 - **Lightning wording when coverage is limited.** With only part of the time window watched, a distant strike could still bring the words "no immediate lightning threat", and its distance was called "a floor". The answer now says that a closer strike may have been missed, and calls the distance an upper limit. When a storm fills the strike buffer, it sends you to official weather services and no longer says to look again in a few minutes. After a lost connection, it gives the time when the feed accepted the area again.
 
+## [1.100.11] - 2026-12-23
+
+### Fixed
+
+- **Philippine warnings.** `get_alerts` could not show any warning for the Philippines. PAGASA, the national weather service, moved its warning files to another of its web addresses, which the server refused, so each answer said that the warnings could not be loaded and that this was not an all-clear. The new address is now accepted, for the folder that holds the warnings only.
+
 ## [1.100.10] - 2026-12-23
 
 ### Fixed
@@ -4750,7 +4756,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.10...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.11...HEAD
+[1.100.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.10...v1.100.11
 [1.100.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.9...v1.100.10
 [1.100.9]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.8...v1.100.9
 [1.100.8]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.7...v1.100.8

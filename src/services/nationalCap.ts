@@ -200,7 +200,7 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
  *
  * Optional per-feed fields, each set only on the entries that name it (`ph` sets only
- * `polygonSource: 'none'`, `id` sets `strictIndexShape` and `appendAccessDate`, and `in` sets only `htmlIndexFallback`, so
+ * `polygonSource: 'none'` and `hostPathPrefixes`, the paths of its second host, `id` sets `strictIndexShape` and `appendAccessDate`, and `in` sets only `htmlIndexFallback`, so
  * PH's Atom index and IN's RSS index are read by the default rules):
  * `htmlIndexFallback` (also read an HTML index body, with the SACHET reader; `in` only),
  * `indexMaxAgeDays` (drop index entries provably older than the
@@ -252,8 +252,11 @@ export const NATIONAL_CAP_FEEDS: Record<string, NationalCapFeed> = {
     preferLanguage: 'en',
     publisher: 'PAGASA-DOST',
     attribution: 'PAGASA-DOST, via its public CAP feed (CC BY 4.0)',
-    allowedHosts: ['publicalert.pagasa.dost.gov.ph'],
-    allowedPathPrefixes: ['/output/', '/feeds/']
+    // Since 2026-12 the index links every document to PAGASA's PANaHON host (certificate O=PAGASA). The
+    // old host answered 404 for the same files on 2026-12-23, but it still serves the index.
+    allowedHosts: ['publicalert.pagasa.dost.gov.ph', 'src.panahon.gov.ph'],
+    allowedPathPrefixes: ['/output/', '/feeds/'],
+    hostPathPrefixes: { 'src.panahon.gov.ph': ['/cap-tool/output/'] }
   },
   id: {
     name: 'Indonesia',

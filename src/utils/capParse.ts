@@ -876,7 +876,8 @@ const ESCAPED_PATH_SEPARATOR = /%(?:25)*(?:2f|5c)/i;
  * Pure SSRF guard for every feed-supplied URL (index links, CAP document
  * URLs, SACHET `Polygon URL` parameters alike): `https:` only, hostname
  * **exactly** in the feed's allowlist (no port, no userinfo — a `user@host`
- * form is rejected), path starting with one of the feed's allowed prefixes.
+ * form is rejected), path starting with one of the feed's allowed prefixes, or
+ * of the host's own (`hostPathPrefixes`) where the feed sets them.
  * The path is also refused if it still holds an escaped slash or backslash
  * after normalisation: a host that decodes it could serve another folder than
  * the one the prefix test read. The query is not tested.
@@ -884,7 +885,7 @@ const ESCAPED_PATH_SEPARATOR = /%(?:25)*(?:2f|5c)/i;
  */
 export function isAllowedFeedUrl(
   url: string,
-  feed: Pick<NationalCapFeed, 'allowedHosts' | 'allowedPathPrefixes'>
+  feed: Pick<NationalCapFeed, 'allowedHosts' | 'allowedPathPrefixes' | 'hostPathPrefixes'>
 ): boolean {
   let parsed: URL;
   try {
@@ -911,7 +912,8 @@ export function isAllowedFeedUrl(
   if (ESCAPED_PATH_SEPARATOR.test(parsed.pathname)) {
     return false;
   }
-  return feed.allowedPathPrefixes.some(prefix => parsed.pathname.startsWith(prefix));
+  const prefixes = feed.hostPathPrefixes?.[parsed.hostname] ?? feed.allowedPathPrefixes;
+  return prefixes.some(prefix => parsed.pathname.startsWith(prefix));
 }
 
 const HTTP_SCHEME = /^http:\/\//i;

@@ -242,6 +242,11 @@ export interface NationalCapFeed {
   /** Allowed URL path prefixes, checked alongside `allowedHosts` on every feed-supplied URL. */
   allowedPathPrefixes: string[];
   /**
+   * The path prefixes for one host of `allowedHosts`, in place of `allowedPathPrefixes`. Set it for a
+   * second host that serves only one folder of the feed, so that the feed's other paths stay refused there.
+   */
+  hostPathPrefixes?: Readonly<Record<string, readonly string[]>>;
+  /**
    * The publisher's other language editions, in display order. Each has its own index and folder; all
    * other settings are the feed's own. Set it where a warning can be in force in one language only,
    * so that reading one edition could give a false all-clear. Absent for a publisher read in one
