@@ -32,6 +32,7 @@
 
 import type { EAMeasure, EAStageScale, EAStation } from '../types/environmentAgency.js';
 import { displayValue } from './displayBanding.js';
+import { calculateDistance } from './distance.js';
 import { metersToFeet } from './units.js';
 import type { UnitPreferences } from '../config/units.js';
 
@@ -73,6 +74,9 @@ export const EA_UNIT_PREFERENCE_ORDER: readonly string[] = ['m', 'mAOD', 'mASD',
  */
 export const EA_STAGE_DISPLAY_DECIMALS = 2;
 
+/** Most values read from a station's `lat` or `long` array; more is no usable position. Live arrays hold 2. */
+export const EA_MAX_POSITION_VALUES = 10;
+
 // ---------------------------------------------------------------------------
 // 1. riverName filter
 // ---------------------------------------------------------------------------
@@ -94,6 +98,37 @@ export function filterStationsWithRiverName(stations: readonly EAStation[]): EAS
 // ---------------------------------------------------------------------------
 // 2. Measure selection
 // ---------------------------------------------------------------------------
+
+/** The usable values of a `lat` or `long` field: finite numbers within the limit, or none. */
+function positionValues(field: unknown, limitDegrees: number): number[] {
+  const values: unknown[] = Array.isArray(field) ? field : [field];
+  if (values.length > EA_MAX_POSITION_VALUES) return [];
+  return values.filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limitDegrees
+  );
+}
+
+/**
+ * Distance from a point to a station in kilometres, or `undefined` when the station publishes no
+ * usable position. Never `NaN`: one `NaN` in the caller's sort puts the whole list out of order.
+ *
+ * Two live stations publish `lat` and `long` as arrays (2026-12-23): River Nidd at Knaresborough
+ * (`L2105`) and East Wilder Brook at Ilfracombe (`E85123`). Each array is sorted on its own, so
+ * `lat[i]` with `long[i]` is not a proven position. The result is therefore the smallest distance
+ * over every combination: the gauge is then listed as near as it can be, and never lost. The live
+ * spread is under 0.4 km.
+ */
+export function stationDistanceKm(station: EAStation, latitude: number, longitude: number): number | undefined {
+  const longitudes = positionValues(station.long, 180);
+  let nearest: number | undefined;
+  for (const lat of positionValues(station.lat, 90)) {
+    for (const long of longitudes) {
+      const distance = calculateDistance(latitude, longitude, lat, long);
+      if (nearest === undefined || distance < nearest) nearest = distance;
+    }
+  }
+  return nearest;
+}
 
 /**
  * One latest level reading, joined to a station's measure. Structurally

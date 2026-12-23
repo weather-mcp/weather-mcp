@@ -89,8 +89,14 @@ export interface EAStation {
   riverName?: string;
   catchmentName?: string;
   town?: string;
-  lat?: number;
-  long?: number;
+  /**
+   * A number, or an array when one station record joins two sites (2 of 3,622 rows, 2026-12-23).
+   * The arrays are sorted separately, so `lat[i]` and `long[i]` are not a pair. Read both through
+   * `stationDistanceKm` (`src/utils/eaGauges.ts`).
+   */
+  lat?: number | number[];
+  /** See `lat`. */
+  long?: number | number[];
   easting?: number;
   northing?: number;
   gridReference?: string;

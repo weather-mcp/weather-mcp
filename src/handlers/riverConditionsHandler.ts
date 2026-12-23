@@ -40,7 +40,8 @@ import {
   filterStationsWithRiverName,
   selectStageMeasure,
   formatStageLevel,
-  bandRiverLevel
+  bandRiverLevel,
+  stationDistanceKm
 } from '../utils/eaGauges.js';
 import { EcccHydrometricService } from '../services/ecccHydrometric.js';
 import {
@@ -876,10 +877,7 @@ async function formatEARiverConditions(
     .map(station => ({
       station,
       selected: selectStageMeasure(station, readingsResult.readings),
-      distance:
-        station.lat != null && station.long != null
-          ? calculateDistance(latitude, longitude, station.lat, station.long)
-          : undefined
+      distance: stationDistanceKm(station, latitude, longitude)
     }))
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
 
