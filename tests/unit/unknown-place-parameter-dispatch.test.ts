@@ -29,6 +29,7 @@ import { toolConfig } from '../../src/config/tools.js';
 import { createWeatherServer } from '../../src/server/weatherServer.js';
 import { GeocodingService } from '../../src/services/geocoding.js';
 import { LocationStore } from '../../src/services/locationStore.js';
+import { OpenMeteoService } from '../../src/services/openmeteo.js';
 import { clearCityGeocodeCache } from '../../src/utils/locationResolver.js';
 
 /** Written out, so a new location tool must join the list. */
@@ -78,6 +79,7 @@ async function call(name: string, args: Record<string, unknown>) {
   const geocode = vi.spyOn(GeocodingService.prototype, 'geocode').mockResolvedValue([]);
   // No mock implementation: the call still reaches the refusal of tests/setup/no-network.ts.
   const socket = vi.spyOn(net.Socket.prototype, 'connect');
+  const load = vi.spyOn(LocationStore.prototype, 'load');
   const before = readFileSync(storeFile(), 'utf8');
   const result = await client.callTool({ name, arguments: args });
   return {
@@ -85,11 +87,12 @@ async function call(name: string, args: Record<string, unknown>) {
     text: (result.content as Array<{ type: string; text: string }>)[0]!.text,
     geocodes: geocode.mock.calls.length,
     sockets: socket.mock.calls.length,
+    loads: load.mock.calls.length,
     storeSame: readFileSync(storeFile(), 'utf8') === before && readdirSync(tempDir).join() === 'locations.json'
   };
 }
 const refused = (tool: string, name: string) => ({
-  isError: true, text: text(tool, name), geocodes: 0, sockets: 0, storeSame: true
+  isError: true, text: text(tool, name), geocodes: 0, sockets: 0, loads: 0, storeSame: true
 });
 
 describe('refused before any request, read or write', () => {
@@ -152,21 +155,29 @@ describe('the order of the checks', () => {
 
 // get_climate_trend never retries, so the refused request ends the call at once.
 describe('controls: these calls go on', () => {
-  it.each([[{}], [{ foo: 1 }], [{ latitude: 48.85, longitude: 2.35, city: 'Paris' }]])('%j opens a socket', async args => {
+  it.each([
+    [{}, 47.6062, -122.3321],
+    [{ foo: 1 }, 47.6062, -122.3321],
+    [{ latitude: 48.85, longitude: 2.35, city: 'Paris' }, 48.85, 2.35]
+  ])('%j asks for %d, %d', async (args, latitude, longitude) => {
+    const table = vi.spyOn(OpenMeteoService.prototype, 'getClimateTrendTable');
     const answer = await call('get_climate_trend', args);
     expect(answer.geocodes).toBe(0);
     expect(answer.sockets).toBeGreaterThanOrEqual(1);
+    expect(table.mock.calls.map(c => c.slice(0, 2))).toEqual([[latitude, longitude]]);
   });
 
   it('a city_name beside a country reaches the geocoder', async () => {
     expect((await call('get_climate_trend', { city_name: 'Paris', country: 'France' })).geocodes).toBe(1);
+    expect(vi.mocked(GeocodingService.prototype.geocode).mock.calls[0]![0]).toBe('Paris');
   });
 
   it('a change of notes with an unknown harmless name is saved', async () => {
     const answer = await call('save_location', { alias: 'cabin', notes: 'new', color: 'red' });
     expect(answer.isError).toBeUndefined();
     expect(answer.text).toContain('# Updated Location');
-    expect(answer.storeSame).toBe(false);
+    expect(answer.loads).toBeGreaterThan(0);
+    expect(new LocationStore(storeFile()).get('cabin')).toMatchObject({ notes: 'new', latitude: 39.0968, longitude: -120.0324 });
   });
 
   it('search_location keeps its own message', async () => {
