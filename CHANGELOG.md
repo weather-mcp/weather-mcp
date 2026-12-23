@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.13] - 2026-12-23
+
+### Fixed
+
+- **Heat warnings in Argentina.** On a stormy day SMN's list is longer than the 180 warnings it lets one address read in 10 minutes. The heat warnings are last in that list, so the first answer left out all or most of them. The server now reads some of every kind of warning first. The answer still says how many warnings are missing.
+
 ## [1.100.12] - 2026-12-23
 
 ### Fixed
@@ -4759,7 +4765,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.12...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.13...HEAD
+[1.100.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.12...v1.100.13
 [1.100.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.11...v1.100.12
 [1.100.11]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.10...v1.100.11
 [1.100.10]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.9...v1.100.10
