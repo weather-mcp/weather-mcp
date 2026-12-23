@@ -12076,3 +12076,19 @@ measurement happened at all).
 **Evidence:** 2026-12-23, argentina-first-read, diff review `codex-B1`. The window is one instant about 2.5 hours after the issue, inside one refresh of 40 s at most. The warning is then shown too long, never hidden. Deferred.
 
 **Status:** active. Related: [G6], [G310].
+
+---
+
+## G317 — NOAA observation rows are not hourly, come newest first, and stop at 500
+
+**Trigger:** you read `/stations/<id>/observations` for a range, or you turn a number of rows into a number of days.
+
+**Rule:** count on 92 to 131 rows a day at a busy station, and about 24 at others. A full answer has lost the start of the range, not the end. `limit` above 500 is refused with HTTP 400. `pagination.next` does not show a cut: complete answers have it too, and it drops `start`.
+
+**Why:** "168 = one week" was true for hourly rows only. A 3-day range at Denver airport lost its first 37 hours, and the answer did not say so.
+
+**Verify:** `gunzip -c` a saved answer, or read one live, and compare the oldest `timestamp` with the `start` of the request. Pick an airport: the nearest station to a city centre can be an hourly one, and then nothing is cut.
+
+**Evidence:** 2026-12-23, us-past-weather-cut: KDEN 320 rows in 3 days and 703 in a week, KSEA 380 and 812.
+
+**Status:** active. Related: [G7], [G47].

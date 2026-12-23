@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Recent US past weather.** A busy NOAA station sends about 90 to 130 rows a day, so an answer for a few days could lose the start of the range and not say so. The answer now says which period its rows cover, and how to see the rest. The description of `limit` gives the real maximum for recent US dates, which is 500.
+
 ## [1.100.13] - 2026-12-23
 
 ### Fixed

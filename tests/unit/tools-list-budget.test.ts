@@ -229,6 +229,12 @@ describe('tools/list guidance lock (full payload)', () => {
     expect(description).toContain(phrase);
     expect(countOccurrences(FULL_PAYLOAD, phrase)).toBeGreaterThanOrEqual(1);
   });
+
+  it('get_historical_weather limit gives the maximum for recent US dates, and calls 168 no week', () => {
+    const description = DEFS.get_historical_weather.inputSchema.properties?.limit?.description ?? '';
+    expect(description).toContain('at most 500 for recent US dates');
+    expect(description).not.toContain('one week');
+  });
 });
 
 // -----------------------------------------------------------------------

@@ -589,7 +589,7 @@ export const TOOL_DEFINITIONS = {
         },
         limit: {
           type: 'number' as const,
-          description: 'Maximum number of hourly observations to return (default: 168 = one week, max: 744 = full 31-day hourly window). Applies to hourly output only; daily-granularity output for ranges over 31 days always shows the full range.',
+          description: 'Maximum number of rows to return (default: 168, max: 744 = 31 days of hourly rows; at most 500 for recent US dates, often several an hour). Daily summaries ignore this limit.',
           minimum: 1,
           maximum: 744,
           default: 168
