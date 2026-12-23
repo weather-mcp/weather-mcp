@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.16] - 2026-12-23
+
 ### Fixed
 
 - **A place under the wrong parameter name.** With a default location set, `get_alerts` with `city: "Paris"` answered for the default place, and could say that no alerts were active. A weather tool now refuses a call that names its place only under a common wrong name, such as `city`, `location`, `lat`, `alias` or `icao`, and says which parameters to use. A less common wrong name, such as `station_id`, is still ignored.
@@ -4782,7 +4784,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.15...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.16...HEAD
+[1.100.16]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.15...v1.100.16
 [1.100.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.14...v1.100.15
 [1.100.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.13...v1.100.14
 [1.100.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.12...v1.100.13
