@@ -10908,6 +10908,8 @@ Compare with the point's elevation from the main answer, not with a station's. W
 
 **Evidence:** 2026-12-17, diff review codex F2 of lightning-unsent-values (mutant M24 survived the plan's tests); locked in `e5db9dbe`.
 
+**Also:** a test that claims a total over every section needs one counted row in each section. The storm-report test had bad rows under wind and hail only, so a parser that did not count bad tornado rows passed (2026-12-23, storm-reports-unread-rows, diff review `codex-M1`).
+
 **Status:** active. Related: [G13].
 
 ---
