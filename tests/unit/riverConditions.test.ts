@@ -6,7 +6,8 @@
  * and a "fcst_not_current" category. These must be suppressed, not printed raw.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { DateTime, Settings } from 'luxon';
 import {
   isRealValue,
   isUsableForecast,
@@ -1135,5 +1136,97 @@ describe('handleGetRiverConditions per-gauge detail enrichment (T4)', () => {
     expect(goodBlock).toContain('### Flood Stages');
     expect(badBlock).not.toContain('### Flood Stages');
     expect(text).not.toContain('❌ **Error retrieving river gauge data**');
+  });
+});
+
+describe('flood crest year and action stage', () => {
+  // St. Louis, so that the search point's zone is US Central.
+  const LAT = 38.627;
+  const LON = -90.1994;
+  const originalTz = process.env.TZ;
+
+  function setTz(tz: string | undefined) {
+    // Assigning `undefined` would set the string "undefined".
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+    // Luxon keeps the first host zone that it saw.
+    Settings.resetCaches();
+  }
+
+  afterEach(() => setTz(originalTz));
+
+  async function render(flood: NWPSGauge['flood'], stage = 4.4): Promise<string> {
+    const gauge: NWPSGauge = {
+      lid: 'EADM7',
+      name: 'Mississippi River at St. Louis',
+      latitude: LAT,
+      longitude: LON,
+      state: { abbreviation: 'MO', name: 'Missouri' },
+      status: {
+        observed: { primary: stage, secondary: 0.05, floodCategory: null, validTime: '2026-07-17T14:00:00Z' }
+      },
+      flood
+    };
+    const bbox = vi.fn().mockResolvedValue([gauge]);
+    const result = await handleGetRiverConditions(
+      { latitude: LAT, longitude: LON },
+      { getNWPSGaugesInBoundingBox: bbox, getNWPSGauge: detailFromBbox(bbox) } as never,
+      {} as never,
+      {} as never,
+      {} as never
+    );
+    return (result.content[0] as { text: string }).text;
+  }
+
+  it.each([
+    ['UTC', 1984],
+    ['Asia/Tokyo', 1985]
+  ])("reads a crest's year at the search point with the host in %s", async (tz, hostYear) => {
+    setTz(tz);
+    // Proves that the switch of the host's zone took effect.
+    expect(DateTime.fromJSDate(new Date('1984-12-31T18:00:00Z')).year).toBe(hostYear);
+
+    const text = await render({ crests: { recent: [{ stage: 30.1, occurredTime: '1985-01-01T00:00:00Z' }] } });
+
+    expect(text).toContain('- **1984:** 30.10 ft');
+    expect(text).not.toContain('**1985:**');
+  });
+
+  it('keeps the year of a mid-year crest', async () => {
+    const text = await render({ crests: { recent: [{ stage: 49.58, occurredTime: '1993-08-01T12:00:00Z' }] } });
+
+    expect(text).toContain('- **1993:** 49.58 ft');
+  });
+
+  it('skips a crest time with no date and keeps the row cap for the dated ones', async () => {
+    const text = await render({
+      crests: {
+        recent: [
+          { stage: 11.11, occurredTime: '12:30:00' },
+          { stage: 30.1, occurredTime: '2020-03-15T00:00:00Z' },
+          { stage: 31.2, occurredTime: '2019-03-15T00:00:00Z' },
+          { stage: 32.3, occurredTime: '2018-03-15T00:00:00Z' }
+        ]
+      }
+    });
+
+    expect(text).toContain(
+      '- **2020:** 30.10 ft\n- **2019:** 31.20 ft\n- **2018:** 32.30 ft\n'
+    );
+    expect(text).not.toContain('11.11');
+  });
+
+  it.each([0, -1])('prints no percentage of an action stage of %d, and keeps its row', async (actionStage) => {
+    const text = await render({ categories: { action: { stage: actionStage } } });
+
+    expect(text).toContain(`**Action Stage:** ${actionStage.toFixed(1)} ft`);
+    expect(text).not.toContain('% of action stage');
+    expect(text).not.toContain('Infinity');
+  });
+
+  it('prints the percentage of a positive action stage', async () => {
+    const text = await render({ categories: { action: { stage: 8 } } });
+
+    expect(text).toContain('**Current stage is 55% of action stage**\n');
   });
 });

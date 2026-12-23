@@ -2,6 +2,7 @@
  * Handler for get_river_conditions tool
  */
 
+import { DateTime } from 'luxon';
 import { NOAAService } from '../services/noaa.js';
 import { OpenMeteoService } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
@@ -1626,9 +1627,10 @@ function formatGaugeDetails(
 
       // Show stage relative to flood levels if we have both a current stage and a
       // real action stage to measure it against. A sentinel action stage yields no
-      // line rather than `NaN%`.
+      // line rather than `NaN%`, and neither does one at or below 0, which no
+      // percentage can be taken of.
       const actionStage = cat?.action?.stage;
-      if (isRealValue(gauge.status.observed?.primary) && isRealValue(actionStage)) {
+      if (isRealValue(gauge.status.observed?.primary) && isRealValue(actionStage) && actionStage > 0) {
         const currentStage = gauge.status.observed.primary;
         const pctToAction = ((currentStage / actionStage) * 100).toFixed(0);
         output += `**Current stage is ${pctToAction}% of action stage**\n\n`;
@@ -1701,10 +1703,14 @@ function formatGaugeDetails(
       if (crestRows.length >= crestCap) break;
       if (!isRealValue(crest.stage)) continue;
       if (!crest.occurredTime) continue;
-      const crestDate = new Date(crest.occurredTime);
-      if (Number.isNaN(crestDate.getTime())) continue;
+      // Two parses: Luxon alone reads a time with no date as today. The year is
+      // the one at the search point, never the server's (a time with no offset is
+      // that zone's wall clock).
+      if (Number.isNaN(new Date(crest.occurredTime).getTime())) continue;
+      const crestDate = DateTime.fromISO(crest.occurredTime, { zone: timezone });
+      if (!crestDate.isValid) continue;
 
-      let row = `- **${crestDate.getFullYear()}:** ${crest.stage.toFixed(2)} ${stageUnits}`;
+      let row = `- **${crestDate.year}:** ${crest.stage.toFixed(2)} ${stageUnits}`;
       // NWPS encodes an unrecorded crest flow as BOTH -9999 and 0 — 20 of PRTO3's 26
       // recent crests carry `flow: 0`, including the 1996 flood at 28.55 ft. A river
       // crest is a peak, so a zero flow is never a real measurement, only a missing
