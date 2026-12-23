@@ -1935,7 +1935,7 @@ Save a location with an alias for easy reuse in weather queries.
 - `alias` (required): Short name for the location (e.g., "home", "work", "cabin"). Max 50 characters.
 - `location_query` (optional): Location to geocode and save (e.g., "Seattle, WA", "Paris, France"). Must be text. Not required if latitude/longitude provided.
 - `latitude` (optional): Latitude if providing coordinates directly. Not required if location_query provided.
-- `longitude` (optional): Longitude if providing coordinates directly. Not required if location_query provided. Both coordinates follow the same rule as in the weather tools: two JSON numbers, or neither. This also holds beside a `location_query`, where an empty string is an error too.
+- `longitude` (optional): Longitude if providing coordinates directly. Not required if location_query provided. Both coordinates follow the same rule as in the weather tools: two JSON numbers, or neither. This also holds beside a `location_query`. An empty string is an error too; leave a coordinate out or send `null`.
 - `name` (optional): Display name (required when using latitude/longitude directly). Must be text. An empty or whitespace-only `name` is treated as not supplied — it keeps the current name on an update and uses the geocoded name on a new save; it cannot be cleared.
 - `activities` (optional): Activities you do at this location (e.g., ["boating", "fishing"]). Helps AI provide relevant weather information. Each activity max 50 characters.
 
