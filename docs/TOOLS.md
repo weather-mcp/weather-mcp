@@ -1613,7 +1613,7 @@ Provides real-time lightning strike detection from the Blitzortung.org global li
   - **Extreme** (≤8 km): Active thunderstorm, dangerous conditions
   - **High** (>8–16 km): Seek shelter immediately
   - **Elevated** (>16–50 km): Monitor conditions, plan indoor access
-  - **Safe** (>50 km): No immediate lightning threat
+  - **Safe** (>50 km): The nearest recorded strike is beyond 50 km. With limited coverage, closer strikes may have been missed
 - Comprehensive statistics:
   - Total strikes and strike density (per sq km)
   - Strikes per minute rate
@@ -1651,18 +1651,23 @@ subscribed, so a report can carry one of two coverage disclosures in place of a 
   for as long as it stays saved. A saved location that does not fit the 50-subscription limit is skipped
   and starts cold, as does every other area on its first query.
   The same state follows a dropped connection. If the connection to the feed drops and is restored
-  while the server runs, coverage of every area restarts at the reconnect, because strikes during
-  the gap were not received. The report then names the reconnect and its time in place of the
-  first-query explanation, and re-checking in a few minutes works as it does after a first query.
+  while the server runs, the server asks the feed for every area again. Coverage of an area restarts when
+  the feed has accepted all of its tiles again, because strikes during the gap were not received. The
+  report then names the dropped connection and the time coverage restarted, in place of the first-query
+  explanation, and re-checking in a few minutes works as it does after a first query.
   The same state also follows a full buffer. The server keeps at most 10,000 strikes for all the areas
   it watches. When that limit is reached it removes the oldest ones, and coverage of every area then starts
   after the newest strike removed. The report names the limit as the cause. If a distant strike is still
-  listed, it says that a closer one may have been removed, and gives no "no immediate threat" line. Coverage
+  listed, it says that a closer one may have been removed. It sends you to official weather services and
+  does not say to re-check shortly, because the buffer can stay full while a storm lasts. Coverage
   is full again once the newest removed strike is older than the time window.
-- **`⚪ UNKNOWN (LIVE FEED UNAVAILABLE)`** — the server could not reach the Blitzortung feed for this
-  query, either because the connection never succeeded or because it dropped partway through
-  collection. **This is not an all-clear**: no live strike data could be collected, so nothing is
-  known about current conditions. The server reconnects automatically in the background and a
+  Whatever the cause, a nearest distance under limited coverage is an upper limit: a closer strike may have
+  been missed or removed. The report says so, and gives no "no immediate threat" line.
+- **`⚪ UNKNOWN (LIVE FEED UNAVAILABLE)`** — the server could not get live data from the Blitzortung feed
+  for the whole area. There are three causes: the connection never succeeded, it dropped partway through
+  collection, or the feed refused a part of the area or did not answer for it. **This is not an
+  all-clear**: live strike data is missing for all or part of the area, so current conditions are
+  unknown. The server reconnects automatically in the background and a
   later query may succeed, so the report does **not** suggest an immediate re-check — consult
   official weather services instead.
 
