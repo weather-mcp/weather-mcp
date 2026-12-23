@@ -6934,6 +6934,8 @@ same message; the T2 subagent then found the constructor logging `{ endpoint }` 
 fixed in `2051163`. The live row (`.devdocs/qa-analytics-transport-deadline.md`) shows 1 hostname
 hit on the base and 0 on the branch at `LOG_LEVEL=0`.
 
+**Also:** an opt-in flag that dumps a call's raw arguments is one more channel. The dispatch wrote `JSON.stringify(args)` under `LOG_PII`, so a refused `save_location` logged the saved `name`, which the README says no flag logs. The existing privacy test sent no `name`, so it stayed green (2026-12-22, named-place-not-replaced, `codex-R1`).
+
 **Status:** active. Related: [G121] (a line-based grep misses multi-line `logger.*` calls — the
 same enumeration, a different way to fall short of it).
 

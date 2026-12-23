@@ -193,7 +193,7 @@ function coordinateKind(value: unknown): string {
  *
  * @returns the validated pair, or undefined when neither coordinate is present
  */
-function assertCoordinateInput(
+export function assertCoordinateInput(
   args: LocationInput
 ): { latitude: number; longitude: number } | undefined {
   const latitude: unknown = args.latitude;
@@ -218,20 +218,45 @@ function assertCoordinateInput(
 }
 
 /**
+ * A present place name must be a string. "Present" means neither `undefined`,
+ * `null` nor `''` (a client's "unset"), so `0` and `false` are present. A present
+ * name of another type is refused by type, never by value, and never falls
+ * through to the next input or the server default, for the same reason as a
+ * malformed coordinate.
+ *
+ * This is a plain Error, which resolveDefaultLocation's catch would take for "not
+ * a saved alias" and geocode. It cannot be thrown in there: that function passes
+ * a string.
+ *
+ * @returns the name unchanged, or undefined when it is not present
+ */
+function assertNameInput(field: 'location_name' | 'city_name', value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  if (typeof value !== 'string') {
+    throw new Error(`${field} must be a string (received: ${typeof value}).`);
+  }
+  return value;
+}
+
+/**
  * Resolve location coordinates from either direct coordinates or a saved location name
  *
  * @param args - Arguments containing either (latitude + longitude) OR location_name
  * @param locationStore - Location store instance
  * @returns Resolved coordinates and metadata
- * @throws Error if neither coordinates nor location_name provided, or if validation fails
+ * @throws Error if neither coordinates nor location_name provided, if location_name is
+ *   not a string (it never falls through to the coordinates), or if validation fails
  */
 export function resolveLocation(
   args: LocationInput,
   locationStore: LocationStore
 ): ResolvedLocation {
   // Check if location_name is provided
-  if (args.location_name && typeof args.location_name === 'string') {
-    const locationName = args.location_name.toLowerCase().trim();
+  const nameInput = assertNameInput('location_name', args.location_name);
+  if (nameInput !== undefined) {
+    const locationName = nameInput.toLowerCase().trim();
 
     if (locationName.length === 0) {
       throw new Error('location_name cannot be empty');
@@ -347,7 +372,9 @@ export function resolveLocation(
  * or a free-text city name that is geocoded on demand.
  *
  * Resolution precedence: coordinates > location_name (saved) > city_name (geocoded)
- * > server default (WEATHER_DEFAULT_LOCATION, when configured). Geocoded city
+ * > server default (WEATHER_DEFAULT_LOCATION, when configured). An input is read
+ * only when the ones before it are absent. A present one of the wrong type is an
+ * error: it never falls through to the next input or to the default. Geocoded city
  * lookups are cached (see cityGeocodeCache) so repeated requests for the same
  * place do not re-hit the geocoding providers.
  *
@@ -376,13 +403,15 @@ export async function resolveLocationAsync(
   }
 
   // 2. Saved location by name (reuse the synchronous resolver's matching logic)
-  if (args.location_name && typeof args.location_name === 'string') {
-    return resolveLocation({ location_name: args.location_name }, locationStore);
+  const locationName = assertNameInput('location_name', args.location_name);
+  if (locationName !== undefined) {
+    return resolveLocation({ location_name: locationName }, locationStore);
   }
 
   // 3. Free-text city name -> geocode on demand
-  if (args.city_name && typeof args.city_name === 'string') {
-    const cityName = args.city_name.trim();
+  const cityInput = assertNameInput('city_name', args.city_name);
+  if (cityInput !== undefined) {
+    const cityName = cityInput.trim();
 
     if (cityName.length === 0) {
       throw new Error('city_name cannot be empty');

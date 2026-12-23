@@ -4,7 +4,8 @@
 
 import { LocationStore } from '../services/locationStore.js';
 import type { GeocodingService } from '../services/geocoding.js';
-import { validateLatitude, validateLongitude, quoteCallerValue } from '../utils/validation.js';
+import { quoteCallerValue } from '../utils/validation.js';
+import { assertCoordinateInput } from '../utils/locationResolver.js';
 import { CallerInputError } from '../errors/ApiError.js';
 import {
   SAVED_LOCATION_LIST_LIMITS,
@@ -341,13 +342,22 @@ export async function handleSaveLocation(
     }));
   }
 
+  // A present but unusable location detail is refused here, before any store read
+  // or lookup. It must never read as "no location details": the call would then
+  // become a change of details only, and report success at the old place.
+  // Coordinates follow the rule of the weather tools, also beside a query.
+  const coordinates = assertCoordinateInput(saveArgs);
+  const queryInput: unknown = saveArgs.location_query;
+  if (queryInput !== undefined && queryInput !== null && typeof queryInput !== 'string') {
+    throw new Error('location_query must be a string');
+  }
+
   // Check for partial update mode (updating existing location without re-specifying coordinates).
   // The file is hand-editable, so the stored value is read as `unknown`. Only a stored
   // object can be a partial update's base. A stored value that is not an object is absent
   // for a write: location details replace it, and a metadata-only save over it is refused
   // by name, because there is no location to keep.
-  const hasLocationDetails = saveArgs.location_query ||
-    (typeof saveArgs.latitude === 'number' && typeof saveArgs.longitude === 'number');
+  const hasLocationDetails = Boolean(queryInput) || coordinates !== undefined;
   const existing: unknown = locationStore.get(alias);
   const existingIsEntry = isSavedLocationEntry(existing);
   const isPartialUpdate = existingIsEntry && !hasLocationDetails;
@@ -398,10 +408,10 @@ export async function handleSaveLocation(
         notKept.add(field);
       }
     }
-  } else if (saveArgs.location_query && typeof saveArgs.location_query === 'string') {
+  } else if (queryInput) {
     // Geocode the query with the same service and the same call as city_name
     // (locationResolver.ts), so one text resolves to one place on every tool.
-    const query = saveArgs.location_query.trim();
+    const query = queryInput.trim();
     if (query.length === 0) {
       throw new Error('location_query cannot be empty');
     }
@@ -425,15 +435,9 @@ export async function handleSaveLocation(
     country_code = location.country_code;
     admin1 = location.admin1;
     admin2 = location.admin2;
-  } else if (
-    typeof saveArgs.latitude === 'number' &&
-    typeof saveArgs.longitude === 'number'
-  ) {
+  } else if (coordinates !== undefined) {
     // Use provided coordinates
-    latitude = saveArgs.latitude;
-    longitude = saveArgs.longitude;
-    validateLatitude(latitude);
-    validateLongitude(longitude);
+    ({ latitude, longitude } = coordinates);
 
     if (providedName === undefined) {
       throw new Error(
