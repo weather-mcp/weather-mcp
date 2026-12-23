@@ -2236,6 +2236,10 @@ A wrong-typed value sent to `save_location` itself is refused before anything is
 Error: name must be a string
 ```
 
+The same holds for `location_query` (`location_query must be a string`), and for coordinates that are
+not a pair of numbers ([the message](#input-validation-errors)). Such a call is never taken as an
+update of details only, so the saved place does not change.
+
 ### Saved Location Limits
 
 Every saved-location field has a size limit, and one file holds at most 100 locations
@@ -2377,7 +2381,17 @@ without the other, or a quoted number, is refused. The server does not fall back
 Invalid coordinates: latitude and longitude must both be numbers (received latitude: string, longitude: string).
 ```
 
-Send both as numbers (`47.6062`, not `"47.6062"`), or send neither and use a name.
+Send both as numbers (`47.6062`, not `"47.6062"`), or send neither and use a name. `save_location`
+follows the same rule, also beside a `location_query`.
+
+**A place name that is not text.** A `location_name` or `city_name` that is an object, a list, a number
+or `true`/`false` is refused, and no other place answers in its stead:
+
+```
+Error: city_name must be a string (received: object).
+```
+
+Send the name as text (`"Paris, France"`). `null` and an empty string count as not given.
 
 ### Location Lookup Errors
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Saved places.** Asking `save_location` to move a saved place with quoted coordinates, or with only one coordinate, answered "Updated Location" but kept the old place, so later forecasts and alerts were for the wrong one. The call is now an error and changes nothing. The same rule holds beside a `location_query`, where an empty string as a coordinate is now an error too.
+- **Place names that are not text.** A `city_name` or `location_name` sent as an object, a list or a number was ignored. With a default location set, the answer was for the default place. Every location tool now returns an error.
+- **Debug log.** With `LOG_PII=true`, a refused `save_location` wrote the saved name to the log, which the README says never happens. The name is now left out.
+
 ## [1.100.8] - 2026-12-22
 
 ### Fixed

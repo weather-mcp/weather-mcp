@@ -7,6 +7,8 @@ Complete reference for all 21 MCP tools provided by the Weather MCP Server.
 > **Common parameters (all location-based tools):** Every weather tool accepts the location in one of three ways — `latitude`+`longitude`, a saved `location_name` (e.g. `"home"`), or a free-text `city_name` (e.g. `"Bend, Oregon"`, geocoded on demand). Precedence: coordinates > `location_name` > `city_name`. When a name is used, the response echoes the resolved place in a `**Location:**` header. If the server sets `WEATHER_DEFAULT_LOCATION`, all location parameters may be omitted — the configured default is used and disclosed as `— server default` in that header. The high-volume tools (`get_forecast`, `get_alerts`, `get_weather_imagery`, `get_river_conditions`, `get_wildfire_info`, `get_lightning_activity`) also accept `detail`: `summary` | `standard` (default) | `full`.
 >
 > **Coordinates are a pair of numbers.** Send `latitude` and `longitude` together, both as JSON numbers. A single coordinate, or a quoted number such as `"47.6"`, is an error. It never falls back to `location_name`, `city_name` or `WEATHER_DEFAULT_LOCATION`, because that would answer for a place you did not ask about. Leave both out to use a name or the server default.
+>
+> **Names are text.** A `location_name` or `city_name` that is not text, such as an object, a list or a number, is an error too. It does not fall back to the next input or to the server default. `null` and an empty string count as not given.
 
 ## Contents
 
@@ -1931,16 +1933,16 @@ Save a location with an alias for easy reuse in weather queries.
 
 **Parameters:**
 - `alias` (required): Short name for the location (e.g., "home", "work", "cabin"). Max 50 characters.
-- `location_query` (optional): Location to geocode and save (e.g., "Seattle, WA", "Paris, France"). Not required if latitude/longitude provided.
+- `location_query` (optional): Location to geocode and save (e.g., "Seattle, WA", "Paris, France"). Must be text. Not required if latitude/longitude provided.
 - `latitude` (optional): Latitude if providing coordinates directly. Not required if location_query provided.
-- `longitude` (optional): Longitude if providing coordinates directly. Not required if location_query provided.
+- `longitude` (optional): Longitude if providing coordinates directly. Not required if location_query provided. Both coordinates follow the same rule as in the weather tools: two JSON numbers, or neither. This also holds beside a `location_query`, where an empty string is an error too.
 - `name` (optional): Display name (required when using latitude/longitude directly). Must be text. An empty or whitespace-only `name` is treated as not supplied — it keeps the current name on an update and uses the geocoded name on a new save; it cannot be cleared.
 - `activities` (optional): Activities you do at this location (e.g., ["boating", "fishing"]). Helps AI provide relevant weather information. Each activity max 50 characters.
 
 **Description:**
 Saves a location to persistent storage (`~/.weather-mcp/locations.json`) for easy reuse. Accepts either a location query or direct coordinates. A location query is looked up the same way as `city_name` and `search_location`: Census.gov for a US address, then Nominatim (OpenStreetMap), then Open-Meteo. Running `search_location` with the same text shows the place a save will store. If the lookup fails, nothing is saved. Once saved, the location can be used in any weather tool by providing `location_name` instead of coordinates.
 
-**Smart Updates:** If the alias already exists and you only provide `name` and/or `activities` (without location details), it will update just those fields while preserving all coordinates and metadata. This makes it easy to add activities or rename locations without re-specifying the full address. `name` is the one field an empty value does not clear.
+**Smart Updates:** If the alias already exists and you only provide `name` and/or `activities` (without location details), it will update just those fields while preserving all coordinates and metadata. This makes it easy to add activities or rename locations without re-specifying the full address. A call with a single coordinate, a quoted coordinate or a `location_query` that is not text is refused and changes nothing; it is never taken as an update of details. `name` is the one field an empty value does not clear.
 
 **Shared across your MCP clients.** `~/.weather-mcp/locations.json` is one file per machine, and every client you have configured reads and writes it. A save made in one client is visible to the others on their very next call — the file is read on every operation, so nothing needs restarting. Two saves made at the same moment resolve last-writer-wins on that one update; the file always stays valid. The server creates the file so that only your account can read it. If the file already existed, it keeps the permissions it had.
 
