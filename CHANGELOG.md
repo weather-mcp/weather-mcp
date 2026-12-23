@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.15] - 2026-12-23
+
+### Fixed
+
+- **Station rain over several days.** A US station can report several days of rain or snow as one amount. The station record in past weather gave a wrong number of days for such an amount, and counted the days between as missing. It now gives the right number, and says when the amount may include days before your range or comes after its end.
+
 ## [1.100.14] - 2026-12-23
 
 ### Fixed
@@ -4771,7 +4777,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.14...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.15...HEAD
+[1.100.15]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.14...v1.100.15
 [1.100.14]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.13...v1.100.14
 [1.100.13]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.12...v1.100.13
 [1.100.12]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.11...v1.100.12
