@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.100.7] - 2026-12-22
+
 ### Fixed
 
 - **European warnings that cannot be read.** When a MeteoAlarm entry held a warning but no identifier, `get_alerts` and `get_weather_summary` left it out without a word and could answer "✅ No active weather alerts". They now say how many entries could not be read, and give no ✅. No live entry lacked an identifier when this was checked in December 2026.
@@ -4716,7 +4718,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.6...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.7...HEAD
+[1.100.7]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.6...v1.100.7
 [1.100.6]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.5...v1.100.6
 [1.100.5]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.4...v1.100.5
 [1.100.4]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.3...v1.100.4
