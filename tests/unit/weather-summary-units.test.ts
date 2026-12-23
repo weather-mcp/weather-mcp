@@ -82,7 +82,7 @@ describe('get_weather_summary with a unit it does not know', () => {
     expect((await summary({ city_name: 'Paris', units: 'kelvin', include: ['tides'] })).text).toContain('Invalid units');
   });
 
-  it.each([[null], [''], ['metric'], ['METRIC']])('control: units %j goes on to the place', async units => {
+  it.each([[null], [''], ['metric'], ['METRIC'], [['metric']]])('control: units %j goes on to the place', async units => {
     expect((await summary({ city_name: 'Paris', units })).geocodes).toBe(1);
   });
 });
