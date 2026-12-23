@@ -39,6 +39,10 @@
  * and a read for another URL is a miss. The old body is never a fallback: an
  * expired one would hide a live warning at the new link.
  *
+ * **No stamp, no version.** An entry with no `published` stamp cannot show that
+ * its document changed, so its document and polygon are kept only for the alerts
+ * TTL (`documentTtl`, which also says why `utcStampedAs` feeds are excepted).
+ *
  * **Unfiltered cache, read-time filter.** The country list cache holds the
  * complete assembled set; `filterActiveCapWarnings` runs on every return,
  * cached or fresh (the MeteoAlarm precedent). Caching post-filter would stop
@@ -1460,7 +1464,23 @@ export class NationalCapService {
    * and `('thread', '2026-08-23T00:00:00Z')` collide.
    */
   private versionToken(entry: NormalizedCapIndexEntry): string {
-    return JSON.stringify([entry.identifier, entry.published?.trim() ?? '']);
+    return JSON.stringify([entry.identifier, indexStamp(entry)]);
+  }
+
+  /**
+   * How long an entry's document and linked polygon are kept. The index stamp is what makes a
+   * changed document a new cache entry. With no stamp a change at the same address cannot be seen,
+   * so the body is read again after the alerts TTL. A stamp that cannot be read as a date still
+   * names a version, because it is part of the key.
+   *
+   * A feed with `utcStampedAs` keeps the long TTL. With no index stamp, only a read soon after the
+   * issue can prove that a document's times are mislabelled. A later read would lose the correction
+   * and show the warning past its true end.
+   */
+  private documentTtl(entry: NormalizedCapIndexEntry, feed: NationalCapFeed): number {
+    return indexStamp(entry) === '' && feed.utcStampedAs === undefined
+      ? CacheConfig.ttl.alerts
+      : CacheConfig.ttl.capDocument;
   }
 
   /**
@@ -1825,10 +1845,10 @@ export class NationalCapService {
       // --- Documents ---------------------------------------------------
       const { assembled, settled } = progress;
       // The polygon stage runs on the filtered read view, which has lost the
-      // link back to the index entry — so the entry's version token is
-      // carried here, keeping document and polygon keys on the same
-      // injective (identifier, stamp) pair.
-      const versionByWarning = new Map<NationalCapWarning, string>();
+      // link back to the index entry — so the entry's version token and TTL
+      // are carried here, keeping document and polygon on the same injective
+      // (identifier, stamp) pair and the same lifetime.
+      const versionByWarning = new Map<NationalCapWarning, EntryVersion>();
       // Read from the feed synchronously; the same fan-out bounds the polygon stage below.
       const fanOut = fetchConcurrency(feed);
       let pausedCount = 0;
@@ -1849,7 +1869,10 @@ export class NationalCapService {
           switch (outcome.kind) {
             case 'loaded':
               assembled.set(index, outcome.warning);
-              versionByWarning.set(outcome.warning, this.versionToken(entry));
+              versionByWarning.set(outcome.warning, {
+                token: this.versionToken(entry),
+                ttl: this.documentTtl(entry, feed)
+              });
               progress.documentsLoaded += 1;
               break;
             case 'unusable':
@@ -2020,7 +2043,8 @@ export class NationalCapService {
    *
    * The document cache holds the flattened record **without any refresh-time
    * geometry state**, and every refresh builds fresh objects from it — so a
-   * transient polygon failure can never be frozen into a 24-hour cache entry.
+   * transient polygon failure can never be frozen into a cached document.
+   * An entry with no index stamp is kept for a shorter time (`documentTtl`).
    * The key names the index entry; the entry answers only for the effective
    * URL its record was fetched from (`FetchedFrom`). After a changed link, a
    * failed fetch takes its own outcome and the old record stays unused.
@@ -2102,14 +2126,14 @@ export class NationalCapService {
     }
 
     if (feed.utcStampedAs !== undefined) {
-      // Before the cache write, so a later read does not judge again. The clock is read here, after the
-      // document has arrived.
+      // Before the cache write, so a later read does not judge again: it could come too late to prove
+      // the fault (`documentTtl`). The clock is read here, after the document has arrived.
       record = correctMislabelledUtc(record, feed.utcStampedAs, entry.published, this.now());
     }
 
     if (CacheConfig.enabled) {
       const fetched: FetchedFrom<NationalCapWarning> = { url: documentUrl, body: record };
-      this.cache.set(key, fetched, CacheConfig.ttl.capDocument);
+      this.cache.set(key, fetched, this.documentTtl(entry, feed));
     }
     this.noteInlineGeometryTrim(record, countryCode);
     return { kind: 'loaded', warning: freshCopy(record) };
@@ -2143,7 +2167,7 @@ export class NationalCapService {
   /** Fetch and attach a linked polygon document, caching only a successful parse. */
   private async loadPolygon(
     warning: NationalCapWarning,
-    versionToken: string,
+    version: EntryVersion,
     countryCode: string,
     feed: NationalCapFeed,
     signal: AbortSignal,
@@ -2153,7 +2177,7 @@ export class NationalCapService {
     if (!url) {
       return;
     }
-    const key = Cache.generateKey('nationalcap', 'poly', countryCode, versionToken);
+    const key = Cache.generateKey('nationalcap', 'poly', countryCode, version.token);
     const polygonUrl = upgradeFeedLink(url, feed);
 
     if (CacheConfig.enabled) {
@@ -2188,7 +2212,7 @@ export class NationalCapService {
 
     if (CacheConfig.enabled) {
       const fetched: FetchedFrom<PolygonCacheEntry> = { url: polygonUrl, body: parsed };
-      this.cache.set(key, fetched, CacheConfig.ttl.capDocument);
+      this.cache.set(key, fetched, version.ttl);
     }
     if (isDeadlinePassed()) {
       return;
@@ -2297,6 +2321,14 @@ interface PolygonCacheEntry {
 interface FetchedFrom<T> {
   url: string;
   body: T;
+}
+
+/** What the polygon stage needs from the index entry a warning came from. */
+interface EntryVersion {
+  /** The entry's `versionToken`. */
+  token: string;
+  /** The entry's `documentTtl`. */
+  ttl: number;
 }
 
 /** The state of one refresh, readable by a caller whose budget ends before the refresh does. */
@@ -2492,6 +2524,11 @@ function applyRepresentativeGeometry(siblings: Map<NationalCapWarning, NationalC
   }
 }
 
+/** An index entry's stamp as published, trimmed; `''` when the index gives none. */
+function indexStamp(entry: NormalizedCapIndexEntry): string {
+  return entry.published?.trim() ?? '';
+}
+
 function listKeyFor(countryCode: string): string {
   return Cache.generateKey('nationalcap', 'list', countryCode);
 }
@@ -2499,7 +2536,7 @@ function listKeyFor(countryCode: string): string {
 /**
  * A per-refresh copy of a cached document record. The polygon stage writes
  * only into these, never into a cache value — otherwise one polygon timeout
- * would render that alert country-level for the whole 24-hour document TTL.
+ * would render that alert country-level for as long as the document is kept.
  */
 function freshCopy(record: NationalCapWarning): NationalCapWarning {
   return {

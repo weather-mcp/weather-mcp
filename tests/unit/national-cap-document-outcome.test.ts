@@ -72,9 +72,12 @@ function docUrl(name: string): string {
 }
 
 /** An RSS index. `link: ''` is an entry normalisation drops (no document URL). */
-function rssIndex(items: Array<{ guid: string; link: string }>): string {
+function rssIndex(items: Array<{ guid: string; link: string; pubDate?: string }>): string {
   const itemsXml = items
-    .map(i => `<item><guid isPermaLink="false">${i.guid}</guid><link>${i.link}</link></item>`)
+    .map(i => {
+      const pubDate = i.pubDate === undefined ? '' : `<pubDate>${i.pubDate}</pubDate>`;
+      return `<item><guid isPermaLink="false">${i.guid}</guid><link>${i.link}</link>${pubDate}</item>`;
+    })
     .join('');
   return `<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title>${itemsXml}</channel></rss>`;
 }
@@ -142,13 +145,15 @@ function outcomes(
 interface DocCase {
   guid: string;
   link: string;
+  /** The entry's index date. A document of an entry with none is kept only as long as the list. */
+  pubDate?: string;
   respond: Responder;
 }
 
 /** The index of `cases`, each routed to its responder. */
 function routeCases(cases: DocCase[]): void {
   route(
-    rssIndex(cases.map(c => ({ guid: c.guid, link: c.link }))),
+    rssIndex(cases.map(c => ({ guid: c.guid, link: c.link, pubDate: c.pubDate }))),
     Object.fromEntries(cases.map(c => [c.link, c.respond]))
   );
 }
@@ -343,7 +348,9 @@ describe('NationalCapService — document outcomes by kind', () => {
 
     it('(i) a document-cache hit on a later refresh (list entry expired, document entry warm)', async () => {
       const link = docUrl('cached');
-      routeCases([{ guid: 'I', link, respond: () => ok(sachetDoc('I-1')) }]);
+      routeCases([
+        { guid: 'I', link, pubDate: 'Sat, 22 Aug 2026 23:00:00 GMT', respond: () => ok(sachetDoc('I-1')) }
+      ]);
 
       const first = await service.getWarnings('in');
       expect(first.documentOutcomes).toEqual(outcomes(1, 0, 0, 0, 0));
