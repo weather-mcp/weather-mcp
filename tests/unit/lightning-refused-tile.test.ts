@@ -412,10 +412,20 @@ describe('lightning tiles count as watched only while the broker accepts them', 
       held[0].cb(null, [], accept(held[0].topics));
       await pending;
       expect(start(service, AREA_A)).toBeUndefined();
+      type Internals = { geohashFirstSubscribed: Map<string, number> };
+      expect((service as unknown as Internals).geohashFirstSubscribed.size).toBe(0);
 
       client.emit('connect'); // its own answer is held
       expect(held).toHaveLength(2);
       expect(start(service, AREA_A)).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(2_000);
+      const acceptedAt = Date.now();
+      held[1].cb(null, [], accept(held[1].topics));
+      const bound: Bound = {};
+      expect(start(service, AREA_A, bound)).toBe(acceptedAt);
+      // The first acceptance that counts, so not a repeated one.
+      expect(bound.boundedBy).toBe('subscription');
     });
 
     it('an acceptance released after a close and a reconnect does not count; the repeat one does', async () => {
@@ -532,6 +542,32 @@ describe('lightning tiles count as watched only while the broker accepts them', 
       expect(warn.mock.calls.filter(call => call[0] === UNDO_LINE)).toEqual([
         [UNDO_LINE, { name: 'Error', code: 'EUNSUB' }]
       ]);
+    });
+
+    // Answered after `subscribe` has returned, as mqtt.js does: an exception in the callback is then
+    // not caught by the service's own `try` around the call.
+    it.each<{ label: string; answer: (cb: FakeSubscribeCallback) => void }>([
+      { label: 'no packet', answer: cb => cb(null) },
+      { label: 'a short list', answer: cb => cb(null, [], { granted: [0] }) }
+    ])('a late success with $label is a failure that leaves nothing tracked', async ({ answer }) => {
+      const { service, client } = await setup();
+      const held = holdSubscribes(client);
+      const pending = service.getLightningStrikes(AREA_A.lat, AREA_A.lon, AREA_A.radiusKm, 60);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(held).toHaveLength(1);
+
+      expect(() => answer(held[0].cb)).not.toThrow();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(service.getFeedFailure(await pending)?.reason).toBe('subscribe_failed');
+      expect(start(service, AREA_A)).toBeUndefined();
+
+      const retry = prewarm(service, AREA_A);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(held).toHaveLength(2);
+      const acceptedAt = Date.now();
+      held[1].cb(null, [], accept(held[1].topics));
+      await retry;
+      expect(start(service, AREA_A)).toBe(acceptedAt);
     });
 
     it.each<{ label: string; answer: (cb: FakeSubscribeCallback) => void }>([
