@@ -707,6 +707,8 @@ Country resolution: a saved location or geocoded `city_name` that already knows 
 
 **NOAA cancellations and updates are labelled.** A NOAA message that cancels an alert shows ✖️ in place of the severity marker, ` — cancelled` after the event name and the note *This NWS message cancels the alert. It is no longer in effect.*, and is listed after every other alert; an update shows ` (update)` after the event name. With `active_only: false` the count reads `N alerts found` (not "active"), followed by `(K cancelled)` when any of them are cancellations, and an empty answer reads `No weather alerts for this location.`
 
+**NWS test messages are shown as tests.** NWS marks some messages as not real, with the status `Test`, `Exercise`, `System` or `Draft`, and sends them in the same list as the real alerts. No message is left out. At every `detail` level a marked one is headed `ℹ️ **TEST, not a real alert: Tsunami Warning**` (or `EXERCISE`, `SYSTEM MESSAGE`, `DRAFT`) in place of the severity marker and the event name, with ` (update)` or ` (cancellation)` after it where that applies, and the note *NWS sent this message with the status Test. It is not a real alert.* The rest of the entry prints as usual. Marked messages come after all real alerts and cancellations, and the count keeps them apart: `⚠️ **1 active alert found**, and 1 message marked Test that is not a real alert`. The `**Status:**` line then reads `Active messages only`, or `Active and ended messages` with `active_only: false`. When every message is marked, there is no ✅: the answer reads `ℹ️ **Every message that NWS sent for this location is marked Test (1 message).** *It is listed below. This is not an all-clear.*` Two rules lean towards a real alert: a status that is missing, cannot be read or is another word changes nothing, and a message with an operational VTEC code (NWS's own product code, `/O.`) is shown as a real alert whatever its status says.
+
 **A point NWS refuses gets a not-covered answer.** NWS answers some points the NOAA path reaches, for example Midway Atoll or Wake Island, with "this point is outside the alert area". The tool then says that the National Weather Service answered that the point is outside its alert area, and that no other official alert source was checked for this answer. It also says that this is not an all-clear and that the answer cannot tell you whether alerts are in effect at the point. The one difference is a point with no known country inside the Canadian-waters box above, where Environment Canada's marine zones were read: there the answer says only that the point is outside NWS's alert area and that this is not an all-clear, and the marine section follows. It is not an error result, and no other source is tried, with one exception. If the country lookup failed, the point reached NOAA only through the server's coordinate boxes, so it may be across a border. Then, when `GOOGLE_WEATHER_API_KEY` is set, the Google Weather API is asked instead. Its answer says *the National Weather Service answered that this point is outside its alert area, so the Google Weather API was asked instead*. A Google failure there fails the call, as it does on the Google path. A point whose country is known, such as Midway or Wake, keeps the not-covered answer, and so does a point where the lookup answered with no country. NWS's answer decides, not a boundary drawn by this server. The answer is reused for 5 minutes. `get_weather_summary` shows the same answer in its alerts section. Any other NOAA error at the point still fails the call. When the country lookup failed, every NOAA alerts answer, the refusal included, carries the note *the country lookup service was unavailable, so routing fell back to coordinate checks*.
 
 **The keyed fallback is the last branch only.** The US, Canada, the MeteoAlarm countries, India, the Philippines, Indonesia, Mexico, Brazil, Argentina, Thailand, Colombia, Saudi Arabia, New Zealand, the Solomon Islands, the Turks and Caicos Islands, Botswana, Belize, Madagascar, Nigeria, Costa Rica, Ecuador, Panama, Paraguay, Libya, Qatar, Bahrain, Tanzania, and Japan are jurisdictional authorities and stay first choice — they **never contact Google**, key or no key — except a point NWS refuses after a failed country lookup (see above). There is a second exception. When the country of a point is not known (the lookup failed, or it answered with no country) and the point is outside the US and NWS territory boxes, the point reaches this branch, and Google answers it when a key is set. The server then did not check the national services it reads directly, and one of them may cover the point. So that answer shows no ✅: it reads `ℹ️ No active alerts listed for this location via the Google Weather API.`, then says that the national alert services were not checked and that this is not an all-clear. An answer with alerts carries the same note after its count line, and so does the Google answer after an NWS refusal. Inside the Canadian-waters box, where Environment Canada's marine zones were read, the note says instead that the country is unknown, that Google's list may be incomplete and that this is not an all-clear (see the marine section above). Without a key the elsewhere branch is byte-for-byte the message it has always returned, except where a marine section is shown. Google's coverage list ([authoritative here](https://developers.google.com/maps/documentation/weather/coverage)) includes Australia among others; any list in these docs is representative, not exhaustive. Matching is by **provider polygon**, so Google's own caveat applies — "country and region coverage alignment may not be exact" — An uncovered region answers HTTP 404 and renders an explicit no-coverage note stating that **this is not an all-clear** — distinct from a covered region with nothing active, which renders a ✅ none-found result when the country of the point is known (the ℹ️ answer above when it is not); the coverage caveat is rendered either way. Alert text appears in the publisher's source language (only the title is translated — a provider restriction). Unlike the optional pollen key, a **key failure here surfaces loudly**: a rejected key, quota exhaustion, timeout, or network error returns an error rather than a possibly-false "no alerts", because alerts are this tool's entire answer.
@@ -3081,6 +3083,27 @@ than printing a warning that would train you to ignore the slot. If it announced
 that it had *checked*, its absence would silently become an implied all-clear —
 which is the worst thing a weather tool can do.
 
+**A test never sets off the banner.** NWS sends some messages with the status
+`Test`, `Exercise`, `System` or `Draft`, and one of them can be a Tsunami Warning.
+The banner looks at the real alerts first, and its count holds real alerts only.
+If no real alert passes the gate below but a test does, a notice takes the
+banner's place:
+
+```
+ℹ️ **TEST, NOT A REAL ALERT: Tsunami Warning**
+
+Issued by NWS National Tsunami Warning Center with the status Test.
+
+If you mention this message, say that it is a test. It says nothing about real alerts: call `get_alerts` for those.
+
+---
+```
+
+With real alerts below the gate, the last sentence ends with their number, for
+example `(1 active alert for this point)`. Beside a real banner the test is not
+mentioned; `get_alerts` lists it. A message whose status is missing or cannot be
+read counts as real, and so does one with an operational VTEC code.
+
 **What it covers, and what it does not:**
 
 - **The United States, Puerto Rico, and the NWS-served territories — Guam, the
@@ -3104,7 +3127,8 @@ which is the worst thing a weather tool can do.
   fire are NWS's own cancellation messages, which carry `urgency: Past` — a
   cancelled warning is never bannered.
 - **Only four upstream fields are ever shown**: the event name, the issuing
-  office, the expiry, and the recommended action. The alert's own `headline`,
+  office, the expiry, and the recommended action. The test notice shows the event
+  name, the issuing office and the status. The message's own `headline`,
   `description` and `instruction` are never rendered here, in any form. For the
   official text, call `get_alerts`.
 
