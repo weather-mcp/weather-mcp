@@ -13,7 +13,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } 
 import http from 'node:http';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
-import type { Server as HttpServer } from 'node:http';
+import type { Server as HttpServer, ServerResponse } from 'node:http';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -675,7 +675,18 @@ describe('17. a POST holds at most 10 tool calls', () => {
   it('10 calls beside a tools/list all run', async () => {
     const { status, body } = await post([...calls(10), LIST_TOOLS]);
     expect(status).toBe(200);
-    expect(JSON.parse(body)).toHaveLength(11);
+    type Answer = { id: number; error?: unknown; result?: { isError?: boolean; content?: unknown; tools?: unknown[] } };
+    const answers = JSON.parse(body) as Answer[];
+    expect(answers.map(a => a.id).sort((a, b) => a - b)).toEqual([2, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209]);
+    for (const answer of answers) {
+      expect(answer.error).toBeUndefined();
+      if (answer.id === LIST_TOOLS.id) {
+        expect(answer.result?.tools?.length).toBeGreaterThan(0);
+      } else {
+        expect(answer.result?.content).toBeDefined();
+        expect(answer.result?.isError).not.toBe(true);
+      }
+    }
   });
 
   it('11 calls with no id are refused', async () => {
@@ -701,7 +712,9 @@ describe('17. a POST holds at most 10 tool calls', () => {
   it('one call that is not in an array runs', async () => {
     const { status, body } = await post(CALL_LIST_SAVED);
     expect(status).toBe(200);
-    expect(JSON.parse(body)).toMatchObject({ id: 3, result: {} });
+    const answer = JSON.parse(body) as { id: number; result?: { isError?: boolean } };
+    expect(answer).toMatchObject({ id: 3, result: {} });
+    expect(answer.result?.isError).not.toBe(true);
   });
 
   // The SDK reads the body itself when express did not, so no header form may go around the check.
@@ -727,18 +740,22 @@ describe('17. a POST holds at most 10 tool calls', () => {
   it('a refusal logs one warning with the count, and no tool name or argument', async () => {
     const spies = (['debug', 'info', 'warn', 'error'] as const).map(level => vi.spyOn(logger, level));
     try {
-      const marked = calls(11).map(call => ({
+      // 12 calls and one other message: the count is of calls, and of these calls.
+      const marked = calls(12).map(call => ({
         ...call,
         params: { name: 'zqtool8842', arguments: { city_name: 'zqplace8842' } }
       }));
-      await expectRefused(() => post(marked));
+      await expectRefused(() => post([...marked, LIST_TOOLS]));
 
       const recorded = (): unknown[][] => spies.flatMap(spy => spy.mock.calls as unknown[][]);
       const named = (message: string): unknown[][] => recorded().filter(call => call[0] === message);
       // The access line is written when the response closes, just after the client has it.
       await waitFor(() => named('HTTP request').length > 0);
 
-      expect(named('Batch refused')).toEqual([['Batch refused', { toolCalls: 11, limit: 10, securityEvent: true }]]);
+      const refused = [['Batch refused', { toolCalls: 12, limit: 10, securityEvent: true }]];
+      expect(named('Batch refused')).toEqual(refused);
+      const warned = vi.mocked(logger.warn).mock.calls as unknown[][];
+      expect(warned.filter(call => call[0] === 'Batch refused')).toEqual(refused);
       expect(named('HTTP request')).toHaveLength(1);
       expect(named('HTTP request')[0][1]).toMatchObject({ method: 'POST', status: 400 });
       const everything = JSON.stringify(recorded());
@@ -831,6 +848,7 @@ describe('19. a body that express did not parse runs nothing', () => {
   let builtHere = 0;
   let closedHere = 0;
   let serverSide: net.Socket | undefined;
+  let responseClosed = false;
   const serverReads = (): boolean | undefined => serverSide?.readable;
 
   beforeAll(async () => {
@@ -851,6 +869,11 @@ describe('19. a body that express did not parse runs nothing', () => {
     ({ port } = await listen(buildApp(mainConfig, getKeySpy, createServer)));
     listening[listening.length - 1].on('connection', socket => {
       serverSide = socket;
+    });
+    listening[listening.length - 1].on('request', (_req: unknown, res: ServerResponse) => {
+      res.on('close', () => {
+        responseClosed = true;
+      });
     });
   });
 
@@ -942,7 +965,7 @@ describe('19. a body that express did not parse runs nothing', () => {
     async function closeDuringTokenCheck(
       body: string,
       close: (socket: net.Socket) => void,
-      beforeClose: () => void = () => undefined
+      beforeClose?: () => void
     ): Promise<void> {
       let release: () => void = () => undefined;
       const held = new Promise<void>(resolve => {
@@ -955,16 +978,20 @@ describe('19. a body that express did not parse runs nothing', () => {
         return issuer.getKey(...args);
       };
       serverSide = undefined;
+      responseClosed = false;
       const socket = net.connect({ port, host: '127.0.0.1', allowHalfOpen: true }, () => socket.write(postBytes(body)));
       socket.on('error', () => undefined);
       socket.resume();
       await waitFor(() => getKeySpy.mock.calls.length > 0);
       expect(serverReads()).toBe(true);
-      beforeClose();
+      beforeClose?.();
       close(socket);
       // What body-parser looks at: a socket that is no longer readable.
       await waitFor(() => serverReads() === false);
       expect(serverReads()).toBe(false);
+      // The route looks at the response, which closes after the socket stops being readable.
+      if (!beforeClose) await waitFor(() => responseClosed);
+      expect(responseClosed).toBe(beforeClose === undefined);
       release();
       await waitFor(() => passed);
       // Time for calls that should not run: against the old code all of them have run by then.
@@ -982,8 +1009,8 @@ describe('19. a body that express did not parse runs nothing', () => {
         it(`${how} the connection: ${count} call(s)`, async () => {
           await closeDuringTokenCheck(callsOf(count), close);
           expect(ran).toBe(0);
-          // Whatever was built was also released.
-          expect(closedHere).toBe(builtHere);
+          expect(builtHere).toBe(0);
+          expect(closedHere).toBe(0);
         });
       }
     }
