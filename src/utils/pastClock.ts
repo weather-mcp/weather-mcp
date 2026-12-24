@@ -39,7 +39,7 @@ export interface PastPeriodsRequest {
 /** `today`: the whole range has the offset of now. `none`: no date of the range existed at the place. */
 export type PastRequest = { form: 'today' } | { form: 'none' } | PastUtcRequest | PastPeriodsRequest;
 
-/** The one text for a daily answer that is not the one asked for. */
+/** The one text for an answer that is not the one asked for. */
 export const ANSWER_MISMATCH =
   'The answer of the weather archive does not match the days asked for, so none of it is shown.';
 
@@ -185,9 +185,16 @@ function localDateOfRow(utcTime: string, zone: string): string {
   return DateTime.fromISO(`${utcTime}Z`, { zone }).toISODate() ?? '';
 }
 
+/** Whether `times` holds every hour of the UTC dates of the request once and in order, and nothing else. */
+export function hasHoursOf(times: readonly unknown[], request: PastUtcRequest): boolean {
+  const first = Date.parse(`${request.startDate}T00:00Z`);
+  const count = (Date.parse(`${request.endDate}T00:00Z`) + DAY_MS - first) / HOUR_MS;
+  return times.length === count && times.every((time, i) => time === new Date(first + i * HOUR_MS).toISOString().slice(0, 16));
+}
+
 /**
- * The UTC answer with only the rows whose local date is in the range. Each array of `hourly` loses the same
- * places. Throws for a time that cannot be read. The input is never written to.
+ * The UTC answer with only the rows whose local date is in the range. Each list of `hourly` loses the same
+ * places, and an entry that is no finite number becomes `null`. A series that is no list is left out. Throws for a time that cannot be read. The input is never written to.
  */
 export function keepLocalDays<B extends { hourly?: { time: readonly unknown[] } }>(
   body: B,
@@ -203,7 +210,12 @@ export function keepLocalDays<B extends { hourly?: { time: readonly unknown[] } 
     return date >= startDate && date <= endDate;
   });
   const hourly = Object.fromEntries(
-    Object.entries(body.hourly).map(([key, value]) => [key, Array.isArray(value) ? value.filter((_, i) => keep[i]) : value])
+    Object.entries(body.hourly)
+      .filter(([, value]) => Array.isArray(value))
+      .map(([key, value]) => {
+        const kept = (value as unknown as unknown[]).filter((_, i) => keep[i]);
+        return [key, key === 'time' ? kept : kept.map(entry => (typeof entry === 'number' && Number.isFinite(entry) ? entry : null))];
+      })
   );
   return { ...body, hourly };
 }
@@ -245,7 +257,7 @@ export function clockChangeNote(dates: readonly string[], zone: string): string 
 
 /**
  * One daily answer from the bodies of the periods, in order. Each body must have the offset and exactly the
- * dates of its period; anything else throws. Every series gets one value for each date, `null` where the
+ * dates of its period, and the units of the first body; anything else throws. Every series gets one value for each date, `null` where the
  * body has no number, so a value never moves to another date. Place and units are those of the first body.
  */
 export function joinPeriods(bodies: readonly unknown[], periods: readonly PastPeriod[]): OpenMeteoHistoricalResponse {
@@ -265,6 +277,8 @@ export function joinPeriods(bodies: readonly unknown[], periods: readonly PastPe
     }
     return { body, daily: body.daily as unknown as Record<string, (number | null)[]>, dates };
   });
+  const units = parts.map(part => JSON.stringify(part.body.daily_units));
+  if (units.some(unit => unit !== units[0])) throw new Error(ANSWER_MISMATCH);
   const names = new Set(parts.flatMap(part => Object.keys(part.daily).filter(name => name !== 'time')));
   const daily: Record<string, unknown> = { time: parts.flatMap(part => part.dates) };
   for (const name of names) {

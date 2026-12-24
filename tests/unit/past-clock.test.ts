@@ -228,15 +228,21 @@ describe('planPastRequest: days in periods', () => {
 });
 
 describe('keepLocalDays', () => {
-  it('cuts every array at the same places, passes other members, and never writes to the input', () => {
+  it('cuts every array at the same places, leaves out a series that is no list, and never writes to the input', () => {
     const time = utcHours('2026-07-01', '2026-07-02');
     const body = deepFreeze({ elevation: 5, hourly: { time, temperature_2m: time.map((_, i) => i), note: 'x', short: [1, 2, 3, 4, 5, 6, 7] } });
     const kept = keepLocalDays(body, '2026-07-01', '2026-07-01', 'America/Denver');
     expect(kept.elevation).toBe(5);
     expect(kept.hourly.time[0]).toBe('2026-07-01T06:00');
     expect(kept.hourly.temperature_2m).toEqual(Array.from({ length: 24 }, (_, i) => i + 6));
-    expect(kept.hourly.note).toBe('x');
+    expect(kept.hourly).not.toHaveProperty('note');
     expect(kept.hourly.short).toEqual([7]);
+  });
+
+  it('keeps finite numbers only: a real 0 stays, anything else is no value', () => {
+    const time = utcHours('2026-07-01', '2026-07-01').slice(6, 12);
+    const kept = keepLocalDays({ hourly: { time, precipitation: [0, '3', null, NaN, {}, 2.5], temperature_2m: { 0: 5 } } }, '2026-07-01', '2026-07-01', 'America/Denver');
+    expect(kept.hourly).toEqual({ time, precipitation: [0, null, null, null, null, 2.5] });
   });
 
   it.each([[null], ['2026-07-01T25:00'], ['2026-07-01'], [5]])('refuses the time %j', bad => {
@@ -313,6 +319,12 @@ describe('joinPeriods', () => {
 
   it('reads a value that is no number as absent in one period too', () => {
     expect(joinPeriods([first({ precipitation_sum: ['9', 2] })], [PERIODS[0]]).daily?.precipitation_sum).toEqual([null, 2]);
+  });
+
+  it('refuses periods in different units', () => {
+    const inFeet = { ...second(), daily_units: { temperature_2m_max: '°F' } };
+    expect(() => joinPeriods([first(), inFeet], PERIODS)).toThrow(ANSWER_MISMATCH);
+    expect(() => joinPeriods([first(), { ...second(), daily_units: undefined }], PERIODS)).toThrow(ANSWER_MISMATCH);
   });
 
   it.each([

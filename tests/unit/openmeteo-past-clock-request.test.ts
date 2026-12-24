@@ -183,6 +183,7 @@ describe.each([['with the cache', true], ['without it', false]])('an answer that
     ['the wrong order', b => [...b].reverse()],
     ['another offset', b => [b[0], { ...b[1], utc_offset_seconds: -21600 }]],
     ['a missing date', b => [b[0], { ...b[1], daily: { time: (b[1] as unknown as { daily: { time: string[] } }).daily.time.slice(1) } }]],
+    ['another unit in the second period', b => [b[0], { ...b[1], daily_units: { snow_depth_max: 'ft' } }]],
     ['null', () => null],
   ])('days: %s', async (_case, change) => {
     const archive = archiveService();
@@ -193,10 +194,21 @@ describe.each([['with the cache', true], ['without it', false]])('an answer that
     expect((await days(archive)).daily?.time).toHaveLength(37);
   });
 
+  const timesOf = (b: Record<string, unknown>): string[] => (b.hourly as { time: string[] }).time;
+  const without = (b: Record<string, unknown>, out: (i: number) => boolean) => ({
+    ...b,
+    hourly: Object.fromEntries(Object.entries(b.hourly as Record<string, unknown[]>).map(([name, list]) => [name, list.filter((_, i) => !out(i))])),
+  });
+
   it.each<[string, (body: Record<string, unknown>) => unknown, string]>([
     ['another offset', b => ({ ...b, utc_offset_seconds: -25200 }), MISMATCH],
     ['no offset', b => ({ ...b, utc_offset_seconds: undefined }), MISMATCH],
     ['null', () => null, MISMATCH],
+    ['the hours of another month', () => answerTo({ hourly: 'x', start_date: '2026-08-01', end_date: '2026-08-02', timezone: 'GMT' }), MISMATCH],
+    ['only the first UTC date', () => answerTo({ hourly: 'x', start_date: '2026-07-01', end_date: '2026-07-01', timezone: 'GMT' }), MISMATCH],
+    ['three hours missing in the middle', b => without(b, i => i >= 20 && i < 23), MISMATCH],
+    ['one hour twice, another missing', b => ({ ...b, hourly: { time: timesOf(b).map((time, i, all) => (i === 21 ? all[20] : time)) } }), MISMATCH],
+    ['an hour too many', b => ({ ...b, hourly: { time: [...timesOf(b), '2026-07-03T00:00'] } }), MISMATCH],
     ['a time that does not exist', b => ({ ...b, hourly: { time: ['2026-07-01T06:00', '2026-07-01T25:00'] } }), UNREADABLE],
     ['a null time', b => ({ ...b, hourly: { time: ['2026-07-01T06:00', null] } }), UNREADABLE],
   ])('hours: %s', async (_case, change, text) => {

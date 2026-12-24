@@ -29,7 +29,7 @@ import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, redactCoordinatesForLogging, describeErrorForLogging, isPiiLoggingEnabled } from '../utils/logger.js';
 import { dropPastDates, hasReusableTimeAxes, localMidnightsBetween, type PastDaysBody } from '../utils/pastDays.js';
-import { ANSWER_MISMATCH, joinPeriods, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
+import { ANSWER_MISMATCH, hasHoursOf, joinPeriods, type PastPeriod, type PastPeriodsRequest, type PastUtcRequest } from '../utils/pastClock.js';
 import { UNREADABLE_TIMES, isReadable } from '../utils/unfinishedDay.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged, wasLogged } from '../utils/loggedFailure.js';
@@ -785,6 +785,7 @@ export class OpenMeteoService {
     this.validateResponse(response, startDate, endDate, true);
     const times: unknown = response.hourly?.time;
     if (!Array.isArray(times) || !times.every(time => isReadable(time, 'YYYY-MM-DDTHH:MM'))) throw new Error(UNREADABLE_TIMES);
+    if (!hasHoursOf(times, past)) throw new Error(ANSWER_MISMATCH);
 
     if (CacheConfig.enabled && this.hasStorableAxes(response, 'getHistoricalWeather')) {
       this.cache.set(cacheKey, response, getHistoricalDataTTL(endDate));

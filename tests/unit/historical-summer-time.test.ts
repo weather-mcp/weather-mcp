@@ -179,10 +179,28 @@ describe('by hour', () => {
     expect(line(inside, 'Degree days')).toContain('371 cooling');
   });
 
-  it('an answer for other days leaves nothing to show', async () => {
+  it('a series that is damaged is left out, with no error and no empty value', async () => {
+    const archive = archiveService(MST);
+    archive.request.mockImplementation(async (_path, params) => {
+      const body = answerTo(params) as { hourly: Record<string, unknown> };
+      const time = body.hourly.time as string[];
+      body.hourly.precipitation = time.map(() => '3.5');
+      body.hourly.cloud_cover = { 0: 50 };
+      body.hourly.wind_speed_10m = time.map(() => 0);
+      return body;
+    });
+    const text = await ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') });
+    expect(rows(text)).toHaveLength(24);
+    expect(text).not.toContain('Precipitation');
+    expect(text).not.toContain('Cloud');
+    expect(text).not.toMatch(/NaN|undefined|null/);
+    expect(text).toContain('- **Wind:** 0 km/h');
+  });
+
+  it('an answer for other days is refused', async () => {
     const archive = archiveService(MST);
     archive.request.mockImplementation(async (_path, params) => answerTo({ ...params, start_date: '2026-08-01', end_date: '2026-08-01' }));
-    await expect(ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') })).rejects.toThrow('No weather data available in response');
+    await expect(ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') })).rejects.toThrow('Unable to retrieve historical data: The answer of the weather archive does not match the days asked for, so none of it is shown.');
   });
 });
 
