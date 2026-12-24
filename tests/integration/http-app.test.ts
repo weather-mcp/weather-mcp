@@ -11,13 +11,15 @@
 
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import http from 'node:http';
+import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import type { Server as HttpServer } from 'node:http';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeJwt, errors, type JWTVerifyGetKey } from 'jose';
-import type { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js';
+import { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js';
+import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { OAuthMetadata } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/sdk/server/auth/router.js';
 
@@ -813,5 +815,238 @@ describe('18. neither 500 answer prints an error text, a path or a stack', () =>
       'HTTP request failed',
       'HTTP request rejected'
     );
+  });
+});
+
+// The SDK reads the request itself when it is given no parsed body, past the limit
+// of 10 calls and the 256 KB limit. So it must never be given none. Raw sockets,
+// because every header byte and the moment of the close matter here.
+describe('19. a body that express did not parse runs nothing', () => {
+  const NOT_A_MESSAGE =
+    '{"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error: Invalid JSON-RPC message"},"id":null}';
+  const NBSP = '\u00a0';
+  let bearer = '';
+  let port = 0;
+  let ran = 0;
+  let builtHere = 0;
+  let closedHere = 0;
+  let serverSide: net.Socket | undefined;
+  const serverReads = (): boolean | undefined => serverSide?.readable;
+
+  beforeAll(async () => {
+    bearer = await issuer.sign({ claims: goodClaims() });
+    // A Server that only counts the tool calls the transport hands to it.
+    const createServer = (): McpServer => {
+      const server = new McpServer({ name: 'counting', version: '1' }, { capabilities: { tools: {} } });
+      server.setRequestHandler(CallToolRequestSchema, () => {
+        ran++;
+        return { content: [] };
+      });
+      builtHere++;
+      server.onclose = () => {
+        closedHere++;
+      };
+      return server;
+    };
+    ({ port } = await listen(buildApp(mainConfig, getKeySpy, createServer)));
+    listening[listening.length - 1].on('connection', socket => {
+      serverSide = socket;
+    });
+  });
+
+  beforeEach(() => {
+    ran = 0;
+    builtHere = 0;
+    closedHere = 0;
+  });
+
+  const callsOf = (count: number): string =>
+    JSON.stringify(Array.from({ length: count }, (_, i) => ({ ...CALL_LIST_SAVED, id: i + 1 })));
+
+  /** One POST as exact bytes. A null header is left out. */
+  function postBytes(body: string, headers: Record<string, string | null> = {}): Buffer {
+    const all = {
+      Host: `127.0.0.1:${port}`,
+      Authorization: `Bearer ${bearer}`,
+      ...MCP_HEADERS,
+      'Content-Length': String(Buffer.byteLength(body)),
+      Connection: 'close',
+      ...headers
+    };
+    const lines = Object.entries(all).flatMap(([name, value]) => (value === null ? [] : [`${name}: ${value}\r\n`]));
+    return Buffer.concat([Buffer.from(`POST /mcp HTTP/1.1\r\n${lines.join('')}\r\n`, 'latin1'), Buffer.from(body)]);
+  }
+
+  /** Send the bytes and read to the end of the connection. */
+  function exchange(bytes: Buffer): Promise<{ status: number; body: string }> {
+    return new Promise((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      const socket = net.connect(port, '127.0.0.1', () => socket.write(bytes));
+      socket.on('data', (chunk: Buffer) => chunks.push(chunk));
+      socket.on('error', reject);
+      socket.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        const split = text.indexOf('\r\n\r\n');
+        resolve({ status: Number(text.split(' ')[1]), body: text.slice(split + 4) });
+      });
+    });
+  }
+
+  it('control: 10 calls sent the same way all run', async () => {
+    const { status } = await exchange(postBytes(callsOf(10)));
+    expect(status).toBe(200);
+    expect(ran).toBe(10);
+  });
+
+  describe('a no-break space beside the media type', () => {
+    const forms: Array<[string, string]> = [
+      ['before', `${NBSP}application/json`],
+      ['after', `application/json${NBSP}`],
+      ['after, then a charset', `application/json${NBSP};charset=utf-8`]
+    ];
+    const over256Kb = callsOf(11).slice(0, -1) + ' '.repeat(300_000) + ']';
+    for (const [where, contentType] of forms) {
+      const bodies: Array<[string, string]> = [
+        ['11 calls', callsOf(11)],
+        ['100 calls', callsOf(100)],
+        ['11 calls in over 256 KB', over256Kb]
+      ];
+      for (const [what, body] of bodies) {
+        it(`${where}: ${what}`, async () => {
+          const answer = await exchange(postBytes(body, { 'Content-Type': contentType }));
+          expect(ran).toBe(0);
+          expect(answer).toEqual({ status: 400, body: NOT_A_MESSAGE });
+        });
+      }
+    }
+
+    it('logs only the access line, with no caller text', async () => {
+      const spies = (['debug', 'info', 'warn', 'error'] as const).map(level => vi.spyOn(logger, level));
+      try {
+        const marked = JSON.stringify({ ...CALL_LIST_SAVED, params: { name: 'zqtool8842', arguments: { city_name: 'zqplace8842' } } });
+        const type = `application/json${NBSP};a=zqtype8842`;
+        expect((await exchange(postBytes(marked, { 'Content-Type': type }))).status).toBe(400);
+        const recorded = (): unknown[][] => spies.flatMap(spy => spy.mock.calls as unknown[][]);
+        await waitFor(() => recorded().length > 0);
+        expect(recorded().map(call => call[0])).toEqual(['HTTP request']);
+        expect(recorded()[0][1]).toMatchObject({ method: 'POST', status: 400 });
+        expect(JSON.stringify(recorded())).not.toMatch(/zq\w+8842/);
+      } finally {
+        for (const spy of spies) spy.mockRestore();
+      }
+    });
+  });
+
+  describe('a client that closes during the token check', () => {
+    /** Hold the token check open until the server has seen the client's close, then let it pass. */
+    async function closeDuringTokenCheck(
+      body: string,
+      close: (socket: net.Socket) => void,
+      beforeClose: () => void = () => undefined
+    ): Promise<void> {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      let passed = false;
+      keyBehavior = async (...args) => {
+        await held;
+        passed = true;
+        return issuer.getKey(...args);
+      };
+      serverSide = undefined;
+      const socket = net.connect({ port, host: '127.0.0.1', allowHalfOpen: true }, () => socket.write(postBytes(body)));
+      socket.on('error', () => undefined);
+      socket.resume();
+      await waitFor(() => getKeySpy.mock.calls.length > 0);
+      expect(serverReads()).toBe(true);
+      beforeClose();
+      close(socket);
+      // What body-parser looks at: a socket that is no longer readable.
+      await waitFor(() => serverReads() === false);
+      expect(serverReads()).toBe(false);
+      release();
+      await waitFor(() => passed);
+      // Time for calls that should not run: against the old code all of them have run by then.
+      await new Promise(resolve => setTimeout(resolve, 150));
+      socket.destroy();
+      expect(passed).toBe(true);
+    }
+
+    const closes: Array<[string, (socket: net.Socket) => void]> = [
+      ['ends', socket => void socket.end()],
+      ['resets', socket => void socket.resetAndDestroy()]
+    ];
+    for (const [how, close] of closes) {
+      for (const count of [1, 11, 100]) {
+        it(`${how} the connection: ${count} call(s)`, async () => {
+          await closeDuringTokenCheck(callsOf(count), close);
+          expect(ran).toBe(0);
+          // Whatever was built was also released.
+          expect(closedHere).toBe(builtHere);
+        });
+      }
+    }
+
+    // The moment between the client's end and the server's own close: the response
+    // still looks open, so only the body rule stands between the SDK and the bytes.
+    it('ends the connection, and the response is not closed yet: 11 calls', async () => {
+      let closeServerSide: () => void = () => undefined;
+      await closeDuringTokenCheck(callsOf(11), socket => void socket.end(), () => {
+        const socket = serverSide;
+        if (!socket) throw new Error('no server socket');
+        const end = vi.spyOn(socket, 'end').mockReturnValue(socket);
+        const destroy = vi.spyOn(socket, 'destroy').mockReturnValue(socket);
+        closeServerSide = () => {
+          end.mockRestore();
+          destroy.mockRestore();
+          socket.destroy();
+        };
+      });
+      expect(builtHere).toBe(1);
+      expect(ran).toBe(0);
+      closeServerSide();
+      await waitFor(() => closedHere === 1);
+      expect(closedHere).toBe(1);
+    });
+
+    it('control: the same held check with no close runs the calls', async () => {
+      keyBehavior = async (...args) => {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        return issuer.getKey(...args);
+      };
+      expect((await exchange(postBytes(callsOf(10)))).status).toBe(200);
+      expect(ran).toBe(10);
+    });
+  });
+
+  // The SDK's own answers for a POST that express did not parse stay as they were.
+  describe('the 406 and 415 answers are unchanged', () => {
+    const NOT_ACCEPTABLE =
+      '{"jsonrpc":"2.0","error":{"code":-32000,"message":"Not Acceptable: Client must accept both application/json and text/event-stream"},"id":null}';
+    const UNSUPPORTED =
+      '{"jsonrpc":"2.0","error":{"code":-32000,"message":"Unsupported Media Type: Content-Type must be application/json"},"id":null}';
+    const rows: Array<[string, Record<string, string | null>, number, string]> = [
+      ['no Content-Type', { 'Content-Type': null }, 415, UNSUPPORTED],
+      ['text/plain', { 'Content-Type': 'text/plain' }, 415, UNSUPPORTED],
+      ['text/plain and a wrong Accept', { 'Content-Type': 'text/plain', Accept: 'application/json' }, 406, NOT_ACCEPTABLE],
+      ['no body and a wrong Accept', { 'Content-Length': null, Accept: '*/*' }, 406, NOT_ACCEPTABLE]
+    ];
+    for (const [name, headers, status, body] of rows) {
+      it(name, async () => {
+        const sent = headers['Content-Length'] === null ? '' : callsOf(11);
+        expect(await exchange(postBytes(sent, headers))).toEqual({ status, body });
+        expect(ran).toBe(0);
+      });
+    }
+  });
+
+  it.each([
+    ['no length and no body', { 'Content-Length': null }, ''],
+    ['Content-Length: 0', {}, ''],
+    ['an empty chunked body', { 'Content-Length': null, 'Transfer-Encoding': 'chunked' }, '0\r\n\r\n']
+  ] as Array<[string, Record<string, string | null>, string]>)('an empty POST is a 400: %s', async (_name, headers, body) => {
+    expect(await exchange(postBytes(body, headers))).toEqual({ status: 400, body: NOT_A_MESSAGE });
+    expect(ran).toBe(0);
   });
 });

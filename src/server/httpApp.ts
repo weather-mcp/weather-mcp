@@ -23,7 +23,8 @@
  *                            403 for a missing required scope
  *   5. POST only: a 256 KB JSON body limit, then a refusal of more than 10
  *      tool calls in one body, then a fresh Server and transport per request
- *      (stateless transports are single-use)
+ *      (stateless transports are single-use). The transport only ever gets the
+ *      body express parsed, so it never reads the request itself
  *   6. any other method: 405, after auth, so the route never answers without a token
  *   7. a final error handler, so express never reaches its default handler,
  *      which writes err.stack to stderr through console.error
@@ -84,6 +85,19 @@ function countBatchToolCalls(body: unknown): number {
       typeof message === 'object' && message !== null && (message as { method?: unknown }).method === 'tools/call'
   ).length;
 }
+
+/**
+ * What the transport gets when express parsed no body: not `undefined`, and not a
+ * valid message.
+ *
+ * Given `undefined`, the SDK reads the request itself, past both limits of stage 5.
+ * express.json leaves the body undefined when its media type test fails where the
+ * SDK's passes (a no-break space beside `application/json`), and when the client
+ * closed the connection during the token check. With `null` the SDK still answers
+ * its own 406 and 415 first, then a 400, and runs nothing. express.json never
+ * produces `null` itself: it accepts only an object or an array.
+ */
+const UNPARSED_BODY = null;
 
 /** Refuse a POST with too many tool calls whole, before a Server is built. Runs after the token check and the parse. */
 function limitBatchToolCalls(req: Request, res: Response, next: NextFunction): void {
@@ -179,6 +193,10 @@ export function createHttpApp(deps: HttpAppDeps): express.Express {
 
   // 5. One Server and one transport per request, closed when the response closes.
   app.post(route, express.json({ limit: HTTP_BODY_LIMIT }), limitBatchToolCalls, async (req: Request, res: Response) => {
+    // The client is gone: there is nobody to answer, and 'close' has already
+    // fired, so nothing below would release a Server.
+    if (res.closed) return;
+    const body: unknown = req.body === undefined ? UNPARSED_BODY : req.body;
     // Every caller of this entry is on another machine.
     const server = createServer({ locationStore, remoteCallers: true });
     const transport = new StreamableHTTPServerTransport({
@@ -192,7 +210,7 @@ export function createHttpApp(deps: HttpAppDeps): express.Express {
     });
     try {
       await server.connect(transport);
-      await transport.handleRequest(req, res, req.body);
+      await transport.handleRequest(req, res, body);
     } catch (error) {
       logger.error('HTTP request failed', undefined, { error: describeErrorForLogging(error) });
       if (!res.headersSent) res.status(500).json(jsonRpcError(-32603, 'Internal server error'));

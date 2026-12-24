@@ -236,8 +236,11 @@ statements apply to that entry, not to the stdio server.
   `Host` header does not name the public URL's host, before the token is
   checked. This blocks DNS rebinding from a browser on the operator's network.
 - **Bounded input.** Request bodies are limited to 256 KB, and one POST holds
-  at most 10 tool calls; a POST with more is refused whole. Errors are answered
-  with fixed JSON-RPC messages, never a stack trace or the request body.
+  at most 10 tool calls; a POST with more is refused whole. A body that the
+  server's own parser did not read is never passed on, so neither limit can be
+  passed by an odd `Content-Type` or by closing the connection early. Errors
+  are answered with fixed JSON-RPC messages, never a stack trace or the request
+  body.
 - **No host detail to callers.** A tool result never carries a path on the
   server or a runtime or library error's text. The saved-location tools omit
   the storage path, and a runtime error reads as one fixed sentence. The
