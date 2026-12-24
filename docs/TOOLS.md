@@ -801,7 +801,7 @@ The server automatically chooses the best data source based on your date range.
 
 - **Last 7 days**: Uses NOAA real-time API when local midnight of `start_date` is at most 168 hours ago: today and the six days before, by the date at the location. In the week after clocks go forward, the day before those is also from NOAA until 1 AM. In the week when they go back, the oldest day comes from the archive from 11 PM
   - ✓ Station observations, often several an hour
-  - ✓ Includes: temperature, conditions, wind speed, humidity, and sea-level pressure when the station sends it (about once an hour at many airports, never at some stations)
+  - ✓ Includes: temperature, conditions, wind speed, humidity, and sea-level pressure when the station sends it (about once an hour at many airports, other stations can send none)
   - ✓ High reliability and availability
   - ⚠️ US locations only
   - ⚠️ When the answer has as many rows as `limit` allows, it says which period they cover (`**Rows cover:** Dec 21, 2026, 6:15 AM to Dec 22, 2026, 4:55 PM`) and that the limit was reached. The newest rows are kept, so earlier ones may be missing. To see them, ask for fewer days at a time. A range with exactly that many rows gets the same note
