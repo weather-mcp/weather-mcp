@@ -85,6 +85,7 @@ function cutBlock<T extends { time: readonly unknown[] }>(
     return !isPast(entry);
   });
   if (firstOut === -1) return block;
+  if (block.time.slice(firstOut).some(entry => isReadable(entry, form) && isPast(entry))) throw new Error(UNREADABLE_TIMES);
   return Object.fromEntries(
     Object.entries(block).map(([key, value]) => [key, Array.isArray(value) ? value.slice(0, firstOut) : value])
   ) as T;
@@ -96,7 +97,7 @@ function cutBlock<T extends { time: readonly unknown[] }>(
  * - A range that ended before the present date of the place is over: the same object, `unfinished: false`.
  * - Else `unfinished` is true, also when no row goes (from 11 PM on). `hourly` keeps the rows up to
  *   `rowClock`, the running hour included; `daily` keeps the dates before the present date.
- * - Throws for a time list, or a time before the cut, that cannot be read.
+ * - Throws for a time list, or a time before the cut, that cannot be read, and for a past row after the cut.
  *
  * The input is never written to.
  */

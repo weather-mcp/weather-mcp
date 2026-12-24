@@ -133,6 +133,15 @@ describe('the hourly cut', () => {
     expect(cutToNow(hourlyBody(later), '2026-12-24', place).body.hourly.time).toHaveLength(18);
   });
 
+  // A cut there would drop past rows under a note that calls them a forecast.
+  it('a past row after a row still to come is the same error', () => {
+    const place = at('2026-12-24T12:00:00Z', DELHI);
+    const time = hoursOf('2026-12-24');
+    [time[1], time[20]] = [time[20], time[1]];
+    expect(() => cutToNow(hourlyBody(time), '2026-12-24', place)).toThrow(UNREADABLE);
+    expect(() => cutToNow(hourlyBody(hoursOf('2026-12-24').reverse()), '2026-12-24', place)).toThrow(UNREADABLE);
+  });
+
   it('a list of times that is no list is the same error', () => {
     const body = { hourly: { time: 'x' as unknown as unknown[] } };
     expect(() => cutToNow(body, '2026-12-24', at('2026-12-24T12:00:00Z', DELHI))).toThrow(UNREADABLE);
@@ -158,6 +167,13 @@ describe('the daily cut', () => {
     const place = at('2026-12-24T12:00:00Z', ANCHORAGE);
     expect(() => cutToNow(daily(['2026-12-21', bad, '2026-12-23']), '2026-12-24', place)).toThrow(UNREADABLE);
     expect(() => cutToNow(daily([bad, '2026-12-22', '2026-12-23']), '2026-12-24', place)).toThrow(UNREADABLE);
+  });
+});
+
+describe('the daily cut of a list out of order', () => {
+  it('a past date after the present one is an error', () => {
+    const time = ['2026-12-21', '2026-12-24', '2026-12-23', '2026-12-22'];
+    expect(() => cutToNow({ daily: { time } }, '2026-12-24', at('2026-12-24T12:00:00Z', ANCHORAGE))).toThrow(UNREADABLE);
   });
 });
 

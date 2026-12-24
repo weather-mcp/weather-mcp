@@ -164,13 +164,20 @@ describe('hourly rows of a day that is not over', () => {
 
   it('Paris at 12:58 PM, 12h and imperial', async () => {
     const text = await ask(archiveOf(body()), '2026-12-24T11:58:00Z', TWO_DAYS);
-    const header = headerOf(text);
-    expect(header[0]).toBe(NEW_TITLE);
-    expect(header.slice(4, 6)).toEqual([
+    expect(headerOf(text)).toEqual([
+      NEW_TITLE,
+      '',
+      '- **Period:** 2026-12-23 to 2026-12-24',
+      '- **Location:** 48.8928°N, 2.2920°E (118ft elevation)',
       '- **Number of hours:** 37',
       '- **Rows cover:** Dec 23, 2026, 12:00 AM to Dec 24, 2026, 12:00 PM',
+      '- **Degree days (base 65°F, from daily high and low):** 58 heating · 0 cooling over 1 of 2 days',
+      '- **Strongest gust:** 32 mph, Dec 23, 2026, 3:00 PM (model value for the grid cell, not a measured peak)',
+      '- **Snow on the ground:** none (model value for the grid cell)',
+      NEW_SOURCE,
+      '',
+      hourlyNote('Dec 24, 2026', '12:58 PM', 'Europe/Paris'),
     ]);
-    expect(header.slice(9)).toEqual([NEW_SOURCE, '', hourlyNote('Dec 24, 2026', '12:58 PM', 'Europe/Paris')]);
     expect(text).not.toMatch(/observation/i);
     expectNoPeak(text);
   });
@@ -304,7 +311,29 @@ describe('recorded answers of the archive, Anchorage on 2026-12-24 at 2:55 AM', 
     const text = await ask(archiveOf(recorded('daily')), '2026-12-24T11:55:00Z', { ...ANCHORAGE, ...days('2026-11-20', '2026-12-24') });
     const rows = rowsOf(text);
     expect([rows.length, rows[33]]).toEqual([34, 'Dec 23, 2026']);
-    expect(headerOf(text)).toContain(dailyNote('Dec 24, 2026', 'Dec 23, 2026', '2:55 AM', 'America/Anchorage'));
+    // The recorded values are metric and the labels here are imperial: this holds the count and the labels, not a conversion.
+    expect(headerOf(text)).toEqual([
+      DAILY_TITLE,
+      '',
+      '- **Period:** 2026-11-20 to 2026-12-24',
+      '- **Location:** 61.2654°N, 149.9273°W (112ft elevation)',
+      '- **Number of days:** 34',
+      '- **Degree days (base 65°F, from daily high and low):** 2473 heating · 0 cooling over 34 days',
+      '- **Strongest gust:** 49 mph, Nov 20, 2026 (model value for the grid cell, not a measured peak)',
+      '- **Snow on the ground:** 4 to 15 in (model value for the grid cell, not a measured depth)',
+      OLD_SOURCE,
+      '',
+      dailyNote('Dec 24, 2026', 'Dec 23, 2026', '2:55 AM', 'America/Anchorage'),
+    ]);
+  });
+
+  it('daily, with the last day in the place of the second: an error, not one day under a note on the forecast', async () => {
+    const body = recorded('daily') as { daily: { time: string[] } };
+    const { time } = body.daily;
+    [time[1], time[34]] = [time[34], time[1]];
+    await expect(ask(archiveOf(body), '2026-12-24T11:55:00Z', { ...ANCHORAGE, ...days('2026-11-20', '2026-12-24') })).rejects.toThrow(
+      'Unable to retrieve historical data: The times in the answer of the weather archive could not be read, so none of it is shown.'
+    );
   });
 });
 
