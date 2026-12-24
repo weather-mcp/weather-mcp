@@ -81,7 +81,7 @@ import {
   pickUsableObservation,
   readableObservation
 } from '../utils/observationCore.js';
-import { isNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { isNoaaProductFailure, listsNoStation, noNearbyStationError } from '../utils/noaaProductFailure.js';
 import { singleLineText } from '../utils/upstreamText.js';
 import { remainingToolBudgetMs, runWithToolBudget } from '../utils/toolBudget.js';
 import { UnitPreferences } from '../config/units.js';
@@ -317,7 +317,7 @@ export async function handleGetCurrentConditions(
         //
         // An error NOAAService marked (`isNoaaProductFailure`) is a product
         // failure, not a coverage rejection: the point resolved and the station
-        // list then failed. It falls back the same way, but its note says NOAA
+        // list then failed or named no station. It falls back the same way, but its note says NOAA
         // could not provide its current observations (G53), and the log line
         // gains `noaaStage: 'product'`; an unmarked error logs exactly what it did.
         if (
@@ -635,8 +635,8 @@ async function formatNOAACurrentConditions(
   // and the timezone — replacing the old getCurrentConditions wrapper call
   // plus a separate stations re-fetch for the clock (F2/D2).
   const stations = await noaaService.getStations(latitude, longitude);
-  if (!stations.features || stations.features.length === 0) {
-    throw new Error('No weather stations found near the specified location.');
+  if (listsNoStation(stations)) {
+    throw noNearbyStationError();
   }
 
   const {

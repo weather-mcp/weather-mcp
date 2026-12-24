@@ -27,7 +27,7 @@ import { isConnectionFailureCode } from '../utils/connectionFailure.js';
 import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
 import { markLogged } from '../utils/loggedFailure.js';
-import { markNoaaProductFailure } from '../utils/noaaProductFailure.js';
+import { listsNoStation, markNoaaProductFailure, noNearbyStationError } from '../utils/noaaProductFailure.js';
 import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
@@ -656,6 +656,9 @@ export class NOAAService {
    * current-conditions request. The `/points` answer is cached with no expiry, so after a point's
    * first request this costs nothing extra. A station-list failure is marked
    * (`markNoaaProductFailure`), because the point has resolved; a `/points` failure is not.
+   *
+   * NWS answers 200 with an empty list for some points it covers. An answer that names no station
+   * is returned as a plain empty list and kept 15 minutes, not 24 hours, so a repair is seen soon.
    */
   async getStations(latitude: number, longitude: number, maxRetries?: number): Promise<StationCollectionResponse> {
     const cacheKey = Cache.generateKey('stations', latitude.toFixed(4), longitude.toFixed(4));
@@ -669,11 +672,14 @@ export class NOAAService {
     const pointData = await this.getPointData(latitude, longitude, maxRetries);
     const { gridId, gridX, gridY } = pointData.properties;
     const url = `/gridpoints/${gridId}/${gridX},${gridY}/stations`;
-    const result = await this.productRequest<StationCollectionResponse>(url, maxRetries);
+    const body = await this.productRequest<StationCollectionResponse>(url, maxRetries);
+    const noStation = listsNoStation(body);
+    // A fresh list, because a `null` or `''` body in the cache would read as a miss.
+    const result: StationCollectionResponse = noStation ? { type: 'FeatureCollection', features: [] } : body;
 
     if (CacheConfig.enabled) {
-      // Cache with stations TTL (24 hours - stations rarely change)
-      this.cache.set(cacheKey, result, CacheConfig.ttl.stations);
+      // Stations TTL (24 hours - stations rarely change); an empty list is a fault, so 15 minutes
+      this.cache.set(cacheKey, result, noStation ? CacheConfig.ttl.currentConditions : CacheConfig.ttl.stations);
     }
     return result;
   }
@@ -818,8 +824,8 @@ export class NOAAService {
 
     const stations = await this.getStations(latitude, longitude);
 
-    if (!stations.features || stations.features.length === 0) {
-      throw new Error('No weather stations found near the specified location.');
+    if (listsNoStation(stations)) {
+      throw noNearbyStationError();
     }
 
     // Get observations from the nearest station
