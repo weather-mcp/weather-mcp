@@ -1,8 +1,8 @@
 /**
  * Whether NWS marks a message as not real (plan-nws-test-messages D1 to D3), and the words for it.
  *
- * Both rules err towards "real": only the four exact CAP words count, and a VTEC text that is not
- * a clean test code (`/T.`) or a hydrologic code beats the status. The fixture holds two records from api.weather.gov, trimmed: the test
+ * Both rules err towards "real": only the four exact CAP words count, and a VTEC text that is not made
+ * only of whole test codes (`/T.…/`) and hydrologic codes beats the status. The fixture holds two records from api.weather.gov, trimmed: the test
  * Tsunami Warning of 2026-12-17 and the Montgomery County monitoring message of 2026-12-24.
  */
 
@@ -90,6 +90,13 @@ describe('nwsTestStatus', () => {
     ['a code without its start', ['NEW.KGRR.TO.W.0001']],
     ['a hydrologic code with an operational one behind it', ['/00000.0.ER.000000T0000Z.OO/O.NEW.KGRR.FL.W.0001/']],
     ['a clean test code beside a damaged entry', ['/T.NEW.PAAQ.TS.W.9023/', '/O\uFFFDNEW.PAAQ.TS.W.0001/']],
+    ['a clean test code and a damaged operational one behind it', ['/T.NEW.PAAQ.TS.W.9023/O NEW.PAAQ.TS.W.0001/']],
+    ['a clean test code, a space and a code without its slash', ['/T.NEW.PAAQ.TS.W.9023/ O.NEW.PAAQ.TS.W.0001/']],
+    ['a test code that a code without its slash cuts short', ['/T.NEW.PAAQ.TS.W.9023 O.NEW.PAAQ.TS.W.0001/']],
+    ['a test code without its end', ['/T.NEW.PAAQ.TS.W.9023']],
+    ['words behind a clean test code', ['/T.NEW.PAAQ.TS.W.9023/ and more']],
+    ['a hydrologic code of six characters', ['/ABCDEF.1.ER/']],
+    ['a hydrologic code of four characters', ['/ABCD.1.ER/']],
   ])('a VTEC with %s makes the message real', (_name, VTEC) => {
     for (const status of ['Test', 'Exercise', 'System', 'Draft']) {
       expect(nwsTestStatus({ status, parameters: { VTEC } })).toBeUndefined();
@@ -116,6 +123,12 @@ describe('nwsTestStatus', () => {
     ['parameters that are a list', ['/O.NEW']],
   ])('keeps the mark with %s', (_name, parameters) => {
     expect(nwsTestStatus({ status: 'Test', parameters })).toBe('Test');
+  });
+
+  it('reads a very long text without a throw', () => {
+    const parameters = (tail: string) => ({ VTEC: [`${'/T.NEW.PAAQ.TS.W.9023/ '.repeat(50_000)}${' '.repeat(500_000)}${tail}`] });
+    expect(nwsTestStatus({ status: 'Test', parameters: parameters('') })).toBe('Test');
+    expect(nwsTestStatus({ status: 'Test', parameters: parameters('x') })).toBeUndefined();
   });
 
   it('marks both real records, and the tsunami record keeps the values that pass the banner gate', () => {
