@@ -4,11 +4,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  formatDateInTimezone,
   formatInTimezone,
   formatNamedDate,
-  formatNamedDateTime,
-  formatTimeRangeInTimezone
+  formatNamedDateTime
 } from '../../src/utils/timezone.js';
 
 /** ICU prints a narrow no-break space before AM/PM on some Node versions (G75). */
@@ -42,20 +40,10 @@ describe('formatNamedDate and formatNamedDateTime', () => {
 
 describe('text that Luxon cannot read still names the month', () => {
   const APRIL = 'Fri, 03 Apr 2026 11:00:00 GMT';
-  const MARCH = 'Wed, 04 Mar 2026 18:00:00 GMT';
 
   it('formatInTimezone, on both clocks', () => {
     expect(plain(formatInTimezone(APRIL, 'UTC'))).toBe('Apr 3, 2026, 11:00 AM');
     expect(formatInTimezone(APRIL, 'UTC', 'medium', '24h')).toBe('Apr 3, 2026, 11:00');
     expect(formatInTimezone(APRIL, 'Asia/Tokyo', 'medium', '24h')).toBe('Apr 3, 2026, 20:00');
-  });
-
-  it('formatDateInTimezone, in the zone it is given', () => {
-    expect(formatDateInTimezone(APRIL, 'UTC')).toBe('Apr 3, 2026');
-    expect(formatDateInTimezone(MARCH, 'Asia/Tokyo')).toBe('Mar 5, 2026');
-  });
-
-  it('formatTimeRangeInTimezone', () => {
-    expect(plain(formatTimeRangeInTimezone(MARCH, APRIL, 'UTC'))).toBe('Mar 4, 2026, 6:00 PM - Apr 3, 2026, 11:00 AM');
   });
 });

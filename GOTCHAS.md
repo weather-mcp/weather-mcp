@@ -1589,7 +1589,7 @@ Not lintable: only a human can tell a live reference from a frozen record.
 
 ---
 
-## G30 — The first lightning probe of any point always reports zero strikes
+## G30 — A zero from the first lightning probe of a point is no evidence of a quiet sky
 
 **Trigger:** writing a live probe, QA driver, or smoke test that calls
 `get_lightning_activity` (or `get_weather_summary` with `include: ['lightning']`)
@@ -1639,6 +1639,10 @@ the relay proves nothing (0 SUBSCRIBE packets through it is the tell). (2) Use `
 60-minute window cannot show full coverage within one run, so the base never reproduces the defect.
 (3) Pause a few seconds after stopping the relay before the outage query, or the query beats the
 `close` event, takes the mid-query loss path ([G44]), and base opens no second client.
+**Corrected 2026-12-24** (unused-code, plan review `codex-R2`): the old title said "always reports
+zero strikes". A first call listens for up to 10 seconds before it reads the buffer
+(`src/services/blitzortung.ts`), so it can report strikes, and a fixture broker gets 3. Compare two
+builds on the fields both have, never on a zero. The rule stays: a zero there says nothing.
 
 ---
 

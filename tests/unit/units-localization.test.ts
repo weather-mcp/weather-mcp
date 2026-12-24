@@ -11,7 +11,6 @@ import {
   systemPreferences,
   normalizeUnit,
   defaultUnitPreferences,
-  UnitPreferences,
 } from '../../src/config/units.js';
 import { resolveUnitPreferences } from '../../src/utils/unitPreferences.js';
 import {
@@ -32,7 +31,6 @@ import {
   formatWindSpeedQV,
   formatPressureQV,
   formatVisibilityQV,
-  formatClockTime,
   snowfallToPrecipUnit,
 } from '../../src/utils/unitFormat.js';
 
@@ -204,17 +202,5 @@ describe('NOAA QuantitativeValue formatters', () => {
 
   it('converts pressure observations from pascals', () => {
     expect(formatPressureQV({ value: 101325, unitCode: 'wmoUnit:Pa' }, METRIC_PREFERENCES)).toBe('1013 hPa');
-  });
-});
-
-describe('clock time formatting', () => {
-  // A fixed UTC instant: 14:05 UTC.
-  const d = new Date('2026-07-13T14:05:00Z');
-
-  it('respects 12h vs 24h in UTC', () => {
-    const prefs12: UnitPreferences = { ...IMPERIAL_PREFERENCES, timeFormat: '12h' };
-    const prefs24: UnitPreferences = { ...METRIC_PREFERENCES, timeFormat: '24h' };
-    expect(formatClockTime(d, prefs12, 'UTC')).toBe('2:05 PM');
-    expect(formatClockTime(d, prefs24, 'UTC')).toBe('14:05');
   });
 });

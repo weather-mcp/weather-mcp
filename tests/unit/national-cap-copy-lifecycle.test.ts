@@ -3,7 +3,7 @@
  * (ROADMAP row 279; `.devdocs/plan-cap-copy-lifecycle-merge.md`).
  *
  * Two index URLs carry one `sender`/`identifier`/`sent` triple. Before this change the service merged
- * them first-wins (`collapseCapIdentityDuplicates`), so the first copy's `expires`, `references` and
+ * them with an unconditional first-wins merge, so the first copy's `expires`, `references` and
  * `responseType` decided for both: an expired or AllClear first copy hid a live second one, and a first
  * Cancel's `references` hid the second Cancel's targets. Now `collapseAgreeingCapCopies` merges only a
  * group whose lifecycle signature agrees, and every copy of a disagreeing group stays its own record.

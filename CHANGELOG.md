@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Notes that name a tool which is switched off.** With an `ENABLED_TOOLS` list that leaves out `get_alerts`, seven notes and the server's instructions still told the assistant to call it, and the call was refused. One of them is the life-threatening alert banner. They now name an official website, or the national weather service. The banner still appears. Nothing changes when the tool is on, as it is in every preset.
+- **Internal: unused code removed.** 23 functions that no part of the server called are gone, with the tests that covered only them. One of them merged warnings in a way that could hide a live one. The usage analytics no longer have a field for tool parameters, which nothing filled. No answer, request or setting changes.
 
 ## [1.101.5] - 2026-12-24
 

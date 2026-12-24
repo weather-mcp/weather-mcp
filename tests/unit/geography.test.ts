@@ -7,9 +7,6 @@ import {
   getGreatLakeRegion,
   getMajorCoastalBayRegion,
   shouldUseNOAAMarine,
-  getMarineRegionDescription,
-  getGreatLakesRegions,
-  getMajorCoastalBayRegions,
   isInUS,
   isInNwsTerritory,
   isInGreatBritain,
@@ -167,55 +164,6 @@ describe('Geography Utilities', () => {
       expect(result.useNOAA).toBe(false);
       expect(result.region).toBeNull();
       expect(result.source).toBe('ocean');
-    });
-  });
-
-  describe('Marine Region Description', () => {
-    it('should provide description for Great Lakes location', () => {
-      const desc = getMarineRegionDescription(44.7631, -85.6206);
-      expect(desc).toBe('Lake Michigan (Great Lakes)');
-    });
-
-    it('should provide description for coastal bay location', () => {
-      const desc = getMarineRegionDescription(37.8, -122.4);
-      expect(desc).toBe('San Francisco Bay (Coastal Bay)');
-    });
-
-    it('should provide description for ocean location', () => {
-      const desc = getMarineRegionDescription(36.0, -76.0);
-      expect(desc).toBe('Open ocean or coastal waters');
-    });
-  });
-
-  describe('Region List Access', () => {
-    it('should return all Great Lakes regions', () => {
-      const regions = getGreatLakesRegions();
-      expect(regions).toHaveLength(5);
-      expect(regions.map(r => r.name)).toContain('Lake Superior');
-      expect(regions.map(r => r.name)).toContain('Lake Michigan');
-      expect(regions.map(r => r.name)).toContain('Lake Huron');
-      expect(regions.map(r => r.name)).toContain('Lake Erie');
-      expect(regions.map(r => r.name)).toContain('Lake Ontario');
-    });
-
-    it('should return all major coastal bay regions', () => {
-      const regions = getMajorCoastalBayRegions();
-      expect(regions.length).toBeGreaterThanOrEqual(5);
-      expect(regions.map(r => r.name)).toContain('Chesapeake Bay');
-      expect(regions.map(r => r.name)).toContain('San Francisco Bay');
-    });
-
-    it('should have valid bounding boxes for all regions', () => {
-      const allRegions = [...getGreatLakesRegions(), ...getMajorCoastalBayRegions()];
-
-      for (const region of allRegions) {
-        expect(region.bbox.minLat).toBeLessThan(region.bbox.maxLat);
-        expect(region.bbox.minLon).toBeLessThan(region.bbox.maxLon);
-        expect(region.bbox.minLat).toBeGreaterThanOrEqual(-90);
-        expect(region.bbox.maxLat).toBeLessThanOrEqual(90);
-        expect(region.bbox.minLon).toBeGreaterThanOrEqual(-180);
-        expect(region.bbox.maxLon).toBeLessThanOrEqual(180);
-      }
     });
   });
 

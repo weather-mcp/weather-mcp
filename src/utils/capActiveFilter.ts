@@ -41,7 +41,9 @@
  *
  * The rule for a signature: a field that the active filter reads is either
  * compared by the signature or joined by the merge. A field that is neither
- * takes the first copy's value, and that value can hide a live warning.
+ * takes the first copy's value, and that value can hide a live warning: an
+ * expired first copy hides a live second one, and a rain warning hides a wind
+ * warning (G239).
  */
 
 import { readCapStatus } from './capStatus.js';
@@ -370,53 +372,6 @@ export function capIdentityKey(record: CapIdentityFields): string | undefined {
     return undefined;
   }
   return JSON.stringify([record.sender, record.identifier, record.sent]);
-}
-
-/**
- * Collapse records that carry the same CAP message identity into one. CAP
- * 1.2 makes `(sender, identifier, sent)` unique per message, so two records
- * with an equal triple should be one message listed twice. SMN Argentina lists
- * a warning at two RSS URLs, and the index's own identity (the URL) cannot see
- * it. Not every publisher keeps the CAP rule: SMN Argentina also gives one
- * triple to different warnings.
- *
- * The merged record sits at the first copy's position and is built by
- * `merge(merged so far, next copy)`, in array order. Exact string equality on
- * all three fields (`capIdentityKey`); a record missing any of them is never
- * merged. A shared identifier with a different `sender` or `sent` is a
- * different message (an `Update` chain keeps the identifier stable on some
- * feeds); retiring it is `filterCapLifecycle`'s job, not this, and that
- * filter matches a reference to the message it names by the same key.
- *
- * It merges every copy of an identity **unconditionally**: equal identity
- * proves neither equal lifecycle nor equal text. Production code calls
- * `collapseEqualCapCopies` (national CAP) or `collapseAgreeingCapCopies`
- * (MeteoAlarm) instead, which also compare a signature. A first-wins merge of copies that disagree
- * carries one copy's fields, so an expired first copy hides a live second one,
- * which is a fabricated all-clear, and a rain warning hides a wind warning
- * (G239).
- */
-export function collapseCapIdentityDuplicates<T extends CapIdentityFields>(
-  warnings: T[],
-  merge: (merged: T, duplicate: T) => T
-): T[] {
-  const out: T[] = [];
-  const positionByKey = new Map<string, number>();
-  for (const warning of warnings) {
-    const key = capIdentityKey(warning);
-    if (key === undefined) {
-      out.push(warning);
-      continue;
-    }
-    const position = positionByKey.get(key);
-    if (position === undefined) {
-      positionByKey.set(key, out.length);
-      out.push(warning);
-    } else {
-      out[position] = merge(out[position], warning);
-    }
-  }
-  return out;
 }
 
 /**

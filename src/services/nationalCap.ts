@@ -225,22 +225,9 @@ import { backoffFitsToolBudget, remainingToolBudgetMs } from '../utils/toolBudge
  * per-country *code* is the SACHET polygon hop (`polygonSource:
  * 'linked-parameter'`). Exported so a future tool can reuse the country map.
  *
- * Optional per-feed fields, each set only on the entries that name it (`ph` sets only
- * `polygonSource: 'none'` and `hostPathPrefixes`, the paths of its second host, `id` sets `strictIndexShape` and `appendAccessDate`, and `in` sets only `htmlIndexFallback`, so
- * PH's Atom index and IN's RSS index are read by the default rules):
- * `htmlIndexFallback` (also read an HTML index body, with the SACHET reader; `in` only),
- * `indexMaxAgeDays` (drop index entries provably older than the
- * window, before the item cap; a missing stamp is kept), `maxIndexItems` (the item cap itself,
- * default `MAX_INDEX_ITEMS`, 200; set on `ar` only), `documentRefusalPauseMinutes` (request no
- * document for this long after the last HTTP 429 on one; set on `ar` only), `interleaveSeries` (read one
- * document of each series in turn, not in index order; set on `ar` only), `maxPointsPerRing`
- * (default `MAX_POINTS_PER_RING`) and `maxDocumentBytes` (default
- * `MAX_DOCUMENT_BYTES`, applied at the transport and after reading, to the
- * index and to every document). Each is set at a measured multiple of the
- * feed's largest observed value. `strictIndexShape` (refuse an index envelope with an `error` element or without its full quiet envelope, count a non-element member unavailable, outside the item cap; an unrecognised structured envelope member is counted unavailable on this path and on the windowed one) is set on `co`, `sa`, `nz`, `br`, `ar`, `th`, `id`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz` (`mx` keeps its windowed rule; `br` is strict and windowed); `quietIndexLinkHosts` (extra hosts a quiet RSS channel `link` may name, never fetched) is set on `nz` and `br`. `upgradeHttpLinks` (fetch a feed's own `http:` links over `https:`, the allowlist then applied unchanged) is set on `ar` only. `linkHostAliases` (fetch a named host's links from another host already on `allowedHosts`, the allowlist then applied unchanged) is set on `ar` only. `utcStampedAs` (the local label that the publisher puts on UTC times; each document must prove the fault before its times are corrected) is set on `ar` only. `repairLatin1Bytes` (read each byte that is not valid UTF-8 as Latin-1) is set on `ar` only. `checkQuietLinkPath` (a quiet RSS channel `link` must also sit under `allowedPathPrefixes`, for a host that many publishers share) is set on `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `omitSenderName` (leave `senderName` out, for a feed that names an individual or a user account there) is set on `tc` and `bh`. `polygonSource: 'none'` (read no geometry, so every warning is listed at country level) is used by `ph`, `sb`, `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `descriptionAtStandard` (print the description at `standard` detail too, for a feed whose area text does not say which places are meant) is set on `tc`, `bw`, `bz`, `mg`, `ng`, `cr`, `ec`, `pa`, `py`, `ly`, `qa`, `bh` and `tz`. `listUndrawnWarnings` (list in one line, as not drawn over the point, a warning whose complete ring set leaves the point out, and withhold the honest-empty ✅ while any warning is in force, for a feed that names whole areas but draws only parts of them) is set on `mx` only. `appendAccessDate` (follow the credit with the UTC date the answer was made, for a publisher whose terms ask for an access date) is set on `id` only. `discloseImpossibleExpiry` (count unavailable, for 24 hours, a warning that expired before it was sent) is set on `th`, `sb`, `ng` and `tz`. `referenceIdentifierSuffix` (also read a full reference with the ending that the edition's own identifiers carry) is set on `th` only. `languageFeeds` with `languageName` (also read the publisher's other language editions, each from its own index and folder) is set on `tc`, `qa`, `bh` and `tz`. `matchTranslations` (show a warning and its translations as one entry, where a replay of the publisher's history proved the match) is set on `tc` and `bh`. `documentFetchConcurrency` (default
- * `DOCUMENT_FETCH_CONCURRENCY`, 6) bounds the document and linked-polygon
- * fan-out; a feed that raises `maxDocumentBytes` lowers it, so fan-out × byte
- * cap (the raw text one refresh holds in flight) stays bounded.
+ * The comment of each field in `NationalCapFeed` (`src/types/cap.ts`) says what the setting does and
+ * when to set it. The entries below show which feed sets it. A setting that an entry leaves out has its
+ * default.
  *
  * `allowedHosts`/`allowedPathPrefixes` are required by the type, so a feed
  * cannot be added without an allowlist. The path prefixes are deliberately

@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   validateLatitude,
   validateLongitude,
-  validateCoordinates,
   validatePositiveInteger,
   validateBoolean,
   validateDateString,
@@ -78,39 +77,6 @@ describe('Validation Utilities', () => {
     it('should reject NaN and Infinity', () => {
       expect(() => validateLongitude(NaN)).toThrow('must be a finite number');
       expect(() => validateLongitude(Infinity)).toThrow('must be a finite number');
-    });
-  });
-
-  describe('validateCoordinates', () => {
-    it('should accept valid coordinate pairs', () => {
-      const result = validateCoordinates({ latitude: 37.7749, longitude: -122.4194 });
-      expect(result).toEqual({ latitude: 37.7749, longitude: -122.4194 });
-    });
-
-    it('should reject invalid latitude', () => {
-      expect(() => validateCoordinates({ latitude: 100, longitude: -122 }))
-        .toThrow('Invalid latitude');
-    });
-
-    it('should reject invalid longitude', () => {
-      expect(() => validateCoordinates({ latitude: 37, longitude: 200 }))
-        .toThrow('Invalid longitude');
-    });
-
-    it('should reject non-object args', () => {
-      expect(() => validateCoordinates(null)).toThrow('expected object');
-      expect(() => validateCoordinates('string')).toThrow('expected object');
-      expect(() => validateCoordinates(123)).toThrow('expected object');
-    });
-
-    it('should reject missing latitude', () => {
-      expect(() => validateCoordinates({ longitude: -122 }))
-        .toThrow('Invalid latitude');
-    });
-
-    it('should reject missing longitude', () => {
-      expect(() => validateCoordinates({ latitude: 37 }))
-        .toThrow('Invalid longitude');
     });
   });
 
@@ -395,24 +361,6 @@ describe('Validation Utilities', () => {
   });
 
   describe('Security Tests', () => {
-    it('should prevent injection attacks in coordinates', () => {
-      expect(() => validateCoordinates({ latitude: '37; DROP TABLE', longitude: -122 }))
-        .toThrow();
-      expect(() => validateCoordinates({ latitude: 37, longitude: '<script>alert("xss")</script>' }))
-        .toThrow();
-    });
-
-    it('should prevent prototype pollution attempts', () => {
-      expect(() => validateCoordinates({
-        latitude: 37,
-        longitude: -122,
-        __proto__: { polluted: true }
-      })).not.toThrow();
-
-      // Verify the prototype wasn't actually polluted
-      expect((({} as Record<string, unknown>).polluted)).toBeUndefined();
-    });
-
     it('should handle edge case numeric values safely', () => {
       expect(() => validateLatitude(Number.MAX_VALUE)).toThrow();
       expect(() => validateLatitude(Number.MIN_VALUE)).not.toThrow();

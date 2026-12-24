@@ -308,11 +308,15 @@ export interface NationalCapFeed {
    * the documents are read in index order.
    */
   interleaveSeries?: boolean;
-  /** Maximum coordinate pairs kept for one polygon ring. Default: `MAX_POINTS_PER_RING`. */
+  /**
+   * Maximum coordinate pairs kept for one polygon ring. Default: `MAX_POINTS_PER_RING`. Set it to a
+   * multiple of the largest ring measured in the feed.
+   */
   maxPointsPerRing?: number;
   /**
-   * Maximum byte size of the index, a CAP document and a linked polygon document.
-   * Default: `MAX_DOCUMENT_BYTES`.
+   * Maximum byte size of the index, a CAP document and a linked polygon document. The limit applies at
+   * the transport and again after the body is read. Default: `MAX_DOCUMENT_BYTES`. Set it to a multiple
+   * of the largest body measured in the feed.
    */
   maxDocumentBytes?: number;
   /**
@@ -325,9 +329,10 @@ export interface NationalCapFeed {
    * `error` element throws; an index with no `entry`/`item` element must carry the full quiet
    * envelope (Atom feed `id`, `updated` and `title`; RSS channel `title` and an `https:` `link` on
    * `allowedHosts` or `quietIndexLinkHosts`) or throw; and a present member that is not an element
-   * (`<entry/>`, `<item/>`, text) is counted unavailable rather than dropped. An envelope member
-   * outside the RSS 2.0 / Atom 1.0 element names that has a child element (a renamed item tag) is
-   * counted unavailable as well; that count applies to a windowed feed (`indexMaxAgeDays`) too.
+   * (`<entry/>`, `<item/>`, text) is counted unavailable rather than dropped, outside the item cap, so
+   * it never takes the place of a warning. An envelope member outside the RSS 2.0 / Atom 1.0 element
+   * names that has a child element (a renamed item tag) is counted unavailable as well; that count
+   * applies to a windowed feed (`indexMaxAgeDays`) too.
    * Default: off, so an existing feed parses exactly as before.
    */
   strictIndexShape?: boolean;
