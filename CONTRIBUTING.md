@@ -310,8 +310,8 @@ CAP 1.2, and whose behaviour fits the existing settings:
 #### Checking the live sources
 
 `npm run sources:check` asks each approved product's real source one small question, through the same
-code that the server uses. It needs the network. A full run makes 11 requests and takes about 15
-seconds.
+code that the server uses. It needs the network. A full run normally makes 11 requests and takes about 15
+seconds. A request that is repeated because the source had closed the connection is counted too.
 
 ```bash
 npm run sources:check                                   # every approved product

@@ -31,7 +31,10 @@ export interface ProbeServices {
   readonly cap: () => Pick<NationalCapService, 'getIndex'>;
 }
 
-/** The settings here keep a probe at one request for each question. A caller cannot change them. */
+/**
+ * The settings here keep a probe at one question with no retry of the service. A caller cannot change them.
+ * The HTTP seam can still send a request a second time, when the source had closed the reused connection.
+ */
 export const defaultServices = {
   swob: (config: EcccSwobServiceConfig = {}) => new EcccSwobService(config),
   nea: (config: NeaSingaporeServiceConfig = {}) => new NeaSingaporeService(config),

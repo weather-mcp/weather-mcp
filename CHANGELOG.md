@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A section or a warning that went missing because of a closed connection.** The server keeps connections open to use them again. When a weather source closed one just as the next request was sent, that request failed although the source was up. A section could then be missing, or a warning counted as not loaded. The request is now sent once more on a new connection, inside the same time limit. If that fails too, the answer says the same as before. Sources that limit how often they may be asked are not asked twice.
+
 ## [1.102.0] - 2026-12-24
 
 ### Added
