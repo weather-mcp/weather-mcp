@@ -4821,6 +4821,13 @@ signature, and `urgency` guards only the gate legs that test it.**
 Evidence: commits ee168362, c3d65356, dcd93e59 (2026-12-05); fixture
 `tests/fixtures/nws-alerts-message-type.json`.
 
+**Extension (2026-12-24, nws-test-messages) — only `status` says that a message is real.**
+`/alerts/active` includes tests: 1,007 `Test Message` records in 7 days near Montgomery County,
+Maryland, and a test Tsunami Warning for the West Coast on 2026-12-17 with the axes of a real one.
+A test placed before a real warning took the banner's place. Mark and sort tests, never drop them
+(`src/utils/nwsTestStatus.ts`). `/alerts` is cut at 500 records, newest first, and has a `next` link
+on every page, so a link is no proof that more follows.
+
 ---
 
 ## G78 — A feature whose failure renders nothing still has an error-handling docs surface, and `## Docs impact` will not name it
@@ -4911,6 +4918,9 @@ same question), [G26] (retired 2026-11-27; the repo's own gitignored `.env` once
 unrepresentative), [G41] (a check that cannot fail). Lintable: **yes** — a grep
 for string literals under `tests/` containing `.claude/` or `../..` outside
 `tests/fixtures/` would catch this mechanically.
+
+**Extension (2026-12-24, nws-test-messages).** Design captures stay in the primary checkout: a build
+clone does not have them. Copy what a test needs into `tests/fixtures/`.
 
 ---
 

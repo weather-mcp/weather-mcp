@@ -105,6 +105,12 @@ import { capSeverityRank, compareBySeverityThenExpiry } from '../utils/alertOrde
 import { nwsGenericHazardLine } from '../utils/nwsGenericAlert.js';
 import { nwsMessageTypeLabel } from '../utils/nwsMessageType.js';
 import {
+  nwsOnlyTestsLine,
+  nwsTestCountClause,
+  nwsTestStatus,
+  nwsTestStatusLabel,
+} from '../utils/nwsTestStatus.js';
+import {
   nwsOutOfBoundsAlertsText,
   nwsOutOfBoundsMarineCheckedText
 } from '../utils/nwsOutOfBounds.js';
@@ -392,6 +398,12 @@ export async function handleGetAlerts(
  * ` (update)`. With `active_only: false` the header counts all alerts, not "active" ones, and names
  * how many are cancellations.
  *
+ * A message that NWS marks as not real (`status` Test, Exercise, System or Draft, with no operational
+ * VTEC code; `nwsTestStatus.ts`) stays in the list at every detail level: headed `ℹ️ **TEST, not a real
+ * alert: …**` with a one-line note, sorted after every real alert and cancellation, and counted apart
+ * from them. When every message is marked, one line says so and that it is not an all-clear: the ✅
+ * belongs to the empty answer alone. An absent or unreadable status changes nothing.
+ *
  * A point NWS answers is outside its alert area gets a not-covered answer that
  * is not an all-clear and not an error: NWS is the authority on what it serves
  * (no box decides it, `nwsJurisdiction.ts`), so no other source is tried — except
@@ -490,10 +502,19 @@ async function handleNoaaAlerts(
   const timezone = earlyTimezone ?? (await resolveTimezone());
   const alerts = alertsData.features;
 
+  // Which messages NWS marks as not real (`nwsTestStatus.ts`). A marked message is never left out;
+  // every sentence below that speaks for the whole list counts the real alerts apart from it (G309).
+  const testStatuses = alerts.map(alert => nwsTestStatus(alert.properties));
+  const markedStatuses = testStatuses.filter(status => status !== undefined);
+
   // Format the alerts for display
   let output = `# Weather Alerts\n\n`;
   output += `**Location:** ${latitude.toFixed(4)}, ${longitude.toFixed(4)}\n`;
-  output += `**Status:** ${active_only ? 'Active alerts only' : 'All alerts'}\n`;
+  if (markedStatuses.length > 0) {
+    output += `**Status:** ${active_only ? 'Active messages only' : 'Active and ended messages'}\n`;
+  } else {
+    output += `**Status:** ${active_only ? 'Active alerts only' : 'All alerts'}\n`;
+  }
   if (alertsData.updated) {
     output += `**Updated:** ${formatInTimezoneWithZone(alertsData.updated, timezone)}\n`;
   }
@@ -504,7 +525,8 @@ async function handleNoaaAlerts(
 
   // One label per alert, decided by messageType alone (G77).
   const labels = alerts.map(alert => nwsMessageTypeLabel(alert.properties.messageType));
-  const cancelledCount = labels.filter(label => label === 'cancel').length;
+  const cancelledCount = labels.filter((label, index) => label === 'cancel' && testStatuses[index] === undefined).length;
+  const realCount = alerts.length - markedStatuses.length;
 
   if (alerts.length === 0 && marineShown) {
     // The NWS empty answer speaks only for NWS: the marine section below may list a warning (R1).
@@ -517,11 +539,16 @@ async function handleNoaaAlerts(
     }
     output += `The area is currently clear of weather warnings, watches, and advisories.\n\n`;
   } else {
-    if (active_only) {
-      output += `⚠️ **${alerts.length} active alert${alerts.length > 1 ? 's' : ''} found**\n\n`;
+    const testClause = nwsTestCountClause(markedStatuses);
+    if (realCount === 0) {
+      // Only marked messages: not "0 alerts", and never the ✅ of the empty answer.
+      output += `${nwsOnlyTestsLine(markedStatuses)}\n\n`;
+    } else if (active_only) {
+      output += `⚠️ **${realCount} active alert${realCount > 1 ? 's' : ''} found**${testClause}\n\n`;
     } else {
-      output += `⚠️ **${alerts.length} alert${alerts.length > 1 ? 's' : ''} found**`;
-      output += cancelledCount > 0 ? ` (${cancelledCount} cancelled)\n\n` : `\n\n`;
+      output += `⚠️ **${realCount} alert${realCount > 1 ? 's' : ''} found**`;
+      output += cancelledCount > 0 ? ` (${cancelledCount} cancelled)` : '';
+      output += `${testClause}\n\n`;
     }
 
     // Sort alerts by severity (Extreme > Severe > Moderate > Minor > Unknown)
@@ -535,11 +562,14 @@ async function handleNoaaAlerts(
     };
 
     // Cache severity values to avoid repeated lookups during sort
-    // A cancellation carries no hazard, so it sorts after every live alert (stable sort).
+    // A cancellation carries no hazard, so it sorts after every live alert (stable sort). A message
+    // marked as a test sorts after both, by severity alone.
     const alertsWithSeverity = alerts.map((alert, index) => ({
       alert,
       label: labels[index],
-      cancelled: labels[index] === 'cancel' ? 1 : 0,
+      testStatus: testStatuses[index],
+      test: testStatuses[index] !== undefined ? 1 : 0,
+      cancelled: labels[index] === 'cancel' && testStatuses[index] === undefined ? 1 : 0,
       // Own keys only (G117): a severity of "constructor" would read Object.prototype and sort as NaN.
       severityValue: typeof alert.properties.severity === 'string' && Object.hasOwn(severityOrder, alert.properties.severity)
         ? severityOrder[alert.properties.severity as SeverityLevel]
@@ -547,9 +577,9 @@ async function handleNoaaAlerts(
     }));
 
     const sortedAlerts = alertsWithSeverity
-      .sort((a, b) => (a.cancelled - b.cancelled) || (a.severityValue - b.severityValue));
+      .sort((a, b) => (a.test - b.test) || (a.cancelled - b.cancelled) || (a.severityValue - b.severityValue));
 
-    for (const { alert, label } of sortedAlerts) {
+    for (const { alert, label, testStatus } of sortedAlerts) {
       const props = alert.properties;
 
       // Severity emoji
@@ -559,7 +589,12 @@ async function handleNoaaAlerts(
                             props.severity === 'Minor' ? '🔵' : '⚪';
 
       const eventText = singleLineText(props.event) ?? '';
-      if (label === 'cancel') {
+      if (testStatus !== undefined) {
+        // No severity marker, and not the cancellation note: that note must speak only of real alerts.
+        output += `ℹ️ **${nwsTestStatusLabel(testStatus)}, not a real alert${eventText ? `: ${eventText}` : ''}**`;
+        output += label === 'cancel' ? ` (cancellation)` : label === 'update' ? ` (update)` : '';
+        output += `\n\n*NWS sent this message with the status ${testStatus}. It is not a real alert.*\n`;
+      } else if (label === 'cancel') {
         // Not the severity marker: a cancellation's CAP severity is the cancelled alert's (G77).
         output += `✖️ **${eventText}** — cancelled\n\n`;
         output += `*This NWS message cancels the alert. It is no longer in effect.*\n`;

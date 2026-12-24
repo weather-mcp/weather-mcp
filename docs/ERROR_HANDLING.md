@@ -1308,7 +1308,8 @@ United States or an NWS-served territory (see
 [Life-threatening alert banner](TOOLS.md#life-threatening-alert-banner)). When that lookup fails —
 NOAA unreachable, a timeout, a malformed response — the banner is **omitted silently**. No note, no
 placeholder, no "could not check". The weather report itself is unaffected and answers the question
-as asked.
+as asked. The notice that takes the banner's place for an NWS test message comes from the same lookup,
+so it is omitted in the same way.
 
 **This is the deliberate posture, not a swallowed error.** The banner is a *positive assertion
 only*: it appears when there is something to say and is absent otherwise. A "could not check the
