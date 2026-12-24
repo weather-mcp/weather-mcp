@@ -250,6 +250,14 @@ function isSupportedTimezone(timezone: string): boolean {
   }
 }
 
+/** The start of every banner, and of no other text: the test notice starts with ℹ️. */
+const BANNER_HEADING = '🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT';
+
+/** Whether a text is the banner of a real alert, and not the test notice or `''`. */
+export function isCriticalAlertBanner(text: string): boolean {
+  return text.startsWith(BANNER_HEADING);
+}
+
 /**
  * The banner, or `''` when there is nothing to warn about.
  *
@@ -280,9 +288,7 @@ export function formatCriticalAlertBanner(
       ? a.response
       : undefined;
 
-  const header = event
-    ? `🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT: ${event}**`
-    : '🚨 **LIFE-THREATENING WEATHER ALERT IN EFFECT**';
+  const header = event ? `${BANNER_HEADING}: ${event}**` : `${BANNER_HEADING}**`;
 
   // The provenance sentence carries two independent clauses, so it has four
   // shapes rather than two: both, either one alone, or neither — in which case

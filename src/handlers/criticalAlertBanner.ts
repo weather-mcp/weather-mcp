@@ -20,6 +20,9 @@
  * Draft). A test never sets off the banner. When a test would have, and no real
  * alert does, a quiet notice in the same place says that it is a test.
  *
+ * `get_weather_summary` looks twice (`secondLookBanner`): its alerts section reads the same list with
+ * retries, so it can hold a warning that the one try here did not get.
+ *
  * The gate, the selection and the copy all live in `src/utils/criticalAlert.ts`,
  * which is pure and zero-I/O. This module is the glue between that and the
  * service, and holds no display logic of its own.
@@ -35,6 +38,7 @@ import { nwsTestStatus } from '../utils/nwsTestStatus.js';
 import {
   formatCriticalAlertBanner,
   formatNwsTestNotice,
+  isCriticalAlertBanner,
   selectCriticalAlert,
   type CriticalAlertCandidate,
 } from '../utils/criticalAlert.js';
@@ -122,7 +126,7 @@ function httpStatusOf(error: unknown): number | undefined {
  * @returns The formatted banner, the test notice, or `''`
  */
 export async function resolveCriticalAlertBanner(
-  noaaService: NOAAService,
+  noaaService: Pick<NOAAService, 'getAlerts'>,
   resolved: ResolvedLocation,
   timezone?: string
 ): Promise<string> {
@@ -201,6 +205,32 @@ export async function resolveCriticalAlertBanner(
     }
     return '';
   }
+}
+
+/**
+ * The banner after a second look at a list of alerts that another part of the same answer has loaded.
+ * It makes no request.
+ *
+ * A banner that is there already stays, whatever the list says. Otherwise the list gives the text, by
+ * the same place test and the same rules as the first look, and a test notice of the first look stays
+ * when the list gives nothing. The posture is the one above: nothing is said when there is nothing.
+ *
+ * @param first What the first look gave: the banner, the test notice, or `''`
+ * @param alerts The list, as `getAlerts` returned it
+ * @param resolved The same place as in the first look
+ * @param timezone IANA zone the banner's expiry is rendered in
+ */
+export async function secondLookBanner(
+  first: string,
+  alerts: Awaited<ReturnType<NOAAService['getAlerts']>>,
+  resolved: ResolvedLocation,
+  timezone?: string
+): Promise<string> {
+  if (isCriticalAlertBanner(first)) {
+    return first;
+  }
+  const second = await resolveCriticalAlertBanner({ getAlerts: async () => alerts }, resolved, timezone);
+  return second === '' ? first : second;
 }
 
 /**
