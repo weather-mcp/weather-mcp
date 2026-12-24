@@ -1,20 +1,14 @@
 /**
- * The `status` word of a public warning message (CAP 1.2, which NWS alerts use too). Pure, no import,
- * so any alert source can use it.
+ * How the `status` of a CAP message reads. Pure; the four words that say "not real" come from
+ * `capTestWord.ts`, which the NWS path can use without this module.
  */
 
-/** A CAP 1.2 status word that says a message is not a real warning. */
-export type NotActualStatus = 'Test' | 'Exercise' | 'System' | 'Draft';
-
-/** Whether `status` is exactly one of the four words that say a message is not a real warning. */
-export function isNotActualStatus(status: unknown): status is NotActualStatus {
-  return status === 'Test' || status === 'Exercise' || status === 'System' || status === 'Draft';
-}
+import { capTestWord } from './capTestWord.js';
 
 /**
  * How a CAP `status` reads.
  *  - `'actual'`: absent (`undefined`) or the exact word `Actual`.
- *  - `'not-actual'`: one of the four other words (`isNotActualStatus`).
+ *  - `'not-actual'`: one of the four other words (`CAP_TEST_WORDS`).
  *  - `'unreadable'`: anything else, `null`, `''` and `actual` in lower case included.
  *
  * Only the four exact words may drop a message in silence. A damaged word can be `Actual` or `Test`,
@@ -24,5 +18,5 @@ export function readCapStatus(status: unknown): 'actual' | 'not-actual' | 'unrea
   if (status === undefined || status === 'Actual') {
     return 'actual';
   }
-  return isNotActualStatus(status) ? 'not-actual' : 'unreadable';
+  return capTestWord(status) === undefined ? 'unreadable' : 'not-actual';
 }
