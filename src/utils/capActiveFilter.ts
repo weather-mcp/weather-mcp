@@ -11,7 +11,9 @@
  * one identifier along an update chain, so a `Cancel` or `Update` retires
  * only the message its reference names: an exact triple match, else, for a
  * bare or partial reference (or a target with no triple to compare), the one
- * message that carries the identifier. An ambiguous or unmatched reference
+ * message that carries the identifier. A bare or partial reference never ends a
+ * message that was sent later than its own: it does not say which version it
+ * means. An ambiguous or unmatched reference
  * retires nothing; the failure is an extra alert on screen, never a
  * fabricated all-clear. `parseCapReferences` is the shared parser.
  *
@@ -197,7 +199,8 @@ function referencesOf(record: Pick<CapLifecycleFields, 'references' | 'reference
  *  2. Otherwise the candidates are the same-identifier targets, counted as
  *     distinct messages (records sharing a full key count once; a record
  *     without one counts alone). Exactly one message → retire all its
- *     records. Zero or several → nothing.
+ *     records, unless it is a later one (`canEndByIdentifier`). Zero or
+ *     several → nothing.
  *
  * With `textOf`, both steps end in one more rule: when the records to retire
  * have more than one text, none is retired, because the reference does not say
@@ -245,10 +248,44 @@ function retiredBy<T extends CapLifecycleFields>(
       copies.push(record);
     }
   }
-  if (messages.size + unkeyed !== 1) {
+  if (messages.size + unkeyed !== 1 || !canEndByIdentifier(holder, targets)) {
     return [];
   }
   return unlessTextsDiffer(targets);
+}
+
+/**
+ * Whether `holder` may retire `targets`, the records of the one message that its reference fits by
+ * identifier alone (step 2 of `retiredBy`). Without the full triple the reference can fit a version
+ * that came after the holder, and that version is a warning in force.
+ *
+ *  - Both `sent` times can be read and differ: only the earlier message is retired.
+ *  - Else the times do not decide. Two `Update`s that name each other end neither, because nothing says
+ *    which one is the newer. Any other pair keeps the plain rule: some publishers send no better
+ *    reference, and without it a warning that has ended would come back.
+ *
+ * A reference of the target names the holder when it has the holder's identifier and is not the full
+ * triple of another message.
+ */
+function canEndByIdentifier<T extends CapLifecycleFields>(holder: T, targets: T[]): boolean {
+  // The targets are one message: they share a full key, or there is one record.
+  const holderSentMs = capInstantMs(holder.sent);
+  const targetSentMs = capInstantMs(targets[0].sent);
+  if (holderSentMs !== undefined && targetSentMs !== undefined && holderSentMs !== targetSentMs) {
+    return targetSentMs < holderSentMs;
+  }
+  if (holder.msgType !== 'Update') {
+    return true;
+  }
+  const holderKey = fullIdentityKey(holder);
+  const namesHolder = (reference: CapReference): boolean => {
+    const key = fullIdentityKey(reference);
+    return (
+      reference.identifier === holder.identifier &&
+      (key === undefined || holderKey === undefined || key === holderKey)
+    );
+  };
+  return !targets.some(target => target.msgType === 'Update' && referencesOf(target).some(namesHolder));
 }
 
 /**
