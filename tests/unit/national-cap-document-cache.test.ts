@@ -317,6 +317,21 @@ describe('national CAP: the document cache', () => {
       expect(service.getCacheStats()).toMatchObject({ hits: 1, misses: 3, size: 2 });
     });
 
+    it('counts its own evictions in the statistics', async () => {
+      config.maxSize = 1000;
+      const links = arLinks(1001);
+      serve({ [AR_INDEX]: links.slice(0, 600) });
+      const service = openService();
+      expect((await service.getWarnings('ar')).warnings).toHaveLength(600);
+      expect(service.getCacheStats().evictions).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(6 * MINUTE);
+      serve({ [AR_INDEX]: links.slice(600) });
+      expect((await service.getWarnings('ar')).warnings).toHaveLength(401);
+      // 1,001 documents for 1,000 places. The size adds the one list.
+      expect(service.getCacheStats()).toMatchObject({ evictions: 1, size: 1001 });
+    });
+
     it('clearCache empties it', async () => {
       serve({ [AR_INDEX]: arLinks(1) });
       const service = openService();

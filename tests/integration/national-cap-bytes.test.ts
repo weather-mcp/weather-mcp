@@ -140,7 +140,10 @@ describe('national CAP: Argentina over real axios', () => {
   });
 
   it('refuses an index over the size limit, and never reads it as no warnings', async () => {
-    const service = serviceFor({ ...NATIONAL_CAP_FEEDS.ar, maxDocumentBytes: INDEX.length - 1 });
+    // The byte order mark puts the body one byte over the limit. The decoder drops it, and the index that
+    // is left is legal, so only the transport can refuse this body.
+    bodies[INDEX_PATH] = bytes(0xef, 0xbb, 0xbf, ...INDEX);
+    const service = serviceFor({ ...NATIONAL_CAP_FEEDS.ar, maxDocumentBytes: INDEX.length + 2 });
     await expect(service.getWarnings('ar')).rejects.toThrow(TOO_LARGE);
     expect(asked).toEqual([INDEX_PATH]);
   });

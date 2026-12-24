@@ -187,6 +187,16 @@ describe('national CAP: Latin-1 bytes in an Argentine document', () => {
     ]);
   });
 
+  it('repairs the index too', async () => {
+    const index = rssIndex(INDEX_URL, [HEAT_URL]).toString('utf8').split('</item>');
+    serve({ [INDEX_URL]: bytes(`${index[0]}<author>Mar\u00EDa Mu`, 0xd1, `oz</author></item>${index[1]}`) });
+
+    const authors = async (feed: NationalCapFeed): Promise<Array<string | undefined>> =>
+      (await serviceFor({ ar: feed }).getIndex('ar')).entries.map(entry => entry.author);
+    expect(await authors(NATIONAL_CAP_FEEDS.ar)).toEqual(['Mar\u00EDa Mu\u00D1oz']);
+    expect(await authors(AR_UNREPAIRED)).toEqual(['Mar\u00EDa Mu\uFFFDoz']);
+  });
+
   it('adds no key to the requests of other feeds', async () => {
     const inDoc = 'https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=1';
     const mxDoc = 'https://smn.conagua.gob.mx/tools/PHP/feedsmn/1.xml';
