@@ -16,6 +16,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { execFileSync } from 'child_process';
 import {
   LocationStore,
   LocationStoreUnreadableError
@@ -32,6 +33,7 @@ import {
   lstatSync,
   symlinkSync,
   chmodSync,
+  truncateSync,
   renameSync,
   fsyncSync,
   writeSync
@@ -154,7 +156,15 @@ describe('LocationStore durability', () => {
      * Each case makes the store path unreadable in a different way, then asserts
      * that every public method throws and that nothing on disk moved.
      */
-    const cases: { name: string; make: () => void; isDirectory?: boolean }[] = [
+    interface UnreadableCase {
+      name: string;
+      make: () => void;
+      isDirectory?: boolean;
+      /** Used in place of the byte comparison, which would wait on a pipe. */
+      stillThere?: () => boolean;
+      skip?: boolean;
+    }
+    const cases: UnreadableCase[] = [
       {
         name: 'truncated JSON',
         make: () => writeFileSync(storePath, '{"home": {"name": "Seattle", "lat', 'utf-8')
@@ -171,11 +181,25 @@ describe('LocationStore durability', () => {
         name: 'the store path is a directory (EISDIR)',
         make: () => mkdirSync(storePath),
         isDirectory: true
+      },
+      {
+        name: 'the store path is a named pipe',
+        make: () => execFileSync('mkfifo', [storePath]),
+        stillThere: () => lstatSync(storePath).isFIFO(),
+        skip: POSIX_ONLY
+      },
+      {
+        name: 'a file one byte over the 16 MiB limit',
+        make: () => {
+          writeFileSync(storePath, '');
+          truncateSync(storePath, 16_777_217);
+        },
+        stillThere: () => lstatSync(storePath).isFile() && statSync(storePath).size === 16_777_217
       }
     ];
 
     for (const testCase of cases) {
-      describe(testCase.name, () => {
+      describe.skipIf(testCase.skip === true)(testCase.name, () => {
         beforeEach(() => {
           testCase.make();
         });
@@ -193,7 +217,7 @@ describe('LocationStore durability', () => {
         });
 
         it('leaves the file exactly as it was and creates no sibling', () => {
-          const before = testCase.isDirectory ? null : readFileSync(storePath);
+          const before = testCase.isDirectory || testCase.stillThere ? null : readFileSync(storePath);
           const dirBefore = readdirSync(tempDir).sort();
 
           const store = new LocationStore(storePath);
@@ -207,11 +231,12 @@ describe('LocationStore durability', () => {
             () => store.clear()
           ]) {
             expect(call).toThrow(LocationStoreUnreadableError);
+            if (testCase.stillThere) expect(testCase.stillThere()).toBe(true);
           }
 
           if (testCase.isDirectory) {
             expect(statSync(storePath).isDirectory()).toBe(true);
-          } else {
+          } else if (!testCase.stillThere) {
             const after = readFileSync(storePath);
             expect(after.equals(before as Buffer)).toBe(true);
           }
