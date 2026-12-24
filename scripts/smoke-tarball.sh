@@ -66,9 +66,11 @@ for entry in package/dist/index.js package/dist/http.js; do
     exit 1
   fi
 done
-if grep -E '\.map$|^package/dist/sources/' "$WORK/files.txt" >"$WORK/unwanted.txt"; then
+# awk and not `if grep`: a scan that fails must stop the script (`set -e`), and not count as "nothing found".
+UNWANTED=$(awk '/\.map$/ || /^package\/dist\/sources\// { if (++n <= 5) print }' "$WORK/files.txt")
+if [ -n "$UNWANTED" ]; then
   echo "smoke-tarball: the tarball holds files that should not ship:" >&2
-  head -n 5 "$WORK/unwanted.txt" >&2
+  echo "$UNWANTED" >&2
   exit 1
 fi
 
