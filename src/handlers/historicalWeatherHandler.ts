@@ -32,6 +32,7 @@ import type { MeteoSwissService } from '../services/meteoSwiss.js';
 import { startMeteoSwissSection } from './meteoSwissSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
+import { cutToNow, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
 import {
   formatNamedDateTimeInZone,
   formatWallClockDate,
@@ -192,8 +193,9 @@ export async function handleGetHistoricalWeather(
   const endTime = new Date(end_date);
 
   // Routing clock: read after resolution, used for the refusal of a start that has not
-  // begun, the US local range (the NOAA end clamp and the archive threshold). The UTC
-  // future refusal already ran on validationNow.
+  // begun, the US local range (the NOAA end clamp and the archive threshold) and the cut
+  // of an archive answer at the present hour. The UTC future refusal already ran on
+  // validationNow.
   const routingNow = new Date();
 
   // A date is a day of the place, everywhere. A start that has not begun there is refused
@@ -278,9 +280,10 @@ export async function handleGetHistoricalWeather(
 
   const main = async (): Promise<{ content: Array<{ type: string; text: string }> }> => {
     // NOAA's observation API only covers US stations, so recent dates route there
-    // only for US points. Everywhere else uses the Open-Meteo archive, which serves
-    // data through yesterday (verified live 2026-07-16 — recent days blend
-    // ERA5T/model data, no 5-day gap). NOAA keeps a rolling 7 x 24 hours, so the
+    // only for US points. Everywhere else uses the Open-Meteo archive, which has a value
+    // for every hour of today with no 5-day gap (verified live 2026-12-24): the newest
+    // hours are values of a weather model, and those after now are its forecast, so
+    // fetchFromOpenMeteo cuts them. NOAA keeps a rolling 7 x 24 hours, so the
     // rule reads the local start of the range: a day that NOAA still has whole
     // comes from NOAA, an older one from the archive.
     const thresholdMs = routingNow.getTime() - ApiConstants.historicalDataThresholdDays * 24 * 60 * 60 * 1000;
@@ -295,7 +298,7 @@ export async function handleGetHistoricalWeather(
         const dateCount = Math.ceil((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24)) + 1;
         const useHourly = dateCount <= ApiConstants.maxHourlyHistoricalDays;
 
-        const weatherData = await openMeteoService.getHistoricalWeather(
+        const answer = await openMeteoService.getHistoricalWeather(
           latitude,
           longitude,
           start_date.split('T')[0], // Ensure YYYY-MM-DD format
@@ -303,7 +306,21 @@ export async function handleGetHistoricalWeather(
           useHourly,
           prefs
         );
-        archiveElevationM = weatherData.elevation;
+        archiveElevationM = answer.elevation;
+
+        // The archive fills the hours still to come with a forecast. All that follows reads
+        // the answer cut at routingNow, on the clock that the rows are printed in; the
+        // service's cache keeps the whole answer.
+        const place = placeClock(routingNow.getTime(), answer.utc_offset_seconds, answer.timezone, placeZone);
+        // Only where the answer's own offset disagrees with our zone; else refused above.
+        if (start_date.split('T')[0] > place.date) {
+          throw notBegunError(place.date, place.zone);
+        }
+        const { body: weatherData, unfinished } = cutToNow(answer, end_date.split('T')[0], place);
+        // Only a damaged time list can leave no row.
+        if (unfinished && (weatherData.hourly ?? weatherData.daily)?.time.length === 0) {
+          throw new Error('No weather data available in response');
+        }
 
         // Format the response based on data granularity
         if (useHourly && weatherData.hourly) {
@@ -313,7 +330,8 @@ export async function handleGetHistoricalWeather(
           const hourlyTimes = weatherData.hourly.time;
           const maxObservations = Math.min(limit, hourlyTimes.length);
           const isCut = maxObservations < hourlyTimes.length;
-          let output = `# Historical Weather Observations (Hourly)\n\n`;
+          // The rows of an unfinished day are model values, so that answer never says "observations".
+          let output = unfinished ? `# Historical Weather (Hourly)\n\n` : `# Historical Weather Observations (Hourly)\n\n`;
           // Use the requested date strings directly; constructing a Date and calling
           // toLocaleDateString() would shift the displayed day in non-UTC server zones.
           // The same holds for the per-observation headings below: Open-Meteo's
@@ -321,13 +339,18 @@ export async function handleGetHistoricalWeather(
           // formatWallClockDateTime / formatWallClockDate, never `new Date(s)`.
           output += `- **Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
           output += `- **Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
-          output += `- **Number of observations:** ${maxObservations}${isCut ? ` (of ${hourlyTimes.length} available)` : ''}\n`;
-          if (isCut) {
+          output += `- **Number of ${unfinished ? 'hours' : 'observations'}:** ${maxObservations}${isCut ? ` (of ${hourlyTimes.length} available)` : ''}\n`;
+          if (isCut || unfinished) {
             const at = (index: number): string => formatWallClockDateTime(hourlyTimes[index], prefs.timeFormat);
             output += `- **Rows cover:** ${at(0)} to ${at(maxObservations - 1)}\n`;
           }
+          // From 11 PM on the present day has all its 24 hours, and it is still not over: its
+          // temperatures are blanked, so that it counts as a day of the range and never as a complete one.
+          const temperatures = unfinished
+            ? hourlyTimes.map((time, i) => (time.startsWith(place.date) ? null : weatherData.hourly?.temperature_2m?.[i] ?? null))
+            : weatherData.hourly.temperature_2m;
           output += headerItem(degreeDaysHeader(
-            dailyExtremesFromHourly(weatherData.hourly.time, weatherData.hourly.temperature_2m),
+            dailyExtremesFromHourly(weatherData.hourly.time, temperatures),
             prefs.temperature
           ));
           output += headerItem(strongestGustHeader(
@@ -344,7 +367,10 @@ export async function handleGetHistoricalWeather(
             'hours',
             prefs
           ));
-          output += `- **Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
+          output += `- **Data source:** Open-Meteo Historical Weather API (${unfinished ? 'weather model, newest hours not final' : 'Reanalysis'})\n\n`;
+          if (unfinished) {
+            output += `${unfinishedDayNote(place, 'hourly', prefs.timeFormat)}\n\n`;
+          }
 
           for (let i = 0; i < maxObservations; i++) {
             output += `## ${formatWallClockDateTime(weatherData.hourly.time[i], prefs.timeFormat)}\n`;
@@ -443,6 +469,10 @@ export async function handleGetHistoricalWeather(
             prefs
           ));
           output += `- **Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
+          if (unfinished) {
+            const lastDay = weatherData.daily.time[weatherData.daily.time.length - 1];
+            output += `${unfinishedDayNote(place, lastDay, prefs.timeFormat)}\n\n`;
+          }
 
           for (let i = 0; i < weatherData.daily.time.length; i++) {
             output += `## ${formatWallClockDate(weatherData.daily.time[i])}\n`;
@@ -507,9 +537,9 @@ export async function handleGetHistoricalWeather(
           throw new Error('No weather data available in response');
         }
       } catch (error) {
-        // Typed API errors pass through so the dispatch renders the service's own
+        // Typed API errors and a refusal pass through so the dispatch renders their own
         // message; anything else is wrapped with the historical prefix.
-        if (error instanceof ApiError) throw error;
+        if (error instanceof ApiError || error instanceof CallerInputError) throw error;
         const errorMessage = error instanceof Error ? errorTextForCaller(error) : 'Unknown error';
         throw new Error(`Unable to retrieve historical data: ${errorMessage}`);
       }
