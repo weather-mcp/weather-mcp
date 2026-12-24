@@ -6,11 +6,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { Settings } from 'luxon';
 import {
   formatInTimezone,
-  formatDateInTimezone,
-  formatTimeInTimezone,
   getTimezoneAbbreviation,
   guessTimezoneFromCoords,
-  formatTimeRangeInTimezone,
   isValidTimezone,
   formatObservationAge,
   formatNamedDateTime,
@@ -97,75 +94,6 @@ describe('Timezone Utilities', () => {
       const utcNoon = formatInTimezone('2026-07-07T12:00', 'Etc/GMT', 'medium');
       expect(utcNoon).toMatch(/12:00\s*PM/);
     });
-
-    it('should treat naive strings as location-local in date/time/range formatters', () => {
-      expect(formatDateInTimezone('2026-07-07T01:00', 'Pacific/Honolulu')).toContain('Jul 7, 2026');
-      expect(formatTimeInTimezone('2026-07-07T04:32', 'Asia/Tokyo')).toMatch(/4:32:00\s*AM/);
-      expect(
-        formatTimeRangeInTimezone('2026-07-07T14:00', '2026-07-07T17:00', 'Asia/Tokyo')
-      ).toMatch(/2:00\s*PM.*5:00\s*PM/);
-    });
-  });
-
-  describe('formatDateInTimezone', () => {
-    it('should format date only in specified timezone', () => {
-      const isoString = '2025-11-07T14:30:00+00:00';
-      const result = formatDateInTimezone(isoString, 'America/New_York');
-
-      expect(result).toContain('Nov');
-      expect(result).toContain('2025');
-      expect(result).not.toMatch(/\d{1,2}:\d{2}/); // Should not contain time
-    });
-
-    it('should handle date boundary correctly', () => {
-      const isoString = '2025-11-07T02:00:00+00:00'; // 2 AM UTC = Nov 6 in New York
-
-      const nyResult = formatDateInTimezone(isoString, 'America/New_York');
-      const utcResult = formatDateInTimezone(isoString, 'UTC');
-
-      expect(nyResult).toContain('Nov 6'); // Previous day
-      expect(utcResult).toContain('Nov 7'); // Same day
-    });
-
-    it('should handle invalid ISO strings gracefully', () => {
-      const result = formatDateInTimezone('invalid', 'America/New_York');
-
-      expect(typeof result).toBe('string');
-    });
-  });
-
-  describe('formatTimeInTimezone', () => {
-    it('should format time only in specified timezone', () => {
-      const isoString = '2025-11-07T14:30:00+00:00';
-      const result = formatTimeInTimezone(isoString, 'America/New_York');
-
-      expect(result).toMatch(/\d{1,2}:\d{2}/); // Contains time
-      expect(result).not.toContain('Nov'); // Should not contain date
-    });
-
-    it('should include timezone abbreviation', () => {
-      const isoString = '2025-11-07T14:30:00+00:00';
-      const result = formatTimeInTimezone(isoString, 'America/New_York');
-
-      // Should contain timezone info (EST, EDT, or offset)
-      expect(result).toMatch(/(EST|EDT|GMT[-+]\d)/);
-    });
-
-    it('should handle different timezones', () => {
-      const isoString = '2025-11-07T12:00:00+00:00'; // Noon UTC
-
-      const nyTime = formatTimeInTimezone(isoString, 'America/New_York');
-      const laTime = formatTimeInTimezone(isoString, 'America/Los_Angeles');
-
-      // New York is UTC-5, LA is UTC-8, so times should differ
-      expect(nyTime).not.toBe(laTime);
-    });
-
-    it('should handle invalid ISO strings gracefully', () => {
-      const result = formatTimeInTimezone('invalid', 'America/New_York');
-
-      expect(typeof result).toBe('string');
-    });
   });
 
   describe('getTimezoneAbbreviation', () => {
@@ -247,48 +175,6 @@ describe('Timezone Utilities', () => {
       const result = guessTimezoneFromCoords(-90, 0);
       expect(typeof result).toBe('string');
       expect(result.length).toBeGreaterThan(0);
-    });
-  });
-
-  describe('formatTimeRangeInTimezone', () => {
-    it('should format same-day time range', () => {
-      const startTime = '2025-11-07T14:00:00+00:00';
-      const endTime = '2025-11-07T17:00:00+00:00';
-
-      const result = formatTimeRangeInTimezone(startTime, endTime, 'America/New_York');
-
-      expect(result).toContain('Nov 7'); // Date
-      expect(result).toMatch(/\d{1,2}:\d{2}/); // Start time
-      expect(result).toContain('-'); // Range separator
-      // Should be formatted as single day range
-    });
-
-    it('should format multi-day time range', () => {
-      const startTime = '2025-11-07T14:00:00+00:00';
-      const endTime = '2025-11-08T17:00:00+00:00'; // Next day
-
-      const result = formatTimeRangeInTimezone(startTime, endTime, 'America/New_York');
-
-      expect(result).toContain('Nov 7'); // Start date
-      expect(result).toContain('Nov 8'); // End date
-      expect(result).toContain('-'); // Range separator
-    });
-
-    it('should handle timezone correctly for range', () => {
-      const startTime = '2025-11-07T04:00:00+00:00'; // 4 AM UTC
-      const endTime = '2025-11-07T06:00:00+00:00';   // 6 AM UTC
-
-      const result = formatTimeRangeInTimezone(startTime, endTime, 'America/New_York');
-
-      // In New York (UTC-5), this should be Nov 6, 11 PM to Nov 7, 1 AM
-      expect(result).toContain('Nov');
-    });
-
-    it('should handle invalid ISO strings gracefully', () => {
-      const result = formatTimeRangeInTimezone('invalid1', 'invalid2', 'America/New_York');
-
-      expect(typeof result).toBe('string');
-      expect(result).toContain('-'); // Should still have separator
     });
   });
 

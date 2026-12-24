@@ -146,54 +146,6 @@ export function formatInTimezoneWithZone(
 }
 
 /**
- * Format a date-only ISO string in the specified timezone
- * @param isoString - ISO 8601 datetime string
- * @param timezone - IANA timezone identifier
- * @returns Formatted date string (e.g., "Nov 7, 2025")
- */
-export function formatDateInTimezone(isoString: string, timezone: string): string {
-  try {
-    // See formatInTimezone: naive strings are location-local, parse in target zone
-    const zonedDt = DateTime.fromISO(isoString, { zone: timezone });
-
-    if (!zonedDt.isValid) {
-      return formatNamedDate(new Date(isoString), timezone);
-    }
-
-    return zonedDt.toLocaleString(DateTime.DATE_MED);
-  } catch {
-    return formatNamedDate(new Date(isoString), timezone);
-  }
-}
-
-/**
- * Format a time-only ISO string in the specified timezone
- * @param isoString - ISO 8601 datetime string
- * @param timezone - IANA timezone identifier
- * @returns Formatted time string (e.g., "2:30 PM EST")
- */
-export function formatTimeInTimezone(isoString: string, timezone: string): string {
-  try {
-    // See formatInTimezone: naive strings are location-local, parse in target zone
-    const zonedDt = DateTime.fromISO(isoString, { zone: timezone });
-
-    if (!zonedDt.isValid) {
-      return new Date(isoString).toLocaleTimeString('en-US', {
-        timeZone: timezone,
-        timeZoneName: 'short'
-      });
-    }
-
-    return zonedDt.toLocaleString(DateTime.TIME_WITH_SHORT_OFFSET);
-  } catch {
-    return new Date(isoString).toLocaleTimeString('en-US', {
-      timeZone: timezone,
-      timeZoneName: 'short'
-    });
-  }
-}
-
-/**
  * Get timezone abbreviation from IANA timezone identifier
  * @param timezone - IANA timezone identifier (e.g., "America/New_York")
  * @param datetime - Optional datetime to determine DST status
@@ -249,38 +201,6 @@ export function guessTimezoneFromCoords(latitude: number, longitude: number): st
   }
 
   return 'UTC';
-}
-
-/**
- * Format a time range with timezone context
- * @param startTime - Start time ISO string
- * @param endTime - End time ISO string
- * @param timezone - IANA timezone identifier
- * @returns Formatted range (e.g., "Nov 7, 2:00 PM - 5:00 PM EST")
- */
-export function formatTimeRangeInTimezone(
-  startTime: string,
-  endTime: string,
-  timezone: string
-): string {
-  try {
-    const start = DateTime.fromISO(startTime, { zone: timezone });
-    const end = DateTime.fromISO(endTime, { zone: timezone });
-
-    if (!start.isValid || !end.isValid) {
-      return `${formatInTimezone(startTime, timezone)} - ${formatInTimezone(endTime, timezone)}`;
-    }
-
-    // If same day, show: "Nov 7, 2:00 PM - 5:00 PM EST"
-    if (start.hasSame(end, 'day')) {
-      return `${start.toLocaleString(DateTime.DATE_MED)}, ${start.toLocaleString(DateTime.TIME_SIMPLE)} - ${end.toLocaleString(DateTime.TIME_SIMPLE)} ${start.offsetNameShort}`;
-    }
-
-    // Different days: "Nov 7, 2:00 PM - Nov 8, 5:00 PM EST"
-    return `${start.toLocaleString(DateTime.DATETIME_MED)} - ${end.toLocaleString(DateTime.DATETIME_MED)}`;
-  } catch {
-    return `${formatInTimezone(startTime, timezone)} - ${formatInTimezone(endTime, timezone)}`;
-  }
 }
 
 /**
