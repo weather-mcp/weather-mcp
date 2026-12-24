@@ -2644,7 +2644,8 @@ function sentenceCase(text: string): string {
 function overallAgreementLine(
   result: ModelComparisonResult,
   timezone: string,
-  tempU: string
+  tempU: string,
+  withDate: boolean
 ): string {
   const days = result.days;
   const assessable = days.filter(d => d.participantCount >= 2);
@@ -2670,7 +2671,7 @@ function overallAgreementLine(
       run++;
     }
     if (run > 0) {
-      summary = `Good through ${shortDayLabel(days[run - 1].date, timezone)}, then `;
+      summary = `Good through ${shortDayLabel(days[run - 1].date, timezone, withDate)}, then `;
       summary += low > 0
         ? `diverging — ${low} low-agreement ${plural(low, 'day', 'days')}`
         : `less certain — ${moderate} moderate ${plural(moderate, 'day', 'days')}`;
@@ -2691,8 +2692,14 @@ function fullDayLabel(date: string, timezone: string): string {
   });
 }
 
-function shortDayLabel(date: string, timezone: string): string {
-  return DateTime.fromISO(date, { zone: timezone }).toLocaleString({ weekday: 'short' });
+/** Past this many listed days a weekday stands for two dates. */
+const WEEKDAY_ONLY_MAX_DAYS = 7;
+
+/** `Wed`, or `Wed, Dec 30` with the date. */
+function shortDayLabel(date: string, timezone: string, withDate: boolean): string {
+  return DateTime.fromISO(date, { zone: timezone }).toLocaleString(
+    withDate ? { weekday: 'short', month: 'short', day: 'numeric' } : { weekday: 'short' }
+  );
 }
 
 /**
@@ -2702,9 +2709,10 @@ function summaryDayLine(
   day: DayComparison,
   timezone: string,
   tempU: string,
-  describeCode: (code: number) => string
+  describeCode: (code: number) => string,
+  withDate: boolean
 ): string {
-  const label = shortDayLabel(day.date, timezone);
+  const label = shortDayLabel(day.date, timezone, withDate);
   if (day.participantCount < 2) {
     return `- **${label}:** only ${day.participantCount} ${plural(day.participantCount, 'model', 'models')} with data\n`;
   }
@@ -2888,12 +2896,13 @@ async function formatModelComparisonForecast(
     output += `*${dropped} returned no data for this location and ${plural(comparison.droppedModels.length, 'was', 'were')} excluded.*\n\n`;
   }
 
-  output += overallAgreementLine(comparison, timezone, tempU);
+  const withDate = comparison.days.length > WEEKDAY_ONLY_MAX_DAYS;
+  output += overallAgreementLine(comparison, timezone, tempU, withDate);
   output += `\n`;
 
   if (detail === 'summary') {
     for (const day of comparison.days) {
-      output += summaryDayLine(day, timezone, tempU, describeCode);
+      output += summaryDayLine(day, timezone, tempU, describeCode, withDate);
     }
     output += `\n`;
   } else {
@@ -2942,7 +2951,8 @@ async function formatModelComparisonForecast(
 function ensembleOverallLine(
   result: EnsembleSpreadResult,
   timezone: string,
-  tempU: string
+  tempU: string,
+  withDate: boolean
 ): string {
   const days = result.days;
   const assessable = days.filter(d => d.participantCount >= 2);
@@ -2968,7 +2978,7 @@ function ensembleOverallLine(
       run++;
     }
     if (run > 0) {
-      summary = `High through ${shortDayLabel(days[run - 1].date, timezone)}, then `;
+      summary = `High through ${shortDayLabel(days[run - 1].date, timezone, withDate)}, then `;
       summary += low > 0
         ? `decreasing — ${low} low-confidence ${plural(low, 'day', 'days')}`
         : `less certain — ${moderate} moderate ${plural(moderate, 'day', 'days')}`;
@@ -2988,9 +2998,10 @@ function ensembleSummaryDayLine(
   day: EnsembleDay,
   timezone: string,
   tempU: string,
-  describeCode: (code: number) => string
+  describeCode: (code: number) => string,
+  withDate: boolean
 ): string {
-  const label = shortDayLabel(day.date, timezone);
+  const label = shortDayLabel(day.date, timezone, withDate);
   if (day.participantCount < 2) {
     return `- **${label}:** only ${day.participantCount} ${plural(day.participantCount, 'member', 'members')} with data\n`;
   }
@@ -3161,12 +3172,13 @@ async function formatEnsembleSpreadForecast(
   output += `**Model:** ${ENSEMBLE_MODEL_LABEL} — ${spread.memberCount} perturbed members + control run\n\n`;
   output += pastMidnightLine(response.pastDaysDropped, shown, days);
 
-  output += ensembleOverallLine(spread, timezone, tempU);
+  const withDate = spread.days.length > WEEKDAY_ONLY_MAX_DAYS;
+  output += ensembleOverallLine(spread, timezone, tempU, withDate);
   output += `\n`;
 
   if (detail === 'summary') {
     for (const day of spread.days) {
-      output += ensembleSummaryDayLine(day, timezone, tempU, describeCode);
+      output += ensembleSummaryDayLine(day, timezone, tempU, describeCode, withDate);
     }
     output += `\n`;
   } else {
