@@ -437,6 +437,84 @@ export function hasInfoContent(info: unknown): boolean {
   );
 }
 
+/**
+ * What the lifecycle needs of one more `info` block in the language that was chosen for a message. CAP
+ * lets a message hold several, each with its own text and times, and a record shows only the first.
+ * MeteoAlarm alone has a `colour`.
+ */
+export interface CapOtherBlock {
+  expires?: string;
+  responseType?: string[];
+  colour?: string;
+}
+
+/**
+ * The blocks of `info` in the language of `chosen` that say something else than it does. The language is
+ * compared as text, without outer space and case; two blocks without one are equal in it, and `en` and
+ * `en-GB` are two languages. A block that equals `chosen` in every field is a copy and is left out.
+ */
+export function otherInfoBlocks<I extends { language?: unknown }>(info: readonly I[], chosen: I): I[] {
+  const languageOf = (block: I): string =>
+    typeof block.language === 'string' ? block.language.trim().toLowerCase() : '';
+  const chosenText = JSON.stringify(chosen);
+  return info.filter(
+    block => block !== chosen && languageOf(block) === languageOf(chosen) && JSON.stringify(block) !== chosenText
+  );
+}
+
+/** How many further blocks one read judges (`countOtherBlocks`). */
+export const MAX_JUDGED_OTHER_BLOCKS = 200;
+
+/**
+ * How many further blocks (`otherBlocks`) hold a warning in force at `now` that no reader is shown.
+ * Each one counts for itself, whatever becomes of the block that is shown, so the caller counts them as
+ * not loaded and gives no all-clear.
+ *
+ * A block that has expired, or that `holdsNoWarning` calls an all-clear, is left out. Every other one is
+ * put in the place of its message, with the message's own status, text and references, and `judge`
+ * judges the whole list. So a block goes with its message: a `Test`, a `Cancel`, and a message that a
+ * `Cancel` or an `Update` ends never count. One with an unreadable status counts, as its message does.
+ *
+ * Each judgement reads the whole list, so only the first `MAX_JUDGED_OTHER_BLOCKS` are made. A block past
+ * them counts without one: at worst an all-clear is held back.
+ *
+ * The answer depends on the clock, so a caller computes it on each read and never caches it (G6).
+ * Pure: no input record is changed.
+ */
+export function countOtherBlocks<T extends CapCopyFields>(
+  warnings: T[],
+  now: Date,
+  judge: (list: T[]) => CapLifecycleView<T>,
+  holdsNoWarning: (record: T) => boolean
+): number {
+  let count = 0;
+  let judged = 0;
+  warnings.forEach((warning, index) => {
+    for (const block of warning.otherBlocks ?? []) {
+      // The three fields are written out: one that the block leaves out must not keep the message's value.
+      const inPlace: T = {
+        ...warning,
+        expires: block.expires,
+        responseType: block.responseType,
+        colour: block.colour
+      };
+      if (isExpired(inPlace, now) || holdsNoWarning(inPlace)) {
+        continue;
+      }
+      if (judged === MAX_JUDGED_OTHER_BLOCKS) {
+        count += 1;
+        continue;
+      }
+      judged += 1;
+      const { active, unread } = judge(warnings.map((other, position) => (position === index ? inPlace : other)));
+      if (active.includes(inPlace) || unread.includes(inPlace)) {
+        count += 1;
+      }
+    }
+  });
+  return count;
+}
+
 /** The CAP 1.2 message-identity fields: the triple a `references` entry names. */
 export interface CapIdentityFields {
   identifier: string;
@@ -470,6 +548,7 @@ export function capIdentityKey(record: CapIdentityFields): string | undefined {
 export interface CapCopyFields extends CapLifecycleFields {
   onset?: string;
   responseType?: string[];
+  otherBlocks?: CapOtherBlock[];
 }
 
 /**
@@ -478,7 +557,7 @@ export interface CapCopyFields extends CapLifecycleFields {
  * with a merge that joins only the area: `filterCapLifecycle` reads `expires`,
  * `msgType`, `status`, `references` and `referenceIdentities`; national CAP's
  * `filterActiveCapWarnings` also drops a record whose `responseType` includes
- * `AllClear`. `onset` is kept from MeteoAlarm's original list. Arrays compare
+ * `AllClear`. `otherBlocks` decides a count (`countOtherBlocks`). `onset` is kept from MeteoAlarm's original list. Arrays compare
  * in order: the same entries in a different order count as a disagreement,
  * which is the conservative direction (the copies stay apart) and needs no
  * normalising.
@@ -494,9 +573,17 @@ export function capLifecycleSignature(record: CapCopyFields): string {
 }
 
 /**
- * The six fields `capLifecycleSignature` shares with MeteoAlarm's signature,
+ * The part of a signature for `otherBlocks`: nothing for a record without it, so that its signature is
+ * the text it always was.
+ */
+function otherBlocksPart(record: CapCopyFields): unknown[] {
+  return record.otherBlocks === undefined ? [] : [record.otherBlocks];
+}
+
+/**
+ * The fields `capLifecycleSignature` shares with MeteoAlarm's signature,
  * in order: `expires`, `msgType`, `status`, `references`,
- * `referenceIdentities`, `onset`. A feed whose active filter reads something
+ * `referenceIdentities`, `onset`, and `otherBlocks` when the record has it. A feed whose active filter reads something
  * other than the raw `responseType` builds its own signature from these plus
  * the field it does read (MeteoAlarm: the warning disposition,
  * `meteoAlarmCopySignature`).
@@ -508,7 +595,8 @@ export function capLifecycleBaseFields(record: CapCopyFields): unknown[] {
     record.status,
     record.references,
     record.referenceIdentities,
-    record.onset
+    record.onset,
+    ...otherBlocksPart(record)
   ];
 }
 
@@ -571,8 +659,8 @@ function hasDrawnArea(record: CapMessageFields): boolean {
 /**
  * National CAP's signature for `collapseEqualCapCopies`: two records with
  * one triple are one warning only when the reader would see the same warning.
- * It compares the text, the times, `status`, `msgType`, `responseType`, and
- * whether the copy has a drawn area.
+ * It compares the text, the times, `status`, `msgType`, `responseType`,
+ * whether the copy has a drawn area, and `otherBlocks` when it has them.
  *
  *  - The text, because SMN Argentina gives one triple to different warnings of
  *    a batch. Merged, only the first one's text is shown, and a place under a
@@ -594,7 +682,8 @@ export function capMessageSignature(record: CapMessageFields): string {
     record.status,
     record.msgType,
     record.responseType,
-    hasDrawnArea(record)
+    hasDrawnArea(record),
+    ...otherBlocksPart(record)
   ]);
 }
 

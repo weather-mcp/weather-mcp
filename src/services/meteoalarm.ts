@@ -71,9 +71,11 @@ import { CacheConfig } from '../config/cache.js';
 import {
   capLifecycleBaseFields,
   collapseAgreeingCapCopies,
+  countOtherBlocks,
   filterCapLifecycle,
   hasInfoContent,
   judgeCapLifecycle,
+  otherInfoBlocks,
   parseCapReferences
 } from '../utils/capActiveFilter.js';
 import { MAX_DOCUMENT_BYTES, parseCapDocument } from '../utils/capParse.js';
@@ -308,7 +310,7 @@ export function collapseAgreeingCopies(warnings: MeteoAlarmWarning[]): MeteoAlar
 }
 
 /**
- * MeteoAlarm's copy-agreement signature: the six shared lifecycle fields
+ * MeteoAlarm's copy-agreement signature: the shared lifecycle fields
  * (`capLifecycleBaseFields`) plus the warning disposition
  * (`isMeteoAlarmNonWarning`), in place of national CAP's raw `responseType`.
  *
@@ -677,8 +679,9 @@ export class MeteoAlarmService {
   /**
    * The answer from the unfiltered list at `now`: the warnings in force, and in `unreadableCount` the
    * entries with no identifier plus the warnings that would be in force if their unreadable status were
-   * `Actual`. An unread entry that is green or `AllClear` holds no warning and is not counted. The
-   * second number depends on the clock, so it is made here and never written into the cached list,
+   * `Actual`, plus each second text in the chosen language that is in force (`countOtherBlocks`). An
+   * unread entry or a second text that is green or `AllClear` holds no warning and is not counted. The
+   * last two numbers depend on the clock, so they are made here and never written into the cached list,
    * whose own `unreadableCount` is the parse-time number only (G6).
    * @private
    */
@@ -693,7 +696,21 @@ export class MeteoAlarmService {
         securityEvent: true
       });
     }
-    const view = withUnreadableCount(active, (list.unreadableCount ?? 0) + unreadWarnings);
+    const otherBlocks = countOtherBlocks<MeteoAlarmWarning>(
+      list,
+      now,
+      warnings => judgeCapLifecycle(warnings, now),
+      isMeteoAlarmNonWarning
+    );
+    if (otherBlocks > 0) {
+      logger.warn('MeteoAlarm alerts with a second text in one language not shown', {
+        country: countryCode,
+        count: otherBlocks,
+        reason: 'second-info-block',
+        securityEvent: true
+      });
+    }
+    const view = withUnreadableCount(active, (list.unreadableCount ?? 0) + unreadWarnings + otherBlocks);
     if (list.listUpdated !== undefined) {
       view.listUpdated = list.listUpdated;
     }
@@ -951,7 +968,10 @@ function presentText(value: unknown): string | undefined {
 
 /** The awareness colour of one `info` block, or `undefined` when it has none that can be read. */
 function colourOf(info: MeteoAlarmCapInfo): string | undefined {
-  return parseAwarenessColour(info.parameter?.find(parameter => parameter.valueName === 'awareness_level')?.value);
+  // The feed is unvalidated, and every block is read here, so a damaged one must not fail the country.
+  const parameters: unknown[] = Array.isArray(info.parameter) ? info.parameter : [];
+  const level = parameters.filter(isPlainObject).find(parameter => parameter.valueName === 'awareness_level');
+  return parseAwarenessColour(level?.value);
 }
 
 /**
@@ -1025,7 +1045,8 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
     }
 
     const colour = colourOf(info);
-    if (alert.msgType !== 'Cancel' && !hasInfoContent(info) && colour === undefined) {
+    const hasContent = (block: MeteoAlarmCapInfo): boolean => hasInfoContent(block) || colourOf(block) !== undefined;
+    if (alert.msgType !== 'Cancel' && !hasContent(info)) {
       if (holdsWarning(alert)) {
         unreadableCount++;
       }
@@ -1035,6 +1056,13 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
     // signature and `isMeteoAlarmNonWarning` read strings only. Omitted when
     // nothing usable, so a feed that sends none parses as before.
     const responseType = parseResponseType(info.responseType);
+    const otherBlocks = otherInfoBlocks(alert.info ?? [], info)
+      .filter(hasContent)
+      .map(block => ({
+        expires: presentText(block.expires ?? undefined),
+        responseType: parseResponseType(block.responseType),
+        colour: colourOf(block)
+      }));
 
     warnings.push({
       identifier: alert.identifier,
@@ -1056,6 +1084,7 @@ function parseFeed(data: MeteoAlarmFeedEnvelope): { warnings: MeteoAlarmWarning[
       instruction: info.instruction,
       senderName: info.senderName,
       ...(responseType !== undefined ? { responseType } : {}),
+      ...(otherBlocks.length > 0 ? { otherBlocks } : {}),
       areaDesc: (info.area ?? [])
         .map(area => area.areaDesc)
         .filter((desc): desc is string => typeof desc === 'string' && desc.length > 0),

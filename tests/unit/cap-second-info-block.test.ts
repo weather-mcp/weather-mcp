@@ -1,0 +1,401 @@
+/**
+ * A second `info` block in the chosen language of a CAP message is counted while it is in force, and
+ * never shown (plan-alert-safety-leftovers-2, D4). Before, the first block alone decided: when it had
+ * ended, the second warning vanished under an all-clear.
+ *
+ * One table of blocks runs through the real national CAP service (Philippines), the MeteoAlarm JSON feed
+ * (Germany) and the Dutch documents. Fake system time moves the services and their caches together (G306).
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
+import { MeteoAlarmService } from '../../src/services/meteoalarm.js';
+import { NATIONAL_CAP_FEEDS, NationalCapService } from '../../src/services/nationalCap.js';
+import {
+  capLifecycleSignature,
+  countOtherBlocks,
+  filterCapLifecycle,
+  judgeCapLifecycle,
+  MAX_JUDGED_OTHER_BLOCKS,
+  otherInfoBlocks,
+  type CapCopyFields
+} from '../../src/utils/capActiveFilter.js';
+import { flattenCapAlert, parseCapDocument } from '../../src/utils/capParse.js';
+import { logger } from '../../src/utils/logger.js';
+import type { NOAAService } from '../../src/services/noaa.js';
+import type { LocationStore } from '../../src/services/locationStore.js';
+import type { GeocodingService } from '../../src/services/geocoding.js';
+import type { GeoMetService } from '../../src/services/geomet.js';
+import type { GoogleWeatherService } from '../../src/services/googleWeather.js';
+import { DOCUMENT_FOLDER, exchange, INDEX_PATH, shortList } from '../helpers/meteoAlarmShortList.js';
+import { nominatimAnswering } from '../helpers/nominatimFakes.js';
+
+const NOW = new Date('2026-12-24T10:20:00Z');
+const SENDER = 'met@example.org';
+const SENT = '2026-12-24T08:00:00+00:00';
+const ENDED = '2026-12-24T09:00:00+00:00';
+const SOON = '2026-12-24T10:23:00+00:00';
+const LATER = '2026-12-25T00:00:00+00:00';
+
+interface Block {
+  /** `null`: no language element. */
+  language?: string | null;
+  event?: string;
+  expires?: string;
+  responseType?: string;
+  level?: string;
+  area?: string;
+  /** Only the language, nothing else. */
+  empty?: boolean;
+}
+
+interface Message {
+  id: string;
+  msgType?: string;
+  status?: string;
+  names?: string;
+  blocks: Block[];
+}
+
+const eventOf = (block: Block): string => block.event ?? 'Storm';
+
+function blockXml(block: Block): string {
+  const language = block.language === null ? '' : `<language>${block.language ?? 'en'}</language>`;
+  if (block.empty) {
+    return `<info>${language}</info>`;
+  }
+  return (
+    `<info>${language}<event>${eventOf(block)}</event>` +
+    `${block.responseType === undefined ? '' : `<responseType>${block.responseType}</responseType>`}` +
+    `<severity>Severe</severity><expires>${block.expires ?? LATER}</expires><headline>${eventOf(block)}</headline>` +
+    `${block.level === undefined ? '' : `<parameter><valueName>awareness_level</valueName><value>${block.level}</value></parameter>`}` +
+    `<area><areaDesc>${block.area ?? 'Zone'}</areaDesc></area></info>`
+  );
+}
+
+function messageXml(message: Message): string {
+  return (
+    `<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>${message.id}</identifier><sender>${SENDER}</sender>` +
+    `<sent>${SENT}</sent><status>${message.status ?? 'Actual'}</status><msgType>${message.msgType ?? 'Alert'}</msgType>` +
+    `${message.names === undefined ? '' : `<references>${SENDER},${message.names},${SENT}</references>`}` +
+    `${message.blocks.map(blockXml).join('')}</alert>`
+  );
+}
+
+function blockJson(block: Block): Record<string, unknown> {
+  const language = block.language === null ? {} : { language: block.language ?? 'en' };
+  if (block.empty) {
+    return language;
+  }
+  return {
+    ...language,
+    event: eventOf(block),
+    ...(block.responseType === undefined ? {} : { responseType: [block.responseType] }),
+    severity: 'Severe',
+    expires: block.expires ?? LATER,
+    headline: eventOf(block),
+    ...(block.level === undefined ? {} : { parameter: [{ valueName: 'awareness_level', value: block.level }] }),
+    area: [{ areaDesc: block.area ?? 'Zone' }]
+  };
+}
+
+interface View {
+  events: string[];
+  count: number;
+}
+
+const PH_BASE = 'https://publicalert.pagasa.dost.gov.ph/output/';
+
+function national(messages: Message[]): { service: NationalCapService; get: ReturnType<typeof vi.fn> } {
+  const bodies = new Map<string, string>([
+    [
+      NATIONAL_CAP_FEEDS.ph.indexUrl,
+      `<feed xmlns="http://www.w3.org/2005/Atom"><id>f</id><title>PAGASA</title><updated>${SENT}</updated>` +
+        [...messages.keys()]
+          .map(i => `<entry><id>e${i}</id><updated>${SENT}</updated><link type="application/cap+xml" href="${PH_BASE}${i}.xml"/></entry>`)
+          .join('') +
+        '</feed>'
+    ]
+  ]);
+  messages.forEach((message, i) => bodies.set(`${PH_BASE}${i}.xml`, messageXml(message)));
+  const service = new NationalCapService();
+  const get = vi.fn(async (url: string) => ({ status: 200, data: bodies.get(url) }));
+  (service as unknown as { client: { get: unknown } }).client.get = get;
+  return { service, get };
+}
+
+function german(messages: Message[]): { service: MeteoAlarmService; get: ReturnType<typeof vi.fn> } {
+  const service = new MeteoAlarmService();
+  const get = vi.fn(async () => ({
+    status: 200,
+    data: {
+      warnings: messages.map((message, i) => ({
+        uuid: `u${i}`,
+        alert: {
+          identifier: message.id,
+          sender: SENDER,
+          sent: SENT,
+          status: message.status ?? 'Actual',
+          msgType: message.msgType ?? 'Alert',
+          ...(message.names === undefined ? {} : { references: `${SENDER},${message.names},${SENT}` }),
+          info: message.blocks.map(blockJson)
+        }
+      }))
+    }
+  }));
+  (service as unknown as { client: { get: unknown } }).client.get = get;
+  return { service, get };
+}
+
+async function nationalView(messages: Message[]): Promise<View> {
+  const result = await national(messages).service.getWarnings('ph');
+  return { events: result.warnings.map(w => w.event ?? ''), count: result.unavailableCount };
+}
+
+async function germanView(messages: Message[]): Promise<View> {
+  const result = await german(messages).service.getWarnings('de');
+  return { events: result.map(w => w.event ?? ''), count: result.unreadableCount ?? 0 };
+}
+
+async function dutchView(messages: Message[]): Promise<View> {
+  const replies: Record<string, string> = {
+    [INDEX_PATH]: shortList(messages.map((m, i) => ({ name: `d${i}`, identifier: m.id })))
+  };
+  messages.forEach((message, i) => {
+    replies[`${DOCUMENT_FOLDER}d${i}`] = messageXml(message);
+  });
+  const result = await exchange(replies).service.getWarnings('nl');
+  return { events: result.map(w => w.event ?? ''), count: result.unreadableCount ?? 0 };
+}
+
+let warn: MockInstance<typeof logger.warn>;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const RAIN: Block = { event: 'Rain' };
+const FLOOD: Block = { event: 'Flood' };
+const one = (...blocks: Block[]): Message[] => [{ id: 'A', blocks }];
+
+const ROWS: Array<[name: string, messages: Message[], view: View]> = [
+  ['first ended, second in force', one({ ...RAIN, expires: ENDED }, FLOOD), { events: [], count: 1 }],
+  ['both in force', one(RAIN, FLOOD), { events: ['Rain'], count: 1 }],
+  ['second ended', one(RAIN, { ...FLOOD, expires: ENDED }), { events: ['Rain'], count: 0 }],
+  ['second an AllClear', one({ ...RAIN, expires: ENDED }, { ...FLOOD, responseType: 'AllClear' }), { events: [], count: 0 }],
+  ['equal blocks', one(RAIN, RAIN), { events: ['Rain'], count: 0 }],
+  ['two languages', one(RAIN, { ...FLOOD, language: 'fr' }), { events: ['Rain'], count: 0 }],
+  ['en and en-GB', one(RAIN, { ...FLOOD, language: 'en-GB' }), { events: ['Rain'], count: 0 }],
+  ['one language in two forms', one(RAIN, { ...FLOOD, language: 'EN ' }), { events: ['Rain'], count: 1 }],
+  ['no language on both', one({ ...RAIN, language: null }, { ...FLOOD, language: null }), { events: ['Rain'], count: 1 }],
+  ['another area only', one(RAIN, { ...RAIN, area: 'Coast' }), { events: ['Rain'], count: 1 }],
+  ['a second block with no content', one(RAIN, { empty: true }), { events: ['Rain'], count: 0 }],
+  ['an unreadable expiry in the second', one({ ...RAIN, expires: ENDED }, { ...FLOOD, expires: '2026-02-30T00:00:00Z' }), { events: [], count: 1 }],
+  ['three blocks', one(RAIN, FLOOD, { event: 'Wind' }), { events: ['Rain'], count: 2 }],
+  ['a Test', [{ id: 'A', status: 'Test', blocks: [RAIN, FLOOD] }], { events: [], count: 0 }],
+  ['a Cancel', [{ id: 'A', msgType: 'Cancel', names: 'X', blocks: [RAIN, FLOOD] }], { events: [], count: 0 }],
+  ['an unreadable status: the message and its block', [{ id: 'A', status: 'actual', blocks: [RAIN, FLOOD] }], { events: [], count: 2 }],
+  [
+    'ended by a Cancel',
+    [...one({ ...RAIN, expires: ENDED }, FLOOD), { id: 'C', msgType: 'Cancel', names: 'A', blocks: [RAIN] }],
+    { events: [], count: 0 }
+  ],
+  [
+    'ended by an Update',
+    [...one(RAIN, FLOOD), { id: 'U', msgType: 'Update', names: 'A', blocks: [{ event: 'Newer' }] }],
+    { events: ['Newer'], count: 0 }
+  ]
+];
+
+describe('a second block in the chosen language', () => {
+  it.each(ROWS)('national CAP: %s', async (_name, messages, view) => {
+    expect(await nationalView(messages)).toEqual(view);
+  });
+
+  it.each(ROWS)('MeteoAlarm, JSON: %s', async (_name, messages, view) => {
+    expect(await germanView(messages)).toEqual(view);
+  });
+
+  it.each(ROWS)('MeteoAlarm, documents: %s', async (_name, messages, view) => {
+    expect(await dutchView(messages)).toEqual(view);
+  });
+
+  it('MeteoAlarm: a green second block is not counted, and a yellow one behind a green one is', async () => {
+    const green = { event: 'None', level: '1; green; Minor' };
+    const yellow = { event: 'Wind', level: '2; yellow; Moderate' };
+    expect((await germanView(one(yellow, green))).count).toBe(0);
+    expect((await dutchView(one(yellow, green))).count).toBe(0);
+    expect((await germanView(one(green, yellow))).count).toBe(1);
+  });
+
+  it('MeteoAlarm: a damaged parameter list in the second block does not fail the country', async () => {
+    const { service, get } = german([]);
+    const block = blockJson(FLOOD);
+    get.mockResolvedValue({
+      status: 200,
+      data: {
+        warnings: [
+          { alert: { identifier: 'A', sender: SENDER, sent: SENT, info: [blockJson(RAIN), { ...block, parameter: {} }] } },
+          { alert: { identifier: 'B', sender: SENDER, sent: SENT, info: [blockJson(RAIN), { ...block, parameter: [null] }] } }
+        ]
+      }
+    } as never);
+    const result = await service.getWarnings('de');
+    expect(result.map(w => w.identifier)).toEqual(['A', 'B']);
+    expect(result.unreadableCount).toBe(2);
+  });
+
+  it('gives one warn with a count and no upstream text', async () => {
+    await nationalView(one(RAIN, FLOOD));
+    await germanView(one(RAIN, FLOOD));
+    expect(warn.mock.calls).toEqual([
+      [
+        'National CAP alerts with a second text in one language not shown',
+        { country: 'ph', count: 1, reason: 'second-info-block', securityEvent: true }
+      ],
+      [
+        'MeteoAlarm alerts with a second text in one language not shown',
+        { country: 'de', count: 1, reason: 'second-info-block', securityEvent: true }
+      ]
+    ]);
+  });
+});
+
+describe('the count and the clock', () => {
+  const messages = one({ ...RAIN, expires: ENDED }, { ...FLOOD, expires: SOON });
+  const minutes = (n: number): Date => new Date(NOW.getTime() + n * 60_000);
+
+  it('national CAP: it goes when the block ends, from one cached list', async () => {
+    const { service, get } = national(messages);
+    const counts: number[] = [];
+    for (const minute of [0, 2, 4]) {
+      vi.setSystemTime(minutes(minute));
+      counts.push((await service.getWarnings('ph')).unavailableCount);
+    }
+    expect(counts).toEqual([1, 1, 0]);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('MeteoAlarm: the same', async () => {
+    const { service, get } = german(messages);
+    const counts: Array<number | undefined> = [];
+    for (const minute of [0, 2, 4]) {
+      vi.setSystemTime(minutes(minute));
+      counts.push((await service.getWarnings('de')).unreadableCount);
+    }
+    expect(counts).toEqual([1, 1, undefined]);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('copies of one message', () => {
+  it.each([
+    ['national CAP', nationalView],
+    ['MeteoAlarm', germanView]
+  ])('%s: a copy with a second block does not merge into one without it', async (_name, view) => {
+    const plain: Message = { id: 'A', blocks: [RAIN] };
+    const both: Message = { id: 'A', blocks: [RAIN, FLOOD] };
+    expect(await view([plain, both])).toEqual({ events: ['Rain', 'Rain'], count: 1 });
+  });
+
+  it.each([
+    ['national CAP', nationalView],
+    ['MeteoAlarm', germanView]
+  ])('%s: two copies that both have it merge, and keep it', async (_name, view) => {
+    const copy = (area: string): Message => ({ id: 'A', blocks: [{ ...RAIN, area }, FLOOD] });
+    expect(await view([copy('North'), copy('South')])).toEqual({ events: ['Rain'], count: 1 });
+  });
+
+  it('a record without the field has the signature text of before', () => {
+    const record: CapCopyFields = { identifier: 'A', msgType: 'Alert', expires: LATER, references: [], responseType: ['None'] };
+    expect(capLifecycleSignature(record)).toBe(`["${LATER}","Alert",null,[],null,null,["None"]]`);
+    expect(capLifecycleSignature({ ...record, otherBlocks: [{}] })).not.toBe(capLifecycleSignature(record));
+  });
+});
+
+describe('the pure parts', () => {
+  it('otherInfoBlocks leaves the chosen block and its copies out, and reads no text from a wrong type', () => {
+    const chosen = { language: 'en', event: 'Rain' };
+    const other = { language: ' EN', event: 'Flood' };
+    expect(otherInfoBlocks([chosen, { ...chosen }, other, { language: 'fr', event: 'Pluie' }], chosen)).toEqual([other]);
+    const numbered = { language: 5, event: 'Rain' };
+    expect(otherInfoBlocks([numbered, { language: undefined, event: 'Flood' }], numbered)).toHaveLength(1);
+  });
+
+  it('a flattened record keeps only what the lifecycle needs, and has no field when there is one block', () => {
+    const feed = { preferLanguage: 'en', polygonSource: 'none' } as const;
+    const flat = (blocks: Block[]) => flattenCapAlert(parseCapDocument(messageXml({ id: 'A', blocks })), feed, 'ph');
+    expect(flat([RAIN, FLOOD])?.otherBlocks).toEqual([{ expires: LATER, responseType: [] }]);
+    expect(flat([RAIN])).not.toHaveProperty('otherBlocks');
+  });
+
+  it('judges 200 blocks at most, and counts every one past them', () => {
+    expect(MAX_JUDGED_OTHER_BLOCKS).toBe(200);
+    // Ended by the Cancel, so each judged block counts 0 and each block past the limit counts 1.
+    const records = (blocks: number): CapCopyFields[] => [
+      { identifier: 'A', msgType: 'Alert', references: [], otherBlocks: Array.from({ length: blocks }, () => ({ expires: LATER })) },
+      { identifier: 'C', msgType: 'Cancel', references: ['A'] }
+    ];
+    const judge = vi.fn((list: CapCopyFields[]) => judgeCapLifecycle(list, NOW));
+    const count = (blocks: number): number => countOtherBlocks(records(blocks), NOW, judge, () => false);
+    expect(count(200)).toBe(0);
+    expect(judge).toHaveBeenCalledTimes(200);
+    expect(count(201)).toBe(1);
+    expect(count(205)).toBe(5);
+    expect(judge).toHaveBeenCalledTimes(600);
+  });
+
+  it('changes no input record', () => {
+    const records: CapCopyFields[] = [
+      { identifier: 'A', msgType: 'Alert', expires: ENDED, references: [], otherBlocks: [{ expires: LATER }] }
+    ];
+    const before = structuredClone(records);
+    expect(countOtherBlocks(records, NOW, list => judgeCapLifecycle(list, NOW), () => false)).toBe(1);
+    expect(records).toEqual(before);
+    expect(filterCapLifecycle(records, NOW)).toEqual([]);
+  });
+});
+
+describe('the whole answer', () => {
+  const messages = one({ ...RAIN, expires: ENDED }, FLOOD);
+
+  async function answer(
+    country: 'ph' | 'de',
+    point: { latitude: number; longitude: number },
+    meteoAlarm: MeteoAlarmService,
+    nationalCap: NationalCapService
+  ): Promise<string> {
+    const out = await handleGetAlerts(
+      point,
+      {} as NOAAService,
+      { get: () => undefined, getAll: () => ({}) } as unknown as LocationStore,
+      {} as GeocodingService,
+      meteoAlarm,
+      { getMarineZones: async () => [] } as unknown as GeoMetService,
+      nominatimAnswering(country),
+      { isKeyAvailable: () => false } as unknown as GoogleWeatherService,
+      nationalCap
+    );
+    expect(out).not.toHaveProperty('isError');
+    return out.content[0].text;
+  }
+
+  it('national CAP says that one alert could not be loaded, and gives no all-clear', async () => {
+    const text = await answer('ph', { latitude: 14.5995, longitude: 120.9842 }, german([]).service, national(messages).service);
+    expect(text).toContain('1 alert in the PAGASA-DOST feed could not be loaded and is not shown — this is not an all-clear');
+    expect(text).not.toContain('✅');
+  });
+
+  it('MeteoAlarm says that one entry could not be read, and gives no all-clear', async () => {
+    const text = await answer('de', { latitude: 52.52, longitude: 13.405 }, german(messages).service, national([]).service);
+    expect(text).toContain('1 entry in the MeteoAlarm feed could not be read and is not shown — this is not an all-clear');
+    expect(text).not.toContain('✅');
+  });
+});

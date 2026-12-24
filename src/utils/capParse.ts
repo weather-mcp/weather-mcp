@@ -66,7 +66,14 @@
  */
 
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
-import { capTextSignature, hasInfoContent, judgeCapLifecycle, parseCapReferences } from './capActiveFilter.js';
+import {
+  capTextSignature,
+  countOtherBlocks,
+  hasInfoContent,
+  judgeCapLifecycle,
+  otherInfoBlocks,
+  parseCapReferences
+} from './capActiveFilter.js';
 import type { CapLifecycleView, CapReference } from './capActiveFilter.js';
 import { isoDatePartRoundTrips } from './capTime.js';
 import type {
@@ -1836,6 +1843,9 @@ function lifecycleOnlyCancel(
  * filter reads (`referencesWithSuffix`), here and in an info-less `Cancel`. `references`, the bare
  * list, stays as published.
  *
+ * A further block with content in the language of the chosen one goes into `otherBlocks`. It is counted
+ * and never shown (`countOtherCapBlocks`).
+ *
  * `polygonUnavailable`/`geometryTrimmed` are normally the service's call,
  * with one exception handled here: an inline document whose `<polygon>`
  * elements *all* failed to parse, or whose ring count exceeded
@@ -1894,6 +1904,13 @@ export function flattenCapAlert(
     language: info.language,
     countryCode
   };
+
+  const otherBlocks = otherInfoBlocks(doc.info ?? [], info)
+    .filter(hasInfoContent)
+    .map(({ expires, responseType }) => ({ expires, responseType }));
+  if (otherBlocks.length > 0) {
+    warning.otherBlocks = otherBlocks;
+  }
 
   if (feed.polygonSource === 'linked-parameter') {
     warning.linkedPolygonUrl = linkedPolygonUrl(info);
@@ -1972,8 +1989,20 @@ export function judgeActiveCapWarnings(
   now: Date
 ): CapLifecycleView<NationalCapWarning> {
   const { active, unread } = judgeCapLifecycle(warnings, now, capTextSignature);
-  const isWarning = (warning: NationalCapWarning): boolean => !(warning.responseType ?? []).includes('AllClear');
+  const isWarning = (warning: NationalCapWarning): boolean => !isAllClear(warning);
   return { active: active.filter(isWarning), unread: unread.filter(isWarning) };
+}
+
+function isAllClear(warning: NationalCapWarning): boolean {
+  return (warning.responseType ?? []).includes('AllClear');
+}
+
+/**
+ * How many second texts in the chosen language are in force at `now` and not shown, by the rules of
+ * `judgeActiveCapWarnings` (`countOtherBlocks`, `src/utils/capActiveFilter.ts`). Computed on each read (G6).
+ */
+export function countOtherCapBlocks(warnings: NationalCapWarning[], now: Date): number {
+  return countOtherBlocks(warnings, now, list => judgeActiveCapWarnings(list, now), isAllClear);
 }
 
 /** How long after its `sent` a warning with an impossible expiry is counted (`countImpossibleExpiries`): 24 hours. */
