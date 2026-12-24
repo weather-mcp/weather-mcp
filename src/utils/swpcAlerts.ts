@@ -14,8 +14,16 @@
  *
  * A watch or warning message the parse cannot read is kept as an `unreadable` record and named
  * in the section, so an unreadable record never becomes "none in effect". Cancellations
- * (`CANCEL …` with `Cancel Serial Number:`) have not been seen live; they are accepted by those
- * two markers only and matched by the cancelling message's own code (design §3, A3).
+ * (`CANCEL …` with `Cancel Serial Number:`) are accepted by those two markers only and matched by
+ * the cancelling message's own code (design §3, A3). Both markers have been seen live: `WARK04`
+ * 5467 cancels 5466 (2026-12-20), and `WATA20` 1144 cancels 1143 (2026-12-18).
+ *
+ * A warning that is issued and not started is `upcoming`: it is never in effect, and it is listed
+ * with its start time, so its absence from "in effect" is not its absence from the answer.
+ *
+ * NOAA's log can hold one message several times, with the same `message` text and another
+ * `issue_datetime` (`WARK04` 5466, three times). A repeat is read once; two messages with the same
+ * serial and any difference in the text both stay.
  *
  * An alert or summary (`ALT…` / `SUM…`) is cancelled by the same two markers: the cancelled
  * `(code, serial)` leaves the last-24-hours list and the cancellation is listed in its place as
@@ -145,7 +153,10 @@ export interface SwpcUnreadable {
 export interface SwpcAlertLog {
   messages: SwpcMessage[];
   unreadable: SwpcUnreadable[];
-  /** Messages with a code outside WAT/WAR/ALT/SUM, and ALT/SUM messages that could not be read. */
+  /**
+   * Messages with a code outside WAT/WAR/ALT/SUM, and ALT/SUM messages that could not be read. A
+   * repeat of an earlier message is not counted here or anywhere else.
+   */
   ignored: number;
   newestIssueMs: number;
 }
@@ -160,7 +171,13 @@ export interface SwpcInEffect {
   watch?: SwpcInEffectWatch;
   /** An unreadable watch message not older than the latest readable watch. */
   watchUnreadableNewer: boolean;
+  /** Warnings whose window holds `nowMs`. */
   warnings: SwpcWarning[];
+  /**
+   * Warnings issued with a start after `nowMs`, by start time: not in effect yet. `swpcInEffect`
+   * always sets it.
+   */
+  upcoming?: SwpcWarning[];
   unreadable: SwpcUnreadable[];
   /** Alerts and summaries not cancelled, and alert/summary cancellations, issued in the last 24 h. */
   recent: Array<SwpcEvent | SwpcCancel>;
@@ -346,7 +363,8 @@ function readEntry(lines: string[], header: Header & { serial: number; issueMs: 
 /**
  * The parsed message log. Refuses (never trims) a body that is not an array, holds more than
  * `SWPC_ALERTS_MAX_MESSAGES` entries, or has no entry with a readable code, serial and issue
- * time (G4, G8; `[]` refuses too).
+ * time (G4, G8; `[]` refuses too). A message text that was already read is skipped; the first in
+ * the file is kept. An entry with no readable text is never a repeat: each one is named.
  */
 export function parseSwpcAlerts(body: unknown): SwpcAlertLog {
   if (!Array.isArray(body) || body.length > SWPC_ALERTS_MAX_MESSAGES) {
@@ -357,6 +375,7 @@ export function parseSwpcAlerts(body: unknown): SwpcAlertLog {
   let ignored = 0;
   let usable = 0;
   let newestIssueMs = -Infinity;
+  const seen = new Set<string>();
 
   body.forEach((entry: unknown, order) => {
     const productIdRaw = isPlainObject(entry) ? entry['product_id'] : undefined;
@@ -372,6 +391,8 @@ export function parseSwpcAlerts(body: unknown): SwpcAlertLog {
       unreadable.push(noCode());
       return;
     }
+    if (seen.has(message)) return;
+    seen.add(message);
     const lines = message.split(/\r?\n/).map((line) => line.trimEnd());
     const codeText = lineValue(lines, CODE_LINE);
     const code = codeText !== undefined && CODE.test(codeText) ? codeText : undefined;
@@ -457,15 +478,17 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
     else events.push(m);
   }
 
-  const inEffectWarnings = warnings
+  const standing = warnings
     .filter((w) => {
       const key = idKey(w.code, w.serial);
-      return !superseded.has(key) && !cancelled.has(key) && w.validFromMs <= nowMs && nowMs <= w.endMs;
+      return !superseded.has(key) && !cancelled.has(key);
     })
     .sort(
       (a, b) =>
         a.validFromMs - b.validFromMs || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0) || a.serial - b.serial
     );
+  const inEffectWarnings = standing.filter((w) => w.validFromMs <= nowMs && nowMs <= w.endMs);
+  const upcoming = standing.filter((w) => w.validFromMs > nowMs);
 
   let latest: SwpcWatch | undefined;
   for (const w of watches) {
@@ -494,7 +517,15 @@ export function swpcInEffect(log: SwpcAlertLog, nowMs: number): SwpcInEffect {
     ...cancels.filter(inWindow)
   ].sort((a, b) => b.issueMs - a.issueMs || a.order - b.order);
 
-  return { watch, watchUnreadableNewer, warnings: inEffectWarnings, unreadable, recent, newestIssueMs: log.newestIssueMs };
+  return {
+    watch,
+    watchUnreadableNewer,
+    warnings: inEffectWarnings,
+    upcoming,
+    unreadable,
+    recent,
+    newestIssueMs: log.newestIssueMs
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -531,8 +562,10 @@ export function formatWatchesSection(part: Part<SwpcInEffect>): string {
     return formatSectionFailure(SWPC_WATCHES_HEADING, part.reason);
   }
   const v = part.value;
+  const upcoming = v.upcoming ?? [];
+  const extended = (w: SwpcWarning): string => (w.extendsSerial === undefined ? '' : ' (extended)');
   const blocks: string[] = [];
-  if (v.watch === undefined && v.warnings.length === 0 && v.unreadable.length === 0) {
+  if (v.watch === undefined && v.warnings.length === 0 && upcoming.length === 0 && v.unreadable.length === 0) {
     blocks.push(`No SWPC watch or warning is in effect in NOAA's feed (newest message ${zulu(v.newestIssueMs)}).`);
   } else {
     const watchUnreadable = v.unreadable.some((u) => u.family !== 'warning');
@@ -552,15 +585,27 @@ export function formatWatchesSection(part: Part<SwpcInEffect>): string {
       top.push(
         ...capped(
           v.warnings.map(
-            (w) =>
-              `- Valid ${zulu(w.validFromMs)} to ${zulu(w.endMs)}${w.extendsSerial === undefined ? '' : ' (extended)'}: ${w.headline}`
+            (w) => `- Valid ${zulu(w.validFromMs)} to ${zulu(w.endMs)}${extended(w)}: ${w.headline}`
           )
         )
       );
     } else if (!warningUnreadable) {
-      top.push('**Warnings:** none in effect.');
+      top.push(upcoming.length > 0 ? '**Warnings:** none in effect now.' : '**Warnings:** none in effect.');
     }
     if (top.length > 0) blocks.push(top.join('\n'));
+    if (upcoming.length > 0) {
+      // A block of its own: Markdown would join the heading to the line above it (G233).
+      blocks.push(
+        [
+          '**Warnings issued, not started yet:**',
+          ...capped(
+            upcoming.map(
+              (w) => `- Starts ${zulu(w.validFromMs)}, valid to ${zulu(w.endMs)}${extended(w)}: ${w.headline}`
+            )
+          )
+        ].join('\n')
+      );
+    }
     if (v.unreadable.length > 0) {
       blocks.push(
         [

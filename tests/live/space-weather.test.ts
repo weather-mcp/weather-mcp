@@ -7,7 +7,7 @@ import {
 import { skipUnverified } from '../helpers/liveSkip.js';
 import { SwpcService } from '../../src/services/swpc.js';
 import { OVATION_MAX_CELLS, OVATION_NO_VALUE } from '../../src/utils/spaceWeather.js';
-import { parseSwpcAlerts } from '../../src/utils/swpcAlerts.js';
+import { SWPC_ALERTS_MAX_MESSAGE_CHARS, parseSwpcAlerts } from '../../src/utils/swpcAlerts.js';
 
 /**
  * Live NOAA SWPC files (never in `npm test`). Read with `--reporter=verbose --silent=false`
@@ -87,7 +87,10 @@ describe('Live NOAA SWPC', () => {
       expect(Date.now() - log.newestIssueMs).toBeLessThan(30 * 24 * 60 * 60 * 1000);
     }
     // Completeness (G9): the same raw body, parsed here, must account for every row.
+    // The log can hold one message several times, and a repeat is read once, so the repeats are
+    // counted here from the raw body. A text over the length limit is never read, so never a repeat.
     let bytes = 'n/a';
+    let repeats: number | undefined;
     let raw: unknown;
     try {
       const res = await axios.get<ArrayBuffer>('https://services.swpc.noaa.gov/products/alerts.json', {
@@ -105,13 +108,17 @@ describe('Live NOAA SWPC', () => {
     if (raw !== undefined) {
       expect(Array.isArray(raw)).toBe(true);
       const rows = (raw as unknown[]).length;
+      const texts = (raw as unknown[])
+        .map((e) => (typeof e === 'object' && e !== null ? (e as Record<string, unknown>)['message'] : undefined))
+        .filter((m): m is string => typeof m === 'string' && m.length <= SWPC_ALERTS_MAX_MESSAGE_CHARS);
+      repeats = texts.length - new Set(texts).size;
       const same = parseSwpcAlerts(raw);
-      expect(same.messages.length + same.ignored + same.unreadable.length).toBe(rows);
+      expect(same.messages.length + same.ignored + same.unreadable.length).toBe(rows - repeats);
       expect(same.messages.length).toBeGreaterThan(0);
     }
     if (log !== undefined) {
       console.log(
-        `Live SWPC alerts POSITIVE CONTROL: ${bytes}, ${log.messages.length} messages, ${log.ignored} ignored, ${log.unreadable.length} unreadable, newest ${new Date(log.newestIssueMs).toISOString()}`
+        `Live SWPC alerts POSITIVE CONTROL: ${bytes}, ${log.messages.length} messages, ${log.ignored} ignored, ${log.unreadable.length} unreadable, ${repeats ?? 'n/a'} repeats, newest ${new Date(log.newestIssueMs).toISOString()}`
       );
     }
     if (unverified.length > 0) skipUnverified(ctx, unverified.join('; '));
