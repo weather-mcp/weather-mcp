@@ -112,7 +112,10 @@
  * document still loads, and the index is outside the rule on both sides: it is read during a pause,
  * and its own 429 is retried and starts none. An entry left out this way is `unreachable` and counts
  * in `unavailableCount`, so it always takes the all-clear away, and in `limitedCount`, which says
- * that asking again later can read it.
+ * that asking again later can read it. Such a feed also has a document cache of its own
+ * (`documentCacheFor`): its cached documents are the progress towards a complete list, and it cannot read
+ * them all again at once. The other feeds share one cache, because there a lost document costs one more
+ * request.
  *
  * **Reading order.** A feed may set `interleaveSeries`. Its documents are then read one of each series in
  * turn (`seriesReadingOrder`), so that a request limit cannot leave out one kind of warning as a whole.
@@ -1063,18 +1066,29 @@ type DocumentOutcome =
   | { kind: 'unusable' };
 
 /**
- * The least room the document cache has, whatever `CACHE_MAX_SIZE` says. A cache smaller than a
+ * The least room each document cache has, whatever `CACHE_MAX_SIZE` says: the shared one, and the one of a
+ * feed that limits its requests (`documentCacheFor`). A cache smaller than a
  * feed's list loses documents before the list is complete, so a feed that limits its requests
  * (Argentina, up to 600 entries) would never be read in full.
  */
 export const NATIONAL_CAP_DOCUMENT_CACHE_MIN_ENTRIES = 1000;
 
+/** An empty document cache. The one place that sets its size. */
+function newDocumentCache(): Cache<unknown> {
+  return new Cache(Math.max(CacheConfig.maxSize, NATIONAL_CAP_DOCUMENT_CACHE_MIN_ENTRIES));
+}
+
 export class NationalCapService {
   private client: AxiosInstance;
   /** The assembled list of each country or language edition. */
   private cache: Cache<unknown>;
-  /** Documents and linked polygons, apart from the lists so that a small `CACHE_MAX_SIZE` cannot evict them. */
+  /**
+   * Documents and linked polygons, apart from the lists so that a small `CACHE_MAX_SIZE` cannot evict them.
+   * Shared by every feed that does not limit its requests. Read and written through `documentCacheFor`.
+   */
   private documentCache: Cache<unknown>;
+  /** The document cache of each feed that limits its requests, keyed as `limiters` is, made on first use. */
+  private ownDocumentCaches = new Map<string, Cache<unknown>>();
   private feeds: Record<string, NationalCapFeed>;
   private limiters = new Map<string, FeedLimiter>();
   /**
@@ -1107,9 +1121,7 @@ export class NationalCapService {
     this.backoffJitter = backoffJitter;
     this.documentTimeout = Math.min(timeout, DOCUMENT_TIMEOUT_CEILING_MS);
     this.cache = new Cache(CacheConfig.maxSize);
-    this.documentCache = new Cache(
-      Math.max(CacheConfig.maxSize, NATIONAL_CAP_DOCUMENT_CACHE_MIN_ENTRIES)
-    );
+    this.documentCache = newDocumentCache();
 
     this.client = axios.create({
       timeout,
@@ -1139,6 +1151,23 @@ export class NationalCapService {
       this.limiters.set(countryCode, limiter);
     }
     return limiter;
+  }
+
+  /**
+   * The cache for a feed's documents and linked polygons. A feed with `documentRefusalPauseMinutes` has
+   * one of its own, created on first use, so that the documents of other feeds cannot push its own out.
+   * Every other feed shares one. Call it only where the cache is on, so that none is made when it is off.
+   */
+  private documentCacheFor(countryCode: string, feed: NationalCapFeed): Cache<unknown> {
+    if (documentPauseMs(feed) === 0) {
+      return this.documentCache;
+    }
+    let own = this.ownDocumentCaches.get(countryCode);
+    if (!own) {
+      own = newDocumentCache();
+      this.ownDocumentCaches.set(countryCode, own);
+    }
+    return own;
   }
 
   /**
@@ -2116,7 +2145,8 @@ export class NationalCapService {
     const documentUrl = upgradeFeedLink(entry.documentUrl, feed);
 
     if (CacheConfig.enabled) {
-      const cached = this.documentCache.get(key) as FetchedFrom<NationalCapWarning> | undefined;
+      const documentCache = this.documentCacheFor(countryCode, feed);
+      const cached = documentCache.get(key) as FetchedFrom<NationalCapWarning> | undefined;
       if (cached && cached.url === documentUrl) {
         this.noteInlineGeometryTrim(cached.body, countryCode);
         return { kind: 'loaded', warning: freshCopy(cached.body) };
@@ -2190,7 +2220,8 @@ export class NationalCapService {
 
     if (CacheConfig.enabled) {
       const fetched: FetchedFrom<NationalCapWarning> = { url: documentUrl, body: record };
-      this.documentCache.set(key, fetched, this.documentTtl(entry, feed));
+      const documentCache = this.documentCacheFor(countryCode, feed);
+      documentCache.set(key, fetched, this.documentTtl(entry, feed));
     }
     this.noteInlineGeometryTrim(record, countryCode);
     return { kind: 'loaded', warning: freshCopy(record) };
@@ -2238,7 +2269,8 @@ export class NationalCapService {
     const polygonUrl = upgradeFeedLink(url, feed);
 
     if (CacheConfig.enabled) {
-      const cached = this.documentCache.get(key) as FetchedFrom<PolygonCacheEntry> | undefined;
+      const documentCache = this.documentCacheFor(countryCode, feed);
+      const cached = documentCache.get(key) as FetchedFrom<PolygonCacheEntry> | undefined;
       if (cached && cached.url === polygonUrl) {
         this.applyRings(warning, cached.body, countryCode);
         return;
@@ -2269,7 +2301,8 @@ export class NationalCapService {
 
     if (CacheConfig.enabled) {
       const fetched: FetchedFrom<PolygonCacheEntry> = { url: polygonUrl, body: parsed };
-      this.documentCache.set(key, fetched, version.ttl);
+      const documentCache = this.documentCacheFor(countryCode, feed);
+      documentCache.set(key, fetched, version.ttl);
     }
     if (isDeadlinePassed()) {
       return;
@@ -2318,23 +2351,33 @@ export class NationalCapService {
     }
   }
 
-  /** Get cache statistics: the lists and the documents together. */
-  getCacheStats(): CacheStats {
-    const lists = this.cache.getStats();
-    const documents = this.documentCache.getStats();
-    return {
-      hits: lists.hits + documents.hits,
-      misses: lists.misses + documents.misses,
-      evictions: lists.evictions + documents.evictions,
-      size: lists.size + documents.size,
-      maxSize: lists.maxSize + documents.maxSize
-    };
+  /** The list cache, the shared document cache, and the document cache of each feed that has its own. */
+  private allCaches(): Cache<unknown>[] {
+    return [this.cache, this.documentCache, ...this.ownDocumentCaches.values()];
   }
 
-  /** Clear the lists and the documents. */
+  /**
+   * Get cache statistics: the lists and all documents together. `maxSize` grows when a feed that limits
+   * its requests is first read, because its document cache is made then.
+   */
+  getCacheStats(): CacheStats {
+    const total: CacheStats = { hits: 0, misses: 0, evictions: 0, size: 0, maxSize: 0 };
+    for (const cache of this.allCaches()) {
+      const stats = cache.getStats();
+      total.hits += stats.hits;
+      total.misses += stats.misses;
+      total.evictions += stats.evictions;
+      total.size += stats.size;
+      total.maxSize += stats.maxSize;
+    }
+    return total;
+  }
+
+  /** Clear the lists and all documents. */
   clearCache(): void {
-    this.cache.clear();
-    this.documentCache.clear();
+    for (const cache of this.allCaches()) {
+      cache.clear();
+    }
   }
 }
 
