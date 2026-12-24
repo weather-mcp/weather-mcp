@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Empty hours and days at the end of a long forecast.** At 16 days the model can run out of values before the range ends. The list then ended in headings with only a time, or in a day with only sun times. In Tromsø this was 22 hours. The list now ends at the last hour or day that has a value, and a line below it says how many were left out. A gap in the middle of a list is still shown.
+- **Two days with one label.** With more than 7 days at `detail: "summary"`, `compare_models` and `ensemble_spread` listed each weekday twice, and "High through Mon" did not say which Monday. The labels now have the date, such as `Wed, Dec 30`. Up to 7 days nothing changes.
+- **Moon and twilight times on days when the clocks change.** In New York on March 8, 2026, `include_astronomy` gave a moonrise at 12:41 AM that belongs to March 9, and on November 1, 2026 it said that there is no moonrise, although the moon rises at about 11:14 PM. The search now covers the real local day. When only the dawn or only the dusk is missing on a date, it now reads "none" and no longer "none (polar day)" or "none (polar night)".
+- **The confidence word of `ensemble_spread`.** An answer could say "spread up to 4°F" and still "Moderate", although up to 4°F is the tight band, because the word used the number before rounding. It now uses the number that is printed. The word can only become more confident by this, never less: on some days "Low" becomes "Moderate" or "Moderate" becomes "High".
+- **Climate normals beside a US evening forecast.** With `include_normals`, a forecast that starts with "Tonight" compared tomorrow's high with today's normal. A US forecast is now compared only with the periods of its first date, so an evening answer shows the low departure and no high departure.
+- **Advice that changed nothing.** For a US hourly forecast of 2 days, the answer said to use `detail: "full"` for more hours, but `full` shows the same 48 hours. The note now appears only when `full` shows more.
+- **A forecast with no readable time zone or elevation.** The days were headed "Invalid DateTime", or the moon times were those of another zone, and the elevation read `NaNft` or `0ft`. The answer now uses the time zone of the place and leaves out the elevation line. This has not been seen in a real answer.
+- **A US forecast entry with nothing under it.** An entry with no name, no time and only a value that you did not ask for printed "Time not given" and nothing more. It is now left out, and a line says so. This has not been seen in a real NOAA answer.
+
 ## [1.101.5] - 2026-12-24
 
 ### Fixed
