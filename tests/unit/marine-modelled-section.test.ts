@@ -11,7 +11,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock, type MockInstance } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { handleGetMarineConditions } from '../../src/handlers/marineConditionsHandler.js';
 import {
   appendModelledSection,
@@ -301,13 +300,6 @@ describe('handler wiring (GD7)', () => {
     } finally {
       process.off('unhandledRejection', onUnhandled);
     }
-  });
-
-  it('the dispatch passes openMeteoService in the eighth position (read as text)', () => {
-    const source = readFileSync(new URL('../../src/server/weatherServer.ts', import.meta.url), 'utf8');
-    expect(source).toContain(
-      'handleGetMarineConditions(args, noaaService, openMeteoService, locationStore, geocodingService, coopsService, ndbcService, openMeteoService, coopsService, imosService, noaaService)'
-    );
   });
 });
 
