@@ -246,24 +246,21 @@ describe('parseXml', () => {
     expect(() => parseXml(xml)).toThrow('CAP document is not well-formed XML');
   });
 
-  it('never includes the input text in any thrown message', () => {
-    const cases: Array<() => unknown> = [
-      () => parseXml('UNIQUE_MARKER_TOOBIG' + 'a'.repeat(MAX_DOCUMENT_BYTES)),
-      () => parseXml('<a>UNIQUE_MARKER_MALFORMED<b></a>'),
-      () => parseXml('<!DOCTYPE UNIQUE_MARKER_DOCTYPE><alert>x</alert>'),
-      () => parseXml('<!DOCTYPE html><html>UNIQUE_MARKER_HTML</html>'),
-      () => parseCapDocument('<notanalert>UNIQUE_MARKER_SHAPE</notanalert>')
-    ];
-
-    for (const run of cases) {
-      try {
-        run();
-        throw new Error('expected the case to throw');
-      } catch (error) {
-        const message = (error as Error).message;
-        expect(message).not.toMatch(/UNIQUE_MARKER_/);
-      }
+  it.each<[string, () => unknown]>([
+    ['too big', () => parseXml('UNIQUE_MARKER_TOOBIG' + 'a'.repeat(MAX_DOCUMENT_BYTES))],
+    ['malformed', () => parseXml('<a>UNIQUE_MARKER_MALFORMED<b></a>')],
+    ['doctype', () => parseXml('<!DOCTYPE UNIQUE_MARKER_DOCTYPE><alert>x</alert>')],
+    ['html', () => parseXml('<!DOCTYPE html><html>UNIQUE_MARKER_HTML</html>')],
+    ['shape', () => parseCapDocument('<notanalert>UNIQUE_MARKER_SHAPE</notanalert>')]
+  ])('never includes the input text in any thrown message (%s)', (_name, run) => {
+    let thrown: unknown;
+    try {
+      run();
+    } catch (error) {
+      thrown = error;
     }
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).not.toMatch(/UNIQUE_MARKER_/);
   });
 });
 
