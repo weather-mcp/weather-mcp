@@ -109,7 +109,7 @@ function header(text: string): string {
 }
 
 function degreeLine(text: string): string | undefined {
-  return header(text).split('\n').find(l => l.startsWith(LINE_PREFIX));
+  return header(text).split('\n').find(l => l.startsWith(`- ${LINE_PREFIX}`));
 }
 
 const DAILY_RANGE = { start_date: '2020-01-01', end_date: '2020-03-01' }; // > 31 days: daily branch
@@ -124,9 +124,9 @@ describe('get_historical_weather degree-day line', () => {
     ]));
     const h = header(await call({ ...LONDON, ...DAILY_RANGE, units: 'imperial' }, f));
     expect(h).toContain(
-      '**Number of days:** 3\n' +
-      '**Degree days (base 65°F, from daily high and low):** 25 heating · 5 cooling over 3 days\n' +
-      '**Data source:**'
+      '- **Number of days:** 3\n' +
+      '- **Degree days (base 65°F, from daily high and low):** 25 heating · 5 cooling over 3 days\n' +
+      '- **Data source:**'
     );
   });
 
@@ -137,7 +137,7 @@ describe('get_historical_weather degree-day line', () => {
     ]));
     const h = header(await call({ ...LONDON, ...DAILY_RANGE, units: 'metric' }, f));
     expect(h).toContain(
-      '**Degree days (base 18°C, from daily high and low):** 43 heating · 0 cooling over 2 days\n'
+      '- **Degree days (base 18°C, from daily high and low):** 43 heating · 0 cooling over 2 days\n'
     );
   });
 
@@ -149,9 +149,13 @@ describe('get_historical_weather degree-day line', () => {
     ]));
     const text = await call({ ...LONDON, ...HOURLY_RANGE, units: 'imperial', limit: 10 }, f);
     const h = header(text);
-    expect(h).toContain('**Number of observations:** 10 (of 53 available)\n**Degree days (base 65°F');
+    expect(h).toContain(
+      '- **Number of observations:** 10 (of 53 available)\n' +
+      '- **Rows cover:** Jan 1, 2020, 12:00 AM to Jan 1, 2020, 9:00 AM\n' +
+      '- **Degree days (base 65°F'
+    );
     expect(degreeLine(text)).toBe(
-      '**Degree days (base 65°F, from daily high and low):** 25 heating · 5 cooling over 2 of 3 days'
+      '- **Degree days (base 65°F, from daily high and low):** 25 heating · 5 cooling over 2 of 3 days'
     );
     expect(text.split('\n').filter(l => l.startsWith('## ')).length).toBe(10);
   });
@@ -213,7 +217,7 @@ describe('get_historical_weather degree-day line', () => {
     expect(h.indexOf('# Historical Weather Observations')).toBeLessThan(h.indexOf(FALLBACK_NOTE));
     expect(h.indexOf(FALLBACK_NOTE)).toBeLessThan(h.indexOf(LINE_PREFIX));
     expect(degreeLine(text)).toBe(
-      '**Degree days (base 65°F, from daily high and low):** 0 heating · 5 cooling over 1 day'
+      '- **Degree days (base 65°F, from daily high and low):** 0 heating · 5 cooling over 1 day'
     );
   });
 });

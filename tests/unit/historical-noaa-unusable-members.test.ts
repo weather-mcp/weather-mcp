@@ -80,7 +80,7 @@ describe('NOAA historical output with unusable observation members', () => {
     const { text } = await run([GOOD_A, GOOD_B]);
     expect(text).not.toMatch(/could not be read/);
     expect(text).toContain(
-      '**Data source:** NOAA Real-time API\n**Timezone:** America/Los_Angeles\n\n## '
+      '- **Data source:** NOAA Real-time API\n- **Timezone:** America/Los_Angeles\n\n## '
     );
   });
 

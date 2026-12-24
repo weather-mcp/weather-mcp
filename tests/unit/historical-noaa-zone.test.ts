@@ -101,7 +101,7 @@ describe('NOAA historical instants print in the location zone', () => {
       expect(noteLine(text)).toBe(
         `*Observations end ${refNewest}; the reporting station may have gone offline.*`
       );
-      expect(text).toContain('**Data source:** NOAA Real-time API\n**Timezone:** America/Los_Angeles\n\n');
+      expect(text).toContain('- **Data source:** NOAA Real-time API\n- **Timezone:** America/Los_Angeles\n\n');
     });
   });
 
@@ -124,8 +124,8 @@ describe('NOAA historical instants print in the location zone', () => {
         `## ${expectedTime('America/Los_Angeles', NEWEST)}`,
         `## ${expectedTime('America/Los_Angeles', OLDER)}`,
       ]);
-      const stripped = text.replace(/\*\*Timezone:\*\* [^\n]*\n/, '');
-      expect(stripped).toContain('**Data source:** NOAA Real-time API\n\n');
+      const stripped = text.replace(/- \*\*Timezone:\*\* [^\n]*\n/, '');
+      expect(stripped).toContain('- **Data source:** NOAA Real-time API\n\n');
     });
   });
 

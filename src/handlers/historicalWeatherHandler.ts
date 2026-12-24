@@ -83,6 +83,14 @@ function insertNoteAfterHeading(text: string, note: string): string {
   return `${text.slice(0, newline)}\n\n${note}${text.slice(newline)}`;
 }
 
+/**
+ * One header line as a list item. A client that renders Markdown runs lines that end in a
+ * single line break together. A line that does not apply is '' and stays ''.
+ */
+function headerItem(line: string): string {
+  return line === '' ? '' : `- ${line}`;
+}
+
 /** The degree-day header line for the given per-day extremes, or '' when no day is usable. */
 function degreeDaysHeader(days: readonly DegreeDayInput[], unit: TemperatureUnit): string {
   return formatDegreeDaysLine(computeDegreeDays(days, DEGREE_DAY_BASE[unit]), unit) ?? '';
@@ -296,35 +304,41 @@ export async function handleGetHistoricalWeather(
           // Format hourly observations. `limit` (default 168, ceiling 744 = 31
           // days x 24h) applies only to this hourly branch; the daily-summary
           // branch below always renders the full range.
-          const maxObservations = Math.min(limit, weatherData.hourly.time.length);
+          const hourlyTimes = weatherData.hourly.time;
+          const maxObservations = Math.min(limit, hourlyTimes.length);
+          const isCut = maxObservations < hourlyTimes.length;
           let output = `# Historical Weather Observations (Hourly)\n\n`;
           // Use the requested date strings directly; constructing a Date and calling
           // toLocaleDateString() would shift the displayed day in non-UTC server zones.
           // The same holds for the per-observation headings below: Open-Meteo's
           // archive times are naive wall-clock strings, so they print through
           // formatWallClockDateTime / formatWallClockDate, never `new Date(s)`.
-          output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
-          output += `**Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
-          output += `**Number of observations:** ${maxObservations}${maxObservations < weatherData.hourly.time.length ? ` (of ${weatherData.hourly.time.length} available)` : ''}\n`;
-          output += degreeDaysHeader(
+          output += `- **Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
+          output += `- **Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
+          output += `- **Number of observations:** ${maxObservations}${isCut ? ` (of ${hourlyTimes.length} available)` : ''}\n`;
+          if (isCut) {
+            const at = (index: number): string => formatWallClockDateTime(hourlyTimes[index], prefs.timeFormat);
+            output += `- **Rows cover:** ${at(0)} to ${at(maxObservations - 1)}\n`;
+          }
+          output += headerItem(degreeDaysHeader(
             dailyExtremesFromHourly(weatherData.hourly.time, weatherData.hourly.temperature_2m),
             prefs.temperature
-          );
-          output += strongestGustHeader(
+          ));
+          output += headerItem(strongestGustHeader(
             weatherData.hourly.time,
             weatherData.hourly.wind_gusts_10m,
             time => formatWallClockDateTime(time, prefs.timeFormat),
             windU
-          );
+          ));
           // The whole series, not only the hours that `limit` shows.
-          output += pastSnowDepthHeader(
+          output += headerItem(pastSnowDepthHeader(
             weatherData.hourly.snow_depth,
             weatherData.hourly_units?.snow_depth,
             weatherData.hourly.time.length,
             'hours',
             prefs
-          );
-          output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
+          ));
+          output += `- **Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
           for (let i = 0; i < maxObservations; i++) {
             output += `## ${formatWallClockDateTime(weatherData.hourly.time[i], prefs.timeFormat)}\n`;
@@ -399,30 +413,30 @@ export async function handleGetHistoricalWeather(
         } else if (weatherData.daily) {
           // Format daily summaries
           let output = `# Historical Weather Data (Daily Summaries)\n\n`;
-          output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
-          output += `**Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
-          output += `**Number of days:** ${weatherData.daily.time.length}\n`;
-          output += degreeDaysHeader(
+          output += `- **Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
+          output += `- **Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
+          output += `- **Number of days:** ${weatherData.daily.time.length}\n`;
+          output += headerItem(degreeDaysHeader(
             weatherData.daily.time.map((_, i) => ({
               max: weatherData.daily?.temperature_2m_max?.[i],
               min: weatherData.daily?.temperature_2m_min?.[i],
             })),
             prefs.temperature
-          );
-          output += strongestGustHeader(
+          ));
+          output += headerItem(strongestGustHeader(
             weatherData.daily.time,
             weatherData.daily.wind_gusts_10m_max,
             formatWallClockDate,
             windU
-          );
-          output += pastSnowDepthHeader(
+          ));
+          output += headerItem(pastSnowDepthHeader(
             weatherData.daily.snow_depth_max,
             weatherData.daily_units?.snow_depth_max,
             weatherData.daily.time.length,
             'days',
             prefs
-          );
-          output += `**Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
+          ));
+          output += `- **Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
 
           for (let i = 0; i < weatherData.daily.time.length; i++) {
             output += `## ${formatWallClockDate(weatherData.daily.time[i])}\n`;
@@ -562,10 +576,10 @@ export async function handleGetHistoricalWeather(
 
       // Format the observations
       let output = `# Historical Weather Observations\n\n`;
-      output += `**Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
-      output += `**Number of observations:** ${usable.length}\n`;
-      output += `**Data source:** NOAA Real-time API\n`;
-      output += `**Timezone:** ${timeZone}\n\n`;
+      output += `- **Period:** ${start_date.split('T')[0]} to ${end_date.split('T')[0]}\n`;
+      output += `- **Number of observations:** ${usable.length}\n`;
+      output += `- **Data source:** NOAA Real-time API\n`;
+      output += `- **Timezone:** ${timeZone}\n\n`;
       if (dropped > 0) {
         output += dropped === 1
           ? `*1 observation in NOAA's answer could not be read and is not shown.*\n\n`
