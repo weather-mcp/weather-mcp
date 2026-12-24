@@ -427,6 +427,90 @@ describe('a field that cannot be read leaves out its own line only', () => {
     });
   });
 
+  describe('an entry with no name, no time and only a value that this request does not print', () => {
+    const CHANCE: Fields = { name: '', probabilityOfPrecipitation: percent(70) };
+    const PROSE: Fields = { name: '', detailedForecast: 'Sunny throughout.' };
+    const NO_CHANCE = { include_precipitation_probability: false };
+    const ONE = "*1 entry of NOAA's forecast has no name, no time and no value that this request shows, so it is left out.*\n\n";
+    const TWO = "*2 entries of NOAA's forecast have no name, no time and no value that this request shows, so they are left out.*\n\n";
+    const UNREADABLE = "*1 entry of NOAA's forecast held nothing that can be read, so it is not shown.*\n\n";
+    const headings = (text: string): number => countOf(text, '\n## ');
+
+    const HIDDEN: [string, Fields, Fields][] = [
+      ['a rain chance that is off', CHANCE, NO_CHANCE],
+      ['the long text at "summary"', PROSE, { detail: 'summary' }],
+    ];
+
+    it.each(HIDDEN)('%s: left out, with one line of its own', async (_title, entry, args) => {
+      const text = await render([entry, DAY_US, NIGHT_US], { days: 2, ...args });
+      expect(text).toContain('**Showing:** 2 periods\n');
+      expect(countOf(text, ONE)).toBe(1);
+      expect(text).not.toContain('Time not given');
+      expect(text).not.toContain('held nothing that can be read');
+      expect(text.replace(ONE, '')).toBe(await render([DAY_US, NIGHT_US], { days: 2, ...args }));
+    });
+
+    it.each(HIDDEN)('%s: a name or a time keeps the heading', async (_title, entry, args) => {
+      const named = await render([{ ...entry, name: 'Tonight' }, DAY_US], { days: 2, ...args });
+      expect(named).toContain('## Tonight\n');
+      const timed = await render([{ ...entry, startTime: DAY_US.startTime }, NIGHT_US], { days: 2, ...args });
+      expect(timed).toContain('## Jul 15, 2026, 6:00 AM\n');
+      for (const text of [named, timed]) {
+        expect(headings(text)).toBe(2);
+        expect(text).not.toContain('left out');
+      }
+    });
+
+    it('two such entries: the plural', async () => {
+      const text = await render([CHANCE, DAY_US, CHANCE, NIGHT_US], { days: 2, ...NO_CHANCE });
+      expect(countOf(text, TWO)).toBe(1);
+      expect(headings(text)).toBe(2);
+    });
+
+    it('beside an entry that cannot be read: two lines, each with its own count', async () => {
+      const text = await render([{}, CHANCE, CHANCE, DAY_US], { days: 2, ...NO_CHANCE });
+      expect(text).toContain(`${UNREADABLE}${TWO}## Wednesday\n`);
+    });
+
+    it.each(HIDDEN)('only %s: no NOAA forecast, and another source answers on auto', async (_title, entry, args) => {
+      await expect(render([entry, entry], args)).rejects.toThrow(/NOAA returned no forecast periods/);
+
+      const getForecast = vi.fn().mockResolvedValue({
+        latitude: 33.45, longitude: -112.07, generationtime_ms: 1, utc_offset_seconds: -25200,
+        timezone: 'America/Phoenix', timezone_abbreviation: 'MST', elevation: 330,
+        daily: { time: ['2026-07-15'], temperature_2m_max: [103], temperature_2m_min: [80] },
+      });
+      const result = await handleGetForecast(
+        { ...PHOENIX, days: 1, ...args },
+        fakeNoaa([entry, entry]) as unknown as NOAAService,
+        { getForecast } as unknown as OpenMeteoService,
+        {} as LocationStore,
+        {} as GeocodingService,
+        NCEI
+      );
+      expect(getForecast).toHaveBeenCalledTimes(1);
+      expect(textOf(result)).toContain('**Temperature:** High 103°F / Low 80°F');
+    });
+
+    it.each<[string, Fields, Fields, string]>([
+      ['a rain chance', CHANCE, {}, '**Precipitation Chance:** 70%'],
+      ['the long text', PROSE, {}, 'Sunny throughout.'],
+    ])('control: %s that is asked for is shown', async (_title, entry, args, printed) => {
+      const text = await render([entry, DAY_US], { days: 2, ...args });
+      expect(block(text, 'Time not given')).toContain(printed);
+      expect(text).not.toContain('left out');
+    });
+
+    it('hourly: the cap note does not offer an hour that no view of this request shows', async () => {
+      const hours = Array.from({ length: 48 }, (_, i) => hourOf(DAY_US, i));
+      const args = { granularity: 'hourly', days: 3, ...NO_CHANCE };
+      expect(await render([...hours, CHANCE], args)).not.toContain('Hourly output capped at');
+      expect(await render([...hours, hourOf(DAY_US, 48)], args)).toContain(
+        '*Hourly output capped at 48 hours (detail="standard"). Use detail="full" for all 49 hours NOAA published.*'
+      );
+    });
+  });
+
   describe('no wind can be read in any period', () => {
     const WARN = 'NOAA forecast has no readable wind in any period';
     const warns = async (periods: unknown[], args: Fields = {}): Promise<unknown[][]> => {

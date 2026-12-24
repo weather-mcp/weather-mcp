@@ -527,3 +527,30 @@ describe('get_weather_summary — NOAA daily horizon disclosure reaches the fore
     }
   });
 });
+
+describe('get_forecast — the NOAA hourly cap note offers only hours that detail="full" adds', () => {
+  it.each([
+    [1, 'summary', false],
+    [1, 'standard', false],
+    [1, 'full', false],
+    [2, 'summary', true],
+    [2, 'standard', false],
+    [2, 'full', false],
+    [3, 'summary', true],
+    [3, 'standard', true],
+    [3, 'full', false],
+  ] as const)('156 hours published, %d days at %s: note %s', async (days, detail, printed) => {
+    const fakes = buildForecastFakes({ noaa: buildNoaaHourlyFake(buildHourlyPeriods(156)) });
+    const text = textOf(await callForecast({ ...US_COORDS, days, granularity: 'hourly', detail }, fakes));
+    const cap = detail === 'summary' ? 24 : 48;
+    expect(countOccurrences(text, 'Hourly output capped at')).toBe(printed ? 1 : 0);
+    if (printed) {
+      expect(text).toContain(
+        `*Hourly output capped at ${cap} hours (detail="${detail}"). Use detail="full" for the full ${days}-day hourly forecast.*`
+      );
+    }
+    // What the note promises is true: `full` lists more than this answer, and only then.
+    const full = textOf(await callForecast({ ...US_COORDS, days, granularity: 'hourly', detail: 'full' }, fakes));
+    expect(countOccurrences(full, '## ') > countOccurrences(text, '## ')).toBe(printed);
+  });
+});

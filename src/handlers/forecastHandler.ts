@@ -1287,7 +1287,7 @@ async function formatNOAAForecast(
   const view: PeriodView = { prose: showsProse, rainChance: include_precipitation_probability };
   const entries = forecast.properties.periods.map(withReadableTimes);
   const entryLimit = granularity === 'hourly' ? hourlyEntryCap(detail, days) : days * 2;
-  const { shown: periods, leftOut } = selectPeriods(entries, entryLimit);
+  const { shown: periods, leftOut, notPrinted } = selectPeriods(entries, entryLimit, view);
   // One gridpoint read for the period amounts, the severe section and the winter
   // section (the same cached key the thermal resolver reads). Settled here and
   // never rethrown: a failure must not reach the caller's catch, which would turn it
@@ -1322,7 +1322,7 @@ async function formatNOAAForecast(
   // otherwise lose the race to another source. The read that decides is the one printed below,
   // because with the cache off a second read can fail.
   let decidingRead: GridpointRead | undefined;
-  if (leftOut + periods.length > 0 && !periods.some(period => hasPeriodValue(period, view))) {
+  if (leftOut + notPrinted + periods.length > 0 && !periods.some(period => hasPeriodValue(period, view))) {
     if (periodPrecipitation && granularity === 'daily' && periods.some(period => period.startTime && period.endTime)) {
       decidingRead = await readGridpoint();
     }
@@ -1429,8 +1429,13 @@ async function formatNOAAForecast(
     const deliveredDayEquivalent = Number((deliveredHours / 24).toFixed(1));
     output += `*NOAA publishes ${deliveredHours} hours (about ${deliveredDayEquivalent} days) of hourly forecast; showing ${periods.length} of the ${days * 24} hours requested. For a longer horizon use source: "openmeteo".*\n\n`;
   }
-  // Compared with the cap, not with what is shown: an entry left out below is no reason to ask for more.
-  if (granularity === 'hourly' && detail !== 'full' && publishedPeriods.length > entryLimit) {
+  // Only when `full` would show more hours: the cap cuts the hours asked for, and past it stands an entry
+  // that this request prints. An entry left out below is no reason to ask for more.
+  if (
+    granularity === 'hourly' && detail !== 'full' &&
+    Math.min(publishedPeriods.length, days * 24) > entryLimit &&
+    selectPeriods(entries, days * 24, view).shown.length > periods.length
+  ) {
     // When the horizon line rendered, the cap note must not promise a full
     // `days`-day hourly forecast NOAA never published.
     const remedy = hourlyHorizonShort
@@ -1448,6 +1453,9 @@ async function formatNOAAForecast(
 
   if (leftOut > 0) {
     output += `*${leftOut} ${leftOut === 1 ? 'entry' : 'entries'} of NOAA's forecast held nothing that can be read, so ${leftOut === 1 ? 'it is' : 'they are'} not shown.*\n\n`;
+  }
+  if (notPrinted > 0) {
+    output += `*${notPrinted} ${notPrinted === 1 ? 'entry' : 'entries'} of NOAA's forecast ${notPrinted === 1 ? 'has' : 'have'} no name, no time and no value that this request shows, so ${notPrinted === 1 ? 'it is' : 'they are'} left out.*\n\n`;
   }
 
   // An absent wind line writes nothing. When every period lacks one, NWS has most likely
