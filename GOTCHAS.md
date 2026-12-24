@@ -11619,6 +11619,54 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G326 — The MCP SDK reads the request itself when it is handed no body, past every limit in front of it
+
+**Trigger:** a limit, a check or a refusal that reads `req.body` in front of `StreamableHTTPServerTransport`.
+
+**Rule:** never pass `undefined` to `handleRequest(req, res, body)`. Pass `null` when express parsed nothing. Check `res.closed` before a `Server` is built.
+
+**Why:** with `undefined` the SDK reads the raw stream, so the size limit of `express.json` and every check behind it are passed. Express leaves the body unparsed more often than it seems: `type-is` trims only space and tab from a `Content-Type`, and the SDK trims a no-break space too; `body-parser` skips a request whose socket is no longer readable, as when a client leaves during the token check.
+
+**Verify:** section 19 of `tests/integration/http-app.test.ts`, with a raw socket: byte A0 beside `application/json`, and a close while the token check is held open. Assert that no `Server` was built. An equal count of built and closed ones also passes when one was built for nobody.
+
+**Evidence:** 2026-12-24, http-batch-limit: test drive and diff review `codex-C3` (`5707fb05`, `8c81cf14`).
+
+**Status:** active. Related: [G20].
+
+---
+
+## G327 — A key set that is not a key set throws a subclass, so an outage reads as a bad token
+
+**Trigger:** sorting `jose` errors into "the login server is down" (500) and "the token is wrong" (401).
+
+**Rule:** name `JWKSInvalid` as an outage. Keep `JWKSNoMatchingKey` a 401.
+
+**Why:** `JWKSInvalid` is a subclass, so `constructor === JOSEError` misses it, and only the key set can cause it. An empty set and an unknown `kid` look the same, and a caller controls the `kid`, so that one must not be an outage.
+
+**Verify:** serve `{}` as the key set: the answer is a 500 and the caller is not told to log in again.
+
+**Evidence:** 2026-12-24, http-batch-limit (`40ee69e4`).
+
+**Status:** active.
+
+---
+
+## G328 — The logger reads `LOG_LEVEL` at import and `LOG_PII` on each call
+
+**Trigger:** a test that captures console output or proves what the default logs hold.
+
+**Rule:** save `logger.getLevel()`, call `setLevel(DEBUG)` and restore it; stub `LOG_PII` on its own. For a child process set `LOG_LEVEL` before the start.
+
+**Why:** a stubbed `LOG_LEVEL` changes nothing after the import, so a "no such text" check can pass because the line was never written.
+
+**Verify:** the same test must first find a line that it expects at that level.
+
+**Evidence:** 2026-12-24, http-batch-limit.
+
+**Status:** active. Related: [G41].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

@@ -198,10 +198,13 @@ sees the client's address and every connection:
   `limit_req_zone` and `limit_req`.
 - **Concurrent connections per client address**, for example nginx's `limit_conn`.
 
-What the server does enforce on every request: a valid token, a 256 KB body limit, and a per-call
-time budget of the larger of `API_TIMEOUT_MS` and 55 seconds, which bounds how long one tool call
-can hold a connection. Every caller also shares the server's own pacing of the geocoding service
-(one request per second).
+One POST can hold up to 10 tool calls, and the proxy counts it as one request. So a limit of 60
+requests a minute can let 600 tool calls through. Set the request limit with that in mind.
+
+What the server does enforce on every request: a valid token, a 256 KB body limit, at most 10 tool
+calls in one POST, and a per-call time budget of the larger of `API_TIMEOUT_MS` and 55 seconds,
+which bounds how long one tool call can hold a connection. Every caller also shares the server's
+own pacing of the geocoding service (one request per second).
 
 ## Endpoints
 
@@ -225,14 +228,17 @@ push (the `GET` event stream) is not offered. No tool sends server-initiated mes
 |---|---|
 | `401` | No token, an `Authorization` header that does not start `Bearer <token>`, or a token that fails any check above. The `WWW-Authenticate` header carries `resource_metadata="…"`, which MCP clients follow to log in |
 | `403` | The token lacks a scope in `WEATHER_OAUTH_REQUIRED_SCOPES` (the header carries `scope="…"`). Also any request whose `Host` is not the public URL's host |
-| `500` | The authorization server's JWKS could not be read (it timed out, refused the connection, or answered with an error). This is deliberately not a `401`, so clients do not loop through logins during an outage |
+| `500` | The authorization server's JWKS could not be read (it timed out, refused the connection, answered with an error, or answered with something that is not a valid key set). This is deliberately not a `401`, so clients do not loop through logins during an outage |
 | `413` | The request body is larger than 256 KB |
-| `400` | The request body is not valid JSON |
+| `400` | The request body is not valid JSON or not a valid MCP message, or the server could not read it as JSON because of an unusual character in `Content-Type`. Also a POST with more than 10 tool calls; none of them runs |
 | `405` | A method other than `POST`, after the token check |
 
 The JWKS is fetched on the **first request**, not at startup, and is then cached (`jose` defaults:
-a 5-second fetch timeout, at most one refetch per 30 seconds). So a JWKS that is unreachable at boot
-gives a running server that answers `500`, not a refusal to start.
+a 5-second fetch timeout, and a 30-second pause after a successful load before an unknown key can
+cause a refetch). A failed load is not cached, so the next request tries again at once. So a JWKS
+that is unreachable at boot gives a running server that answers `500`, not a refusal to start. A set
+that loads but holds a damaged or private key is kept for up to 10 minutes, so after you repair it,
+restart the server or wait that long.
 
 ## Saved locations are shared
 
@@ -269,8 +275,10 @@ All logs go to stderr as JSON lines. The HTTP server adds:
 
 - One line per request: method, status and duration. The status is `aborted` when the client
   hung up before the response was sent. **No** path, header, query, body or IP address.
-- One `Access token rejected` security warning per refused request, with a fixed reason:
-  `missing`, `invalid`, `expired`, `audience`, `scope` or `jwks_unavailable`.
+- One `Access token rejected` security warning per authentication or scope failure, with a fixed
+  reason: `missing`, `invalid`, `expired`, `audience`, `scope` or `jwks_unavailable`.
+- One `Batch refused` security warning per POST refused for holding more than 10 tool calls, with
+  the number of calls and the limit. **No** tool name or argument.
 - The startup line: version, host, port, the issuer's origin (scheme, host, port) and the number of
   enabled tools. **Not** the public URL's path, which you may want to keep private.
 
