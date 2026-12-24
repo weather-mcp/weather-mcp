@@ -177,6 +177,7 @@ src/
 │   ├── snotel.ts            # SNOTEL station-list row and daily data entry (USDA NRCS AWDB)
 │   └── usdm.ts              # USDM county statistics row + Census geographies (Counties layer)
 ├── data/                    # Generated, committed data artifacts — never hand-edited
+│   ├── ecccForecastZones.ts # Environment Canada's public forecast zones that reach 49.8° N or more (262 outlines, 6,605 points, delta-coded open rings in hundredths of a degree, simplified to 1 km), with the date and `version` of the read, from scripts/generate-eccc-zones.mjs (which refuses a page that is not the whole collection); ECCC Data Servers End-use Licence. Holes are left out and a collapsed outline stays, both on purpose; regenerate when `version` in the collection changes
 │   ├── jmaAreas.ts          # JMA class10 warning-area geometry (143 areas), from scripts/generate-jma-areas.mjs
 │   └── malaysiaDistricts.ts # Malaysian district boundaries (DOSM, 160 districts, delta-coded integer rings with holes) joined to MET Malaysia `Ds` ids, the districts MET forecasts separately by parent, and the retired ids, from scripts/generate-malaysia-districts.mjs; `Kecil Lojing` has no id and stays in on purpose
 ├── utils/                   # Shared utilities — prefer pure, I/O-free modules here
