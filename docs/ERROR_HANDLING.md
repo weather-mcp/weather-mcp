@@ -149,9 +149,9 @@ message. Once the connection is open, the request gets its full timeout. An upst
 outright therefore fails fast, rather than at `API_TIMEOUT_MS`. A request sent through
 `HTTPS_PROXY` keeps the full timeout for its connection.
 
-A source can close a connection that was kept open for the next request. When a direct GET is lost in
+A source can close a connection that was kept open for the next request. When a GET is lost in
 that way before any part of an answer arrives, it is sent once more on a new connection, inside the same
-time limit. If that fails too, its error is the one you get. This is not one of the retries that this
+time limit. A request that goes to an `https:` source through a proxy is not repeated. If that fails too, its error is the one you get. This is not one of the retries that this
 page describes: where it says "one attempt" or "no retry", that is still true of the service. Sources
 that ration their requests are not asked twice: Nominatim, the Census address search, the Open-Meteo
 archive, and the warning feeds of Indonesia and Argentina.

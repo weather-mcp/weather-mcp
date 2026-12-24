@@ -181,16 +181,33 @@ describe('what is never repeated', () => {
     expect((await failureOf(client.get('/data', config))).code).toBe('ECONNRESET');
     expect(seen).toHaveLength(2);
   });
+
+  // The guard itself is locked in the unit file: axios answers a cancel before the seam reads it.
+  it.each([
+    ['I10: a request that the caller cancels', 1],
+    ['I11: a repeat that the caller cancels', 2]
+  ])('%s', async (_name, cancelAt) => {
+    const caller = new AbortController();
+    const { client, seen, prime } = await startServer((nth, req) => {
+      if (nth === cancelAt) caller.abort();
+      req.socket.destroy();
+    });
+    await prime();
+    expect((await failureOf(client.get('/data', { signal: caller.signal }))).code).toBe('ERR_CANCELED');
+    // Time for one more try, if there were one.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(seen).toHaveLength(1 + cancelAt);
+  });
 });
 
 describe('the repeat has no time of its own', () => {
   const resetLateThenHang: Answer = (nth, req) => {
-    if (nth === 1) setTimeout(() => req.socket.destroy(), 600);
+    if (nth === 1) setTimeout(() => req.socket.destroy(), 1_200);
   };
 
   it.each([
-    ['I8: the request timeout', 1_000, undefined],
-    ['I9: the tool budget', 5_000, 1_000]
+    ['I8: the request timeout', 2_000, undefined],
+    ['I9: the tool budget', 5_000, 2_000]
   ])('%s ends both tries', async (_name, timeout, budget) => {
     const { client, seen, prime } = await startServer(resetLateThenHang);
     await prime();
@@ -199,8 +216,9 @@ describe('the repeat has no time of its own', () => {
     const failure = await failureOf(budget === undefined ? ask() : runWithToolBudget(budget, ask));
     const elapsed = performance.now() - started;
     expect(failure.code).toBe('ECONNABORTED');
-    expect(elapsed).toBeGreaterThanOrEqual(900);
-    expect(elapsed).toBeLessThan(1_500);
+    expect(elapsed).toBeGreaterThanOrEqual(1_900);
+    // A repeat with a time of its own would end at 3,200 ms or later.
+    expect(elapsed).toBeLessThan(3_000);
     expect(seen).toHaveLength(3);
   });
 });

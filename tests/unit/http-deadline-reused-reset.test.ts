@@ -140,10 +140,12 @@ describe('no repeat', () => {
 
   it('when the request is tunnelled', async () => {
     process.env.HTTPS_PROXY = 'http://127.0.0.1:3128';
-    const { calls, adapter } = scripted(rejecting(reset()));
-    await outcomeOf(withRequestDeadline(adapter)(makeConfig()));
+    const error = reset();
+    const { calls, adapter } = scripted(rejecting(error));
+    expect(await outcomeOf(withRequestDeadline(adapter)(makeConfig()))).toBe(error);
     expect(calls).toHaveLength(1);
     expect(calls[0].proxy).toBe(false);
+    expect(debug).not.toHaveBeenCalled();
   });
 
   it.each<[string, unknown]>([
