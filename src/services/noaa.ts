@@ -8,6 +8,7 @@ import type {
   PointsResponse,
   ForecastResponse,
   ObservationResponse,
+  ListedStation,
   ObservationCollectionResponse,
   StationCollectionResponse,
   AlertCollectionResponse,
@@ -24,9 +25,9 @@ import { CacheConfig, getHistoricalDataTTL } from '../config/cache.js';
 import { validateLatitude, validateLongitude } from '../utils/validation.js';
 import { FormatConstants } from '../config/displayThresholds.js';
 import { isConnectionFailureCode } from '../utils/connectionFailure.js';
-import { logger, isPiiLoggingEnabled } from '../utils/logger.js';
+import { logger, isPiiLoggingEnabled, describeErrorForLogging } from '../utils/logger.js';
 import { sharedPull, budgetTimeoutError } from '../utils/sharedPull.js';
-import { markLogged } from '../utils/loggedFailure.js';
+import { markLogged, wasLogged } from '../utils/loggedFailure.js';
 import { hasPeriodValue } from '../utils/noaaForecastPeriod.js';
 import {
   isUsableStationEntry,
@@ -39,7 +40,19 @@ import { isNwsAlertsPointOutOfBounds } from '../utils/nwsOutOfBounds.js';
 import { classifyProbeAnswer, type ServiceProbeResult } from '../utils/serviceStatusProbe.js';
 import { withRequestDeadline } from '../utils/httpDeadline.js';
 import { isUsableObservationMember } from '../utils/observationCore.js';
-import { backoffFitsToolBudget, markSkippedBackoff } from '../utils/toolBudget.js';
+import {
+  OFFICE_STATION_BUDGET_MS,
+  OFFICE_STATION_RESERVE_MS,
+  nearestOfficeStations,
+  parseOfficeStationCodes,
+  parseOfficeStations
+} from '../utils/officeStations.js';
+import {
+  backoffFitsToolBudget,
+  markSkippedBackoff,
+  remainingToolBudgetMs,
+  runWithToolBudget
+} from '../utils/toolBudget.js';
 import { roundBoxOutward } from '../utils/tafForecast.js';
 import {
   RateLimitError,
@@ -163,6 +176,14 @@ function unusableProductAnswer(): ApiError {
     ['https://weather-gov.github.io/api/reporting-issues'],
     false
   );
+}
+
+/** What `getOfficeStations` found out. */
+export interface OfficeStations {
+  /** The office's stations near the point, nearest first; empty when there is none or it is not known. */
+  stations: ListedStation[];
+  /** True when the office's list could not be read whole, so an empty `stations` does not mean "none near". */
+  failed: boolean;
 }
 
 export interface NOAAServiceConfig {
@@ -745,6 +766,82 @@ export class NOAAService {
       );
     }
     return body;
+  }
+
+  /**
+   * The stations of the point's forecast office within 25 km, nearest first, for a point whose own
+   * station list is empty.
+   *
+   * Two small requests, `/offices/{cwa}` and `/stations?id=…`, and the parsed list of the office is
+   * kept 24 hours under the office's code. Distances are worked out for each call. A garnish step in
+   * front of a contract: it never rejects, never retries, takes at most 6 s in all, and is skipped
+   * when that would leave the caller's fallback short of time (`OFFICE_STATION_RESERVE_MS`). A
+   * failure is one log line with no place, office or station in it. An answer with members that
+   * cannot be read gives the others, is not kept, and counts as failed when none of them is near.
+   */
+  async getOfficeStations(latitude: number, longitude: number): Promise<OfficeStations> {
+    const remaining = remainingToolBudgetMs();
+    const budgetMs = remaining === undefined
+      ? OFFICE_STATION_BUDGET_MS
+      : Math.min(OFFICE_STATION_BUDGET_MS, remaining - OFFICE_STATION_RESERVE_MS);
+    if (budgetMs <= 0) {
+      return this.officeStationsFailed({ reason: 'no time left' });
+    }
+    try {
+      return await runWithToolBudget(budgetMs, () => this.readOfficeStations(latitude, longitude));
+    } catch (error) {
+      return wasLogged(error)
+        ? { stations: [], failed: true }
+        : this.officeStationsFailed(describeErrorForLogging(error));
+    }
+  }
+
+  private officeStationsFailed(why: Record<string, unknown>): OfficeStations {
+    logger.info('NWS office stations not available', { service: 'NOAA', ...why });
+    return { stations: [], failed: true };
+  }
+
+  private async readOfficeStations(latitude: number, longitude: number): Promise<OfficeStations> {
+    // A cache hit after `getStations`, unless the cache is off
+    const pointData: unknown = await this.getPointData(latitude, longitude, 0);
+    const properties = isPlainObject(pointData) ? pointData.properties : undefined;
+    const office = isPlainObject(properties) ? properties.cwa : undefined;
+    if (typeof office !== 'string' || !NWS_OFFICE_PATTERN.test(office)) {
+      // No office to ask, so no list failed
+      logger.info('NWS point names no forecast office', { service: 'NOAA' });
+      return { stations: [], failed: false };
+    }
+
+    const cacheKey = Cache.generateKey('office-stations', office);
+    if (CacheConfig.enabled) {
+      const cached = this.cache.get(cacheKey) as ListedStation[] | undefined;
+      if (cached) {
+        return { stations: nearestOfficeStations(cached, latitude, longitude), failed: false };
+      }
+    }
+
+    // Not `productRequest`: an error here says nothing about the product that the caller asked for
+    const codes = parseOfficeStationCodes(await this.makeRequest<unknown>(`/offices/${office}`, 0));
+    if (codes === null) {
+      return this.officeStationsFailed({ reason: 'office answer not usable' });
+    }
+    const read = parseOfficeStations(
+      await this.makeRequest<unknown>(`/stations?id=${codes.items.join(',')}`, 0),
+      codes.items
+    );
+    if (read === null) {
+      return this.officeStationsFailed({ reason: 'station answer not usable' });
+    }
+
+    const stations = nearestOfficeStations(read.items, latitude, longitude);
+    if (!codes.complete || !read.complete) {
+      logger.info('NWS office stations not read whole; not cached', { service: 'NOAA', near: stations.length });
+      return { stations, failed: stations.length === 0 };
+    }
+    if (CacheConfig.enabled) {
+      this.cache.set(cacheKey, read.items, CacheConfig.ttl.stations);
+    }
+    return { stations, failed: false };
   }
 
   /**

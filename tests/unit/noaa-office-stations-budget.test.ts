@@ -1,0 +1,125 @@
+/**
+ * The time limits of the office station step, through the real NOAA client.
+ *
+ * A mocked `axios.create` ignores the deadline, so here a real `NOAAService` sits behind a routed
+ * adapter wrapped in `withRequestDeadline`, as in `noaa-empty-core-walk-budget.test.ts`. The service
+ * is built before the fake timers (G133), and `performance.now` follows the faked Date (G155). No
+ * test waits real time and none opens a socket.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import { NOAAService } from '../../src/services/noaa.js';
+import { CacheConfig } from '../../src/config/cache.js';
+import { withRequestDeadline } from '../../src/utils/httpDeadline.js';
+import { runWithToolBudget } from '../../src/utils/toolBudget.js';
+import { logger } from '../../src/utils/logger.js';
+
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../fixtures/nws-office/${name}`, import.meta.url), 'utf8'));
+const OFFICE = fixture('afc-office.json');
+const STATIONS = fixture('afc-stations.json');
+
+const ANCHORAGE = { latitude: 61.2181, longitude: -149.9003 };
+const NOW = new Date('2026-12-24T18:00:00Z');
+const POINTS = { properties: { cwa: 'AFC', gridId: 'AER', gridX: 143, gridY: 236 } };
+
+/** What a request does: answer at once, answer after `ms`, or never. */
+type Behavior = { body: unknown; ms?: number } | 'hang';
+type Script = Array<[RegExp, Behavior]>;
+
+let noaa: NOAAService;
+let calls: Array<{ url: string; at: number }>;
+const originalEnabled = CacheConfig.enabled;
+
+const DEFAULTS: Script = [
+  [/^\/points\//, { body: POINTS }],
+  [/^\/gridpoints\/AER\/143,236\/stations$/, { body: { type: 'FeatureCollection', features: [] } }],
+  [/^\/offices\/AFC$/, { body: OFFICE }],
+  [/^\/stations\?id=/, { body: STATIONS }],
+];
+
+function install(script: Script): void {
+  const inner: AxiosAdapter = config => {
+    const url = config.url ?? '';
+    calls.push({ url, at: Date.now() - NOW.getTime() });
+    const behavior = [...script, ...DEFAULTS].find(([pattern]) => pattern.test(url))?.[1];
+    if (behavior === undefined) throw new Error(`unrouted request ${url}`);
+    if (behavior === 'hang') return new Promise<AxiosResponse>(() => {});
+    const answer = {
+      status: 200, statusText: 'OK', headers: {}, config: config as InternalAxiosRequestConfig, data: behavior.body,
+    } as AxiosResponse;
+    const { ms } = behavior;
+    return ms === undefined ? Promise.resolve(answer) : new Promise(resolve => setTimeout(() => resolve(answer), ms));
+  };
+  const client = (noaa as unknown as { client: { defaults: { adapter: unknown } } }).client;
+  client.defaults.adapter = withRequestDeadline(inner);
+}
+
+/** Start `run` and note when it settled. Nothing is awaited, so the test moves the clock next. */
+function start<T>(run: () => Promise<T>, budgetMs?: number): { at?: number; value?: T; error?: unknown } {
+  const state: { at?: number; value?: T; error?: unknown } = {};
+  (budgetMs === undefined ? run() : runWithToolBudget(budgetMs, run)).then(
+    value => { state.value = value; state.at = Date.now() - NOW.getTime(); },
+    (error: unknown) => { state.error = error; state.at = Date.now() - NOW.getTime(); }
+  );
+  return state;
+}
+
+const FAILED = { stations: [], failed: true };
+
+beforeEach(() => {
+  (CacheConfig as { enabled: boolean }).enabled = false;
+  noaa = new NOAAService();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  vi.setSystemTime(NOW);
+  calls = [];
+  vi.spyOn(performance, 'now').mockImplementation(() => 1_000 + (Date.now() - NOW.getTime()));
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  for (const level of ['warn', 'info', 'error', 'debug'] as const) {
+    vi.spyOn(logger, level).mockImplementation(() => {});
+  }
+});
+
+afterEach(() => {
+  (CacheConfig as { enabled: boolean }).enabled = originalEnabled;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('getOfficeStations: 6 s for all its requests together', () => {
+  const ask = () => noaa.getOfficeStations(ANCHORAGE.latitude, ANCHORAGE.longitude);
+
+  it.each([
+    ['the point', [[/^\/points\//, 'hang']]],
+    ['the office', [[/^\/offices\//, 'hang']]],
+    ['the stations', [[/^\/stations\?id=/, 'hang']]],
+    ['the stations, after a slow office', [[/^\/offices\//, { body: OFFICE, ms: 4_000 }], [/^\/stations\?id=/, 'hang']]],
+  ] as Array<[string, Script]>)('%s hangs', async (_name, script) => {
+    install(script);
+    const state = start(ask);
+
+    await vi.advanceTimersByTimeAsync(5_990);
+    expect(state.at).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(60);
+    expect(state.value).toEqual(FAILED);
+    expect(state.at).toBeLessThanOrEqual(6_050);
+  });
+
+  it.each([25_000, 10_000])('with %i ms of the call left, no request is made', async left => {
+    install([]);
+    const state = start(ask, left);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.value).toEqual(FAILED);
+    expect(calls).toEqual([]);
+  });
+
+  it('with 27 s of the call left it stops after 2 s', async () => {
+    install([[/^\/offices\//, 'hang']]);
+    const state = start(ask, 27_000);
+    await vi.advanceTimersByTimeAsync(1_990);
+    expect(state.at).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(60);
+    expect(state.value).toEqual(FAILED);
+  });
+});
