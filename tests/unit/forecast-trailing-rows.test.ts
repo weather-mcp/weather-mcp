@@ -152,6 +152,23 @@ describe('the hourly list', () => {
     expect(text).not.toContain('capped at');
   });
 
+  it.each(['standard', 'full'])('a value only past the range asked for keeps no empty row, detail %s', async detail => {
+    // 24 empty hours of the day asked for, then a 25th hour with a value
+    const empty = hourly(25, 0);
+    empty.temperature_2m[24] = 24;
+    const none = await list(empty, { days: 1, detail });
+    expect(headings(none)).toEqual([]);
+    expect(none).toContain(EMPTY);
+
+    const block = hourly(25, 23);
+    block.temperature_2m[24] = 24;
+    const one = await list(block, { days: 1, detail });
+    expect(indexes(one)).toEqual(Array.from({ length: 23 }, (_, i) => i));
+    expect(headings(one)).toHaveLength(23);
+    expect(one).toContain('for the last hour');
+    expect(one).not.toContain('capped at');
+  });
+
   it('the line stands before the snow block', async () => {
     const text = plain(textOf(await handleGetForecast(
       { ...REGINA, source: 'openmeteo', granularity: 'hourly', days: 2, detail: 'full' }, NONE,

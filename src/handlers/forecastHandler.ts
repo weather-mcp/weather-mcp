@@ -2295,9 +2295,11 @@ async function formatOpenMeteoForecast(
     // The list starts at the running local hour, and the cap counts from there.
     const clockHour = localHourOf(Date.now(), forecast.timezone);
     const start = firstHourIndex(hourly.time, clockHour);
-    // It ends at the last hour with a value: below that the model has run out.
+    // It ends at the last hour with a value: below that the model has run out. Rows past the hours asked
+    // for are never listed, so a value there keeps none.
+    const listEnd = Math.min(hourly.time.length, start + days * 24);
     const end = rowsThroughLastValue(
-      hourly.time.length,
+      listEnd,
       row => hourlyRowHasValue(hourly, row, include_precipitation_probability)
     );
     const remaining = Math.max(0, end - start);
@@ -2373,7 +2375,7 @@ async function formatOpenMeteoForecast(
       output += NO_FORECAST_VALUES_LINE;
     } else if (numHours === remaining) {
       // Only below a list that reaches the cut, counted against the hours that `full` would list.
-      output += missingRowsLine(Math.min(hourly.time.length - start, days * 24) - remaining, 'hour');
+      output += missingRowsLine(listEnd - start - remaining, 'hour');
     }
 
     // Hourly has no day headings, so both day blocks stand after the rows. Each covers the whole requested
