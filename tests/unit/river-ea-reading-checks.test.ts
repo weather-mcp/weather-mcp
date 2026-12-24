@@ -201,19 +201,19 @@ describe('a published name is one clean line', () => {
     expect(await headings('River B', sent)).toEqual([`### River B — ${shown}`]);
   });
 
-  it('takes a river name of only U+200B as no river name', async () => {
-    const hidden = of({ riverName: '\u200B', label: 'Weir' });
+  it.each(['\u200B', '\u034F', '\u00AD \uFE0F'])('takes a river name with no visible character as no river name (%j)', async (name) => {
+    const hidden = of({ riverName: name, label: 'Weir' });
     expect(stationRiverName(hidden)).toBeUndefined();
     expect(hasUnreadableRiverName(hidden)).toBe(false);
     expect(filterStationsWithRiverName([hidden])).toEqual([]);
-    const { text } = await run([['S', [stage(1)], { riverName: '\u200B' }]]);
+    const { text } = await run([['S', [stage(1)], { riverName: name }]]);
     expect(text).toContain('- **Station S:** Weir, ');
     expect(text).not.toContain('### ');
   });
 
-  it('takes a label of only U+200B as no label', async () => {
-    expect(stationPlaceName(of({ label: '\u200B' }))).toBeUndefined();
-    expect(await headings('River A', '\u200B')).toEqual(['### River A']);
+  it.each(['\u200B', '\u034F', '\u00AD \uFE0F'])('takes a label with no visible character as no label (%j)', async (name) => {
+    expect(stationPlaceName(of({ label: name }))).toBeUndefined();
+    expect(await headings('River A', name)).toEqual(['### River A']);
   });
 
   it('does not repeat a river of an array that is also the label', async () => {
@@ -389,6 +389,18 @@ describe('the order of preference', () => {
     expect(await stationLine([other, good])).toBe(lineOf('1.50 m', '20 minutes ago'));
   });
 
+  it.each([[1, 4], [10, 60]])('takes the later of two levels %d and %d minutes ahead, in either order', async (near, far) => {
+    const [first, last] = [stage(1, 'm', { age: -near }), stage(4, 'm', { age: -far })];
+    const lines = await block([first, last]);
+    expect(lines[0]).toBe(`- **Level:** 4.00 m${M}`);
+    expect(await block([last, first])).toEqual(lines);
+    const bad = stage(1e25, 'm', { age: -far });
+    const stated = await block([first, bad]);
+    expect(stated[0]).toBe(`- **Level:** 1.00 m${M}`);
+    expect(stated).toContain(NOT_SHOWN);
+    expect(await block([bad, first])).toEqual(stated);
+  });
+
   it('states a bad level in a unit that comes first', async () => {
     const lines = [`- **Level:** 1.50 m${AOD}`, '- **Observed:** 5 minutes ago', NOT_SHOWN, ...RANGE_LINES];
     expect(await block([stage(1.5, 'mAOD'), stage(1e25)])).toEqual(lines);
@@ -437,7 +449,19 @@ describe('a whole answer with a reading that is left out', () => {
     expect(text).toContain('This is not an all-clear: rivers here may be in flood.');
   });
 
-  it.each([NOTHING_SHOWN, NOT_SHOWN, SENTENCE, UNKNOWN_TIME, AOD, ASD, M, NONE])('never reads as an all-clear: %s', (line) => {
-    expect(line).not.toMatch(/no flood|safe|all clear|just now|probably/i);
+  it.each([
+    ['nothing shown', [bad], NOTHING_SHOWN],
+    ['another level shown', [bad, downstream(0.8)], NOT_SHOWN],
+    ['an unknown time', [stage(1, 'm', { age: ahead(60) })], UNKNOWN_TIME],
+    ...(['mAOD', 'mASD', 'm', '---'] as const).map((unit): [string, TestMeasure[], string] => [
+      unit, [stage(1, unit)], { mAOD: AOD, mASD: ASD, m: M, '---': NONE }[unit]
+    ])
+  ])('never reads as an all-clear: %s', async (_name, measures, says) => {
+    const { text } = await run([['G', measures, NAMED], ['S', [bad, downstream(0.8)]]]);
+    expect(text).toContain(says);
+    expect(text).toContain(SENTENCE);
+    for (const line of text.split('\n')) {
+      expect(line).not.toMatch(/no flood(?!-stage categories)|\bsafe\b|all clear|probably/i);
+    }
   });
 });

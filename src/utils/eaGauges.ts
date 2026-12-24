@@ -124,10 +124,13 @@ export const EA_LOGGER_FLOOR_VALUE = -32.768;
 // 1. riverName filter
 // ---------------------------------------------------------------------------
 
+/** One character that is neither white space nor a code point that Unicode shows as nothing. */
+const VISIBLE_CHARACTER = /[^\s\p{Default_Ignorable_Code_Point}]/u;
+
 /** The distinct names in a name field, a string or an array, each cleaned to one line (G203). */
 function publishedNames(field: unknown): string[] {
   const members: unknown[] = Array.isArray(field) ? field.slice(0, EA_MAX_NAME_VALUES) : [field];
-  return [...new Set(members.map(singleLineText).filter((name) => name !== undefined))];
+  return [...new Set(members.map(singleLineText).filter((name): name is string => name !== undefined && VISIBLE_CHARACTER.test(name)))];
 }
 
 /**
@@ -508,6 +511,8 @@ function unitRank(unitName: string | undefined): number {
 /** One measure with a reading that is not old, as `rankReadings` puts it in order. */
 interface RankedReading extends ResolvedMeasureReading {
   measure: EAMeasure;
+  /** The moment the time names, or `-Infinity` when it names none: the last tie-break, newest first. */
+  observedMs: number;
   /** Unrounded, never below 0; `null` when the time names no moment, or one too far ahead to be current. */
   ageMinutes: number | null;
   usable: boolean;
@@ -550,6 +555,7 @@ function rankReadings(
     ranked.push({
       ...resolved,
       measure,
+      observedMs: observedMs ?? -Infinity,
       ageMinutes: age === undefined || age < -EA_CLOCK_SKEW_MINUTES ? null : Math.max(0, age),
       usable:
         age !== undefined &&
@@ -565,7 +571,7 @@ function rankReadings(
       stageRank(a.measure) - stageRank(b.measure) ||
       unitRank(a.measure.unitName) - unitRank(b.measure.unitName) ||
       Number(a.ageMinutes === null) - Number(b.ageMinutes === null) ||
-      (a.ageMinutes ?? 0) - (b.ageMinutes ?? 0)
+      (a.observedMs === b.observedMs ? 0 : b.observedMs - a.observedMs)
   );
 }
 
