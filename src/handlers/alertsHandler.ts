@@ -636,7 +636,9 @@ async function handleNoaaAlerts(
  * Render a source-published ISO 8601 timestamp in the offset it was
  * published with (`2026-08-13T09:21:00+02:00` → `2026-08-13 09:21 (+02:00)`)
  * — the licence terms favour times as issued, and it skips the NOAA
- * station-timezone side-call entirely. Unparseable strings render raw.
+ * station-timezone side-call entirely. `Z` prints as UTC. A time with no
+ * offset prints `(time zone not given)`, never a zone that nobody stated.
+ * Unparseable strings render raw.
  */
 function formatPublishedTime(iso: string | undefined): string | undefined {
   if (!iso) {
@@ -647,7 +649,7 @@ function formatPublishedTime(iso: string | undefined): string | undefined {
     return singleLineText(iso);
   }
   const [, date, time, offset] = match;
-  const zone = !offset || offset === 'Z' ? 'UTC' : offset;
+  const zone = offset === undefined ? 'time zone not given' : offset === 'Z' ? 'UTC' : offset;
   return `${date} ${time} (${zone})`;
 }
 
