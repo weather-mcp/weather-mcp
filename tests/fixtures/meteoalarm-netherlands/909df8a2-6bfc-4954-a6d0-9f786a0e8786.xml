@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>2.49.0.0.528.0.NL.20261224081610.b7aeff67-404a-4209-8fd6-038cba1dd43d_6</identifier>
+  <sender>noreply@knmi.nl</sender>
+  <sent>2026-12-24T08:16:10+00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <scope>Public</scope>
+  <code>MCP:v2.0</code>
+  <references>noreply@knmi.nl,2.49.0.0.528.0.NL.20261224044434.b7aeff67-404a-4209-8fd6-038cba1dd43d_5,2026-12-24T04:44:34+00:00 noreply@knmi.nl,2.49.0.0.528.0.NL.20261223204027.b7aeff67-404a-4209-8fd6-038cba1dd43d_4,2026-12-23T20:40:27+00:00 noreply@knmi.nl,2.49.0.0.528.0.NL.20261223165358.b7aeff67-404a-4209-8fd6-038cba1dd43d_3,2026-12-23T16:53:58+00:00 noreply@knmi.nl,2.49.0.0.528.0.NL.20261223105503.b7aeff67-404a-4209-8fd6-038cba1dd43d_2,2026-12-23T10:55:03+00:00 noreply@knmi.nl,2.49.0.0.528.0.NL.20261223024515.b7aeff67-404a-4209-8fd6-038cba1dd43d_1,2026-12-23T02:45:15+00:00</references>
+  <info>
+    <language>en-GB</language>
+    <category>Met</category>
+    <event>Moderate Wind</event>
+    <responseType>Monitor</responseType>
+    <urgency>Expected</urgency>
+    <severity>Moderate</severity>
+    <certainty>Observed</certainty>
+    <onset>2026-12-23T02:45:14+00:00</onset>
+    <expires>2026-12-25T08:16:09+00:00</expires>
+    <senderName>KNMI Royal Netherlands Meteorological Institute</senderName>
+    <headline>From Wednesday 23 December onwards: chance of wind</headline>
+    <description>From Wednesday 23 December onwards: chance of wind.
+
+W-6
+
+This weather situation is still uncertain. Keep track of our weather forecasts and warnings.</description>
+    <instruction>No instructions available</instruction>
+    <web>https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee</web>
+    <contact>https://www.knmi.nl/over-het-knmi/contact/contactformulier</contact>
+    <parameter>
+      <valueName>awareness_level</valueName>
+      <value>2; yellow; Moderate</value>
+    </parameter>
+    <parameter>
+      <valueName>awareness_type</valueName>
+      <value>1; Wind</value>
+    </parameter>
+    <parameter>
+      <valueName>use_polygon_over_geocode</valueName>
+      <value>True</value>
+    </parameter>
+    <area>
+      <areaDesc>Rottum</areaDesc>
+      <polygon>53.44900,5.60910 53.44340,5.57130 53.43720,5.54620 53.43930,5.54290 53.44140,5.53660 53.44350,5.52620 53.44420,5.51130 53.44420,5.49470 53.44120,5.47270 53.42400,5.38080 54.04220,5.38080 54.16440,6.65200 53.57800,6.65700 53.53810,6.58840 53.53660,6.52020 53.53700,6.51840 53.53940,6.51200 53.54050,6.51300 53.54620,6.50980 53.55130,6.50500 53.55360,6.50020 53.55400,6.49520 53.55360,6.48740 53.55220,6.48100 53.54790,6.46900 53.54300,6.46200 53.54060,6.46060 53.53910,6.46110 53.53090,6.47010 53.53010,6.47050 53.51610,6.40130 53.51400,6.39220 53.51480,6.39260 53.51710,6.38810 53.51740,6.36690 53.51550,6.34520 53.51180,6.32010 53.50850,6.28930 53.50530,6.22910 53.50280,6.21010 53.49710,6.15030 53.49280,6.13900 53.48680,6.12470 53.48290,6.11890 53.46450,6.11570 53.46540,6.11400 53.44340,6.03870 53.45940,5.95960 53.45910,5.94720 53.46280,5.95950 53.46500,5.95850 53.46830,5.93060 53.46680,5.88360 53.46120,5.78460 53.46050,5.77150 53.46050,5.75030 53.46160,5.73110 53.46170,5.69490 53.47080,5.66760 53.47150,5.66020 53.46960,5.65160 53.45340,5.61570 53.45060,5.61420 53.44640,5.61350 53.44430,5.61440 53.44900,5.60910</polygon>
+      <geocode>
+        <valueName>EMMA_ID</valueName>
+        <value>NL805</value>
+      </geocode>
+    </area>
+  </info>
+  <info>
+    <language>nl-NL</language>
+    <category>Met</category>
+    <event>Matige Wind</event>
+    <responseType>Monitor</responseType>
+    <urgency>Expected</urgency>
+    <severity>Moderate</severity>
+    <certainty>Observed</certainty>
+    <onset>2026-12-23T02:45:14+00:00</onset>
+    <expires>2026-12-25T08:16:09+00:00</expires>
+    <senderName>KNMI Royal Netherlands Meteorological Institute</senderName>
+    <headline>Vanaf Woensdag 23 december: kans op wind</headline>
+    <description>Vanaf Woensdag 23 december: kans op wind.
+
+W-6
+
+Deze weersituatie is nog onzeker. Houd onze weerberichten en waarschuwingen in de gaten.</description>
+    <instruction>Geen instructies beschikbaar</instruction>
+    <web>https://www.knmi.nl/nederland-nu/weer/waarschuwingen-en-verwachtingen/waarschuwingen-kust-en-noordzee</web>
+    <contact>https://www.knmi.nl/over-het-knmi/contact/contactformulier</contact>
+    <parameter>
+      <valueName>awareness_level</valueName>
+      <value>2; yellow; Moderate</value>
+    </parameter>
+    <parameter>
+      <valueName>awareness_type</valueName>
+      <value>1; Wind</value>
+    </parameter>
+    <parameter>
+      <valueName>use_polygon_over_geocode</valueName>
+      <value>True</value>
+    </parameter>
+    <area>
+      <areaDesc>Rottum</areaDesc>
+      <polygon>53.44900,5.60910 53.44340,5.57130 53.43720,5.54620 53.43930,5.54290 53.44140,5.53660 53.44350,5.52620 53.44420,5.51130 53.44420,5.49470 53.44120,5.47270 53.42400,5.38080 54.04220,5.38080 54.16440,6.65200 53.57800,6.65700 53.53810,6.58840 53.53660,6.52020 53.53700,6.51840 53.53940,6.51200 53.54050,6.51300 53.54620,6.50980 53.55130,6.50500 53.55360,6.50020 53.55400,6.49520 53.55360,6.48740 53.55220,6.48100 53.54790,6.46900 53.54300,6.46200 53.54060,6.46060 53.53910,6.46110 53.53090,6.47010 53.53010,6.47050 53.51610,6.40130 53.51400,6.39220 53.51480,6.39260 53.51710,6.38810 53.51740,6.36690 53.51550,6.34520 53.51180,6.32010 53.50850,6.28930 53.50530,6.22910 53.50280,6.21010 53.49710,6.15030 53.49280,6.13900 53.48680,6.12470 53.48290,6.11890 53.46450,6.11570 53.46540,6.11400 53.44340,6.03870 53.45940,5.95960 53.45910,5.94720 53.46280,5.95950 53.46500,5.95850 53.46830,5.93060 53.46680,5.88360 53.46120,5.78460 53.46050,5.77150 53.46050,5.75030 53.46160,5.73110 53.46170,5.69490 53.47080,5.66760 53.47150,5.66020 53.46960,5.65160 53.45340,5.61570 53.45060,5.61420 53.44640,5.61350 53.44430,5.61440 53.44900,5.60910</polygon>
+      <geocode>
+        <valueName>EMMA_ID</valueName>
+        <value>NL805</value>
+      </geocode>
+    </area>
+  </info>
+</alert>
