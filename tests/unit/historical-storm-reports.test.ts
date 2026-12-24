@@ -85,9 +85,12 @@ function recentDate(daysAgo: number): string {
 describe('get_historical_weather SPC storm-report section', () => {
   let warnSpy: MockInstance<typeof logger.warn>;
   beforeEach(() => {
+    // In summer time, as the dates asked for.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T18:00:00Z') });
     warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 

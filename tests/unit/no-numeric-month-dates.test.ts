@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleGetAirQuality } from '../../src/handlers/airQualityHandler.js';
 import { handleGetForecast } from '../../src/handlers/forecastHandler.js';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
@@ -57,6 +57,8 @@ function noaa(): never {
   } as never;
 }
 
+const REYKJAVIK = { latitude: 64.1466, longitude: -21.9426 }; // no clock change, so the range is in one offset
+
 /** Yesterday's UTC date: it has begun in Denver at any hour, today's has not in the evening there. */
 const yesterday = (): string => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 const entry = { name: 'Seattle, WA', latitude: 47.6, longitude: -122.3, saved_at: new Date(2026, 3, 3, 12).toISOString(), updated_at: new Date(2026, 2, 4, 12).toISOString() };
@@ -95,7 +97,7 @@ const ANSWERS: Array<[string, RegExp, (units: string) => Answer]> = [
   ['past weather by hour', /^## Apr 3, 2024, /m, units =>
     handleGetHistoricalWeather({ ...LONDON, start_date: '2024-04-03', end_date: '2024-04-03', units }, none, archive(hourlyBlock), none, none) as Answer],
   ['past weather by day', /^## Apr 3, 2024$/m, units =>
-    handleGetHistoricalWeather({ ...LONDON, start_date: '2024-03-01', end_date: '2024-04-10', units }, none, archive(dailyBlock), none, none) as Answer],
+    handleGetHistoricalWeather({ ...REYKJAVIK, start_date: '2024-03-01', end_date: '2024-04-10', units }, none, archive(dailyBlock), none, none) as Answer],
   ['past weather from a US station', new RegExp(`^## ${NAMED}, `, 'm'), units =>
     handleGetHistoricalWeather({ ...DENVER, start_date: yesterday(), end_date: yesterday(), units }, noaa(), none, none, none) as Answer],
   ['air quality', /^\*\*Observation Time:\*\* Apr 3, 2026, /m, () => handleGetAirQuality({ ...LONDON }, openMeteo, none, none) as Answer],
@@ -106,6 +108,14 @@ const ANSWERS: Array<[string, RegExp, (units: string) => Answer]> = [
 ];
 
 describe('no answer prints a month as a number', () => {
+  // In summer time, as the past dates asked for.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-15T18:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it.each(ANSWERS)('%s', async (_name, ownDate, ask) => {
     for (const units of ['imperial', 'metric']) {
       const text = textOf(await ask(units) as never);

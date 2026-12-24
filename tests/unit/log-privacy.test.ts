@@ -353,6 +353,7 @@ describe('success-path log privacy', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     logger.setLevel(savedLevel);
     errorSpy.mockRestore();
@@ -476,6 +477,8 @@ describe('success-path log privacy', () => {
   };
 
   const driveHistoricalFallback = async (): Promise<void> => {
+    // Far from a clock change, so that "two days ago" has the offset of today. Restored in afterEach.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-15T18:00:00Z') });
     const f = historicalFakes();
     await handleGetHistoricalWeather(
       { ...TORONTO, start_date: recentDate(2), end_date: recentDate(1) },

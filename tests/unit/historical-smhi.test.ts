@@ -214,6 +214,8 @@ describe('the Swedish section in the answer', () => {
     ['32 days: daily model data, totals only', '2026-09-01', DAILY, 0],
     ['33 days: daily model data, totals only', '2026-09-02', DAILY, 0]
   ])('%s', async (_name, end_date, modelHeading, rows) => {
+    // In summer time, as the dates asked for.
+    vi.setSystemTime(new Date('2026-09-15T13:00:00Z'));
     const args = { ...STOCKHOLM, start_date: '2026-08-01', end_date };
     const smhi = smhiAnswering();
     const { service: nominatim, reverseCountry } = nominatimWithMock(async () => 'se');

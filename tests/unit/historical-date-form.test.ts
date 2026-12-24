@@ -12,6 +12,7 @@ const plain = (text: string): string => text.replace(/[\u202F\u00A0]/g, ' ');
 const linesWith = (text: string, start: string): string[] => plain(text).split('\n').filter(l => l.startsWith(start));
 
 const LONDON = { latitude: 51.5074, longitude: -0.1278 };
+const REYKJAVIK = { latitude: 64.1466, longitude: -21.9426 }; // no clock change, so the range is in one offset
 const SEATTLE = { latitude: 47.6062, longitude: -122.3321 };
 
 beforeEach(() => {
@@ -48,7 +49,7 @@ describe('past weather from the archive', () => {
 
   it('by day', async () => {
     const text = await past(
-      { ...LONDON, start_date: '2024-03-04', end_date: '2024-04-10' },
+      { ...REYKJAVIK, start_date: '2024-03-04', end_date: '2024-04-10' },
       {},
       archive({ daily: { time: ['2024-03-04', '2024-04-03'], temperature_2m_max: [9, 12], temperature_2m_min: [1, 2], wind_gusts_10m_max: [10, 42] } })
     );

@@ -43,6 +43,8 @@ let tempDir: string;
 let savedDefault: string | undefined;
 
 beforeEach(() => {
+  // In winter, as the past dates asked for.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-15T18:00:00Z') });
   vi.spyOn(logger, 'info').mockImplementation(() => {});
   vi.spyOn(logger, 'warn').mockImplementation(() => {});
   vi.spyOn(logger, 'error').mockImplementation(() => {});
@@ -52,6 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   if (savedDefault === undefined) delete process.env.WEATHER_DEFAULT_LOCATION;
   else process.env.WEATHER_DEFAULT_LOCATION = savedDefault;
