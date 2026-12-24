@@ -383,6 +383,7 @@ describe('the other ways to this list', () => {
     const text = result.content.map((b) => b.text).join('');
     const section = text.indexOf('## Marine warnings — Environment Canada');
     expect(text.indexOf(`\n\n${ONLY_ONE}\n\n`)).toBeGreaterThan(0);
+    expect(text.indexOf(TSUNAMI_HEADING)).toBeGreaterThan(0);
     expect(section).toBeGreaterThan(text.indexOf(TSUNAMI_HEADING));
     expect(text).not.toContain('returned no alerts');
     expect(text).not.toContain('✅');
