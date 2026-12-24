@@ -1438,14 +1438,14 @@ async function formatNOAAForecast(
   }
   // Only when `full` would show more hours, which is what this selection counts: `full` lists at most the
   // hours asked for, and an entry left out below is no reason to ask for more.
-  if (
-    granularity === 'hourly' && detail !== 'full' &&
-    selectPeriods(entries, days * 24, view).shown.length > periods.length
-  ) {
+  const fullHours = granularity === 'hourly' && detail !== 'full'
+    ? selectPeriods(entries, days * 24, view).shown.length
+    : 0;
+  if (fullHours > periods.length) {
     // When the horizon line rendered, the cap note must not promise a full
     // `days`-day hourly forecast NOAA never published.
     const remedy = hourlyHorizonShort
-      ? `Use detail="full" for all ${deliveredHours} hours NOAA published.`
+      ? `Use detail="full" for ${fullHours < deliveredHours ? `${fullHours} of the` : 'all'} ${deliveredHours} hours NOAA published.`
       : `Use detail="full" for the full ${days}-day hourly forecast.`;
     output += `*Hourly output capped at ${entryLimit} hours (detail="${detail}"). ${remedy}*\n\n`;
   }

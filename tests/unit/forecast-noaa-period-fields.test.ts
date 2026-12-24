@@ -510,6 +510,16 @@ describe('a field that cannot be read leaves out its own line only', () => {
         '*Hourly output capped at 48 hours (detail="standard"). Use detail="full" for all 49 hours NOAA published.*'
       );
     });
+
+    it('hourly: the cap note names the hours that "full" shows when it leaves one out', async () => {
+      const hours = Array.from({ length: 49 }, (_, i) => hourOf(DAY_US, i));
+      const list = [...hours.slice(0, 48), CHANCE, hours[48]];
+      const args = { granularity: 'hourly', days: 3, ...NO_CHANCE };
+      expect(await render(list, args)).toContain(
+        '*Hourly output capped at 48 hours (detail="standard"). Use detail="full" for 49 of the 50 hours NOAA published.*'
+      );
+      expect(headings(await render(list, { ...args, detail: 'full' }))).toBe(49);
+    });
   });
 
   describe('no wind can be read in any period', () => {
