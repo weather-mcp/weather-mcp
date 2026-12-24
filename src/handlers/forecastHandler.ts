@@ -178,6 +178,14 @@ const NOAA_PRODUCT_FAILURE_METNO_NOTE =
   '*NOAA could not provide its forecast for this location and Open-Meteo is not responding; showing MET Norway model data instead.*';
 
 /**
+ * Shown under a forecast that is not NOAA's when `include_severe_weather` is on: silence would
+ * read as "no storm risk". It says who did not answer, never that NOAA does not cover the place
+ * (G53), and gives no tip to force `source: "noaa"`, which fails in American Samoa.
+ */
+const SEVERE_NOT_NOAA_NOTE =
+  '*Severe weather chances (`include_severe_weather`) come only with a NOAA forecast, and this forecast is not from NOAA, so none are shown. That is not an all-clear. Call get_alerts for official warnings.*';
+
+/**
  * The handoff offset of an `auto` forecast: MET Norway starts this long before
  * the tool budget ends if the primary (NOAA, or Open-Meteo) has not produced
  * its core forecast by then, and runs beside it (`runWithMetnoHandoff`). The
@@ -994,9 +1002,13 @@ export async function handleGetForecast(
 
   // Appended after the forecast body; the location line and banner below are
   // prepended, so their order is unchanged.
-  // The SPC lines first, directly under the forecast body, then the CPC outlook, the MET
-  // Malaysia district forecast, the Environment Canada city forecast, the solar section and the
-  // discussion. No point has both US lines and the Malaysian section, or both national sections.
+  // The severe weather notice first, directly under the forecast body, then the SPC lines, the
+  // CPC outlook, the MET Malaysia district forecast, the Environment Canada city forecast, the
+  // solar section and the discussion. No point has both US lines and the Malaysian section, or
+  // both national sections.
+  if (include_severe_weather && !noaaAnswered && result.content.length > 0 && result.content[0]?.type === 'text') {
+    result.content[0].text += `\n${SEVERE_NOT_NOAA_NOTE}\n`;
+  }
   if (spcPromise) {
     const spcLines = await spcPromise;
     if (spcLines && result.content.length > 0 && result.content[0]?.type === 'text') {
