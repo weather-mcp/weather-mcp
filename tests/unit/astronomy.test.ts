@@ -266,3 +266,63 @@ describe('formatNextQuarters', () => {
     expect(utcLine).toBe('**Next full moon:** Aug 28 · **Next new moon:** Sep 11\n');
   });
 });
+
+describe('days on which the clocks change', () => {
+  const TIME_FIELDS = [
+    'moonrise', 'moonset', 'civilDawn', 'civilDusk', 'nauticalDawn', 'nauticalDusk', 'astroDawn', 'astroDusk'
+  ] as const;
+  const PLACES = {
+    'New York': { lat: 40.7128, lon: -74.006, zone: 'America/New_York' },
+    Denver: { lat: 39.7392, lon: -104.9903, zone: 'America/Denver' },
+    'Los Angeles': { lat: 34.0522, lon: -118.2437, zone: 'America/Los_Angeles' },
+    'Lord Howe': { lat: -31.5553, lon: 159.0821, zone: 'Australia/Lord_Howe' },
+    Tromso: { lat: 69.65, lon: 18.96, zone: 'Europe/Oslo' }
+  };
+
+  function dayAt(place: keyof typeof PLACES, date: string): ReturnType<typeof computeDayAstronomy> {
+    const { lat, lon, zone } = PLACES[place];
+    return computeDayAstronomy(lat, lon, DateTime.fromISO(date, { zone }));
+  }
+
+  it.each([
+    // place, date, moonrise (null = none that day)
+    ['New York', '2026-03-08', null],
+    ['Denver', '2026-03-08', null],
+    ['Los Angeles', '2026-03-08', null],
+    ['New York', '2026-11-01', '23:14'],
+    ['Denver', '2026-11-01', '23:27'],
+    ['Los Angeles', '2026-11-01', '23:33'],
+    // A change of half an hour: this day has 24.5 hours
+    ['Lord Howe', '2035-04-01', '23:45']
+  ] as const)('%s, %s: moonrise %s', (place, date, moonrise) => {
+    const day = dayAt(place, date);
+    if (moonrise === null) {
+      expect(day.moonrise).toBeNull();
+    } else {
+      expect(day.moonrise).not.toBeNull();
+      expect(minutesFrom(day.moonrise!, moonrise)).toBeLessThanOrEqual(3);
+    }
+    for (const field of TIME_FIELDS) {
+      expect(day[field]?.toISODate() ?? date, field).toBe(date);
+    }
+  });
+
+  it('gives no dusk of the next date, and does not call the one missing half a polar day', () => {
+    const day = dayAt('Tromso', '2029-03-25');
+    expect(day.astroDawn).not.toBeNull();
+    expect(day.astroDusk).toBeNull();
+    for (const field of TIME_FIELDS) {
+      expect(day[field]?.toISODate() ?? '2029-03-25', field).toBe('2029-03-25');
+    }
+    const block = formatAstronomyBlock(day, METRIC_PREFERENCES);
+    expect(block).toMatch(/Astronomical 00:4\d \/ none\n/);
+    expect(block).not.toContain('polar');
+  });
+
+  it('control: an ordinary day keeps its eight times', () => {
+    const day = dayAt('New York', '2026-12-24');
+    expect(TIME_FIELDS.map(field => day[field]?.toFormat('HH:mm'))).toEqual([
+      '17:14', '08:07', '06:46', '17:04', '06:12', '17:38', '05:39', '18:12'
+    ]);
+  });
+});

@@ -123,18 +123,23 @@ export function computeDayAstronomy(
   const startTime = new Astronomy.AstroTime(dayStart.toJSDate());
   const noonTime = new Astronomy.AstroTime(noon.toJSDate());
 
+  // The searches cover this local day and nothing after it. When the clocks change, a local day has 23, 24.5
+  // or 25 hours, so its length comes from the calendar. The library drops an event later than this limit.
+  const nextDayStart = dayStart.plus({ days: 1 }).startOf('day');
+  const dayLength = (nextDayStart.toMillis() - dayStart.toMillis()) / 86_400_000;
+
   // Moon phase + illumination at local noon
   const phaseAngle = Astronomy.MoonPhase(noonTime);
   const illumination = Astronomy.Illumination(Astronomy.Body.Moon, noonTime);
 
   // Moonrise / moonset within this calendar day
-  const moonrise = Astronomy.SearchRiseSet(Astronomy.Body.Moon, observer, +1, startTime, 1);
-  const moonset = Astronomy.SearchRiseSet(Astronomy.Body.Moon, observer, -1, startTime, 1);
+  const moonrise = Astronomy.SearchRiseSet(Astronomy.Body.Moon, observer, +1, startTime, dayLength);
+  const moonset = Astronomy.SearchRiseSet(Astronomy.Body.Moon, observer, -1, startTime, dayLength);
 
   // Twilight: sun crossing −6° / −12° / −18°, ascending (dawn) and descending (dusk)
   const twilight = (altitude: number): { dawn: Astronomy.AstroTime | null; dusk: Astronomy.AstroTime | null } => ({
-    dawn: Astronomy.SearchAltitude(Astronomy.Body.Sun, observer, +1, startTime, 1, altitude),
-    dusk: Astronomy.SearchAltitude(Astronomy.Body.Sun, observer, -1, startTime, 1, altitude),
+    dawn: Astronomy.SearchAltitude(Astronomy.Body.Sun, observer, +1, startTime, dayLength, altitude),
+    dusk: Astronomy.SearchAltitude(Astronomy.Body.Sun, observer, -1, startTime, dayLength, altitude),
   });
   const civil = twilight(TWILIGHT_ALTITUDES.civil);
   const nautical = twilight(TWILIGHT_ALTITUDES.nautical);
@@ -217,10 +222,7 @@ export function nextMoonQuarters(from: DateTime): NextMoonQuarters {
 // ---------------------------------------------------------------------------
 
 /**
- * Render a nullable event time, or the explicit polar wording when the event
- * does not occur. `polarWording` is provided for the sun-threshold fields;
- * moon rise/set gaps are a normal monthly occurrence, so they render a plain
- * "none" (see formatAstronomyBlock).
+ * Render a nullable event time, or `noneLabel` when the event does not occur.
  */
 function renderTime(time: DateTime | null, prefs: UnitPreferences, noneLabel: string): string {
   return time ? formatLuxonTime(time, prefs) : noneLabel;
@@ -230,7 +232,8 @@ function renderTime(time: DateTime | null, prefs: UnitPreferences, noneLabel: st
  * Render one twilight dawn/dusk pair. When both events are missing the pair
  * collapses to a single explicit polar label — "none (polar day)" when the
  * sun never descends to the threshold, "none (polar night)" when it never
- * ascends to it — never a silent omission.
+ * ascends to it — never a silent omission. One missing event is a plain
+ * "none": the other one shows that the sun did cross the threshold that day.
  */
 function renderTwilightPair(
   dawn: DateTime | null,
@@ -243,7 +246,7 @@ function renderTwilightPair(
   if (!dawn && !dusk) {
     return polarLabel;
   }
-  return `${renderTime(dawn, prefs, polarLabel)} / ${renderTime(dusk, prefs, polarLabel)}`;
+  return `${renderTime(dawn, prefs, 'none')} / ${renderTime(dusk, prefs, 'none')}`;
 }
 
 /**
@@ -254,8 +257,8 @@ function renderTwilightPair(
  *   **Twilight:** Civil 5:29 AM / 9:02 PM · Nautical 4:47 AM / 9:44 PM · Astronomical 3:58 AM / 10:33 PM
  *
  * Every field always renders: missing moon rise/set shows "none" (a normal
- * monthly occurrence at any latitude), missing twilight shows the polar
- * wording. Ends with a trailing newline.
+ * monthly occurrence at any latitude), a missing twilight pair shows the polar
+ * wording, and half a pair shows "none". Ends with a trailing newline.
  */
 export function formatAstronomyBlock(astro: DayAstronomy, prefs: UnitPreferences): string {
   const moonLine =
