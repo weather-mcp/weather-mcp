@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A trace of rain or snow in the US.** When a US station recorded a trace in the last 1, 3 or 6 hours, `get_current_conditions` printed `0.00 in`, which reads as none. It now reads `trace`. So does any amount too small to show in your unit.
 - **A tornado in an airport report.** With `source: "metar"`, the code `+FC` read "Heavy funnel cloud". It is the code for a tornado or a waterspout, and the report now says so. A pressure, cloud height or elevation that the source leaves empty is now left out and not printed as 0. None has been seen so far.
+- **Current conditions and recent past weather in south and west Alaska.** For Anchorage, Kodiak, Bethel and the other places in the area of the Anchorage office, the National Weather Service now gives a station list with no station in it. `get_current_conditions` and `get_historical_weather` for the last 7 days answered with an error, and the current section of `get_weather_summary` was missing. The answer now comes from Open-Meteo and says so. With `source: "noaa"` it is still an error, and its text names the other sources. An empty list is asked for again after 15 minutes, not 24 hours. A station list that cannot be read gets the same fallback, and is asked for again on the next call; before, it could show a program error for 24 hours.
 
 ## [1.101.2] - 2026-12-24
 

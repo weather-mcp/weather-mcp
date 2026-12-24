@@ -193,6 +193,8 @@ export interface StationCollectionResponse {
   type: string;
   features: StationResponse[];
   observationStations?: string[];
+  /** Set by this server, not by NWS: the first entry was unusable and is left out, so `features[0]` is not the nearest. */
+  nearestUnusable?: boolean;
 }
 
 /**

@@ -96,7 +96,7 @@ import {
 } from '../utils/locationResolver.js';
 import { CacheConfig } from '../config/cache.js';
 import { validateOptionalBoolean, validateDetail } from '../utils/validation.js';
-import { formatInTimezoneWithZone, guessTimezoneFromCoords } from '../utils/timezone.js';
+import { formatInTimezoneWithZone, guessTimezoneFromCoords, isValidTimezone } from '../utils/timezone.js';
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
@@ -433,7 +433,9 @@ async function handleNoaaAlerts(
       const stations = await noaaService.getStations(latitude, longitude, 0);
       if (stations.features && stations.features.length > 0) {
         const stationTimezone = stations.features[0].properties.timeZone;
-        if (stationTimezone) {
+        // A zone that is not a valid IANA name would make every rendered time throw, and the
+        // warnings with it; keep the coordinate guess instead.
+        if (stationTimezone && isValidTimezone(stationTimezone)) {
           zone = stationTimezone;
         }
       }

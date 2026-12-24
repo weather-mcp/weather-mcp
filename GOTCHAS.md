@@ -11699,6 +11699,22 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G331 — NWS can answer 200 with an empty station list for a place that it serves
+
+**Trigger:** reading `/gridpoints/{office}/{x},{y}/stations`, or caching what it returned.
+
+**Rule:** treat an empty list as a failure of the product, not as "no station here" and not as a coverage answer. Do not keep it for the 24 hours that a good list gets. When entries are dropped as damaged, keep what the dropped ones said about distance and order: the first entry is "nearest", and removing it moves that meaning to the next one.
+
+**Why:** all points of the Anchorage office (`AER`) returned an empty list through 2026-12-24, with status 200 and valid GeoJSON, while the stations themselves reported as usual.
+
+**Verify:** `tests/unit/` cases with an empty list, a damaged first entry, and a damaged entry before a station with an invalid time zone, each through alerts, current conditions and past weather.
+
+**Evidence:** 2026-12-24, empty-station-list: seen live at Anchorage; diff review `codex-B1` and `codex-B2` (`8a9afa74`).
+
+**Status:** active. Related: [G4].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

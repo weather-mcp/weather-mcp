@@ -653,7 +653,7 @@ export async function handleGetHistoricalWeather(
       //
       // An error NOAAService marked (`isNoaaProductFailure`) is a product
       // failure, not a coverage rejection: the point resolved and the
-      // observations request failed. It falls back the same way, but its note
+      // observations request failed, or its station list was damaged or empty. It falls back the same way, but its note
       // says NOAA could not provide its observations (G53), and the log line
       // gains `noaaStage: 'product'`; an unmarked error logs exactly what it did.
       if (!(error instanceof DataNotFoundError || error instanceof InvalidLocationError)) {
