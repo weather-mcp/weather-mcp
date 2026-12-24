@@ -70,6 +70,9 @@ function makeSpies(features: unknown[] = []) {
 }
 type Spies = ReturnType<typeof makeSpies>;
 
+/** An archive answer with one row, in UTC: a day on another clock than today's is asked for in UTC. */
+const archiveRow = (time: string) => ({ latitude: 39.74, longitude: -104.99, elevation: 1600, hourly: { time: [time], temperature_2m: [5] } });
+
 /** One call at `clock`, with every optional service. */
 async function ask(spies: Spies, clock: string, args: Record<string, unknown>): Promise<string> {
   vi.setSystemTime(new Date(clock));
@@ -182,6 +185,7 @@ describe('D2: the 7-day rule reads the local start', () => {
     await ask(before, '2027-11-09T05:59:00Z', { ...DENVER, ...days('2027-11-02') });
     expect(noaaWindow(before)[0]).toBe('2027-11-02T06:00:00.000Z');
     const after = makeSpies();
+    after.openMeteo.getHistoricalWeather.mockResolvedValue(archiveRow('2027-11-02T12:00'));
     await ask(after, '2027-11-09T06:01:00Z', { ...DENVER, ...days('2027-11-02') });
     expect(after.noaa.getHistoricalObservations).not.toHaveBeenCalled();
     expect(after.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);
@@ -192,6 +196,7 @@ describe('D2: the 7-day rule reads the local start', () => {
     await ask(before, '2027-03-21T06:59:00Z', { ...DENVER, ...days('2027-03-14') });
     expect(noaaWindow(before)[0]).toBe('2027-03-14T07:00:00.000Z');
     const after = makeSpies();
+    after.openMeteo.getHistoricalWeather.mockResolvedValue(archiveRow('2027-03-14T12:00'));
     await ask(after, '2027-03-21T07:01:00Z', { ...DENVER, ...days('2027-03-14') });
     expect(after.noaa.getHistoricalObservations).not.toHaveBeenCalled();
     expect(after.openMeteo.getHistoricalWeather).toHaveBeenCalledTimes(1);

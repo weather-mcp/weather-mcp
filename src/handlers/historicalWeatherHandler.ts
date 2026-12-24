@@ -3,7 +3,7 @@
  */
 
 import { NOAAService } from '../services/noaa.js';
-import { OpenMeteoService } from '../services/openmeteo.js';
+import { OpenMeteoService, noHistoricalDataError } from '../services/openmeteo.js';
 import { LocationStore } from '../services/locationStore.js';
 import { GeocodingService } from '../services/geocoding.js';
 import { resolveLocationAsync, prependLocationLine } from '../utils/locationResolver.js';
@@ -33,6 +33,15 @@ import { startMeteoSwissSection } from './meteoSwissSection.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
 import { pastSnowDepthHeader, pastSnowDepthRow } from '../utils/pastSnowDepth.js';
 import { cutToNow, placeClock, unfinishedDayNote } from '../utils/unfinishedDay.js';
+import {
+  clockChangeNote,
+  dropOpenDays,
+  hoursOfDate,
+  keepLocalDays,
+  localLabel,
+  openDayNote,
+  planPastRequest,
+} from '../utils/pastClock.js';
 import {
   formatNamedDateTimeInZone,
   formatWallClockDate,
@@ -298,29 +307,55 @@ export async function handleGetHistoricalWeather(
         const dateCount = Math.ceil((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24)) + 1;
         const useHourly = dateCount <= ApiConstants.maxHourlyHistoricalDays;
 
-        const answer = await openMeteoService.getHistoricalWeather(
+        const firstDate = start_date.split('T')[0]; // Ensure YYYY-MM-DD format
+        const lastDate = end_date.split('T')[0];
+
+        // The archive prints a whole answer in the offset of today. A range that had another one is
+        // asked for in UTC (hourly) or in the offsets that its days had (daily). `past` is unset, and
+        // the request, its cache key and the text are as ever, when the whole range has today's offset.
+        const plan = planPastRequest(firstDate, lastDate, placeZone, routingNow.getTime(), useHourly);
+        if (plan.form === 'none') throw noHistoricalDataError(firstDate, lastDate, useHourly);
+        const past = plan.form === 'today' ? undefined : plan;
+
+        const received = await openMeteoService.getHistoricalWeather(
           latitude,
           longitude,
-          start_date.split('T')[0], // Ensure YYYY-MM-DD format
-          end_date.split('T')[0],
+          firstDate,
+          lastDate,
           useHourly,
-          prefs
+          prefs,
+          ...(past ? [past] as const : [])
         );
-        archiveElevationM = answer.elevation;
+        archiveElevationM = received.elevation;
 
         // The archive fills the hours still to come with a forecast. All that follows reads
         // the answer cut at routingNow, on the clock that the rows are printed in; the
         // service's cache keeps the whole answer.
-        const place = placeClock(routingNow.getTime(), answer.utc_offset_seconds, answer.timezone, placeZone);
+        // With `past` that clock is our zone's, and the hourly rows are still in UTC, so they are compared with UTC.
+        const place = past
+          ? { ...placeClock(routingNow.getTime(), undefined, undefined, placeZone), rowClock: routingNow.toISOString().slice(0, 16) }
+          : placeClock(routingNow.getTime(), received.utc_offset_seconds, received.timezone, placeZone);
         // Only where the answer's own offset disagrees with our zone; else refused above.
-        if (start_date.split('T')[0] > place.date) {
+        if (!past && firstDate > place.date) {
           throw notBegunError(place.date, place.zone);
         }
-        const { body: weatherData, unfinished } = cutToNow(answer, end_date.split('T')[0], place);
+        // The daily values of a day of 23 hours reach into the next day, so its date can be over before they are.
+        const { body: answer, open } = past?.form === 'periods'
+          ? dropOpenDays(received, past.periods, routingNow.getTime())
+          : { body: received, open: [] };
+        const { body: untilNow, unfinished } = cutToNow(answer, lastDate, place);
+        const weatherData = past?.form === 'utc' ? keepLocalDays(untilNow, firstDate, lastDate, placeZone) : untilNow;
         // Only an answer for other dates than asked can leave no row.
-        if (unfinished && (weatherData.hourly ?? weatherData.daily)?.time.length === 0) {
+        if ((unfinished || past) && (weatherData.hourly ?? weatherData.daily)?.time.length === 0) {
           throw new Error('No weather data available in response');
         }
+        const inUtc = past?.form === 'utc';
+        /** An hour of the answer on the clock of the place, with the zone's short name in a repeated hour. */
+        const hourText = (time: string): string => inUtc
+          ? formatNamedDateTimeInZone(new Date(`${time}Z`), prefs.timeFormat, placeZone)
+          : formatWallClockDateTime(time, prefs.timeFormat);
+        // The clock is not that of today, so the answer names it.
+        const zoneItem = past ? `- **Timezone:** ${placeZone}\n` : '';
 
         // Format the response based on data granularity
         if (useHourly && weatherData.hourly) {
@@ -341,22 +376,24 @@ export async function handleGetHistoricalWeather(
           output += `- **Location:** ${formatCoordinates(weatherData.latitude, weatherData.longitude)} (${formatElevationFromM(weatherData.elevation, prefs)} elevation)\n`;
           output += `- **Number of ${unfinished ? 'hours' : 'observations'}:** ${maxObservations}${isCut ? ` (of ${hourlyTimes.length} available)` : ''}\n`;
           if (isCut || unfinished) {
-            const at = (index: number): string => formatWallClockDateTime(hourlyTimes[index], prefs.timeFormat);
+            const at = (index: number): string => hourText(hourlyTimes[index]);
             output += `- **Rows cover:** ${at(0)} to ${at(maxObservations - 1)}\n`;
           }
           // From 11 PM on the present day has all its 24 hours, and it is still not over: its
           // temperatures are blanked, so that it counts as a day of the range and never as a complete one.
+          // A UTC row is labelled with its local time and offset, so that the two 1 AM hours of autumn differ.
+          const labels = inUtc ? hourlyTimes.map(time => localLabel(time, placeZone)) : hourlyTimes;
           const temperatures = unfinished
-            ? hourlyTimes.map((time, i) => (time.startsWith(place.date) ? null : weatherData.hourly?.temperature_2m?.[i] ?? null))
+            ? labels.map((time, i) => (time.startsWith(place.date) ? null : weatherData.hourly?.temperature_2m?.[i] ?? null))
             : weatherData.hourly.temperature_2m;
           output += headerItem(degreeDaysHeader(
-            dailyExtremesFromHourly(weatherData.hourly.time, temperatures),
+            dailyExtremesFromHourly(labels, temperatures, inUtc ? date => hoursOfDate(date, placeZone) : undefined),
             prefs.temperature
           ));
           output += headerItem(strongestGustHeader(
             weatherData.hourly.time,
             weatherData.hourly.wind_gusts_10m,
-            time => formatWallClockDateTime(time, prefs.timeFormat),
+            hourText,
             windU
           ));
           // The whole series, not only the hours that `limit` shows.
@@ -367,13 +404,13 @@ export async function handleGetHistoricalWeather(
             'hours',
             prefs
           ));
-          output += `- **Data source:** Open-Meteo Historical Weather API (${unfinished ? 'weather model, newest hours not final' : 'Reanalysis'})\n\n`;
+          output += `- **Data source:** Open-Meteo Historical Weather API (${unfinished ? 'weather model, newest hours not final' : 'Reanalysis'})\n${zoneItem}\n`;
           if (unfinished) {
             output += `${unfinishedDayNote(place, 'hourly', prefs.timeFormat)}\n\n`;
           }
 
           for (let i = 0; i < maxObservations; i++) {
-            output += `## ${formatWallClockDateTime(weatherData.hourly.time[i], prefs.timeFormat)}\n`;
+            output += `## ${hourText(weatherData.hourly.time[i])}\n`;
 
             const temperature = weatherData.hourly.temperature_2m?.[i];
             if (temperature != null) {
@@ -468,10 +505,14 @@ export async function handleGetHistoricalWeather(
             'days',
             prefs
           ));
-          output += `- **Data source:** Open-Meteo Historical Weather API (Reanalysis)\n\n`;
+          output += `- **Data source:** Open-Meteo Historical Weather API (Reanalysis)\n${zoneItem}\n`;
           if (unfinished) {
             const lastDay = weatherData.daily.time[weatherData.daily.time.length - 1];
             output += `${unfinishedDayNote(place, lastDay, prefs.timeFormat)}\n\n`;
+          }
+          if (past) {
+            const notes = [openDayNote(open.filter(date => date < place.date)), clockChangeNote(weatherData.daily.time, placeZone)];
+            for (const note of notes) if (note) output += `${note}\n\n`;
           }
 
           for (let i = 0; i < weatherData.daily.time.length; i++) {

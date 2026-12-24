@@ -1,0 +1,419 @@
+/**
+ * Past weather on the clock that the place had on that day. The handler and the real archive client, with
+ * the transport replaced by one that works out its rows as the archive does (`helpers/pastArchive.ts`):
+ * every value names its instant, so a row on the wrong clock has a wrong value.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IANAZone, Settings } from 'luxon';
+
+import { DataNotFoundError } from '../../src/errors/ApiError.js';
+import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
+import { logger } from '../../src/utils/logger.js';
+import { answerTo, archiveService, valueAt } from '../helpers/pastArchive.js';
+
+const DENVER = { latitude: 39.7392, longitude: -104.9903 };
+const PHOENIX = { latitude: 33.4484, longitude: -112.074 };
+const DELHI = { latitude: 28.6139, longitude: 77.209 };
+const SYDNEY = { latitude: -33.8688, longitude: 151.2093 };
+const ADELAIDE = { latitude: -34.9285, longitude: 138.6007 };
+const HAVANA = { latitude: 23.1136, longitude: -82.3666 };
+const LORD_HOWE = { latitude: -31.5553, longitude: 159.0821 };
+const APIA = { latitude: -13.8333, longitude: -171.7667 };
+const SANTIAGO = { latitude: -33.4489, longitude: -70.6693 };
+const TORONTO = { latitude: 43.6532, longitude: -79.3832 };
+
+const DECEMBER = '2026-12-24T18:00:00Z';
+const JULY = '2026-07-20T18:00:00Z';
+const MST = -25200;
+const MDT = -21600;
+
+const HOURLY_TITLE = '# Historical Weather Observations (Hourly)';
+const SOURCE = '- **Data source:** Open-Meteo Historical Weather API (Reanalysis)';
+const NEW_SOURCE = '- **Data source:** Open-Meteo Historical Weather API (weather model, newest hours not final)';
+const NOTE_TAIL = 'The daily values for such a day are for 24 hours, so they miss up to one hour of it or include up to one hour of the day beside it.*';
+
+/** Spaces normalised: ICU can put U+202F before AM and PM (G75). */
+const norm = (s: string): string => s.replace(/[\u202F\u00A0]/g, ' ');
+
+type Archive = ReturnType<typeof archiveService>;
+async function ask(archive: Archive, now: string, args: Record<string, unknown>, noaa: unknown = {}): Promise<string> {
+  vi.setSystemTime(new Date(now));
+  const result = await handleGetHistoricalWeather({ units: 'metric', time_format: '12h', ...args }, noaa as never, archive.service, {} as never, {} as never);
+  return norm(result.content.map(block => block.text).join('\n'));
+}
+
+const on = (start_date: string, end_date: string = start_date) => ({ start_date, end_date });
+const headings = (text: string): string[] => text.split('\n').filter(l => l.startsWith('## ')).map(l => l.slice(3));
+const header = (text: string): string[] => text.slice(0, text.indexOf('\n## ')).split('\n');
+/** Each heading with the first number under it (`Temperature`, or `High Temperature` for a day). */
+const rows = (text: string): Array<[string, number]> =>
+  text.split('\n## ').slice(1).map(block => [block.split('\n')[0], Number(/Temperature:\*\* (-?\d+)/.exec(block)?.[1])]);
+const line = (text: string, name: string): string | undefined => text.split('\n').find(l => l.startsWith(`- **${name}`));
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('by hour', () => {
+  it('Denver, 1 July asked in December: the 24 hours of that day', async () => {
+    const archive = archiveService(MST);
+    const text = await ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') });
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'GMT', start_date: '2026-07-01', end_date: '2026-07-02' });
+    const shown = rows(text);
+    expect(shown).toHaveLength(24);
+    expect(shown[0]).toEqual(['Jul 1, 2026, 12:00 AM', valueAt('2026-07-01T06:00Z')]);
+    expect(shown[16]).toEqual(['Jul 1, 2026, 4:00 PM', valueAt('2026-07-01T22:00Z')]);
+    expect(shown[23]).toEqual(['Jul 1, 2026, 11:00 PM', valueAt('2026-07-02T05:00Z')]);
+    const high = valueAt('2026-07-02T05:00Z');
+    const low = valueAt('2026-07-01T06:00Z');
+    expect(header(text)).toEqual([
+      HOURLY_TITLE,
+      '',
+      '- **Period:** 2026-07-01 to 2026-07-01',
+      '- **Location:** 1.0000°N, 2.0000°E (1600m elevation)',
+      '- **Number of observations:** 24',
+      `- **Degree days (base 18°C, from daily high and low):** 0 heating · ${Math.round((high + low) / 2 - 18)} cooling over 1 day`,
+      `- **Strongest gust:** ${high} km/h, Jul 1, 2026, 11:00 PM (model value for the grid cell, not a measured peak)`,
+      expect.stringMatching(/^- \*\*Snow on the ground:\*\* /),
+      SOURCE,
+      '- **Timezone:** America/Denver',
+      '',
+    ]);
+  });
+
+  it('Denver, 1 July asked in July: the request and the text of today', async () => {
+    const archive = archiveService(MDT);
+    const spy = vi.spyOn(archive.service, 'getHistoricalWeather');
+    const text = await ask(archive, JULY, { ...DENVER, ...on('2026-07-01') });
+    expect(spy.mock.calls[0]).toHaveLength(6);
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'auto', start_date: '2026-07-01', end_date: '2026-07-01' });
+    expect(text).not.toContain('Timezone');
+    expect(rows(text)[0]).toEqual(['Jul 1, 2026, 12:00 AM', valueAt('2026-07-01T06:00Z')]);
+    expect(rows(text)).toHaveLength(24);
+  });
+
+  it('gives the same rows for a day in both seasons', async () => {
+    const summer = await ask(archiveService(MDT), JULY, { ...DENVER, ...on('2026-07-01') });
+    const winter = await ask(archiveService(MST), DECEMBER, { ...DENVER, ...on('2026-07-01') });
+    expect(winter.replace('- **Timezone:** America/Denver\n', '')).toBe(summer);
+  });
+
+  it.each([
+    ['Denver, 5 January', DENVER, '2026-01-05', MDT, 'Jan 5, 2026, 12:00 AM', '2026-01-05T07:00Z'],
+    ['Sydney, 5 January', SYDNEY, '2026-01-05', 36000, 'Jan 5, 2026, 12:00 AM', '2026-01-04T13:00Z'],
+  ])('%s asked in July', async (_name, place, day, auto, first, instant) => {
+    const text = await ask(archiveService(auto), JULY, { ...place, ...on(day) });
+    expect(rows(text)).toHaveLength(24);
+    expect(rows(text)[0]).toEqual([first, valueAt(instant)]);
+  });
+
+  it('1 November: 25 rows, with 1 AM twice and the name of its clock', async () => {
+    const text = await ask(archiveService(MST), DECEMBER, { ...DENVER, ...on('2026-11-01') });
+    const shown = rows(text);
+    expect(shown).toHaveLength(25);
+    expect(shown.slice(0, 4)).toEqual([
+      ['Nov 1, 2026, 12:00 AM', valueAt('2026-11-01T06:00Z')],
+      ['Nov 1, 2026, 1:00 AM MDT', valueAt('2026-11-01T07:00Z')],
+      ['Nov 1, 2026, 1:00 AM MST', valueAt('2026-11-01T08:00Z')],
+      ['Nov 1, 2026, 2:00 AM', valueAt('2026-11-01T09:00Z')],
+    ]);
+    expect(line(text, 'Degree days')).toMatch(/ over 1 day$/);
+    expect(text).not.toContain('The clocks changed');
+  });
+
+  it('8 March: 23 rows with no 2 AM, on the 24-hour clock too', async () => {
+    const text = await ask(archiveService(MST), DECEMBER, { ...DENVER, ...on('2026-03-08'), time_format: '24h' });
+    expect(rows(text)).toHaveLength(23);
+    expect(headings(text).slice(1, 3)).toEqual(['Mar 8, 2026, 01:00', 'Mar 8, 2026, 03:00']);
+    expect(line(text, 'Degree days')).toMatch(/ over 1 day$/);
+  });
+
+  it('31 dates with the autumn change have 745 rows, and `limit` counts what is left', async () => {
+    const range = { ...DENVER, ...on('2026-10-15', '2026-11-14') };
+    const archive = archiveService(MST);
+    const most = await ask(archive, DECEMBER, { ...range, limit: 744 });
+    expect(line(most, 'Number of observations')).toBe('- **Number of observations:** 744 (of 745 available)');
+    expect(line(most, 'Rows cover')).toBe('- **Rows cover:** Oct 15, 2026, 12:00 AM to Nov 14, 2026, 10:00 PM');
+    expect(line(most, 'Degree days')).toMatch(/ over 31 days$/);
+    const few = await ask(archive, DECEMBER, { ...range, limit: 24 });
+    expect(line(few, 'Rows cover')).toBe('- **Rows cover:** Oct 15, 2026, 12:00 AM to Oct 15, 2026, 11:00 PM');
+    expect(headings(few)).toHaveLength(24);
+    expect(archive.request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['Adelaide in winter, asked in December', ADELAIDE, '2026-07-10', 24, 'Jul 10, 2026, 12:30 AM', '2026-07-09T15:00Z'],
+    ['Havana, two midnights', HAVANA, '2026-11-01', 25, 'Nov 1, 2026, 12:00 AM GMT-4', '2026-11-01T04:00Z'],
+    ['Santiago, no midnight', SANTIAGO, '2026-09-06', 23, 'Sep 6, 2026, 1:00 AM', '2026-09-06T04:00Z'],
+    ['Lord Howe, half an hour less', LORD_HOWE, '2026-10-04', 23, 'Oct 4, 2026, 12:30 AM', '2026-10-03T14:00Z'],
+  ])('%s', async (_name, place, day, count, first, instant) => {
+    const text = await ask(archiveService(0), DECEMBER, { ...place, ...on(day) });
+    expect(rows(text)).toHaveLength(count);
+    expect(rows(text)[0]).toEqual([first, valueAt(instant)]);
+    expect(line(text, 'Degree days')).toMatch(/ over 1 day$/);
+  });
+
+  it('counts nothing from the hours just outside the day', async () => {
+    const withPeak = async (peak: string): Promise<string> => {
+      const archive = archiveService(MST);
+      archive.request.mockImplementation(async (_path, params) => {
+        const body = answerTo(params) as { hourly: Record<string, unknown[]> };
+        const at = body.hourly.time.indexOf(peak);
+        for (const [name, high] of [['temperature_2m', 777], ['wind_gusts_10m', 777], ['snow_depth', 7.77]] as const) {
+          body.hourly[name] = body.hourly.time.map((_, i) => (i === at ? high : 1));
+        }
+        return body;
+      });
+      return ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') });
+    };
+    expect(await withPeak('2026-07-01T05:00')).not.toContain('777');
+    expect(await withPeak('2026-07-02T06:00')).not.toContain('777');
+    const inside = await withPeak('2026-07-02T05:00');
+    expect(line(inside, 'Strongest gust')).toContain('777 km/h, Jul 1, 2026, 11:00 PM');
+    expect(line(inside, 'Snow on the ground')).toContain('777 cm');
+    expect(line(inside, 'Degree days')).toContain('371 cooling');
+  });
+
+  it('an answer for other days leaves nothing to show', async () => {
+    const archive = archiveService(MST);
+    archive.request.mockImplementation(async (_path, params) => answerTo({ ...params, start_date: '2026-08-01', end_date: '2026-08-01' }));
+    await expect(ask(archive, DECEMBER, { ...DENVER, ...on('2026-07-01') })).rejects.toThrow('No weather data available in response');
+  });
+});
+
+describe('up to today, over a change: never an hour that has not passed', () => {
+  it('Denver, 25 October to 20 November: the rows end now, and the note has the local clock', async () => {
+    // 10:20 AM in Denver.
+    const now = '2026-11-20T17:20:00Z';
+    const archive = archiveService(MST);
+    const text = await ask(archive, now, { ...DENVER, ...on('2026-10-25', '2026-11-20'), limit: 744 }, {
+      getHistoricalObservations: vi.fn(),
+    });
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'GMT', start_date: '2026-10-25', end_date: '2026-11-20' });
+    const shown = rows(text);
+    expect(shown[0]).toEqual(['Oct 25, 2026, 12:00 AM', valueAt('2026-10-25T06:00Z')]);
+    expect(shown.at(-1)).toEqual(['Nov 20, 2026, 10:00 AM', valueAt('2026-11-20T17:00Z')]);
+    expect(line(text, 'Rows cover')).toBe('- **Rows cover:** Oct 25, 2026, 12:00 AM to Nov 20, 2026, 10:00 AM');
+    expect(line(text, 'Degree days')).toMatch(/ over 26 of 27 days$/);
+    expect(text).toContain(`${NEW_SOURCE}\n- **Timezone:** America/Denver\n\n*Nov 20, 2026 is not over at this location: it is 10:20 AM there (America/Denver). Hours still to come are not shown,`);
+  });
+
+  it('late in the evening, when the UTC date is one ahead: the present date never counts as a complete day', async () => {
+    // 11:20 PM on 20 November in Denver.
+    const text = await ask(archiveService(MST), '2026-11-21T06:20:00Z', { ...DENVER, ...on('2026-10-25', '2026-11-20'), limit: 744 });
+    expect(rows(text).at(-1)).toEqual(['Nov 20, 2026, 11:00 PM', valueAt('2026-11-21T06:00Z')]);
+    expect(line(text, 'Degree days')).toMatch(/ over 26 of 27 days$/);
+  });
+
+  it('Adelaide, half an hour off the whole hour', async () => {
+    // 3:20 PM: the row of 2:30 PM has passed, that of 3:30 PM has not.
+    const text = await ask(archiveService(37800), '2026-10-20T04:50:00Z', { ...ADELAIDE, ...on('2026-10-01', '2026-10-20'), limit: 744 });
+    expect(rows(text).at(-1)).toEqual(['Oct 20, 2026, 2:30 PM', valueAt('2026-10-20T04:00Z')]);
+  });
+
+  it.each([
+    ['in the first 1 AM hour', '2026-11-01T07:20:00Z', ['Nov 1, 2026, 12:00 AM', 'Nov 1, 2026, 1:00 AM MDT']],
+    ['in the second', '2026-11-01T08:20:00Z', ['Nov 1, 2026, 12:00 AM', 'Nov 1, 2026, 1:00 AM MDT', 'Nov 1, 2026, 1:00 AM MST']],
+  ])('on the day of the change itself, %s', async (_name, now, expected) => {
+    // Toronto has the change at the same local time; NOAA refuses it, so the archive answers.
+    const noaa = { getHistoricalObservations: vi.fn().mockRejectedValue(new DataNotFoundError('NOAA', 'no')) };
+    const text = await ask(archiveService(MST), now, { ...DENVER, ...on('2026-11-01') }, noaa);
+    expect(headings(text)).toEqual(expected);
+  });
+
+  it('by day: today is left out, also when it is the day of the change', async () => {
+    const archive = archiveService(MST);
+    // 6 PM on 1 November in Denver.
+    const text = await ask(archive, '2026-11-02T01:00:00Z', { ...DENVER, ...on('2026-09-15', '2026-11-01') });
+    expect(headings(text).at(-1)).toBe('Oct 31, 2026');
+    expect(line(text, 'Number of days')).toBe('- **Number of days:** 47');
+    expect(text).toContain('*Nov 1, 2026 is not over at this location: it is 6:00 PM there (America/Denver). The days below end with Oct 31, 2026,');
+    expect(text).not.toContain('The clocks changed');
+  });
+
+  it('by day: a day of 23 hours waits until its 24 hours are over', async () => {
+    const range = { ...DENVER, ...on('2026-02-01', '2026-03-08') };
+    // 12:30 AM on 9 March, daylight time: the 24 hours of 8 March end at 1 AM.
+    const early = await ask(archiveService(MDT), '2026-03-09T06:30:00Z', range);
+    expect(headings(early).at(-1)).toBe('Mar 7, 2026');
+    expect(early).toContain('*Mar 8, 2026 is not shown: the clocks changed that day, and its daily values are for 24 hours that are not over yet. Ask again in an hour or two.*');
+    expect(early).not.toContain('The clocks changed at this location');
+    const late = await ask(archiveService(MDT), '2026-03-09T07:00:00Z', range);
+    expect(rows(late).at(-1)).toEqual(['Mar 8, 2026', valueAt('2026-03-09T06:00Z')]);
+    expect(late).not.toContain('is not shown');
+  });
+
+  it.each([
+    ['Denver', DENVER, '2026-03-09T06:30:00Z', '2026-03-08', '2026-03-09'],
+    ['Adelaide', ADELAIDE, '2026-10-04T14:10:00Z', '2026-10-04', '2026-10-04'],
+    ['Lord Howe', LORD_HOWE, '2026-10-04T13:20:00Z', '2026-10-04', '2026-10-04'],
+  ])('no hour or day of any form is later than now: %s', async (_name, place, now, last, end) => {
+    const passed = valueAt(now);
+    for (const start of ['2026-02-10', '2026-09-10', last]) {
+      if (start > last) continue;
+      if (Date.parse(last) - Date.parse(start) > 100 * 86_400_000) continue;
+      const text = await ask(archiveService(0), now, { ...place, ...on(start, end), limit: 744 }, {
+        getHistoricalObservations: vi.fn().mockRejectedValue(new DataNotFoundError('NOAA', 'no')),
+      });
+      expect(rows(text).at(-1)?.[1]).toBeLessThanOrEqual(passed);
+      expect(rows(text).length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('by day', () => {
+  it('a year: every date once and in order, each on its own clock, with the note', async () => {
+    const archive = archiveService(MST);
+    const text = await ask(archive, DECEMBER, { ...DENVER, ...on('2025-11-01', '2026-10-31') });
+    expect(archive.request).toHaveBeenCalledTimes(1);
+    expect(archive.request.mock.calls[0][1]).toMatchObject({
+      timezone: 'GMT-6,GMT-7,GMT-6', start_date: '2025-11-01,2025-11-03,2026-03-09', end_date: '2025-11-02,2026-03-08,2026-10-31',
+    });
+    const shown = rows(text);
+    expect(shown).toHaveLength(365);
+    expect(new Set(shown.map(([day]) => day)).size).toBe(365);
+    const highOf = new Map(shown);
+    // The last of the 24 hours of a day: 11 PM in summer time, then in standard time.
+    expect(shown[0]).toEqual(['Nov 1, 2025', valueAt('2025-11-02T05:00Z')]);
+    expect(highOf.get('Nov 3, 2025')).toBe(valueAt('2025-11-04T06:00Z'));
+    expect(highOf.get('Mar 8, 2026')).toBe(valueAt('2026-03-09T06:00Z'));
+    expect(highOf.get('Mar 9, 2026')).toBe(valueAt('2026-03-10T05:00Z'));
+    expect(shown.at(-1)).toEqual(['Oct 31, 2026', valueAt('2026-11-01T05:00Z')]);
+    expect(line(text, 'Degree days')).toMatch(/ over 365 days$/);
+    expect(header(text).slice(-5)).toEqual([
+      SOURCE,
+      '- **Timezone:** America/Denver',
+      '',
+      `*The clocks changed at this location on Nov 2, 2025 (25 hours) and Mar 8, 2026 (23 hours). ${NOTE_TAIL}`,
+      '',
+    ]);
+  });
+
+  it('a summer with no change: the zone, and no note', async () => {
+    const archive = archiveService(MST);
+    const text = await ask(archive, DECEMBER, { ...DENVER, ...on('2026-06-01', '2026-08-31') });
+    expect(header(text).slice(-3)).toEqual([SOURCE, '- **Timezone:** America/Denver', '']);
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'GMT-6', start_date: '2026-06-01', end_date: '2026-08-31' });
+    expect(rows(text)[0]).toEqual(['Jun 1, 2026', valueAt('2026-06-02T05:00Z')]);
+  });
+
+  it('Santiago: the note names the day with no midnight, though the offset is that of today', async () => {
+    const archive = archiveService(-10800);
+    const text = await ask(archive, DECEMBER, { ...SANTIAGO, ...on('2026-09-06', '2026-10-07') });
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'GMT-3' });
+    expect(text).toContain(`*The clocks changed at this location on Sep 6, 2026 (23 hours). ${NOTE_TAIL}`);
+  });
+
+  it('a date that Samoa skipped is in no period', async () => {
+    const archive = archiveService(46800);
+    const text = await ask(archive, DECEMBER, { ...APIA, ...on('2011-12-20', '2012-01-31') });
+    expect(headings(text)).toHaveLength(42);
+    expect(headings(text)).not.toContain('Dec 30, 2011');
+  });
+});
+
+describe('places and ranges that keep the request of today', () => {
+  it.each([
+    ['Phoenix, a year, in December', PHOENIX, -25200, DECEMBER, '2025-10-01', '2026-09-30'],
+    ['Phoenix, a week, in July', PHOENIX, -25200, JULY, '2026-01-01', '2026-01-07'],
+    ['Delhi, a week, in July', DELHI, 19800, JULY, '2026-01-01', '2026-01-07'],
+    ['Delhi, a year, in December', DELHI, 19800, DECEMBER, '2025-10-01', '2026-09-30'],
+    ['Denver, early December', DENVER, MST, DECEMBER, '2026-12-01', '2026-12-05'],
+  ])('%s', async (_name, place, auto, now, start, end) => {
+    const archive = archiveService(auto);
+    const spy = vi.spyOn(archive.service, 'getHistoricalWeather');
+    const text = await ask(archive, now, { ...place, ...on(start, end) });
+    expect(spy.mock.calls[0]).toHaveLength(6);
+    expect(archive.request.mock.calls[0][1]).toMatchObject({ timezone: 'auto', start_date: start, end_date: end });
+    expect(text).not.toContain('Timezone');
+    expect(text).not.toContain('The clocks changed');
+  });
+});
+
+describe('errors', () => {
+  it('a date that the place never had is refused, with no request', async () => {
+    const archive = archiveService(46800);
+    await expect(ask(archive, DECEMBER, { ...APIA, ...on('2011-12-30') })).rejects.toThrow(
+      'Unable to retrieve historical data: No historical weather data available for the specified date range (2011-12-30 to 2011-12-30).'
+    );
+    expect(archive.request).not.toHaveBeenCalled();
+  });
+
+  it('a list that is short is an error, never a shorter answer', async () => {
+    const archive = archiveService(MST);
+    archive.request.mockImplementation(async (_path, params) => (answerTo(params) as unknown[]).slice(0, 2));
+    await expect(ask(archive, DECEMBER, { ...DENVER, ...on('2025-11-01', '2026-10-31') })).rejects.toThrow(
+      'Unable to retrieve historical data: The answer of the weather archive does not match the days asked for, so none of it is shown.'
+    );
+  });
+
+  it('the late refusal reads the offset of the answer only in the form of today', async () => {
+    // 8 PM on 2 November in Denver is 3 November in UTC. The UTC answer has the offset 0, which says nothing here.
+    const noaa = { getHistoricalObservations: vi.fn().mockRejectedValue(new DataNotFoundError('NOAA', 'no')) };
+    const changed = await ask(archiveService(0), '2026-11-02T03:00:00Z', { ...DENVER, ...on('2026-11-01', '2026-11-01') }, noaa);
+    expect(headings(changed).at(-1)).toBe('Nov 1, 2026, 8:00 PM');
+    // A present offset of -12 hours puts the place on the day before.
+    await expect(ask(archiveService(-43200), '2026-12-24T09:00:00Z', { ...DENVER, ...on('2026-12-24') }, noaa)).rejects.toThrow(
+      'Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (UTC-12:00).'
+    );
+  });
+});
+
+it('Toronto after a NOAA 404, just after the change: title, note, list with the zone, rows', async () => {
+  const noaa = { getHistoricalObservations: vi.fn().mockRejectedValue(new DataNotFoundError('NOAA', 'no')) };
+  const text = await ask(archiveService(-18000), '2026-11-03T18:00:00Z', { ...TORONTO, ...on('2026-10-31') }, noaa);
+  const lines = header(text);
+  expect(lines.slice(0, 5)).toEqual([
+    HOURLY_TITLE, '', '*NOAA does not cover this location; showing Open-Meteo model data instead.*', '', '- **Period:** 2026-10-31 to 2026-10-31',
+  ]);
+  expect(lines.slice(-3)).toEqual([SOURCE, '- **Timezone:** America/Toronto', '']);
+  expect(rows(text)[0]).toEqual(['Oct 31, 2026, 12:00 AM', valueAt('2026-10-31T04:00Z')]);
+});
+
+describe('asked in October and again in November', () => {
+  it('makes one more request, and both answers are right', async () => {
+    const archive = archiveService(MDT);
+    const day = { ...DENVER, ...on('2026-10-10') };
+    const october = await ask(archive, '2026-10-20T18:00:00Z', day);
+    await ask(archive, '2026-10-21T18:00:00Z', day);
+    const november = await ask(archive, '2026-11-20T18:00:00Z', day);
+    await ask(archive, '2026-11-21T18:00:00Z', day);
+    expect(archive.request).toHaveBeenCalledTimes(2);
+    expect(rows(november)).toEqual(rows(october));
+  });
+});
+
+describe('the zone of this computer', () => {
+  const before = process.env.TZ;
+  const reset = (): void => {
+    Settings.resetCaches();
+    IANAZone.resetCache();
+  };
+  afterEach(() => {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+    reset();
+  });
+
+  it('changes nothing', async () => {
+    const seen: Array<{ host: number; texts: string[] }> = [];
+    for (const tz of ['UTC', 'Pacific/Auckland']) {
+      process.env.TZ = tz;
+      reset();
+      seen.push({
+        host: new Date('2026-07-01T18:00Z').getDate(),
+        texts: [
+          await ask(archiveService(MST), DECEMBER, { ...DENVER, ...on('2026-11-01') }),
+          await ask(archiveService(MST), DECEMBER, { ...DENVER, ...on('2025-11-01', '2026-10-31') }),
+        ],
+      });
+    }
+    expect(seen.map(s => s.host)).toEqual([1, 2]);
+    expect(seen[1].texts).toEqual(seen[0].texts);
+  });
+});

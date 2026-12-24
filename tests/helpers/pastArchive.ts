@@ -10,9 +10,9 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 export type Params = Record<string, string | number>;
 
-/** The value of every hourly series at an instant: whole hours since 2000, without the thousands. */
+/** The value of every hourly series at an instant: whole hours since 2020, so a later instant has a higher value. */
 export const valueAt = (instant: string | number): number =>
-  Math.floor(((typeof instant === 'string' ? Date.parse(instant) : instant) - Date.parse('2000-01-01T00:00Z')) / HOUR) % 1000;
+  Math.floor(((typeof instant === 'string' ? Date.parse(instant) : instant) - Date.parse('2020-01-01T00:00Z')) / HOUR);
 
 function offsetOf(timezone: string, auto: number): number {
   if (timezone === 'auto') return auto;
