@@ -178,8 +178,8 @@ export async function handleGetHistoricalWeather(
   const windU = windSpeedLabel(prefs);
   const precipU = precipitationLabel(prefs);
 
-  // The requested dates as UTC days. They only measure the length of the range
-  // (daysDiff below); a US point's instants come from its own zone.
+  // The requested dates as UTC days. They only count the dates of the range, both
+  // included (dateCount below); a US point's instants come from its own zone.
   const startTime = new Date(start_date);
   const endTime = new Date(end_date);
 
@@ -277,9 +277,9 @@ export async function handleGetHistoricalWeather(
     ): Promise<{ content: Array<{ type: string; text: string }> }> => {
       // Use Open-Meteo API for historical/archival data
       try {
-        // Determine whether to use hourly or daily data based on date range
-        const daysDiff = Math.ceil((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24));
-        const useHourly = daysDiff <= ApiConstants.maxHourlyHistoricalDays;
+        // Hourly or daily data, by the number of dates asked for, both included
+        const dateCount = Math.ceil((endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        const useHourly = dateCount <= ApiConstants.maxHourlyHistoricalDays;
 
         const weatherData = await openMeteoService.getHistoricalWeather(
           latitude,

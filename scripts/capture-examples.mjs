@@ -214,7 +214,7 @@ const EXAMPLES = [
       {
         id: 'berlin-1945',
         tool: 'get_historical_weather',
-        // A >31-day range (daysDiff 32) switches the tool to daily summaries —
+        // A range of more than 31 dates (here 33, both included) switches the tool to daily summaries —
         // covers the whole Potsdam Conference (Jul 17 – Aug 2, 1945) readably.
         args: {
           latitude: 52.52,

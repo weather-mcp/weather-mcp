@@ -172,7 +172,7 @@ export const ApiConstants = {
   historicalDataThresholdDays: 7,
 
   /**
-   * Maximum date range for hourly historical data (in days)
+   * Most dates (both ends included) that get hourly historical data; a longer range gets daily summaries
    */
   maxHourlyHistoricalDays: 31,
 
@@ -205,7 +205,7 @@ export const FormatConstants = {
 
   /**
    * Maximum observations to return.
-   * 744 = 31 days x 24 h — the largest hourly window
+   * 744 = 31 dates (both ends included) x 24 h — the largest hourly window
    * ApiConstants.maxHourlyHistoricalDays allows, so a full 31-day hourly
    * range can display without silent tail loss.
    */
