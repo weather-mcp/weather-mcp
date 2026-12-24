@@ -313,7 +313,7 @@ export async function handleGetHistoricalWeather(
         // The archive prints a whole answer in the offset of today. A range that had another one is
         // asked for in UTC (hourly) or in the offsets that its days had (daily). `past` is unset, and
         // the request, its cache key and the text are as ever, when the whole range has today's offset.
-        const plan = planPastRequest(firstDate, lastDate, placeZone, routingNow.getTime(), useHourly);
+        const plan = planPastRequest(firstDate, lastDate, placeZone, routingNow.getTime(), useHourly, process.versions.tz);
         if (plan.form === 'none') throw noHistoricalDataError(firstDate, lastDate, useHourly);
         const past = plan.form === 'today' ? undefined : plan;
 

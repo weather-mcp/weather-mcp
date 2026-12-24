@@ -22,8 +22,8 @@ const DECEMBER = Date.parse('2026-12-24T18:00:00Z');
 const JULY = Date.parse('2026-07-20T18:00:00Z');
 const UNREADABLE = 'The times in the answer of the weather archive could not be read, so none of it is shown.';
 
-const hourly = (start: string, end: string, zone: string, now: number) => planPastRequest(start, end, zone, now, true);
-const daily = (start: string, end: string, zone: string, now: number) => planPastRequest(start, end, zone, now, false);
+const hourly = (start: string, end: string, zone: string, now: number) => planPastRequest(start, end, zone, now, true, '2026e');
+const daily = (start: string, end: string, zone: string, now: number) => planPastRequest(start, end, zone, now, false, '2026e');
 
 /** The periods of a daily plan as `zone start end`. */
 function periodsOf(start: string, end: string, zone: string, now: number): string[] {
@@ -78,6 +78,35 @@ describe('planPastRequest: ranges that keep the request of today', () => {
   ])('%s', (_name, start, end, zone, now) => {
     expect(hourly(start, end, zone, now)).toEqual({ form: 'today' });
     expect(daily(start, end, zone, now)).toEqual({ form: 'today' });
+  });
+});
+
+describe('planPastRequest: a Node whose zone data is older than the rules of the zone', () => {
+  // Only the form is asserted: what a Node prints for these zones depends on its own zone data (G259).
+  const form = (zone: string, start: string, end: string, version: string | undefined, hours: boolean): string =>
+    planPastRequest(start, end, zone, DECEMBER, hours, version).form;
+
+  it.each([
+    ['America/Vancouver', '2026a', '2026e'],
+    ['America/Edmonton', '2026d', '2026e'],
+    ['America/Yellowknife', '2026a', '2026f'],
+    ['America/Inuvik', '2026a', '2026e'],
+    ['America/Winnipeg', '2025b', '2027a'],
+    ['Africa/Casablanca', '2026a', '2026e'],
+    ['Africa/El_Aaiun', '2026a', '2026e'],
+    ['America/Asuncion', '2024b', '2025a'],
+  ])('%s keeps the request of today with %s, and not with %s', (zone, old, knows) => {
+    // A year over changes that every version knows.
+    for (const hours of [true, false]) {
+      expect(form(zone, '2024-01-01', '2024-12-31', old, hours)).toBe('today');
+      expect(form(zone, '2024-01-01', '2024-12-31', undefined, hours)).toBe('today');
+      expect(form(zone, '2024-01-01', '2024-12-31', 'unknown', hours)).toBe('today');
+      expect(form(zone, '2024-01-01', '2024-12-31', knows, hours)).toBe(hours ? 'utc' : 'periods');
+    }
+  });
+
+  it('is the same with every version for a zone whose rules are old', () => {
+    for (const version of ['2024a', '2026e', undefined]) expect(form('America/Denver', '2026-07-01', '2026-07-01', version, true)).toBe('utc');
   });
 });
 
