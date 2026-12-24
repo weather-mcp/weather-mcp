@@ -569,13 +569,15 @@ describe('aggregateMetnoDaily — unusable responses throw a fixed message', () 
   });
 
   it('never leaks upstream content into a thrown message', () => {
+    let thrown: unknown;
     try {
       aggregateMetnoDaily({ properties: { timeseries: [{ time: 'nope' }] } }, 'UTC');
-      throw new Error('expected a throw');
     } catch (error) {
-      expect((error as Error).message).not.toContain('nope');
-      expect((error as Error).message).not.toContain('api.met.no');
+      thrown = error;
     }
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).not.toContain('nope');
+    expect((thrown as Error).message).not.toContain('api.met.no');
   });
 });
 

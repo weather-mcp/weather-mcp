@@ -30,31 +30,6 @@ describe('Security Features - v1.0.0', () => {
       await expect(() => service.getPointData(Infinity, -74.0060)).rejects.toThrow();
       await expect(() => service.getPointData(40.7128, -Infinity)).rejects.toThrow();
     });
-
-    it('should enforce timeout limits on API requests', () => {
-      // Test that timeout is configured
-      const service = new NOAAService({ timeout: 30000 });
-      expect(service).toBeDefined();
-
-      // Test minimum timeout
-      const minService = new NOAAService({ timeout: 5000 });
-      expect(minService).toBeDefined();
-
-      // Test maximum timeout
-      const maxService = new NOAAService({ timeout: 120000 });
-      expect(maxService).toBeDefined();
-    });
-
-    it('should have configurable retry limits', () => {
-      const service1 = new NOAAService({ maxRetries: 0 });
-      expect(service1).toBeDefined();
-
-      const service2 = new NOAAService({ maxRetries: 3 });
-      expect(service2).toBeDefined();
-
-      const service3 = new NOAAService({ maxRetries: 5 });
-      expect(service3).toBeDefined();
-    });
   });
 
   describe('Input Sanitization', () => {
@@ -251,35 +226,6 @@ describe('Security Features - v1.0.0', () => {
       expect(message).not.toContain('password');
       expect(message).not.toContain('secret');
       expect(message).not.toContain('token');
-    });
-  });
-
-  describe('Service Configuration Security', () => {
-    it('should enforce reasonable timeout boundaries', () => {
-      // Services should accept timeout configs
-      const service1 = new NOAAService({ timeout: 10000 });
-      const service2 = new OpenMeteoService({ timeout: 10000 });
-
-      expect(service1).toBeDefined();
-      expect(service2).toBeDefined();
-    });
-
-    it('should enforce retry limits to prevent DoS', () => {
-      // Services should accept retry configs
-      const service1 = new NOAAService({ maxRetries: 3 });
-      const service2 = new OpenMeteoService({ maxRetries: 3 });
-
-      expect(service1).toBeDefined();
-      expect(service2).toBeDefined();
-    });
-
-    it('should use secure defaults', () => {
-      // Services should work with defaults
-      const service1 = new NOAAService();
-      const service2 = new OpenMeteoService();
-
-      expect(service1).toBeDefined();
-      expect(service2).toBeDefined();
     });
   });
 
