@@ -63,7 +63,8 @@
  * A few remote places carry the code of a country whose source is not seen to serve them (Fernando de
  * Noronha, Tierra del Fuego, Alert and others: `src/utils/unservedAlertPlaces.ts`). On the
  * national CAP and GeoMet arms the source is still asked and its warnings are still listed; an empty
- * answer there gives no ✅.
+ * answer there gives no ✅. In Canada the same holds for every point that no public forecast zone
+ * reaches (`src/utils/ecccForecastZones.ts`), 38 % of the land.
  */
 
 import { NOAAService, NwsAlertsPointOutOfBoundsError } from '../services/noaa.js';
@@ -110,6 +111,7 @@ import { formatInTimezoneWithZone, guessTimezoneFromCoords, isValidTimezone } fr
 import { isInUS, isInNwsTerritory } from '../utils/geography.js';
 import { overseasArea, type OverseasArea } from '../utils/meteoAlarmArea.js';
 import { isNwsCountryCode } from '../utils/nwsJurisdiction.js';
+import { OUTSIDE_FORECAST_ZONES_REASON, isOutsideForecastZones } from '../utils/ecccForecastZones.js';
 import { unservedAlertPlace } from '../utils/unservedAlertPlaces.js';
 import { logger, describeErrorForLogging } from '../utils/logger.js';
 import { fenceRawText, singleLineText } from '../utils/upstreamText.js';
@@ -2131,10 +2133,11 @@ function geoMetIncompleteNoteText(incomplete: GeoMetIncompleteRead): string {
  * renders verbatim — an ECCC licence term.
  *
  * The ✅ all-clear is earned only by a complete, empty read, and never at a place without a public
- * forecast zone (`unservedAlertPlace`): there the same read prints that it is not an all-clear, and
- * why. When the service marks the read `incomplete` (it stopped short of the whole collection), an
- * empty list renders as unconfirmed — not an all-clear — and a non-empty list
- * renders its alerts with one note that the rest were not read.
+ * forecast zone (three named places, `unservedAlertPlace`, then the committed table of the zones,
+ * `isOutsideForecastZones`): there the same read prints that it is not an all-clear, and why. When
+ * the service marks the read `incomplete` (it stopped short of the whole collection), an empty list
+ * renders as unconfirmed — not an all-clear — and a non-empty list renders its alerts with one note
+ * that the rest were not read.
  *
  * Environment Canada's marine zones are read beside the alerts (started before the alert read is
  * awaited) and render as their own section before the footer. The unscoped ✅ line prints only when
@@ -2167,17 +2170,20 @@ async function handleGeoMetAlerts(
   }
 
   if (alerts.length === 0) {
-    const unserved = unservedAlertPlace('ca', resolved.latitude, resolved.longitude);
+    // Reached for the code `ca` only, so the geometry alone never makes the claim (G53, G99).
+    const noAllClearReason =
+      unservedAlertPlace('ca', resolved.latitude, resolved.longitude)?.reason ??
+      (isOutsideForecastZones(resolved.latitude, resolved.longitude) ? OUTSIDE_FORECAST_ZONES_REASON : undefined);
     if (incomplete) {
       output += geoMetIncompleteEmptyText(incomplete);
     } else if (!marineResult.ok) {
       // NO-CHECK: the marine read failed, so the public-alert answer earns no ✅ (D5).
       output += `No active weather alerts were found in Environment Canada's public weather alerts.\n\n`;
-    } else if (unserved) {
+    } else if (noAllClearReason !== undefined) {
       // No public forecast zone here, so an empty list is no all-clear. "public", because a marine
       // warning can follow in its own section.
       output += unservedPlaceHeadline('public weather alert');
-      output += `*Checked against Environment Canada's public weather alerts. ${unserved.reason}*\n\n`;
+      output += `*Checked against Environment Canada's public weather alerts. ${noAllClearReason}*\n\n`;
       if (marineResult.zones.length > 0) {
         output += `Marine warnings are listed separately below.\n\n`;
       }
