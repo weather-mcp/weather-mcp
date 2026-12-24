@@ -64,7 +64,7 @@ function jsonPadded(totalBytes: number): string {
 /** Three made warnings and their list, stamped now. Links name the real host; the service asks by path. */
 function dutchList(): string {
   const entries = [0, 1, 2]
-    .map(i => `<entry><link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-netherlands/doc-${i}"/><id>doc-${i}</id></entry>`)
+    .map(i => `<entry><cap:identifier>doc-${i}</cap:identifier><link type="application/cap+xml" href="https://feeds.meteoalarm.org/api/v1/warnings/feeds-netherlands/doc-${i}"/><id>doc-${i}</id></entry>`)
     .join('');
   return `<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:meteoalarm.org,2021-02-19:NL</id><title>MeteoAlarm</title><updated>${new Date().toISOString()}</updated>${entries}</feed>`;
 }

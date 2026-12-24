@@ -143,6 +143,11 @@ const EXPIRED: Replies = {
 };
 const ONLY_UNREAD: Replies = { ...madeReplies(['a']), [`${DOCUMENT_FOLDER}a`]: { status: 500 } };
 const SOME_UNREAD: Replies = { ...madeReplies(['a', 'b']), [`${DOCUMENT_FOLDER}a`]: { status: 500 } };
+const ANOTHER: Replies = { ...madeReplies(['a']), [`${DOCUMENT_FOLDER}a`]: capDocument('b') };
+const ANOTHER_EXPIRED: Replies = {
+  ...madeReplies(['a']),
+  [`${DOCUMENT_FOLDER}a`]: capDocument('b', { expires: '2026-12-24T10:00:00+00:00' })
+};
 const GREEN: Replies = {
   ...madeReplies(['a']),
   [`${DOCUMENT_FOLDER}a`]: capDocument('a', { level: '1; green; Minor' })
@@ -165,7 +170,8 @@ describe('no ✅ for the Netherlands', () => {
     ['only an expired warning', EXPIRED],
     ['one unread document and nothing else', ONLY_UNREAD],
     ['one unread document and one warning', SOME_UNREAD],
-    ['only a green entry', GREEN]
+    ['only a green entry', GREEN],
+    ['a document that the list does not name', ANOTHER]
   ];
 
   it.each(CASES.flatMap(([label, replies]) => DETAILS.map(detail => [label, detail, replies] as const)))(
@@ -200,6 +206,13 @@ describe('the whole Dutch answer', () => {
 
   it('with an unread document and no warning', async () => {
     expect(await render(ONLY_UNREAD)).toBe(HEAD + ONE_UNREAD + NOTE + NONE_READ + FOOTER);
+  });
+
+  it('with a document that the list does not name', async () => {
+    const text = await render(ANOTHER);
+    expect(text.startsWith(`${HEAD}${ONE_UNREAD}${NOTE}⚠️ **1 active warning for Netherlands**`)).toBe(true);
+    expect(text).toContain('**Wind b**');
+    expect(await render(ANOTHER_EXPIRED)).toBe(HEAD + ONE_UNREAD + NOTE + NONE_READ + FOOTER);
   });
 
   it('with an unread document and a warning', async () => {

@@ -43,9 +43,21 @@ export class MeteoAlarmIndexError extends Error {
   }
 }
 
+/** One document that the list names. */
+export interface MeteoAlarmListedDocument {
+  /** Its link, without a fragment. */
+  url: string;
+  /**
+   * The `cap:identifier` of each entry with this link, each text once, so that the caller can tell whether
+   * the document is the one the list names. Normally one. `''` stands for an entry that gives none, or more
+   * than one: it equals no document's identifier, so such an entry proves nothing.
+   */
+  identifiers: string[];
+}
+
 export interface MeteoAlarmIndex {
   /** The documents to read, each once, the most severe first. */
-  documentUrls: string[];
+  documents: MeteoAlarmListedDocument[];
   /** Entries, and other members of the list, that name no usable document. */
   unreadable: number;
   /** The `updated` time of the list, as published. */
@@ -79,12 +91,20 @@ function parsedOrRefused<T>(parse: () => T): T {
   }
 }
 
+/** What the entries with one `id` say of their document. */
+interface EntryFacts {
+  /** The best severity rank. */
+  rank: number;
+  /** As `MeteoAlarmListedDocument.identifiers`. */
+  identifiers: Set<string>;
+}
+
 /**
- * The best severity rank of the entries with each `id`. `parseCapIndex` gives no severity, and it leaves
- * out empty entries, so the two lists are matched by `id` and never by position.
+ * The facts of the entries with each `id`. `parseCapIndex` gives neither, and it leaves out empty entries,
+ * so the two lists are matched by `id` and never by position.
  */
-function severityRanksById(feed: RawRecord): Map<string, number> {
-  const ranks = new Map<string, number>();
+function entryFactsById(feed: RawRecord): Map<string, EntryFacts> {
+  const facts = new Map<string, EntryFacts>();
   const entries: unknown[] = Array.isArray(feed.entry) ? feed.entry : [feed.entry];
   for (const entry of entries) {
     if (!isRecord(entry)) {
@@ -92,10 +112,13 @@ function severityRanksById(feed: RawRecord): Map<string, number> {
     }
     const id = textOf(entry.id);
     if (id) {
-      ranks.set(id, Math.min(ranks.get(id) ?? Infinity, capSeverityRank(textOf(entry.severity))));
+      const known = facts.get(id) ?? { rank: Infinity, identifiers: new Set<string>() };
+      known.rank = Math.min(known.rank, capSeverityRank(textOf(entry.severity)));
+      known.identifiers.add(textOf(entry.identifier) ?? '');
+      facts.set(id, known);
     }
   }
-  return ranks;
+  return facts;
 }
 
 /**
@@ -148,21 +171,30 @@ export function readMeteoAlarmIndex(
     allowedHosts: [METEOALARM_FEED_HOST],
     allowedPathPrefixes: [`${METEOALARM_DOCUMENT_ROOT}/feeds-${slug}/`]
   };
-  const ranksById = severityRanksById(feed);
-  const rankByUrl = new Map<string, number>();
+  const factsById = entryFactsById(feed);
+  const factsByUrl = new Map<string, EntryFacts>();
   const refused = new Set<string>();
   for (const entry of entries) {
     if (!isAllowedFeedUrl(entry.documentUrl, allowed)) {
       refused.add(entry.documentUrl);
       continue;
     }
-    const url = new URL(entry.documentUrl).href;
-    const rank = ranksById.get(entry.identifier) ?? capSeverityRank(undefined);
-    rankByUrl.set(url, Math.min(rankByUrl.get(url) ?? Infinity, rank));
+    // A fragment is never sent, so links that differ only there are one document.
+    const link = new URL(entry.documentUrl);
+    link.hash = '';
+    const url = link.href;
+    const own = factsById.get(entry.identifier) ?? { rank: capSeverityRank(undefined), identifiers: new Set(['']) };
+    const known = factsByUrl.get(url);
+    factsByUrl.set(url, {
+      rank: Math.min(known?.rank ?? Infinity, own.rank),
+      identifiers: new Set([...(known?.identifiers ?? []), ...own.identifiers])
+    });
   }
 
   return {
-    documentUrls: [...rankByUrl].sort(([, a], [, b]) => a - b).map(([url]) => url),
+    documents: [...factsByUrl]
+      .sort(([, a], [, b]) => a.rank - b.rank)
+      .map(([url, { identifiers }]) => ({ url, identifiers: [...identifiers] })),
     unreadable: dropped + refused.size + (index.nonElementCount ?? 0) + (index.unknownMemberCount ?? 0),
     updated
   };

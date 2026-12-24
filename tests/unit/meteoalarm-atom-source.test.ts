@@ -198,6 +198,121 @@ describe('a document that was not read', () => {
   });
 });
 
+describe('a document that is not the one the list names', () => {
+  const path = `${DOCUMENT_FOLDER}doc-3`;
+
+  it('is shown, counted and not kept', async () => {
+    const replies = { ...madeReplies(NAMES), [path]: capDocument('other') };
+    const set = vi.spyOn(Cache.prototype, 'set');
+    const { service, paths, requests } = exchange(replies);
+    const first = await service.getWarnings('nl');
+    // Nine documents are written, never this one, and not the list.
+    expect(set.mock.calls.map(([, value]) => (value as { event?: string }).event).sort()).toEqual(
+      NAMES.filter(name => name !== 'doc-3').map(name => `Wind ${name}`)
+    );
+    expect(events(first)).toContain('Wind other');
+    expect(first).toHaveLength(10);
+    expect(first.unreadableCount).toBe(1);
+    expect(first.documentOutcomes).toEqual(outcomes({ loaded: 9, unusable: 1 }));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      'MeteoAlarm warnings could not be read',
+      expect.objectContaining({ country: 'nl', count: 1, unusable: 1, notTheOneNamed: 1, securityEvent: true })
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/doc-3|other|NL\.|https?:/);
+
+    // Neither the list nor this document was kept.
+    requests.length = 0;
+    replies[path] = capDocument('doc-3');
+    const second = await service.getWarnings('nl');
+    expect(paths()).toEqual([INDEX_PATH, path]);
+    expect(events(second)).toContain('Wind doc-3');
+    expect(events(second)).not.toContain('Wind other');
+    expect(second).not.toHaveProperty('unreadableCount');
+  });
+
+  it('is counted when it is a copy of another document of the list', async () => {
+    const { service } = exchange({ ...madeReplies(NAMES), [path]: capDocument('doc-4') });
+    const list = await service.getWarnings('nl');
+    expect(list).toHaveLength(9);
+    expect(list.unreadableCount).toBe(1);
+  });
+
+  it('is counted when the document is over, and holds no warning to show', async () => {
+    const over = capDocument('other', { expires: '2026-12-24T10:00:00+00:00' });
+    const { service } = exchange({ ...madeReplies(NAMES), [path]: over });
+    const list = await service.getWarnings('nl');
+    expect(list).toHaveLength(9);
+    expect(list.unreadableCount).toBe(1);
+  });
+
+  it.each([
+    ['another version', 'NL.doc-3_6'],
+    ['another case', 'nl.doc-3']
+  ])('is told by the whole text: %s', async (_label, identifier) => {
+    const replies = madeReplies(NAMES);
+    replies[INDEX_PATH] = shortList(NAMES.map(name => (name === 'doc-3' ? { name, identifier } : name)));
+    const list = await exchange(replies).service.getWarnings('nl');
+    expect(list).toHaveLength(10);
+    expect(list.unreadableCount).toBe(1);
+  });
+
+  it('is what an entry with no identifier gets, because nothing proves the document', async () => {
+    const replies = madeReplies(NAMES);
+    replies[INDEX_PATH] = shortList(NAMES.map(name => (name === 'doc-3' ? { name, identifier: null } : name)));
+    const { service, paths, requests } = exchange(replies);
+    const list = await service.getWarnings('nl');
+    expect(list).toHaveLength(10);
+    expect(list.unreadableCount).toBe(1);
+    requests.length = 0;
+    await service.getWarnings('nl');
+    expect(paths()).toEqual([INDEX_PATH, path]);
+  });
+
+  it('counts each other warning that the list names under one link', async () => {
+    const replies = madeReplies(['a', 'b']);
+    const link = `https://feeds.meteoalarm.org${DOCUMENT_FOLDER}a`;
+    replies[INDEX_PATH] = shortList(['a', 'b', { name: 'a-2', link, identifier: 'NL.second' }]);
+    const list = await exchange(replies).service.getWarnings('nl');
+    expect(list).toHaveLength(2);
+    expect(list.unreadableCount).toBe(1);
+    expect(list.documentOutcomes).toEqual(outcomes({ loaded: 2, unusable: 1 }));
+  });
+
+  describe('in the cache', () => {
+    /** Every document is kept; six minutes later the list names another warning under the link of `doc-3`. */
+    async function renamed() {
+      const replies = madeReplies(NAMES);
+      const made = exchange(replies);
+      await made.service.getWarnings('nl');
+      vi.setSystemTime(SAVED_AT.getTime() + 6 * MINUTE);
+      replies[INDEX_PATH] = shortList(NAMES.map(name => (name === 'doc-3' ? { name, identifier: 'NL.new' } : name)));
+      made.requests.length = 0;
+      return { ...made, replies };
+    }
+
+    it('is asked for again, and replaced by the one the list names', async () => {
+      const { service, paths, replies } = await renamed();
+      replies[path] = capDocument('new');
+      const list = await service.getWarnings('nl');
+      expect(paths()).toEqual([INDEX_PATH, path]);
+      expect(events(list)).toContain('Wind new');
+      expect(events(list)).not.toContain('Wind doc-3');
+      expect(list).not.toHaveProperty('unreadableCount');
+    });
+
+    it('is still shown, and counted, when the request for the new one fails', async () => {
+      const { service, replies } = await renamed();
+      replies[path] = { status: 500 };
+      const list = await service.getWarnings('nl');
+      expect(events(list)).toContain('Wind doc-3');
+      expect(list).toHaveLength(10);
+      expect(list.unreadableCount).toBe(1);
+      expect(list.documentOutcomes).toEqual(outcomes({ loaded: 9, unreachable: 1 }));
+    });
+  });
+});
+
 describe('the limits', () => {
   it('reads 200 of 201 documents, the most severe ones, and counts the other', async () => {
     const names = Array.from({ length: 201 }, (_, i) => `doc-${i}`);
@@ -436,7 +551,11 @@ describe('logs', () => {
   it('name counts and reasons, never a link or upstream text', async () => {
     const names = [...NAMES, 'SENTINEL-doc'];
     const replies = madeReplies(names);
-    replies[INDEX_PATH] = shortList([...names, { name: 'SENTINEL-id', link: 'https://SENTINEL.example.org/x' }]);
+    replies[INDEX_PATH] = shortList([
+      ...NAMES,
+      { name: 'SENTINEL-doc', identifier: 'NL.SENTINEL' },
+      { name: 'SENTINEL-id', link: 'https://SENTINEL.example.org/x' }
+    ]);
     replies[`${DOCUMENT_FOLDER}doc-0`] = { code: 'ECONNRESET' };
     replies[`${DOCUMENT_FOLDER}doc-1`] = '<SENTINEL>';
     replies[`${DOCUMENT_FOLDER}SENTINEL-doc`] = capDocument('SENTINEL', { status: 'SENTINEL' });

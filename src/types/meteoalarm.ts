@@ -140,7 +140,8 @@ export type MeteoAlarmWarningList = MeteoAlarmWarning[] & {
 
 /**
  * The outcome of each document of a short list, with the meanings of `NationalCapResult.documentOutcomes`.
- * `loaded`: read, or taken from the document cache. `unusable`: a body arrived and gave no warning record.
+ * `loaded`: read, or taken from the document cache. `unusable`: a body arrived and gave no warning record, or
+ * the record is not the warning that the entry names (it is still in the list).
  * `refused`: a definitive HTTP refusal, or an entry of the list that names no usable document.
  * `unreachable`: any other failed request. `unsettled`: not requested, because the time or the number of
  * documents was at its limit. All but `loaded` add up to the entries that could not be read. Never printed.

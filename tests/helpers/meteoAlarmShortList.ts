@@ -80,14 +80,18 @@ export interface ListEntry {
   name: string;
   severity?: string;
   link?: string;
+  /** The `cap:identifier` of the entry: by default the one of `capDocument(name)`; `null` leaves it out. */
+  identifier?: string | null;
 }
 
 /** A short list with one entry for each document. */
 export function shortList(entries: readonly (string | ListEntry)[], updated = '2026-12-24T10:10:40.140450Z'): string {
   const body = entries
     .map(entry => (typeof entry === 'string' ? { name: entry } : entry))
-    .map(({ name, severity = 'Moderate', link }: ListEntry) =>
-      `<entry><cap:severity>${severity}</cap:severity><link type="application/cap+xml" ` +
+    .map(({ name, severity = 'Moderate', link, identifier = `NL.${name}` }: ListEntry) =>
+      `<entry><cap:severity>${severity}</cap:severity>` +
+      (identifier === null ? '' : `<cap:identifier>${identifier}</cap:identifier>`) +
+      `<link type="application/cap+xml" ` +
       `href="${link ?? `https://feeds.meteoalarm.org${DOCUMENT_FOLDER}${name}`}"/><id>${name}</id></entry>`)
     .join('');
   return (

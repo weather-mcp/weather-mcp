@@ -51,7 +51,7 @@ function feed(entries: string, { id, updated, extra }: FeedParts = {}): string {
 }
 
 function names(index: MeteoAlarmIndex): string[] {
-  return index.documentUrls.map(url => url.slice(FOLDER.length));
+  return index.documents.map(({ url }) => url.slice(FOLDER.length));
 }
 
 /** The reason of the refusal; its text must be one of the two fixed ones, so it holds nothing of the body. */
@@ -73,10 +73,10 @@ describe('the saved Dutch list', () => {
   it('names ten documents in 26 entries', () => {
     expect(INDEX.split('<entry>')).toHaveLength(27);
     const index = read(INDEX);
-    expect(index.documentUrls).toHaveLength(10);
-    expect(new Set(index.documentUrls).size).toBe(10);
-    expect(index.documentUrls.slice(0, 2)).toEqual(TEN.map(name => FOLDER + name));
-    expect(index.documentUrls[9]).toBe(`${FOLDER}7c9a9320-69b2-419d-ac67-c949ca21f3fb`);
+    expect(index.documents).toHaveLength(10);
+    expect(new Set(names(index)).size).toBe(10);
+    expect(names(index).slice(0, 2)).toEqual(TEN);
+    expect(index.documents[9].url).toBe(`${FOLDER}7c9a9320-69b2-419d-ac67-c949ca21f3fb`);
     expect(index.unreadable).toBe(0);
     expect(index.updated).toBe('2026-12-24T10:10:40.140450Z');
   });
@@ -111,9 +111,52 @@ describe('order and repeats', () => {
   });
 });
 
+describe('the identifiers that the list gives a document', () => {
+  const named = (name: string, identifier: string, link = `${FOLDER}${name}`): string =>
+    entry(name, 'Moderate', link).replace('<link', `${identifier}<link`);
+  const cap = (text: string): string => `<cap:identifier>${text}</cap:identifier>`;
+
+  it('are the ones of the saved documents, exactly', () => {
+    const { documents } = read(INDEX);
+    for (const { url, identifiers } of documents) {
+      const file = new URL(`../fixtures/meteoalarm-netherlands/${url.slice(FOLDER.length)}.xml`, import.meta.url);
+      expect(identifiers).toEqual([/<identifier>([^<]+)/.exec(readFileSync(file, 'utf-8'))?.[1]]);
+    }
+  });
+
+  it('are each named once, whichever entry gives them', () => {
+    const areas = named('a', cap('A.1')) + named('a-2', cap(' A.1 '), `${FOLDER}a`) + named('a-3', cap('A.2'), `${FOLDER}a`);
+    expect(read(feed(areas + named('b', cap('B')))).documents).toEqual([
+      { url: `${FOLDER}a`, identifiers: ['A.1', 'A.2'] },
+      { url: `${FOLDER}b`, identifiers: ['B'] }
+    ]);
+  });
+
+  it.each([
+    ['absent', ''],
+    ['empty', cap('')],
+    ['only spaces', cap('  ')],
+    ['given twice', cap('A.1') + cap('A.2')]
+  ])('hold an empty text for an entry whose identifier is %s', (_label, identifier) => {
+    expect(read(feed(named('a', identifier))).documents).toEqual([{ url: `${FOLDER}a`, identifiers: [''] }]);
+  });
+});
+
+describe('a link with a fragment', () => {
+  it('is the same document as the link without it', () => {
+    const index = read(feed(entry('a') + entry('a-2', 'Extreme', `${FOLDER}a#x`) + entry('a-3', 'Minor', `${FOLDER}a#`)));
+    expect(names(index)).toEqual(['a']);
+    expect(index.unreadable).toBe(0);
+  });
+
+  it('is another document when its query differs', () => {
+    expect(names(read(feed(entry('a') + entry('a-2', 'Minor', `${FOLDER}a?v=2`))))).toEqual(['a', 'a?v=2']);
+  });
+});
+
 describe('an empty list', () => {
   it('is read when the envelope is whole', () => {
-    expect(read(feed(''))).toEqual({ documentUrls: [], unreadable: 0, updated: '2026-12-24T10:10:40.140450Z' });
+    expect(read(feed(''))).toEqual({ documents: [], unreadable: 0, updated: '2026-12-24T10:10:40.140450Z' });
   });
 
   it.each([
@@ -160,7 +203,7 @@ describe('limits', () => {
     feed(Array.from({ length: count }, (_, i) => entry(`doc-${i}`)).join(''));
 
   it('reads 2,000 entries and refuses 2,001', () => {
-    expect(read(many(2_000)).documentUrls).toHaveLength(2_000);
+    expect(read(many(2_000)).documents).toHaveLength(2_000);
     expect(refusal(many(2_001))).toBe('shape');
   });
 

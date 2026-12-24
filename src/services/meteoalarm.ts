@@ -83,7 +83,8 @@ import {
   METEOALARM_INDEX_MAX_BYTES,
   MeteoAlarmIndexError,
   readMeteoAlarmIndex,
-  type MeteoAlarmIndex
+  type MeteoAlarmIndex,
+  type MeteoAlarmListedDocument
 } from '../utils/meteoAlarmIndex.js';
 import { sharedPull } from '../utils/sharedPull.js';
 import { backoffFitsToolBudget } from '../utils/toolBudget.js';
@@ -522,6 +523,11 @@ export class MeteoAlarmService {
    * request, so no limit of time holds it back. The records keep the order of the list, whichever document
    * answers first, and go through the rules of the JSON feed (`collapseAgreeingCopies`, then `readView`).
    *
+   * A document must be the one the list names: its identifier is compared, exactly, with the `cap:identifier`
+   * of the entries (`unprovenEntries`), fresh or from the cache. Another warning than the named one is still
+   * shown, because it may be in force, but the entry counts as unread. A document in the cache that fails the
+   * test is asked for again, and shown if the new one gives no record.
+   *
    * Whatever was not read is in `unreadableCount`. Only a list with nothing unread is kept, so the next call
    * asks for the list and for what is missing. Expiry is judged on each read, never before the write (G6).
    * @private
@@ -535,8 +541,12 @@ export class MeteoAlarmService {
     logger.info('MeteoAlarm list fetch', { country: countryCode, slug: feed.slug });
     const index = await this.fetchIndex(countryCode, feed);
 
-    const wanted = index.documentUrls.slice(0, MAX_LIST_DOCUMENTS);
-    const results: DocumentResult[] = wanted.map(url => this.cachedDocument(url) ?? 'unsettled');
+    const wanted = index.documents.slice(0, MAX_LIST_DOCUMENTS);
+    const kept = wanted.map(({ url }) => this.cachedDocument(url));
+    const results: DocumentResult[] = wanted.map((document, position) => {
+      const record = kept[position];
+      return record !== undefined && unprovenEntries(record, document) === 0 ? record : 'unsettled';
+    });
     const missing = [...wanted.keys()].filter(position => results[position] === 'unsettled');
     let next = 0;
     const readNext = async (): Promise<void> => {
@@ -548,12 +558,25 @@ export class MeteoAlarmService {
     };
     await Promise.all(Array.from({ length: Math.min(DOCUMENT_CONCURRENCY, missing.length) }, readNext));
 
-    const records = results.filter((result): result is MeteoAlarmWarning => typeof result === 'object');
+    const records: MeteoAlarmWarning[] = [];
+    let loaded = 0;
+    let notTheOneNamed = 0;
+    results.forEach((result, position) => {
+      const record = typeof result === 'object' ? result : kept[position];
+      if (record !== undefined) {
+        records.push(record);
+      }
+      if (typeof result === 'object') {
+        const unproven = unprovenEntries(result, wanted[position]);
+        notTheOneNamed += unproven;
+        loaded += unproven < wanted[position].identifiers.length ? 1 : 0;
+      }
+    });
     const count = (fault: DocumentResult): number => results.filter(result => result === fault).length;
-    const overLimit = index.documentUrls.length - wanted.length;
+    const overLimit = index.documents.length - wanted.length;
     const outcomes: MeteoAlarmDocumentOutcomes = {
-      loaded: records.length,
-      unusable: count('unusable'),
+      loaded,
+      unusable: count('unusable') + notTheOneNamed,
       refused: count('refused') + index.unreadable,
       unreachable: count('unreachable'),
       unsettled: count('unsettled') + overLimit
@@ -563,12 +586,13 @@ export class MeteoAlarmService {
       logger.warn('MeteoAlarm warnings could not be read', {
         country: countryCode,
         count: unread,
-        total: index.documentUrls.length + index.unreadable,
+        total: index.documents.length + index.unreadable,
         failed: count('refused') + count('unreachable'),
         unusable: outcomes.unusable,
         overLimit,
         notStarted: count('unsettled'),
         link: index.unreadable,
+        ...(notTheOneNamed > 0 && { notTheOneNamed }),
         securityEvent: true
       });
     }
@@ -614,15 +638,16 @@ export class MeteoAlarmService {
   }
 
   /**
-   * Request one document, once, and read it with the rules of a JSON entry. `url` passed the allowlist in
+   * Request one document, once, and read it with the rules of a JSON entry. Its `url` passed the allowlist in
    * `readMeteoAlarmIndex`; it is asked by its path, relative to `baseURL`. Never rejects.
    *
    * A document is kept for `capDocument`, because a changed warning gets a new link. One whose status cannot
-   * be read is not kept: `readView` counts it, and a later read may find it repaired.
+   * be read is not kept: `readView` counts it, and a later read may find it repaired. Neither is one that is
+   * not the document the list names.
    * @private
    */
-  private async fetchDocument(url: string): Promise<DocumentResult> {
-    const { pathname, search } = new URL(url);
+  private async fetchDocument(document: MeteoAlarmListedDocument): Promise<DocumentResult> {
+    const { pathname, search } = new URL(document.url);
     let body: unknown;
     try {
       const response = await this.client.get<unknown>(
@@ -638,8 +663,12 @@ export class MeteoAlarmService {
     if (record === undefined) {
       return 'unusable';
     }
-    if (CacheConfig.enabled && readCapStatus(record.status) !== 'unreadable') {
-      this.documentCache.set(documentKey(url), record, CacheConfig.ttl.capDocument);
+    if (
+      CacheConfig.enabled &&
+      readCapStatus(record.status) !== 'unreadable' &&
+      unprovenEntries(record, document) === 0
+    ) {
+      this.documentCache.set(documentKey(document.url), record, CacheConfig.ttl.capDocument);
     }
     return record;
   }
@@ -788,6 +817,15 @@ function textRequest(maxContentLength: number, timeout: number): AxiosRequestCon
 /** The key of a document in its own cache; the link is the only part, so two links never share one (G5). */
 function documentKey(url: string): string {
   return Cache.generateKey('meteoalarm-document', url);
+}
+
+/**
+ * How many of the warnings that the list names under this link are not this record; 0 for the right document.
+ * The texts are compared as published: on 2026-12-24 all 13 Dutch pairs were equal, version ending (`_6`)
+ * included. An entry with no identifier always counts, because nothing proves its document.
+ */
+function unprovenEntries(record: MeteoAlarmWarning, document: MeteoAlarmListedDocument): number {
+  return document.identifiers.filter(identifier => identifier !== record.identifier).length;
 }
 
 /**
