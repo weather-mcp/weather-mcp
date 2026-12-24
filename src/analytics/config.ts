@@ -11,6 +11,7 @@ import os from 'os';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { logger } from '../utils/logger.js';
+import { readRegularFileSync } from '../utils/regularFile.js';
 import { AnalyticsCollector } from './collector.js';
 import { AnalyticsConfig, AnalyticsLevel } from './types.js';
 
@@ -83,12 +84,16 @@ export function validateAnalyticsEndpoint(endpoint: string): void {
   }
 }
 
+/** Largest salt file that is read. A generated salt is 64 bytes. */
+const MAX_SALT_FILE_BYTES = 64 * 1024;
+
 /**
  * Get or generate analytics salt for session ID hashing
  * Generates a unique salt per installation and persists it.
  * An absent or empty (whitespace-only) salt file is replaced with a new salt;
  * a non-empty one is returned unchanged and never overwritten; one that cannot
- * be read is left alone and a fresh salt is kept in memory for this run.
+ * be read (a named pipe and a file over `MAX_SALT_FILE_BYTES` included) is left
+ * alone and a fresh salt is kept in memory for this run.
  * Runs only for an enabled detailed-level config (see loadAnalyticsConfig).
  */
 function getOrGenerateAnalyticsSalt(): string {
@@ -103,7 +108,7 @@ function getOrGenerateAnalyticsSalt(): string {
 
   try {
     if (fs.existsSync(saltFile)) {
-      const existing = fs.readFileSync(saltFile, 'utf8').trim();
+      const existing = readRegularFileSync(saltFile, MAX_SALT_FILE_BYTES).trim();
       if (existing !== '') {
         return existing;
       }
