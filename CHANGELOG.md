@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Many tool calls in one request to the remote server.** One POST to `weather-mcp-http` could hold 100 tool calls, and a proxy's request limit counted them as one request. A POST with more than 10 tool calls is now refused with status 400, and none of them runs. Smaller batches work as before, and current MCP clients do not send batches.
+- **A login server that answers with something that is not a key set.** `weather-mcp-http` told callers that their token was invalid, so they had to log in again. They now get the outage answer, 500, as for a login server that does not answer.
+
 ## [1.100.20] - 2026-12-23
 
 ### Fixed

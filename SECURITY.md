@@ -230,12 +230,13 @@ statements apply to that entry, not to the stdio server.
 - **Fail closed.** The entry refuses to start, before binding any port, when
   the issuer or public URL is missing or not `https` (loopback excepted), or
   when the issuer's metadata cannot be read or names a different issuer. There
-  is no anonymous mode. A JWKS that cannot be fetched at request time gives a
-  `500`, never a pass.
+  is no anonymous mode. A JWKS that cannot be fetched at request time, or that
+  is not a valid key set, gives a `500`, never a pass.
 - **Host validation.** Every route except `/healthz` refuses a request whose
   `Host` header does not name the public URL's host, before the token is
   checked. This blocks DNS rebinding from a browser on the operator's network.
-- **Bounded input.** Request bodies are limited to 256 KB. Errors are answered
+- **Bounded input.** Request bodies are limited to 256 KB, and one POST holds
+  at most 10 tool calls; a POST with more is refused whole. Errors are answered
   with fixed JSON-RPC messages, never a stack trace or the request body.
 - **No host detail to callers.** A tool result never carries a path on the
   server or a runtime or library error's text. The saved-location tools omit
@@ -247,18 +248,21 @@ statements apply to that entry, not to the stdio server.
   supervisor.
 - **Logging.** No log line carries the `Authorization` header, a token, any
   token claim, or the token's subject, at any `LOG_LEVEL`, including with
-  `LOG_PII=true`. A refused request is logged once as a security event with a
-  fixed reason class. Access lines carry method, status and duration only; the
-  public URL's path is never logged.
+  `LOG_PII=true`. An authentication or scope failure is logged once as an
+  `Access token rejected` security event with a fixed reason class. A POST
+  refused for too many tool calls is logged once as a `Batch refused` security
+  event with the number of calls and the limit. Access lines carry method,
+  status and duration only; the public URL's path is never logged.
 - **Revocation.** A JWT stays valid until `exp`. Keep access-token lifetimes
   short.
 - **Shared store.** Every authenticated caller shares one saved-location
   file. Give access only to people who should share it.
 - **Rate limiting belongs to the reverse proxy.** The entry has no limiter of
   its own; set request and connection limits per client address at the TLS
-  proxy (docs/REMOTE_HOSTING.md). The per-process Nominatim spacing still
-  applies to every caller together, and each tool call is bounded by the
-  larger of `API_TIMEOUT_MS` and 55 seconds.
+  proxy (docs/REMOTE_HOSTING.md). One POST holds at most 10 tool calls, so a
+  proxy's request limit bounds the calls too. The per-process Nominatim
+  spacing still applies to every caller together, and each tool call is
+  bounded by the larger of `API_TIMEOUT_MS` and 55 seconds.
 
 ### Container image
 
