@@ -26,13 +26,6 @@
 export const NCEI_API_TOKEN = process.env.NCEI_API_TOKEN;
 
 /**
- * Check if NCEI API is available (token configured)
- */
-export function isNCEIAvailable(): boolean {
-  return !!NCEI_API_TOKEN && NCEI_API_TOKEN.trim().length > 0;
-}
-
-/**
  * FIRMS (Fire Information for Resource Management System) API map key
  *
  * OPTIONAL: Get a free key at https://firms.modaps.eosdis.nasa.gov/api/map_key/
@@ -50,13 +43,6 @@ export function isNCEIAvailable(): boolean {
  * - 5,000 transactions per 10 minutes
  */
 export const FIRMS_MAP_KEY = process.env.FIRMS_MAP_KEY;
-
-/**
- * Check if FIRMS API key is available (key configured)
- */
-export function isFIRMSKeyAvailable(): boolean {
-  return !!FIRMS_MAP_KEY && FIRMS_MAP_KEY.trim().length > 0;
-}
 
 /**
  * Google Pollen API key
@@ -82,13 +68,6 @@ export function isFIRMSKeyAvailable(): boolean {
  * Setup guide: docs/GOOGLE_POLLEN_KEY_SETUP.md
  */
 export const GOOGLE_POLLEN_API_KEY = process.env.GOOGLE_POLLEN_API_KEY;
-
-/**
- * Check if Google Pollen API key is available (key configured)
- */
-export function isGooglePollenKeyAvailable(): boolean {
-  return !!GOOGLE_POLLEN_API_KEY && GOOGLE_POLLEN_API_KEY.trim().length > 0;
-}
 
 /**
  * Google Weather API key
@@ -118,10 +97,3 @@ export function isGooglePollenKeyAvailable(): boolean {
  * Setup guide: docs/GOOGLE_WEATHER_KEY_SETUP.md
  */
 export const GOOGLE_WEATHER_API_KEY = process.env.GOOGLE_WEATHER_API_KEY;
-
-/**
- * Check if Google Weather API key is available (key configured)
- */
-export function isGoogleWeatherKeyAvailable(): boolean {
-  return !!GOOGLE_WEATHER_API_KEY && GOOGLE_WEATHER_API_KEY.trim().length > 0;
-}
