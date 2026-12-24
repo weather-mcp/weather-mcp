@@ -9,7 +9,7 @@
  * those requests go through node:http, the one client here that honours it.
  */
 
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Server as HttpServer } from 'node:http';
@@ -745,5 +745,73 @@ describe('17. a POST holds at most 10 tool calls', () => {
     } finally {
       for (const spy of spies) spy.mockRestore();
     }
+  });
+});
+
+// Two code paths answer 500: a createServer that throws reaches the final error
+// handler, and a failure after it is caught in the route. The log claim is about
+// the default logs: LOG_PII adds an error's message and stack on purpose.
+describe('18. neither 500 answer prints an error text, a path or a stack', () => {
+  const FAILURE = 'cannot read /opt/app/zqpath8842/store.json';
+  const BODY = '{"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal server error"},"id":null}';
+  let spies: Array<ReturnType<typeof vi.spyOn>> = [];
+  let savedLevel: LogLevel;
+
+  beforeEach(() => {
+    // The logger reads LOG_LEVEL once, at import, so an inherited level could drop the lines below.
+    savedLevel = logger.getLevel();
+    logger.setLevel(LogLevel.DEBUG);
+    vi.stubEnv('LOG_PII', 'false');
+    // console identities, never process.stderr.write (G34).
+    spies = (['error', 'warn', 'log', 'info', 'debug'] as const).map(name =>
+      vi.spyOn(console, name).mockImplementation(() => undefined)
+    );
+  });
+
+  afterEach(() => {
+    for (const spy of spies) spy.mockRestore();
+    vi.unstubAllEnvs();
+    logger.setLevel(savedLevel);
+  });
+
+  async function expectPlain500(
+    createServer: typeof countingCreateServer,
+    ownLine: string,
+    otherLine: string
+  ): Promise<void> {
+    const { base } = await listen(buildApp(mainConfig, issuer.getKey, createServer));
+    const res = await mcpPost(base, INITIALIZE, await issuer.sign({ claims: goodClaims() }));
+    expect(res.status).toBe(500);
+    expect(await res.text()).toBe(BODY);
+
+    const recorded = (): string =>
+      spies.flatMap(spy => spy.mock.calls.map((call: unknown[]) => JSON.stringify(call))).join('\n');
+    await waitFor(() => recorded().includes('HTTP request\\"'));
+    // This app took its own path, so the two rows do not prove the same thing (G45).
+    expect(recorded()).toContain(ownLine);
+    expect(recorded()).not.toContain(otherLine);
+    expect(recorded()).not.toContain('zqpath8842');
+  }
+
+  it('a createServer that throws', async () => {
+    await expectPlain500(
+      () => {
+        throw new Error(FAILURE);
+      },
+      'HTTP request rejected',
+      'HTTP request failed'
+    );
+  });
+
+  it('a Server whose connect rejects', async () => {
+    await expectPlain500(
+      options => {
+        const server = createWeatherServer(options);
+        server.connect = () => Promise.reject(new Error(FAILURE));
+        return server;
+      },
+      'HTTP request failed',
+      'HTTP request rejected'
+    );
   });
 });
