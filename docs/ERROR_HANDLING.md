@@ -111,6 +111,10 @@ have sent new warnings with a wrong date, often that of an earlier warning, and
 the server cannot tell when such a warning ends. After 24 hours it is treated as
 expired. It is not an error result.
 
+A warning from any national feed whose CAP `status` cannot be read is counted in the same way for as
+long as it would be in force, because it can be a real warning or a test. The answer shows no ✅, and
+it is not an error result. The file is read again at the next refresh, so a corrected one is shown.
+
 They also cover warnings that SMN Argentina refuses because of its request limit. After
 a refusal the server asks for no warning document for 11 minutes, because each request
 during a refusal makes it last longer. The warnings that it did not ask for are counted
@@ -778,6 +782,10 @@ MeteoAlarm feed returned an unexpected shape
 `get_alerts` fails with the message. `get_weather_summary` keeps its other sections and renders
 this one as `## alerts (unavailable)` with the same message. Alerts are safety data, so a failed
 or unrecognised fetch is always an error and never an empty "no alerts" answer.
+
+An entry that holds a warning but no identifier, or a status that cannot be read, does not fail the
+call. It is counted in one line that says this is not an all-clear, and the answer shows no ✅ for
+MeteoAlarm.
 
 **Environment Agency flood warnings (Great Britain).** For a point in Great Britain, the
 Environment Agency flood warnings request starts beside the MeteoAlarm request. It is not retried.

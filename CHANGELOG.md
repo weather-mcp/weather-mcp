@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Place names in Argentina.** A few heat warnings showed a broken character in place of `Ñ`, for example in the name of Añatuya, because SMN writes that letter in another encoding than the file declares. The name is now readable. It is printed as SMN writes it (`AÑatuya`).
 - **Argentina after many other countries.** Warnings read for many other countries could push Argentina's warnings out of the server's memory, and SMN does not let them all be read again at once. The next answer for Argentina then missed some warnings, and said so. Argentina's warnings now have a cache of their own.
+- **A weather warning whose status cannot be read.** Each warning of a European or national feed says whether it is real or a test. When that word was damaged, the server left the warning out and could answer that nothing was in force. Such a warning is still not shown, because it can be a test, but it is now counted as one that could not be loaded, and the answer gives no all-clear. No live warning was seen with this fault.
+- **A test message with an unusual status field.** In the national feeds, a test whose status field had an extra attribute, or was given twice, was shown as a real warning, and a test cancellation in that form ended a real one. Such a message is now counted as one that could not be loaded, and it ends nothing. No live message was seen in this form.
+- **A warning whose end time is not certain.** An end time on a date that does not exist, such as 30 February, or with no time zone could end a warning too early. The warning now stays in the answer until the publisher removes it, and an update with such an end time no longer hides the warning that it replaces. A time with no zone is now shown with `(time zone not given)` and not as UTC. No live warning was seen with such a time.
 
 ## [1.101.0] - 2026-12-24
 
