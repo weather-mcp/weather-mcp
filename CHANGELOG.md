@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.101.1] - 2026-12-24
+
 ### Fixed
 
 - **Place names in Argentina.** A few heat warnings showed a broken character in place of `Ñ`, for example in the name of Añatuya, because SMN writes that letter in another encoding than the file declares. The name is now readable. It is printed as SMN writes it (`AÑatuya`).
@@ -4833,7 +4835,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.0...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.1...HEAD
+[1.101.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.0...v1.101.1
 [1.101.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.20...v1.101.0
 [1.100.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.19...v1.100.20
 [1.100.19]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.18...v1.100.19
