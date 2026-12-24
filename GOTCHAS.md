@@ -11667,6 +11667,22 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G329 — A dead stderr turns every log line into an uncaught exception, in a loop that starves promises but not timers
+
+**Trigger:** a handler of `uncaughtException` or `unhandledRejection` that logs, or a process whose client may close stderr.
+
+**Rule:** keep an `error` listener on `process.stderr`. Arm a shutdown deadline before the first deferred step, never inside a microtask. Do not prove "still up" from a timer.
+
+**Why:** Node's `console` absorbs the first failed write to stderr. Each later one is an uncaught exception, whose handler logs, which fails again: full CPU, SIGTERM ignored, no promise ever continues. Timers still fire, so a timer that prints "still up" also prints during the loop.
+
+**Verify:** `tests/integration/closed-stderr.test.ts`. Tell the deadline's exit from a crash's exit by a mark of its own: both have code 1.
+
+**Evidence:** 2026-12-24, closed-stderr-spin: on v1.100.20, 17 of 70 killed clients left a server at full CPU; on the branch 0 of 122 (`5689b81b`, `6f17ed8b`).
+
+**Status:** active. Related: [G114].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

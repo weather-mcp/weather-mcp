@@ -17,8 +17,8 @@ src/
 ├── server/prompts.ts        # MCP prompts (severe-weather briefing, trip, compare places) and the server `instructions` text; argument validation; pure, never calls a tool
 ├── server/weatherServer.ts  # createWeatherServer() factory: services, schema fragments, TOOL_DEFINITIONS, dispatch (which reads absent arguments as an empty object, refuses a place under an undeclared name before any handler, and logs a failed call by declared argument names only)
 ├── server/lightningPrewarm.ts  # Saved-location lightning pre-warm: gate, guarded store read, refresh timer (never evicts)
-├── server/shutdown.ts        # Shutdown coordinator: run-once, ordered steps, one ref'd deadline that bounds teardown, stderr only
-├── server/processGuards.ts   # unhandledRejection (log, continue) and uncaughtException (log, then the entry's bounded shutdown, exit 1); class and code only, stderr only
+├── server/shutdown.ts        # Shutdown coordinator: run-once, ordered steps, one ref'd deadline that bounds teardown, armed at the trigger and not in the deferred run (a loop of uncaught exceptions starves microtasks, not timers), stderr only
+├── server/processGuards.ts   # unhandledRejection (log, continue) and uncaughtException (log, then the entry's bounded shutdown, exit 1); class and code only, stderr only. An `error` on stderr is swallowed, so a log line that cannot be written is never an exception; stdout has no such listener on purpose, so a lost protocol channel still ends the server
 ├── server/tokenVerifier.ts  # OAuth resource server: jose JWT verification (issuer, audience = public URL, exp, asymmetric algs) → AuthInfo; fixed SDK errors; an unreadable or malformed key set is a 500, never a 401
 ├── server/oauthDiscovery.ts  # Issuer metadata (RFC 8414 / OIDC) via the SDK; exact-issuer and jwks_uri checks; never throws
 ├── server/httpApp.ts       # createHttpApp(): healthz → host validation → RFC 9728 metadata → bearer auth → body limit → at most 10 tool calls per POST → stateless transport, which never reads the request itself (an unparsed body is passed as `null`); side-effect-free

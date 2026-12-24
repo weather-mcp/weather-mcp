@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Many tool calls in one request to the remote server.** One POST to `weather-mcp-http` could hold 100 tool calls, and a proxy's request limit counted them as one request. A POST with more than 10 tool calls is now refused with status 400, and none of them runs. Smaller batches work as before, and current MCP clients do not send batches.
 - **Two ways around the request limits of the remote server.** A signed-in caller could pass the 256 KB limit of `weather-mcp-http` with a no-break space in the `Content-Type` header. That request is now refused with status 400. Also, the calls of a client that closed the connection while its token was checked still ran. Now none of them runs.
 - **A login server that answers with something that is not a key set.** `weather-mcp-http` told callers that their token was invalid, so they had to log in again. They now get the outage answer, 500, as for a login server that does not answer.
+- **A server that stopped answering, or never ended, when nobody read its log.** When a client closed the server's error output (stderr) and went on using the server, a few failed calls were enough to stop all answers. When a client was killed during a request, the server could run on at full CPU and ignore a stop signal. The server now goes on answering, and it ends as it should. The remote server (`weather-mcp-http`) had the same fault. A log line that cannot be written is dropped.
 
 ## [1.101.1] - 2026-12-24
 

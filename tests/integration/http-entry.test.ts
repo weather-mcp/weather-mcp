@@ -464,6 +464,47 @@ describe('HTTP entry: lifecycle', () => {
     },
     CASE_TIMEOUT_MS
   );
+
+  // Each refused request writes log lines. With nobody at the other end of stderr, those writes
+  // fail; the server must go on answering, and must still end when it is told to.
+  it(
+    'answers with stderr closed, and still exits 0 on SIGTERM',
+    async () => {
+      const live = await startLive();
+      const { stderr } = live.entry.child;
+      if (!stderr) throw new Error('the child has no stderr pipe');
+      const closed = new Promise<void>((resolve) => stderr.once('close', () => resolve()));
+      stderr.destroy();
+      await closed;
+
+      for (let i = 0; i < 3; i++) {
+        // `agent: false`: a connection of its own, closed after the answer.
+        const status = await new Promise<number | undefined>((resolve, reject) => {
+          const req = http.request(live.publicUrl, { method: 'POST', agent: false, headers: MCP_HEADERS }, (res) => {
+            res.resume();
+            resolve(res.statusCode);
+          });
+          // An absolute limit: the `timeout` option counts silence only (G124).
+          const limit = setTimeout(() => req.destroy(new Error('no answer')), 20_000);
+          req.once('error', reject);
+          req.once('close', () => {
+            clearTimeout(limit);
+            reject(new Error('closed before an answer'));
+          });
+          req.end(JSON.stringify(INITIALIZE));
+        });
+        expect(status).toBe(401);
+      }
+
+      live.entry.child.kill('SIGTERM');
+      // Generous on purpose: on a loaded machine only "it ends" matters, not how fast.
+      const { code, signal } = await withTimeout(live.entry.exited, 20_000, 'exit');
+      expect(signal).toBeNull();
+      expect(code).toBe(0);
+      expect(live.entry.stdout()).toBe('');
+    },
+    110_000
+  );
 });
 
 describe('HTTP entry: log sentinel', () => {
