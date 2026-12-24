@@ -3122,7 +3122,9 @@ That distinction is the whole reason the banner is worded and built the way it
 is. It is a positive assertion only, so a failed lookup omits it silently rather
 than printing a warning that would train you to ignore the slot. If it announced
 that it had *checked*, its absence would silently become an implied all-clear —
-which is the worst thing a weather tool can do.
+which is the worst thing a weather tool can do. `get_weather_summary` with
+`alerts` included also looks at the list that its alerts section loaded, so a
+failed first lookup can still give a banner there.
 
 **A test never sets off the banner.** NWS sends some messages with the status
 `Test`, `Exercise`, `System` or `Draft`, and one of them can be a Tsunami Warning.
