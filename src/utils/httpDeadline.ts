@@ -37,6 +37,18 @@
  *   2026-11-28 on Node 22, a black-hole connect and a silent connected socket both still pending at
  *   12 s with the agent, against 5.01 s for the same agent with a timeout. Every client in `src/` sets
  *   a timeout, and inside a tool call the budget supplies one, so no request reaches that path.
+ * - **One repeat on a new connection.** A server may close a kept connection while the next request is
+ *   on its way; that request fails with a reset although the source is up. The seam sends it once
+ *   more, at once, when all of these hold: it gave the request its shared agent, the method is GET, the
+ *   client did not set `repeatOnReset: false`, the code is `ECONNRESET` or `EPIPE`, the socket was a
+ *   reused one, no byte of an answer was read, and neither the deadline nor the caller has ended the
+ *   request. The repeat has an agent of its own with no keep-alive, because the pool can hold more
+ *   sockets that the same server has closed. The first try's timer, signal and tool budget go on, and
+ *   the second result is final and goes on unchanged. The deadline is also read from the clock,
+ *   because synchronous work can delay the timer's callback (G293).
+ *   "No answer" is `request.res` absent and the socket's `bytesRead` where it was when the request got
+ *   the socket. `error.response` cannot tell it: it is absent when a reset cuts a body off, and present
+ *   when a plain close does. `bytesRead` also sees a status line or headers that broke off.
  * - A caller's own `signal` is chained in, and a caller's cancel stays axios's `ERR_CANCELED`.
  * - The deadline timer is ref'd (G114) and cleared on every settle path, with the caller-signal
  *   listener, so the timer itself holds a process for at most `timeout`.
@@ -58,8 +70,20 @@ import http from 'node:http';
 import https from 'node:https';
 import axios from 'axios';
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import type { Socket } from 'node:net';
+import { logger } from './logger.js';
 import { createTunnelAgent, tunnelProxyFor } from './proxyTunnel.js';
 import { remainingToolBudgetMs } from './toolBudget.js';
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /**
+     * `false` means that the source rations this client's requests, so the deadline seam must not send
+     * one a second time when the server had closed the reused connection. Absent means it may.
+     */
+    repeatOnReset?: boolean;
+  }
+}
 
 /** axios's `GenericAbortSignal` declares no `reason` and makes the listener methods optional. */
 type ReasonedSignal = NonNullable<InternalAxiosRequestConfig['signal']> & {
@@ -76,18 +100,33 @@ const DEADLINE = Symbol('httpDeadline.deadline');
  */
 export const CONNECT_TIMEOUT_MS = 5000;
 
+/** `bytesRead` of a reused socket when a request got it, so that the bytes of its answer can be told. */
+const bytesReadBefore = new WeakMap<object, number>();
+
+/** Make `agent` note a kept socket's `bytesRead` each time it gives the socket to a request. */
+function notingReuse<A extends http.Agent>(agent: A): A {
+  const reuseSocket = agent.reuseSocket;
+  agent.reuseSocket = (socket, request) => {
+    bytesReadBefore.set(request, (socket as Socket).bytesRead);
+    reuseSocket.call(agent, socket, request);
+  };
+  return agent;
+}
+
 let nativeHttpAgent: http.Agent | undefined;
 let nativeHttpsAgent: https.Agent | undefined;
 
 /** The shared native-transport `https:` agent, built on first use. */
 function nativeHttpsAgentShared(): https.Agent {
-  nativeHttpsAgent ??= new https.Agent({ keepAlive: true, timeout: CONNECT_TIMEOUT_MS });
+  nativeHttpsAgent ??= notingReuse(
+    new https.Agent({ keepAlive: true, timeout: CONNECT_TIMEOUT_MS })
+  );
   return nativeHttpsAgent;
 }
 
 /** The shared native-transport `http:` agent, built on first use. */
 function nativeHttpAgentShared(): http.Agent {
-  nativeHttpAgent ??= new http.Agent({ keepAlive: true, timeout: CONNECT_TIMEOUT_MS });
+  nativeHttpAgent ??= notingReuse(new http.Agent({ keepAlive: true, timeout: CONNECT_TIMEOUT_MS }));
   return nativeHttpAgent;
 }
 
@@ -112,6 +151,8 @@ function tunnelProxy(config: InternalAxiosRequestConfig): URL | undefined {
   return href !== undefined && href.startsWith('https:') ? tunnelProxyFor(href) : undefined;
 }
 
+type NativeAgent = { httpAgent: http.Agent } | { httpsAgent: https.Agent };
+
 /**
  * The agent key and agent to inject for a non-tunnelled native-transport request, or undefined:
  * only `maxRedirects === 0`, no caller `proxy` (`false` is direct and counts as none), an
@@ -119,7 +160,7 @@ function tunnelProxy(config: InternalAxiosRequestConfig): URL | undefined {
  */
 function nativeAgentInjection(
   config: InternalAxiosRequestConfig
-): { httpAgent: http.Agent } | { httpsAgent: https.Agent } | undefined {
+): NativeAgent | undefined {
   if (config.maxRedirects !== 0) {
     return undefined;
   }
@@ -138,6 +179,34 @@ function nativeAgentInjection(
     return config.httpAgent == null ? { httpAgent: nativeHttpAgentShared() } : undefined;
   }
   return undefined;
+}
+
+/** An agent for one repeat: a new connection, closed after the answer, with the same connect limit. */
+function newConnectionAgent(first: NativeAgent): NativeAgent {
+  const options = { keepAlive: false, timeout: CONNECT_TIMEOUT_MS };
+  return 'httpsAgent' in first
+    ? { httpsAgent: new https.Agent(options) }
+    : { httpAgent: new http.Agent(options) };
+}
+
+/**
+ * The code of a request that a reused connection lost before any byte of an answer, else undefined.
+ * An adapter can reject with any value, so nothing here trusts the shape. Unknown is "do not repeat".
+ */
+function lostOnReusedConnection(err: unknown): string | undefined {
+  const { code, request } = (err ?? {}) as { code?: unknown; request?: unknown };
+  if ((code !== 'ECONNRESET' && code !== 'EPIPE') || typeof request !== 'object' || request === null) {
+    return undefined;
+  }
+  const { reusedSocket, res, socket } = request as {
+    reusedSocket?: unknown;
+    res?: unknown;
+    socket?: { bytesRead?: unknown } | null;
+  };
+  if (reusedSocket !== true || res != null) {
+    return undefined;
+  }
+  return socket?.bytesRead === (bytesReadBefore.get(request) ?? 0) ? code : undefined;
 }
 
 function deadlineError(timeout: number, config: InternalAxiosRequestConfig, request?: unknown) {
@@ -200,6 +269,7 @@ export function withRequestDeadline(inner?: AxiosAdapter): AxiosAdapter {
         callerSignal?.removeEventListener?.('abort', onCallerAbort);
       };
 
+      const endsAt = performance.now() + timeout;
       // Ref'd on purpose, G114: on a reset CONNECT nothing else holds the loop.
       const timer = setTimeout(() => {
         if (settled) return;
@@ -209,43 +279,78 @@ export function withRequestDeadline(inner?: AxiosAdapter): AxiosAdapter {
         controller.abort(DEADLINE);
       }, timeout);
 
+      const send = (extra: Partial<InternalAxiosRequestConfig> | undefined): Promise<AxiosResponse> =>
+        adapter({ ...config, signal: controller.signal, ...extra });
+
+      const succeed = (response: AxiosResponse): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(response);
+      };
+
+      const fail = (err: unknown): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        // Unreachable while the race above settles first; kept so a future reordering cannot
+        // leak axios's ERR_CANCELED for our own deadline.
+        if (axios.isCancel(err) && controller.signal.reason === DEADLINE) {
+          const request = (err as { request?: unknown }).request;
+          reject(deadlineError(timeout, config, request));
+          return;
+        }
+        reject(err);
+      };
+
+      // The agent that the seam gave the first try; undefined means that it gave none.
+      let injected: NativeAgent | undefined;
+
+      // Synchronous from the tests to the second adapter call (G20). Before the first result only the
+      // timer can settle the race, and it aborts the signal in the same run, so `aborted` covers both.
+      const repeatOrFail = (err: unknown): void => {
+        const code = lostOnReusedConnection(err);
+        if (
+          code === undefined ||
+          injected === undefined ||
+          config.method?.toLowerCase() !== 'get' ||
+          config.repeatOnReset === false ||
+          controller.signal.aborted ||
+          performance.now() >= endsAt
+        ) {
+          fail(err);
+          return;
+        }
+        logger.debug('Repeating a request on a new connection', {
+          host: new URL(config.url ?? '', config.baseURL).hostname,
+          code
+        });
+        let repeated: Promise<AxiosResponse>;
+        try {
+          repeated = send(newConnectionAgent(injected));
+        } catch (thrown) {
+          repeated = Promise.reject(thrown);
+        }
+        repeated.then(succeed, fail);
+      };
+
       let pending: Promise<AxiosResponse>;
       try {
         const proxy = tunnelProxy(config);
-        pending =
-          proxy === undefined
-            ? adapter({ ...config, signal: controller.signal, ...nativeAgentInjection(config) })
-            : adapter({
-                ...config,
-                signal: controller.signal,
-                proxy: false,
-                httpsAgent: createTunnelAgent(proxy, controller.signal)
-              });
+        if (proxy === undefined) {
+          injected = nativeAgentInjection(config);
+          pending = send(injected);
+        } else {
+          pending = send({
+            proxy: false,
+            httpsAgent: createTunnelAgent(proxy, controller.signal)
+          });
+        }
       } catch (err) {
         pending = Promise.reject(err);
       }
 
-      pending.then(
-        (response) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          resolve(response);
-        },
-        (err: unknown) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          // Unreachable while the race above settles first; kept so a future reordering cannot
-          // leak axios's ERR_CANCELED for our own deadline.
-          if (axios.isCancel(err) && controller.signal.reason === DEADLINE) {
-            const request = (err as { request?: unknown }).request;
-            reject(deadlineError(timeout, config, request));
-            return;
-          }
-          reject(err);
-        }
-      );
+      pending.then(succeed, repeatOrFail);
     });
   };
 }
