@@ -576,7 +576,7 @@ export const TOOL_DEFINITIONS = {
   get_historical_weather: {
     name: 'get_historical_weather' as const,
     ...TOOL_METADATA.get_historical_weather,
-    description: 'Get historical weather data for a specific date range in the past. Use this when the user asks about weather on specific past dates (e.g., "yesterday", "last week", "November 4, 2024", "30 years ago"). Automatically uses NOAA API for recent dates (last 7 days, US only) or Open-Meteo API for older dates (worldwide, back to 1940). Do NOT use for current conditions - use get_current_conditions instead. Dates are interpreted as UTC calendar days; for US timezones the range may include the prior local evening.',
+    description: 'Get historical weather data for a specific date range in the past. Use this when the user asks about weather on specific past dates (e.g., "yesterday", "last week", "November 4, 2024", "30 years ago"). Automatically uses NOAA API for recent dates (last 7 days, US only) or Open-Meteo API for older dates (worldwide, back to 1940). Do NOT use for current conditions - use get_current_conditions instead. Dates are calendar days at the location.',
     inputSchema: {
       type: 'object' as const,
       properties: {

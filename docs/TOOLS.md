@@ -799,14 +799,17 @@ Get historical weather observations for a location.
 *Coordinates not required when `location_name` or `city_name` is provided.
 
 **Data Source Selection:**
-The server automatically chooses the best data source based on your date range:
+The server automatically chooses the best data source based on your date range.
+`start_date` and `end_date` are calendar days at the location, for recent US dates too.
 
-- **Last 7 days**: Uses NOAA real-time API
+- **Last 7 days**: Uses NOAA real-time API when local midnight of `start_date` is at most 168 hours ago: today and the six days before, by the date at the location. In the week after clocks go forward, the day before those is also from NOAA until 1 AM. In the week when they go back, the oldest day comes from the archive from 11 PM
   - ✓ Station observations, often several an hour
-  - ✓ Includes: temperature, conditions, wind speed, humidity, pressure
+  - ✓ Includes: temperature, conditions, wind speed, humidity, and sea-level pressure when the station sends it (about once an hour at many airports, other stations can send none)
   - ✓ High reliability and availability
   - ⚠️ US locations only
   - ⚠️ When the answer has as many rows as `limit` allows, it says which period they cover (`**Rows cover:** Dec 21, 2026, 6:15 AM to Dec 22, 2026, 4:55 PM`) and that the limit was reached. The newest rows are kept, so earlier ones may be missing. To see them, ask for fewer days at a time. A range with exactly that many rows gets the same note
+  - ⚠️ A `start_date` that has not begun at the location is refused, before any weather request: `Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).` In a US evening tomorrow's date is still accepted as `end_date`, and the rows end now
+  - When clocks go back, one hour occurs twice. Times in that hour have the zone's short name: `Nov 7, 2027, 1:05 AM MDT`, then `Nov 7, 2027, 1:05 AM MST`
   - Falls back to the Open-Meteo archive (below) when NOAA answers with a 404 or other 4xx, with a
     note above the data. When NOAA does not cover the point (for example Toronto, inside the US
     routing box), the note says `NOAA does not cover this location; showing Open-Meteo model data instead.`
@@ -899,7 +902,7 @@ Date range: 2020-01-01 to 2020-12-31
 
 **Troubleshooting:**
 If you get "No historical data available":
-- For recent dates (last 7 days): Ensure you're using US coordinates
+- For recent dates (today and the six days before, by the date at the location; see Data Source Selection for the weeks when clocks change): Ensure you're using US coordinates
 - For older dates: Data should be available globally from 1940-01-01
 - Note: Most recent data has a 5-day delay
 - Very recent dates (last 5 days) may not be available in archival data yet

@@ -11593,6 +11593,22 @@ kept an old polygon for its undated copy. Related: [G6].
 
 ---
 
+## G325 — A section can start without calling its service, so a service spy does not show that it did not start
+
+**Trigger:** a test that a refusal comes before the extra sections of an answer start.
+
+**Rule:** spy on the entry point of each section, with the real one behind the spy, as well as on the services. Add a control: the same call, just accepted, starts every section.
+
+**Why:** the storm report and RCC ACIS sections have date rules of their own, and return before any request for a day that has just begun. With the refusal moved below the start of the sections, "no service was called" is still true.
+
+**Verify:** `tests/unit/historical-us-local-days.test.ts`, "is refused before any section or weather request" and the control after it, where all four sections start and neither service is called.
+
+**Evidence:** 2026-12-24, us-past-weather-local-days: plan review `codex-R1`, mutation 5b.
+
+**Status:** active. Related: [G45], [G93].
+
+---
+
 ## Graveyard
 
 *(When an entry's trap is refactored away, move it here with the reason and the

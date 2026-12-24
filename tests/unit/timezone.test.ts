@@ -2,7 +2,8 @@
  * Unit tests for timezone utilities
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import { Settings } from 'luxon';
 import {
   formatInTimezone,
   formatDateInTimezone,
@@ -11,7 +12,12 @@ import {
   guessTimezoneFromCoords,
   formatTimeRangeInTimezone,
   isValidTimezone,
-  formatObservationAge
+  formatObservationAge,
+  formatNamedDateTime,
+  formatNamedDateTimeInZone,
+  localDateOf,
+  startOfLocalDay,
+  startOfNextLocalDay
 } from '../../src/utils/timezone.js';
 
 describe('Timezone Utilities', () => {
@@ -369,6 +375,40 @@ describe('Timezone Utilities', () => {
     it('should handle edge cases', () => {
       expect(isValidTimezone('GMT')).toBe(true);
       expect(isValidTimezone('GMT+5')).toBe(false); // Not standard IANA format
+    });
+  });
+
+  describe('days of a zone', () => {
+    it('starts a date at local midnight, and the next day from the calendar', () => {
+      expect(startOfLocalDay('2027-11-07', 'America/Denver').toISOString()).toBe('2027-11-07T06:00:00.000Z');
+      expect(startOfNextLocalDay('2027-11-07', 'America/Denver').toISOString()).toBe('2027-11-08T07:00:00.000Z');
+      expect(startOfNextLocalDay('2027-03-14', 'America/Denver').toISOString()).toBe('2027-03-15T06:00:00.000Z');
+      expect(startOfNextLocalDay('2026-12-31', 'Pacific/Honolulu').toISOString()).toBe('2027-01-01T10:00:00.000Z');
+    });
+
+    it('names the local date of an instant', () => {
+      expect(localDateOf(new Date('2026-12-24T06:59:59Z'), 'America/Denver')).toBe('2026-12-23');
+      expect(localDateOf(new Date('2026-12-24T07:00:00Z'), 'America/Denver')).toBe('2026-12-24');
+    });
+  });
+
+  describe('formatNamedDateTimeInZone', () => {
+    const REPEATED = new Date('2027-11-07T07:05:00Z');
+    const original = Settings.defaultLocale;
+    afterEach(() => {
+      Settings.defaultLocale = original;
+    });
+
+    it('names the zone in en-US whatever the language of the host', () => {
+      Settings.defaultLocale = 'fr-FR';
+      const text = formatNamedDateTimeInZone(REPEATED, '12h', 'America/Denver').replace(/[\u202F\u00A0]/g, ' ');
+      expect(text).toBe('Nov 7, 2027, 1:05 AM MDT');
+    });
+
+    it('is formatNamedDateTime for every other time, and for an unreadable one', () => {
+      const plain = new Date('2027-11-07T09:00:00Z');
+      expect(formatNamedDateTimeInZone(plain, '24h', 'America/Denver')).toBe(formatNamedDateTime(plain, '24h', 'America/Denver'));
+      expect(formatNamedDateTimeInZone(new Date(NaN), '12h', 'America/Denver')).toBe('Invalid Date');
     });
   });
 });

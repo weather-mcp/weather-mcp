@@ -454,6 +454,10 @@ export const PRESETS = TOOL_PRESETS;
  * and tropical chances only when NWS publishes them (plan-severe-wind-promise): basic 14,974, standard 23,962,
  * full 41,970 (`all` the same), each 32 bytes longer. Budgets unchanged: `basic` keeps 26 bytes of headroom
  * and `full` keeps 30.
+ * Re-measured 2026-12-24 on the built dist with get_historical_weather's description saying that dates are
+ * days at the location (plan-us-past-weather-local-days): basic 14,974 unchanged (the tool is not in it),
+ * standard 23,895, full 41,903 (`all` the same), the last two 67 bytes shorter. Budgets unchanged: `full`
+ * keeps 97 bytes of headroom.
  */
 export const TOOLS_LIST_BYTE_BUDGET: Record<'basic' | 'full', number> = {
   basic: 15000,

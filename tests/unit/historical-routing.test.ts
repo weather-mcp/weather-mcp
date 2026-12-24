@@ -18,7 +18,7 @@
  * See docs/global-conditions-hardening-verification.md.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { handleGetHistoricalWeather } from '../../src/handlers/historicalWeatherHandler.js';
 import type { NOAAService } from '../../src/services/noaa.js';
 import type { OpenMeteoService } from '../../src/services/openmeteo.js';
@@ -191,6 +191,10 @@ describe('handleGetHistoricalWeather — recent-date routing (N1)', () => {
 });
 
 describe('handleGetHistoricalWeather — same-day NOAA window (N3)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const DAY_MS = 24 * 60 * 60 * 1000;
 
   function noaaWindow(fakes: ReturnType<typeof buildFakes>): { start: Date; end: Date } {
@@ -199,8 +203,11 @@ describe('handleGetHistoricalWeather — same-day NOAA window (N3)', () => {
   }
 
   it('extends a same-day date-only range to cover the full calendar day', async () => {
+    // A fixed clock and an ended date with no clock change: a local day can have 23 or 25 hours.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-16T18:00:00Z'));
     const fakes = buildFakes();
-    const yesterday = recentDate(1);
+    const yesterday = '2026-07-15';
 
     await callHistorical(
       { ...SEATTLE, start_date: yesterday, end_date: yesterday },

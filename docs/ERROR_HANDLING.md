@@ -2414,7 +2414,19 @@ Invalid date range: 2023-01-01 to 2024-01-02 is 367 days; get_historical_weather
 
 Send one call per year, or per shorter period.
 
-Every date refusal above, and the order and future-date refusals, is made before the location is
+**Start date that has not begun at the location.** A date is a day at the location. In a US evening
+the UTC date is already tomorrow, so tomorrow's date passes the checks above. For a point inside the
+US routing box it is then refused:
+
+```
+Start date (2026-12-24) cannot be in the future. The current date at this location is 2026-12-23 (America/Denver).
+```
+
+Ask for a date that has begun there. In a US evening tomorrow's date is still accepted as `end_date`, and
+the rows end now.
+
+This one refusal needs the location, so it comes after the lookup, and before any weather request.
+Every other date refusal above, and the order and future-date refusals, is made before the location is
 looked up. A `city_name` request with a bad date therefore costs no geocoder lookup.
 
 **Partial or non-numeric coordinates.** `latitude` and `longitude` must both be JSON numbers. One
