@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Recent past weather in the US used the wrong day.** For the last 7 days, `get_historical_weather` read a date as a UTC day. So the evening of the day you asked for was missing, and the evening before was in its place. A date now means that day at the location, from midnight to midnight.
+- **The oldest recent day.** In a US evening, the oldest of the last seven days came from model data, although NOAA still had the station's rows. It now comes from the station.
+- **A date that has not begun in the US.** In a US evening, asking for tomorrow gave rows from today. It is now refused, and the error names the current date at the location.
+- **The hour that comes twice.** When clocks go back, 1:05 AM comes twice and both headings were the same. Recent US rows now name the zone in that hour, as in "1:05 AM MDT" and "1:05 AM MST".
+- **Humidity and pressure in recent US rows.** The documentation promised both, but the rows had neither. They now show humidity, and sea-level pressure when the station sends it.
+
 ## [1.100.20] - 2026-12-23
 
 ### Fixed
