@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.101.2] - 2026-12-24
+
 ### Fixed
 
 - **Recent past weather in the US used the wrong day.** For the last 7 days, `get_historical_weather` read a date as a UTC day. So the evening of the day you asked for was missing, and the evening before was in its place. A date now means that day at the location, from midnight to midnight.
@@ -4850,7 +4852,8 @@ With v1.4.0 tool configuration system, users have full control:
 - MCP server implementation
 - Claude Code integration
 
-[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.1...HEAD
+[Unreleased]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.2...HEAD
+[1.101.2]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.1...v1.101.2
 [1.101.1]: https://github.com/weather-mcp/weather-mcp/compare/v1.101.0...v1.101.1
 [1.101.0]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.20...v1.101.0
 [1.100.20]: https://github.com/weather-mcp/weather-mcp/compare/v1.100.19...v1.100.20
