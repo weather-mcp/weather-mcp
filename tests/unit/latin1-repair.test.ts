@@ -39,8 +39,14 @@ describe('decodeUtf8WithLatin1Bytes', () => {
       expect(decode('a', stray, 'b')).toBe('a\uFFFDb');
       expect(decode(stray)).toBe('\uFFFD');
     }
-    expect(decode(0xa0)).toBe('\u00A0');
     expect(decode(0xff)).toBe('\u00FF');
+  });
+
+  it('makes no white space: a stray 0xA0 stays, and a correct no-break space is kept', () => {
+    expect(decode('a', 0xa0, 'b')).toBe('a\uFFFDb');
+    expect(decode('a', 0xa1, 'b')).toBe('a\u00A1b');
+    expect(decode('a', 0xc2, 0xa0, 'b', 0xd1)).toBe('a\u00A0b\u00D1');
+    for (let stray = 0x80; stray <= 0xff; stray++) expect(decode(stray)).not.toMatch(/\s/);
   });
 
   it('keeps a replacement character that the publisher sent', () => {
@@ -67,7 +73,7 @@ describe('decodeUtf8WithLatin1Bytes', () => {
   it('makes no markup and no surrogate from a sequence that UTF-8 forbids', () => {
     // An overlong slash, a surrogate, a value above U+10FFFF, and an overlong 3-byte and 4-byte form.
     expect(decode(0xc0, 0xaf)).toBe('\u00C0\u00AF');
-    expect(decode(0xed, 0xa0, 0x80)).toBe('\u00ED\u00A0\uFFFD');
+    expect(decode(0xed, 0xa0, 0x80)).toBe('\u00ED\uFFFD\uFFFD');
     expect(decode(0xf4, 0x90, 0x80, 0x80)).toBe('\u00F4\uFFFD\uFFFD\uFFFD');
     expect(decode(0xe0, 0x80, 0xaf)).toBe('\u00E0\uFFFD\u00AF');
     expect(decode(0xf0, 0x80, 0x80, 0xaf)).toBe('\u00F0\uFFFD\uFFFD\u00AF');
@@ -123,7 +129,7 @@ describe('decodeUtf8WithLatin1Bytes', () => {
             .decode(input)
             .split(/\uFFFD+/)
             .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-            .join('[\\u00A0-\\u00FF\\uFFFD]+');
+            .join('[\\u00A1-\\u00FF\\uFFFD]+');
           ok = new RegExp(`^${pattern}$`).test(text);
         }
         if (!ok) failures.push(`${first.toString(16)} ${second.toString(16)}`);

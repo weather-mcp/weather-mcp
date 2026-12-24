@@ -9,6 +9,9 @@
  *   text can differ from a plain UTF-8 decode only where that prints U+FFFD.
  * - **A stray byte `0x80` to `0x9F` stays U+FFFD.** Latin-1 has control characters there and Windows-1252 has
  *   quotes and dashes. The byte does not say which one is meant, so this module does not guess.
+ * - **A stray byte `0xA0` stays U+FFFD too.** As Latin-1 it is a no-break space, and the CAP parsers split
+ *   references and polygon points at white space. A repair there could cut one broken reference in two, and
+ *   the first part could then cancel another warning. No other byte above it is white space.
  * - **The limit:** two stray bytes that together form a valid UTF-8 sequence are read as that sequence.
  *   Nothing in the bytes tells the two cases apart.
  *
@@ -48,7 +51,7 @@ function sequenceLength(bytes: Uint8Array, i: number): number {
  * order mark is removed.
  *
  * After a sequence that fails, only its first byte is stray, and the walk goes on at the next byte. A
- * repair writes only U+00A0 to U+00FF or U+FFFD, so it can make no control character and no markup.
+ * repair writes only U+00A1 to U+00FF or U+FFFD, so it can make no control character, no white space and no markup.
  */
 export function decodeUtf8WithLatin1Bytes(bytes: Uint8Array): string {
   const decoder = new TextDecoder('utf-8');
@@ -67,7 +70,7 @@ export function decodeUtf8WithLatin1Bytes(bytes: Uint8Array): string {
       continue;
     }
     const stray = bytes[i];
-    if (stray >= 0xa0) {
+    if (stray > 0xa0) {
       repaired[size++] = 0xc0 | (stray >> 6);
       repaired[size++] = 0x80 | (stray & 0x3f);
     } else {

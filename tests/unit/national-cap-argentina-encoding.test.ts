@@ -23,8 +23,11 @@ vi.mock('axios', () => ({
 
 import { NationalCapService, NATIONAL_CAP_FEEDS } from '../../src/services/nationalCap.js';
 import { handleGetAlerts } from '../../src/handlers/alertsHandler.js';
+import { handleGetWeatherSummary } from '../../src/handlers/weatherSummaryHandler.js';
 import { logger } from '../../src/utils/logger.js';
 import type { NOAAService } from '../../src/services/noaa.js';
+import type { OpenMeteoService } from '../../src/services/openmeteo.js';
+import type { NCEIService } from '../../src/services/ncei.js';
 import type { LocationStore } from '../../src/services/locationStore.js';
 import type { GeocodingService } from '../../src/services/geocoding.js';
 import type { MeteoAlarmService } from '../../src/services/meteoalarm.js';
@@ -52,7 +55,7 @@ function bytes(...parts: Array<number | string>): Buffer {
 }
 
 /** One heat warning in SMN's `cap:` form. The area name is given in bytes. */
-function heatDoc(areaName: Buffer, instruction = ' --- '): Buffer {
+function heatDoc(areaName: Buffer, instruction = ' --- ', ring = bytes(RING)): Buffer {
   return bytes(
     `<?xml version = "1.0" encoding = "UTF-8"?>\n<cap:alert xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">` +
       `<cap:identifier>urn:oid:2.49.0.1.32.0.2026.12.23.21.43.00</cap:identifier><cap:sender>smn@smn.gob.ar</cap:sender>` +
@@ -66,7 +69,9 @@ function heatDoc(areaName: Buffer, instruction = ' --- '): Buffer {
       `<cap:description> --- </cap:description><cap:instruction>${instruction}</cap:instruction>` +
       `<cap:area><cap:areaDesc>`,
     ...areaName,
-    `</cap:areaDesc><cap:polygon>${RING}</cap:polygon></cap:area></cap:info></cap:alert>`
+    '</cap:areaDesc><cap:polygon>',
+    ...ring,
+    '</cap:polygon></cap:area></cap:info></cap:alert>'
   );
 }
 
@@ -98,10 +103,31 @@ function serviceFor(feeds: Record<string, NationalCapFeed> = NATIONAL_CAP_FEEDS)
   return new NationalCapService({ feeds, now: () => NOW, backoffJitter: () => 0.5 });
 }
 
-async function answer(detail: 'standard' | 'full', feed: NationalCapFeed = NATIONAL_CAP_FEEDS.ar): Promise<string> {
+async function answer(
+  detail: 'standard' | 'full',
+  feed: NationalCapFeed = NATIONAL_CAP_FEEDS.ar,
+  point = POINT
+): Promise<string> {
   const out = await handleGetAlerts(
-    { ...POINT, detail },
+    { ...point, detail },
     { getStations: vi.fn(async () => ({ features: [] })), getAlerts: vi.fn(async () => ({ features: [] })) } as unknown as NOAAService,
+    { get: vi.fn(() => undefined) } as unknown as LocationStore,
+    { search: vi.fn(async () => []) } as unknown as GeocodingService,
+    { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
+    { getAlerts: vi.fn(async () => []), getMarineZones: vi.fn(async () => []) } as unknown as GeoMetService,
+    { reverseCountry: vi.fn(async () => 'ar') } as unknown as NominatimService,
+    { isKeyAvailable: vi.fn(() => false) } as unknown as GoogleWeatherService,
+    serviceFor({ ar: feed })
+  );
+  return out.content[0].text;
+}
+
+async function summary(feed: NationalCapFeed = NATIONAL_CAP_FEEDS.ar): Promise<string> {
+  const out = await handleGetWeatherSummary(
+    { ...POINT, include: ['alerts'], detail: 'standard' },
+    { getStations: vi.fn(async () => ({ features: [] })), getAlerts: vi.fn(async () => ({ features: [] })) } as unknown as NOAAService,
+    {} as unknown as OpenMeteoService,
+    {} as unknown as NCEIService,
     { get: vi.fn(() => undefined) } as unknown as LocationStore,
     { search: vi.fn(async () => []) } as unknown as GeocodingService,
     { getWarnings: vi.fn(async () => []) } as unknown as MeteoAlarmService,
@@ -208,5 +234,50 @@ describe('national CAP: Latin-1 bytes in an Argentine document', () => {
     await expect(serviceFor().getWarnings('ar')).rejects.toThrow(
       'SMN Argentina alert feed index has an unexpected shape'
     );
+  });
+
+  describe('a stray 0xA0 is never white space for the CAP parsers', () => {
+    const CANCEL_URL = 'https://ssl.smn.gob.ar/feeds/CAP/oladecalor/87149_cap_es.xml';
+    const HEAT_ID = 'urn:oid:2.49.0.1.32.0.2026.12.23.21.43.00';
+
+    it('does not let a broken reference cancel an unrelated warning', async () => {
+      // One reference, to a message whose identifier starts with that of the heat warning. Cut in two at
+      // the broken byte, its first part would name the heat warning itself.
+      const cancel = bytes(
+        `<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>cancel-1</identifier><sender>smn@smn.gob.ar</sender>` +
+          `<sent>2026-12-23T22:00:00-03:00</sent><status>Actual</status><msgType>Cancel</msgType><scope>Public</scope>` +
+          `<references>otro@smn.gob.ar,${HEAT_ID}`,
+        0xa0,
+        `B,2026-12-23T18:00:00-03:00</references></alert>`
+      );
+      serve({
+        [INDEX_URL]: rssIndex(INDEX_URL, [HEAT_URL, CANCEL_URL]),
+        [HEAT_URL]: heatDoc(bytes('Ceres')),
+        [CANCEL_URL]: cancel
+      });
+
+      const alerts = await answer('full');
+      const inSummary = await summary();
+      for (const text of [alerts, inSummary]) {
+        expect(text).toContain('1 active warning matched to your location');
+        expect(text).toContain('**Area:** Ceres');
+        expect(text).not.toContain('\u2705');
+      }
+      expect(alerts).toBe(await answer('full', AR_UNREPAIRED));
+      expect(inSummary).toBe(await summary(AR_UNREPAIRED));
+    });
+
+    it('does not turn a broken outline into a readable one', async () => {
+      // Far from the outline: with the byte read as a space, the warning would not be shown here.
+      const away = { latitude: -34.6, longitude: -58.4 };
+      const ring = bytes('-28,-63 -28,-62', 0xa0, '-29,-62 -29,-63 -28,-63');
+      serve({ [INDEX_URL]: rssIndex(INDEX_URL, [HEAT_URL]), [HEAT_URL]: heatDoc(bytes('Ceres'), undefined, ring) });
+
+      const text = await answer('full', NATIONAL_CAP_FEEDS.ar, away);
+      expect(text).toContain('**Area:** Ceres');
+      expect(text).toContain('Area geometry for 1 alert could not be loaded or parsed');
+      expect(text).not.toContain('\u2705');
+      expect(text).toBe(await answer('full', AR_UNREPAIRED, away));
+    });
   });
 });
