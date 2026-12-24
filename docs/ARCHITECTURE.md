@@ -209,6 +209,7 @@ src/
 │   ├── envBoolean.ts        # parseEnvBoolean — true/false/1/0, any case, else 'invalid'; returns, never warns (pure)
 │   ├── nowcast.ts           # minutely_15 nowcast: model superset boxes, 3-state response classification, quarter bands, hourly-probability pick (pure)
 │   ├── finiteSample.ts      # finiteSampleAt — one series sample, or undefined when null/non-finite or when the series is not a list; finiteOrNull — a derived result, or null when non-finite (pure)
+│   ├── forecastRows.ts      # Where an Open-Meteo hourly or daily forecast list ends: which values keep a row (`hourlyRowHasValue`, `dailyRowHasValue`: only what prints by itself; sun times never, the UV index only above 0.0), `rowsThroughLastValue` cuts the end of a list and never a hole, `missingRowsLine` and `NO_FORECAST_VALUES_LINE` say so (pure)
 │   ├── precipType.ts        # Open-Meteo daily precipitation-type line: snow (as returned, in/cm) and rain + showers parts, omitted when they round to 0; freezing-code suffix (56/57 drizzle, 66/67 rain); gated on display values (pure)
 │   ├── seasonalOutlook.ts   # get_forecast granularity "seasonal": SEAS5 monthly anomaly rows (K ×1.8, no +32; mm as length), signed display values, "near normal" at 0, not-covered predicate, 12-month bound (pure)
 │   ├── ensoStatus.ts        # CPC ENSO discussion page: tag strip, entity decode, status allowlist (7 CPC statuses), synopsis ≤ 600 chars as escaped plain text, the ENSO line (pure)

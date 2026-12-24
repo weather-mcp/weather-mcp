@@ -38,6 +38,13 @@ import {
 import { precipitationTypeLine } from '../utils/precipType.js';
 import { renderSnowAndFreezingLevelByDay } from '../utils/snowAndFreezingLevel.js';
 import { finiteSampleAt } from '../utils/finiteSample.js';
+import {
+  NO_FORECAST_VALUES_LINE,
+  dailyRowHasValue,
+  hourlyRowHasValue,
+  missingRowsLine,
+  rowsThroughLastValue
+} from '../utils/forecastRows.js';
 import { localHourOf, pastMidnightLine } from '../utils/pastDays.js';
 import {
   POOR_VISIBILITY_NOTE,
@@ -2289,7 +2296,12 @@ async function formatOpenMeteoForecast(
     // The list starts at the running local hour, and the cap counts from there.
     const clockHour = localHourOf(Date.now(), forecast.timezone);
     const start = firstHourIndex(hourly.time, clockHour);
-    const remaining = hourly.time.length - start;
+    // It ends at the last hour with a value: below that the model has run out.
+    const end = rowsThroughLastValue(
+      hourly.time.length,
+      row => hourlyRowHasValue(hourly, row, include_precipitation_probability)
+    );
+    const remaining = Math.max(0, end - start);
     const numHours = Math.min(remaining, hourlyEntryCap(detail, days));
     if (detail !== 'full' && remaining > numHours) {
       output += `*Hourly output capped at ${numHours} hours (detail="${detail}"). Use detail="full" for the full ${shown}-day hourly forecast.*\n\n`;
@@ -2358,6 +2370,13 @@ async function formatOpenMeteoForecast(
       output += `\n`;
     }
 
+    if (remaining === 0) {
+      output += NO_FORECAST_VALUES_LINE;
+    } else if (numHours === remaining) {
+      // Only below a list that reaches the cut, counted against the hours that `full` would list.
+      output += missingRowsLine(Math.min(hourly.time.length - start, days * 24) - remaining, 'hour');
+    }
+
     // Hourly has no day headings, so both day blocks stand after the rows. Each covers the whole requested
     // range, not only the hours the display cap shows. The snow block counts today from the first row; the
     // heat and cold block counts all of today.
@@ -2367,7 +2386,12 @@ async function formatOpenMeteoForecast(
   } else if (forecast.daily) {
     // Format daily data with sunrise/sunset
     const daily = forecast.daily;
-    const numDays = Math.min(daily.time.length, days);
+    const listedDays = Math.min(daily.time.length, days);
+    // Below the last day with a value the model has run out.
+    const numDays = rowsThroughLastValue(
+      listedDays,
+      row => dailyRowHasValue(daily, row, include_precipitation_probability)
+    );
     // '' for a date that cannot be read, so that no other date is made up for it
     const dates = daily.time.map(date => (isCalendarDate(date) ? date : ''));
 
@@ -2470,6 +2494,8 @@ async function formatOpenMeteoForecast(
 
       output += `\n`;
     }
+
+    output += numDays === 0 ? NO_FORECAST_VALUES_LINE : missingRowsLine(listedDays - numDays, 'day');
 
     // Next full/new moon: once per response, anchored at the first forecast day
     if (include_astronomy && numDays > 0) {
