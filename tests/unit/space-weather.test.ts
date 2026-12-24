@@ -1019,6 +1019,17 @@ describe('the rest of today (RF-59)', () => {
     );
   });
 
+  it('two rows for one period: the higher counts in either order, and on a tie the one with storm words', () => {
+    const rest = [...today([3], 'estimated'), ...today([9, 12, 15, 18, 21])];
+    const six = (kp: number, scale?: string): KpRow => row('2026-12-24T06:00:00', kp, 'predicted', scale);
+    const G4 = '- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 8.00 — G4 (Severe)';
+    expect(kpText([six(1), six(8), ...rest], at(4))).toBe(G4);
+    expect(kpText([six(8), six(1), ...rest], at(4))).toBe(G4);
+    expect(kpText([six(4.67), six(4.67, 'G1'), ...rest], at(4))).toBe(
+      '- **Rest of today (Thu Dec 24, from 06:00Z):** max Kp 4.67 — G1 (Minor)'
+    );
+  });
+
   it('a reading that has ended is not in the maximum, also when it overlaps the period in progress', () => {
     const ended = [row('2026-12-24T01:00:00', 8, 'observed'), ...today([3, 6, 9, 12, 15, 18, 21])];
     for (const nowMs of [at(3, 59, 59), at(4)]) {

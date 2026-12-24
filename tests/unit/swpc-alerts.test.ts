@@ -898,6 +898,15 @@ describe('warnings issued and not started yet (RF-59)', () => {
     expect(swpcInEffect(parseSwpcAlerts([ext, cxl, coming()]), now).upcoming?.map((w) => w.serial)).toEqual([20]);
   });
 
+  it.each([
+    ['extension', extension('WARK07', 21, '2026 Dec 24 0355 UTC', 20, '2026 Dec 24 0900 UTC', 'later')],
+    ['cancellation', entry('WARK07', 21, '2026 Dec 24 0355 UTC', ['CANCEL WARNING: K7', 'Cancel Serial Number: twenty'])]
+  ])('an unreadable %s that is newer than the coming warning, under its code, does not hide it', (_label, broken) => {
+    expect(sectionOf([broken, coming()])).toBe(
+      whole(NO_WATCH, `${NEW}\n${COMING}`, `${UNREADABLE}\n- SWPC message WARK07, serial 21, issued 2026-12-24 03:55Z`)
+    );
+  });
+
   it('eleven are listed as ten by start time and "and 1 more"', () => {
     const minutes = [30, 5, 50, 20, 0, 45, 10, 55, 25, 15, 40];
     const entries = minutes.map((m, i) =>
@@ -991,7 +1000,7 @@ describe('a repeated message is read once (RF-59)', () => {
     expect(parseSwpcAlerts([broken, broken, OLD_ALERT]).unreadable.map((u) => [u.serial, u.order])).toEqual([[30, 0]]);
     const noText = { product_id: 'K04W' };
     expect(parseSwpcAlerts([noText, noText, OLD_ALERT]).unreadable.map((u) => u.order)).toEqual([0, 1]);
-    const long = { product_id: 'K04W', message: 'x'.repeat(SWPC_ALERTS_MAX_MESSAGE_CHARS + 1) };
+    const long = { product_id: 'K04W', message: 'x'.repeat(8193) };
     expect(parseSwpcAlerts([long, long, OLD_ALERT]).unreadable.map((u) => u.order)).toEqual([0, 1]);
   });
 
@@ -1008,7 +1017,7 @@ describe('a repeated message is read once (RF-59)', () => {
   );
 
   it('a repeat still counts toward the size limit', () => {
-    expect(() => parseSwpcAlerts(Array.from({ length: SWPC_ALERTS_MAX_MESSAGES + 1 }, () => OLD_ALERT))).toThrow(REFUSAL);
+    expect(() => parseSwpcAlerts(Array.from({ length: 601 }, () => OLD_ALERT))).toThrow(REFUSAL);
   });
 
   it('a repeat in a code outside WAT/WAR/ALT/SUM is not counted twice in `ignored`', () => {
