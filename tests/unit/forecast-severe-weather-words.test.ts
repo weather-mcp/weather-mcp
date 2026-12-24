@@ -277,6 +277,18 @@ describe('get_forecast include_severe_weather: lightning words and bad values', 
     expect(await tailOf({ ...zeros(of()), gust30: of(10) })).toBe(`${NOTE_START}${POINTER}*\n`);
   });
 
+  it('shows the highest sure tier below a lower bound of a higher tier', async () => {
+    expect(await tailOf({
+      ...zeros(of()),
+      gust30: of(80), gust40: of(45), gust50: of(20), gust60: of(3, 130),
+      hurricane: of(1, 130), tropical: of(85)
+    })).toBe(bounded(
+      '💨 **Very High Wind Gusts (60+ mph):** at least 3% chance',
+      '💨 **High Wind Gusts (50+ mph):** 20% chance',
+      '🌀 **Hurricane-Force Winds (74+ mph):** at least 1% chance',
+      '🌀 **Tropical Storm Winds (39-73 mph):** 85% chance'));
+  });
+
   it('shows a lower bound that a higher tier would hide', async () => {
     expect(await tailOf({
       ...zeros(of()), gust60: of(1), gust50: of(60, 130), gust40: of(70), gust30: of(95, 130),

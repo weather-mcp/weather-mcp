@@ -329,6 +329,11 @@ function chanceText({ percent, atLeast }: PercentChance): string {
   return `${atLeast ? 'at least ' : ''}${percent}% chance`;
 }
 
+/** The chance when it is sure; 0 when it is unknown or only a lower bound. */
+function surePercent({ percent, atLeast }: PercentChance): number {
+  return atLeast ? 0 : percent ?? 0;
+}
+
 /**
  * Format severe weather probabilities for display. A chance that NWS does not
  * give, or that cannot be right, is named as unknown, and an answer with no line
@@ -351,15 +356,16 @@ function formatSevereWeather(properties: GridpointProperties): string {
     output += `${emoji} **Thunderstorms:** ${chanceText(thunder)}\n`;
   }
 
-  // Wind gust probabilities (show highest risk category)
+  // Wind gust probabilities (show the highest risk category with a sure chance; a lower
+  // bound prints beside it, so a bound of 1% never hides a sure 85% in the tier below)
   const gust60 = getMaxProbabilityFromSeries(properties, 'potentialOf60mphWindGusts');
   const gust50 = getMaxProbabilityFromSeries(properties, 'potentialOf50mphWindGusts');
   const gust40 = getMaxProbabilityFromSeries(properties, 'potentialOf40mphWindGusts');
   const gust30 = getMaxProbabilityFromSeries(properties, 'potentialOf30mphWindGusts');
-  const windGust60 = gust60.percent ?? 0;
-  const windGust50 = gust50.percent ?? 0;
-  const windGust40 = gust40.percent ?? 0;
-  const windGust30 = gust30.percent ?? 0;
+  const windGust60 = surePercent(gust60);
+  const windGust50 = surePercent(gust50);
+  const windGust40 = surePercent(gust40);
+  const windGust30 = surePercent(gust30);
 
   let shownGust: PercentChance | null = null;
   if (windGust60 > 0) {
@@ -376,8 +382,8 @@ function formatSevereWeather(properties: GridpointProperties): string {
   // Tropical storm/hurricane winds (if present)
   const tropicalStorm = getMaxProbabilityFromSeries(properties, 'probabilityOfTropicalStormWinds');
   const hurricane = getMaxProbabilityFromSeries(properties, 'probabilityOfHurricaneWinds');
-  const tropicalStormProb = tropicalStorm.percent ?? 0;
-  const hurricaneProb = hurricane.percent ?? 0;
+  const tropicalStormProb = surePercent(tropicalStorm);
+  const hurricaneProb = surePercent(hurricane);
 
   let shownTropical: PercentChance | null = null;
   if (hurricaneProb > 0) {
